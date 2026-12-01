@@ -143,6 +143,21 @@ def test_ci_enforces_financial_terminology_audit() -> None:
     assert "name: coverage-html" in workflow
     assert "codecov/codecov-action" not in workflow
     assert "CODECOV_TOKEN" not in workflow
+    assert "coverage xml --fail-under=0" in workflow
+    assert "coverage html --fail-under=0" in workflow
+    assert "coverage report --format=total" in workflow
+    assert "coverage report --fail-under=0" not in workflow
+
+
+def test_posix_launcher_smoke_depends_on_project_install() -> None:
+    workflow = _read(".github/workflows/ci.yml")
+    install = workflow.split("- name: Install project and test dependencies", 1)[1]
+    smoke = workflow.split("- name: Smoke POSIX launchers", 1)[1]
+    assert "id: project-dependencies" in install.split("- name:", 1)[0]
+    assert (
+        "if: ${{ !cancelled() && steps.project-dependencies.outcome == 'success' }}"
+        in smoke.split("- name:", 1)[0]
+    )
 
 
 def test_ci_coverage_and_path_audit_share_the_full_push_or_pull_request_base() -> None:

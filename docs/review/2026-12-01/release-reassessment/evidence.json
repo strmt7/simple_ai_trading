@@ -1,0 +1,38 @@
+{
+  "baseline_head": "c5ddf5924c0f0d01375dd0445fa8c07ff81e8f1b",
+  "captured_at_utc": "2026-12-01T20:53:13+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "2fd57de2385efddb52b8c6dce61b95c7f3e2fe3631f19f491c9eaf14cf3df62b",
+    "docs/CONTINUATION.md": "13dd7d4e704020c90be920052cd9c857f0472da3b93d35be0448ea71e431e87d",
+    "docs/DEVELOPMENT_PLAN.md": "df27a06b2268035ceb4ed487bbc65b5e0d7dfca411cdd172655b9d5d6a703bf7",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "6b9455444a7180feeaefb8fee377177da6e5aacff6f4431691406a3488f3e838",
+    "docs/review/2026-12-01/release-reassessment/review.md": "74d21c7ddb08c01d220a9244dc93aca312051361c7c7cd360c02c472d5a1a883",
+    "tests/test_agent_workflows.py": "a7fae39dbb1079727e502518554f18c5a0232d55dc821278ada3f9df6088a258",
+    "tests/test_release_workflow.py": "4e6e2785cd375b30bd2b0a885cd4cedb8a2a43da610991055890afcde674fcd0",
+    "tests/test_summarize_pytest_results.py": "683829d8884eb69ad64a773398402e3e9de878fbd3cc97116cc6fcc890110853",
+    "tools/build_windows_beta_bundle.py": "977068d35745525d8b36d9ecae3b56e09c8ba68d056a57a8a481a42fa03008d2",
+    "tools/summarize_pytest_results.py": "3d96ef5f0cbed67336b0a4d3dedcdd1961006fdbc49bd14bd2d6615250ba745e"
+  },
+  "windows": {
+    "python_candidate": "3.13.17",
+    "source_python": "3.11",
+    "terminal_passed": 253,
+    "recovery_passed": 471,
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46736992432/job/142963443446"
+  },
+  "verification": {
+    "focused_tests_passed": 63,
+    "junit_sha256": "b6cdc66945863e7b4e1d082b62ad125e7dea88b9a1c5865cedc5d790a4bd9ddf",
+    "two_directory_operator_reproduction_sha256": "dd17a7a6e27b0f87db8da9eb2e741b77d15e23b7ce386fbc8fa44edcdca3d8d8",
+    "required_handoff_bytes_before": 16309,
+    "required_handoff_bytes_after": 8713,
+    "removed_coverage_table_example_lines": 593,
+    "removed_coverage_table_example_bytes": 114905,
+    "posix_launcher_help_checks_passed": 2
+  },
+  "qualification": {
+    "account_requests": 0,
+    "orders": 0,
+    "release_objects_created": 0
+  }
+}

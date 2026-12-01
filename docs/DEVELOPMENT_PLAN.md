@@ -59,15 +59,16 @@ dependent deliverable finished.
 
 ## Next delivery milestones
 
-Planning refresh: inspected production source
-`84315ef5da743ab5c18819c67dc4561ad8a95619` plus the source-bound
-[ordinary opening integration](review/2026-11-11/opening-policy-transaction/review.md). Existing package statuses and
-historical evidence remain separate from these future deliverables. This is a
-dependency order, not a calendar estimate or a promise of permanent profit.
+The December [release reassessment](review/2026-12-01/release-reassessment/review.md)
+starts from `c5ddf5924` and sets acceptance conditions for a shared installed
+profile, durable control and a common source-clock holdout. The earlier
+[ordinary opening integration](review/2026-11-11/opening-policy-transaction/review.md)
+remains part of the authority baseline. The table records delivery dependencies
+and the evidence required at each milestone.
 
 | Milestone | Concrete next output | Acceptance and stopping decision |
 | --- | --- | --- |
-| M1 — Financial decision, continuously first | `FIN-01`: use the [terminal routing distinction](review/2026-11-11/routing-access/review.md); resolve one eligible Polymarket source/payoff question or record the exact missing trigger | Retain native failures and scope limits. A documentation result changes only its source claim. If no eligible economic access follows, close that question and move to useful independent work; do not fetch another quote population to manufacture progress. |
+| M1 — Financial decision, continuously first | `FIN-01`: select an eligible question on either venue and name the first unresolved condition, cash horizon and feasible equal-wealth comparator | Prefer a source-complete optimistic rejection when it can settle the decision. Retain native failures and scope limits. If no eligible access follows, record the missing condition and proceed with independent work. |
 | M2 — Admission across the actual dispatch boundary | `SAFE-02` with `EXEC-02`: ordinary policy admission now reaches SDK dispatch; extend the caller map to paired/alternate paths and complete intent/generation fencing | Recheck the required policy revision and relevant state under the authoritative dispatch guard. Changed/missing policy, Stop, expired intent or changed scope prevents new native dispatch; originally owned reduction and UNKNOWN reconciliation remain available. Other callers remain explicitly unqualified until integrated. |
 | M3 — Independent safety slice | `SAFE-01` with `EXEC-01`: connect one contained strategy worker to a deterministic session gateway and independent useful-progress observer | A real worker hang, parent exit or stale proposal cannot keep opening authority. Demonstrate bounded teardown, retained uncertainty and available owned recovery through the actual path. No host service or persistent launcher. Start preparation now; do not wait for all UI forms or advanced policy fields. |
 | M4 — Economically usable data and baseline | `DATA-01`, `MODEL-01`, and applicable `FIN-02/03`: select one source-qualified objective and feasible comparator | Bind units, clocks, information availability, quantities, all costs, capital and chronological roles before fitting. If the target is a proxy, native coverage is absent or optimistic economics already fail, retain that decision and change the research question instead of expanding training. |
@@ -177,6 +178,10 @@ Git objects before the broad test lane. The Markdown exception is limited to the
 two hash-bound publisher extracts. Hosted and full-suite acceptance remain open.
 [Git path audit](review/2026-12-01/git-diff-portability/review.md) checks added
 hunk content with deterministic Git output and portable reserved-path matching.
+POSIX launcher smoke depends on the locked install and retains its own result
+when historical research inputs fail. The research and coverage gates still
+determine their reported CI status.
+[Release reassessment](review/2026-12-01/release-reassessment/review.md)
 
 Use the retained exact-commit logs: four terminology findings, 13 Ruff import
 diagnostics, nine unused-parameter diagnostics, nine Markdown diagnostic instances
@@ -507,6 +512,13 @@ research protocols, reusable economic kernels and immutable evidence. Create
 neutral process/HTTP interfaces and explicit minimal dependency profiles where
 cross-venue coupling currently increases setup cost.
 
+Start the next interface extraction with the installed execution profile.
+Resolve the profile once and carry its identity through the CLI, native control
+commands and durable adapters. Prove the existing store stays reachable after a
+program upgrade, including when a model process is unavailable. Use that proof
+to drive the subsequent operator and gateway extraction.
+[Release reassessment](review/2026-12-01/release-reassessment/review.md)
+
 Preserve public command/receipt contracts through adapters and focused parity
 checks. Apply coherent naming, comments, typing, errors, units, logging and
 resource ownership. Fix demonstrated slow/unsafe paths rather than splitting
@@ -540,13 +552,14 @@ clean-host installation, missing dependency provisioning from reviewed locks,
 uninstall/upgrade, offline/driver failure and CLI/native parity. Discover or
 accept configured tools/paths instead of assuming a developer installation.
 
-Hosted Windows validates the extracted bundle's installed CLI and native UI.
-The focused Windows recovery and resource suite has passed on the hosted
-runner. The candidate check now selects Python 3.13 for the extracted install
-and verifies the exit result of the native compute command itself. Source UI
-and regression checks remain on Python 3.11.
+Hosted Windows validated the extracted Python 3.13.17 candidate and native
+compute receipt at `c5ddf5924`. Source UI and regression checks run on Python
+3.11. The upgrade test must use two program directories and one explicitly
+selected execution profile. Exercise an ongoing session and pending recovery,
+then verify failed upgrade and retired-program removal preserve that profile.
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
 [Candidate validation](review/2026-12-01/windows-candidate-validation/review.md)
+[Cross-version acceptance](review/2026-12-01/release-reassessment/review.md)
 
 Select and measure a protected distribution boundary: compiled proprietary
 modules/selective protection versus a deliberately chosen service architecture.
@@ -563,6 +576,9 @@ Maintain one current plan and work graph, concise handoffs and exact receipt
 reuse. Avoid duplicate dated controllers, repeated tool catalogs and raw log
 dumps into model context. Use actual source-bound semantic retrieval for broad
 navigation, mandatory admitted page research and concise internal communication.
+Keep console output to the summary needed for a decision. Retain full coverage
+and test artifacts for targeted investigation, and route detailed prior handoffs
+by immutable source revision.
 Inspect relevant official marketplace capabilities when they fill a real task
 gap; retain decisions and finish the remaining capability audit without
 installing everything or opening chooser windows.

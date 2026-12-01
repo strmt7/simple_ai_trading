@@ -1,152 +1,89 @@
 # Continue development
 
-Read [AGENTS](../AGENTS.md) and [Agent Start](AGENT_START.md). Use the
-[development plan](DEVELOPMENT_PLAN.md), [work graph](DEVELOPMENT_WORK_GRAPH.json)
-and [baseline assessment](REPO_STATE_2026_11_11.md) to select one work package
-within the full financial, product, final-review and bug-hunt scope.
-Follow the [resumption protocol](AGENT_WORKFLOWS.md#progress-blocking-and-resumption).
-The [handoff archive](archive/agent-history/README.md) retains earlier source phases.
+Read [AGENTS](../AGENTS.md) and [Agent Start](AGENT_START.md). Select one work
+package in the [active plan](DEVELOPMENT_PLAN.md) and
+[work graph](DEVELOPMENT_WORK_GRAPH.json). The
+[resumption protocol](AGENT_WORKFLOWS.md#progress-blocking-and-resumption)
+governs work, blocked gates and handoff. Exact prior details remain in the
+[previous handoff](https://github.com/strmt7/simple_ai_trading/blob/c5ddf5924c0f0d01375dd0445fa8c07ff81e8f1b/docs/CONTINUATION.md)
+and [archive index](archive/agent-history/README.md).
 
-## Current decision
+## Select the next decision
 
-Financial counts are **206 observations / 65 hypotheses / 37 historical scoped
-mechanisms / 0 qualified stable edges**. Prioritize recurring after-cost cash,
-executable payoff identities and feasible capital. Use the [work priorities](WORK_PRIORITIES.md),
-[revamp map](REVAMP_2026_11_09.md) and [dated product assessment](PRODUCT_READINESS_2026_11_10.md).
-
-1. Advance an informative financial question whose complete retry trigger is
-   independently satisfied. Read the affected complete registry row, canonical
-   contracts, terminal results and every retry conjunct before access. Preserve
-   [capture boundaries](RESEARCH_CAPTURE_BOUNDARIES.md), protected partials and
-   consumed populations. A missing proof is distinct from an economic rejection.
-2. Close demonstrated capital-loss and recovery gaps. Next integration work
-   includes controlled legacy migration/rearm, partial and UNKNOWN recovery,
-   complete native write-caller fencing and independent session supervision.
-3. Improve models against causal incremental net utility versus feasible
-   liquidation, abstention or hedging. Require full search provenance, native
-   costs, independent chronological evaluation and calibrated tail evidence.
-4. Finish backend/UI integration, diagnostics, supported clean-host packaging,
-   commercial protection and whole-repository qualification. The user decides
-   release. The manual [candidate workflow](../.github/workflows/release.yml)
-   defaults to a read-only build and gates publication in a separate job.
+1. Choose an eligible economic question by the first unanswered condition that
+   could change the decision. Use recurring after-cost cash, executable payoff
+   identities, a feasible equal-wealth comparator and matched cash horizons.
+   Read the affected complete [registry row](model-research/structural-edge-priority-registry-v1.json),
+   canonical contracts, terminal results and all retry conjuncts before access.
+   Follow the [capture boundaries](RESEARCH_CAPTURE_BOUNDARIES.md) and preserve
+   protected partials and consumed populations.
+2. Repair demonstrated capital and recovery gaps. Continue exact ownership
+   fencing, independent supervision and recovery through Stop.
+3. Qualify causal net utility, selection history, chronological roles and tail
+   evidence before expanding fitting or compute. Measure useful throughput from
+   the qualified accelerator and precision.
+4. Complete the installed operator flow, interfaces, dependency profiles,
+   commercial protection, source review and fault qualification. The user owns
+   release authority. The [candidate workflow](../.github/workflows/release.yml)
+   defaults to a read-only build.
 
 ## Financial frontier
 
-Read the linked evidence and [registry](model-research/structural-edge-priority-registry-v1.json)
-before continuing a family.
-
-| Family | Current information and next boundary |
-| --- | --- |
-| Polymarket US fees | [US terms](review/2026-11-11/us-fee-supersession/review.md) supersede flat rebates: base maker Tier 1 pays zero below $10M qualifying maker volume. Tiers, per-fill rounding, taker caps and combo clocks need actual account/fill evidence. No new economic observation. |
-| Binance routing | [Routing distinction](review/2026-11-11/routing-access/review.md): SOR's fixed 1:1 quotes and API do not qualify AOR's intermediary conversion. AOR API/testnet support and matched net improvement remain unproved. Future lock/spend notices prove no current capability. |
-| Financing and carry | [Capital necessary bound](review/2026-11-10/capital-bound/review.md) rejects all nine retained funding roles even at its optimistic one-leg 20x reference floor. The [annual study](review/2026-11-09/year-funding/review.md) and consumed weekly partial remain closed under their literal triggers. Native financing, collateral, continuous solvency and paired costs precede another fit. |
-| Option payoff and settlement | [Primary option terms](review/2026-11-10/pdf-source/review.md) retain unresolved call/put references. [Fully paid options](review/2026-11-10/fully-paid-options/review.md) supply conditional algebra. [Legal-source routing](review/2026-11-11/clearing-index/review.md) leaves the authoritative revision and reference/sign reconciliation unresolved. [September 25 settlement](review/2026-11-09/settlement-equivalence/review.md) lacks the exact futures delivery record. Preserve each source gate. |
-| Polymarket covers | [NYC](review/2026-11-10/nyc-nov11-frontier/review.md), [Seoul](review/2026-11-10/seoul-nov12-frontier/review.md) and [BTC](review/2026-11-11/btc-nov12-ladder/review.md) are consumed. [NFL joint covers](review/2026-11-11/score-cover/review.md) have exact unit cost/floor in the retained proxy model; residual expected value is unproved. Missing quotes stay missing; BTC observation rules failed. |
-| Commodity hedges | [Session basis](review/2026-11-10/commodity-sessions/review.md) binds the vendor-index/order-book switch. Require exact settlement samples and executable side-specific exit bounds before assigning a hedge floor. |
-| Equity wrappers | [BITO](review/2026-11-11/bito-unit/review.md), [Samsung](review/2026-11-10/samsung-reconciliation/review.md) and [fees](review/2026-11-11/tradfi-fee-notices/review.md) bind specific clocks/units. [APPB](review/2026-11-10/appb-mapping/review.md) and [dividends](review/2026-11-11/bstock-distribution/review.md) failed admission. Exact wrapper/hedge identity remains necessary. |
-| Cash and clocks | [Paired cash](review/2026-11-09/paired-inventory-cash/review.md), [reserved Spot cash](review/2026-11-09/spot-reserved-cash/review.md), [native clock audit](review/2026-11-09/spot-clock-audit/review.md) and [timed replay](review/2026-11-09/timed-snapshot-normalization/review.md) retain causal availability and orphan ranges. Full paired coverage, native cash/fees and independent clock offsets remain unqualified. |
-| Other source gates | [RWUSD exits](review/2026-11-10/rwusd-spot/review.md), [partial funding information](review/2026-11-10/funding-fixing/review.md), [partial fixing](review/2026-11-10/fixing-floor-source/review.md) and [finality/cash](review/2026-11-10/finality-cash/review.md) retain their exact source limits. A coupon sign or another holder's redemption time does not establish this bot's usable cash. |
+Keep Polymarket and Binance decisions separate. Use eligible retained evidence
+for a decisive optimistic rejection where possible. The
+[routing distinction](review/2026-11-11/routing-access/review.md) leaves Binance
+AOR access and matched proceeds unresolved. The
+[carry capital bound](review/2026-11-10/capital-bound/review.md) and
+[annual funding study](review/2026-11-09/year-funding/review.md) retain their
+exact scopes and retry conditions. Polymarket's
+[US fees](review/2026-11-11/us-fee-supersession/review.md) require current native
+tiers and fill evidence. The [score covers](review/2026-11-11/score-cover/review.md)
+leave a residual probability and cost question. Use the complete registry and
+previous handoff for options, settlement, commodities, wrappers and clock
+evidence when those families are selected.
 
 ## Execution and capital
 
 - [Runtime enrollment](review/2026-11-10/runtime-storage-enrollment/review.md)
-  requires independent UUID/file identity and noncreating ordinary access.
-  Missing/replaced storage blocks opening. Explicit setup starts Stop latched;
-  prepared-state recovery preserves existing Stop and UNKNOWN obligations.
-- [Ordinary Binance fencing](review/2026-11-10/owned-runtime-fence/review.md),
-  [scope enrollment](review/2026-11-10/binance-scope-enrollment/review.md),
-  [post-dispatch persistence](review/2026-11-10/post-dispatch-storage/review.md)
-  and [native receipts](review/2026-11-10/spot-response-receipts/review.md)
-  close their reproduced gaps. Bound legacy version 2 retains owned recovery;
-  new exposure requires verified migration. Account UID, coordinated rollback,
-  universal writer fencing and recovery/rearm remain open.
-  [Loss admission](review/2026-11-11/opening-policy-transaction/review.md) binds
-  ordinary openings through SDK dispatch. Polymarket binds
-  [local generations](review/2026-12-01/polymarket-decision-generation/review.md)
-  and [persisted Pause epochs](review/2026-12-01/durable-pause-fence/review.md)
-  through dispatch. [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
-  also rechecks the Pause epoch. Paired policy and independent supervision remain open.
-  [Valuation](review/2026-11-11/capital-valuation/review.md) and
-  [cash peak](review/2026-11-11/cash-peak-risk/review.md) bind scoped marks and retained cash.
-  [Signed residuals](review/2026-11-11/signed-residual/review.md)
-  preserve positive quantities. [Spot application](review/2026-11-11/terminal-application/review.md)
-  reconciles cumulative cash under ownerless Stop.
-  [Stopped collection](review/2026-11-11/close-collection/review.md) has bounded original-order reads.
-  [Operator collection](review/2026-11-11/recovery-workflow/review.md) connects pending inspection,
-  bounded reads and Spot application with cached/uncertain outcomes. Operators
-  can list unresolved local IDs before selecting a close to inspect.
-  [Opening and close recovery](RUNTIME_CONTROL_STORAGE.md) resolves exact
-  terminal zero fills under Stop. Filled openings and USD-M closes, guided
-  forms, legacy application, account qualification and rearm remain open.
-- The [Spot roundtrip](review/2026-11-10/roundtrip-command/review.md) routes both
-  writes through the enrolled durable gateway. Only the receipt-owned second
-  SELL uses closing authority through Stop. The [dispatch procedure](SPOT_ROUNDTRIP.md)
-  binds both legs to their committed revisions and checks preflight age at send time.
-  Actual scope, cash, commission/fee
-  assets, filters, partial recovery and a complete native testnet operation
-  remain integration work. Follow [its procedure](SPOT_ROUNDTRIP.md) and
-  [storage recovery](RUNTIME_CONTROL_STORAGE.md); never erase guards to rearm.
-- Polymarket [opening approval](review/2026-11-10/opening-revision/review.md)
-  binds the ledger revision. [Wallet backing](review/2026-11-10/wallet-backing/review.md)
-  checks configured allocation against funding plus owned basis. Shortfall
-  blocks further openings for the session; owned reduction uses separate authority.
-- [Stop recovery](review/2026-11-10/stop-recovery/review.md) preserves authenticated
-  services for owned closing. [Venue HTTP containment](review/2026-11-11/public-http/review.md)
-  covers ordinary V2 SDK/public reads without request replay; position pagination
-  shares one deadline. Signing, independent gateway supervision and crash/reboot
-  acceptance remain incomplete.
+  binds the original controller and files. Preserve Stop and UNKNOWN through
+  storage loss, migration and explicit rearm. Account UID qualification and
+  universal native write fencing remain open.
+- [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
+  binds the persisted Pause epoch at dispatch. The
+  [scoped loss policy](BINANCE_CAPITAL_POLICY.md) governs ordinary and paired
+  opening authority. Continue independent supervision and remaining writer
+  integration. The [release reassessment](review/2026-12-01/release-reassessment/review.md)
+  sets cross-version profile and operator acceptance conditions.
+- The [operator recovery procedure](RUNTIME_CONTROL_STORAGE.md) covers local
+  inspection, bounded exact reads, cached evidence and zero-fill application.
+  Filled openings and USD-M closes, legacy application, guided forms and
+  explicit rearm still need their own proof. The
+  [Spot roundtrip procedure](SPOT_ROUNDTRIP.md) binds leg revisions. Receipt-owned
+  second SELL authority survives Stop. Actual testnet lifecycle and cash
+  qualification remain open.
+- Polymarket binds [decision generations](review/2026-12-01/polymarket-decision-generation/review.md),
+  [durable Pause](review/2026-12-01/durable-pause-fence/review.md) and
+  [forced-exit timing](review/2026-12-01/polymarket-forced-exit-cutoff/review.md).
+  Owned reduction uses separate authority. Requalify changed runtime source
+  against its implementation manifest before any production grant.
 
-## Models, supervision and operator
+## Models and operator
 
-- The [fifteen-minute numerical predictor](review/2026-11-11/round16-worker/review.md)
-  is integrated with a session-owned worker. Windows fixtures cover ridge/LightGBM
-  parity, invalid/expired replies and Stop with a hung child, followed by recovery.
-  [Linux worker teardown](review/2026-12-01/linux-worker-parent-exit/review.md) covers controller death.
-- The [five-minute scorer](review/2026-11-11/round21-scoring/review.md) releases
-  intake during numerical work and revokes in-flight/cached forecasts across
-  required source epochs. [Dispatch admission](review/2026-11-11/dispatch-admission/review.md)
-  rechecks source, intent TTL and runtime authority after HTTP queue/startup,
-  before order IPC. Sent or conflicting outcomes retain recovery obligations.
-  [Owned five-minute inference](review/2026-11-11/round21-worker/review.md)
-  contains model compilation/evaluation; CPU fixtures cover parity, reply faults
-  and persisted Stop before recovery. GPU/POSIX qualification remains open.
-- [Owned discovery](review/2026-11-10/owned-discovery/review.md),
-  [startup Stop](review/2026-11-10/startup-stop/review.md) and
-  [shared five-minute discovery](review/2026-11-10/shared-discovery/review.md)
-  preserve child teardown before recovery. [Decision expiry](review/2026-11-10/decision-expiry/review.md)
-  rejects late results and prevents overlapping abandoned decisions. These
-  component boundaries do not complete independent trading supervision.
-- [Autonomous payoff admission](review/2026-11-11/model-entry/review.md) rejects
-  stale cost tags; owned closing remains available. [Selection](review/2026-11-10/selection-risk-integrity/review.md)
-  is heuristic; [method access](review/2026-11-11/selection-methods/review.md) failed.
-  Causal net targets, dependence and untouched utility precede training. Require
-  verified GPU backend/precision and useful data/bottleneck evidence. LLMs
-  cannot override Stop, ownership or closing.
-- [Native operator controls](review/2026-11-11/operator-control/review.md) give
-  Stop priority during Pause and reject stale status. [Workspace repair](review/2026-11-11/operator-workspace/review.md)
-  fixes System/Risk overlap at 1280×860 DIPs, labels both venues simulated and
-  binds hidden exports to a page; 61 focused cases and Release checks pass.
-  [Background status](review/2026-12-01/native-status-shutdown/review.md) has
-  a 15-second deadline and ends its process tree when the app closes.
-  Real data freshness, other pages/states, keyboard/accessibility, broader DPI
-  and persistent policy acceptance remain open. Use bounded hidden previews;
-  never repeat black-frame probes or foreground activation.
+- The [fifteen-minute](review/2026-11-11/round16-worker/review.md) and
+  [five-minute](review/2026-11-11/round21-worker/review.md) workers have bounded
+  fault and teardown checks. [Linux parent exit](review/2026-12-01/linux-worker-parent-exit/review.md)
+  is covered. The full independent gateway, GPU and installed-profile proof
+  remain open. Model signals have no authority to override Stop or ownership.
+- The [native operator controls](review/2026-11-11/operator-control/review.md)
+  preserve Stop priority. [Background status](review/2026-12-01/native-status-shutdown/review.md)
+  owns its deadline and process tree. Continue freshness, accessibility,
+  DPI and shared profile acceptance. Use bounded hidden previews.
 
-## Maintenance and full qualification
+## Verification and publication
 
-The [dependency cohort](review/2026-11-10/dependencies/review.md) passed its isolated
-scope. Verify alert inventory, scanner coverage and provider availability independently.
-[Feedback repair](review/2026-11-11/feedback-repair/review.md) passed 48 affected
-cases plus Ruff, terminology and Vulture scopes. Tests fetch the original public
-Git objects for historical assertions. Protected inputs, broader fixture repairs
-and hosted acceptance remain open.
-
-Preserve licensing and readable source. [Commercial protection](WORK_PRIORITIES.md#commercial-code-protection-recorded-not-implemented)
-needs clean-host qualification. The main revamp precedes the line-bound review
-and final bug hunt.
-
-Follow the [connector publication rules](AI_COMMIT_IDENTITY.md) and preserve
-original result identities.
-
-[Storage relocation](review/2026-11-09/research-storage/review.md) is complete.
-Preserve its dataset, migration state and automatic-review deletion boundary.
+Host and dependency status need current evidence. Preserve full artifacts and
+use concise scoped summaries. Read the [assessment](REPO_STATE_2026_11_11.md)
+and [priorities](WORK_PRIORITIES.md) for the remaining product and commercial
+requirements. Follow [connector publication](AI_COMMIT_IDENTITY.md). Preserve
+original result identities and the completed
+[storage migration](review/2026-11-09/research-storage/review.md).

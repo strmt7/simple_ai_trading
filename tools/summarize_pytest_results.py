@@ -46,7 +46,7 @@ def main() -> None:
     summary = summarize(args.report)
     encoded = json.dumps(summary, indent=2) + "\n"
     args.output.write_text(encoded, encoding="utf-8")
-    print(encoded, end="")
+    print(json.dumps(summary, separators=(",", ":")))
 
 
 if __name__ == "__main__":

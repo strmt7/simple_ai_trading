@@ -55,6 +55,7 @@ jobs:
           printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
       - name: Install project and test dependencies
+        id: project-dependencies
         run: uv sync --locked --extra foundation-ai --extra gpu --extra polymarket-live --extra reporting --group test
 
       - name: Audit financial terminology
@@ -78,7 +79,6 @@ jobs:
         if: ${{ !cancelled() && (steps.python-tests.outcome == 'success' || steps.python-tests.outcome == 'failure') }}
         run: |
           uv run --locked coverage xml --fail-under=0
-          uv run --locked coverage report --fail-under=0
           uv run --locked coverage html --fail-under=0
           uv run --locked coverage report --format=total
 
@@ -89,6 +89,7 @@ jobs:
         run: uv run --locked diff-cover coverage.xml --compare-branch="$COVERAGE_BASE" --fail-under=95
 
       - name: Smoke POSIX launchers
+        if: ${{ !cancelled() && steps.project-dependencies.outcome == 'success' }}
         run: |
           sh ./run-shell.sh --help
           sh ./run-gui.sh --help
