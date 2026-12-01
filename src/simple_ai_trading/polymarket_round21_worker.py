@@ -14,11 +14,8 @@ import time
 import numpy as np
 
 from .owned_worker import owned_worker_command
-from .polymarket_inference_process import (
-    PolymarketInferenceProcess,
-    read_bootstrap,
-    receive_exact,
-)
+from .owned_worker_channel import read_bootstrap, receive_exact
+from .polymarket_inference_process import PolymarketInferenceProcess
 from .polymarket_round21_model import (
     Round21InferencePanel,
     Round21ProbabilityBatch,

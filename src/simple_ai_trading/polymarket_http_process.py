@@ -22,13 +22,16 @@ import httpx
 from py_clob_client_v2.exceptions import PolyApiException
 
 from .owned_worker import owned_worker_command
-from .polymarket_inference_process import read_bootstrap, receive_exact
+from .owned_worker_channel import (
+    BOOTSTRAP_HEADER as _BOOTSTRAP_HEADER,
+    read_bootstrap,
+    receive_exact,
+)
 from .polymarket_order_dispatch import OrderDispatchAdmission
 from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
 
 
 _HEADER = struct.Struct("!QI")
-_BOOTSTRAP_HEADER = struct.Struct("!II")
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_BOOTSTRAP_BYTES = 16 * 1024
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]

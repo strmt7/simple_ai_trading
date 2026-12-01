@@ -11,6 +11,7 @@ import textwrap
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "simple_ai_trading"
 LIVE_BOUNDARY_IMPORTS = {
     "owned_worker.py": frozenset(),
+    "owned_worker_channel.py": frozenset(),
     "polymarket_live.py": frozenset({"polymarket_order_dispatch"}),
     "polymarket_order_dispatch.py": frozenset(),
     "polymarket_sdk_transport.py": frozenset(
@@ -19,7 +20,7 @@ LIVE_BOUNDARY_IMPORTS = {
     "polymarket_http_process.py": frozenset(
         {
             "owned_worker",
-            "polymarket_inference_process",
+            "owned_worker_channel",
             "polymarket_order_dispatch",
             "polymarket_sdk_transport",
             "windows_owned_job",

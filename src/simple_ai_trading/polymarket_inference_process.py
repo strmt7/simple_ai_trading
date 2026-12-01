@@ -8,59 +8,20 @@ import hashlib
 import os
 from pathlib import Path
 import socket
-import struct
 import subprocess  # nosec B404 - subclass supplies a fixed interpreter/module
 from tempfile import TemporaryFile
 from threading import Event, Lock
-import time
 
+from .owned_worker_channel import (
+    BOOTSTRAP_HEADER as _BOOTSTRAP_HEADER,
+    MAX_BOOTSTRAP_BYTES as _MAX_BOOTSTRAP_BYTES,
+    MAX_SHARE_BYTES as _MAX_SHARE_BYTES,
+)
 from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
 
 
-_BOOTSTRAP_HEADER = struct.Struct("!II")
 _DIGEST_BYTES = 32
-_MAX_SHARE_BYTES = 4_096
-_MAX_BOOTSTRAP_BYTES = 64 * 1024 * 1024
 _REAP_SECONDS = 2
-
-
-def receive_exact(
-    peer: socket.socket, size: int, *, deadline: float | None = None
-) -> bytes:
-    received = bytearray()
-    while len(received) < size:
-        if deadline is not None:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("Inference response deadline expired")
-            peer.settimeout(remaining)
-        chunk = peer.recv(size - len(received))
-        if not chunk:
-            if received:
-                raise EOFError("Inference received a truncated frame")
-            return b""
-        received.extend(chunk)
-    return bytes(received)
-
-
-def read_bootstrap(descriptor: int, maximum_bytes: int) -> tuple[socket.socket, bytes]:
-    import sys
-
-    with sys.stdin.buffer as source:
-        share_size, payload_size = _BOOTSTRAP_HEADER.unpack(
-            source.read(_BOOTSTRAP_HEADER.size)
-        )
-        if not (
-            0 <= share_size <= _MAX_SHARE_BYTES
-            and 0 < payload_size <= min(maximum_bytes, _MAX_BOOTSTRAP_BYTES)
-        ):
-            raise ValueError("Inference bootstrap bounds differ")
-        share = source.read(share_size)
-        payload = source.read(payload_size)
-        if len(share) != share_size or len(payload) != payload_size or source.read(1):
-            raise ValueError("Inference bootstrap size differs")
-    connection = socket.fromshare(share) if share else socket.socket(fileno=descriptor)
-    return connection, payload
 
 
 class PolymarketInferenceProcess:

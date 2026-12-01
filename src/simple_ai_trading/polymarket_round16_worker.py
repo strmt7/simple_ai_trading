@@ -11,11 +11,8 @@ import time
 import numpy as np
 
 from .owned_worker import owned_worker_command
-from .polymarket_inference_process import (
-    PolymarketInferenceProcess,
-    read_bootstrap,
-    receive_exact as _receive_exact,
-)
+from .owned_worker_channel import read_bootstrap, receive_exact as _receive_exact
+from .polymarket_inference_process import PolymarketInferenceProcess
 from .polymarket_round16_shadow import (
     ROUND16_FEATURE_NAMES,
     VerifiedRound16ShadowPredictor,
