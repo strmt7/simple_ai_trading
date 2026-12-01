@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"a135ae694597a648dd6d48b2a3830a47e2347092da213515ec08732c1fae05e8";
+inline constexpr const wchar_t* kCommandContractSha256 = L"bac32dda0977f7d6f39f86bdf9415ad41f9a75fc4108fa80b432e6c532557965";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1044,6 +1044,11 @@ inline constexpr CommandOptionSpec kOptions_recover_close[] = {
     {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
 };
 
+inline constexpr CommandOptionSpec kOptions_recover_open[] = {
+    {L"--data-dir", L"data_dir", L"", L"", L"existing owned execution directory", L"1", true, true, false},
+    {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
+};
+
 inline constexpr CommandOptionSpec kOptions_report[] = {
     {L"--account", L"account", L"", L"false", L"include authenticated account state", L"0", false, false, false},
     {L"--doctor", L"doctor", L"", L"true", L"include readiness checks", L"0", false, false, false},
@@ -1500,6 +1505,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"prepare", L"usage: simple-ai-trading prepare [-h] [--historical HISTORICAL] [--model MODEL] [--limit LIMIT] [--batch-size BATCH_SIZE] [--preset {balanced,custom,quick,thorough}] [--epochs EPOCHS] [--learning-rate LEARNING_RATE] [--l2-penalty L2_PENALTY] [--seed SEED] [--start-cash START_CASH] [--walk-forward] [--no-walk-forward] [--walk-forward-train WALK_FORWARD_TRAIN] [--walk-forward-test WALK_FORWARD_TEST] [--walk-forward-step WALK_FORWARD_STEP] [--calibrate-threshold] [--no-calibrate-threshold] [--online-doctor]", kOptions_prepare, 18},
     {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 3},
     {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 13},
+    {L"recover-open", L"usage: simple-ai-trading recover-open [-h] --data-dir DATA_DIR [--json]", kOptions_recover_open, 2},
     {L"report", L"usage: simple-ai-trading report [-h] [--account] [--doctor] [--no-doctor] [--online] [--input INPUT] [--model MODEL]", kOptions_report, 6},
     {L"risk", L"usage: simple-ai-trading risk [-h] [--model MODEL] [--paper] [--live] [--leverage LEVERAGE] [--json]", kOptions_risk, 5},
     {L"shell", L"usage: simple-ai-trading shell [-h]", nullptr, 0},
@@ -1607,6 +1613,7 @@ inline constexpr WorkflowCommandSpec kWorkflowCommands[] = {
     {L"Risk", L"Evidence and reporting", L"source-grades"},
     {L"Risk", L"Owned close recovery", L"recover-close"},
     {L"Risk", L"Owned close recovery", L"capital-policy"},
+    {L"Risk", L"Owned opening recovery", L"recover-open"},
     {L"Data", L"Market data", L"fetch"},
     {L"Data", L"Market data", L"data-sync"},
     {L"Data", L"Market data", L"archive-sync"},

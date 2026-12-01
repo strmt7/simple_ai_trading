@@ -207,6 +207,7 @@ _WORKFLOW_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("audit", "report", "signals", "source-grades"),
     ),
     ("Risk", "Owned close recovery", ("recover-close", "capital-policy")),
+    ("Risk", "Owned opening recovery", ("recover-open",)),
     (
         "Data",
         "Market data",

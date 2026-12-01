@@ -113,6 +113,21 @@ class BinanceOpenIntentJournal:
                 "journal belongs to a different or missing execution scope"
             )
 
+    def _original_scope(self, connection: sqlite3.Connection) -> BinanceExecutionScope:
+        rows = connection.execute(
+            "SELECT id, scope_json FROM execution_scope LIMIT 2"
+        ).fetchall()
+        if (
+            len(rows) != 1
+            or rows[0][0] != 1
+            or not isinstance(rows[0][1], str)
+            or not 0 < len(rows[0][1]) <= 1024
+        ):
+            raise OpenIntentError("original execution scope is missing or unreadable")
+        scope = BinanceExecutionScope(**json.loads(rows[0][1]))
+        self._bind_scope(connection, scope)
+        return scope
+
     def _prepare_scope(
         self, transaction: PositionTransaction, scope: BinanceExecutionScope
     ) -> None:
@@ -332,41 +347,48 @@ class BinanceOpenIntentJournal:
 
     def pending_position(self, *, scope: BinanceExecutionScope) -> OpenPosition | None:
         """Read an exact scope-bound obligation without changing it or querying a venue."""
-        from .positions import OpenPosition
-
         if not isinstance(scope, BinanceExecutionScope):
             raise OpenIntentError("recovery requires an execution scope")
         if not Path(self.path).exists():
             return None
         try:
             with closing(self._connect()) as connection:
-                self._bind_scope(connection, scope)
-                rows = connection.execute(
-                    "SELECT client_id, position_id, request_json FROM open_intent "
-                    "WHERE state IS NOT 'RECORDED' LIMIT 2"
-                ).fetchall()
-            if not rows:
-                return None
-            if len(rows) != 1:
-                raise OpenIntentError("multiple unresolved openings require review")
-            client_id, position_id, request_json = rows[0]
-            payload = json.loads(request_json)
-            if not isinstance(payload, dict) or payload.get("intent_version") != 2:
-                raise OpenIntentError("legacy opening has no verified execution scope")
-            if payload.get("execution_scope") != asdict(scope):
-                raise OpenIntentError("opening belongs to a different execution scope")
-            position = OpenPosition(**payload["position_template"])
-            if (
-                position.open_client_order_id != client_id
-                or position.id != position_id
-                or self._request(position, scope) != request_json
-            ):
-                raise OpenIntentError("opening intent payload is inconsistent")
-            return position
+                connection.execute("BEGIN")
+                pending = self._pending_request(connection, scope=scope)
+                return None if pending is None else pending[0]
         except OpenIntentError:
             raise
         except (sqlite3.Error, OSError, KeyError, TypeError, ValueError):
             raise OpenIntentError("opening recovery record is unreadable") from None
+
+    def _pending_request(
+        self, connection: sqlite3.Connection, *, scope: BinanceExecutionScope
+    ) -> tuple[OpenPosition, str] | None:
+        from .positions import OpenPosition
+
+        self._bind_scope(connection, scope)
+        rows = connection.execute(
+            "SELECT client_id, position_id, request_json FROM open_intent "
+            "WHERE state IS NOT 'RECORDED' LIMIT 2"
+        ).fetchall()
+        if not rows:
+            return None
+        if len(rows) != 1:
+            raise OpenIntentError("multiple unresolved openings require review")
+        client_id, position_id, request_json = rows[0]
+        payload = json.loads(request_json)
+        if not isinstance(payload, dict) or payload.get("intent_version") != 2:
+            raise OpenIntentError("legacy opening has no verified execution scope")
+        if payload.get("execution_scope") != asdict(scope):
+            raise OpenIntentError("opening belongs to a different execution scope")
+        position = OpenPosition(**payload["position_template"])
+        if (
+            position.open_client_order_id != client_id
+            or position.id != position_id
+            or self._request(position, scope) != request_json
+        ):
+            raise OpenIntentError("opening intent payload is inconsistent")
+        return position, request_json
 
     def validate_result(self, requested: OpenPosition, recorded: OpenPosition) -> None:
         """Reject mismatched or unresolved local fill records before ledger persistence."""

@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 from contextlib import closing
 from dataclasses import asdict
-import hashlib
-import json
 from pathlib import Path
 import re
 import sqlite3
@@ -27,27 +25,16 @@ from .binance_recovery_reads import (
     _validated_timeout,
     collect_stopped_closing_recovery,
 )
+from .binance_terminal_fills import terminal_fill_observation
 from .positions import PositionsStore
 
 
 def _original_scope(store: PositionsStore) -> tuple[BinanceExecutionScope, str]:
-    with closing(store.opening_intents._connect()) as connection:
-        rows = connection.execute(
-            "SELECT id, scope_json FROM execution_scope LIMIT 2"
-        ).fetchall()
-        if (
-            len(rows) != 1
-            or rows[0][0] != 1
-            or not isinstance(rows[0][1], str)
-            or not 0 < len(rows[0][1]) <= 1024
-        ):
-            raise OpenIntentError("original execution scope is missing or unreadable")
-        scope = BinanceExecutionScope(**json.loads(rows[0][1]))
-        store.opening_intents._bind_scope(connection, scope)
-    canonical = json.dumps(
-        asdict(scope), sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode("ascii")
-    return scope, hashlib.sha256(canonical).hexdigest()
+    journal = store.opening_intents
+    with closing(journal._connect()) as connection:
+        connection.execute("BEGIN")
+        scope = journal._original_scope(connection)
+    return scope, scope.digest()
 
 
 def _digest(value: object) -> bool:
@@ -93,13 +80,7 @@ def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | No
     if evidence is None:
         return None
     execution = evidence.execution
-    observation = {
-        "status": execution.order.status,
-        "executed_quantity": execution.executed_quantity,
-        "quote_quantity": execution.quote_quantity,
-        "fill_count": len(execution.fills),
-        "commissions": dict(execution.commissions),
-    }
+    observation = terminal_fill_observation(execution)
     if evidence.futures_realized_pnl is not None:
         observation.update(
             futures_reported_realized_pnl=evidence.futures_realized_pnl,

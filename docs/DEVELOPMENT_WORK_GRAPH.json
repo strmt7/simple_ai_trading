@@ -230,12 +230,13 @@
         "src/simple_ai_trading/binance_close_recovery.py",
         "src/simple_ai_trading/cli.py",
         "docs/RUNTIME_CONTROL_STORAGE.md",
-        "docs/review/2026-12-01/usdm-terminal-cash-evidence/review.md"
+        "docs/review/2026-12-01/usdm-terminal-cash-evidence/review.md",
+        "docs/review/2026-12-01/local-opening-inspection/review.md"
       ],
       "status": "partially_complete",
       "title": "Complete explicit operator close recovery",
-      "progress_evidence": "docs/review/2026-12-01/usdm-terminal-cash-evidence/evidence.json",
-      "remaining": "Guided native forms, filled USD-M application with original lot basis and attributable cash/income, legacy application, account qualification, controlled lost-owner migration and explicit rearm."
+      "progress_evidence": "docs/review/2026-12-01/local-opening-inspection/evidence.json",
+      "remaining": "Bounded opening collection and application, guided native forms, filled USD-M close application with original lot basis and attributable cash/income, legacy application, account qualification, controlled lost-owner migration and explicit rearm."
     },
     {
       "depends_on": [

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
+from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from .binance_execution_scope import BinanceExecutionScope
@@ -23,6 +25,16 @@ if TYPE_CHECKING:
 
 
 _COLUMNS = ("client_id", "request_json", "order_json", "trades_json", "evidence_json")
+
+
+@dataclass(frozen=True)
+class OpeningRecoveryInspection:
+    scope: BinanceExecutionScope
+    client_order_id: str | None = None
+    symbol: str | None = None
+    request_sha256: str | None = None
+    recovery_sha256: str | None = None
+    terminal_evidence: TerminalFillEvidence | None = None
 
 
 def _encode(value: object) -> str:
@@ -57,8 +69,19 @@ def _retained(
         record = _read_record(connection, position.open_client_order_id)
     if record is None:
         return None
+    return _validate_retained(
+        position, scope, journal._request(position, scope), record
+    )
+
+
+def _validate_retained(
+    position: OpenPosition,
+    scope: BinanceExecutionScope,
+    request_json: str,
+    record: tuple,
+) -> TerminalFillEvidence:
     request, order, trades, encoded = record
-    if request != journal._request(position, scope):
+    if request != request_json:
         raise OpenIntentError("retained recovery belongs to a different intent")
     evidence = validate_terminal_fills(
         position, scope, json.loads(order), json.loads(trades)
@@ -66,6 +89,39 @@ def _retained(
     if encoded != _encode(terminal_fill_evidence_payload(evidence)):
         raise OpenIntentError("retained recovery evidence is inconsistent")
     return evidence
+
+
+def inspect_opening_recovery(
+    journal: BinanceOpenIntentJournal,
+) -> OpeningRecoveryInspection:
+    """Observe the original request and any terminal receipt in one local snapshot."""
+    try:
+        with closing(journal._connect()) as connection:
+            connection.execute("BEGIN")
+            scope = journal._original_scope(connection)
+            pending = journal._pending_request(connection, scope=scope)
+            if pending is None:
+                return OpeningRecoveryInspection(scope)
+            position, request = pending
+            client_id = position.open_client_order_id
+            record = _read_record(connection, client_id)
+            if record is None:
+                evidence, recovery_digest = None, None
+            else:
+                evidence = _validate_retained(position, scope, request, record)
+                recovery_digest = sha256(_encode(record).encode()).hexdigest()
+            return OpeningRecoveryInspection(
+                scope=scope,
+                client_order_id=client_id,
+                symbol=position.symbol,
+                request_sha256=sha256(request.encode()).hexdigest(),
+                recovery_sha256=recovery_digest,
+                terminal_evidence=evidence,
+            )
+    except OpenIntentError:
+        raise
+    except (OSError, sqlite3.Error, KeyError, TypeError, ValueError):
+        raise OpenIntentError("opening recovery inspection is unavailable") from None
 
 
 def collect_opening_recovery(

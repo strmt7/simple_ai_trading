@@ -1,0 +1,36 @@
+{
+  "parent": "db2e9c0d4540bc1d0fd82ce39c9ead2f9da25f08",
+  "combined_coverage_base": "76b0951baa6c1dc1ed51a5691ecd616b7f1da281",
+  "captured_at_utc": "2026-12-01T18:31:46+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "7682d44ef8f1775f18ef72d39f3e80be40d1faf6a11598e582f605b28c4103b4",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "0792f9ea56dfa7ab71c8398df640c5dbc216b77086f9d861e05ffcd7b48c4937",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "db05aee917649bde65edcb3d6888da74af2da85e14d9cdf2e6d73aa5d26746f6",
+    "docs/review/2026-12-01/local-opening-inspection/review.md": "a86d12989a9db5f06b17f4fd911a4e4b30825e1ec2a9b19d4693dbfb805b478e",
+    "native/windows/generated/command_contract.hpp": "6e16adb42d64734d09db01098b7346ff4aba13d058fe7f2caafe8be4acf4843c",
+    "src/simple_ai_trading/binance_close_application_cli.py": "3a758b972101fd29f0714dde76d3c28756c8ef8e90198103c68c24277da94072",
+    "src/simple_ai_trading/binance_execution_scope.py": "ec7c9c9ec7b9b497c571184aa51bb3d6992def3150fc39679f559f09e0c3e435",
+    "src/simple_ai_trading/binance_open_intents.py": "bff6d325000f5b977443934c925610a504408f039c35e141c7e4c931f2b564df",
+    "src/simple_ai_trading/binance_open_recovery.py": "05370d27745e29411a7208e939b317b7b5041892ac7912944196da8589f92f05",
+    "src/simple_ai_trading/binance_terminal_fills.py": "d5418fd739411e1a061adefb8244053cb0983728a5eb5dff3debe814dd74a257",
+    "src/simple_ai_trading/cli.py": "b728273d34709ccab507e8ffa37fa952f3e7e70141ddc12fac1b90ae84bf0b69",
+    "src/simple_ai_trading/command_contract.py": "a2d684b2b6c849c5741bb19917ff55876f08005cc9e3f82d044d2c964e7370a4",
+    "tests/test_open_recovery_operator_cli.py": "872d31d2191932857a89a1f409e38e8ad751e600cfbbcd14f56374b64c917002"
+  },
+  "verification": {
+    "baseline_reproductions": 6,
+    "baseline_junit_sha256": "3289ac52448d6bd7bec365b6caab1101e6b979d9748b6d024fc9777f1b73699f",
+    "combined_passing_tests": 445,
+    "combined_skips": 3,
+    "combined_failures": 0,
+    "combined_junit_sha256": "94ee45149c305aec57f8685e2a3d1183f5e207f58960baf1032c15f805ad2150",
+    "combined_covered_changed_lines": 148,
+    "combined_changed_lines": 148,
+    "generated_windows_contract_cpp20": "passed"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

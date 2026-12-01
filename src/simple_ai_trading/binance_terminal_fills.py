@@ -89,6 +89,19 @@ def terminal_fill_evidence_payload(evidence: TerminalFillEvidence) -> dict:
     return payload
 
 
+def terminal_fill_observation(evidence: TerminalFillEvidence) -> dict:
+    observation = {
+        "status": evidence.order.status,
+        "executed_quantity": evidence.executed_quantity,
+        "quote_quantity": evidence.quote_quantity,
+        "fill_count": len(evidence.fills),
+        "commissions": dict(evidence.commissions),
+    }
+    if evidence.futures_margin_asset is not None:
+        observation["futures_reported_margin_asset"] = evidence.futures_margin_asset
+    return observation
+
+
 def validate_terminal_order(
     requested: OpenPosition,
     scope: BinanceExecutionScope,

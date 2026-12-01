@@ -174,6 +174,20 @@ order. Repeated application is local and idempotent. Its result describes this
 particular application, not current account balances or global flatness. Guided
 native forms, broader product application and explicit rearm remain unfinished.
 
+### Inspect a pending opening
+
+Use the existing owned execution directory to inspect its original opening
+request and any retained terminal receipt.
+
+```text
+simple-ai-trading recover-open --data-dir "<existing-owned-directory>" --json
+```
+
+The result includes the original execution scope digest, client ID and request
+digest. When evidence exists, it includes the retained receipt digest and
+terminal observation. The Windows Expert Commands list offers `recover-open`
+in Risk under Owned opening recovery. [Verification](review/2026-12-01/local-opening-inspection/review.md)
+
 ### Local operator command
 
 The native Overview's Reconciliation row and `status --compact` distinguish

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 BINANCE_SPOT_TESTNET = "https://testnet.binance.vision"
 BINANCE_SPOT_DEMO = "https://demo-api.binance.com"
@@ -26,6 +27,12 @@ class BinanceExecutionScope:
     origin: str
     market_type: str
     credential_fingerprint: str
+
+    def digest(self) -> str:
+        canonical = json.dumps(
+            asdict(self), sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("ascii")
+        return hashlib.sha256(canonical).hexdigest()
 
     def __post_init__(self) -> None:
         origins = {

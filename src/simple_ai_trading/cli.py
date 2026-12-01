@@ -591,6 +591,19 @@ def _build_parser() -> argparse.ArgumentParser:
     parser_reconcile.add_argument("--quantity-tolerance", type=float, default=1e-8)
     parser_reconcile.set_defaults(func=command_reconcile)
 
+    parser_recover_open = subparsers.add_parser(
+        "recover-open",
+        help="inspect a pending owned opening and any retained terminal receipt",
+    )
+    parser_recover_open.add_argument(
+        "--data-dir",
+        type=Path,
+        required=True,
+        help="existing owned execution directory",
+    )
+    parser_recover_open.add_argument("--json", action="store_true")
+    parser_recover_open.set_defaults(func=command_recover_open)
+
     parser_recover_close = subparsers.add_parser(
         "recover-close",
         help="inspect owned closes, collect status/fills, or apply Spot and zero-fill USD-M evidence",
@@ -7401,6 +7414,62 @@ def command_risk(args: argparse.Namespace) -> int:
         load_runtime_fn=load_runtime,
         load_strategy_fn=load_strategy,
     )
+
+
+def command_recover_open(args: argparse.Namespace) -> int:
+    from .binance_open_intents import OpenIntentError
+    from .binance_open_recovery import inspect_opening_recovery
+    from .binance_terminal_fills import terminal_fill_observation
+    from .positions import PositionsStore
+
+    payload: dict[str, object] = {"account_queried": False}
+    status = 0
+    try:
+        inspected = inspect_opening_recovery(
+            PositionsStore(args.data_dir).opening_intents
+        )
+    except OpenIntentError as exc:
+        status = 2
+        payload.update(status="unavailable", message=str(exc))
+    else:
+        pending = inspected.client_order_id is not None
+        payload.update(
+            status="pending" if pending else "no_pending_opening",
+            message=(
+                "Inspected the unresolved local opening."
+                if pending
+                else "The journal has no unresolved opening."
+            ),
+            venue_origin=inspected.scope.origin,
+            market_type=inspected.scope.market_type,
+            execution_scope_sha256=inspected.scope.digest(),
+            client_order_id=inspected.client_order_id,
+            symbol=inspected.symbol,
+            request_sha256=inspected.request_sha256,
+            recovery_sha256=inspected.recovery_sha256,
+            terminal_observation=(
+                terminal_fill_observation(inspected.terminal_evidence)
+                if inspected.terminal_evidence is not None
+                else None
+            ),
+        )
+    output = sys.stdout if status == 0 else sys.stderr
+    if args.json:
+        print(json.dumps(payload, indent=2), file=output)
+    else:
+        print(payload["message"], file=output)
+        if payload.get("client_order_id") is not None:
+            print(
+                f"  {payload['market_type']} {payload['symbol']} client={payload['client_order_id']}",
+                file=output,
+            )
+            print(f"  scope_sha256={payload['execution_scope_sha256']}", file=output)
+            print(f"  request_sha256={payload['request_sha256']}", file=output)
+            print(
+                f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
+                file=output,
+            )
+    return status
 
 
 def command_recover_close(args: argparse.Namespace) -> int:
