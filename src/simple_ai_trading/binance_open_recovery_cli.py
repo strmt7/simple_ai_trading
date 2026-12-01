@@ -134,7 +134,7 @@ def run_open_recovery(
                 inventory_applied=position is not None,
                 inventory_application_recorded=position is not None,
                 message=(
-                    "Applied the retained fully filled Spot opening under Stop."
+                    "Applied the retained terminal Spot opening under Stop."
                     if position is not None
                     else "Resolved the retained zero-fill opening under Stop."
                 ),

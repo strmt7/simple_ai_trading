@@ -12,6 +12,10 @@ from .binance_open_intents import OpenIntentError
 from .binance_terminal_fills import _decimal
 
 
+SPOT_TERMINAL_PARTIAL_STATUSES = frozenset({"CANCELED", "EXPIRED", "EXPIRED_IN_MATCH"})
+SPOT_TERMINAL_FILL_STATUSES = SPOT_TERMINAL_PARTIAL_STATUSES | {"FILLED"}
+
+
 def exact_spot_wire_quantity(value: object) -> Decimal:
     """Reject quantities the current eight-decimal float adapter cannot transmit exactly."""
     quantity = _decimal(format(value, "f") if isinstance(value, Decimal) else value)
@@ -77,8 +81,7 @@ def spot_buy_received_quantity(
         or order.get("symbol") != symbol
         or order.get("side") != "BUY"
         or order.get("type") != "MARKET"
-        or order.get("status")
-        not in {"FILLED", "CANCELED", "EXPIRED", "EXPIRED_IN_MATCH"}
+        or order.get("status") not in SPOT_TERMINAL_FILL_STATUSES
     ):
         raise OpenIntentError("spot resale requires an exact terminal major-asset BUY")
     fill = acknowledged_fill(order, market_type="spot")

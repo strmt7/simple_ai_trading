@@ -18,7 +18,11 @@ from typing import TYPE_CHECKING
 from .assets import SUPPORTED_MAJOR_BASE_ASSETS, symbol_base_for_supported_quote
 from .binance_acknowledgements import acknowledged_fill
 from .binance_open_intents import OpenIntentError
-from .binance_spot_receipts import native_spot_entry_net
+from .binance_spot_receipts import (
+    SPOT_TERMINAL_FILL_STATUSES,
+    SPOT_TERMINAL_PARTIAL_STATUSES,
+    native_spot_entry_net,
+)
 from .binance_terminal_fills import _decimal, execution_id
 
 if TYPE_CHECKING:
@@ -37,6 +41,7 @@ _ORDER_FIELDS = (
     "fills",
 )
 _FILL_FIELDS = ("qty", "price", "commission", "commissionAsset", "tradeId", "quoteQty")
+_SELL_RECEIPT_STATUSES = SPOT_TERMINAL_FILL_STATUSES | {"PARTIALLY_FILLED"}
 
 
 @dataclass(frozen=True)
@@ -61,24 +66,19 @@ def _receipt(
     order_id: str,
 ) -> SpotCashReceipt:
     base = symbol_base_for_supported_quote(symbol)
+    quote = symbol[len(base) :] if isinstance(symbol, str) else ""
+    status = order.get("status")
     if (
         base not in SUPPORTED_MAJOR_BASE_ASSETS
-        or symbol[len(base) :] not in {"USDT", "USDC"}
+        or quote not in {"USDT", "USDC"}
         or order.get("symbol") != symbol
         or order.get("side") != side
         or side not in {"BUY", "SELL"}
         or order.get("type") != "MARKET"
-        or order.get("status")
+        or not isinstance(status, str)
+        or status
         not in (
-            {"FILLED"}
-            if side == "BUY"
-            else {
-                "FILLED",
-                "PARTIALLY_FILLED",
-                "CANCELED",
-                "EXPIRED",
-                "EXPIRED_IN_MATCH",
-            }
+            SPOT_TERMINAL_FILL_STATUSES if side == "BUY" else _SELL_RECEIPT_STATUSES
         )
         or order.get("clientOrderId") != client_id
         or not isinstance(client_id, str)
@@ -96,6 +96,16 @@ def _receipt(
         or not rows
     ):
         raise OpenIntentError("native cash requires complete cash and commission rows")
+    partial_buy = side == "BUY" and status in SPOT_TERMINAL_PARTIAL_STATUSES
+    if partial_buy and (
+        "origQty" not in order
+        or "cummulativeQuoteQty" not in order
+        or _decimal(fill.quantity) >= _decimal(order["origQty"])
+        or any("tradeId" not in row for row in rows)
+    ):
+        raise OpenIntentError(
+            "terminal partial Spot BUY requires exact quantity, cash and trade IDs"
+        )
     fees: dict[str, Fraction] = {}
     for row in rows:
         if "commission" not in row or "commissionAsset" not in row:
@@ -104,12 +114,16 @@ def _receipt(
         fees[asset] = fees.get(asset, Fraction(0)) + Fraction(
             _decimal(row["commission"])
         )
+    if partial_buy and any(
+        fee for asset, fee in fees.items() if asset not in {base, quote}
+    ):
+        raise OpenIntentError("third-asset opening commission requires reconciliation")
     return SpotCashReceipt(
         order["status"],
         Fraction(fill.quantity),
         Fraction(fill.quote_quantity),
         base,
-        symbol[len(base) :],
+        quote,
         tuple(sorted(fees.items())),
     )
 
@@ -182,6 +196,16 @@ def entry_cash_receipt(record: OpenPosition | ClosedTrade) -> SpotCashReceipt | 
         or record.entry_price != float(entry.cash / entry.quantity)
     ):
         raise OpenIntentError("native cash differs from original inventory or price")
+    if (
+        entry.status in SPOT_TERMINAL_PARTIAL_STATUSES
+        and not hasattr(record, "realized_pnl")
+        and record.exchange_status != entry.status
+        and (
+            record.exchange_status != "PARTIALLY_FILLED"
+            or Decimal(str(record.qty)) >= net
+        )
+    ):
+        raise OpenIntentError("terminal Spot entry status differs from its owned lot")
     return entry
 
 

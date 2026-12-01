@@ -1,0 +1,44 @@
+{
+  "parent": "87cbde82402adae35db0c0c42933992206ff2174",
+  "captured_at_utc": "2026-12-01T22:50:34+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "f99c4143f1acca58956e21cc5777638e0790832721c25b1de0c32f7cb0bc9e32",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "276e44c41d01c7f05a584621cb8da09e781ce2834f260da3fe5367b0683448fb",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "86d1576958487968d0825eff9f8336acc2c4918d6a1c6ba1df8da77cc7c64b86",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "2c3a320cdd47d0be65eb5ac7c4e5c90fa2554c1031484426c1c9d18a525ac52e",
+    "src/simple_ai_trading/binance_open_recovery.py": "774120c90bc8019fa191004978547043dd15fbfda66fbeefd7457bb5f32519d1",
+    "src/simple_ai_trading/binance_open_recovery_cli.py": "d17def7528171200850ab6d752058ca4aad8d3610041d5081fdcca40d69e3711",
+    "src/simple_ai_trading/binance_spot_cash.py": "2bd3f6e85d4d025aa504194ddd91ea982ddb36ea74744069cce4c12bee05e2c9",
+    "src/simple_ai_trading/binance_spot_receipts.py": "25c8fc22a3a6e061d2569f0d39a31e71d069af03fc5d5716b3e72bd229a789a4",
+    "src/simple_ai_trading/positions.py": "03a389c972908e4b71d60ecee5e5881ec4ddbe60e57aaa61d716bc66108a8965",
+    "tests/test_binance_open_application.py": "2a9b0d56cc4bad9d408e2adbce760d33e2c8aeff87d3135ba6bef0ea5975d330"
+  },
+  "verification": {
+    "python_313": {
+      "passed": 715,
+      "skipped": 3,
+      "junit_sha256": "18c7fd53a05e3b94ccfe9517defc26b2426ecf0f487aa4093e6257143cace026"
+    },
+    "locked_python_311": {
+      "passed": 148,
+      "skipped": 1,
+      "junit_sha256": "9455fd5a66a9c58c5b8924c3fd14f421407bbad02ad5b46db69c89b49c1460b1"
+    },
+    "changed_executable_lines": 28,
+    "covered_changed_executable_lines": 28,
+    "changed_coverage_sha256": "2148477d9ca314cf7ceb4aced6472a4e277e344260e728bf54bc955bd4428cb8",
+    "verified_partial_order_statuses": [
+      "CANCELED",
+      "EXPIRED",
+      "EXPIRED_IN_MATCH"
+    ],
+    "ordinary_opening_acknowledgements_retain_their_original_gate": true,
+    "native_trade_ids_and_exact_cash_required_for_partial_ownership": true,
+    "replay_preserves_later_owned_close": true
+  },
+  "qualification": {
+    "account_requests": 0,
+    "orders": 0,
+    "rearm_operations": 0
+  }
+}

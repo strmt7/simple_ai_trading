@@ -229,10 +229,11 @@ uses the scoped read worker under ownerless Stop and retains terminal evidence
 for the original request.
 [Zero-fill opening application](review/2026-12-01/zero-fill-opening-application/review.md)
 resolves exact terminal Spot and USD-M openings under Stop with an idempotent
-application receipt. [Fully filled Spot application](review/2026-12-01/full-spot-opening-application/evidence.json)
-reconstructs exact net base inventory and quote cash under the same authority.
-Partial terminal Spot fills and filled USD-M openings need their own application
-rules for inventory and cash.
+application receipt. [Terminal Spot application](review/2026-12-01/terminal-spot-opening-application/evidence.json)
+reconstructs exact net base inventory and quote cash for full or partial
+fills under the same authority. A terminal partial lot is eligible for later
+owned closing when its native receipt agrees with its stored status and
+inventory. Filled USD-M openings need asset-qualified application rules.
 The [Spot roundtrip recovery command](review/2026-12-01/roundtrip-bounded-recovery/review.md)
 now shares the owned exact-read deadline and retains the original leg revision
 when venue evidence is incomplete.

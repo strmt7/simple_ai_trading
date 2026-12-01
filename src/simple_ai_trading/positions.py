@@ -861,6 +861,16 @@ def bot_ownership_rejection_reason(position: OpenPosition) -> str | None:
     if status in _LIVE_FILLED_STATUSES:
         return None
     if status in _LIVE_UNSAFE_STATUSES:
+        from .binance_spot_cash import entry_cash_receipt
+        from .binance_spot_receipts import SPOT_TERMINAL_PARTIAL_STATUSES
+
+        if position.market_type == "spot" and status in SPOT_TERMINAL_PARTIAL_STATUSES:
+            try:
+                evidence = entry_cash_receipt(position)
+            except OpenIntentError:
+                return "exchange-fill-unverified"
+            if evidence is not None and evidence.status == status:
+                return None
         return "exchange-fill-unverified"
 
     exchange_order_id = str(position.open_exchange_order_id or "").strip()

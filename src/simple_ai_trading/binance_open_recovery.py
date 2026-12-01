@@ -24,6 +24,7 @@ from .binance_open_intents import (
 from .binance_owned_execution import _apply_open_order
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_spot_cash import entry_cash_receipt
+from .binance_spot_receipts import SPOT_TERMINAL_FILL_STATUSES
 from .binance_terminal_fills import (
     TerminalFillEvidence,
     execution_id,
@@ -136,16 +137,14 @@ def _read_source(
     )
 
 
-def _spot_full_position(source: _OpeningSource) -> OpenPosition:
+def _spot_terminal_position(source: _OpeningSource) -> OpenPosition:
     evidence = source.evidence
     if (
         evidence is None
         or source.position.market_type != "spot"
-        or evidence.order.status != "FILLED"
+        or evidence.order.status not in SPOT_TERMINAL_FILL_STATUSES
     ):
-        raise OpenIntentError(
-            "filled opening application requires a fully filled Spot BUY"
-        )
+        raise OpenIntentError("filled opening application requires a terminal Spot BUY")
     order = {
         "symbol": source.position.symbol,
         "side": "BUY",
@@ -231,7 +230,8 @@ def _application_recorded(
     if spot_rows and (
         zero_rows
         or source.state != "RECORDED"
-        or spot_rows != [(source.digest, _encode(asdict(_spot_full_position(source))))]
+        or spot_rows
+        != [(source.digest, _encode(asdict(_spot_terminal_position(source))))]
     ):
         raise OpenIntentError(
             "opening application conflicts with the original evidence"
@@ -311,7 +311,7 @@ def apply_opening_recovery(
     execution_enrollment_path: Path | None = None,
     allow_filled_spot: bool = True,
 ) -> OpenPosition | None:
-    """Commit an exact zero-fill resolution or fully filled Spot lot under Stop."""
+    """Commit an exact zero-fill resolution or terminal Spot lot under Stop."""
     validate_opening_client_id(client_id)
     if (
         not isinstance(scope, BinanceExecutionScope)
@@ -345,8 +345,9 @@ def apply_opening_recovery(
                 "opening application requires exact terminal zero-fill evidence"
             )
         if evidence.executed_quantity != "0":
-            projected = _spot_full_position(source)
-            journal.validate_result(source.position, projected)
+            projected = _spot_terminal_position(source)
+            if evidence.order.status == "FILLED":
+                journal.validate_result(source.position, projected)
         order_id = evidence.order.order_id
         recorded = _application_recorded(connection, source)
 

@@ -127,7 +127,7 @@ def test_zero_fill_resolves_exact_opening_once_without_account_or_rearm(
 @pytest.mark.parametrize(
     "obstacle,message",
     [
-        ("filled_futures", "fully filled Spot"),
+        ("filled_futures", "terminal Spot BUY"),
         ("active", "Stop"),
         ("digest", "digest"),
         ("local_lot", "inventory"),
@@ -345,14 +345,44 @@ def test_filled_spot_cannot_use_the_zero_fill_api_or_replace_missing_receipts(
     ) == before
 
 
-def test_filled_spot_application_replay_preserves_a_later_owned_close(
-    tmp_path, enrolled_binance_runtime, capsys
+@pytest.mark.parametrize(
+    "status", ["FILLED", "CANCELED", "EXPIRED", "EXPIRED_IN_MATCH"]
+)
+def test_terminal_spot_application_replay_preserves_a_later_owned_close(
+    tmp_path, enrolled_binance_runtime, capsys, status
 ):
-    store, _, _, _ = _stage(tmp_path, enrolled_binance_runtime, filled=True)
+    case = _case()
+    _, _, order, trades = case
+    partial = status != "FILLED"
+    if partial:
+        order.update(status=status, executedQty="0.001", cummulativeQuoteQty="50")
+        trades[0].update(qty="0.001", quoteQty="50")
+    store, requested, _, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True, case=case
+    )
+    before_control = control.snapshot()
     args = _apply_args(store, _inspect(store, capsys))
     assert cli.main(args) == 0
     original_result = json.loads(capsys.readouterr().out)
     (opened,) = store.load_open(strict=True)
+    quantity, cash = ("0.000998", "49.90") if partial else ("0.001998", "99.90")
+    assert original_result["owned_quantity"] == quantity
+    assert original_result["terminal_observation"]["status"] == status
+    assert opened.exchange_status == status and is_bot_owned_position(opened)
+    if partial:
+        with pytest.raises(OpenIntentError, match="opening fill remains unresolved"):
+            store.opening_intents.validate_result(requested, opened)
+        with pytest.raises(OpenIntentError, match="status differs"):
+            entry_cash_receipt(replace(opened, exchange_status="FILLED"))
+        remaining = replace(opened, exchange_status="PARTIALLY_FILLED", qty=0.0005)
+        assert entry_cash_receipt(remaining).status == status
+        assert not is_bot_owned_position(replace(opened, spot_entry_cash_receipt=""))
+        assert not is_bot_owned_position(replace(opened, exchange_status="REJECTED"))
+        invalid = json.loads(opened.spot_entry_cash_receipt)
+        del invalid["fills"][0]["tradeId"]
+        assert not is_bot_owned_position(
+            replace(opened, spot_entry_cash_receipt=json.dumps(invalid))
+        )
     closing_id = "sait-c-recovery-one"
     close = _apply_close_order(
         close_trade_template(opened, 50_000, "offline fixture"),
@@ -363,13 +393,13 @@ def test_filled_spot_application_replay_preserves_a_later_owned_close(
             "side": "SELL",
             "type": "MARKET",
             "status": "FILLED",
-            "origQty": "0.001998",
-            "executedQty": "0.001998",
-            "cummulativeQuoteQty": "99.90",
+            "origQty": quantity,
+            "executedQty": quantity,
+            "cummulativeQuoteQty": cash,
             "fills": [
                 {
                     "tradeId": 1,
-                    "qty": "0.001998",
+                    "qty": quantity,
                     "price": "50000",
                     "commission": "0",
                     "commissionAsset": "USDT",
@@ -378,6 +408,7 @@ def test_filled_spot_application_replay_preserves_a_later_owned_close(
         },
         closing_id,
     )
+    assert close.realized_pnl == -0.1
     store.record_close(close)
     before = (store.open_path.read_bytes(), store.ledger_path.read_bytes())
 
@@ -385,12 +416,14 @@ def test_filled_spot_application_replay_preserves_a_later_owned_close(
     assert json.loads(capsys.readouterr().out) == original_result
     assert store.load_open(strict=True) == []
     assert (store.open_path.read_bytes(), store.ledger_path.read_bytes()) == before
+    assert control.snapshot() == before_control
 
 
 @pytest.mark.parametrize(
     ("obstacle", "error"),
     [
-        ("partial", "fully filled Spot"),
+        ("nonpartial_cancel", "requires exact quantity"),
+        ("partial_third_fee", "third-asset"),
         ("third_fee", "third-asset"),
         ("unrepresentable_fee", "represented on the wire"),
         ("wrong_fill_identity", "inventory conflicts"),
@@ -402,10 +435,12 @@ def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
 ):
     case = _case()
     prior_request, _, order, trades = case
-    if obstacle == "partial":
+    if obstacle == "nonpartial_cancel":
+        order.update(status="EXPIRED")
+    if obstacle == "partial_third_fee":
         order.update(status="EXPIRED", executedQty="0.001", cummulativeQuoteQty="50")
         trades[0].update(qty="0.001", quoteQty="50")
-    if obstacle == "third_fee":
+    if obstacle in {"third_fee", "partial_third_fee"}:
         trades[0]["commissionAsset"] = "BNB"
     if obstacle == "unrepresentable_fee":
         trades[0]["commission"] = "0.000000001"

@@ -249,21 +249,27 @@ transaction under the latched Stop. The response includes
 zero-fill application can initialize an empty projection when there is no
 prior live opening history.
 
-A fully filled Spot BUY with complete native fee evidence in base or quote
-reports `inventory_applied=true`, its exchange order ID and the net owned
-quantity. The position keeps its original client ID and risk template, gross
-fill, native fees and exact quote cash. If the same lot was already published
-before the original acknowledgement failed, its complete trade IDs and cash
-must match, and its existing bytes are preserved. The execution-ID check
-normalizes symbol and product for older inventory rows. Partial terminal
-fills, filled USD-M openings, unrepresentable net amounts, conflicting local
-lots and unvalued third-asset fees require separate reconciliation.
+A terminal Spot BUY with positive execution and complete native fees in base
+or quote reports `inventory_applied=true`, the exchange order ID and net
+owned quantity. `FILLED` must match the requested quantity. `CANCELED`,
+`EXPIRED`, and `EXPIRED_IN_MATCH` require a strictly smaller positive fill,
+the original quantity, exact quote cash and every trade ID. Only the executed
+inventory becomes an owned lot. The terminal remainder is resolved in the
+journal. An active `PARTIALLY_FILLED` order stays pending.
+
+The lot keeps its original client ID and risk template, gross fill, native
+fees and exact quote cash. If the same lot was already published before the
+original acknowledgement failed, its complete trade IDs and cash must match,
+and its bytes are preserved. The execution-ID check normalizes symbol and
+product for older inventory rows. Filled USD-M openings, unrepresentable net
+amounts, conflicting local lots and unvalued third-asset fees require
+separate reconciliation.
 
 After an uncertain application, inspect the same `--client-order-id` to see
 whether its receipt committed. The inspection leaves the position files
 untouched. Repeating application with the same digests completes pending
 publication and returns the original application result after a later close.
-[Zero-fill verification](review/2026-12-01/zero-fill-opening-application/review.md) · [Filled Spot verification](review/2026-12-01/full-spot-opening-application/evidence.json)
+[Zero-fill verification](review/2026-12-01/zero-fill-opening-application/review.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json)
 [Stop and inventory verification](review/2026-12-01/legacy-stop-obligations/review.md)
 
 ### Local operator command
