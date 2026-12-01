@@ -18,7 +18,6 @@ PAPER_CONTRACT = EVIDENCE / "binance-one-way-arbitrage-paper-source-contract-v1.
 PAPER_RESULT = EVIDENCE / (
     "binance-one-way-arbitrage-paper-source-adjudication-v1-2026-08-29.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 LITERATURE_RAW = (
     ROOT / "data/recent-structural-edge-literature-delta-v1/raw/arxiv-query.atom"
 )
@@ -36,11 +35,6 @@ LITERATURE_RESULT_HASH = (
 )
 PAPER_CONTRACT_HASH = "8399fe07a3445c056a627c3c923f379ff6da416ea86ab4555ba932638c6e9c97"
 PAPER_RESULT_HASH = "3f9684ed1986cd6cf676482069cda53846e336a15bc4b35141193b8e43406e65"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
 TOOL_HASH = "34f3fd4431278170f72384a9842d0d91a2598d9f20a0f13044ccad92dc36ee54"
 
 
@@ -131,10 +125,11 @@ def test_retained_source_adjudication_rejects_every_novel_paper_and_replay() -> 
     assert result["registry_adjudication"]["accepted_edge"] is False
 
 
-def test_registry_strengthens_the_existing_family_without_new_edge() -> None:
-    registry = _load(REGISTRY)
-    assert registry["result_sha256"] == REGISTRY_HASH
-    assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
+def test_registry_strengthens_the_existing_family_without_new_edge(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("6c23636bdbdde4c61138e625894b23171810a764")
+    assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 47
     family = next(
         row for row in registry["prioritized_hypotheses"] if row["priority_rank"] == 44

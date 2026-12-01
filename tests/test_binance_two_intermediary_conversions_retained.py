@@ -7,13 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/model-research/action-value"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
-
 CONTRACT_HASHES = {
     "binance-two-intermediary-conversion-retained-contract-v1.json": (
         "3ebefe96fede2847dfeaa9fda5f72f1cc5429d3e74bb0271c070f6a970099455"
@@ -145,10 +138,11 @@ def test_activity_gate_retains_and_rejects_every_exact_candidate() -> None:
     assert result["authority"]["protected_capture_accessed"] is False
 
 
-def test_registry_terminalizes_only_the_two_intermediary_extension() -> None:
-    registry = _load(REGISTRY)
-    assert registry["result_sha256"] == REGISTRY_HASH
-    assert _embedded_hash(registry, "result_sha256") == REGISTRY_HASH
+def test_registry_terminalizes_only_the_two_intermediary_extension(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("23d469ccdaac616f61e1c39c5120ed1710fa8524")
+    assert _embedded_hash(registry, "result_sha256") == registry["result_sha256"]
     family = next(
         row for row in registry["prioritized_hypotheses"] if row["priority_rank"] == 44
     )

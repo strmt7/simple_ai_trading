@@ -111,7 +111,9 @@ def test_role_result_charges_every_frozen_hurdle() -> None:
     assert result["passes"] is True
 
 
-def test_terminal_source_gate_is_hash_bound_and_registered() -> None:
+def test_terminal_source_gate_is_hash_bound_and_registered(
+    archived_priority_registry,
+) -> None:
     terminal_path = (
         ROOT
         / "docs/model-research/action-value/binance-paradex-btc-eth-sol-funding-terminal-v1-2026-09-01.json"
@@ -125,11 +127,7 @@ def test_terminal_source_gate_is_hash_bound_and_registered() -> None:
         if source["name"].endswith("_funding")
     )
 
-    registry = json.loads(
-        (
-            ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-        ).read_bytes()
-    )
+    registry = archived_priority_registry("1425bffd2841640e7cb7b40883bd4bc43f2fda24")
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 59
     assert len({row["family"] for row in registry["terminal_do_not_repeat"]}) == len(

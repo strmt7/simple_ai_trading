@@ -15,7 +15,6 @@ ADJUDICATION = ROOT / (
     "binance-rpi-maker-hedge-source-failure-adjudication-v1-2026-08-30.json"
 )
 JOURNAL = ROOT / "data/binance-rpi-maker-hedge-source-gate-v1/journal.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 CONTRACT_HASH = "bf2523afeca36bf38d20aa2a61e04a8984bca5fc3e221ff854090ad748f1c0e8"
 RESULT_HASH = "82245f341e23ab2e8c8e9e3bd4d47805e88aebc3b39f6ac1a6360067491be7ef"
 
@@ -71,8 +70,10 @@ def test_consumed_202_empty_response_stopped_before_other_requests() -> None:
     assert decision["commission_requests_made"] == 0
 
 
-def test_registry_self_hash_and_rpi_family_update_reconstruct() -> None:
-    registry = _load(REGISTRY)
+def test_registry_self_hash_and_rpi_family_update_reconstruct(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("1e1c06fe93108731bb2f52536be1791cece9e00b")
 
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 44

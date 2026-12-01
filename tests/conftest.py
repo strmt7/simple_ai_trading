@@ -83,7 +83,12 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
                 raise ValueError(
                     "archived checkout accepts declared source and research controls"
                 )
-        git(ROOT, "merge-base", "--is-ancestor", revision, HISTORICAL_TEST_TIP)
+        try:
+            git(ROOT, "merge-base", "--is-ancestor", revision, "HEAD")
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1:
+                raise
+            git(ROOT, "merge-base", "--is-ancestor", revision, HISTORICAL_TEST_TIP)
         directory = tmp_path_factory.mktemp("archived-source")
         git(directory, "init", "--quiet", "--template=", "--object-format=sha1")
         alternates = directory / ".git/objects/info/alternates"
@@ -136,6 +141,17 @@ def use_archived_implementation(monkeypatch, archived_source_checkout):
         monkeypatch.setattr(runner, "ROOT", source)
 
     return use
+
+
+@pytest.fixture
+def archived_priority_registry(archived_source_checkout):
+    relative = "docs/model-research/structural-edge-priority-registry-v1.json"
+
+    def load(revision: str) -> dict[str, object]:
+        root = archived_source_checkout(revision, (relative,))
+        return json.loads((root / relative).read_text(encoding="utf-8"))
+
+    return load
 
 
 @pytest.fixture(scope="session")

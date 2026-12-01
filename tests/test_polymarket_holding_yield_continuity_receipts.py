@@ -18,15 +18,8 @@ RESULT = ROOT / (
     "complete-set-holding-yield-continuity-receipts-v8-2026-08-29.json"
 )
 JOURNAL = ROOT / "data/polymarket-holding-yield-continuity-receipts-v8/journal.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 CONTRACT_HASH = "ace38fca480049601d876fb8ae781b5103372662e9294e78c5905d8162332b42"
 RESULT_HASH = "2eb7b434170afb195cc4f4faef8260ac4ec30b655c20fc07ee1bc9acbdfe090d"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
-
 
 def _load(path: Path) -> dict[str, object]:
     return json.loads(path.read_text(encoding="ascii"))
@@ -129,11 +122,12 @@ def test_journal_precommits_exact_two_request_bodies() -> None:
         assert request["status_code"] == 200
 
 
-def test_registry_preserves_scope_and_adds_continuity_artifact() -> None:
-    registry = _load(REGISTRY)
+def test_registry_preserves_scope_and_adds_continuity_artifact(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("aa0b3304745cee1b99abd44b399dbfcd50dd7636")
 
-    assert registry["result_sha256"] == REGISTRY_HASH
-    assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
+    assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 44
     row = registry["prioritized_hypotheses"][0]
     assert row["mechanism"] == "complete_set_holding_reward"

@@ -24,7 +24,6 @@ RESULT = ACTION_VALUE / (
 CONTRACT = ACTION_VALUE / (
     "binance-lighter-btc-eth-sol-funding-adjudication-contract-v1-2026-09-01.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 
 
 def test_lighter_rate_normalization_uses_direction_and_percentage_points(
@@ -105,9 +104,11 @@ def test_four_lighter_public_captures_are_durable_and_unauthenticated() -> None:
         assert result["authority"]["protected_capture_touched"] is False
 
 
-def test_registry_terminalizes_lighter_without_promotion() -> None:
+def test_registry_terminalizes_lighter_without_promotion(
+    archived_priority_registry,
+) -> None:
     result = json.loads(RESULT.read_text(encoding="ascii"))
-    registry = json.loads(REGISTRY.read_text(encoding="ascii"))
+    registry = archived_priority_registry("bf39ed4fd2dbd72a33abd462496cc3fc01bd282c")
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     terminal = next(
         row

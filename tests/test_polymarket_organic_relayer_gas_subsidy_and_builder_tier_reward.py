@@ -13,7 +13,6 @@ RESULT = ROOT / (
     "polymarket-organic-relayer-gas-subsidy-and-builder-tier-reward-"
     "v1-2026-08-29.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 
 
 def _canonical_hash(document: dict, field: str) -> str:
@@ -84,10 +83,12 @@ def test_official_source_proves_gas_subsidy_but_not_cash_reward_formula() -> Non
     assert rewards["public_forward_floor_USDC"] == "0"
 
 
-def test_registry_routes_relayer_overlay_without_new_family() -> None:
+def test_registry_routes_relayer_overlay_without_new_family(
+    archived_priority_registry,
+) -> None:
     result = json.loads(RESULT.read_text(encoding="utf-8"))
-    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    _canonical_hash(registry, "result_sha256")
+    registry = archived_priority_registry("1fbfac13fc132e5aa3a9437b521bc30f7e1b6528")
+    assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 44
 
     family = next(

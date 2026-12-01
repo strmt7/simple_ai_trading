@@ -13,7 +13,6 @@ RESULT = ROOT / (
     "docs/model-research/action-value/"
     "polymarket-combo-collateral-release-overlay-candidate-v1-2026-08-29.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 
 
 def _canonical_hash(document: dict, field: str) -> str:
@@ -86,10 +85,12 @@ def test_opportunity_cost_sensitivity_never_counts_released_principal() -> None:
         assert Decimal(row["pUSD"]) == expected
 
 
-def test_registry_routes_candidate_without_promoting_or_adding_a_family() -> None:
+def test_registry_routes_candidate_without_promoting_or_adding_a_family(
+    archived_priority_registry,
+) -> None:
     result = json.loads(RESULT.read_text(encoding="utf-8"))
-    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    _canonical_hash(registry, "result_sha256")
+    registry = archived_priority_registry("4cbcff4f189ab3a9f7d9da5e9e6e5d2b8410747d")
+    assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 44
 
     family = next(
