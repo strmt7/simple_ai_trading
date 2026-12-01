@@ -16,11 +16,10 @@ from simple_ai_trading.polymarket_round27_model_amendment import (
 )
 
 
-_ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_round27_model_contract_is_frozen_and_source_bound() -> None:
-    contract = load_round27_model_contract(_ROOT)
+def test_round27_model_contract_is_frozen_and_source_bound(
+    archived_round27_source: Path,
+) -> None:
+    contract = load_round27_model_contract(archived_round27_source)
 
     assert contract["contract_sha256"] == POLYMARKET_ROUND27_MODEL_CONTRACT_SHA256
     assert (
@@ -41,10 +40,12 @@ def test_round27_model_contract_is_frozen_and_source_bound() -> None:
     assert contract["economic_evaluation"]["rate_limit_or_account_authority"] is False
 
 
-def test_round27_model_contract_rejects_policy_tampering() -> None:
-    contract = load_round27_model_contract(_ROOT)
+def test_round27_model_contract_rejects_policy_tampering(
+    archived_round27_source: Path,
+) -> None:
+    contract = load_round27_model_contract(archived_round27_source)
     tampered = copy.deepcopy(contract)
     tampered["ai_assist"]["may_create_or_increase_position"] = True
 
     with pytest.raises(ValueError, match="identity differs"):
-        validate_round27_model_contract(tampered, repository=_ROOT)
+        validate_round27_model_contract(tampered, repository=archived_round27_source)

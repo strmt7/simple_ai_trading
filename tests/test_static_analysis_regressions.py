@@ -646,9 +646,10 @@ def test_round27_static_remediation_parser_rejects_malformed_artifacts(
 
 def test_round27_contract_layers_reject_mismatched_replacements(
     monkeypatch: pytest.MonkeyPatch,
+    archived_round27_source: Path,
 ) -> None:
     remediation = polymarket_round27_model_amendment.load_round27_static_analysis_source_replacements(
-        ROOT
+        archived_round27_source
     )
     relative = "src/simple_ai_trading/polymarket_round27_features.py"
     frozen, corrected = remediation[relative]
@@ -658,7 +659,7 @@ def test_round27_contract_layers_reject_mismatched_replacements(
         lambda _root: {relative: ("0" * 64, corrected)},
     )
     with pytest.raises(ValueError, match="remediation binding differs"):
-        polymarket_round27_model_contract.load_round27_model_contract(ROOT)
+        polymarket_round27_model_contract.load_round27_model_contract(archived_round27_source)
 
     class StatefulReplacements(dict[str, tuple[str, str]]):
         calls = 0
@@ -679,10 +680,12 @@ def test_round27_contract_layers_reject_mismatched_replacements(
         lambda _root: StatefulReplacements(),
     )
     with pytest.raises(ValueError, match="remediation binding differs"):
-        polymarket_round27_model_contract.load_round27_model_contract(ROOT)
+        polymarket_round27_model_contract.load_round27_model_contract(archived_round27_source)
 
 
-def test_round27_stage1_contract_rejects_unknown_source_hashes() -> None:
+def test_round27_stage1_contract_rejects_unknown_source_hashes(
+    archived_round27_source: Path,
+) -> None:
     artifact = (
         ROOT / "docs/model-research/polymarket/"
         "round-027-stage1-campaign-contract-v1.json"
@@ -701,7 +704,7 @@ def test_round27_stage1_contract_rejects_unknown_source_hashes() -> None:
     with pytest.raises(ValueError, match="Stage 1 source differs"):
         polymarket_round27_stage1_capture.validate_round27_stage1_contract(
             malformed,
-            repository=ROOT,
+            repository=archived_round27_source,
         )
 
     unknown = deepcopy(original)
@@ -716,5 +719,5 @@ def test_round27_stage1_contract_rejects_unknown_source_hashes() -> None:
     with pytest.raises(ValueError, match="Stage 1 source differs"):
         polymarket_round27_stage1_capture.validate_round27_stage1_contract(
             unknown,
-            repository=ROOT,
+            repository=archived_round27_source,
         )

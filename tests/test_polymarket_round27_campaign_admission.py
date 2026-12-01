@@ -23,9 +23,6 @@ from simple_ai_trading.polymarket_round27_model_contract import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
 def _canonical_sha256(value: object) -> str:
     return hashlib.sha256(
         json.dumps(
@@ -39,9 +36,9 @@ def _canonical_sha256(value: object) -> str:
 
 
 def _population(
+    contract: dict[str, object],
     counts: dict[str, int] | None = None,
 ) -> tuple[tuple[Round27FeatureRow, ...], dict[str, object]]:
-    contract = load_round27_model_contract(ROOT)
     selected_counts = counts or {
         "train": 80,
         "calibration": 30,
@@ -115,9 +112,11 @@ def _population(
     return tuple(rows), audit
 
 
-def test_campaign_admission_requires_complete_target_free_primary_population() -> None:
-    contract = load_round27_model_contract(ROOT)
-    rows, audit = _population()
+def test_campaign_admission_requires_complete_target_free_primary_population(
+    archived_round27_source: Path,
+) -> None:
+    contract = load_round27_model_contract(archived_round27_source)
+    rows, audit = _population(contract)
     admitted_at_ms = max(row.event_start_ms for row in rows) + 300_001
 
     admission = build_round27_campaign_admission(
@@ -140,9 +139,12 @@ def test_campaign_admission_requires_complete_target_free_primary_population() -
     )
 
 
-def test_campaign_admission_rejects_underfilled_total_and_role() -> None:
-    contract = load_round27_model_contract(ROOT)
+def test_campaign_admission_rejects_underfilled_total_and_role(
+    archived_round27_source: Path,
+) -> None:
+    contract = load_round27_model_contract(archived_round27_source)
     rows, audit = _population(
+        contract,
         {"train": 79, "calibration": 30, "selection": 95, "sealed": 95}
     )
     with pytest.raises(ValueError, match="admission population differs"):
@@ -154,6 +156,7 @@ def test_campaign_admission_rejects_underfilled_total_and_role() -> None:
         )
 
     rows, audit = _population(
+        contract,
         {"train": 74, "calibration": 31, "selection": 95, "sealed": 100}
     )
     with pytest.raises(ValueError, match="admission population differs"):
@@ -165,9 +168,11 @@ def test_campaign_admission_rejects_underfilled_total_and_role() -> None:
         )
 
 
-def test_campaign_admission_rejects_rehashed_wrong_feature_lineage() -> None:
-    contract = load_round27_model_contract(ROOT)
-    rows, audit = _population()
+def test_campaign_admission_rejects_rehashed_wrong_feature_lineage(
+    archived_round27_source: Path,
+) -> None:
+    contract = load_round27_model_contract(archived_round27_source)
+    rows, audit = _population(contract)
     admission = build_round27_campaign_admission(
         contract=contract,
         feature_store_audit=audit,

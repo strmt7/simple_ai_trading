@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -100,9 +101,13 @@ def test_stage1_contract_freezes_three_dates_and_contingency() -> None:
     assert value["authority"]["profitability_claim"] is False
 
 
-def test_published_stage1_contract_revalidates_exact_live_schedule() -> None:
+def test_published_stage1_contract_revalidates_original_schedule(
+    archived_round27_source: Path,
+) -> None:
     value = json.loads(PUBLISHED_CONTRACT.read_text(encoding="ascii"))
-    contract = stage1.validate_round27_stage1_contract(value, repository=ROOT)
+    contract = stage1.validate_round27_stage1_contract(
+        value, repository=archived_round27_source
+    )
 
     assert contract.contract_sha256 == (
         "3f484154d69baed632e617f2de41b149385299a97b47e5e9184c694c43c89392"
@@ -138,7 +143,10 @@ def test_stage1_contract_rejects_rehashed_schedule_drift() -> None:
 
 def test_stage1_slot_uses_remaining_fixed_window_and_passes_source_gate(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    usage = SimpleNamespace(free=stage1.ROUND27_STAGE1_MINIMUM_FREE_BYTES)
+    monkeypatch.setattr(stage1, "shutil", SimpleNamespace(disk_usage=lambda _: usage))
     contract_path, contract = _contract(tmp_path)
     slot = contract.slots[0]
     calls: dict[str, object] = {}

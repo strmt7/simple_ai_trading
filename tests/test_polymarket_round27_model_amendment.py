@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -45,8 +46,10 @@ def _text_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-def test_round27_model_amendment_is_exact_and_pre_target() -> None:
-    amendment = load_round27_model_amendment(_ROOT)
+def test_round27_model_amendment_is_exact_and_pre_target(
+    archived_round27_source: Path,
+) -> None:
+    amendment = load_round27_model_amendment(archived_round27_source)
 
     assert amendment["amendment_sha256"] == POLYMARKET_ROUND27_MODEL_AMENDMENT_SHA256
     assert amendment["knowledge_at_freeze"] == {
@@ -109,17 +112,20 @@ def test_round27_model_amendment_is_exact_and_pre_target() -> None:
     )
 
 
-def test_round27_model_amendment_rejects_tampering() -> None:
-    amendment = load_round27_model_amendment(_ROOT)
+def test_round27_model_amendment_rejects_tampering(
+    archived_round27_source: Path,
+) -> None:
+    amendment = load_round27_model_amendment(archived_round27_source)
     tampered = copy.deepcopy(amendment)
     tampered["authority"]["edge_claim"] = True
 
     with pytest.raises(ValueError, match="amendment differs"):
-        validate_round27_model_amendment(tampered)
+        validate_round27_model_amendment(tampered, repository=archived_round27_source)
 
 
 def test_round27_model_amendment_rejects_transitive_source_drift(
     monkeypatch: pytest.MonkeyPatch,
+    archived_round27_source: Path,
 ) -> None:
     original_read_bytes = Path.read_bytes
 
@@ -132,10 +138,12 @@ def test_round27_model_amendment_rejects_transitive_source_drift(
     monkeypatch.setattr(Path, "read_bytes", _tampered_read_bytes)
 
     with pytest.raises(ValueError, match="source ledger file differs"):
-        load_round27_model_amendment(_ROOT)
+        load_round27_model_amendment(archived_round27_source)
 
 
-def test_round27_static_analysis_remediation_is_canonical_and_exact() -> None:
+def test_round27_static_analysis_remediation_is_canonical_and_exact(
+    archived_round27_source: Path,
+) -> None:
     amendment = json.loads(_STATIC_ANALYSIS_REMEDIATION.read_text(encoding="ascii"))
     claimed = amendment.pop("amendment_sha256")
     ledger = json.loads(_SOURCE_LEDGER.read_text(encoding="ascii"))
@@ -168,13 +176,16 @@ def test_round27_static_analysis_remediation_is_canonical_and_exact() -> None:
     )
     for relative, replacement in amendment["source_text_sha256"].items():
         assert replacement["frozen"] == ledger["files_sha256"][relative]
-        assert replacement["corrected"] == _text_sha256(_ROOT / relative)
+        assert replacement["corrected"] == _text_sha256(
+            archived_round27_source / relative
+        )
 
 
 @pytest.mark.parametrize("name", [".gitattributes", "pyproject.toml", "uv.lock"])
 def test_round27_historical_provenance_does_not_freeze_runtime_metadata(
     name: str,
     monkeypatch: pytest.MonkeyPatch,
+    archived_round27_source: Path,
 ) -> None:
     original_read_bytes = Path.read_bytes
 
@@ -184,12 +195,14 @@ def test_round27_historical_provenance_does_not_freeze_runtime_metadata(
 
     monkeypatch.setattr(Path, "read_bytes", _updated_read_bytes)
 
-    assert load_round27_model_amendment(_ROOT)["source_ledger"]["sha256"] == (
-        "f38396df1bb3f8dba662370401b562ab431f6514f0fad58210079e7d6a059581"
-    )
+    assert load_round27_model_amendment(archived_round27_source)["source_ledger"][
+        "sha256"
+    ] == ("f38396df1bb3f8dba662370401b562ab431f6514f0fad58210079e7d6a059581")
 
 
-def test_round27_effective_source_ledger_covers_static_import_closure() -> None:
+def test_round27_effective_source_ledger_covers_static_import_closure(
+    archived_round27_source: Path,
+) -> None:
     ledger = json.loads(_SOURCE_LEDGER.read_text(encoding="ascii"))
     assert ledger["scope"]["hash_normalization"] == (
         "replace_crlf_with_lf_before_sha256"
@@ -199,20 +212,45 @@ def test_round27_effective_source_ledger_covers_static_import_closure() -> None:
     excluded = set(ledger["excluded_files"])
     pending = [Path(relative) for relative in ledger["scope"]["entrypoint_files"]]
     closure: set[str] = set()
+    tracked = set(
+        subprocess.check_output(
+            [
+                "git",
+                "--no-lazy-fetch",
+                "--no-replace-objects",
+                "-C",
+                str(archived_round27_source),
+                "ls-tree",
+                "-r",
+                "--name-only",
+                "HEAD",
+                "--",
+                "src",
+                "tools",
+            ],
+            encoding="utf-8",
+            timeout=30,
+        ).splitlines()
+    )
 
     while pending:
         relative = pending.pop()
         normalized = relative.as_posix()
         if normalized in closure or normalized in excluded:
             continue
+        assert normalized in locked, (
+            f"archived import is missing from the ledger: {normalized}"
+        )
         closure.add(normalized)
-        tree = ast.parse((_ROOT / relative).read_text(encoding="utf-8"))
+        tree = ast.parse(
+            (archived_round27_source / relative).read_text(encoding="utf-8")
+        )
         for node in ast.walk(tree):
             modules: list[str] = []
             if isinstance(node, ast.ImportFrom) and node.module:
                 if node.level == 1:
                     dependency = Path("src/simple_ai_trading") / f"{node.module}.py"
-                    if (_ROOT / dependency).is_file():
+                    if dependency.as_posix() in tracked:
                         pending.append(dependency)
                     continue
                 if node.level == 0:
@@ -227,7 +265,7 @@ def test_round27_effective_source_ledger_covers_static_import_closure() -> None:
                     dependency = Path(*parts).with_suffix(".py")
                 else:
                     continue
-                if (_ROOT / dependency).is_file():
+                if dependency.as_posix() in tracked:
                     pending.append(dependency)
 
     assert closure | {".gitattributes", "pyproject.toml", "uv.lock"} == locked

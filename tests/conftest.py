@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 from decimal import Context, localcontext
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -62,15 +63,25 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
             raise ValueError("archived source checkout requires an exact Git revision")
         for name in paths:
             path = PurePosixPath(name)
+            source = (
+                path.parts
+                and path.parts[0] in {"src", "tools"}
+                and path.suffix == ".py"
+            )
+            research_control = (
+                path.parts[:2] == ("docs", "model-research") and path.suffix == ".json"
+            )
             if (
-                not path.parts
-                or path.parts[0] not in {"src", "tools"}
-                or ".." in path.parts
+                ".." in path.parts
                 or path.as_posix() != name
-                or path.suffix != ".py"
+                or not (
+                    source
+                    or research_control
+                    or name in {".gitattributes", "pyproject.toml", "uv.lock"}
+                )
             ):
                 raise ValueError(
-                    "archived source checkout accepts declared Python files"
+                    "archived checkout accepts declared source and research controls"
                 )
         git(ROOT, "merge-base", "--is-ancestor", revision, HISTORICAL_TEST_TIP)
         directory = tmp_path_factory.mktemp("archived-source")
@@ -125,6 +136,73 @@ def use_archived_implementation(monkeypatch, archived_source_checkout):
         monkeypatch.setattr(runner, "ROOT", source)
 
     return use
+
+
+@pytest.fixture(scope="session")
+def archived_round27_source(archived_source_checkout) -> Path:
+    """Materialize the source revision that matches Round 27's final remediation."""
+    from simple_ai_trading import polymarket_round27_model_amendment as amendment
+    from simple_ai_trading import polymarket_round27_model_contract as model
+    from simple_ai_trading import polymarket_round27_stage1_capture as capture
+
+    controls = {
+        value.as_posix()
+        for module in (amendment, model)
+        for name, value in vars(module).items()
+        if name.endswith("_RELATIVE_PATH") and isinstance(value, Path)
+    }
+    controls.update(path.as_posix() for path, _ in capture._LINEAGE_ARTIFACTS.values())
+    ledger = json.loads(
+        (ROOT / amendment._EFFECTIVE_SOURCE_LEDGER_RELATIVE_PATH).read_text(
+            encoding="ascii"
+        )
+    )
+    campaign = json.loads(
+        (ROOT / model._STAGE1_CONTRACT_RELATIVE_PATH).read_text(encoding="ascii")
+    )
+    model_contract = json.loads(
+        (ROOT / model.POLYMARKET_ROUND27_MODEL_CONTRACT_RELATIVE_PATH).read_text(
+            encoding="ascii"
+        )
+    )
+    paths = (
+        controls
+        | set(ledger["files_sha256"])
+        | set(campaign["source_text_sha256"])
+        | set(model_contract["source_text_sha256"])
+    )
+    return archived_source_checkout(
+        "ec04b2f6a110c07212f4a709a5c10f61c7c4a84b", tuple(sorted(paths))
+    )
+
+
+_ROUND27_PREDECESSOR_TESTS = frozenset(
+    {
+        "test_polymarket_round28_contract_binding.py",
+        "test_polymarket_round28_operator.py",
+        "test_polymarket_round28_selection.py",
+        "test_polymarket_round29_operator.py",
+        "test_polymarket_round29_selection.py",
+    }
+)
+
+
+@pytest.fixture(autouse=True)
+def archived_round27_predecessor(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # These test files are themselves source-bound by the later studies.
+    if request.path.name not in _ROUND27_PREDECESSOR_TESTS:
+        return
+    archived_round27_source = request.getfixturevalue("archived_round27_source")
+    load_contract = request.module.load_round27_model_contract
+
+    def load(repository: Path):
+        root = archived_round27_source if repository.resolve() == ROOT else repository
+        return load_contract(root)
+
+    monkeypatch.setattr(request.module, "load_round27_model_contract", load)
 
 
 def enroll_synthetic_binance_runtime(

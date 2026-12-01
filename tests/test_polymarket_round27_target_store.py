@@ -29,8 +29,6 @@ from simple_ai_trading.polymarket_round27_model_contract import (
 
 _START_MS = 1_786_784_400_000
 _OPENED_MS = _START_MS + 400_000
-_ROOT = Path(__file__).resolve().parents[1]
-
 
 def _canonical(value: object) -> str:
     return json.dumps(
@@ -222,21 +220,25 @@ class _Client:
         return _envelope(gamma, _OPENED_MS + 2)
 
 
+@pytest.fixture
+def round27_contract(archived_round27_source: Path) -> dict[str, object]:
+    return load_round27_model_contract(archived_round27_source)
+
+
 def _open(
     store: Round27TargetStore,
     *,
     role: str = "train",
-    contract: dict[str, object] | None = None,
+    contract: dict[str, object],
     admission: dict[str, object] | None = None,
 ) -> bool:
-    selected_contract = contract or load_round27_model_contract(_ROOT)
     return store.open_role(
         role=role,
         slot_id="stage1-a",
         run_id="stage1-a-run",
-        contract=selected_contract,
+        contract=contract,
         feature_store_audit_sha256="b" * 64,
-        campaign_admission=admission or _admission(selected_contract, role=role),
+        campaign_admission=admission or _admission(contract, role=role),
         role_intervals=(
             {
                 "role": role,
@@ -251,11 +253,13 @@ def _open(
     )
 
 
-def test_target_store_is_role_gated_separate_and_restart_safe(tmp_path: Path) -> None:
+def test_target_store_is_role_gated_separate_and_restart_safe(
+    tmp_path: Path, round27_contract: dict[str, object]
+) -> None:
     path = tmp_path / "targets.duckdb"
     with Round27TargetStore(path) as store:
-        assert _open(store) is True
-        assert _open(store) is False
+        assert _open(store, contract=round27_contract) is True
+        assert _open(store, contract=round27_contract) is False
         initial = store.audit()
         assert initial["feature_targets_co_located"] is False
         assert initial["resolved_condition_count"] == 0
@@ -277,14 +281,17 @@ def test_target_store_is_role_gated_separate_and_restart_safe(tmp_path: Path) ->
 
 def test_target_store_rejects_sealed_access_without_exact_artifacts(
     tmp_path: Path,
+    round27_contract: dict[str, object],
 ) -> None:
     with Round27TargetStore(tmp_path / "targets.duckdb") as store:
         with pytest.raises(ValueError, match="sealed target artifacts are required"):
-            _open(store, role="sealed")
+            _open(store, contract=round27_contract, role="sealed")
 
 
-def test_target_store_rejects_a_changed_model_amendment(tmp_path: Path) -> None:
-    contract = load_round27_model_contract(_ROOT)
+def test_target_store_rejects_a_changed_model_amendment(
+    tmp_path: Path, round27_contract: dict[str, object]
+) -> None:
+    contract = round27_contract
     contract["model_implementation_amendment_sha256"] = "0" * 64
 
     with Round27TargetStore(tmp_path / "targets.duckdb") as store:
@@ -292,8 +299,10 @@ def test_target_store_rejects_a_changed_model_amendment(tmp_path: Path) -> None:
             _open(store, contract=contract)
 
 
-def test_target_store_rejects_missing_campaign_admission(tmp_path: Path) -> None:
-    contract = load_round27_model_contract(_ROOT)
+def test_target_store_rejects_missing_campaign_admission(
+    tmp_path: Path, round27_contract: dict[str, object]
+) -> None:
+    contract = round27_contract
     with Round27TargetStore(tmp_path / "targets.duckdb") as store:
         with pytest.raises(ValueError, match="campaign admission SHA-256 differs"):
             store.open_role(
@@ -317,8 +326,10 @@ def test_target_store_rejects_missing_campaign_admission(tmp_path: Path) -> None
             )
 
 
-def test_target_store_rejects_wrong_admitted_role_population(tmp_path: Path) -> None:
-    contract = load_round27_model_contract(_ROOT)
+def test_target_store_rejects_wrong_admitted_role_population(
+    tmp_path: Path, round27_contract: dict[str, object]
+) -> None:
+    contract = round27_contract
     admission = _admission(contract, role="train")
     admission["role_population_sha256"]["train"] = "0" * 64
     body = dict(admission)
