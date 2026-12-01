@@ -13,6 +13,7 @@ from simple_ai_trading import binance_close_application_cli as operator
 from simple_ai_trading import binance_recovery_reads as reads
 from simple_ai_trading.binance_open_intents import OpenIntentError
 from test_binance_close_application import CLIENT_ID, stage
+from test_binance_close_recovery import _scope, _stage
 from test_binance_recovery_reads import native_reads as native_reads
 
 
@@ -176,6 +177,152 @@ def test_real_cli_inspect_collect_cache_and_apply(
     assert control.snapshot().state == "stop_requested"
     assert cli.main(apply) == 0
     assert json.loads(capsys.readouterr().out) == applied
+
+
+@pytest.mark.parametrize(
+    ("side", "scenario"),
+    [
+        ("LONG", "zero"),
+        ("SHORT", "zero"),
+        ("LONG", "filled"),
+        ("SHORT", "changed_lot"),
+        ("LONG", "conflicting_projection"),
+    ],
+)
+def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
+    tmp_path,
+    enrolled_binance_runtime,
+    native_reads,
+    monkeypatch,
+    capsys,
+    side,
+    scenario,
+):
+    from dataclasses import replace
+
+    from simple_ai_trading import binance_close_application as application
+    from simple_ai_trading.binance_owned_execution import (
+        _apply_close_order,
+        close_trade_template,
+    )
+
+    store, original, client_id, order, trades = _stage(tmp_path, "futures", side)
+    scope = _scope("futures")
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    partial = dict(order, status="PARTIALLY_FILLED", executedQty="0.001", cumQuote="55")
+    if scenario != "filled":
+        order.update(status="EXPIRED", executedQty="0", cumQuote="0")
+        trades = []
+    marker = native_reads[0](order, trades)
+    argv = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        client_id,
+        "--json",
+    ]
+    assert cli.main(argv) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        lambda: runtime(market_type="futures", api_key="offline-placeholder"),
+    )
+    assert (
+        cli.main(
+            argv
+            + [
+                "--action",
+                "collect",
+                "--expected-scope-sha256",
+                inspected["execution_scope_sha256"],
+                "--expected-request-sha256",
+                inspected["request_sha256"],
+            ]
+        )
+        == 0
+    )
+    collected = json.loads(capsys.readouterr().out)
+    assert collected["collection_outcome"] == "retained"
+    expected_reads = ["GET /fapi/v1/order"]
+    if scenario == "filled":
+        expected_reads.append("GET /fapi/v1/userTrades")
+    assert marker.read_text().splitlines() == expected_reads
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: pytest.fail("application loaded credentials")
+    )
+    monkeypatch.setattr(
+        application,
+        "write_learning_feedback",
+        lambda *_: pytest.fail("USD-M application wrote learning feedback"),
+    )
+    if scenario == "changed_lot":
+        store.record_open(replace(original, qty=0.001, notional=50), create=False)
+    elif scenario == "conflicting_projection":
+        previous = _apply_close_order(
+            close_trade_template(original, 55000, "partial"), partial, client_id
+        )
+        store.record_close_result(original, previous, create=False)
+
+    def ledger_bytes():
+        return [
+            path.read_bytes() if path.exists() else None
+            for path in (store.open_path, store.ledger_path)
+        ]
+
+    before, stopped = ledger_bytes(), control.snapshot()
+    apply = argv + [
+        "--action",
+        "apply",
+        "--expected-scope-sha256",
+        inspected["execution_scope_sha256"],
+        "--expected-recovery-sha256",
+        collected["recovery_sha256"],
+    ]
+    if scenario == "zero":
+        with pytest.raises(OpenIntentError, match="exact Spot scope"):
+            application.apply_spot_closing_recovery(
+                store,
+                client_id=client_id,
+                scope=scope,
+                expected_recovery_sha256=collected["recovery_sha256"],
+                control=control,
+            )
+        assert cli.main(apply) == 0
+        applied = json.loads(capsys.readouterr().out)
+        assert applied["result"] == {
+            "client_id": client_id,
+            "terminal_status": "EXPIRED",
+            "executed_quantity": "0",
+            "remaining_quantity": str(original.qty),
+            "inventory_applied": False,
+            "close_intent_resolved": True,
+            "rearmed": False,
+        }
+        assert applied["local_intent_state"] == "RECORDED"
+        assert applied["account_queried"] is applied["order_submitted"] is False
+        assert cli.main(apply) == 0
+        assert json.loads(capsys.readouterr().out) == applied
+        assert store.load_open(strict=True) == [original]
+        assert store.opening_intents.entry_block_reason() is None
+    else:
+        messages = {
+            "filled": "USD-M fills require qualified cash and lot accounting",
+            "changed_lot": "owned inventory changed before closing application",
+            "conflicting_projection": "zero terminal execution conflicts with recorded close",
+        }
+        assert cli.main(apply) == 2
+        blocked = json.loads(capsys.readouterr().err)
+        assert blocked["message"] == messages[scenario]
+        assert blocked["local_intent_state"] == "UNKNOWN"
+        assert blocked["application_recorded"] is False
+        assert (
+            store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+        )
+    assert control.snapshot() == stopped
+    assert ledger_bytes() == before
+    assert marker.read_text().splitlines() == expected_reads
 
 
 @pytest.mark.parametrize(
@@ -511,7 +658,7 @@ def test_control_errors_are_operator_blocks_with_private_diagnostics_hidden(
             expected_scope_sha256=inspected["execution_scope_sha256"],
             expected_recovery_sha256=inspected["recovery_sha256"],
         )
-        monkeypatch.setattr(operator, "apply_spot_closing_recovery", denied)
+        monkeypatch.setattr(operator, "apply_closing_recovery", denied)
     code, result = operator.run_close_recovery(selected)
     assert code == 2 and result["status"] == "blocked"
     assert result["account_queried"] is False

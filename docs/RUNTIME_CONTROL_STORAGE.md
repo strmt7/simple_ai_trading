@@ -126,7 +126,7 @@ remainder that cannot be represented exactly rejects before paired-store mutatio
 This preserves the original UNKNOWN obligation; it does not apply retained terminal
 observations or establish that a residual meets native filters or available cash.
 
-## Retained Spot closing application
+## Retained closing application
 
 The [terminal application checkpoint](review/2026-11-11/terminal-application/review.md)
 adds a programmatic API for existing receipt-backed Spot closes. It does not
@@ -136,9 +136,10 @@ order and complete native fills in the original scoped journal.
 
 `closing_recovery_sha256(store, scope=scope, client_id=client_id)` inspects that
 record without mutating ledgers. Supply its digest as `expected_recovery_sha256`
-to `apply_spot_closing_recovery`, together with the same store, scope, client ID,
-Binance control and any explicit `execution_enrollment_path`. These are configured
-objects; never substitute a guessed current account for the original scope.
+to `apply_closing_recovery`, together with the same store, scope, client ID,
+Binance control and any explicit `execution_enrollment_path`. The Spot-specific
+`apply_spot_closing_recovery` entry point also accepts receipt-backed Spot closes.
+Select the original stored scope.
 
 Application requires ready original execution enrollment and ownerless, paused,
 Stop-latched control. End the owned session normally before recovery. If its
@@ -156,6 +157,13 @@ reject. Both ordinary dispatch and owned-close serialization remain held during
 application. No Stop completion, lease acquisition, account mutation or new order
 occurs. Later owned closes use unconsumed journal identities, including after a
 zero-fill cancellation.
+
+For one-way USD-M reduce-only orders, application requires exact zero-fill
+terminal evidence, the original owned lot, and an empty ledger projection for
+the selected close. The application stores a receipt and resolves that intent
+in the same SQLite transaction. Its response reports
+`close_intent_resolved=true` and `inventory_applied=false`. A filled USD-M order
+remains UNKNOWN pending asset-qualified cash and owned-lot accounting.
 
 A post-commit feedback error does not mean the application was rolled back.
 Inspect the retained receipt and retry the same application; never resubmit its

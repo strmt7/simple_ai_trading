@@ -50,7 +50,7 @@ def test_default_inspection_is_read_only_and_application_checks_are_not_claimed(
     }
     monkeypatch.setattr(
         module,
-        "apply_spot_closing_recovery",
+        "apply_closing_recovery",
         lambda *a, **kw: pytest.fail("inspection applied inventory"),
     )
     status, result = module.run_close_recovery(arguments(store))
@@ -104,7 +104,7 @@ def test_missing_or_changed_digests_cannot_reach_application(
     before = store.load_snapshot(strict=True)
     monkeypatch.setattr(
         module,
-        "apply_spot_closing_recovery",
+        "apply_closing_recovery",
         lambda *a, **kw: pytest.fail("digest gate bypassed"),
     )
     status, result = module.run_close_recovery(args)
@@ -247,7 +247,7 @@ def test_cli_application_error_preserves_postcommit_uncertainty(
             "closing application could not complete; inspect retained state"
         )
 
-    monkeypatch.setattr(module, "apply_spot_closing_recovery", uncertain)
+    monkeypatch.setattr(module, "apply_closing_recovery", uncertain)
     assert (
         cli.main(
             [

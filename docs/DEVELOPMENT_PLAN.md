@@ -145,7 +145,7 @@ a scheduler or permission to run a gated capture/account/order operation.
 | --- | --- | --- | --- |
 | Continuous priority | `FIN-01` | One genuinely informative financial decision whose literal evidence/access gate is satisfied | No routine re-sampling, speculative probability or promotion-based activity |
 | Feedback continuation | `BASE-01` | Three local diagnostic scopes repaired; retained-source Markdown and workflow advisory remain | Preserve old results and frozen source lineage; do not spend an open-ended phase polishing unrelated history |
-| Operator continuation | `EXEC-01` | Spot inspect → bounded collection → retained application is implemented; guided forms, futures/legacy application and rearm remain | No order replay, implicit credentials, automatic rearm or actual account request during synthetic development |
+| Operator continuation | `EXEC-01` | Spot application and zero-fill USD-M resolution follow bounded collection; guided forms, filled USD-M and legacy application, and rearm remain | No order replay, implicit credentials, automatic rearm or actual account request during synthetic development |
 | Next safety slice | `SAFE-02`, with `SAFE-01` and `EXEC-02` preparation | Final admission and an independent supervised gateway slice, then all-writer acceptance | Keep the owned reduction path outside a frozen strategy process; preparation does not grant opening authority |
 | Research/model admission | `DATA-01`, `MODEL-01`, `FIN-02/03` as applicable | Causal economically meaningful inputs and independent utility/capacity evidence | More rows, larger models and high GPU usage do not supply missing evidence |
 
@@ -199,9 +199,11 @@ The [operator collection phase](review/2026-11-11/recovery-workflow/review.md)
 connects pending inspection, bounded reads, cached reuse and retained Spot
 application through the real parser/handler and generated expert contract.
 Original request bindings are rechecked before reads, and uncertain read/retention
-outcomes remain explicit. Futures/legacy application, guided native forms, account
-qualification and controlled rearm still require their own acceptance. Continue
-`SAFE-02` for the durable policy/recovery contract needed by the larger workflow.
+outcomes remain explicit. [USD-M zero-fill recovery](review/2026-12-01/usd-m-zero-fill-recovery/review.md)
+resolves exact terminal requests under Stop. Filled USD-M and legacy application,
+guided native forms, account qualification and controlled rearm still require
+their own acceptance. Continue `SAFE-02` for the durable policy/recovery contract
+needed by the larger workflow.
 
 Extend the existing `recover-close` workflow to inspect an unresolved original
 request even before terminal evidence exists, then explicitly collect that
@@ -216,8 +218,8 @@ response, retained evidence and applied inventory. Test timeout, process exit,
 partial/zero fills, stale/mismatched scope, changed storage, post-commit errors,
 repeat invocation and resource release through the real command path. Preserve
 ownerless Stop and UNKNOWN obligations. Add guided native selection only after
-the backend contract is sound. Futures/legacy recovery, lost-owner migration
-and explicit rearm require their own verified continuation stages.
+the backend contract is sound. Filled USD-M and legacy recovery, lost-owner
+migration and explicit rearm require their own verified continuation stages.
 
 ### SAFE-02 — Durable risk policy and recovery state
 

@@ -1,4 +1,4 @@
-"""Apply retained cumulative Spot close evidence once, without orders or rearm."""
+"""Apply retained close evidence once under ownerless Stop."""
 
 from __future__ import annotations
 
@@ -213,26 +213,28 @@ def _previous_fills(source: _Source, prior: ClosedTrade) -> None:
             raise OpenIntentError("previous close commission asset changed")
 
 
-def _projection(source: _Source, client_id: str, prior: ClosedTrade | None):
+def _projection(
+    source: _Source, client_id: str, prior: ClosedTrade | None
+) -> tuple[ClosedTrade | None, OpenPosition | None, ClosingApplicationResult]:
     original = source.position
-    if (
-        original.market_type != "spot"
-        or original.dry_run is not False
-        or entry_cash_receipt(original) is None
-    ):
-        raise OpenIntentError(
-            "application requires an original native Spot cash receipt"
-        )
-    if prior is not None:
-        if prior.close_client_order_id != client_id:
-            raise OpenIntentError("previous close client identity changed")
-        _previous_fills(source, prior)
     execution = source.execution
-    if execution.executed_quantity == "0":
-        if prior is not None:
+    spot = original.market_type == "spot"
+    if spot:
+        if original.dry_run is not False or entry_cash_receipt(original) is None:
+            raise OpenIntentError(
+                "application requires an original native Spot cash receipt"
+            )
+    elif execution.executed_quantity != "0":
+        raise OpenIntentError("USD-M fills require qualified cash and lot accounting")
+    if prior is not None:
+        if execution.executed_quantity == "0":
             raise OpenIntentError(
                 "zero terminal execution conflicts with recorded close"
             )
+        if prior.close_client_order_id != client_id:
+            raise OpenIntentError("previous close client identity changed")
+        _previous_fills(source, prior)
+    if execution.executed_quantity == "0":
         cumulative, remaining = None, original
     else:
         order = dict(source.order)
@@ -261,6 +263,7 @@ def _projection(source: _Source, client_id: str, prior: ClosedTrade | None):
         execution.order.status,
         execution.executed_quantity,
         "0" if remaining is None else str(remaining.qty),
+        inventory_applied=spot,
     )
     return cumulative, remaining, result
 
@@ -287,7 +290,7 @@ def _application_record(connection, client_id):
     return rows[0] if rows else None
 
 
-def apply_spot_closing_recovery(
+def apply_closing_recovery(
     store: PositionsStore,
     *,
     client_id: str,
@@ -296,23 +299,21 @@ def apply_spot_closing_recovery(
     control: BinanceRuntimeControl,
     execution_enrollment_path: Path | None = None,
 ) -> ClosingApplicationResult:
-    """Atomically reconcile one retained cumulative close while Stop remains latched.
+    """Reconcile a retained Spot close or zero-fill USD-M close under Stop.
 
-    Replace the matching partial ledger projection; never append its cumulative
-    quantity again. Unsupported fees, missing fill lineage or changed inventory
-    reject. The application receipt, resolved intent and paired redo commit together.
-    No credentials, account requests, orders, implicit enrollment or rearm occur.
+    Spot application replaces a matching partial projection and commits paired
+    redo with the receipt and resolved intent. Zero-fill USD-M resolution
+    commits the receipt and resolved intent against the original owned lot.
     """
     validate_closing_client_id(client_id)
     if (
         not isinstance(scope, BinanceExecutionScope)
-        or scope.market_type != "spot"
         or not isinstance(control, BinanceRuntimeControl)
         or not isinstance(expected_recovery_sha256, str)
         or re.fullmatch(r"[0-9a-f]{64}", expected_recovery_sha256) is None
     ):
         raise OpenIntentError(
-            "closing application requires exact Spot scope and evidence digest"
+            "closing application requires exact Spot scope or USD-M scope and evidence digest"
         )
     binding = BinanceExecutionStorage(
         store.opening_intents, control, execution_enrollment_path
@@ -382,25 +383,6 @@ def apply_spot_closing_recovery(
                         raise OpenIntentError(
                             "owned inventory changed before closing application"
                         )
-                    after_open = [
-                        item for item in opens if item.id != source.position.id
-                    ]
-                    if remaining is not None:
-                        after_open.append(remaining)
-                    after_closed = [
-                        item
-                        for item in closed
-                        if item.close_client_order_id != client_id
-                    ]
-                    if cumulative is not None:
-                        after_closed.append(cumulative)
-                    after_closed.sort(
-                        key=lambda item: (
-                            item.closed_at_ms,
-                            item.id,
-                            item.close_client_order_id,
-                        )
-                    )
                     connection.execute(
                         "CREATE TABLE IF NOT EXISTS closing_application (client_id TEXT PRIMARY KEY, request_json TEXT NOT NULL, source_sha256 TEXT NOT NULL, before_trade_json TEXT NOT NULL, result_json TEXT NOT NULL, application_sha256 TEXT NOT NULL)"
                     )
@@ -426,17 +408,38 @@ def apply_spot_closing_recovery(
                         raise OpenIntentError(
                             "closing changed before application commit"
                         )
-                    transaction.replace(
-                        {
-                            store.open_path.name: store._encode(
-                                [asdict(item) for item in after_open]
-                            ),
-                            store.ledger_path.name: store._encode(
-                                [asdict(item) for item in after_closed]
-                            ),
-                        }
-                    )
-            write_learning_feedback(store)
+                    if result.inventory_applied:
+                        after_open = [
+                            item for item in opens if item.id != source.position.id
+                        ]
+                        if remaining is not None:
+                            after_open.append(remaining)
+                        after_closed = [
+                            item
+                            for item in closed
+                            if item.close_client_order_id != client_id
+                        ]
+                        if cumulative is not None:
+                            after_closed.append(cumulative)
+                        after_closed.sort(
+                            key=lambda item: (
+                                item.closed_at_ms,
+                                item.id,
+                                item.close_client_order_id,
+                            )
+                        )
+                        transaction.replace(
+                            {
+                                store.open_path.name: store._encode(
+                                    [asdict(item) for item in after_open]
+                                ),
+                                store.ledger_path.name: store._encode(
+                                    [asdict(item) for item in after_closed]
+                                ),
+                            }
+                        )
+            if result.inventory_applied:
+                write_learning_feedback(store)
             return result
     except (
         RuntimeControlError,
@@ -452,3 +455,28 @@ def apply_spot_closing_recovery(
         raise OpenIntentError(
             "closing application could not complete; inspect retained state"
         ) from None
+
+
+def apply_spot_closing_recovery(
+    store: PositionsStore,
+    *,
+    client_id: str,
+    scope: BinanceExecutionScope,
+    expected_recovery_sha256: str,
+    control: BinanceRuntimeControl,
+    execution_enrollment_path: Path | None = None,
+) -> ClosingApplicationResult:
+    """Reconcile a retained close through the Spot-specific entry point."""
+    validate_closing_client_id(client_id)
+    if not isinstance(scope, BinanceExecutionScope) or scope.market_type != "spot":
+        raise OpenIntentError(
+            "closing application requires exact Spot scope and evidence digest"
+        )
+    return apply_closing_recovery(
+        store,
+        client_id=client_id,
+        scope=scope,
+        expected_recovery_sha256=expected_recovery_sha256,
+        control=control,
+        execution_enrollment_path=execution_enrollment_path,
+    )

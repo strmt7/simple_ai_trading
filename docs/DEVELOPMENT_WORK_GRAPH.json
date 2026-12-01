@@ -224,6 +224,7 @@
       "plan_section": "EXEC-01",
       "priority": 1,
       "scope_refs": [
+        "src/simple_ai_trading/binance_close_application.py",
         "src/simple_ai_trading/binance_close_application_cli.py",
         "src/simple_ai_trading/binance_recovery_reads.py",
         "src/simple_ai_trading/binance_close_recovery.py",
@@ -232,8 +233,8 @@
       ],
       "status": "partially_complete",
       "title": "Complete explicit operator close recovery",
-      "progress_evidence": "docs/review/2026-11-11/recovery-workflow/evidence.json",
-      "remaining": "Guided native forms, futures/legacy application, account qualification, controlled lost-owner migration and explicit rearm."
+      "progress_evidence": "docs/review/2026-12-01/usd-m-zero-fill-recovery/evidence.json",
+      "remaining": "Guided native forms, filled USD-M and legacy application, account qualification, controlled lost-owner migration and explicit rearm."
     },
     {
       "depends_on": [

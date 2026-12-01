@@ -13,7 +13,7 @@ import sqlite3
 
 from .api import BinanceAPIError, _default_base_url
 from .binance_close_application import (
-    apply_spot_closing_recovery,
+    apply_closing_recovery,
     inspect_closing_recovery,
 )
 from .binance_close_intents import validate_closing_client_id
@@ -221,7 +221,7 @@ def run_close_recovery(
             )
             return 0, payload
         payload["application_outcome"] = "unknown"
-        result = apply_spot_closing_recovery(
+        result = apply_closing_recovery(
             store,
             client_id=client_id,
             scope=scope,
@@ -235,7 +235,11 @@ def run_close_recovery(
             application_recorded=True,
             local_intent_state="RECORDED",
             result=asdict(result),
-            message="Applied retained closing evidence under Stop; rearm was not requested.",
+            message=(
+                "Applied retained closing evidence under Stop."
+                if result.inventory_applied
+                else "Resolved the retained zero-fill USD-M close under Stop."
+            ),
         )
         return 0, payload
     except OpenIntentError as exc:

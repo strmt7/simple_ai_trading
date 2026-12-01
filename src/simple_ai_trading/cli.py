@@ -593,7 +593,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser_recover_close = subparsers.add_parser(
         "recover-close",
-        help="inspect owned closes, explicitly collect status/fills, or apply retained Spot evidence",
+        help="inspect owned closes, collect status/fills, or apply Spot and zero-fill USD-M evidence",
     )
     parser_recover_close.add_argument(
         "--action", choices=["inspect", "collect", "apply"], default="inspect"
