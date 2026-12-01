@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import subprocess
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RESEARCH = ROOT / "docs/model-research/action-value"
@@ -33,6 +35,7 @@ def _git(*arguments: str) -> str:
     ).stdout.strip()
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round39_execution_binding_is_canonical_and_blob_complete() -> None:
     binding = json.loads(BINDING.read_text(encoding="utf-8"))
     design = json.loads(DESIGN.read_text(encoding="utf-8"))

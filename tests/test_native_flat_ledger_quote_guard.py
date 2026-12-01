@@ -91,12 +91,17 @@ def test_same_quote_closed_native_cash_needs_no_current_price(
     assert value.session_loss == pytest.approx(0.01)
 
 
-def test_flat_legacy_only_history_keeps_existing_behavior(tmp_path):
+def test_flat_legacy_history_requires_instrument_and_native_cash(tmp_path):
     store = PositionsStore(tmp_path)
     legacy = replace(position(), id="legacy", symbol="ETHUSDT")
     store.record_open(legacy)
     store.record_close(_close_to_trade(legacy, 102, "legacy", clock=lambda: 3))
-    assert guard(store, symbol="", market_type="").allowed
+    missing_context = guard(store, symbol="", market_type="")
+    assert missing_context.reason == "cash-valuation-instrument-unqualified"
+    assert not missing_context.force_close
+    same_quote = guard(store, symbol="ETHUSDT")
+    assert not same_quote.allowed
+    assert same_quote.reason == "cash-valuation-history-unqualified"
 
 
 def test_flat_native_quote_boundary_survives_restart_and_reaches_entry_gate(tmp_path):

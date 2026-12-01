@@ -424,7 +424,7 @@ def test_ingestion_status_publisher_rejects_inconsistent_evidence(
         with pytest.raises(ValueError, match="does not reach status end"):
             build(status={**base_status, "last_completed_day": "2026-02-14"})
         with pytest.raises(ValueError, match="must remain inside"):
-            build(inventory=tmp_path / "outside-inventory.json")
+            build(inventory=ROOT.resolve().parent / "outside-inventory.json")
 
         database.write_bytes(b"")
         with pytest.raises(ValueError, match="database is empty"):

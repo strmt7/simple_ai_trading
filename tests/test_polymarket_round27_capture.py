@@ -5,9 +5,11 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from simple_ai_trading import polymarket_round27_capture as capture
 from simple_ai_trading.polymarket_recorder import RecorderReport
 from simple_ai_trading.polymarket_round27_capture import (
     ROUND27_CAPTURE_DURATION_SECONDS,
@@ -83,6 +85,13 @@ def _report(*, status: str = "complete") -> RecorderReport:
         evidence_manifest_sha256="b" * 64,
         report_sha256="c" * 64,
     )
+
+
+@pytest.fixture
+def capture_disk(monkeypatch):
+    usage = SimpleNamespace(free=capture.ROUND27_MINIMUM_FREE_BYTES)
+    monkeypatch.setattr(capture, "shutil", SimpleNamespace(disk_usage=lambda _: usage))
+    return usage
 
 
 def test_round27_capture_contract_is_hash_bound_and_non_authorizing() -> None:
@@ -200,6 +209,13 @@ def test_round27_database_footprint_includes_wal_and_temp(tmp_path: Path) -> Non
     assert _database_footprint_bytes(database) < ROUND27_DATABASE_CAP_BYTES
 
 
+def test_round27_disk_budget_enforces_its_free_space_floor(tmp_path, capture_disk):
+    database = tmp_path / "capture.duckdb"
+    assert capture._resource_block(database) is None
+    capture_disk.free -= 1
+    assert capture._resource_block(database) == "minimum_free_space_breached"
+
+
 def test_round27_run_rejects_stale_database_before_recorder(
     tmp_path: Path,
 ) -> None:
@@ -226,6 +242,7 @@ def test_round27_run_rejects_stale_database_before_recorder(
         )
 
 
+@pytest.mark.usefixtures("capture_disk")
 def test_round27_run_passes_only_after_automatic_source_gate(
     tmp_path: Path,
 ) -> None:
@@ -268,6 +285,7 @@ def test_round27_run_passes_only_after_automatic_source_gate(
     assert result["authority"]["edge_claim"] is False
 
 
+@pytest.mark.usefixtures("capture_disk")
 def test_round27_run_fails_on_gap_even_when_source_types_pass(
     tmp_path: Path,
 ) -> None:
@@ -301,6 +319,7 @@ def test_round27_run_fails_on_gap_even_when_source_types_pass(
     assert "stream_gap_count_zero" in result["failure_reasons"]
 
 
+@pytest.mark.usefixtures("capture_disk")
 def test_round27_stage0_accepts_gap_degraded_capture_for_local_audit(
     tmp_path: Path,
 ) -> None:
