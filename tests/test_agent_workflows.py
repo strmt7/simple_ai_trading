@@ -180,6 +180,13 @@ def test_posix_launchers_start_with_bom_free_shebangs() -> None:
         assert not payload.startswith(b"\xef\xbb\xbf")
 
 
+def test_windows_launchers_start_cleanly_and_choose_source_path_only_for_checkouts():
+    for relative in ("run-shell.cmd", "run-gui.cmd"):
+        payload = (ROOT / relative).read_bytes()
+        assert payload.startswith(b"@echo off")
+        assert b'if exist "%APP_DIR%src\\simple_ai_trading\\__init__.py"' in payload
+
+
 def test_ruff_workflow_is_pinned_and_checks_changed_format_scope() -> None:
     text = _read(".github/workflows/ruff.yml")
     assert "pull_request:" in text

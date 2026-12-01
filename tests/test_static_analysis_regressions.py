@@ -659,7 +659,9 @@ def test_round27_contract_layers_reject_mismatched_replacements(
         lambda _root: {relative: ("0" * 64, corrected)},
     )
     with pytest.raises(ValueError, match="remediation binding differs"):
-        polymarket_round27_model_contract.load_round27_model_contract(archived_round27_source)
+        polymarket_round27_model_contract.load_round27_model_contract(
+            archived_round27_source
+        )
 
     class StatefulReplacements(dict[str, tuple[str, str]]):
         calls = 0
@@ -680,7 +682,9 @@ def test_round27_contract_layers_reject_mismatched_replacements(
         lambda _root: StatefulReplacements(),
     )
     with pytest.raises(ValueError, match="remediation binding differs"):
-        polymarket_round27_model_contract.load_round27_model_contract(archived_round27_source)
+        polymarket_round27_model_contract.load_round27_model_contract(
+            archived_round27_source
+        )
 
 
 def test_round27_stage1_contract_rejects_unknown_source_hashes(

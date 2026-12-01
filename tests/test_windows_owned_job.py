@@ -302,13 +302,15 @@ def test_supervisor_accepts_own_runtime_and_reaps_it_on_stop(monkeypatch):
 
 @pytest.mark.skipif(os.name != "nt", reason="Actual Windows parent-death containment")
 def test_controller_crash_closes_last_handle_and_reaps_its_worker():
-    # Direct base interpreter is sufficient for this stdlib-only control fixture;
-    # production model workers still use their original venv launcher.
+    # Import the exact stdlib-only job module in the direct base interpreter.
+    # Production workers still use their original virtual environment.
     script = """
-import json, os, subprocess, sys
-from simple_ai_trading.windows_owned_job import WindowsOwnedJob, CREATE_SUSPENDED
-job = WindowsOwnedJob()
-worker = subprocess.Popen([sys.executable, '-u', '-c', 'import os,time; print(os.getpid(),flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED)
+import importlib.util, json, os, subprocess, sys
+spec = importlib.util.spec_from_file_location('owned_job_fixture', sys.argv[1])
+owned = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(owned)
+job = owned.WindowsOwnedJob()
+worker = subprocess.Popen([sys.executable, '-u', '-c', 'import os,time; print(os.getpid(),flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW | owned.CREATE_SUSPENDED)
 job.enroll_and_resume(worker)
 pid = int(worker.stdout.readline())
 assert job.contains_pid(pid)
@@ -316,14 +318,18 @@ print(json.dumps({'worker_pid':pid}),flush=True)
 assert sys.stdin.readline().strip() == 'crash'
 os._exit(17)
 """
-    environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
     controller = subprocess.Popen(
-        [sys._base_executable, "-u", "-c", script],
+        [
+            sys._base_executable,
+            "-I",
+            "-u",
+            "-c",
+            script,
+            str(Path(owned.__file__).resolve()),
+        ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
-        env=environment,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     probe = owned.WindowsOwnedJob()

@@ -144,8 +144,7 @@ def test_campaign_admission_rejects_underfilled_total_and_role(
 ) -> None:
     contract = load_round27_model_contract(archived_round27_source)
     rows, audit = _population(
-        contract,
-        {"train": 79, "calibration": 30, "selection": 95, "sealed": 95}
+        contract, {"train": 79, "calibration": 30, "selection": 95, "sealed": 95}
     )
     with pytest.raises(ValueError, match="admission population differs"):
         build_round27_campaign_admission(
@@ -156,8 +155,7 @@ def test_campaign_admission_rejects_underfilled_total_and_role(
         )
 
     rows, audit = _population(
-        contract,
-        {"train": 74, "calibration": 31, "selection": 95, "sealed": 100}
+        contract, {"train": 74, "calibration": 31, "selection": 95, "sealed": 100}
     )
     with pytest.raises(ValueError, match="admission population differs"):
         build_round27_campaign_admission(

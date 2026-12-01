@@ -245,10 +245,11 @@ def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
         require_accelerator=False,
         request_timeout_seconds=1,
     )
+    executable = sys._base_executable if mode == "closed_input" else sys.executable
     monkeypatch.setattr(
         supervisor,
         "_command",
-        lambda: [sys.executable, "-u", "-c", _REQUEST_CHILD, mode],
+        lambda: [executable, "-u", "-c", _REQUEST_CHILD, mode],
     )
     monkeypatch.setattr(
         supervisor, "_context_payload", lambda _: {"values": "x" * 800_000}

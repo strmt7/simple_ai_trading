@@ -13,13 +13,17 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cwchar>
 #include <cwctype>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -356,7 +360,7 @@ class MainWindow {
         DWORD len = GetTempPathW(static_cast<DWORD>(temp.size()), temp.data());
         std::wstring path = (len > 0 && len < temp.size()) ? std::wstring(temp.data(), len) : L".\\";
         path += L"SimpleAITradingNativeStartup.log";
-        std::wofstream log(path, std::ios::app);
+        std::wofstream log(std::filesystem::path(path), std::ios::app);
         log << stage << L" failed with GetLastError=" << GetLastError() << L"\n";
     }
 
@@ -2479,7 +2483,7 @@ class MainWindow {
                 exit_code,
             };
         }
-        HiddenCommandResult result = run_hidden_command(shell_command_for_cli(args));
+        HiddenCommandResult result = run_hidden_cli(args);
         if (!result.launched) {
             return {L"Failed to launch command.\r\n\r\n(exit 2)\r\n", 2};
         }
@@ -2501,7 +2505,7 @@ class MainWindow {
             }
             return L"API budget: dry-run";
         }
-        HiddenCommandResult result = run_hidden_command(shell_command_for_cli(args));
+        HiddenCommandResult result = run_hidden_cli(args);
         if (!result.launched || result.exit_code != 0) {
             return L"";
         }
@@ -2545,7 +2549,14 @@ class MainWindow {
         return decoded;
     }
 
-    static HiddenCommandResult run_hidden_command(const std::wstring& command) {
+    static HiddenCommandResult run_hidden_cli(const std::wstring& args) {
+        const auto root = repo_root();
+        const std::wstring command =
+            python_invocation(root) + L" -m simple_ai_trading.entrypoint " + args;
+        auto environment = cli_environment(root);
+        if (!root.empty() && environment.empty()) {
+            return {};
+        }
         SECURITY_ATTRIBUTES security{};
         security.nLength = sizeof(security);
         security.bInheritHandle = TRUE;
@@ -2573,13 +2584,35 @@ class MainWindow {
             return {};
         }
 
-        STARTUPINFOW startup{};
-        startup.cb = sizeof(startup);
-        startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-        startup.wShowWindow = SW_HIDE;
-        startup.hStdInput = null_input.get();
-        startup.hStdOutput = write_pipe.get();
-        startup.hStdError = write_pipe.get();
+        SIZE_T attribute_bytes = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
+        if (attribute_bytes == 0) {
+            return {};
+        }
+        std::vector<unsigned char> attribute_storage(attribute_bytes);
+        auto* raw_attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
+            attribute_storage.data());
+        if (!InitializeProcThreadAttributeList(raw_attributes, 1, 0, &attribute_bytes)) {
+            return {};
+        }
+        using AttributeList = std::remove_pointer_t<LPPROC_THREAD_ATTRIBUTE_LIST>;
+        std::unique_ptr<AttributeList, decltype(&DeleteProcThreadAttributeList)>
+            attributes(raw_attributes, &DeleteProcThreadAttributeList);
+        std::array<HANDLE, 2> child_handles{null_input.get(), write_pipe.get()};
+        if (!UpdateProcThreadAttribute(
+                attributes.get(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                child_handles.data(), sizeof(child_handles), nullptr, nullptr)) {
+            return {};
+        }
+
+        STARTUPINFOEXW startup{};
+        startup.StartupInfo.cb = sizeof(startup);
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+        startup.StartupInfo.wShowWindow = SW_HIDE;
+        startup.StartupInfo.hStdInput = null_input.get();
+        startup.StartupInfo.hStdOutput = write_pipe.get();
+        startup.StartupInfo.hStdError = write_pipe.get();
+        startup.lpAttributeList = attributes.get();
 
         PROCESS_INFORMATION process_info{};
         std::vector<wchar_t> mutable_command(command.begin(), command.end());
@@ -2590,10 +2623,10 @@ class MainWindow {
                 nullptr,
                 nullptr,
                 TRUE,
-                CREATE_NO_WINDOW,
-                nullptr,
-                nullptr,
-                &startup,
+                CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                environment.empty() ? nullptr : environment.data(),
+                root.empty() ? nullptr : root.c_str(),
+                &startup.StartupInfo,
                 &process_info)) {
             return {};
         }
@@ -2713,7 +2746,7 @@ class MainWindow {
         if (!env_root.empty()) {
             std::filesystem::path candidate(env_root);
             if (looks_like_application_root(candidate)) {
-                return candidate;
+                return std::filesystem::absolute(candidate);
             }
         }
         std::vector<std::filesystem::path> starts;
@@ -2730,7 +2763,7 @@ class MainWindow {
         return {};
     }
 
-    static std::wstring cmd_quote(std::wstring value) {
+    static std::wstring quote_executable(const std::wstring& value) {
         std::wstring quoted = L"\"";
         for (wchar_t ch : value) {
             quoted += ch == L'"' ? L' ' : ch;
@@ -2742,7 +2775,7 @@ class MainWindow {
     static std::wstring python_invocation(const std::filesystem::path& root) {
         std::wstring env_python = env_string(L"SIMPLE_AI_TRADING_PYTHON");
         if (!env_python.empty()) {
-            return cmd_quote(env_python);
+            return quote_executable(env_python);
         }
         if (!root.empty()) {
             std::array<std::filesystem::path, 2> candidates{
@@ -2751,7 +2784,7 @@ class MainWindow {
             };
             for (const auto& candidate : candidates) {
                 if (std::filesystem::exists(candidate)) {
-                    return cmd_quote(candidate.wstring());
+                    return quote_executable(candidate.wstring());
                 }
             }
         }
@@ -2767,20 +2800,49 @@ class MainWindow {
         return summary;
     }
 
-    static std::wstring shell_command_for_cli(const std::wstring& args) {
-        std::filesystem::path root = repo_root();
-        std::wstring command = L"cmd.exe /d /s /c \"";
-        if (!root.empty()) {
-            std::wstring root_text = root.wstring();
-            command += L"cd /d " + cmd_quote(root_text) + L" && ";
-            command += L"set \"SIMPLE_AI_TRADING_REPO_ROOT=" + root_text + L"\" && ";
-            command += L"set \"PYTHONUTF8=1\" && ";
-            if (has_source_checkout(root)) {
-                command += L"set \"PYTHONPATH=" + root_text + L"\\src;%PYTHONPATH%\" && ";
+    struct EnvironmentNameLess {
+        bool operator()(const std::wstring& left, const std::wstring& right) const {
+            return CompareStringOrdinal(
+                left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+        }
+    };
+
+    static std::vector<wchar_t> cli_environment(const std::filesystem::path& root) {
+        if (root.empty()) {
+            return {};
+        }
+        std::unique_ptr<wchar_t, decltype(&FreeEnvironmentStringsW)> inherited(
+            GetEnvironmentStringsW(), &FreeEnvironmentStringsW);
+        if (!inherited) {
+            return {};
+        }
+        std::map<std::wstring, std::wstring, EnvironmentNameLess> variables;
+        for (const wchar_t* item = inherited.get(); *item; item += std::wcslen(item) + 1) {
+            const std::wstring entry(item);
+            // Drive-current-directory entries have names such as "=C:".
+            const auto separator = entry.find(L'=', 1);
+            if (separator != std::wstring::npos) {
+                variables.insert_or_assign(
+                    entry.substr(0, separator), entry.substr(separator + 1));
             }
         }
-        command += python_invocation(root) + L" -m simple_ai_trading.entrypoint " + args + L" 2>&1\"";
-        return command;
+        variables[L"SIMPLE_AI_TRADING_REPO_ROOT"] = root.wstring();
+        variables[L"PYTHONUTF8"] = L"1";
+        if (has_source_checkout(root)) {
+            auto& python_path = variables[L"PYTHONPATH"];
+            const std::wstring sources = (root / L"src").wstring();
+            python_path = python_path.empty() ? sources : sources + L";" + python_path;
+        }
+
+        std::vector<wchar_t> block;
+        for (const auto& [name, value] : variables) {
+            block.insert(block.end(), name.begin(), name.end());
+            block.push_back(L'=');
+            block.insert(block.end(), value.begin(), value.end());
+            block.push_back(L'\0');
+        }
+        block.push_back(L'\0');
+        return block;
     }
 
     void write_smoke_log() {

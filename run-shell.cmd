@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal
 set "APP_DIR=%~dp0"
 set "TRADER_SUBCOMMAND=shell"
@@ -8,10 +8,12 @@ cd /d "%APP_DIR%" || (
     exit /b 1
 )
 
-if defined PYTHONPATH (
-    set "PYTHONPATH=%APP_DIR%src;%PYTHONPATH%"
-) else (
-    set "PYTHONPATH=%APP_DIR%src"
+if exist "%APP_DIR%src\simple_ai_trading\__init__.py" (
+    if defined PYTHONPATH (
+        set "PYTHONPATH=%APP_DIR%src;%PYTHONPATH%"
+    ) else (
+        set "PYTHONPATH=%APP_DIR%src"
+    )
 )
 
 set "TRADER_EXE=%APP_DIR%.venv311\Scripts\simple-ai-trading.exe"

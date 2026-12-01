@@ -1,0 +1,32 @@
+{
+  "baseline": "39e5ee7447fa3c187761b1613c5afe50cb6f4333",
+  "captured_at_utc": "2026-12-01T10:06:06+00:00",
+  "checked_files_sha256": {
+    "docs/review/2026-12-01/native-backend-launch/review.md": "ccf7d04c95e35ab64e9815d304e0f5e72bef37ff13e819f3ebec5052e69c8e00",
+    "native/windows/src/main.cpp": "d2507ef6155e7e33ac7400e0a6121b816c8431be94a9897ddc3bdd1a5cdcd6ad",
+    "run-shell.cmd": "db47e407b4275a72d60c369c8a050d2728af11c7c2810e937adee11fe9b0cbfe",
+    "src/simple_ai_trading/cli.py": "a25526893f3d0ca7721af92573d28921cdfe83a324368e083e11e8ab17e3f7c6",
+    "tests/test_agent_workflows.py": "8d92c49dae4c8d22de58ba3e1566392521991750a6556adbff4f5ad541908e67",
+    "tests/test_foundation_worker_client.py": "fa2cd5497404f816ee478ba951f0be1a389f406d0c8b9d1b8cac365c614fa505",
+    "tests/test_polymarket_round27_campaign_admission.py": "2237f0afe71970e77a0183c857c19437a88c94928dedcc85fed13373ed2ac6b8",
+    "tests/test_static_analysis_regressions.py": "ba059ce2ba5d50e65047683fd3ac6966d7c098c6a198712f5975b7d3820db234",
+    "tests/test_windows_owned_job.py": "06b75966bf9eaf13305c3cbccf93fbbc60f10bd72230f8cebc1eea9162d658c0",
+    "tools/smoke_windows_beta_bundle.py": "693124a45451364d4e8ef9d9639ead3cc1c398e72a1ac9ca306655cd8331b575"
+  },
+  "cross_executable_sha256": "95409fb48796a99574a185fde466d41c37878b04b3a7b71018ee327bb901f96f",
+  "qualification": {
+    "account_requests": 0,
+    "hosted_windows_pending": true,
+    "local_windows_execution": false,
+    "orders": 0
+  },
+  "verification": {
+    "cross_toolchain": "Zig 0.15.2",
+    "local_executable_discovery": "passed",
+    "local_locked_install": "passed",
+    "passed": 146,
+    "ruff_changed_ranges": "passed",
+    "skipped": 32,
+    "windows_x64_link": "passed"
+  }
+}

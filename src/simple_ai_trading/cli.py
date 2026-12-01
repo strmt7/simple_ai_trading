@@ -612,7 +612,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--list-pending", action="store_true", help="list unresolved local closing IDs"
     )
     parser_recover_close.add_argument(
-        "--after-client-order-id", help="list only: page cursor from the previous result"
+        "--after-client-order-id",
+        help="list only: page cursor from the previous result",
     )
     parser_recover_close.add_argument(
         "--expected-scope-sha256",

@@ -120,7 +120,7 @@ def _smoke_native(bundle: Path, scratch: Path, environment: dict[str, str]) -> N
 
 
 def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
-    with TemporaryDirectory(prefix="sat candidate ") as directory:
+    with TemporaryDirectory(prefix="sat candidate 100% ") as directory:
         scratch = Path(directory)
         bundle = _extract(archive, scratch, metadata.package_base)
         environment = _smoke_environment(scratch)
