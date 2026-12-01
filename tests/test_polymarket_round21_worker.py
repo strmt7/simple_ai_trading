@@ -100,6 +100,8 @@ def test_worker_rejects_ambiguous_json_frames(body, message):
 
 
 def test_owned_round21_worker_preserves_native_hull_and_backend(model_artifact):
+    import torch
+
     async def exercise():
         reference = compile_round21_probability_predictor(
             model_artifact, population_layer="core"
@@ -122,11 +124,11 @@ def test_owned_round21_worker_preserves_native_hull_and_backend(model_artifact):
                 selected = Round21InferencePanel.create(**payload)
                 expected = reference.predict(selected)
                 actual = await asyncio.to_thread(worker.predict, selected)
-                assert actual.prediction_sha256 == expected.prediction_sha256
                 for name in worker_module._BATCH_ARRAYS:
                     assert np.array_equal(
                         getattr(actual, name), getattr(expected, name)
-                    )
+                    ), f"{rows} rows: {name}"
+                assert actual.prediction_sha256 == expected.prediction_sha256
             assert (
                 worker.tcn_runtime_backend_kind
                 == reference.tcn_runtime_backend_kind
@@ -144,7 +146,13 @@ def test_owned_round21_worker_preserves_native_hull_and_backend(model_artifact):
         with pytest.raises(RuntimeError, match="unavailable"):
             worker.predict(panel)
 
-    asyncio.run(exercise())
+    # Match the owned child's one-thread Torch CPU dispatch in the reference.
+    previous_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(1)
+        asyncio.run(exercise())
+    finally:
+        torch.set_num_threads(previous_threads)
 
 
 def test_startup_deadline_reaps_the_owned_child(model_artifact, monkeypatch):

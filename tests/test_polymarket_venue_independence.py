@@ -10,6 +10,7 @@ import textwrap
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "simple_ai_trading"
 LIVE_BOUNDARY_IMPORTS = {
+    "owned_worker.py": frozenset(),
     "polymarket_live.py": frozenset({"polymarket_order_dispatch"}),
     "polymarket_order_dispatch.py": frozenset(),
     "polymarket_sdk_transport.py": frozenset(
@@ -17,6 +18,7 @@ LIVE_BOUNDARY_IMPORTS = {
     ),
     "polymarket_http_process.py": frozenset(
         {
+            "owned_worker",
             "polymarket_inference_process",
             "polymarket_order_dispatch",
             "polymarket_sdk_transport",
@@ -31,6 +33,7 @@ LIVE_BOUNDARY_IMPORTS = {
     "polymarket_live_stop.py": frozenset(
         {"polymarket_live", "polymarket_runtime_control"}
     ),
+    "polymarket_runtime_control.py": frozenset({"polymarket_live", "runtime_control"}),
     "polymarket_live_settlement.py": frozenset(
         {"polymarket_live", "polymarket_live_v2"}
     ),
@@ -70,6 +73,7 @@ LIVE_BOUNDARY_IMPORTS = {
             "polymarket_live_runtime",
             "polymarket_live_settlement",
             "polymarket_live_stop",
+            "polymarket_runtime_control",
         }
     ),
     "polymarket_round16_shadow.py": frozenset(
