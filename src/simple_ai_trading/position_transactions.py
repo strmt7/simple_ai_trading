@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -172,8 +173,9 @@ def position_transaction(
     write: bool = False,
     create: bool = True,
     recover_prepared: bool = True,
+    before_recovery: Callable[[sqlite3.Connection], None] | None = None,
 ) -> Iterator[PositionTransaction]:
-    """Fence participants and allow a read-only observation of applied state."""
+    """Fence participants and run an optional admission check before redo."""
     root = Path(journal.path).resolve().parent
     if not write and not Path(journal.path).exists():
         before = _snapshot(root)
@@ -189,6 +191,8 @@ def position_transaction(
             try:
                 if not needs_writer:
                     connection.execute("BEGIN")
+                if before_recovery is not None:
+                    before_recovery(connection)
                 _recover(connection, root, recover_prepared=recover_prepared)
                 yield PositionTransaction(root, connection, _snapshot(root))
                 connection.commit()

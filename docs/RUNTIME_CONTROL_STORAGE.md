@@ -210,6 +210,10 @@ executed quantity, quote amount and commissions in their own assets. USD-M
 observations also show the venue-reported realized PnL and the margin asset when
 every fill reported the same asset. [USD-M evidence and cash requirements](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 
+Application validates the selected evidence digest in its writer transaction
+before it can finish publishing a previously committed ledger pair. A stale
+digest preserves the interrupted projections. [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)
+
 Collection is a separate authenticated read: select `--action collect` and pass
 the inspected values as `--expected-scope-sha256` and `--expected-request-sha256`.
 Optional `--read-timeout-seconds` selects a 1–60 second shared read deadline

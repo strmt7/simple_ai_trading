@@ -370,15 +370,23 @@ def apply_closing_recovery(
     try:
         with control.stopped_recovery_guard():
             binding.verify(scope=scope)
-            with position_transaction(
-                store.opening_intents, write=True, create=False
-            ) as transaction:
-                connection = transaction.connection
+            source: _Source
+
+            def verify_source(connection: sqlite3.Connection) -> None:
+                nonlocal source
                 source = _source(connection, store, scope, client_id)
                 if source.digest != expected_recovery_sha256:
                     raise OpenIntentError(
                         "closing evidence differs from the inspected digest"
                     )
+
+            with position_transaction(
+                store.opening_intents,
+                write=True,
+                create=False,
+                before_recovery=verify_source,
+            ) as transaction:
+                connection = transaction.connection
                 opens = store._open_entries(
                     store._decode(transaction.read(store.open_path), strict=True),
                     strict=True,

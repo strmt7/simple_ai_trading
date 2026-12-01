@@ -442,6 +442,15 @@ raise AssertionError("failure injection was not reached")
     assert result.returncode == (74 if phase == "committed" else 75), result.stderr
     if phase == "committed":
         assert (store.open_path.read_bytes(), store.ledger_path.read_bytes()) == before
+    interrupted_pair = (store.open_path.read_bytes(), store.ledger_path.read_bytes())
+    interrupted_journal = store.opening_intents.path.read_bytes()
+    with pytest.raises(OpenIntentError, match="differs from the inspected digest"):
+        apply(store, control, expected_recovery_sha256="0" * 64)
+    assert (
+        store.open_path.read_bytes(),
+        store.ledger_path.read_bytes(),
+    ) == interrupted_pair
+    assert store.opening_intents.path.read_bytes() == interrupted_journal
     recovered = apply(store, control)
     assert recovered.remaining_quantity == "0.4"
     assert store.load_open(strict=True)[0].qty == 0.4

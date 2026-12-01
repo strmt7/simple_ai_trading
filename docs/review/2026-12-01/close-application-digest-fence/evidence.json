@@ -1,0 +1,27 @@
+{
+  "parent": "bb3d4d7a2261a8fca1273f088bc1054b82d56741",
+  "combined_coverage_base": "76b0951baa6c1dc1ed51a5691ecd616b7f1da281",
+  "captured_at_utc": "2026-12-01T18:22:43+00:00",
+  "checked_files_sha256": {
+    "docs/RUNTIME_CONTROL_STORAGE.md": "97d39b21168dfac0eb7f9b8aa583f0ee23346ef9f9fa71cc09f11150fabe7010",
+    "docs/review/2026-12-01/close-application-digest-fence/review.md": "4fe5d7b53a6e2877828ce93f3557e06337c219a3710ee10ed49d3e63acc7ad5e",
+    "src/simple_ai_trading/binance_close_application.py": "e365dfcb39be54a8c4bbeb9fda1a9bed5e5357e9153dc1fcbd5fa142333a2422",
+    "src/simple_ai_trading/position_transactions.py": "880b27a93fcefb1a0834e09651dd756f6bacafc71187953afcdc5c1cb77ff525",
+    "tests/test_binance_close_application.py": "b1db180472932c64bdafe3c0efa66a82001c473c12d799428f83359c27f8d03a"
+  },
+  "verification": {
+    "baseline_reproductions": 2,
+    "baseline_junit_sha256": "203b921398674ea7c6c53e1d0bb502081a5411b791c83f3cc7227d3ed3ce5ef1",
+    "combined_passing_tests": 359,
+    "combined_skips": 3,
+    "combined_failures": 0,
+    "combined_junit_sha256": "2f8dc8abbb21b1a753a93558565a0a010e7b396826adb96e7e952c9c975a1017",
+    "combined_covered_changed_lines": 47,
+    "combined_changed_lines": 47
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}
