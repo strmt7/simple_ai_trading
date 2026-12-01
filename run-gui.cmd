@@ -10,21 +10,19 @@ cd /d "%APP_DIR%" || (
     exit /b 1
 )
 
-if defined PYTHONPATH (
-    set "PYTHONPATH=%APP_DIR%src;%PYTHONPATH%"
-) else (
-    set "PYTHONPATH=%APP_DIR%src"
+if exist "%APP_DIR%src\simple_ai_trading\__init__.py" (
+    if defined PYTHONPATH (
+        set "PYTHONPATH=%APP_DIR%src;%PYTHONPATH%"
+    ) else (
+        set "PYTHONPATH=%APP_DIR%src"
+    )
 )
 set "SIMPLE_AI_TRADING_REPO_ROOT=%APP_DIR:~0,-1%"
 
 set "NATIVE_EXE=%APP_DIR%build\windows\SimpleAITrading.exe"
-if exist "%NATIVE_EXE%" (
-    if not defined SIMPLE_AI_TRADING_PYTHON if exist "%APP_DIR%.venv311\Scripts\python.exe" set "SIMPLE_AI_TRADING_PYTHON=%APP_DIR%.venv311\Scripts\python.exe"
-    if not defined SIMPLE_AI_TRADING_PYTHON if exist "%APP_DIR%.venv\Scripts\python.exe" set "SIMPLE_AI_TRADING_PYTHON=%APP_DIR%.venv\Scripts\python.exe"
-    echo [simple-ai-trading] using native Windows app: "%NATIVE_EXE%"
-    "%NATIVE_EXE%" %*
-    exit /b %ERRORLEVEL%
-)
+if exist "%NATIVE_EXE%" goto run_native
+set "NATIVE_EXE=%APP_DIR%bin\SimpleAITrading.exe"
+if exist "%NATIVE_EXE%" goto run_native
 
 set "TRADER_EXE=%APP_DIR%.venv311\Scripts\simple-ai-trading-windows.exe"
 if exist "%TRADER_EXE%" goto run_local_exe
@@ -56,6 +54,7 @@ if not errorlevel 1 goto run_python_module
 echo [simple-ai-trading] Unable to launch the native Windows app.
 echo Checked:
 echo   "%APP_DIR%build\windows\SimpleAITrading.exe"
+echo   "%APP_DIR%bin\SimpleAITrading.exe"
 echo   "%APP_DIR%.venv311\Scripts\simple-ai-trading-windows.exe"
 echo   "%APP_DIR%.venv\Scripts\simple-ai-trading-windows.exe"
 echo   simple-ai-trading-windows on PATH
@@ -71,9 +70,17 @@ exit /b 1
 :help
 echo usage: run-gui.cmd [--help]
 echo.
-echo Launches the native Simple AI Trading Windows app. Build it with:
+echo Launches the native Simple AI Trading Windows app from a checkout or beta bundle.
+echo In a source checkout, build it with:
 echo   powershell -ExecutionPolicy Bypass -File tools\build_native_windows.ps1
 exit /b 0
+
+:run_native
+if not defined SIMPLE_AI_TRADING_PYTHON if exist "%APP_DIR%.venv311\Scripts\python.exe" set "SIMPLE_AI_TRADING_PYTHON=%APP_DIR%.venv311\Scripts\python.exe"
+if not defined SIMPLE_AI_TRADING_PYTHON if exist "%APP_DIR%.venv\Scripts\python.exe" set "SIMPLE_AI_TRADING_PYTHON=%APP_DIR%.venv\Scripts\python.exe"
+echo [simple-ai-trading] using native Windows app: "%NATIVE_EXE%"
+"%NATIVE_EXE%" %*
+exit /b %ERRORLEVEL%
 
 :run_local_exe
 echo [simple-ai-trading] using local Windows app launcher: "%TRADER_EXE%"

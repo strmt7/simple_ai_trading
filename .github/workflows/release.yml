@@ -108,27 +108,36 @@ jobs:
 
       - name: Create portable Windows beta bundle
         shell: pwsh
+        env:
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
         run: |
           $ErrorActionPreference = "Stop"
-          $bundle = Join-Path $PWD "out\$env:PACKAGE_BASE"
-          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
-          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "bin") | Out-Null
-          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "python-dist") | Out-Null
-          Copy-Item -LiteralPath "build\windows\SimpleAITrading.exe" -Destination (Join-Path $bundle "bin\SimpleAITrading.exe")
-          Copy-Item -LiteralPath "run-gui.cmd", "run-shell.cmd", "LICENSE", "README.md", "pyproject.toml", "uv.lock" -Destination $bundle
-          Copy-Item -LiteralPath "docs" -Destination (Join-Path $bundle "docs") -Recurse
-          Copy-Item -LiteralPath "native\windows\generated\command_contract.hpp" -Destination (Join-Path $bundle "command_contract.hpp")
-          Copy-Item -Path "out\python-dist\*" -Destination (Join-Path $bundle "python-dist")
-          @"
-          Simple AI Trading $env:RELEASE_VERSION beta portable bundle
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv export --locked --no-default-groups --no-emit-project --format requirements-txt --output-file out\python-dist\base-requirements.txt
+          uv run --no-sync python -m tools.build_windows_beta_bundle "--requested-version=$env:RELEASE_VERSION_INPUT"
 
-          1. Install Python 3.11.
-          2. Install the wheel from python-dist.
-          3. Run bin\SimpleAITrading.exe or run-gui.cmd.
-
-          This is a beta prerelease. Mainnet trading remains disabled by default.
-          "@ | Set-Content -LiteralPath (Join-Path $bundle "BETA-NOTES.txt")
-          Compress-Archive -LiteralPath $bundle -DestinationPath "out\$env:PACKAGE_BASE-portable.zip" -Force
+      - name: Smoke installed candidate CLI and launchers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bootstrap = (Resolve-Path .venv\Scripts\python.exe).Path
+          $smokeDir = Join-Path $env:RUNNER_TEMP ("sat candidate " + [guid]::NewGuid().ToString("N"))
+          Expand-Archive -LiteralPath "out\$env:PACKAGE_BASE-portable.zip" -DestinationPath $smokeDir
+          Push-Location (Join-Path $smokeDir $env:PACKAGE_BASE)
+          try {
+              uv venv --python $bootstrap .venv
+              $python = (Resolve-Path .venv\Scripts\python.exe).Path
+              uv pip sync --require-hashes --python $python python-dist\base-requirements.txt
+              $wheel = Get-ChildItem -LiteralPath python-dist -Filter "*.whl" -File
+              uv pip install --no-deps --python $python $wheel.FullName
+              & $python -I -m simple_ai_trading --help
+              & $python -I -c "from pathlib import Path; from simple_ai_trading.windows_app import find_native_executable; assert find_native_executable() == Path.cwd() / 'bin' / 'SimpleAITrading.exe'"
+              .\run-shell.cmd --help
+              .\run-gui.cmd --help
+          } finally {
+              Pop-Location
+          }
 
       - name: Generate checksums
         shell: pwsh

@@ -10,7 +10,11 @@ import re
 import subprocess
 import sys
 
-from tools.release_metadata import ReleaseMetadata, resolve_metadata
+from tools.release_metadata import (
+    ReleaseMetadata,
+    python_distributions,
+    resolve_metadata,
+)
 
 
 def candidate_assets(candidate: Path, metadata: ReleaseMetadata) -> list[Path]:
@@ -19,17 +23,13 @@ def candidate_assets(candidate: Path, metadata: ReleaseMetadata) -> list[Path]:
     )
     if actual != metadata.environment():
         raise ValueError("candidate metadata differs from the requested beta")
-    python_dist = candidate / "python-dist"
-    wheel = list(python_dist.glob("*.whl"))
-    sdist = list(python_dist.glob("*.tar.gz"))
-    if len(wheel) != 1 or len(sdist) != 1:
-        raise ValueError("candidate must contain one wheel and one source distribution")
+    wheel, sdist = python_distributions(candidate / "python-dist")
     assets = []
-    for artifact in [
+    for artifact in (
         candidate / f"{metadata.package_base}-portable.zip",
-        *wheel,
-        *sdist,
-    ]:
+        wheel,
+        sdist,
+    ):
         checksum = artifact.with_name(f"{artifact.name}.sha256")
         with artifact.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()

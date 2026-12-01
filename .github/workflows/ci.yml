@@ -61,14 +61,20 @@ jobs:
         run: uv run --no-sync python -m tools.prepare_test_history
 
       - name: Run tests with coverage
+        id: python-tests
+        run: uv run --locked coverage run --source=src/simple_ai_trading -m pytest -q
+
+      - name: Export coverage reports
+        id: coverage-reports
+        if: ${{ !cancelled() && (steps.python-tests.outcome == 'success' || steps.python-tests.outcome == 'failure') }}
         run: |
-          uv run --locked coverage run --source=src/simple_ai_trading -m pytest -q
           uv run --locked coverage xml --fail-under=0
           uv run --locked coverage report --fail-under=0
           uv run --locked coverage html --fail-under=0
           uv run --locked coverage report --format=total
 
       - name: Enforce changed-line coverage
+        if: ${{ !cancelled() && steps.coverage-reports.outcome == 'success' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}

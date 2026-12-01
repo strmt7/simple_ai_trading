@@ -14,7 +14,20 @@ WINDOWS_APP_COMMANDS = tuple(command_names())
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[2]
+    source_root = Path(__file__).resolve().parents[2]
+    if _has_source_checkout(source_root) or sys.prefix == sys.base_prefix:
+        return source_root
+    # The portable bundle installs the wheel in a virtual environment beside bin.
+    bundle_root = Path(sys.prefix).resolve().parent
+    if (bundle_root / "pyproject.toml").is_file() and (
+        bundle_root / "bin" / "SimpleAITrading.exe"
+    ).is_file():
+        return bundle_root
+    return source_root
+
+
+def _has_source_checkout(root: Path) -> bool:
+    return (root / "src" / "simple_ai_trading" / "__init__.py").is_file()
 
 
 def native_executable_candidates() -> tuple[Path, ...]:
@@ -23,6 +36,7 @@ def native_executable_candidates() -> tuple[Path, ...]:
         root / "build" / "windows" / "Release" / "SimpleAITrading.exe",
         root / "build" / "windows" / "SimpleAITrading.exe",
         root / "native" / "windows" / "build" / "SimpleAITrading.exe",
+        root / "bin" / "SimpleAITrading.exe",
     )
 
 
@@ -52,14 +66,16 @@ def main() -> int:
         )
         return 2
     root = _repo_root()
-    src_path = str(root / "src")
     env = os.environ.copy()
     env.setdefault("SIMPLE_AI_TRADING_PYTHON", sys.executable)
     env.setdefault("SIMPLE_AI_TRADING_REPO_ROOT", str(root))
-    current_pythonpath = env.get("PYTHONPATH", "")
-    pythonpath_parts = [part for part in current_pythonpath.split(os.pathsep) if part]
-    if src_path not in pythonpath_parts:
-        env["PYTHONPATH"] = os.pathsep.join([src_path, *pythonpath_parts])
+    if _has_source_checkout(root):
+        src_path = str(root / "src")
+        pythonpath_parts = [
+            part for part in env.get("PYTHONPATH", "").split(os.pathsep) if part
+        ]
+        if src_path not in pythonpath_parts:
+            env["PYTHONPATH"] = os.pathsep.join([src_path, *pythonpath_parts])
     return subprocess.call([str(exe)], env=env)  # nosec B603 - repo-local executable, validated above
 
 

@@ -101,6 +101,14 @@ def resolve_metadata(
     )
 
 
+def python_distributions(directory: Path) -> tuple[Path, Path]:
+    wheels = list(directory.glob("*.whl"))
+    sdists = list(directory.glob("*.tar.gz"))
+    if len(wheels) != 1 or len(sdists) != 1:
+        raise ValueError("candidate must contain one wheel and one source distribution")
+    return wheels[0], sdists[0]
+
+
 def write_github_env(path: Path, values: dict[str, str]) -> None:
     with path.open("a", encoding="utf-8") as env_file:
         for key, value in values.items():

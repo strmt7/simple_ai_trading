@@ -4,10 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from zipfile import ZipFile
 
 import pytest
 
+from simple_ai_trading import windows_app
 from tools import publish_windows_beta
+from tools.build_windows_beta_bundle import SUPPORT_FILES, build_bundle
 from tools.release_metadata import resolve_metadata, validate_beta_version
 
 
@@ -86,6 +89,9 @@ def test_beta_validation_is_read_only_and_publication_is_explicit() -> None:
     assert "$PSNativeCommandUseErrorActionPreference = $true" in validation
     assert "coverage report --fail-under" not in validation
     assert "SimpleAITrading.exe" in validation
+    assert "tools.build_windows_beta_bundle" in validation
+    assert "uv pip sync --require-hashes" in validation
+    assert "& $python -I -m simple_ai_trading --help" in validation
 
 
 @pytest.fixture
@@ -110,6 +116,137 @@ def candidate(tmp_path):
             f"{hashlib.sha256(body).hexdigest()}  {path.name}\n", encoding="utf-8"
         )
     return tmp_path, metadata, files
+
+
+@pytest.fixture
+def bundle_inputs(candidate, tmp_path):
+    output, metadata, _ = candidate
+    root = tmp_path / "checkout"
+    content = (
+        *SUPPORT_FILES,
+        "build/windows/SimpleAITrading.exe",
+        "native/windows/generated/command_contract.hpp",
+        "docs/review/unshipped-evidence.txt",
+        "src/simple_ai_trading/local-only.py",
+    )
+    for relative in content:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(relative, encoding="utf-8")
+    (output / "python-dist/base-requirements.txt").write_text(
+        "requests==1 --hash=sha256:example\n", encoding="utf-8"
+    )
+    # The publication fixture supplies a placeholder at the final ZIP path.
+    (output / f"{metadata.package_base}-portable.zip").unlink()
+    return root, output, metadata
+
+
+def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
+    bundle_inputs,
+):
+    root, output, metadata = bundle_inputs
+    bundle = build_bundle(root, output, metadata)
+    prefix = f"{metadata.package_base}/"
+    with ZipFile(bundle) as archive:
+        names = {path.removeprefix(prefix) for path in archive.namelist()}
+        assert names == {
+            *SUPPORT_FILES,
+            "BETA-NOTES.txt",
+            "bin/SimpleAITrading.exe",
+            "command_contract.hpp",
+            "python-dist/base-requirements.txt",
+            "python-dist/simple_ai_trading-0.1.0b1-py3-none-any.whl",
+            "python-dist/simple_ai_trading-0.1.0b1.tar.gz",
+        }
+        assert (
+            archive.read(prefix + "bin/SimpleAITrading.exe")
+            == b"build/windows/SimpleAITrading.exe"
+        )
+        assert b"uv pip sync --require-hashes" in archive.read(
+            prefix + "BETA-NOTES.txt"
+        )
+    with pytest.raises(FileExistsError):
+        build_bundle(root, output, metadata)
+    assert r"%APP_DIR%bin\SimpleAITrading.exe" in (REPO / "run-gui.cmd").read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("missing", ["bin", "requirements", "write_failure"])
+def test_portable_bundle_failure_leaves_no_candidate_archive(
+    bundle_inputs, monkeypatch, missing
+):
+    root, output, metadata = bundle_inputs
+    if missing == "bin":
+        (root / "build/windows/SimpleAITrading.exe").unlink()
+    elif missing == "requirements":
+        (output / "python-dist/base-requirements.txt").write_bytes(b"")
+    else:
+
+        def fail_write(*args, **kwargs):
+            raise OSError("archive write failed")
+
+        monkeypatch.setattr(ZipFile, "write", fail_write)
+    with pytest.raises((ValueError, OSError)):
+        build_bundle(root, output, metadata)
+    assert list(output.glob("*.zip")) == []
+
+
+def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):
+    bundle = tmp_path / "portable app"
+    executable = bundle / "bin/SimpleAITrading.exe"
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    manifest = bundle / "pyproject.toml"
+    manifest.touch()
+    root = bundle / ".venv"
+    monkeypatch.setattr(windows_app.sys, "prefix", str(root))
+    monkeypatch.setattr(
+        windows_app,
+        "__file__",
+        str(root / "Lib/site-packages/simple_ai_trading/windows_app.py"),
+    )
+    monkeypatch.setattr(windows_app.sys, "argv", ["simple-ai-trading-windows"])
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_PYTHON", raising=False)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_REPO_ROOT", raising=False)
+    launched = []
+
+    def launch(arguments, *, env):
+        launched.append((arguments, env["SIMPLE_AI_TRADING_REPO_ROOT"]))
+        assert env["SIMPLE_AI_TRADING_PYTHON"] == windows_app.sys.executable
+        assert "PYTHONPATH" not in env
+        return 0
+
+    monkeypatch.setattr(windows_app.subprocess, "call", launch)
+    assert windows_app.main() == 0
+    assert launched == [([str(executable)], str(bundle))]
+    manifest.unlink()
+    assert windows_app.find_native_executable() is None
+    manifest.touch()
+    monkeypatch.setattr(windows_app.sys, "base_prefix", str(root))
+    assert windows_app.find_native_executable() is None
+
+
+def test_source_windows_launcher_keeps_checkout_pythonpath(tmp_path, monkeypatch):
+    source = tmp_path / "src/simple_ai_trading"
+    source.mkdir(parents=True)
+    (source / "__init__.py").touch()
+    executable = tmp_path / "build/windows/SimpleAITrading.exe"
+    executable.parent.mkdir(parents=True)
+    executable.touch()
+    monkeypatch.setattr(windows_app, "__file__", str(source / "windows_app.py"))
+    monkeypatch.setattr(windows_app.sys, "argv", ["simple-ai-trading-windows"])
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    launched = []
+
+    def launch(arguments, *, env):
+        launched.append((arguments, env["PYTHONPATH"]))
+        return 0
+
+    monkeypatch.setattr(windows_app.subprocess, "call", launch)
+    assert windows_app.main() == 0
+    assert launched == [([str(executable)], str(tmp_path / "src"))]
 
 
 def _publish(candidate, **overrides):

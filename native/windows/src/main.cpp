@@ -2698,15 +2698,21 @@ class MainWindow {
         return std::filesystem::path(std::wstring(path.data(), len)).parent_path();
     }
 
-    static bool looks_like_repo(const std::filesystem::path& candidate) {
+    static bool has_source_checkout(const std::filesystem::path& candidate) {
         return std::filesystem::exists(candidate / L"src" / L"simple_ai_trading" / L"__init__.py");
+    }
+
+    static bool looks_like_application_root(const std::filesystem::path& candidate) {
+        return has_source_checkout(candidate) || (
+            std::filesystem::is_regular_file(candidate / L"pyproject.toml") &&
+            std::filesystem::is_regular_file(candidate / L"bin" / L"SimpleAITrading.exe"));
     }
 
     static std::filesystem::path repo_root() {
         std::wstring env_root = env_string(L"SIMPLE_AI_TRADING_REPO_ROOT");
         if (!env_root.empty()) {
             std::filesystem::path candidate(env_root);
-            if (looks_like_repo(candidate)) {
+            if (looks_like_application_root(candidate)) {
                 return candidate;
             }
         }
@@ -2715,7 +2721,7 @@ class MainWindow {
         starts.push_back(std::filesystem::current_path());
         for (std::filesystem::path start : starts) {
             for (int depth = 0; depth < 8 && !start.empty(); ++depth) {
-                if (looks_like_repo(start)) {
+                if (looks_like_application_root(start)) {
                     return start;
                 }
                 start = start.parent_path();
@@ -2769,7 +2775,9 @@ class MainWindow {
             command += L"cd /d " + cmd_quote(root_text) + L" && ";
             command += L"set \"SIMPLE_AI_TRADING_REPO_ROOT=" + root_text + L"\" && ";
             command += L"set \"PYTHONUTF8=1\" && ";
-            command += L"set \"PYTHONPATH=" + root_text + L"\\src;%PYTHONPATH%\" && ";
+            if (has_source_checkout(root)) {
+                command += L"set \"PYTHONPATH=" + root_text + L"\\src;%PYTHONPATH%\" && ";
+            }
         }
         command += python_invocation(root) + L" -m simple_ai_trading.entrypoint " + args + L" 2>&1\"";
         return command;
