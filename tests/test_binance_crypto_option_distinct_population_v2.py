@@ -87,9 +87,16 @@ def test_price_prefilter_rejects_the_only_gross_positive_row() -> None:
     assert result["fixed_stress_survivors"] == []
 
 
-def test_canonical_ledgers_terminalize_only_this_population() -> None:
-    registry = _load(REGISTRY)
-    audit = _load(AUDIT)
+def test_canonical_ledgers_terminalize_only_this_population(
+    archived_source_checkout,
+) -> None:
+    registry_path = REGISTRY.relative_to(ROOT).as_posix()
+    audit_path = AUDIT.relative_to(ROOT).as_posix()
+    source = archived_source_checkout(
+        "bba9bb45f5aaa3e814f8da895e20794cbdd14904", (registry_path, audit_path)
+    )
+    registry = _load(source / registry_path)
+    audit = _load(source / audit_path)
 
     assert registry["result_sha256"] == (
         "51dba2cf9c5f61efa650cab4db66edc37189cd9aeb7ddfd97dbfe9fdd0e16698"

@@ -12,7 +12,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-_ARCHIVED_REVIEW_CONTROLS = {
+_ARCHIVED_REVIEW_RECORDS = {
+    "docs/AGENT_WORKFLOWS.md",
+    "docs/CONTINUATION.md",
     "docs/review/2026-09-04/maker-execution-review-plan.json",
     "docs/review/2026-10-08/inventory-action-intent.json",
     "docs/review/2026-11-09/paired-inventory-cash/intent.json",
@@ -89,7 +91,7 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
                     source
                     or test_source
                     or research_control
-                    or name in _ARCHIVED_REVIEW_CONTROLS
+                    or name in _ARCHIVED_REVIEW_RECORDS
                     or name in {".gitattributes", "pyproject.toml", "uv.lock"}
                 )
             ):

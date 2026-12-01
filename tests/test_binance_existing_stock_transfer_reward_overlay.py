@@ -14,17 +14,12 @@ ARTIFACT_PATH = (
     / "action-value"
     / "binance-existing-stock-transfer-reward-overlay-candidate-v1-2026-08-27.json"
 )
-REGISTRY_PATH = (
-    ROOT / "docs" / "model-research" / "structural-edge-priority-registry-v1.json"
-)
 EXPECTED_RESULT_SHA256 = (
     "3ecb4f39848719f788b6853bd90120d1809379b8d81b5419da4b1bbc957fec3d"
 )
-EXPECTED_REGISTRY_SHA256 = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_SHA256 = (
+    "f6cc7c0bdaa2b41d5ed787e5c37bb8004b883f92ba2549c0aef8886a65cc4294"
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -130,8 +125,10 @@ def test_first_come_pool_and_region_gates_keep_forward_floor_zero() -> None:
     )
 
 
-def test_registry_tracks_high_margin_candidate_without_accepting_it() -> None:
-    registry = _load(REGISTRY_PATH)
+def test_registry_tracks_high_margin_candidate_without_accepting_it(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("d908a7296d06d30c6aad2e105f6d61795570b13b")
 
     assert registry["result_sha256"] == EXPECTED_REGISTRY_SHA256
     assert _embedded_hash(registry) == EXPECTED_REGISTRY_SHA256

@@ -264,11 +264,18 @@ def test_full_history_gate_rejects_both_market_neutral_candidates() -> None:
     assert "test_total_fx_stress_failed" in sol["failure_reasons"]
 
 
-def test_failed_v3_run_and_terminal_registry_remain_explicit() -> None:
+def test_failed_v3_run_and_terminal_registry_remain_explicit(
+    archived_source_checkout,
+) -> None:
     failure = _load(FAILURE_PATH)
-    registry = _load(REGISTRY_PATH)
-    continuation = (ROOT / "docs" / "CONTINUATION.md").read_text(encoding="utf-8")
-    workflow = (ROOT / "docs" / "AGENT_WORKFLOWS.md").read_text(encoding="utf-8")
+    registry_path = REGISTRY_PATH.relative_to(ROOT).as_posix()
+    source = archived_source_checkout(
+        "cc0ac00815c20743954cae7cfbeeab2e87461537",
+        (registry_path, "docs/CONTINUATION.md", "docs/AGENT_WORKFLOWS.md"),
+    )
+    registry = _load(source / registry_path)
+    continuation = (source / "docs/CONTINUATION.md").read_text(encoding="utf-8")
+    workflow = (source / "docs/AGENT_WORKFLOWS.md").read_text(encoding="utf-8")
 
     assert failure["error"] == "same-day USDCUSDT conversion bar is absent"
     assert failure["accepted_edge"] is False
@@ -282,7 +289,9 @@ def test_failed_v3_run_and_terminal_registry_remain_explicit() -> None:
             "binance-cross-stablecoin-funding-recovery-v4-2026-08-25.json"
         ]
     )
-    assert EXPECTED_REGISTRY_HASH in continuation
+    expected_hash = "dc453fd52c72bb7cfc30a75aedefa8a06ace4939dd051e03780caad24a652b40"
+    assert _embedded_hash(registry, "result_sha256") == expected_hash
+    assert expected_hash in continuation
     assert "USDT/USDC perpetual funding" in continuation
     assert "initialize a self-hashed persistent" in workflow
     assert "request journal" in workflow

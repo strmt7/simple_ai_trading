@@ -16,12 +16,7 @@ from tools.screen_polymarket_binance_tradfi_perps_funding_history import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = ROOT / "docs/model-research/action-value"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "4ceb5de5af67264d50129ae2b44ee33e4ded59cdb3a32eef4ffe85459002e3ee"
 
 
 def _canonical_hash(payload: dict[str, object]) -> str:
@@ -233,8 +228,10 @@ def test_consumed_history_and_offline_shortfall_adjudication_are_source_bound() 
     assert all(value["passes"] is False for value in arm["roles"].values())
 
 
-def test_current_cxmt_trigger_reopens_only_a_future_history_test() -> None:
-    registry = json.loads(REGISTRY.read_text(encoding="ascii"))
+def test_current_cxmt_trigger_reopens_only_a_future_history_test(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("520869d238fa18bb8877bb3cd3a843c362a3bd0f")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry) == REGISTRY_HASH
     assert len(registry["prioritized_hypotheses"]) == 65

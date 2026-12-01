@@ -21,9 +21,6 @@ RESULT_PATH = (
     / "action-value"
     / "binance-lite-loan-stablecoin-yield-curve-v1-2026-08-27.json"
 )
-REGISTRY_PATH = (
-    ROOT / "docs" / "model-research" / "structural-edge-priority-registry-v1.json"
-)
 EXPECTED_CONTRACT_SHA256 = (
     "73f6a0362ca88db393b723119b21e603f202345f570b59a70204fa3779349d41"
 )
@@ -33,11 +30,9 @@ EXPECTED_RESULT_SHA256 = (
 EXPECTED_FEE_EVIDENCE_SHA256 = (
     "4842bebff1b6177b2053d0fdc40680a2224f01fb541d0efcc85b08f049f68184"
 )
-EXPECTED_REGISTRY_SHA256 = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_SHA256 = (
+    "08576eb7bbf9f12cdb9e784ea9334d0db88c72d1afb665a87475a44f4dc9ebef"
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -151,8 +146,10 @@ def test_only_usd1_survives_the_fixed_bonus_historical_stress_gate() -> None:
         )
 
 
-def test_registry_records_candidate_without_inflating_accepted_edges() -> None:
-    registry = _load(REGISTRY_PATH)
+def test_registry_records_candidate_without_inflating_accepted_edges(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("46b8123a300f60a6599ec448a47fae2853e77147")
 
     assert registry["result_sha256"] == EXPECTED_REGISTRY_SHA256
     assert _embedded_hash(registry) == EXPECTED_REGISTRY_SHA256

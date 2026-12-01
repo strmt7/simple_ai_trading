@@ -85,9 +85,16 @@ def test_weather_prefilter_is_source_bound_and_permanently_nonpromotable() -> No
     ) == Decimal("0.0485")
 
 
-def test_weather_prefilter_routes_terminal_without_changing_profitability() -> None:
-    registry = _load(REGISTRY)
-    durability = _load(DURABILITY)
+def test_weather_prefilter_routes_terminal_without_changing_profitability(
+    archived_source_checkout,
+) -> None:
+    registry_path = REGISTRY.relative_to(ROOT).as_posix()
+    audit_path = DURABILITY.relative_to(ROOT).as_posix()
+    source_root = archived_source_checkout(
+        "dc22a68c0de10019e35459df63d8e61d6ff16c09", (registry_path, audit_path)
+    )
+    registry = _load(source_root / registry_path)
+    durability = _load(source_root / audit_path)
     assert _self_hash(registry, "result_sha256") == REGISTRY_HASH
     assert _self_hash(durability, "result_sha256") == DURABILITY_HASH
     assert len({row["family"] for row in registry["terminal_do_not_repeat"]}) == len(

@@ -23,11 +23,9 @@ EXPECTED_CONTRACT_HASH = (
     "e487ee1ca43dec3f7e237ea2a19b1b068c1510603622af13e9fc7f4f23209bc7"
 )
 EXPECTED_TOOL_HASH = "2218e58e3a0a562305a3a418bfbf9647a51076f66fa5556151eee58d326463df"
-EXPECTED_REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_HASH = (
+    "066debe7a70e50432005f7284135e3ab54b08e599fc28469e5ff4ad7b3885212"
+)
 EXPECTED_TERMINAL_REASON = (
     "zero_of_two_public_candidates_passed_and_every_BTC_and_ETH_training_"
     "validation_and_test_role_was_negative_after_frozen_execution_two_leg_"
@@ -97,8 +95,16 @@ def test_public_screen_rejects_both_bases_without_authority_or_orders() -> None:
     )
 
 
-def test_terminal_registry_and_continuation_bind_the_result() -> None:
-    registry = _load(REGISTRY_PATH)
+def test_terminal_registry_and_continuation_bind_the_result(
+    archived_source_checkout,
+) -> None:
+    registry_path = REGISTRY_PATH.relative_to(ROOT).as_posix()
+    continuation_path = CONTINUATION_PATH.relative_to(ROOT).as_posix()
+    source = archived_source_checkout(
+        "098e6ed9292a2a7386f52d9242fbfe8ed7bbffcc",
+        (registry_path, continuation_path),
+    )
+    registry = _load(source / registry_path)
     assert _embedded_hash(registry) == EXPECTED_REGISTRY_HASH
     terminal = {row["family"]: row for row in registry["terminal_do_not_repeat"]}
     assert terminal["binance_usd1_usdt_static_perpetual_funding_differential"] == {
@@ -107,6 +113,6 @@ def test_terminal_registry_and_continuation_bind_the_result() -> None:
         "reason": EXPECTED_TERMINAL_REASON,
     }
 
-    continuation = CONTINUATION_PATH.read_text(encoding="utf-8")
+    continuation = (source / continuation_path).read_text(encoding="utf-8")
     assert EXPECTED_RESULT_HASH in continuation
     assert EXPECTED_REGISTRY_HASH in continuation

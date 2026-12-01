@@ -212,8 +212,10 @@ def test_consumed_runner_bytes_remain_exactly_reconstructable() -> None:
         assert row["current_formatted_sha256"] != row["expected_sha256"]
 
 
-def test_registry_preserves_trade_failure_and_settlement_routing() -> None:
-    registry = _load(REGISTRY)
+def test_registry_preserves_trade_failure_and_settlement_routing(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("1f68fc39796418e9ab2e04ee961825878ba15d55")
     failure = _load(TRADE_FAILURE)
     settlement = _load(SETTLEMENT_RESULT)
     rank_31 = next(

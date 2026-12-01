@@ -12,13 +12,8 @@ ARTIFACT = (
     / "docs/model-research/action-value"
     / "binance-usd1-simple-earn-versus-holding-airdrop-allocation-edge-v1-2026-08-27.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 ARTIFACT_HASH = "a4158bf059f4f5ad839b2f504c08c4afc65615260b4171533866f4c2337494e0"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "9f4de1a4fcfe266973434bd3a29eaeb0643e65fd0865229b72c44ffe0d2f140e"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -142,8 +137,10 @@ def test_immediate_fixed_bonus_sensitivity_reconstructs() -> None:
     ) == advantage / principal * Decimal(10000)
 
 
-def test_registry_promotes_only_the_scoped_existing_usd1_allocation() -> None:
-    registry = _load(REGISTRY)
+def test_registry_promotes_only_the_scoped_existing_usd1_allocation(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("c423e00210d1d8ede7c80777df09c395ab06d7d8")
 
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry) == REGISTRY_HASH

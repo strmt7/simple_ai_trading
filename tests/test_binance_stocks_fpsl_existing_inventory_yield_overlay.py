@@ -13,17 +13,12 @@ ARTIFACT_PATH = (
     / "action-value"
     / "binance-stocks-fpsl-existing-inventory-yield-overlay-candidate-v1-2026-08-27.json"
 )
-REGISTRY_PATH = (
-    ROOT / "docs" / "model-research" / "structural-edge-priority-registry-v1.json"
-)
 EXPECTED_RESULT_SHA256 = (
     "3fe1801a6cbf442ab1ce79d1f3bd4586542d97414aea954b0bbd9a55a85453e1"
 )
-EXPECTED_REGISTRY_SHA256 = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_SHA256 = (
+    "3f822fd911a779e3ceccba5c86c8d36c9ac488f6415ebb8dd2f45e8b2041a343"
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -69,8 +64,10 @@ def test_fpsl_candidate_is_source_bound_incremental_and_fail_closed() -> None:
     )
 
 
-def test_registry_tracks_fpsl_without_increasing_accepted_count() -> None:
-    registry = _load(REGISTRY_PATH)
+def test_registry_tracks_fpsl_without_increasing_accepted_count(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("b3fe62a38deba8270d493493ea6c152f1502fdea")
 
     assert registry["result_sha256"] == EXPECTED_REGISTRY_SHA256
     assert _embedded_hash(registry) == EXPECTED_REGISTRY_SHA256
