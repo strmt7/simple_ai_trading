@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 import hashlib
 import json
@@ -731,8 +731,25 @@ class PolymarketAutonomousSupervisor:
             return None
         if not isinstance(decision, PolymarketAutonomousDecision):
             raise TypeError("decision provider returned an invalid decision")
+
+        def assert_generation() -> None:
+            if self._decision_generation != generation:
+                raise PolymarketLiveBlocked(
+                    "Polymarket decision generation was revoked by operator control"
+                )
+
+        source_check = decision.source_admission_check
+
+        def assert_dispatch_admission() -> None:
+            assert_generation()
+            if source_check is not None:
+                source_check()
+                assert_generation()
+
         self._decisions += 1
-        return decision
+        # Carry the completed decision's generation through preparation and the
+        # existing final dispatch check, even if a Pause is followed by Resume.
+        return replace(decision, source_admission_check=assert_dispatch_admission)
 
     async def _close_owned(self) -> bool:
         self._requested_closes += 1

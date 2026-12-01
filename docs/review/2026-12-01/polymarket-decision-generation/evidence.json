@@ -1,0 +1,40 @@
+{
+  "baseline": "7d812013a13521c7dac4e7311fb1c18fc8e9796d",
+  "baseline_regressions": 4,
+  "captured_at_utc": "2026-12-01T09:13:53+00:00",
+  "checked_files_sha256": {
+    "docs/review/2026-12-01/polymarket-decision-generation/review.md": "7e83e3c9f6a14f87eb6793cc7fca15e253aaa6206b757414bd1f49f81052de7c",
+    "src/simple_ai_trading/polymarket_autonomous_runtime.py": "7d8812b61c6ce0bdfde2510f3edd7af501594cd31e833e0a4c373bc364b02b42",
+    "tests/test_polymarket_autonomous_runtime.py": "5024a6b5f382bdea22f75f677249245bf688f4607b80c29813fe566a414ee5f2",
+    "tests/test_polymarket_live_manifest.py": "b658c1c3d1222db501c16de8b4fd57a5621ced20889c9396000a325c99145e31",
+    "tests/test_polymarket_runtime_control.py": "0db303fcaa1cfce085b95629ba7662c864a1257d2664ecd5587821fb2486ed11"
+  },
+  "exercised": [
+    "current generation",
+    "revocation before preparation",
+    "revocation during provider validation",
+    "revocation after signing",
+    "revocation at final HTTP admission"
+  ],
+  "qualification": {
+    "account_requests": 0,
+    "orders": 0,
+    "real_http_dispatch": false
+  },
+  "remaining": [
+    "independent completed-work and reconciliation observation",
+    "separate credential-bearing gateway",
+    "parent-exit teardown and cross-venue acceptance"
+  ],
+  "verification": {
+    "baseline_failure_log_sha256": "cdf512f2216b14d9c1babf36642a72bd06a639e384c9400e3490587e95d8b50e",
+    "errors": 0,
+    "failures": 0,
+    "junit_sha256": "f2610a5062653b06b1b4aaf5c70d820f5bea1391d73c292d4ce83ac1840512c6",
+    "passed": 314,
+    "skipped": 0,
+    "source_patch_sha256": "6347306a0547f32b2fa77541ad92ccca103a113e551a30a976693c1d122a2bef",
+    "stdout_sha256": "cb5e644d9780db0e6bf986b78aebc5ec1807ecd63a5b90629475c4c2354787a2",
+    "tests": 314
+  }
+}

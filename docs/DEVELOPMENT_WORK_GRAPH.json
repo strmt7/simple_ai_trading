@@ -279,10 +279,13 @@
       "scope_refs": [
         "docs/CAPITAL_PROTECTION_ARCHITECTURE.md",
         "src/simple_ai_trading/windows_owned_job.py",
+        "src/simple_ai_trading/polymarket_autonomous_runtime.py",
         "src/simple_ai_trading/polymarket_http_process.py"
       ],
-      "status": "planned",
-      "title": "Independent session supervisor and execution gateway"
+      "status": "partially_complete",
+      "title": "Independent session supervisor and execution gateway",
+      "progress_evidence": "docs/review/2026-12-01/polymarket-decision-generation/evidence.json",
+      "remaining": "Independent completed-work and reconciliation observation, separate credential-bearing execution, parent-exit teardown, and cross-venue generation and ownership acceptance."
     },
     {
       "depends_on": [

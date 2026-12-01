@@ -799,6 +799,100 @@ def test_control_transition_revokes_in_flight_result(
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    "phase", ["current", "before_admission", "source_check", "signing", "dispatch"]
+)
+def test_completed_decision_keeps_its_generation_through_gateway_dispatch(
+    tmp_path: Path, phase: str
+) -> None:
+    from simple_ai_trading.polymarket_live import PolymarketLiveCoordinator
+    from simple_ai_trading.polymarket_sdk_transport import current_order_dispatch
+    from test_polymarket_live import FakeVenue, RISK_LIMITS, _intent
+
+    provider = SimpleNamespace()
+    supervisor = _supervisor(tmp_path, provider=provider)
+    ledger = supervisor.ledger
+    venue = FakeVenue()
+    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
+    intent = _intent()
+    source_checks: list[str] = []
+
+    def pause_and_resume() -> None:
+        supervisor.pause()
+        supervisor.resume()
+
+    def check_source() -> None:
+        source_checks.append("checked")
+        if phase == "source_check":
+            pause_and_resume()
+
+    provider.decide = lambda **_: PolymarketAutonomousDecision(
+        proposals=(_proposal(supervisor.promotion),),
+        source_admission_check=check_source
+        if phase in {"current", "source_check"}
+        else None,
+    )
+    decision = asyncio.run(supervisor._decision((_market(),), observed_at_ms=NOW_MS))
+    assert decision is not None
+    if phase == "before_admission":
+        pause_and_resume()
+    elif phase == "signing":
+        prepare = venue.prepare_order
+
+        def prepare_then_pause(*args, **kwargs):
+            prepared = prepare(*args, **kwargs)
+            pause_and_resume()
+            return prepared
+
+        venue.prepare_order = prepare_then_pause
+    elif phase == "dispatch":
+        submit = venue.submit_order
+
+        def pause_before_transmission(prepared):
+            admission = current_order_dispatch()
+            assert admission is not None
+            pause_and_resume()
+            admission.assert_current()
+            admission.begin_transmission()
+            return submit(prepared)
+
+        venue.submit_order = pause_before_transmission
+
+    def send():
+        return coordinator.submit(
+            intent,
+            tick_size=Decimal("0.01"),
+            neg_risk=False,
+            source_admission_check=decision.source_admission_check,
+        )
+
+    if phase == "current":
+        assert send().state == "live"
+        assert source_checks == ["checked", "checked"]
+        assert venue.submit_calls == 1
+        return
+
+    message = (
+        "admission was revoked before HTTP dispatch"
+        if phase == "dispatch"
+        else "decision generation was revoked"
+    )
+    with pytest.raises(PolymarketLiveBlocked, match=message):
+        send()
+    assert venue.submit_calls == 0
+    assert supervisor.snapshot().paused is False
+    if phase in {"signing", "dispatch"}:
+        record = ledger.record(intent.intent_id)
+        assert record.state == "rejected"
+        assert record.failure_code == (
+            "admission_revoked_before_http_dispatch"
+            if phase == "dispatch"
+            else "source_admission_revoked_before_dispatch"
+        )
+    else:
+        assert ledger.records() == ()
+
+
 def test_cancelled_waiter_retires_late_error_without_overlapping_provider(
     tmp_path: Path,
 ) -> None:

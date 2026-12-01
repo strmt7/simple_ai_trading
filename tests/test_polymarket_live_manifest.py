@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import tomllib
 
 import pytest
 
@@ -59,10 +60,17 @@ def test_manifest_verifies_exact_installed_runtime(
     assert verified.source_commit == SOURCE_COMMIT
     assert verified.manifest_sha256 == implementation_manifest["manifest_sha256"]
     assert "polymarket_live.py" in verified.source_files
-    assert verified.dependency_versions == {
-        "polymarket-client": "0.17.0",
-        "py-clob-client-v2": "1.2.1",
-    }
+    root = Path(__file__).resolve().parents[1]
+    with (root / "pyproject.toml").open("rb") as project_file:
+        project = tomllib.load(project_file)["project"]
+    packages = {"polymarket-client", "py-clob-client-v2"}
+    pins = {}
+    for requirement in project["optional-dependencies"]["polymarket-live"]:
+        name, _, version = requirement.partition("==")
+        if name in packages:
+            pins[name] = version
+    assert pins.keys() == packages
+    assert verified.dependency_versions == pins
 
 
 def test_manifest_rejects_runtime_hash_claim_even_when_manifest_is_rehashed(

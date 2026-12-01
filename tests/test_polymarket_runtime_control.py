@@ -632,7 +632,7 @@ def test_expiry_stop_is_visible_in_a_fresh_interpreter(tmp_path) -> None:
         "print(snapshot.stop_reason)"
     )
     result = run_captured_process(
-        [str(Path(sys.executable).resolve()), "-c", script, str(path)],
+        [sys.executable, "-c", script, str(path)],
         cwd=Path.cwd(),
         env=None,
         input_text="",
