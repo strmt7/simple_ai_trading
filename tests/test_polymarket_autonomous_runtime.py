@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 from threading import Event
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -803,18 +804,21 @@ def test_control_transition_revokes_in_flight_result(
     "phase", ["current", "before_admission", "source_check", "signing", "dispatch"]
 )
 def test_completed_decision_keeps_its_generation_through_gateway_dispatch(
-    tmp_path: Path, phase: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
     from simple_ai_trading.polymarket_live import PolymarketLiveCoordinator
     from simple_ai_trading.polymarket_sdk_transport import current_order_dispatch
-    from test_polymarket_live import FakeVenue, RISK_LIMITS, _intent
+    import test_polymarket_live as live_fixtures
 
     provider = SimpleNamespace()
     supervisor = _supervisor(tmp_path, provider=provider)
     ledger = supervisor.ledger
-    venue = FakeVenue()
-    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
-    intent = _intent()
+    monkeypatch.setattr(live_fixtures, "NOW_MS", int(time.time() * 1_000))
+    venue = live_fixtures.FakeVenue()
+    coordinator = PolymarketLiveCoordinator(
+        venue, ledger, risk_limits=live_fixtures.RISK_LIMITS
+    )
+    intent = live_fixtures._intent()
     source_checks: list[str] = []
 
     def pause_and_resume() -> None:

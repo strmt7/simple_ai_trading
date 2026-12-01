@@ -42,6 +42,7 @@ jobs:
           enable-cache: true
 
       - name: Reject new workstation paths and private migration files
+        id: change-range
         env:
           PATH_AUDIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -49,7 +50,9 @@ jobs:
           if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]]; then
             base="$(git rev-parse HEAD^)"
           fi
+          base="$(git rev-parse --verify "$base^{commit}")"
           python tools/check_portable_paths.py --base "$base"
+          printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
       - name: Install project and test dependencies
         run: uv sync --locked --extra foundation-ai --extra gpu --extra polymarket-live --extra reporting --group test
@@ -62,7 +65,13 @@ jobs:
 
       - name: Run tests with coverage
         id: python-tests
-        run: uv run --locked coverage run --source=src/simple_ai_trading -m pytest -q
+        run: |
+          mkdir -p .pytest-tmp
+          uv run --locked coverage run --source=src/simple_ai_trading -m pytest -q -p no:cacheprovider --basetemp .pytest-tmp/linux-ci --junitxml=.pytest-tmp/ci-results.xml
+
+      - name: Summarize test outcomes
+        if: ${{ !cancelled() && (steps.python-tests.outcome == 'success' || steps.python-tests.outcome == 'failure') }}
+        run: python tools/summarize_pytest_results.py .pytest-tmp/ci-results.xml --output test-summary.json
 
       - name: Export coverage reports
         id: coverage-reports
@@ -76,22 +85,15 @@ jobs:
       - name: Enforce changed-line coverage
         if: ${{ !cancelled() && steps.coverage-reports.outcome == 'success' }}
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            compare_branch="origin/$BASE_REF"
-          else
-            compare_branch="HEAD^"
-          fi
-          uv run --locked diff-cover coverage.xml --compare-branch="$compare_branch" --fail-under=95
+          COVERAGE_BASE: ${{ steps.change-range.outputs.base }}
+        run: uv run --locked diff-cover coverage.xml --compare-branch="$COVERAGE_BASE" --fail-under=95
 
       - name: Smoke POSIX launchers
         run: |
           sh ./run-shell.sh --help
           sh ./run-gui.sh --help
 
-      - name: Upload HTML coverage artifact
+      - name: Upload test summary and coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -99,6 +101,7 @@ jobs:
           path: |
             htmlcov
             coverage.xml
+            test-summary.json
 
   windows-python311-smoke:
     name: Windows Python 3.11 and native UI smoke
@@ -149,4 +152,4 @@ jobs:
           $env:TEMP = Join-Path $pwd ".pytest-tmp"
           $env:TMP = $env:TEMP
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-          uv run --no-sync python -m pytest -q tests/test_tui.py tests/test_style.py tests/test_shell.py tests/test_cli.py tests/test_foundation_worker_client.py -p no:cacheprovider --basetemp .pytest-tmp/windows-ci
+          uv run --no-sync python -m pytest -q tests/test_tui.py tests/test_style.py tests/test_shell.py tests/test_cli.py tests/test_foundation_worker_client.py tests/test_windows_owned_job.py -p no:cacheprovider --basetemp .pytest-tmp/windows-ci

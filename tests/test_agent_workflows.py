@@ -145,6 +145,17 @@ def test_ci_enforces_financial_terminology_audit() -> None:
     assert "CODECOV_TOKEN" not in workflow
 
 
+def test_ci_coverage_and_path_audit_share_the_full_push_or_pull_request_base() -> None:
+    workflow = _read(".github/workflows/ci.yml")
+    assert "id: change-range" in workflow
+    assert "github.event.pull_request.base.sha || github.event.before" in workflow
+    assert 'git rev-parse --verify "$base^{commit}"' in workflow
+    assert 'python tools/check_portable_paths.py --base "$base"' in workflow
+    assert "COVERAGE_BASE: ${{ steps.change-range.outputs.base }}" in workflow
+    assert '--compare-branch="$COVERAGE_BASE"' in workflow
+    assert 'compare_branch="HEAD^"' not in workflow
+
+
 def test_push_workflows_cancel_superseded_runs_on_the_same_ref() -> None:
     for relative in (
         ".github/workflows/ci.yml",

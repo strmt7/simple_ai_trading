@@ -212,8 +212,10 @@ import sys
 import time
 
 mode = sys.argv[1]
+if mode == "closed_input":
+    os.close(sys.stdin.fileno())
 print(json.dumps({"type": "ready", "worker_pid": os.getpid(), "report": {}}), flush=True)
-if mode == "write":
+if mode in ("write", "closed_input"):
     time.sleep(4)
     raise SystemExit
 if mode == "shared_deadline":
@@ -232,7 +234,9 @@ sys.stdin.read()
 """
 
 
-@pytest.mark.parametrize("mode", ["normal", "write", "response", "shared_deadline"])
+@pytest.mark.parametrize(
+    "mode", ["normal", "write", "response", "shared_deadline", "closed_input"]
+)
 def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
     supervisor = FoundationWorkerSupervisor(
         model_size="small",
@@ -270,9 +274,10 @@ def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
             assert result.predicted_closes == ((100.0,),)
             assert result.worker_pid == supervisor.pid
         else:
-            with pytest.raises(
-                FoundationWorkerError, match="request timed out"
-            ) as error:
+            message = (
+                "request pipe failed" if mode == "closed_input" else "request timed out"
+            )
+            with pytest.raises(FoundationWorkerError, match=message) as error:
                 predict()
             assert error.value.restartable
             assert supervisor.pid is None
@@ -332,6 +337,52 @@ def test_worker_rejects_oversized_request_before_sending(monkeypatch):
         assert supervisor.process is not None
         request_id, message = supervisor._request({"type": "predict"}, [])
         assert message["type"] == "result" and message["id"] == request_id
+
+
+def test_worker_rejects_an_overlapping_exchange():
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+    )
+    with supervisor._exchange:
+        with pytest.raises(
+            FoundationWorkerError, match="already has a pending request"
+        ):
+            supervisor._request({"type": "predict"}, [])
+    assert supervisor._request_id == 0
+
+
+def test_worker_discards_a_response_dequeued_at_the_deadline(monkeypatch):
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+        request_timeout_seconds=1,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "_command",
+        lambda: [sys.executable, "-u", "-c", _REQUEST_CHILD, "normal"],
+    )
+    with supervisor:
+        read = supervisor._message
+        now = [100.0]
+        monkeypatch.setattr(
+            worker_client, "time", SimpleNamespace(monotonic=lambda: now[0])
+        )
+
+        def delayed(timeout):
+            result = read(timeout)
+            now[0] += 1
+            return result
+
+        monkeypatch.setattr(supervisor, "_message", delayed)
+        with pytest.raises(FoundationWorkerError, match="request timed out"):
+            supervisor._request({"type": "predict"}, [])
+        assert supervisor.process is None
 
 
 @pytest.mark.parametrize("timeout", [float("inf"), float("nan")])
