@@ -474,6 +474,9 @@ sessions before rendering.
 [Validated opening snapshot](review/2026-12-01/validated-opening-snapshot/review.md)
 gives reconciliation and lifecycle checks a shared view of the local ledger
 and reports ambiguous records as unavailable.
+[Legacy Stop](review/2026-12-01/legacy-stop-obligations/review.md)
+uses that same validated view during paper reconciliation and keeps terminal
+status pending while the local intent journal has unresolved work.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

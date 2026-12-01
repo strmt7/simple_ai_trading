@@ -216,12 +216,15 @@ is no prior live opening history, the paired transaction publishes an empty
 initial projection. Existing inventories retain their exact bytes. A conflicting
 local lot or execution ID and a receipt with any fills require separate
 reconciliation. Stop remains latched.
+The execution-ID check uses the canonical symbol and product, including when
+an older inventory row uses different capitalization.
 
 After an uncertain application, inspect the same `--client-order-id` to see
 whether its receipt committed. The inspection leaves the position files
 untouched. Repeating application with the same digests completes pending
 publication and never sends an order.
 [Zero-fill opening verification](review/2026-12-01/zero-fill-opening-application/review.md)
+[Stop and inventory verification](review/2026-12-01/legacy-stop-obligations/review.md)
 
 ### Local operator command
 

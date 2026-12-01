@@ -118,28 +118,35 @@ def test_zero_fill_resolves_exact_opening_once_without_account_or_rearm(
         ("digest", "digest"),
         ("local_lot", "inventory"),
         ("local_exchange_order", "inventory"),
+        ("local_normalized_exchange_order", "inventory"),
         ("no_projection", "projection"),
     ],
 )
 def test_zero_fill_requires_stop_exact_receipt_and_consistent_owned_inventory(
     tmp_path, enrolled_binance_runtime, capsys, obstacle, message
 ):
+    normalized_case = obstacle == "local_normalized_exchange_order"
     store, position, scope, control = _stage(
         tmp_path,
         enrolled_binance_runtime,
+        product="futures" if normalized_case else "spot",
         filled=obstacle == "filled",
         active=obstacle == "active",
     )
     journal = store.opening_intents
     if obstacle == "local_lot":
         store.record_open(replace(position, open_exchange_order_id="123"))
-    if obstacle == "local_exchange_order":
+    if obstacle == "local_exchange_order" or normalized_case:
         store.record_open(
             replace(
                 position,
                 id="unexpected-lot",
                 open_client_order_id="sait-o-unexpected",
                 open_exchange_order_id="123",
+                symbol=position.symbol.lower() if normalized_case else position.symbol,
+                market_type=position.market_type.upper()
+                if normalized_case
+                else position.market_type,
             )
         )
     if obstacle == "no_projection":

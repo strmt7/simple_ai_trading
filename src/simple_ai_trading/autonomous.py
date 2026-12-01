@@ -956,10 +956,12 @@ def run_loop(
             taker_fee_bps=strategy.taker_fee_bps,
         )
         try:
-            paper_startup = paper_broker.reconcile_positions(store)
-            needs_new_entry_permission = not store.load_open()
+            startup_positions, ledger_errors = store.load_validated_open()
+            paper_startup = paper_broker.reconcile_positions_data(
+                startup_positions, ledger_errors=ledger_errors
+            )
             unsafe_startup = not paper_startup.can_close or (
-                needs_new_entry_permission and not paper_startup.can_open
+                not startup_positions and not paper_startup.can_open
             )
         except Exception:
             paper_broker.close()
@@ -1664,18 +1666,18 @@ def run_loop(
                         "autonomous AI shadow reviewer exceeded bounded shutdown; "
                         "daemon worker detached"
                     )
-        ledger_errors = store.open_integrity_errors()
+        terminal_positions, ledger_errors = store.load_validated_open()
         if ledger_errors:
             terminal_reasons.append(
                 f"open-ledger-integrity-errors={len(ledger_errors)}"
             )
-        else:
-            local_open_count = len(store.load_open())
-            if local_open_count:
-                terminal_reasons.append(f"tracked-open-positions={local_open_count}")
+        elif terminal_positions:
+            terminal_reasons.append(f"tracked-open-positions={len(terminal_positions)}")
         if paper_broker is not None:
             try:
-                paper_terminal = paper_broker.reconcile_positions(store)
+                paper_terminal = paper_broker.reconcile_positions_data(
+                    terminal_positions, ledger_errors=ledger_errors
+                )
             except Exception as exc:  # noqa: BLE001 - terminal state must fail closed
                 terminal_reasons.append(
                     f"paper-terminal-reconciliation={exc.__class__.__name__}"
@@ -1706,6 +1708,12 @@ def run_loop(
                         f"exchange:{live_terminal.exchange_exposure_count},"
                         f"mismatches:{len(live_terminal.mismatches)}"
                     )
+        if not terminal_reasons:
+            intent_reason = store.opening_intents.entry_block_reason(
+                positions_present=store.open_path.is_file()
+            )
+            if intent_reason:
+                terminal_reasons.append(intent_reason)
         final_state = STATE_STOPPING if terminal_reasons else STATE_STOPPED
         note = exit_reason
         if terminal_reasons:

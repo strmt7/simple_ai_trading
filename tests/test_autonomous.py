@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -953,15 +953,26 @@ def test_run_loop_paused_and_resumed_and_stopped(tmp_path: Path) -> None:
     assert result.iterations >= 3
 
 
-def test_run_loop_operator_stop_closes_open_positions(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pending_opening", [False, True])
+def test_run_loop_operator_stop_closes_open_positions(
+    tmp_path: Path, pending_opening: bool
+) -> None:
     cfg = _make_config(tmp_path, stop_after_iterations=None)
     control_path = tmp_path / "state.json"
     store = PositionsStore(root=cfg.positions_root)
     client = FakeClient()
     _stage_paper_position(cfg, client, _make_position("LONG", entry=100.0))
+    pending = replace(
+        _make_position(),
+        dry_run=False,
+        open_client_order_id="sait-o-pending-opening",
+        exchange_status="PENDING_OPEN",
+    )
 
     def dec(_c, _r, _s, _o):
         client._price = 123.0
+        if pending_opening:
+            store.opening_intents.prepare(pending, scope=client.execution_scope())
         AutonomousControl(path=control_path).write(STATE_STOPPING)
         return Decision(side="FLAT", confidence=0.0, mark_price=123.0)
 
@@ -976,7 +987,16 @@ def test_run_loop_operator_stop_closes_open_positions(tmp_path: Path) -> None:
     )
 
     assert result.exit_reason == "operator-stop"
-    assert result.final_state == STATE_STOPPED
+    expected_state = STATE_STOPPING if pending_opening else STATE_STOPPED
+    assert result.final_state == expected_state
+    persisted = AutonomousControl(control_path).read()
+    assert persisted["state"] == expected_state
+    if pending_opening:
+        assert (
+            store.opening_intents.pending_position(scope=client.execution_scope())
+            == pending
+        )
+        assert "unresolved_opening_intents=1" in persisted["note"]
     assert result.closed_trades == 1
     assert store.load_open() == []
     ledger = store.load_ledger()
@@ -1019,6 +1039,44 @@ def test_run_loop_refuses_untracked_paper_position_without_mutation(
 
     assert store.load_open() == [position]
     assert store.load_ledger() == []
+
+
+def test_paper_startup_reports_invalid_ledger_without_starting(tmp_path: Path) -> None:
+    cfg = _make_config(tmp_path)
+    store = PositionsStore(cfg.positions_root)
+    payload = {**asdict(_make_position("LONG", entry=100.0)), "manual_override": True}
+    store.root.mkdir()
+    store.open_path.write_text(json.dumps([payload]), encoding="utf-8")
+    before = store.open_path.read_bytes()
+
+    with pytest.raises(RuntimeError, match="unknown_fields=manual_override"):
+        run_loop(FakeClient(), _runtime(), _strategy(), cfg)
+
+    assert not cfg.control_path.exists()
+    assert store.open_path.read_bytes() == before
+    assert not store.opening_intents.path.exists()
+
+
+def test_paper_teardown_uses_one_validated_position_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _make_config(tmp_path)
+
+    def decide(*_args):
+        return Decision(side="FLAT", confidence=0.0, mark_price=100.0)
+
+    def fail_on_second_read(_store):
+        raise OSError("position ledger became unavailable before the second read")
+
+    def close_reviewer(_timeout):
+        monkeypatch.setattr(PositionsStore, "load_open", fail_on_second_read)
+        return True
+
+    setattr(decide, "close", close_reviewer)
+    result = run_loop(FakeClient(), _runtime(), _strategy(), cfg, decision_fn=decide)
+
+    assert result.final_state == STATE_STOPPED
+    assert AutonomousControl(cfg.control_path).state() == STATE_STOPPED
 
 
 def _stage_scoped_live_position(store: PositionsStore, position: OpenPosition) -> None:

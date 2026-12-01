@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,10 @@ import pytest
 from simple_ai_trading import cli
 from simple_ai_trading.ai_start_gate import AIStartGateReport
 from simple_ai_trading.api import CommissionRates
+from simple_ai_trading.binance_execution_scope import (
+    BINANCE_FUTURES_TESTNET,
+    BinanceExecutionScope,
+)
 from simple_ai_trading.config import save_runtime
 from simple_ai_trading.positions import OpenPosition, PositionsStore
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
@@ -713,6 +718,15 @@ def test_command_autonomous_stop_signals_single_worker_without_second_order(
         open_exchange_order_id="123",
         exchange_status="FILLED",
     )
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    pending = replace(
+        position,
+        id="pending-live",
+        open_client_order_id="sait-o-pending-live",
+        open_exchange_order_id="",
+        exchange_status="PENDING_OPEN",
+    )
+    store.opening_intents.prepare(pending, scope=scope)
     store.record_open(position)
     client_calls = {"count": 0}
 
@@ -720,11 +734,17 @@ def test_command_autonomous_stop_signals_single_worker_without_second_order(
         client_calls["count"] += 1
         raise AssertionError("stop controls must not create a competing execution client")
 
+    def fail_on_second_read(_store):
+        raise OSError("position ledger became unavailable before the second read")
+
     monkeypatch.setattr(cli, "_build_client", fail_if_client_is_built)
 
-    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(PositionsStore, "load_open", fail_on_second_read)
+        assert cli.command_autonomous(argparse.Namespace(action="stop")) == 0
     assert client_calls["count"] == 0
     assert store.load_open() == [position]
+    assert store.opening_intents.pending_position(scope=scope) == pending
     assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
     assert "request accepted by the single execution worker" in capsys.readouterr().out
 
@@ -753,6 +773,59 @@ def test_command_autonomous_stop_fails_loudly_without_worker_for_open_position(
     assert store.load_open() == [position]
     assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
     assert "no active worker acknowledged" in capsys.readouterr().err
+
+
+def test_command_autonomous_stop_retains_unknown_opening_with_empty_ledger(
+    tmp_path, monkeypatch, capsys
+):
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    store = PositionsStore()
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    pending = OpenPosition(
+        id="pending-opening",
+        symbol="BTCUSDT",
+        market_type="futures",
+        side="LONG",
+        qty=0.01,
+        entry_price=50_000.0,
+        leverage=5.0,
+        opened_at_ms=1,
+        notional=500.0,
+        dry_run=False,
+        open_client_order_id="sait-o-pending-opening",
+        exchange_status="PENDING_OPEN",
+    )
+    store.opening_intents.prepare(pending, scope=scope)
+    journal_bytes = store.opening_intents.path.read_bytes()
+
+    def forbid_venue_access(*_args):
+        pytest.fail("legacy Stop must use retained local evidence")
+
+    monkeypatch.setattr(cli, "load_runtime", forbid_venue_access)
+    monkeypatch.setattr(cli, "_build_client", forbid_venue_access)
+    for _ in range(2):
+        assert cli.command_autonomous(argparse.Namespace(action="stop")) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "STOPPING; close_incomplete" in captured.err
+        assert "unresolved_opening_intents=1" in captured.err
+        assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
+
+    assert store.opening_intents.pending_position(scope=scope) == pending
+    assert store.opening_intents.path.read_bytes() == journal_bytes
+    assert not store.open_path.exists()
+
+
+def test_command_autonomous_stop_accepts_flat_fresh_store(
+    tmp_path, monkeypatch, capsys
+):
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 0
+    assert "STOPPED; tracked_positions=0" in capsys.readouterr().out
+    assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPED"
+    store = PositionsStore()
+    assert not store.opening_intents.path.exists()
+    assert not store.open_path.exists()
 
 
 def test_command_autonomous_unknown_objective(tmp_path, monkeypatch, capsys):

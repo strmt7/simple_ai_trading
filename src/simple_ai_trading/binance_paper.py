@@ -317,10 +317,8 @@ class BinancePaperBroker:
         return trade, result
 
     def reconcile_positions(self, store: PositionsStore) -> PaperPositionReconciliation:
-        return self.reconcile_positions_data(
-            store.load_open(),
-            ledger_errors=store.open_integrity_errors(),
-        )
+        positions, ledger_errors = store.load_validated_open()
+        return self.reconcile_positions_data(positions, ledger_errors=ledger_errors)
 
     def reconcile_positions_data(
         self,
@@ -329,7 +327,13 @@ class BinancePaperBroker:
         ledger_errors: tuple[str, ...],
     ) -> PaperPositionReconciliation:
         journal_report = self.journal.reconcile(self.venue)
-        errors = list(ledger_errors)
+        if ledger_errors:
+            return PaperPositionReconciliation(
+                venue=self.venue,
+                journal=journal_report,
+                position_errors=tuple(sorted(set(ledger_errors))),
+            )
+        errors: list[str] = []
         for position in positions:
             position_market = str(position.market_type).strip().lower()
             if not position.dry_run:

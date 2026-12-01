@@ -257,13 +257,14 @@ def apply_zero_fill_opening_recovery(
             ) as transaction:
                 connection = transaction.connection
                 opens, closed = store.snapshot_from_transaction(transaction)
+                symbol = source.position.symbol.strip().upper()
                 if any(
                     lot.id == source.position.id
                     or lot.open_client_order_id == client_id
                     or (
                         lot.open_exchange_order_id == order_id
-                        and lot.symbol == source.position.symbol
-                        and lot.market_type == scope.market_type
+                        and str(lot.symbol).strip().upper() == symbol
+                        and str(lot.market_type).strip().lower() == scope.market_type
                     )
                     for lot in chain(opens, closed)
                 ):

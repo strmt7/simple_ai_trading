@@ -181,6 +181,7 @@ jobs:
             "tests/test_binance_open_application.py"
             "tests/test_open_recovery_operator_cli.py"
             "tests/test_spot_roundtrip_execution.py"
+            "tests/test_spot_roundtrip_cli.py"
             "tests/test_binance_account_validation.py"
             "tests/test_reconciliation.py"
             "tests/test_operator_reconciliation_status.py"

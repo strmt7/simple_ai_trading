@@ -18394,8 +18394,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
     if action == "stop":
         previous_state = str(control.read().get("state") or STATE_STOPPED)
         store = PositionsStore()
-        ledger_errors = store.open_integrity_errors()
-        positions = [] if ledger_errors else store.load_open()
+        positions, ledger_errors = store.load_validated_open()
         control.write(STATE_STOPPING, note="CLI stop")
         if ledger_errors:
             print(
@@ -18404,6 +18403,16 @@ def command_autonomous(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if not positions:
+            intent_reason = store.opening_intents.entry_block_reason(
+                positions_present=store.open_path.is_file()
+            )
+            if intent_reason:
+                print(
+                    f"autonomous: STOPPING; close_incomplete {intent_reason}",
+                    file=sys.stderr,
+                )
+                return 2
         if previous_state == STATE_STOPPED:
             if positions:
                 print(

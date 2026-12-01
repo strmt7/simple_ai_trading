@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
 from decimal import Decimal
 
 import pytest
@@ -169,6 +171,33 @@ def test_reconciliation_detects_journal_inventory_missing_from_position_ledger(
     assert report.can_close is False
     assert len(report.position_errors) == 1
     assert report.position_errors[0].startswith("paper_inventory_without_position:")
+
+
+def test_reconciliation_keeps_inventory_evidence_when_ledger_is_invalid(
+    tmp_path,
+) -> None:
+    client = _BookClient([_book(bid="99", bid_qty="4", ask="100", ask_qty="1")])
+    store = PositionsStore(root=tmp_path)
+    with BinancePaperBroker(
+        tmp_path / "paper.duckdb",
+        client,  # type: ignore[arg-type]
+        market_type="futures",
+        taker_fee_bps=10,
+    ) as broker:
+        opened, result = broker.open_position(_position())
+        assert opened is not None and result.state == "FILLED"
+        payload = {**asdict(opened), "manual_override": True}
+        store.open_path.write_text(json.dumps([payload]), encoding="utf-8")
+        before = store.open_path.read_bytes()
+        report = broker.reconcile_positions(store)
+
+    assert report.can_open is False and report.can_close is False
+    assert report.position_errors == (
+        "open_positions_entry_0_unknown_fields=manual_override",
+    )
+    assert report.journal.inventory[0].remaining_quantity == Decimal("1")
+    assert store.open_path.read_bytes() == before
+    assert not store.opening_intents.path.exists()
 
 
 def test_broker_rejects_position_from_a_different_market_type(tmp_path) -> None:

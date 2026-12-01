@@ -438,11 +438,12 @@
         "docs/review/2026-12-01/roundtrip-local-status/review.md",
         "docs/review/2026-12-01/connection-validation-scope/review.md",
         "docs/review/2026-12-01/account-diagnostic-evidence/review.md",
-        "docs/review/2026-12-01/validated-opening-snapshot/review.md"
+        "docs/review/2026-12-01/validated-opening-snapshot/review.md",
+        "docs/review/2026-12-01/legacy-stop-obligations/review.md"
       ],
       "status": "partially_complete",
       "title": "Operational status, diagnostics and observability",
-      "progress_evidence": "docs/review/2026-12-01/validated-opening-snapshot/evidence.json",
+      "progress_evidence": "docs/review/2026-12-01/legacy-stop-obligations/evidence.json",
       "remaining": "Shared scope, freshness, generations, guided recovery selection and supported surfaces still need acceptance."
     },
     {

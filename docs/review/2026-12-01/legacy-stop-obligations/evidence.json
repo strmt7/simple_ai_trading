@@ -1,0 +1,36 @@
+{
+  "parent": "792b8469b3687ac4f44e9e478981f48f2b77fb43",
+  "captured_at_utc": "2026-12-01T20:21:29+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "0f2cb6e30a745dd69503bc4bbc321ce01cbb2a8e58d35d8b468ed539ef30a632",
+    "docs/DEVELOPMENT_PLAN.md": "08b28a630cf248324b4e5a493a140b5c93bea963da8b3752d418c5bf17b50634",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "d11c384a6e4a122214e51bee046e5022e88084c7e66fc3d0041fc5c2e6486135",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "d26b91ba6928e6d168a6e4d711d1b253edc3416ff1913dbfb1d6db906ad50754",
+    "docs/review/2026-12-01/legacy-stop-obligations/review.md": "5157946fff8502a601bea361bd81cec277299aa69bfc2ebbadd253e1d3624d31",
+    "src/simple_ai_trading/autonomous.py": "f955b013c8243fef3788febda4ee9e58c527c9e38c8908f825ee03e3c09ded32",
+    "src/simple_ai_trading/binance_open_recovery.py": "a748f376a29a36b7ddded2aeb99899120f9b2f2cac44dacea52b46ad36fc6a24",
+    "src/simple_ai_trading/binance_paper.py": "6a642f9ae2d87ace3f82a6b184719c14c4093676d57fb5132e8045ab16f34c9b",
+    "src/simple_ai_trading/cli.py": "b26bfc2329042a2d6b5a955cba87c271495930ffc63cfbce045d4fa8546f8b9f",
+    "tests/test_autonomous.py": "7641e0937f2cea4c3a2b61eedb22a8cb27ee52f891f33b8c949170176e2b544a",
+    "tests/test_binance_open_application.py": "369a644b550ddf86d876a91ad2858fd6c69cf55aa80fc1ab6cb2a47324336608",
+    "tests/test_binance_paper.py": "b2d01c5dcbe7d1ce3ec1205126c4372a1d0e1f5193c5b78ddf0a545dcd9135c9",
+    "tests/test_cli_new_commands.py": "d6725a16864164b1b96f2f267a072d4fb13d8ba0827a9ef8d359cf3d2ecf9e1f"
+  },
+  "verification": {
+    "reproduced_legacy_stop_paths": 2,
+    "baseline_zero_fill_market_identity_junit_sha256": "93345a554d561fc5b2d49cfc5436f634ce3ad752c669b54a8b3a89ccf5f2252b",
+    "passing_tests": 370,
+    "platform_skips": 1,
+    "failed_tests": 0,
+    "covered_changed_lines": 22,
+    "changed_lines": 22,
+    "junit_sha256": "afd37fa8e7d7e75f3614e4db1e7cce1f6ed396d8fdd69df2b0cbf38ecb41f476",
+    "diff_coverage_sha256": "64e6042508794b7c2b24c724964c169c7f2690e5bea4d43ff002d944b2bbfa05",
+    "windows_ci_checks_spot_roundtrip_cli": true
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}
