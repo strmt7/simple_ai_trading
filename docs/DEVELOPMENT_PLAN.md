@@ -458,6 +458,9 @@ snapshot and exposes the per-category counts through compact status.
 [Roundtrip status](review/2026-12-01/roundtrip-local-status/review.md)
 exposes the active operation ID and supports exact historical selection
 through the local Spot diagnostic.
+[Connection validation](review/2026-12-01/connection-validation-scope/review.md)
+binds terminal permission indicators to the checked settings and closes the
+HTTP session after each probe.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

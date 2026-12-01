@@ -313,6 +313,7 @@ class _FakeClient(_SignedCommissionClientEvidence):
     def __init__(self) -> None:
         self.base_url = "https://api.testnet.binance.vision"
         self.orders = []
+        self.session = SimpleNamespace(close=lambda: None)
 
     def ping(self):
         return {"ok": True}
@@ -3159,7 +3160,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
         )
     )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: NoAuthClient())
-    line = cli._connection_status_line()
+    line = cli._connection_status().text
     assert "public endpoint reachable spot/testnet paper-default" in line
     assert "credentials missing" in line
 
@@ -3173,7 +3174,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
         )
     )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: _FakeClient())
-    line = cli._connection_status_line()
+    line = cli._connection_status().text
     assert "authenticated futures/testnet testnet-live-default" in line
 
     save_runtime(
@@ -3187,7 +3188,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
         )
     )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: _FakeClient())
-    assert "authenticated spot/demo demo-live-default" in cli._connection_status_line()
+    assert "authenticated spot/demo demo-live-default" in cli._connection_status().text
 
     save_runtime(
         RuntimeConfig(
@@ -3199,7 +3200,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
             market_type="spot",
         )
     )
-    assert "signed validation locked" in cli._connection_status_line()
+    assert "signed validation locked" in cli._connection_status().text
 
     class OddAuthClient(_FakeClient):
         def get_account(self):
@@ -3211,7 +3212,9 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
         )
     )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: OddAuthClient())
-    assert "auth response ok" in cli._connection_status_line()
+    odd = cli._connection_status()
+    assert "account response unavailable" in odd.text
+    assert odd.credentials == "unavailable"
 
     class OfflineClient(_FakeClient):
         def ping(self):
@@ -3228,7 +3231,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
     )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: OfflineClient())
     assert (
-        "public endpoint unreachable futures/testnet" in cli._connection_status_line()
+        "public endpoint unreachable futures/testnet" in cli._connection_status().text
     )
 
     class AuthFailClient(_FakeClient):
@@ -3236,7 +3239,7 @@ def test_connection_status_line_branches(tmp_path, monkeypatch) -> None:
             raise BinanceAPIError("bad key")
 
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: AuthFailClient())
-    assert "authentication failed futures/testnet" in cli._connection_status_line()
+    assert "authentication failed futures/testnet" in cli._connection_status().text
 
 
 def test_readiness_report_and_command_doctor(tmp_path, monkeypatch, capsys) -> None:
@@ -3266,9 +3269,10 @@ def test_readiness_report_and_command_doctor(tmp_path, monkeypatch, capsys) -> N
     )
     monkeypatch.setattr(
         cli,
-        "_connection_status_line",
-        lambda: (
-            "Connection 00: public endpoint reachable spot/testnet paper-default; credentials missing"
+        "_connection_status",
+        lambda _runtime: cli._ConnectionObservation(
+            "Connection 00: public endpoint reachable spot/testnet paper-default; credentials missing",
+            "missing",
         ),
     )
     assert (
@@ -4480,6 +4484,10 @@ def test_command_connect_failure_returns_nonzero(tmp_path, monkeypatch, capsys) 
         def get_account(self):
             raise BinanceAPIError("bad key")
 
+    class _MalformedAccountClient(_FakeClient):
+        def get_account(self):
+            return []
+
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: _BadClient())
@@ -4502,6 +4510,11 @@ def test_command_connect_failure_returns_nonzero(tmp_path, monkeypatch, capsys) 
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: _BadAccountClient())
     assert cli.command_connect(argparse.Namespace()) == 2
     assert "Connect requires valid Binance API credentials" in capsys.readouterr().err
+    monkeypatch.setattr(
+        cli, "_build_client", lambda _runtime: _MalformedAccountClient()
+    )
+    assert cli.command_connect(argparse.Namespace()) == 2
+    assert "invalid account response" in capsys.readouterr().err
 
 
 def test_command_risk_reports_json_text_and_conflicting_modes(

@@ -1,0 +1,29 @@
+{
+  "parent": "ae7045e7503b746069598de1e4346b63d205e72e",
+  "captured_at_utc": "2026-12-01T19:36:03+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "ca2859860116ecf2cb1b08a7103967b06115a287aed5de5e63f53b752f7b458c",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "b769de586debbbfc03f65f5612f371cd1ea1d4153144dc4a8ab3966155bc44eb",
+    "docs/review/2026-12-01/connection-validation-scope/review.md": "2e12a3d3db95a2bdfe4bd2a2775437431eeebaaa26685fca35b7532cc15bf2d1",
+    "src/simple_ai_trading/cli.py": "5d51ef6ed94952421d0e9d5a6620681ba43dd415aaa3a4ec7490a1511b835798",
+    "tests/test_cli.py": "e54cd69f861ea766cf98aa6d3ef7c1d5fb4c9aea2be11daec2f5dd598d295abd",
+    "tests/test_cli_coverage.py": "7c9bd01939df2c571cbd2ad663b587f39d5de77b0e486ea43da2350d52c83477"
+  },
+  "verification": {
+    "baseline_reproductions": 7,
+    "baseline_log_sha256": "0807af029f9585e7bc421e5d17df05e2a3a6ac962c97811921f874b3a010cafb",
+    "passing_tests": 338,
+    "skips": 0,
+    "failures": 0,
+    "junit_sha256": "97aa1a4f6a1a65d7cdf1ccaf7a28161945350c3b4c047fa12a079a82d7490a4d",
+    "covered_changed_lines": 86,
+    "changed_lines": 88,
+    "locked_linux_python_311_passing_tests": 23,
+    "locked_linux_python_311_junit_sha256": "10e7f3898b2e0ffea27d12092177841f4e1ad0021fa91aee537f49882f5919d2"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

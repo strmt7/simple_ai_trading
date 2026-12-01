@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import builtins
-from dataclasses import asdict, replace
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -28,7 +30,7 @@ from .binance_owned_execution import (
     submit_durable_close,
 )
 from .binance_spot_cash import native_spot_cash_mark
-from .api import BinanceAPIError, BinanceClient, Candle
+from .api import BinanceAPIError, BinanceClient, Candle, _default_base_url
 from .api_budget import (
     api_budget_startup_block_reason,
     build_api_budget_report,
@@ -3640,6 +3642,13 @@ def _build_client(runtime):
     )
 
 
+@contextmanager
+def _connection_client(runtime: RuntimeConfig) -> Iterator[BinanceClient]:
+    client = _build_client(runtime)
+    with closing(client.session):
+        yield client
+
+
 def _runtime_environment(runtime) -> str:
     if getattr(runtime, "demo", False):
         return "demo"
@@ -3691,7 +3700,11 @@ def _credential_fingerprint(runtime) -> str:
         return "missing"
     key = str(getattr(runtime, "api_key", "") or "")
     secret = str(getattr(runtime, "api_secret", "") or "")
-    return hashlib.sha256(f"{key}\0{secret}".encode("utf-8")).hexdigest()
+    origin, _ = _default_base_url(
+        runtime.testnet, runtime.market_type, demo=getattr(runtime, "demo", False)
+    )
+    scope = [runtime.market_type, _runtime_environment(runtime), origin, key, secret]
+    return hashlib.sha256(json.dumps(scope).encode("utf-8")).hexdigest()
 
 
 def _ensure_runtime_symbol(runtime, client) -> None:
@@ -3702,11 +3715,23 @@ def _ensure_runtime_symbol(runtime, client) -> None:
         client.ensure_btcusdc()
 
 
+def _validated_account(client: BinanceClient) -> dict:
+    account = client.get_account()
+    if not isinstance(account, dict):
+        raise BinanceAPIError("The exchange returned an invalid account response.")
+    return account
+
+
 def _validate_runtime_connection(runtime, client) -> None:
     client.ping()
     _ensure_runtime_symbol(runtime, client)
     if _has_api_credentials(runtime):
-        client.get_account()
+        _validated_account(client)
+
+
+def _validate_configured_connection(runtime: RuntimeConfig) -> None:
+    with _connection_client(runtime) as client:
+        _validate_runtime_connection(runtime, client)
 
 
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
@@ -4636,36 +4661,61 @@ def _dashboard_snapshot(*, with_account: bool) -> DashboardSnapshot:
     )
 
 
-def _connection_status_line() -> str:
-    runtime = load_runtime()
+@dataclass(frozen=True)
+class _ConnectionObservation:
+    text: str
+    credentials: str
+
+
+def _connection_status(runtime: RuntimeConfig | None = None) -> _ConnectionObservation:
+    if runtime is None:
+        runtime = load_runtime()
     environment = _runtime_environment(runtime)
     market = f"{runtime.market_type}/{environment}"
     mode = "paper-default" if runtime.dry_run else f"{environment}-live-default"
     checked_at = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
     try:
-        client = _build_client(runtime)
-        client.ping()
-        server_time = client.get_exchange_time()
+        with _connection_client(runtime) as client:
+            client.ping()
+            server_time = client.get_exchange_time()
+            endpoint_status = (
+                f"Connection {checked_at}: public endpoint reachable {market} {mode}"
+            )
+            if not _has_api_credentials(runtime):
+                return _ConnectionObservation(
+                    f"{endpoint_status}; credentials missing", "missing"
+                )
+            if not _allows_signed_execution(runtime):
+                return _ConnectionObservation(
+                    f"{endpoint_status}; credentials saved, signed validation locked until testnet or demo is enabled",
+                    "unavailable",
+                )
+            if not bool(getattr(runtime, "validate_account", True)):
+                return _ConnectionObservation(
+                    f"{endpoint_status}; credentials saved, not validated",
+                    "unavailable",
+                )
+            try:
+                account = client.get_account()
+            except BinanceAPIError as exc:
+                return _ConnectionObservation(
+                    f"Connection {checked_at}: authentication failed {market} {mode}; {exc}",
+                    "invalid",
+                )
     except BinanceAPIError as exc:
-        return f"Connection {checked_at}: public endpoint unreachable {market}; {exc}"
+        return _ConnectionObservation(
+            f"Connection {checked_at}: public endpoint unreachable {market}; {exc}",
+            "unavailable",
+        )
     server_label = (
         "server-time ok" if server_time is not None else "server-time response ok"
     )
-    if not _has_api_credentials(runtime):
-        return f"Connection {checked_at}: public endpoint reachable {market} {mode}; credentials missing"
-    if not _allows_signed_execution(runtime):
-        return (
-            f"Connection {checked_at}: public endpoint reachable {market} {mode}; "
-            "credentials saved, signed validation locked until testnet or demo is enabled"
-        )
-    if not bool(getattr(runtime, "validate_account", True)):
-        return f"Connection {checked_at}: public endpoint reachable {market} {mode}; credentials saved, not validated"
-    try:
-        account = client.get_account()
-    except BinanceAPIError as exc:
-        return f"Connection {checked_at}: authentication failed {market} {mode}; {exc}"
-    auth_label = "authenticated" if isinstance(account, dict) else "auth response ok"
-    return f"Connection {checked_at}: {auth_label} {market} {mode}; {server_label}"
+    authenticated = isinstance(account, dict)
+    auth_label = "authenticated" if authenticated else "account response unavailable"
+    return _ConnectionObservation(
+        f"Connection {checked_at}: {auth_label} {market} {mode}; {server_label}",
+        "valid" if authenticated else "unavailable",
+    )
 
 
 def _readiness_report(
@@ -4795,12 +4845,11 @@ def _readiness_report(
         add(False, "model artifact", f"missing {model_file}")
 
     if online:
-        line = _connection_status_line()
-        authenticated = "authenticated" in line or "auth response ok" in line
+        observed = _connection_status(runtime)
         add(
-            authenticated and "failed" not in line and "unreachable" not in line,
+            observed.credentials == "valid",
             "exchange connectivity",
-            line,
+            observed.text,
         )
 
     lines = [
@@ -5225,17 +5274,17 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
         if credential_state is None:
             return "valid"
         fingerprint = _credential_fingerprint(runtime)
-        if credential_state.get("fingerprint") != fingerprint:
+        observed = credential_state.copy()
+        if observed.get("fingerprint") != fingerprint:
             return "unchecked"
-        return credential_state.get("status", "unchecked")
+        return observed.get("status", "unchecked")
 
-    def _mark_credentials(status: str) -> None:
+    def _mark_credentials(fingerprint: str, status: str) -> None:
         if credential_state is None:
             return
-        runtime = load_runtime()
-        credential_state["fingerprint"] = _credential_fingerprint(runtime)
-        credential_state["status"] = (
-            "missing" if not _has_api_credentials(runtime) else status
+        credential_state.update(
+            fingerprint=fingerprint,
+            status="missing" if fingerprint == "missing" else status,
         )
 
     def _credential_lock_reason(action: str) -> str:
@@ -5388,21 +5437,19 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
             print("Connection settings cancelled.")
             return 0
         save_runtime(next_runtime)
-        _mark_credentials("unchecked")
+        fingerprint = _credential_fingerprint(next_runtime)
+        _mark_credentials(fingerprint, "unchecked")
         if next_runtime.validate_account and _has_api_credentials(next_runtime):
-            client = _build_client(next_runtime)
             try:
-                await ui.run_blocking(
-                    _validate_runtime_connection, next_runtime, client
-                )
+                await ui.run_blocking(_validate_configured_connection, next_runtime)
             except BinanceAPIError as exc:
-                _mark_credentials("invalid")
+                _mark_credentials(fingerprint, "invalid")
                 print(
                     f"Configuration saved, but validation failed: {exc}",
                     file=sys.stderr,
                 )
                 return 2
-            _mark_credentials("valid")
+            _mark_credentials(fingerprint, "valid")
         print("Runtime config saved to", config_paths()["runtime"])
         print(
             f"market={next_runtime.market_type} environment={_runtime_environment(next_runtime)} "
@@ -5426,10 +5473,13 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
         return await ui.run_blocking(command_strategy, args)
 
     async def _connect(_ui):
-        if not _credentials_ready(_ui, "Connect"):
+        runtime = load_runtime()
+        if not _has_api_credentials(runtime):
+            _ui.append_log(_credential_required_message("Connect"))
             return 2
-        result = await _ui.run_blocking(command_connect, argparse.Namespace())
-        _mark_credentials("valid" if result == 0 else "invalid")
+        fingerprint = _credential_fingerprint(runtime)
+        result = await _ui.run_blocking(_connect_runtime, runtime)
+        _mark_credentials(fingerprint, "valid" if result == 0 else "invalid")
         return result
 
     async def _doctor(ui):
@@ -6315,26 +6365,21 @@ def command_menu(_: argparse.Namespace) -> int:
     from .tui import launch_tui
 
     initial_runtime = load_runtime()
+    fingerprint = _credential_fingerprint(initial_runtime)
     credential_state = {
-        "fingerprint": _credential_fingerprint(initial_runtime),
-        "status": "missing"
-        if not _has_api_credentials(initial_runtime)
-        else "unchecked",
+        "fingerprint": fingerprint,
+        "status": "missing" if fingerprint == "missing" else "unchecked",
     }
 
     def menu_connection_status_line() -> str:
-        line = _connection_status_line()
         runtime = load_runtime()
-        credential_state["fingerprint"] = _credential_fingerprint(runtime)
-        if not _has_api_credentials(runtime):
-            credential_state["status"] = "missing"
-        elif "authentication failed" in line:
-            credential_state["status"] = "invalid"
-        elif "authenticated" in line or "auth response ok" in line:
-            credential_state["status"] = "valid"
-        else:
-            credential_state["status"] = "unavailable"
-        return line
+        fingerprint = _credential_fingerprint(runtime)
+        observed = _connection_status(runtime)
+        credential_state.update(
+            fingerprint=fingerprint,
+            status="missing" if fingerprint == "missing" else observed.credentials,
+        )
+        return observed.text
 
     return launch_tui(
         title="simple-ai-trading interactive console",
@@ -7354,9 +7399,8 @@ def command_configure(_: argparse.Namespace) -> int:
     save_runtime(next_runtime)
 
     if next_runtime.validate_account and _has_api_credentials(next_runtime):
-        client = _build_client(next_runtime)
         try:
-            _validate_runtime_connection(next_runtime, client)
+            _validate_configured_connection(next_runtime)
         except BinanceAPIError as exc:
             print(f"Configuration saved, but validation failed: {exc}", file=sys.stderr)
             return 2
@@ -7372,7 +7416,10 @@ def command_configure(_: argparse.Namespace) -> int:
 
 
 def command_connect(_: argparse.Namespace) -> int:
-    runtime = load_runtime()
+    return _connect_runtime(load_runtime())
+
+
+def _connect_runtime(runtime: RuntimeConfig) -> int:
     if not _has_api_credentials(runtime):
         print(_credential_required_message("Connect"), file=sys.stderr)
         return 2
@@ -7384,39 +7431,39 @@ def command_connect(_: argparse.Namespace) -> int:
         )
         return 2
     try:
-        client = _build_client(runtime)
-        server_time = client.get_exchange_time()
-        _ensure_runtime_symbol(runtime, client)
+        with _connection_client(runtime) as client:
+            server_time = client.get_exchange_time()
+            _ensure_runtime_symbol(runtime, client)
+            try:
+                account = _validated_account(client)
+            except BinanceAPIError as exc:
+                print(_credential_failure_message("Connect", exc), file=sys.stderr)
+                return 2
+            if runtime.market_type == "futures":
+                try:
+                    max_leverage = client.get_max_leverage(runtime.symbol)
+                except BinanceAPIError as exc:
+                    print(f"unable to fetch leverage bracket: {exc}", file=sys.stderr)
+                else:
+                    print(f"max leverage on {runtime.symbol}: {max_leverage}x")
+            endpoint = client.base_url
     except BinanceAPIError as exc:
         print(f"Connection failed: {exc}", file=sys.stderr)
         return 2
-    try:
-        account = client.get_account()
-    except BinanceAPIError as exc:
-        print(_credential_failure_message("Connect", exc), file=sys.stderr)
-        return 2
-    if isinstance(account, dict):
-        account = {
-            "updateTime": account.get("updateTime"),
-            "canTrade": account.get("canTrade"),
-            "accountType": account.get("accountType"),
-            "positions": account.get("positions"),
-            "assets": account.get("assets"),
-        }
-    if runtime.market_type == "futures":
-        try:
-            max_leverage = client.get_max_leverage(runtime.symbol)
-        except BinanceAPIError as exc:
-            print(f"unable to fetch leverage bracket: {exc}", file=sys.stderr)
-        else:
-            print(f"max leverage on {runtime.symbol}: {max_leverage}x")
+    account = {
+        "updateTime": account.get("updateTime"),
+        "canTrade": account.get("canTrade"),
+        "accountType": account.get("accountType"),
+        "positions": account.get("positions"),
+        "assets": account.get("assets"),
+    }
 
     print("exchange: connected")
     print("market:", runtime.market_type)
     print("environment:", _runtime_environment(runtime))
     print("testnet:", runtime.testnet)
     print("demo:", getattr(runtime, "demo", False))
-    print("endpoint:", client.base_url)
+    print("endpoint:", endpoint)
     print(
         "server_time:",
         server_time.get("serverTime") if isinstance(server_time, dict) else server_time,

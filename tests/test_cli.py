@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,7 +23,7 @@ from simple_ai_trading.cli import (
     main,
 )
 from simple_ai_trading.config import load_strategy
-from simple_ai_trading.api import Candle, SymbolConstraints
+from simple_ai_trading.api import BinanceAPIError, Candle, SymbolConstraints
 from simple_ai_trading.risk_controls import stop_loss_sized_notional_pct
 from simple_ai_trading.tui import OperatorApp
 from simple_ai_trading.types import StrategyConfig
@@ -336,13 +337,16 @@ def test_command_menu_routes_to_tui_when_tty(monkeypatch) -> None:
 
 def test_command_menu_connection_provider_updates_credential_gate(monkeypatch) -> None:
     current = {"runtime": _runtime_config(api_key="key-a", api_secret="secret-a")}
-    connection = {"line": "Connection: authenticated"}
+    connection = {"text": "Connection: authenticated", "credentials": "valid"}
 
     monkeypatch.setattr("simple_ai_trading.cli.sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("simple_ai_trading.cli.sys.stdout.isatty", lambda: True)
     monkeypatch.setattr("simple_ai_trading.cli.supports_ansi_terminal", lambda _stream: True)
     monkeypatch.setattr("simple_ai_trading.cli.load_runtime", lambda: current["runtime"])
-    monkeypatch.setattr("simple_ai_trading.cli._connection_status_line", lambda: connection["line"])
+    monkeypatch.setattr(
+        "simple_ai_trading.cli._connection_status",
+        lambda _runtime: SimpleNamespace(**connection),
+    )
 
     def fake_launch_tui(**kwargs):
         actions = kwargs["actions"]
@@ -354,12 +358,15 @@ def test_command_menu_connection_provider_updates_credential_gate(monkeypatch) -
         assert kwargs["connection_provider"]() == "Connection: authenticated"
         assert caps.is_enabled() is True
 
-        connection["line"] = "Connection: authentication failed; not authenticated"
+        connection.update(
+            text="Connection: authentication failed; not authenticated",
+            credentials="invalid",
+        )
         assert kwargs["connection_provider"]() == "Connection: authentication failed; not authenticated"
         assert connect.is_enabled() is True
         assert "failed validation" in connect.lock_reason()
 
-        connection["line"] = "Connection: public online"
+        connection.update(text="Connection: public online", credentials="unavailable")
         assert kwargs["connection_provider"]() == "Connection: public online"
         assert connect.is_enabled() is True
         assert caps.is_enabled() is False
@@ -371,13 +378,13 @@ def test_command_menu_connection_provider_updates_credential_gate(monkeypatch) -
         assert "Run Connect" in caps.lock_reason()
 
         current["runtime"] = _runtime_config(testnet=False, demo=False, api_key="key-b", api_secret="secret-b")
-        connection["line"] = "Connection: authenticated"
+        connection.update(text="Connection: authenticated", credentials="valid")
         assert kwargs["connection_provider"]() == "Connection: authenticated"
         assert caps.is_enabled() is False
         assert "testnet=true or demo=true" in caps.lock_reason()
 
         current["runtime"] = _runtime_config()
-        connection["line"] = "Connection: public online"
+        connection.update(text="Connection: public online", credentials="unavailable")
         assert kwargs["connection_provider"]() == "Connection: public online"
         assert "Connection settings first" in connect.lock_reason()
         return 0
@@ -397,6 +404,8 @@ def test_connection_status_respects_validate_account_false(monkeypatch) -> None:
     )
 
     class _Client:
+        session = SimpleNamespace(close=lambda: calls.append("close"))
+
         def ping(self):
             calls.append("ping")
 
@@ -410,11 +419,117 @@ def test_connection_status_respects_validate_account_false(monkeypatch) -> None:
 
     monkeypatch.setattr("simple_ai_trading.cli.load_runtime", lambda: runtime)
     monkeypatch.setattr("simple_ai_trading.cli._build_client", lambda _runtime: _Client())
-    from simple_ai_trading.cli import _connection_status_line
+    from simple_ai_trading.cli import _connection_status
 
-    line = _connection_status_line()
-    assert "credentials saved, not validated" in line
-    assert calls == ["ping", "time"]
+    observation = _connection_status()
+    assert "credentials saved, not validated" in observation.text
+    assert observation.credentials == "unavailable"
+    assert calls == ["ping", "time", "close"]
+
+
+@pytest.mark.parametrize("route", ["refresh", "connect"])
+@pytest.mark.parametrize("changed", ["credentials", "product", "environment"])
+def test_menu_does_not_transfer_validation_to_changed_settings(
+    monkeypatch, route, changed
+) -> None:
+    from dataclasses import replace
+
+    from simple_ai_trading import cli
+
+    original = _runtime_config(
+        market_type="spot",
+        testnet=True,
+        api_key="fixture-key",
+        api_secret="fixture-secret",
+    )
+    updates = {
+        "credentials": {"api_key": "other-fixture-key"},
+        "product": {"market_type": "futures"},
+        "environment": {"testnet": False, "demo": True},
+    }
+    newer = replace(original, **updates[changed])
+    current = {"runtime": original}
+    events = []
+
+    class Client:
+        base_url = "https://api.testnet.binance.vision"
+        session = SimpleNamespace(close=lambda: events.append("closed"))
+
+        def ping(self):
+            return {}
+
+        def ensure_symbol(self, _symbol):
+            return {}
+
+        def get_exchange_time(self):
+            return {"serverTime": 123}
+
+        def get_account(self):
+            current["runtime"] = newer
+            events.append("validated")
+            return {}
+
+    def build(runtime):
+        assert runtime is original
+        return Client()
+
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "supports_ansi_terminal", lambda _stream: True)
+    monkeypatch.setattr(cli, "load_runtime", lambda: current["runtime"])
+    monkeypatch.setattr(cli, "_build_client", build)
+
+    def launch(**kwargs):
+        actions = kwargs["actions"]
+        caps = next(action for action in actions if action.title == "Trading caps")
+        connect = actions[0]
+        assert caps.is_enabled() is False
+        if route == "refresh":
+            assert "authenticated" in kwargs["connection_provider"]()
+        else:
+            assert asyncio.run(connect.run(_AsyncUI())) == 0
+        assert current["runtime"] == newer
+        assert caps.is_enabled() is False
+        assert "Run Connect" in caps.lock_reason()
+        return 0
+
+    monkeypatch.setattr("simple_ai_trading.tui.launch_tui", launch)
+    assert cli.command_menu(argparse.Namespace()) == 0
+    assert events == ["validated", "closed"]
+
+
+@pytest.mark.parametrize("route", ["refresh", "connect", "configure"])
+def test_connection_validation_closes_its_session_on_failure(
+    monkeypatch, capsys, route
+) -> None:
+    from simple_ai_trading import cli
+
+    runtime = _runtime_config(api_key="fixture-key", api_secret="fixture-secret")
+    closed = []
+
+    def fail():
+        raise BinanceAPIError("endpoint unavailable")
+
+    client = SimpleNamespace(
+        ping=fail,
+        get_exchange_time=fail,
+        session=SimpleNamespace(close=lambda: closed.append(True)),
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    monkeypatch.setattr(cli, "prompt_runtime", lambda _runtime: runtime)
+    monkeypatch.setattr(cli, "save_runtime", lambda _runtime: None)
+    if route == "refresh":
+        observed = cli._connection_status()
+        assert observed.credentials == "unavailable"
+        assert "public endpoint unreachable" in observed.text
+    elif route == "connect":
+        assert cli.command_connect(argparse.Namespace()) == 2
+        assert "Connection failed" in capsys.readouterr().err
+    else:
+        assert cli.command_configure(argparse.Namespace()) == 2
+        assert "validation failed" in capsys.readouterr().err
+    assert closed == [True]
 
 
 def test_command_menu_rejects_without_tty(monkeypatch, capsys) -> None:
@@ -462,6 +577,7 @@ def test_tui_runtime_action_saves_runtime(monkeypatch) -> None:
             "C",
             (),
             {
+                "session": SimpleNamespace(close=lambda: None),
                 "ping": lambda self: None,
                 "ensure_btcusdc": lambda self: None,
                 "get_account": lambda self: {},
