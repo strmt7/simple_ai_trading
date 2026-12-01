@@ -1,0 +1,41 @@
+{
+  "parent": "7ee49ddc736ae3b49968ee3292213d4cef1341d0",
+  "captured_at_utc": "2026-12-01T22:58:53+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "b89a6de6ec033afc1915bc935c0d4b9e311f14a07c690b1d3a7cee60c4a30f95",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "35b4509308d829f05ae61f4ce1ea782995e3439d860243b0e2313957eabff75f",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "37e601f7d4f2eab495df7cd576d5e61600aa378d0d199d0081e0657f5192dde7",
+    "native/windows/src/main.cpp": "9a43d976e8ab52b4614c3b1227464cdb4bfe4bfd22ea4681cd3120529f8d8f47",
+    "pyproject.toml": "3ec94c8d1b15c9e0201b879517e394bc9f3e1d77872878253af2cc371a143e8f",
+    "src/simple_ai_trading/__main__.py": "5551e79e37178204975d419475e9ef0c27ba5196e9f721a520f9095243e3b8ab",
+    "tests/test_release_workflow.py": "384c4f615fa188d7c23398cdcd2f6b79dc26e83dacc2929a7ab7e52864a5c6ca",
+    "tools/smoke_windows_beta_bundle.py": "62ca531eb824ffef9d3e19365a9e143aa411946a7d7c43b7ac3427cfce8d1acc"
+  },
+  "verification": {
+    "python_313": {
+      "passed": 71,
+      "skipped": 0,
+      "junit_sha256": "e28ac946c2c508accd23df90cea8835f8604e046b7508ec29a2b07c86165b00b"
+    },
+    "locked_python_311": {
+      "passed": 44,
+      "skipped": 0,
+      "junit_sha256": "b092a27cc8f62d8dc61739171f66ff7dbdd7b37e9c5c262607d466af50df0eaa"
+    },
+    "changed_executable_lines": 1,
+    "covered_changed_executable_lines": 1,
+    "previous_wheel_source": "cab6f5439519c4b025cc5948438264f9804ebb90",
+    "previous_wheel_sha256": "e76768e4df09809449d972798393e5522736eee207d35bbb616e5bb3942640a8",
+    "replacement_wheel_sha256": "eaa2816ffd2ab6b14d5e3479a12512f2fe213868d8bbb5a308340d1bf4083812",
+    "offline_linux_installations_observed_same_synthetic_profile": true,
+    "replacement_stop_observed_by_previous_installation": true,
+    "both_default_profiles_byte_identical": true,
+    "expanded_windows_native_smoke": "defined; hosted result pending",
+    "install_paths_contained_spaces_and_percent": true
+  },
+  "qualification": {
+    "account_requests": 0,
+    "orders": 0,
+    "release_objects_created": 0
+  }
+}

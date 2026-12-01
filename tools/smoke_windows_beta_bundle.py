@@ -57,6 +57,16 @@ finally:
     worker.close()
 assert child.poll() is not None
 """
+_SEED_PAPER_PROFILES = """
+from pathlib import Path
+import sys
+
+from simple_ai_trading.autonomous import AutonomousControl, STATE_PAUSED, STATE_RUNNING
+
+for path, state in zip(sys.argv[1:], (STATE_PAUSED, STATE_RUNNING, STATE_RUNNING), strict=True):
+    control = AutonomousControl(Path(path) / "state.json")
+    control.write(state, execution="paper")
+"""
 
 
 def _checked(
@@ -121,24 +131,29 @@ def _smoke_environment(scratch: Path) -> dict[str, str]:
     return environment
 
 
+def _native_smoke_output(scratch: Path, command: str) -> tuple[str, str]:
+    log = scratch / "SimpleAITradingGuiSmoke.log"
+    if not log.is_file() or log.stat().st_size > 1_000_000:
+        raise RuntimeError("packaged native smoke did not retain its receipt")
+    receipt = log.read_text(encoding="utf-8", errors="replace")
+    header, _, command_output = receipt.rpartition(f"\n> simple-ai-trading {command}\n")
+    output, _, exit_status = command_output.rstrip().rpartition("\n")
+    if exit_status != "(exit 0)":
+        raise RuntimeError(f"packaged native smoke could not complete {command}")
+    return header, output
+
+
 def _check_native_receipt(
     scratch: Path, *, expected_backend: str | None = None
 ) -> None:
-    log = scratch / "SimpleAITradingGuiSmoke.log"
-    if not log.is_file() or log.stat().st_size > 1_000_000:
-        raise RuntimeError("packaged native compute smoke did not retain its receipt")
-    receipt = log.read_text(encoding="utf-8", errors="replace")
-    # The activity log includes the install path before the compute command.
-    _, _, command_output = receipt.rpartition("\n> simple-ai-trading compute\n")
-    output, _, exit_status = command_output.rstrip().rpartition("\n")
+    _, output = _native_smoke_output(scratch, "compute")
     backends = [
         field.removeprefix("compute=")
         for field in output.split()
         if field.startswith("compute=")
     ]
     if (
-        exit_status != "(exit 0)"
-        or len(backends) != 1
+        len(backends) != 1
         or not backends[0]
         or (expected_backend is not None and backends[0] != expected_backend)
     ):
@@ -201,6 +216,130 @@ def _smoke_native(bundle: Path, scratch: Path, environment: dict[str, str]) -> N
     _smoke_native_status_shutdown(native, scratch, environment)
 
 
+def _smoke_scoped_native_status(
+    bundle: Path,
+    scratch: Path,
+    profile: Path,
+    *,
+    expected_state: str,
+    environment: dict[str, str],
+) -> None:
+    log = scratch / "SimpleAITradingGuiSmoke.log"
+    log.unlink(missing_ok=True)
+    _checked(
+        [
+            resolve_required_executable("cmd.exe"),
+            "/d",
+            "/c",
+            "run-gui.cmd",
+            "--data-dir",
+            str(profile),
+        ],
+        cwd=bundle,
+        label="installed scoped native status",
+        timeout=60,
+        environment={**environment, "SIMPLE_AI_TRADING_GUI_SMOKE": "profile-status"},
+    )
+    header, output = _native_smoke_output(scratch, "status --compact")
+    states = [word for word in output.split() if word.startswith("bot_state=")]
+    if f"Autonomous data directory {profile}" not in header.splitlines() or states != [
+        f"bot_state={expected_state}"
+    ]:
+        raise RuntimeError("packaged native status did not read the selected profile")
+
+
+def _install_candidate(bundle: Path, *, uv: str, interpreter: str) -> Path:
+    dist = bundle / "python-dist"
+    wheel, _ = python_distributions(dist)
+    venv = bundle / ".venv"
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    _checked(
+        [uv, "venv", "--python", interpreter, str(venv)],
+        cwd=bundle,
+        label="candidate virtual environment",
+        timeout=60,
+    )
+    _checked(
+        [
+            uv,
+            "pip",
+            "sync",
+            "--require-hashes",
+            "--python",
+            str(python),
+            str(dist / "base-requirements.txt"),
+        ],
+        cwd=bundle,
+        label="hash-locked candidate dependencies",
+        timeout=180,
+    )
+    _checked(
+        [uv, "pip", "install", "--no-deps", "--python", str(python), str(wheel)],
+        cwd=bundle,
+        label="candidate wheel installation",
+        timeout=60,
+    )
+    return python
+
+
+def _smoke_shared_profile(
+    original: Path,
+    original_python: Path,
+    replacement: Path,
+    replacement_python: Path,
+    scratch: Path,
+    environment: dict[str, str],
+) -> None:
+    profile = (scratch / "shared autonomous profile").resolve()
+    defaults = [bundle / "data/autonomous" for bundle in (original, replacement)]
+    _checked(
+        [
+            str(original_python),
+            "-I",
+            "-c",
+            _SEED_PAPER_PROFILES,
+            str(profile),
+            *map(str, defaults),
+        ],
+        cwd=scratch,
+        label="synthetic installed paper profiles",
+        timeout=45,
+        environment=environment,
+    )
+    profile_state = profile / "state.json"
+    foreign_states = [default / "state.json" for default in defaults]
+    original_bytes = profile_state.read_bytes()
+    foreign_bytes = [state.read_bytes() for state in foreign_states]
+    for bundle in (original, replacement):
+        _smoke_scoped_native_status(
+            bundle, scratch, profile, expected_state="paused", environment=environment
+        )
+    if profile_state.read_bytes() != original_bytes:
+        raise RuntimeError("packaged native status changed the shared paper profile")
+    _checked(
+        [
+            str(replacement_python),
+            "-I",
+            "-m",
+            "simple_ai_trading",
+            "autonomous",
+            "stop",
+            "--data-dir",
+            str(profile),
+        ],
+        cwd=scratch,
+        label="installed scoped paper Stop",
+        timeout=45,
+        environment=environment,
+    )
+    _smoke_scoped_native_status(
+        original, scratch, profile, expected_state="stopping", environment=environment
+    )
+    if [state.read_bytes() for state in foreign_states] != foreign_bytes:
+        raise RuntimeError("installed profile workflow changed a default profile")
+    print("Installed native profile continuity smoke passed.")
+
+
 def smoke_bundle(
     archive: Path,
     metadata: ReleaseMetadata,
@@ -213,38 +352,9 @@ def smoke_bundle(
         scratch = Path(directory)
         bundle = _extract(archive, scratch, metadata.package_base)
         environment = _smoke_environment(scratch)
-        dist = bundle / "python-dist"
-        wheel, _ = python_distributions(dist)
-        venv = bundle / ".venv"
-        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python = _install_candidate(bundle, uv=uv, interpreter=interpreter)
         _checked(
-            [uv, "venv", "--python", interpreter, str(venv)],
-            cwd=bundle,
-            label="candidate virtual environment",
-            timeout=60,
-        )
-        _checked(
-            [
-                uv,
-                "pip",
-                "sync",
-                "--require-hashes",
-                "--python",
-                str(python),
-                str(dist / "base-requirements.txt"),
-            ],
-            cwd=bundle,
-            label="hash-locked candidate dependencies",
-            timeout=180,
-        )
-        _checked(
-            [uv, "pip", "install", "--no-deps", "--python", str(python), str(wheel)],
-            cwd=bundle,
-            label="candidate wheel installation",
-            timeout=60,
-        )
-        _checked(
-            [str(python), "-I", "-m", "simple_ai_trading", "--help"],
+            [str(python), "-I", "-m", "simple_ai_trading", "polymarket-live", "--help"],
             cwd=bundle,
             label="installed CLI",
             timeout=45,
@@ -273,6 +383,15 @@ def smoke_bundle(
         )
         if os.name == "nt":
             _smoke_native(bundle, scratch, environment)
+            replacement = _extract(
+                archive, scratch / "replacement installation", metadata.package_base
+            )
+            replacement_python = _install_candidate(
+                replacement, uv=uv, interpreter=interpreter
+            )
+            _smoke_shared_profile(
+                bundle, python, replacement, replacement_python, scratch, environment
+            )
 
 
 def main(argv: list[str] | None = None) -> None:

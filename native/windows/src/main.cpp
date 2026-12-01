@@ -230,7 +230,9 @@ class MainWindow {
         ShowWindow(hwnd_, smoke_ ? SW_HIDE : show);
         UpdateWindow(hwnd_);
         if (smoke_) {
-            run_sequence({L"compute"});
+            const bool scoped_status =
+                env_string(L"SIMPLE_AI_TRADING_GUI_SMOKE") == L"profile-status";
+            run_sequence({scoped_status ? L"status --compact" : L"compute"});
         }
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

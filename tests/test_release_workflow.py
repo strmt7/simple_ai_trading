@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 from unittest.mock import Mock
 from zipfile import ZipFile
 
@@ -16,6 +18,14 @@ from tools.release_metadata import resolve_metadata, validate_beta_version
 
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+def test_package_module_uses_the_installed_command_registry(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["simple-ai-trading", "polymarket-live", "--help"])
+    with pytest.raises(SystemExit) as done:
+        runpy.run_module("simple_ai_trading", run_name="__main__")
+    assert done.value.code == 0
+    assert "usage: simple-ai-trading polymarket-live" in capsys.readouterr().out
 
 
 def test_release_metadata_converts_pep440_beta_to_semver(tmp_path: Path) -> None:
@@ -226,7 +236,13 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         ["uv", "pip", "sync", "--require-hashes"],
         ["uv", "pip", "install", "--no-deps"],
     ]
-    assert invocations[3][0][-4:] == ["-I", "-m", "simple_ai_trading", "--help"]
+    assert invocations[3][0][-5:] == [
+        "-I",
+        "-m",
+        "simple_ai_trading",
+        "polymarket-live",
+        "--help",
+    ]
     assert "find_native_executable()" in invocations[4][0][-1]
     assert invocations[5][1]["label"] == "installed owned worker bootstrap"
     assert "owned_worker_command" in invocations[5][0][-1]
@@ -359,6 +375,88 @@ def test_native_status_smoke_requires_exact_backend_marker(tmp_path):
         smoke_windows_beta_bundle._check_native_receipt(
             tmp_path, expected_backend="synthetic-status-probe"
         )
+
+
+@pytest.mark.parametrize("wrong_profile", [False, True])
+def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
+    tmp_path, monkeypatch, wrong_profile
+):
+    original = tmp_path / "first install"
+    replacement = tmp_path / "replacement install"
+    original_python = original / ".venv/Scripts/python.exe"
+    replacement_python = replacement / ".venv/Scripts/python.exe"
+    profile = (tmp_path / "shared autonomous profile").resolve()
+    environment = {"TMP": str(tmp_path)}
+    steps = []
+
+    def checked(args, *, cwd, label, timeout, environment):
+        steps.append((label, cwd))
+        if label == "synthetic installed paper profiles":
+            assert args[:3] == [str(original_python), "-I", "-c"]
+            for path, state in zip(
+                args[4:], ("paused", "running", "running"), strict=True
+            ):
+                record = Path(path) / "state.json"
+                record.parent.mkdir(parents=True)
+                record.write_text(state, encoding="utf-8")
+        elif label == "installed scoped paper Stop":
+            assert cwd == tmp_path
+            assert args == [
+                str(replacement_python),
+                "-I",
+                "-m",
+                "simple_ai_trading",
+                "autonomous",
+                "stop",
+                "--data-dir",
+                str(profile),
+            ]
+            (profile / "state.json").write_text("stopping", encoding="utf-8")
+        else:
+            assert label == "installed scoped native status"
+            assert args == [
+                "cmd.exe",
+                "/d",
+                "/c",
+                "run-gui.cmd",
+                "--data-dir",
+                str(profile),
+            ]
+            assert environment["SIMPLE_AI_TRADING_GUI_SMOKE"] == "profile-status"
+            selected = cwd / "data/autonomous" if wrong_profile else profile
+            state = (selected / "state.json").read_text(encoding="utf-8")
+            (tmp_path / "SimpleAITradingGuiSmoke.log").write_text(
+                f"Autonomous data directory {selected}\n"
+                f"\n> simple-ai-trading status --compact\n"
+                f"environment=paper bot_state={state}\n\n(exit 0)\n",
+                encoding="utf-8",
+            )
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
+    )
+    inputs = (
+        original,
+        original_python,
+        replacement,
+        replacement_python,
+        tmp_path,
+        environment,
+    )
+    if wrong_profile:
+        with pytest.raises(RuntimeError, match="did not read the selected profile"):
+            smoke_windows_beta_bundle._smoke_shared_profile(*inputs)
+        assert steps[-1] == ("installed scoped native status", original)
+    else:
+        smoke_windows_beta_bundle._smoke_shared_profile(*inputs)
+        assert steps == [
+            ("synthetic installed paper profiles", tmp_path),
+            ("installed scoped native status", original),
+            ("installed scoped native status", replacement),
+            ("installed scoped paper Stop", tmp_path),
+            ("installed scoped native status", original),
+        ]
 
 
 def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):

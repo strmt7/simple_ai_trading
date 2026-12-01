@@ -543,12 +543,13 @@
         "pyproject.toml",
         "docs/review/2026-12-01/windows-recovery-regressions/review.md",
         "docs/review/2026-12-01/windows-candidate-validation/review.md",
+        "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
         "docs/review/2026-12-01/release-reassessment/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "progress_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-      "remaining": "Hosted Python 3.13 candidate, native and recovery checks passed. The explicit profile now reaches native routes and the installed CLI. Verify the scoped Windows smoke and prove an actual two-version upgrade, failed upgrade and retired-program removal."
+      "progress_evidence": "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
+      "remaining": "Verify the expanded two-installation Windows smoke. Prove a two-version native upgrade, failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
     },
     {
       "depends_on": [
