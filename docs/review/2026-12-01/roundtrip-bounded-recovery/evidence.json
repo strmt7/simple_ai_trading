@@ -1,0 +1,35 @@
+{
+  "parent": "055c2c5de6c766d745a6b4e98cc031270e1e2c70",
+  "captured_at_utc": "2026-12-01T20:11:21+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "bea9843ad22c88c4dd5aa1682aaba2f1ff1815baeff26de7bfaab18ca64b3453",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "96d05d06289a9fbdb85ddb41cf686168a6a6ccdd155af04d6bc6433dbed5ec60",
+    "docs/SPOT_ROUNDTRIP.md": "7ace5643a61007235db2ee4de5a6360e18c786e977afca48df70021c69bf0925",
+    "docs/review/2026-12-01/roundtrip-bounded-recovery/review.md": "9eb7910316c3cf8f7ca54bf5a6a445cd56fc9c1e3c793ba5441ebda65d92fad5",
+    "src/simple_ai_trading/binance_recovery_reads.py": "487b57d9ba0be44181eb42a2011c95bd6dcf7c09c3e8b42983008299dfe58256",
+    "src/simple_ai_trading/binance_spot_order_trades.py": "536f8cf83808f8baaa4d325714f35ba8bb3eb930d606befd8811610591e073bf",
+    "src/simple_ai_trading/binance_spot_roundtrip_cli.py": "4e4b8fc26fdcf2f88c6ad1a69a1b587d938ee8a89d596750acd16447b194d48a",
+    "src/simple_ai_trading/binance_spot_roundtrip_execution.py": "f6616b41ddf6cb9a1ff8713a8171632061b8ac4ab8e04a3b4cc1b4d760b1aa14",
+    "tests/test_binance_recovery_reads.py": "21636769b153de81a2c538dc02449db94e523c3896b684c8b4dc0d9790c5aeb8",
+    "tests/test_spot_roundtrip_cli.py": "e8ce6b21d653b3ca80490a9687deda4a4c21467672f5374cb88ca703352d66de",
+    "tests/test_spot_roundtrip_intents.py": "5e8f734742c7f0b7e5b9ea47e043b1fc65f5780f6652eecf9a7a54c6e5b665ac"
+  },
+  "verification": {
+    "baseline_order_queries_after_synthetic_timeout": 5,
+    "owned_order_reads_per_recovery": 1,
+    "owned_trade_pages_per_recovery": 1,
+    "shared_network_deadline_seconds": 20,
+    "passing_tests": 583,
+    "platform_skips": 3,
+    "failed_tests": 0,
+    "changed_application_lines": 22,
+    "covered_changed_application_lines": 22,
+    "junit_sha256": "6f51c7401b9b0ad7b5eaf8ed94f0533ac6f4d44c5166b68ae10f584c369b2d19",
+    "diff_coverage_sha256": "c7eb035b5ef725cd1cfb455158b5c86a22c59b4e628b5ccc0cb8dc9756156c4f"
+  },
+  "qualification": {
+    "venue_network": "loopback fixtures only",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

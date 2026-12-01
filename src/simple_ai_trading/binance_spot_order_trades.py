@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import re
-from typing import TYPE_CHECKING
+from typing import Protocol, cast
 
 from .binance_acknowledgements import acknowledged_fill
 from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
@@ -12,12 +12,17 @@ from .binance_open_intents import OpenIntentError
 from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
 from .binance_terminal_fills import _decimal
 
-if TYPE_CHECKING:
-    from .api import BinanceClient
+
+class _SpotOrderTradeReader(Protocol):
+    def execution_scope(self) -> BinanceExecutionScope: ...
+
+    def get_order_trades(
+        self, symbol: str, *, order_id: int | str, expected_scope: BinanceExecutionScope
+    ) -> object: ...
 
 
 def observe_spot_order_trades(
-    client: BinanceClient,
+    client: _SpotOrderTradeReader,
     order: Mapping[str, object],
     *,
     binding: MarketOrderBinding | SpotQuoteOrderBinding,
@@ -54,7 +59,7 @@ def observe_spot_order_trades(
     if executed > 0:
         trades = client.get_order_trades(
             binding.symbol,
-            order_id=observed["orderId"],
+            order_id=cast("int | str", observed["orderId"]),
             expected_scope=scope,
         )
         if not isinstance(trades, list) or not 1 <= len(trades) <= 1_000:

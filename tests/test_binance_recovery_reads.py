@@ -12,6 +12,7 @@ from simple_ai_trading import owned_http_process as http_module
 from simple_ai_trading.api import BinanceAPIError
 from simple_ai_trading.binance_close_application import closing_recovery_sha256
 from simple_ai_trading.binance_open_intents import OpenIntentError
+from simple_ai_trading.binance_order_responses import MarketOrderBinding
 from simple_ai_trading.bounded_http import HttpTransportError
 from simple_ai_trading.runtime_control import RuntimeControlError
 from test_binance_close_recovery import _scope, _stage
@@ -29,23 +30,28 @@ if 'RECOVERY_PARENT_SECRET' in os.environ:
 source=json.loads(Path(sys.argv[3]).read_text())
 mode=sys.argv[4]
 def request(self,method,endpoint,*,headers=None,data=None,params=None):
-    with Path(sys.argv[5]).open('a',encoding='ascii') as out:
-        out.write(method+' '+urlsplit(endpoint).path+'\n')
     if method != 'GET' or data is not None:
         raise RuntimeError('write reached native transport')
-    if mode=='stall-order' or mode=='stall-trades' and not endpoint.endswith('/order'):
-        time.sleep(60)
-    if mode=='exit': os._exit(5)
-    if mode=='reject':
-        raise native.HttpTransportError('PRIVATE-SENTINEL')
+    path=urlsplit(endpoint).path
     if mode!='policy':
         if headers != {'X-MBX-APIKEY':source['expected_api_key']}:
             raise RuntimeError('key binding differs')
         values={key:value[0] for key,value in params.items()}
         signature=values.pop('signature')
         expected=hmac.new(b'offline-secret',urlencode(values).encode('ascii'),hashlib.sha256).hexdigest()
-        if signature != expected or values['recvWindow']!='5000':
+        if signature != expected or values.pop('recvWindow')!=str(source['recv_window_ms']):
             raise RuntimeError('signature binding differs')
+        selectors=source['expected_selectors']
+        if selectors is not None:
+            if not values.pop('timestamp').isdigit() or values!=selectors[path]:
+                raise RuntimeError('order selection differs')
+    with Path(sys.argv[5]).open('a',encoding='ascii') as out:
+        out.write(method+' '+path+'\n')
+    if mode=='stall-order' or mode=='stall-trades' and not endpoint.endswith('/order'):
+        time.sleep(60)
+    if mode=='exit': os._exit(5)
+    if mode=='reject':
+        raise native.HttpTransportError('PRIVATE-SENTINEL')
     return source['order'] if endpoint.endswith('/order') else source['trades']
 native.BoundedHttpTransport.request=request
 engine._worker(int(sys.argv[2]))
@@ -65,10 +71,26 @@ def native_reads(tmp_path, monkeypatch):
     monkeypatch.setattr(http_module.subprocess, "Popen", launch)
     monkeypatch.setenv("RECOVERY_PARENT_SECRET", "synthetic sentinel")
 
-    def configure(order, trades, mode="normal", *, api_key="offline-placeholder"):
+    def configure(
+        order,
+        trades,
+        mode="normal",
+        *,
+        api_key="offline-placeholder",
+        recv_window_ms=5000,
+        expected_selectors=None,
+    ):
         payload = tmp_path / f"fixture-{len(settings)}.json"
         payload.write_text(
-            json.dumps(dict(order=order, trades=trades, expected_api_key=api_key))
+            json.dumps(
+                dict(
+                    order=order,
+                    trades=trades,
+                    expected_api_key=api_key,
+                    recv_window_ms=recv_window_ms,
+                    expected_selectors=expected_selectors,
+                )
+            )
         )
         marker = payload.with_suffix(".calls")
         markers.append(marker)
@@ -279,6 +301,16 @@ def test_one_order_and_one_bound_trade_page_cannot_be_replayed(tmp_path, native_
     ) as client:
         with pytest.raises(OpenIntentError):
             client.get_order_trades("BTCUSDT", order_id=123, expected_scope=_scope())
+        with pytest.raises(OpenIntentError, match="binding differs from its selection"):
+            client.get_order(
+                "BTCUSDT",
+                orig_client_order_id=client_id,
+                expected_scope=_scope(),
+                expected_order_binding=MarketOrderBinding(
+                    "ETHUSDT", "SELL", "1", client_id, "spot", False
+                ),
+            )
+        assert not marker.exists()
         client.get_order(
             "BTCUSDT", orig_client_order_id=client_id, expected_scope=_scope()
         )
@@ -292,6 +324,21 @@ def test_one_order_and_one_bound_trade_page_cannot_be_replayed(tmp_path, native_
         with pytest.raises(OpenIntentError):
             client.get_order_trades("BTCUSDT", order_id=123, expected_scope=_scope())
     assert len(marker.read_text().splitlines()) == 2
+
+
+def test_invalid_receive_window_does_not_allocate_a_recovery_worker(native_reads):
+    configure_worker, children, _, settings = native_reads
+    configure_worker({}, [])
+    with pytest.raises(OpenIntentError, match="recovery receive window is invalid"):
+        module.BinanceRecoveryReadClient(
+            scope=_scope(),
+            symbol="BTCUSDT",
+            client_id="sait-c-closed",
+            api_key="offline-placeholder",
+            api_secret="offline-secret",
+            recv_window_ms=60_001,
+        )
+    assert not settings and not children
 
 
 def test_missing_journal_is_not_created_and_sqlite_error_is_sanitized(tmp_path):

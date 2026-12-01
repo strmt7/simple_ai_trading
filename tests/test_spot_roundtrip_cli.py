@@ -29,8 +29,10 @@ from simple_ai_trading.binance_spot_roundtrip_cli import (
     _quote_amount,
     run_spot_roundtrip,
 )
+from simple_ai_trading.binance_spot_roundtrip_intents import SpotRoundtripJournal
 from simple_ai_trading.positions import PositionsStore
 from simple_ai_trading.types import RuntimeConfig
+from test_binance_recovery_reads import native_reads as native_reads
 
 
 SCOPE = BinanceExecutionScope.from_api_key(
@@ -665,6 +667,127 @@ def test_public_cli_uses_real_command_gateway_and_never_prints_lease(
     assert json.loads(output.out)["phase"] == "COMPLETE"
     assert not output.err and lease not in output.out
     assert runtime.api_key not in output.out and runtime.api_secret not in output.out
+
+
+@pytest.mark.parametrize(
+    ("outcome", "leg"),
+    [
+        ("normal", 1),
+        ("normal", 2),
+        ("stall-order", 1),
+        ("stall-trades", 2),
+        ("wrong-principal", 1),
+        ("wrong-principal", 2),
+        ("retained-fill-replaced", 1),
+        ("zero-fill", 1),
+    ],
+)
+def test_public_recovery_uses_the_owned_worker_instead_of_retrying_sdk(
+    context, monkeypatch, capsys, native_reads, outcome, leg
+):
+    from simple_ai_trading import api, binance_recovery_reads
+
+    root, control, _, runtime, venue = context
+    runtime = replace(
+        runtime, api_secret="offline-secret", symbol="ETHUSDC", recv_window_ms=2400
+    )
+    if outcome == "retained-fill-replaced":
+        venue.partial = True
+    else:
+        venue.raise_leg = leg
+    unknown, terminal = (
+        ("FIRST_UNKNOWN", "FIRST_TERMINAL")
+        if leg == 1
+        else ("SECOND_UNKNOWN", "SECOND_TERMINAL")
+    )
+    assert command(context)[1]["phase"] == unknown
+    journal = SpotRoundtripJournal(PositionsStore(root).opening_intents)
+    before = journal.pending(scope=SCOPE)
+    client_id = venue.writes[-1][2]
+    order = deepcopy(venue.orders[client_id])
+    order.pop("fills")
+    symbol, order_id = order["symbol"], order["orderId"]
+    trades = venue.clients[-1].get_order_trades(
+        symbol, order_id=order_id, expected_scope=SCOPE
+    )
+    if outcome == "wrong-principal":
+        order["origQuoteOrderQty" if leg == 1 else "origQty"] = "11"
+    elif outcome == "retained-fill-replaced":
+        order.update(status="FILLED", executedQty="1", cummulativeQuoteQty="100")
+        trades = [{**trades[0], "id": trade_id} for trade_id in (2, 3)]
+    elif outcome == "zero-fill":
+        order.update(status="CANCELED", executedQty="0", cummulativeQuoteQty="0")
+        trades = []
+    worker_mode = outcome if outcome.startswith("stall-") else "normal"
+    if worker_mode != "normal":
+        monkeypatch.setattr(binance_recovery_reads, "_validated_timeout", lambda _: 3.0)
+    configure_worker, children, _, settings = native_reads
+    calls = configure_worker(
+        order,
+        trades,
+        worker_mode,
+        api_key=runtime.api_key,
+        recv_window_ms=runtime.recv_window_ms,
+        expected_selectors={
+            "/api/v3/order": {"symbol": symbol, "origClientOrderId": client_id},
+            "/api/v3/myTrades": {
+                "symbol": symbol,
+                "orderId": str(order_id),
+                "limit": "1000",
+            },
+        },
+    )
+
+    monkeypatch.delenv("BINANCE_BASE_URL", raising=False)
+    monkeypatch.delenv("BINANCE_SPOT_BASE_URL", raising=False)
+    monkeypatch.delenv(LEASE_ENV)
+    control.request_stop(reason="constructed-before-recovery")
+    stopped = control.snapshot()
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    sdk_calls = []
+
+    def timeout(_, method, *args, **kwargs):
+        sdk_calls.append(method)
+        raise api.requests.Timeout("synthetic order status timeout")
+
+    monkeypatch.setattr(api.requests.Session, "request", timeout)
+    monkeypatch.setattr(api.BinanceClient, "_throttle", lambda self: None)
+    monkeypatch.setattr(api.BinanceClient, "_retry_delay", lambda *a, **k: 0)
+    args = cli._parse_args(
+        [
+            "spot-roundtrip",
+            "--action",
+            "recover",
+            "--data-dir",
+            str(root),
+            "--operation-id",
+            "a" * 29,
+            "--yes",
+        ]
+    )
+    code = cli.command_spot_roundtrip(args)
+    assert sdk_calls == []
+    success = outcome in {"normal", "zero-fill"}
+    assert code == (0 if success else 2)
+    output = capsys.readouterr()
+    payload = json.loads(output.out if success else output.err)
+    assert payload["phase"] == (terminal if success else unknown)
+    assert payload["operation_obligation_pending"] is True
+    expected_calls = ["GET /api/v3/order"]
+    if outcome in {"normal", "stall-trades", "retained-fill-replaced"}:
+        expected_calls.append("GET /api/v3/myTrades")
+    assert calls.read_text().splitlines() == expected_calls
+    assert len(settings) == len(children) == 1 and children[0].poll() is not None
+    assert len(venue.writes) == leg and control.snapshot() == stopped
+    if success:
+        after = journal.pending(scope=SCOPE)
+        assert after[0] == before[0] + 1 and after[1]["phase"] == terminal
+        assert cli.command_spot_roundtrip(args) == 0
+        assert json.loads(capsys.readouterr().out) == payload
+        assert len(settings) == len(children) == 1 and sdk_calls == []
+        assert journal.pending(scope=SCOPE) == after
+    else:
+        assert journal.pending(scope=SCOPE) == before
 
 
 def test_repeated_commands_close_every_owned_session_and_preserve_external_lease(

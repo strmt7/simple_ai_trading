@@ -1,4 +1,4 @@
-"""Bounded, exact-order authenticated reads for enrolled Binance close recovery."""
+"""Bounded authenticated reads for recovery of an exact Binance order."""
 
 from __future__ import annotations
 
@@ -16,7 +16,11 @@ from typing import Callable
 from urllib.parse import urlencode
 
 from .api import BinanceAPIError
-from .binance_order_responses import validate_queried_order
+from .binance_order_responses import (
+    MarketOrderBinding,
+    SpotQuoteOrderBinding,
+    validate_queried_order,
+)
 from .binance_close_recovery import (
     ClosingRecoveryEvidence,
     _pending,
@@ -91,6 +95,7 @@ class BinanceRecoveryReadClient:
         client_id: str,
         api_key: str,
         api_secret: str,
+        recv_window_ms: int = 5000,
         timeout_seconds: float = 20.0,
         progress: RecoveryReadProgress | None = None,
     ):
@@ -120,6 +125,8 @@ class BinanceRecoveryReadClient:
             raise OpenIntentError(
                 "recovery credentials differ from the original key scope"
             )
+        if type(recv_window_ms) is not int or not 1 <= recv_window_ms <= 60000:
+            raise OpenIntentError("recovery receive window is invalid")
         timeout_seconds = _validated_timeout(timeout_seconds)
         prefix = "/api/v3" if scope.market_type == "spot" else "/fapi/v1"
         self._order_endpoint = scope.origin + prefix + "/order"
@@ -130,6 +137,7 @@ class BinanceRecoveryReadClient:
         )
         self._scope, self._symbol, self._client_id = scope, symbol, client_id
         self._key, self._secret = api_key, api_secret.encode("utf-8")
+        self._recv_window_ms = str(recv_window_ms)
         self._deadline = monotonic() + timeout_seconds
         self._order_read = self._trades_read = self._closed = False
         if progress is not None and not isinstance(progress, RecoveryReadProgress):
@@ -165,7 +173,7 @@ class BinanceRecoveryReadClient:
                 raise TimeoutError
             params = {
                 **params,
-                "recvWindow": "5000",
+                "recvWindow": self._recv_window_ms,
                 "timestamp": str(int(time() * 1000)),
             }
             params["signature"] = hmac.new(
@@ -191,11 +199,31 @@ class BinanceRecoveryReadClient:
                 "Exact-order recovery read failed or expired; no order was submitted."
             ) from None
 
-    def get_order(self, symbol, *, orig_client_order_id, expected_scope):
+    def get_order(
+        self,
+        symbol,
+        *,
+        orig_client_order_id,
+        expected_scope,
+        expected_order_binding: MarketOrderBinding
+        | SpotQuoteOrderBinding
+        | None = None,
+    ):
         with self._reads:
             self._selection(symbol, expected_scope)
             if self._order_read or orig_client_order_id != self._client_id:
                 raise OpenIntentError("recovery permits one exact owned order query")
+            if expected_order_binding is not None and (
+                not isinstance(
+                    expected_order_binding, (MarketOrderBinding, SpotQuoteOrderBinding)
+                )
+                or expected_order_binding.symbol != symbol
+                or expected_order_binding.market_type != self._scope.market_type
+                or expected_order_binding.client_order_id != self._client_id
+            ):
+                raise OpenIntentError(
+                    "recovery order binding differs from its selection"
+                )
             self._order_read = True
         result = self._get(
             self._order_endpoint,
@@ -207,14 +235,24 @@ class BinanceRecoveryReadClient:
         try:
             if not isinstance(result, dict):
                 raise ValueError
-            validate_queried_order(
-                result, symbol=symbol, order_id=None, client_order_id=self._client_id
-            )
+            if expected_order_binding is None:
+                validate_queried_order(
+                    result,
+                    symbol=symbol,
+                    order_id=None,
+                    client_order_id=self._client_id,
+                )
+            else:
+                expected_order_binding.validate(result)
             self._order_id = parse_execution_id(result.get("orderId"))
             if self._order_id is None:
                 raise ValueError
         except (ValueError, TypeError, KeyError):
             self.close()
+            if expected_order_binding is not None:
+                raise BinanceAPIError(
+                    "Recovery order response differs from its original binding."
+                ) from None
             raise OpenIntentError(
                 "recovery order response identity is invalid"
             ) from None

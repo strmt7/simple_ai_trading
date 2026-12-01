@@ -137,7 +137,11 @@ fresh setup; loss of the enrolled closing lock rejects without recreation.
 Recovery keeps the quantity, price and commission of every previously observed
 trade ID. A later trade page may add fills or present them in a different order.
 If it changes or omits an identified fill, the original revision remains pending.
-[Verification](review/2026-12-01/roundtrip-fill-evidence/review.md)
+The operator command uses one owned HTTP worker for one exact order read and,
+when execution occurred, one exact trade page. Both reads share a 20-second
+deadline. A timeout leaves the selected revision pending and ends the worker.
+[Fill evidence verification](review/2026-12-01/roundtrip-fill-evidence/review.md)
+[Bounded recovery verification](review/2026-12-01/roundtrip-bounded-recovery/review.md)
 
 `execute` and `continue` finish local completion automatically when both exact
 orders are reconciled FILLED. Repeating an action on a completed operation sends

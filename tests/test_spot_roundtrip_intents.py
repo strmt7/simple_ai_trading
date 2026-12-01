@@ -55,6 +55,16 @@ def journal(tmp_path):
     )
 
 
+def test_inspect_rejects_an_invalid_operation_id_without_creating_storage(tmp_path):
+    state = tmp_path / "absent"
+    rounds = SpotRoundtripJournal(PositionsStore(state).opening_intents)
+
+    with pytest.raises(OpenIntentError, match="requires the exact operation ID"):
+        rounds.inspect("invalid")
+
+    assert not state.exists()
+
+
 def receipt(
     req,
     *,

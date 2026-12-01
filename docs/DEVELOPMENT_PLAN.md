@@ -223,6 +223,9 @@ for the original request.
 [Zero-fill opening application](review/2026-12-01/zero-fill-opening-application/review.md)
 resolves exact terminal Spot and USD-M openings under Stop with an idempotent
 application receipt. Openings with fills require inventory and cash reconciliation.
+The [Spot roundtrip recovery command](review/2026-12-01/roundtrip-bounded-recovery/review.md)
+now shares the owned exact-read deadline and retains the original leg revision
+when venue evidence is incomplete.
 
 Extend the existing `recover-close` workflow to inspect an unresolved original
 request even before terminal evidence exists, then explicitly collect that

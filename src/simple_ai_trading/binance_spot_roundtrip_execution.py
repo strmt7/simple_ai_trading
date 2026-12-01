@@ -1,13 +1,14 @@
 """Scoped, write-ahead dispatch for an explicitly allocated Spot diagnostic.
 
-This gateway neither acquires a lease nor enrolls storage. The caller supplies
-those authorities. It creates no worker, retries no write, and never interprets
-two completed orders as restored inventory, flat risk or profitable execution.
+The caller supplies the lease and enrolled storage. The gateway preserves
+UNKNOWN after ambiguous writes and retains exact order observations separately
+from completion.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -19,6 +20,7 @@ from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
 from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
+from .binance_recovery_reads import BinanceRecoveryReadClient
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeLeaseInterlock
 from .binance_spot_commissions import SpotCommissionSchedule
 from .binance_spot_order_trades import observe_spot_order_trades
@@ -56,7 +58,7 @@ def _available(account: object, required: Mapping[str, Fraction]) -> None:
 
 @dataclass(frozen=True)
 class SpotRoundtripExecution:
-    """Borrow caller-owned client/control objects; retain no connection or worker."""
+    """Use caller-owned client and runtime control objects."""
 
     client: BinanceClient
     journal: SpotRoundtripJournal
@@ -327,7 +329,7 @@ class SpotRoundtripExecution:
             )
         return self._pending(scope, operation_id)[1]
 
-    def recover(self, operation_id: str) -> dict:
+    def recover(self, operation_id: str, *, use_owned_reader: bool = False) -> dict:
         """Observe the exact UNKNOWN leg once; never submit, complete or rearm."""
         scope = self._scope()
         revision, record = self._pending(scope, operation_id)
@@ -336,15 +338,30 @@ class SpotRoundtripExecution:
             return record
         first = record["phase"] == "FIRST_UNKNOWN"
         binding = request.binding(first=first, amount=record["second_amount"])
-        order = self.client.get_order(
-            request.symbol,
-            orig_client_order_id=binding.client_order_id,
-            expected_scope=scope,
-            expected_order_binding=binding,
+        reader_context = (
+            closing(
+                BinanceRecoveryReadClient(
+                    scope=scope,
+                    symbol=request.symbol,
+                    client_id=binding.client_order_id,
+                    api_key=self.client.api_key,
+                    api_secret=self.client.api_secret.decode("utf-8"),
+                    recv_window_ms=self.client.recv_window_ms,
+                )
+            )
+            if use_owned_reader
+            else nullcontext(self.client)
         )
-        order = observe_spot_order_trades(
-            self.client, order, binding=binding, scope=scope
-        )
+        with reader_context as reader:
+            order = reader.get_order(
+                request.symbol,
+                orig_client_order_id=binding.client_order_id,
+                expected_scope=scope,
+                expected_order_binding=binding,
+            )
+            order = observe_spot_order_trades(
+                reader, order, binding=binding, scope=scope
+            )
         self.journal.record_order(
             operation_id, order, first=first, scope=scope, expected_revision=revision
         )

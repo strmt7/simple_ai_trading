@@ -289,7 +289,7 @@ def run_spot_roundtrip(
     runtime: RuntimeConfig | None,
     client_factory: Callable[[RuntimeConfig], BinanceClient],
 ) -> tuple[int, dict]:
-    """Return public diagnostics; create no worker, enrollment, lease or restart hook."""
+    """Return one public Spot diagnostic result and release its transport."""
     action = str(getattr(args, "action", "execute"))
     payload = {
         "command": "spot-roundtrip",
@@ -452,7 +452,11 @@ def run_spot_roundtrip(
                 "FIRST_UNKNOWN",
                 "SECOND_UNKNOWN",
             }:
-                record = gateway.recover(operation_id)
+                # The standard client supplies scope and signing configuration
+                # for the owned reader. Injected clients use their own transport.
+                record = gateway.recover(
+                    operation_id, use_owned_reader=type(client) is BinanceClient
+                )
             elif (
                 action in {"execute", "continue"}
                 and record["phase"] == "FIRST_TERMINAL"
