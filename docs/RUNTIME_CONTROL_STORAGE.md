@@ -174,7 +174,7 @@ order. Repeated application is local and idempotent. Its result describes this
 particular application, not current account balances or global flatness. Guided
 native forms, broader product application and explicit rearm remain unfinished.
 
-### Inspect and collect a pending opening
+### Recover a pending opening
 
 Use the existing owned execution directory to inspect its original opening
 request and any retained terminal receipt.
@@ -200,6 +200,28 @@ page. It checks the original request before loading private configuration and
 again before dispatch. Cached evidence is available locally. Collection retains
 UNKNOWN and the existing Stop state for later reconciliation.
 [Opening collection verification](review/2026-12-01/stopped-opening-collection/review.md)
+
+Apply an exact terminal zero-fill receipt under the same ownerless Stop and
+original execution enrollment. Use the client ID, scope digest and recovery
+digest returned by inspection.
+
+```text
+simple-ai-trading recover-open --data-dir "<existing-owned-directory>" --action apply --client-order-id "<owned-opening-id>" --expected-scope-sha256 "<inspected-scope>" --expected-recovery-sha256 "<inspected-receipt>" --json
+```
+
+Application records the receipt and resolves the intent in one writer
+transaction. The response includes `opening_intent_resolved=true` and
+`inventory_applied=false`. When the first open projection is absent and there
+is no prior live opening history, the paired transaction publishes an empty
+initial projection. Existing inventories retain their exact bytes. A conflicting
+local lot or execution ID and a receipt with any fills require separate
+reconciliation. Stop remains latched.
+
+After an uncertain application, inspect the same `--client-order-id` to see
+whether its receipt committed. The inspection leaves the position files
+untouched. Repeating application with the same digests completes pending
+publication and never sends an order.
+[Zero-fill opening verification](review/2026-12-01/zero-fill-opening-application/review.md)
 
 ### Local operator command
 

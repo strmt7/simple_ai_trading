@@ -593,10 +593,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser_recover_open = subparsers.add_parser(
         "recover-open",
-        help="inspect a pending owned opening or collect its exact terminal receipt",
+        help="inspect owned openings, collect receipts, or resolve terminal zero fills",
     )
     parser_recover_open.add_argument(
-        "--action", choices=["inspect", "collect"], default="inspect"
+        "--action", choices=["inspect", "collect", "apply"], default="inspect"
     )
     parser_recover_open.add_argument(
         "--data-dir",
@@ -605,12 +605,20 @@ def _build_parser() -> argparse.ArgumentParser:
         help="existing owned execution directory",
     )
     parser_recover_open.add_argument(
+        "--client-order-id",
+        help="exact opening ID for selected inspection or application",
+    )
+    parser_recover_open.add_argument(
         "--expected-scope-sha256",
-        help="collect only: original scope digest from inspection",
+        help="original scope digest for collection or application",
     )
     parser_recover_open.add_argument(
         "--expected-request-sha256",
         help="collect only: original request digest from inspection",
+    )
+    parser_recover_open.add_argument(
+        "--expected-recovery-sha256",
+        help="apply only: exact retained receipt digest from inspection",
     )
     parser_recover_open.add_argument(
         "--read-timeout-seconds",
@@ -620,17 +628,17 @@ def _build_parser() -> argparse.ArgumentParser:
     parser_recover_open.add_argument(
         "--runtime-control",
         type=Path,
-        help="collect only: existing enrolled control database",
+        help="existing enrolled control database for collection or application",
     )
     parser_recover_open.add_argument(
         "--runtime-enrollment",
         type=Path,
-        help="collect only: independent control enrollment",
+        help="independent control enrollment for collection or application",
     )
     parser_recover_open.add_argument(
         "--execution-enrollment",
         type=Path,
-        help="collect only: independent execution enrollment",
+        help="independent execution enrollment for collection or application",
     )
     parser_recover_open.add_argument("--json", action="store_true")
     parser_recover_open.set_defaults(func=command_recover_open)

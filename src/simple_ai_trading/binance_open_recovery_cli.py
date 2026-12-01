@@ -1,4 +1,4 @@
-"""Local inspection and explicitly admitted collection of a pending opening."""
+"""Explicit local inspection, collection and terminal opening resolution."""
 
 from __future__ import annotations
 
@@ -6,7 +6,11 @@ import argparse
 
 from .api import BinanceAPIError
 from .binance_open_intents import OpenIntentError
-from .binance_open_recovery import OpeningRecoveryInspection, inspect_opening_recovery
+from .binance_open_recovery import (
+    OpeningRecoveryInspection,
+    apply_zero_fill_opening_recovery,
+    inspect_opening_recovery,
+)
 from .binance_recovery_cli_support import configured_credentials, read_payload
 from .binance_recovery_reads import (
     RecoveryReadProgress,
@@ -27,6 +31,8 @@ def _inspection_payload(inspected: OpeningRecoveryInspection) -> dict:
         "symbol": inspected.symbol,
         "request_sha256": inspected.request_sha256,
         "recovery_sha256": inspected.recovery_sha256,
+        "local_intent_state": inspected.local_intent_state,
+        "application_recorded": inspected.application_recorded,
         "retained_evidence": evidence is not None,
         "terminal_observation": terminal_fill_observation(evidence)
         if evidence is not None
@@ -43,48 +49,92 @@ def run_open_recovery(
         "action": action,
         "order_submitted": False,
         "rearmed": False,
+        "application_outcome": "not_started" if action == "apply" else "not_requested",
         "collection_outcome": "not_started" if action == "collect" else "not_requested",
     }
     progress = RecoveryReadProgress()
     read_payload(payload, progress)
     try:
+        if action == "apply" and args.client_order_id is None:
+            raise OpenIntentError(
+                "opening application requires the exact client order ID"
+            )
+        if action == "collect" and args.client_order_id is not None:
+            raise OpenIntentError(
+                "collection selects the unresolved opening by its request digest"
+            )
+        if action != "collect" and (
+            args.expected_request_sha256 is not None
+            or args.read_timeout_seconds is not None
+        ):
+            raise OpenIntentError("request digest and timeout apply to collection")
+        if action != "apply" and args.expected_recovery_sha256 is not None:
+            raise OpenIntentError("recovery digest applies to terminal application")
         store = PositionsStore(args.data_dir)
-        inspected = inspect_opening_recovery(store.opening_intents)
+        inspected = inspect_opening_recovery(
+            store.opening_intents, client_id=args.client_order_id
+        )
         payload.update(_inspection_payload(inspected))
         if action == "inspect":
-            if any(
-                value is not None
-                for value in (
-                    args.expected_scope_sha256,
-                    args.expected_request_sha256,
-                    args.read_timeout_seconds,
-                )
-            ):
+            if args.expected_scope_sha256 is not None:
                 raise OpenIntentError(
                     "opening inspection accepts local selection options"
                 )
-            pending = inspected.client_order_id is not None
-            payload.update(
-                status="pending" if pending else "no_pending_opening",
-                message=(
-                    "Inspected the unresolved local opening."
-                    if pending
-                    else "The journal has no unresolved opening."
-                ),
-            )
+            if inspected.local_intent_state == "RECORDED":
+                message = (
+                    "The local zero-fill application is recorded. Ledger projections were left untouched."
+                    if inspected.application_recorded
+                    else "The selected opening is recorded in the local journal."
+                )
+                payload.update(status="recorded", message=message)
+            elif inspected.local_intent_state == "UNKNOWN":
+                payload.update(
+                    status="pending", message="Inspected the unresolved local opening."
+                )
+            else:
+                payload.update(
+                    status="no_pending_opening",
+                    message="The journal has no unresolved opening.",
+                )
             return 0, payload
-        if (
-            inspected.request_sha256 is None
-            or args.expected_scope_sha256 != inspected.scope.digest()
-            or args.expected_request_sha256 != inspected.request_sha256
-        ):
-            raise OpenIntentError(
-                "collect requires the exact opening scope and request digests"
-            )
+        if args.expected_scope_sha256 != inspected.scope.digest():
+            raise OpenIntentError("action requires the exact opening scope digest")
         control = BinanceRuntimeControl(
             args.runtime_control or store.root / "binance_runtime_control.sqlite3",
             enrollment_path=args.runtime_enrollment,
         )
+        if action == "apply":
+            if (
+                inspected.recovery_sha256 is None
+                or args.expected_recovery_sha256 != inspected.recovery_sha256
+            ):
+                raise OpenIntentError(
+                    "apply requires the exact retained opening evidence digest"
+                )
+            payload.update(application_outcome="unknown", application_recorded=None)
+            apply_zero_fill_opening_recovery(
+                store,
+                client_id=args.client_order_id,
+                scope=inspected.scope,
+                expected_recovery_sha256=inspected.recovery_sha256,
+                control=control,
+                execution_enrollment_path=args.execution_enrollment,
+            )
+            payload.update(
+                status="applied",
+                application_outcome="applied",
+                application_recorded=True,
+                local_intent_state="RECORDED",
+                opening_intent_resolved=True,
+                inventory_applied=False,
+                message="Resolved the retained zero-fill opening under Stop.",
+            )
+            return 0, payload
+        if (
+            inspected.request_sha256 is None
+            or args.expected_request_sha256 != inspected.request_sha256
+        ):
+            raise OpenIntentError("collect requires the exact opening request digest")
         collect_stopped_opening_recovery(
             store,
             scope=inspected.scope,

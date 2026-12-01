@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"aef7ea2a3f4aaaab6c1ceee42afa82b9347395dcecd9b54e6adab6e4e6d15c57";
+inline constexpr const wchar_t* kCommandContractSha256 = L"dacd0943fc8089e63219203803352046242f17e9fb666660346fa4bb0ce696d9";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1045,14 +1045,16 @@ inline constexpr CommandOptionSpec kOptions_recover_close[] = {
 };
 
 inline constexpr CommandOptionSpec kOptions_recover_open[] = {
-    {L"--action", L"action", L"inspect, collect", L"inspect", L"", L"1", false, true, false},
+    {L"--action", L"action", L"inspect, collect, apply", L"inspect", L"", L"1", false, true, false},
     {L"--data-dir", L"data_dir", L"", L"", L"existing owned execution directory", L"1", true, true, false},
-    {L"--expected-scope-sha256", L"expected_scope_sha256", L"", L"", L"collect only: original scope digest from inspection", L"1", false, true, false},
+    {L"--client-order-id", L"client_order_id", L"", L"", L"exact opening ID for selected inspection or application", L"1", false, true, false},
+    {L"--expected-scope-sha256", L"expected_scope_sha256", L"", L"", L"original scope digest for collection or application", L"1", false, true, false},
     {L"--expected-request-sha256", L"expected_request_sha256", L"", L"", L"collect only: original request digest from inspection", L"1", false, true, false},
+    {L"--expected-recovery-sha256", L"expected_recovery_sha256", L"", L"", L"apply only: exact retained receipt digest from inspection", L"1", false, true, false},
     {L"--read-timeout-seconds", L"read_timeout_seconds", L"", L"", L"collect only: total read deadline, 1–60 seconds (default 20)", L"1", false, true, false},
-    {L"--runtime-control", L"runtime_control", L"", L"", L"collect only: existing enrolled control database", L"1", false, true, false},
-    {L"--runtime-enrollment", L"runtime_enrollment", L"", L"", L"collect only: independent control enrollment", L"1", false, true, false},
-    {L"--execution-enrollment", L"execution_enrollment", L"", L"", L"collect only: independent execution enrollment", L"1", false, true, false},
+    {L"--runtime-control", L"runtime_control", L"", L"", L"existing enrolled control database for collection or application", L"1", false, true, false},
+    {L"--runtime-enrollment", L"runtime_enrollment", L"", L"", L"independent control enrollment for collection or application", L"1", false, true, false},
+    {L"--execution-enrollment", L"execution_enrollment", L"", L"", L"independent execution enrollment for collection or application", L"1", false, true, false},
     {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
 };
 
@@ -1512,7 +1514,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"prepare", L"usage: simple-ai-trading prepare [-h] [--historical HISTORICAL] [--model MODEL] [--limit LIMIT] [--batch-size BATCH_SIZE] [--preset {balanced,custom,quick,thorough}] [--epochs EPOCHS] [--learning-rate LEARNING_RATE] [--l2-penalty L2_PENALTY] [--seed SEED] [--start-cash START_CASH] [--walk-forward] [--no-walk-forward] [--walk-forward-train WALK_FORWARD_TRAIN] [--walk-forward-test WALK_FORWARD_TEST] [--walk-forward-step WALK_FORWARD_STEP] [--calibrate-threshold] [--no-calibrate-threshold] [--online-doctor]", kOptions_prepare, 18},
     {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 3},
     {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 13},
-    {L"recover-open", L"usage: simple-ai-trading recover-open [-h] [--action {inspect,collect}] --data-dir DATA_DIR [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_open, 9},
+    {L"recover-open", L"usage: simple-ai-trading recover-open [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR [--client-order-id CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_open, 11},
     {L"report", L"usage: simple-ai-trading report [-h] [--account] [--doctor] [--no-doctor] [--online] [--input INPUT] [--model MODEL]", kOptions_report, 6},
     {L"risk", L"usage: simple-ai-trading risk [-h] [--model MODEL] [--paper] [--live] [--leverage LEVERAGE] [--json]", kOptions_risk, 5},
     {L"shell", L"usage: simple-ai-trading shell [-h]", nullptr, 0},

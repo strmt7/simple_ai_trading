@@ -214,7 +214,10 @@ exposes the scoped pending request and any terminal receipt through the CLI
 and native Risk command contract.
 [Opening collection](review/2026-12-01/stopped-opening-collection/review.md)
 uses the scoped read worker under ownerless Stop and retains terminal evidence
-for the original request. Opening application remains open.
+for the original request.
+[Zero-fill opening application](review/2026-12-01/zero-fill-opening-application/review.md)
+resolves exact terminal Spot and USD-M openings under Stop with an idempotent
+application receipt. Openings with fills require inventory and cash reconciliation.
 
 Extend the existing `recover-close` workflow to inspect an unresolved original
 request even before terminal evidence exists, then explicitly collect that

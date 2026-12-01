@@ -23,6 +23,17 @@ class OpenIntentError(ValueError):
     """An opening cannot safely proceed through its durable intent boundary."""
 
 
+def validate_opening_client_id(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.startswith("sait-o-")
+        or len(value) > 36
+        or value != value.strip()
+    ):
+        raise OpenIntentError("opening intent identity or quantity is invalid")
+    return value
+
+
 @dataclass(frozen=True)
 class BinanceOpenIntentJournal:
     path: Path
@@ -192,14 +203,10 @@ class BinanceOpenIntentJournal:
     def _request(
         position: OpenPosition, scope: BinanceExecutionScope | None = None
     ) -> str:
-        client_id = position.open_client_order_id
+        client_id = validate_opening_client_id(position.open_client_order_id)
         if (
             position.dry_run is not False
             or position.owner != "simple_ai_trading"
-            or not isinstance(client_id, str)
-            or not client_id.startswith("sait-o-")
-            or not 1 <= len(client_id) <= 36
-            or client_id != client_id.strip()
             or not isinstance(position.id, str)
             or not position.id.strip()
             or position.market_type not in {"spot", "futures"}
@@ -364,18 +371,60 @@ class BinanceOpenIntentJournal:
     def _pending_request(
         self, connection: sqlite3.Connection, *, scope: BinanceExecutionScope
     ) -> tuple[OpenPosition, str] | None:
-        from .positions import OpenPosition
-
         self._bind_scope(connection, scope)
         rows = connection.execute(
-            "SELECT client_id, position_id, request_json FROM open_intent "
+            "SELECT client_id, position_id, request_json, state FROM open_intent "
             "WHERE state IS NOT 'RECORDED' LIMIT 2"
         ).fetchall()
         if not rows:
             return None
         if len(rows) != 1:
             raise OpenIntentError("multiple unresolved openings require review")
-        client_id, position_id, request_json = rows[0]
+        client_id, position_id, request_json, state = rows[0]
+        if state != "UNKNOWN":
+            raise OpenIntentError("opening intent state is invalid")
+        return (
+            self._validated_request(client_id, position_id, request_json, scope),
+            request_json,
+        )
+
+    def _selected_request(
+        self,
+        connection: sqlite3.Connection,
+        client_id: str,
+        *,
+        scope: BinanceExecutionScope,
+    ) -> tuple[OpenPosition, str, str]:
+        self._bind_scope(connection, scope)
+        rows = connection.execute(
+            "SELECT position_id, request_json, state FROM open_intent "
+            "WHERE client_id=? LIMIT 2",
+            (validate_opening_client_id(client_id),),
+        ).fetchall()
+        if len(rows) != 1 or rows[0][2] not in {"UNKNOWN", "RECORDED"}:
+            raise OpenIntentError("selected opening intent is missing or ambiguous")
+        position_id, request_json, state = rows[0]
+        if (
+            state == "UNKNOWN"
+            and connection.execute(
+                "SELECT 1 FROM open_intent WHERE state IS NOT 'RECORDED' "
+                "AND client_id IS NOT ? LIMIT 1",
+                (client_id,),
+            ).fetchone()
+        ):
+            raise OpenIntentError("multiple unresolved openings require review")
+        position = self._validated_request(client_id, position_id, request_json, scope)
+        return position, request_json, state
+
+    def _validated_request(
+        self,
+        client_id: str,
+        position_id: str,
+        request_json: str,
+        scope: BinanceExecutionScope,
+    ) -> OpenPosition:
+        from .positions import OpenPosition
+
         payload = json.loads(request_json)
         if not isinstance(payload, dict) or payload.get("intent_version") != 2:
             raise OpenIntentError("legacy opening has no verified execution scope")
@@ -388,7 +437,7 @@ class BinanceOpenIntentJournal:
             or self._request(position, scope) != request_json
         ):
             raise OpenIntentError("opening intent payload is inconsistent")
-        return position, request_json
+        return position
 
     def validate_result(self, requested: OpenPosition, recorded: OpenPosition) -> None:
         """Reject mismatched or unresolved local fill records before ledger persistence."""

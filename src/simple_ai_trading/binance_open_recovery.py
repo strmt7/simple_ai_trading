@@ -1,30 +1,42 @@
-"""Durable terminal observations; unresolved admission is deliberately retained."""
+"""Inspect, collect and explicitly resolve exact opening receipts under Stop."""
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import chain
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_payloads import encode_execution_payloads
-from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
+from .binance_execution_storage import BinanceExecutionStorage
+from .binance_open_intents import (
+    BinanceOpenIntentJournal,
+    OpenIntentError,
+    validate_opening_client_id,
+)
+from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_terminal_fills import (
     TerminalFillEvidence,
+    TerminalOrder,
     terminal_fill_evidence_payload,
     validate_terminal_fills,
     validate_terminal_order,
 )
-from .positions import OpenPosition
+from .position_transactions import position_transaction
+from .positions import OpenPosition, PositionsStore
 
 if TYPE_CHECKING:
     from .api import BinanceClient
 
 
 _COLUMNS = ("client_id", "request_json", "order_json", "trades_json", "evidence_json")
+_APPLICATION_COLUMNS = ("client_id", "source_sha256")
 
 
 @dataclass(frozen=True)
@@ -35,6 +47,17 @@ class OpeningRecoveryInspection:
     request_sha256: str | None = None
     recovery_sha256: str | None = None
     terminal_evidence: TerminalFillEvidence | None = None
+    local_intent_state: str | None = None
+    application_recorded: bool = False
+
+
+@dataclass(frozen=True)
+class _OpeningSource:
+    position: OpenPosition
+    request: str
+    state: str
+    evidence: TerminalFillEvidence | None
+    digest: str | None
 
 
 def _encode(value: object) -> str:
@@ -91,37 +114,202 @@ def _validate_retained(
     return evidence
 
 
+def _read_source(
+    connection: sqlite3.Connection,
+    position: OpenPosition,
+    request: str,
+    state: str,
+    scope: BinanceExecutionScope,
+) -> _OpeningSource:
+    record = _read_record(connection, position.open_client_order_id)
+    if record is None:
+        return _OpeningSource(position, request, state, None, None)
+    evidence = _validate_retained(position, scope, request, record)
+    return _OpeningSource(
+        position, request, state, evidence, sha256(_encode(record).encode()).hexdigest()
+    )
+
+
+def _zero_fill_order(source: _OpeningSource) -> TerminalOrder | None:
+    # Exact terminal validation also requires zero quote quantity and no fills.
+    evidence = source.evidence
+    return (
+        evidence.order
+        if evidence is not None and evidence.executed_quantity == "0"
+        else None
+    )
+
+
+def _application_recorded(
+    connection: sqlite3.Connection, source: _OpeningSource
+) -> bool:
+    columns = tuple(
+        row[1]
+        for row in connection.execute(
+            "PRAGMA table_info(opening_zero_fill_application)"
+        )
+    )
+    if columns and columns != _APPLICATION_COLUMNS:
+        raise OpenIntentError("opening application schema is not recognized")
+    rows = (
+        connection.execute(
+            "SELECT source_sha256 FROM opening_zero_fill_application "
+            "WHERE client_id=? LIMIT 2",
+            (source.position.open_client_order_id,),
+        ).fetchall()
+        if columns
+        else []
+    )
+    zero_fill = _zero_fill_order(source) is not None
+    if rows and (
+        rows != [(source.digest,)] or source.state != "RECORDED" or not zero_fill
+    ):
+        raise OpenIntentError(
+            "opening application conflicts with the original evidence"
+        )
+    if not rows and source.state == "RECORDED" and zero_fill:
+        raise OpenIntentError("recorded opening has no zero-fill application receipt")
+    return bool(rows)
+
+
 def inspect_opening_recovery(
-    journal: BinanceOpenIntentJournal,
+    journal: BinanceOpenIntentJournal, *, client_id: str | None = None
 ) -> OpeningRecoveryInspection:
     """Observe the original request and any terminal receipt in one local snapshot."""
     try:
         with closing(journal._connect()) as connection:
             connection.execute("BEGIN")
             scope = journal._original_scope(connection)
-            pending = journal._pending_request(connection, scope=scope)
-            if pending is None:
-                return OpeningRecoveryInspection(scope)
-            position, request = pending
-            client_id = position.open_client_order_id
-            record = _read_record(connection, client_id)
-            if record is None:
-                evidence, recovery_digest = None, None
+            if client_id is None:
+                pending = journal._pending_request(connection, scope=scope)
+                if pending is None:
+                    return OpeningRecoveryInspection(scope)
+                position, request = pending
+                state = "UNKNOWN"
             else:
-                evidence = _validate_retained(position, scope, request, record)
-                recovery_digest = sha256(_encode(record).encode()).hexdigest()
+                position, request, state = journal._selected_request(
+                    connection, client_id, scope=scope
+                )
+            source = _read_source(connection, position, request, state, scope)
             return OpeningRecoveryInspection(
                 scope=scope,
-                client_order_id=client_id,
+                client_order_id=position.open_client_order_id,
                 symbol=position.symbol,
                 request_sha256=sha256(request.encode()).hexdigest(),
-                recovery_sha256=recovery_digest,
-                terminal_evidence=evidence,
+                recovery_sha256=source.digest,
+                terminal_evidence=source.evidence,
+                local_intent_state=state,
+                application_recorded=_application_recorded(connection, source),
             )
     except OpenIntentError:
         raise
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError):
         raise OpenIntentError("opening recovery inspection is unavailable") from None
+
+
+def apply_zero_fill_opening_recovery(
+    store: PositionsStore,
+    *,
+    client_id: str,
+    scope: BinanceExecutionScope,
+    expected_recovery_sha256: str,
+    control: BinanceRuntimeControl,
+    execution_enrollment_path: Path | None = None,
+) -> None:
+    """Resolve the selected opening exactly once without inventing inventory."""
+    validate_opening_client_id(client_id)
+    if (
+        not isinstance(scope, BinanceExecutionScope)
+        or not isinstance(control, BinanceRuntimeControl)
+        or not isinstance(expected_recovery_sha256, str)
+        or re.fullmatch(r"[0-9a-f]{64}", expected_recovery_sha256) is None
+    ):
+        raise OpenIntentError(
+            "opening application requires exact scope and evidence digest"
+        )
+    journal = store.opening_intents
+    binding = BinanceExecutionStorage(journal, control, execution_enrollment_path)
+    source: _OpeningSource
+    recorded: bool
+    order_id: str
+
+    def verify_source(connection: sqlite3.Connection) -> None:
+        nonlocal source, recorded, order_id
+        position, request, state = journal._selected_request(
+            connection, client_id, scope=scope
+        )
+        source = _read_source(connection, position, request, state, scope)
+        if source.digest != expected_recovery_sha256:
+            raise OpenIntentError("opening evidence differs from the inspected digest")
+        order = _zero_fill_order(source)
+        if order is None:
+            raise OpenIntentError(
+                "opening application requires exact terminal zero-fill evidence"
+            )
+        order_id = order.order_id
+        recorded = _application_recorded(connection, source)
+
+    try:
+        with control.stopped_recovery_guard():
+            binding.verify(scope=scope)
+            with position_transaction(
+                journal, write=True, create=False, before_recovery=verify_source
+            ) as transaction:
+                connection = transaction.connection
+                opens, closed = store.snapshot_from_transaction(transaction)
+                if any(
+                    lot.id == source.position.id
+                    or lot.open_client_order_id == client_id
+                    or (
+                        lot.open_exchange_order_id == order_id
+                        and lot.symbol == source.position.symbol
+                        and lot.market_type == scope.market_type
+                    )
+                    for lot in chain(opens, closed)
+                ):
+                    raise OpenIntentError(
+                        "local inventory conflicts with the zero-fill opening"
+                    )
+                if recorded:
+                    return
+                missing_projection = transaction.read(store.open_path) is None
+                if missing_projection and (
+                    any(trade.dry_run is not True for trade in closed)
+                    or connection.execute(
+                        "SELECT 1 FROM open_intent WHERE state='RECORDED' LIMIT 1"
+                    ).fetchone()
+                    is not None
+                ):
+                    raise OpenIntentError(
+                        "prior live history requires its original opening projection"
+                    )
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS opening_zero_fill_application ("
+                    "client_id TEXT PRIMARY KEY, source_sha256 TEXT NOT NULL)"
+                )
+                connection.execute(
+                    "INSERT INTO opening_zero_fill_application VALUES (?, ?)",
+                    (client_id, source.digest),
+                )
+                changed = connection.execute(
+                    "UPDATE open_intent SET state='RECORDED' "
+                    "WHERE client_id=? AND request_json=? AND state='UNKNOWN'",
+                    (client_id, source.request),
+                )
+                if changed.rowcount != 1:
+                    raise OpenIntentError("opening changed before application commit")
+                if missing_projection:
+                    # Preserve the missing-ledger safety check for any recorded
+                    # opening. This enrolls an empty first projection atomically.
+                    transaction.replace({store.open_path.name: store._encode([])})
+    except OpenIntentError:
+        raise
+    except RuntimeControlError:
+        raise OpenIntentError("opening application requires ownerless Stop") from None
+    except (OSError, sqlite3.Error, KeyError, TypeError, ValueError):
+        raise OpenIntentError(
+            "opening application could not complete; inspect retained state"
+        ) from None
 
 
 def collect_opening_recovery(

@@ -15,7 +15,7 @@ from time import monotonic, time
 from typing import Callable
 from urllib.parse import urlencode
 
-from .api import BinanceAPIError, _validated_client_order_id
+from .api import BinanceAPIError
 from .binance_order_responses import validate_queried_order
 from .binance_close_recovery import (
     ClosingRecoveryEvidence,
@@ -26,7 +26,7 @@ from .binance_close_recovery import (
 from .binance_close_intents import validate_closing_client_id
 from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
 from .binance_execution_storage import BinanceExecutionStorage
-from .binance_open_intents import OpenIntentError
+from .binance_open_intents import OpenIntentError, validate_opening_client_id
 from .binance_open_recovery import collect_opening_recovery, inspect_opening_recovery
 from .binance_runtime_control import BinanceRuntimeControl
 from .binance_terminal_fills import TerminalFillEvidence
@@ -102,7 +102,7 @@ class BinanceRecoveryReadClient:
         ):
             raise OpenIntentError("recovery symbol is invalid")
         if isinstance(client_id, str) and client_id.startswith("sait-o-"):
-            _validated_client_order_id(client_id)
+            validate_opening_client_id(client_id)
         else:
             validate_closing_client_id(client_id)
         if (
