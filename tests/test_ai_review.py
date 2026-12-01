@@ -18,6 +18,7 @@ from simple_ai_trading.ai_review import (
 from simple_ai_trading.ai_start_gate import evaluate_ai_start_gate
 from simple_ai_trading.ai_runtime import AICapabilityReport, OllamaResidencyReport
 from simple_ai_trading.terminal_holdout_ledger import (
+    TerminalHoldoutLedger,
     terminal_model_fingerprint,
     terminal_result_fingerprint,
 )
@@ -1142,19 +1143,40 @@ def test_ai_review_rejects_invalid_model_provenance_digests(
     assert called is False
 
 
+@pytest.mark.parametrize("raw_window", [False, True])
 def test_ai_start_gate_binds_review_market_and_terminal_model(
     tmp_path: Path,
     monkeypatch,
+    raw_window: bool,
 ) -> None:
     report_path = tmp_path / "model_lab_report.json"
     review_path = tmp_path / "ai_risk_review.json"
     model = _RuntimeModel(weight=0.42)
     _write_report(report_path, accepted=True)
     payload = json.loads(report_path.read_text(encoding="utf-8"))
-    reservation = payload["outcomes"][0]["selection_risk"]["regular"][
-        "terminal_holdout"
-    ]["reservation"]
-    reservation["model_fingerprint"] = terminal_model_fingerprint(model)
+    terminal = payload["outcomes"][0]["selection_risk"]["regular"]["terminal_holdout"]
+    fingerprint = terminal_model_fingerprint(model)
+    if raw_window:
+        ledger = TerminalHoldoutLedger(tmp_path / "terminal.sqlite3")
+        terminal["source_interval"] = {"start_timestamp": 900, "end_timestamp": 2_100}
+        reservation = ledger.reserve(
+            symbol="BTCUSDT",
+            market_type="futures",
+            objective="regular",
+            first_timestamp=terminal["start_timestamp"],
+            last_timestamp=terminal["end_timestamp"],
+            rows=terminal["rows"],
+            dataset_fingerprint=terminal["dataset_fingerprint"],
+            model_fingerprint=fingerprint,
+            source_interval=terminal["source_interval"],
+        )
+        terminal["reservation"] = ledger.finalize(
+            str(reservation["reservation_id"]),
+            result_status="accepted",
+            result_fingerprint=terminal_result_fingerprint(terminal),
+        )
+    else:
+        terminal["reservation"]["model_fingerprint"] = fingerprint
     report_path.write_text(json.dumps(payload), encoding="utf-8")
     monkeypatch.setattr(
         "simple_ai_trading.ai_review.detect_ai_capabilities",

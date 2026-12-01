@@ -46,6 +46,7 @@ def _reserve(
     last_timestamp: int = 2_000,
     dataset_fingerprint: str = _DATASET_SHA,
     model_fingerprint: str = _MODEL_SHA,
+    source_interval: dict[str, int] | None = None,
 ) -> dict[str, object]:
     return ledger.reserve(
         symbol=symbol,
@@ -56,6 +57,7 @@ def _reserve(
         rows=101,
         dataset_fingerprint=dataset_fingerprint,
         model_fingerprint=model_fingerprint,
+        source_interval=source_interval,
     )
 
 
@@ -197,16 +199,26 @@ def test_nonoverlap_and_distinct_symbol_or_objective_are_independent(tmp_path: P
     )["status"] == "reserved"
 
 
-def test_concurrent_overlap_allows_exactly_one_reservation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("raw_window", [False, True])
+def test_concurrent_overlap_allows_exactly_one_reservation(
+    tmp_path: Path, raw_window: bool
+) -> None:
     path = tmp_path / "concurrent.sqlite3"
     barrier = Barrier(2)
 
     def attempt(index: int) -> str:
+        offset = 1_001 * index if raw_window else 0
+        source_interval = (
+            {"start_timestamp": 1_000, "end_timestamp": 3_001} if raw_window else None
+        )
         barrier.wait(timeout=5.0)
         try:
             _reserve(
                 TerminalHoldoutLedger(path),
+                first_timestamp=1_000 + offset,
+                last_timestamp=2_000 + offset,
                 dataset_fingerprint=str(index + 8) * 64,
+                source_interval=source_interval,
             )
             return "reserved"
         except TerminalHoldoutReuseError:
@@ -216,6 +228,128 @@ def test_concurrent_overlap_allows_exactly_one_reservation(tmp_path: Path) -> No
         outcomes = sorted(executor.map(attempt, (0, 1)))
 
     assert outcomes == ["rejected", "reserved"]
+
+
+def test_raw_source_window_is_reserved_and_bound_to_evidence(tmp_path: Path) -> None:
+    ledger = TerminalHoldoutLedger(tmp_path / "terminal.sqlite3")
+    source_interval = {"start_timestamp": 900, "end_timestamp": 2_100}
+    reserved = _reserve(ledger, source_interval=source_interval)
+
+    with pytest.raises(TerminalHoldoutReuseError, match=r"timestamps=900\.\.2100"):
+        _reserve(
+            ledger,
+            first_timestamp=2_101,
+            last_timestamp=3_000,
+            dataset_fingerprint="4" * 64,
+            source_interval={"start_timestamp": 2_100, "end_timestamp": 3_100},
+        )
+    assert (
+        _reserve(
+            ledger,
+            first_timestamp=2_101,
+            last_timestamp=3_000,
+            dataset_fingerprint="4" * 64,
+            source_interval={"start_timestamp": 2_101, "end_timestamp": 3_100},
+        )["status"]
+        == "reserved"
+    )
+
+    finalized = ledger.finalize(
+        str(reserved["reservation_id"]),
+        result_status="accepted",
+        result_fingerprint=_RESULT_SHA,
+    )
+    assert finalized["source_interval"] == source_interval
+    assert ledger.reservation(str(reserved["reservation_id"])) == finalized
+    assert ledger.evidence_matches(finalized)
+    with pytest.raises(TerminalHoldoutReuseError, match="previously reserved"):
+        _reserve(ledger, first_timestamp=2_090, last_timestamp=2_100)
+
+    changed = finalized | {
+        "source_interval": source_interval | {"end_timestamp": 2_120}
+    }
+    assert reservation_evidence_passed(changed)
+    assert not reservation_evidence_passed(
+        changed, expected_source_interval=source_interval
+    )
+    assert not ledger.evidence_matches(changed)
+    del changed["source_interval"]
+    assert not reservation_evidence_passed(changed)
+    assert not reservation_evidence_passed(finalized | {"schema_version": "future"})
+    assert not reservation_evidence_passed(
+        finalized | {"schema_version": RESERVATION_SCHEMA_VERSION}
+    )
+
+
+def test_v1_upgrade_preserves_receipts_and_fences_open_old_connections(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "legacy.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    reserved = _reserve(ledger)
+    finalized = ledger.finalize(
+        str(reserved["reservation_id"]),
+        result_status="accepted",
+        result_fingerprint=_RESULT_SHA,
+    )
+    with sqlite3.connect(path) as old_connection:
+        old_connection.executescript("""
+            DROP TRIGGER terminal_holdout_require_source_policy;
+            DROP TABLE terminal_holdout_source_windows;
+            UPDATE governance_metadata SET value = 'terminal-holdout-ledger-v1'
+            WHERE key = 'schema_version';
+        """)
+        assert ledger.evidence_matches(finalized)
+        assert old_connection.execute(
+            "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
+        ).fetchone() == ("terminal-holdout-ledger-v1",)
+        with pytest.raises(TerminalHoldoutReuseError):
+            _reserve(
+                ledger,
+                first_timestamp=2_100,
+                last_timestamp=3_000,
+                dataset_fingerprint="4" * 64,
+                source_interval={"start_timestamp": 2_000, "end_timestamp": 3_100},
+            )
+        _reserve(
+            ledger,
+            first_timestamp=2_100,
+            last_timestamp=3_000,
+            dataset_fingerprint="4" * 64,
+            source_interval={"start_timestamp": 2_001, "end_timestamp": 3_100},
+        )
+        assert old_connection.execute(
+            "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
+        ).fetchone() == (LEDGER_SCHEMA_VERSION,)
+        with pytest.raises(
+            sqlite3.IntegrityError, match="requires current source-window policy"
+        ):
+            old_connection.execute(
+                """
+                INSERT INTO terminal_holdout_reservations (
+                    reservation_id, ledger_id, symbol, market_type, objective, first_timestamp,
+                    last_timestamp, rows, dataset_fingerprint, model_fingerprint, status, reserved_at_ms
+                ) SELECT ?, ledger_id, symbol, market_type, objective, 4000, 4100, rows,
+                         ?, model_fingerprint, 'reserved', reserved_at_ms
+                  FROM terminal_holdout_reservations WHERE reservation_id = ?
+                """,
+                ["5" * 64, "6" * 64, reserved["reservation_id"]],
+            )
+    assert ledger.reservation(str(reserved["reservation_id"])) == finalized
+    assert ledger.evidence_matches(finalized)
+
+
+def test_missing_source_record_cannot_reopen_a_v2_window(tmp_path: Path) -> None:
+    path = tmp_path / "terminal.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    _reserve(ledger, source_interval={"start_timestamp": 900, "end_timestamp": 2_100})
+    with sqlite3.connect(path) as connection:
+        connection.execute("DELETE FROM terminal_holdout_source_windows")
+
+    with pytest.raises(
+        TerminalHoldoutLedgerError, match="source windows are incomplete"
+    ):
+        _reserve(ledger)
 
 
 @pytest.mark.parametrize(
@@ -228,6 +362,15 @@ def test_concurrent_overlap_allows_exactly_one_reservation(tmp_path: Path) -> No
         ({"rows": 0}, "rows"),
         ({"dataset_fingerprint": "bad"}, "SHA-256"),
         ({"model_fingerprint": "bad"}, "SHA-256"),
+        ({"source_interval": {"start_timestamp": 900}}, "fields"),
+        (
+            {"source_interval": {"start_timestamp": True, "end_timestamp": 2_100}},
+            "integer",
+        ),
+        (
+            {"source_interval": {"start_timestamp": 1_001, "end_timestamp": 2_100}},
+            "enclose",
+        ),
     ],
 )
 def test_invalid_reservation_contract_fails_closed(

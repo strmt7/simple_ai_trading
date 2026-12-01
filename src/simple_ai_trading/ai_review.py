@@ -1111,7 +1111,7 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 terminal_result_sha256 = terminal_result_fingerprint(terminal)
             except (TypeError, ValueError, OverflowError):
                 terminal_result_sha256 = ""
-            compact_reservation = None
+            compact_reservation: dict[str, object] | None = None
             if isinstance(reservation, Mapping):
                 compact_reservation = {
                     "schema_version": _bounded_text(reservation.get("schema_version")),
@@ -1146,6 +1146,13 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                     "reserved_at_ms": int(_finite(reservation.get("reserved_at_ms"))),
                     "completed_at_ms": int(_finite(reservation.get("completed_at_ms"))),
                 }
+                if "source_interval" in reservation and reservation_evidence_passed(
+                    reservation,
+                    expected_source_interval=terminal.get("source_interval"),
+                ):
+                    compact_reservation["source_interval"] = reservation[
+                        "source_interval"
+                    ]
             compact_terminal = {
                 "schema_version": _bounded_text(terminal.get("schema_version")),
                 "passed": bool(terminal.get("passed"))

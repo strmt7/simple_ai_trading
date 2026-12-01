@@ -223,10 +223,19 @@ def test_model_readiness_allows_promoted_model_and_round_trips_from_path(tmp_pat
     assert any("triple_barrier_base" in check.detail for check in loaded_report.checks)
 
 
-def test_model_readiness_can_require_authoritative_local_terminal_ledger(tmp_path) -> None:
+@pytest.mark.parametrize("raw_window", [False, True])
+def test_model_readiness_can_require_authoritative_local_terminal_ledger(
+    tmp_path, raw_window
+) -> None:
     model = _model()
     ledger_path = tmp_path / "terminal.sqlite3"
     ledger = TerminalHoldoutLedger(ledger_path)
+    terminal = model.selection_risk["terminal_holdout"]
+    source_interval = (
+        {"start_timestamp": 900, "end_timestamp": 2_100} if raw_window else None
+    )
+    if source_interval is not None:
+        terminal["source_interval"] = source_interval
     reserved = ledger.reserve(
         symbol="BTCUSDC",
         market_type="futures",
@@ -236,13 +245,12 @@ def test_model_readiness_can_require_authoritative_local_terminal_ledger(tmp_pat
         rows=100,
         dataset_fingerprint="a" * 64,
         model_fingerprint=terminal_model_fingerprint(model),
+        source_interval=source_interval,
     )
-    model.selection_risk["terminal_holdout"]["reservation"] = ledger.finalize(
+    terminal["reservation"] = ledger.finalize(
         str(reserved["reservation_id"]),
         result_status="accepted",
-        result_fingerprint=terminal_result_fingerprint(
-            model.selection_risk["terminal_holdout"]
-        ),
+        result_fingerprint=terminal_result_fingerprint(terminal),
     )
 
     report = build_model_readiness_report(
@@ -259,7 +267,14 @@ def test_model_readiness_can_require_authoritative_local_terminal_ledger(tmp_pat
         for check in report.checks
     )
 
-    model.selection_risk["terminal_holdout"]["reservation"]["ledger_id"] = "f" * 64
+    if source_interval is not None:
+        terminal["reservation"]["source_interval"] = source_interval | {
+            "end_timestamp": 2_120
+        }
+        assert build_model_readiness_report(model).allowed is False
+        terminal["reservation"]["source_interval"] = source_interval
+
+    terminal["reservation"]["ledger_id"] = "f" * 64
     tampered = build_model_readiness_report(
         model,
         expected_symbol="BTCUSDC",

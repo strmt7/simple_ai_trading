@@ -422,7 +422,11 @@ reassure an unchanged manifest or reopen protected captures.
 The [common terminal holdout](review/2026-12-01/common-terminal-holdout/review.md)
 fixes one source-clock interval before candidate label construction. Grid,
 refinement and ensemble selection use the development prefix. The terminal
-report records the reserved interval and the winning candidate's scored rows.
+ledger now durably reserves the raw terminal interval before scoring and
+also records the winning candidate's scored rows. Concurrent runs with
+disjoint scored rows and overlapping raw windows cannot both reserve the
+same symbol, market and objective. V1 receipts retain their recorded scored
+interval. [Reservation evidence](review/2026-12-01/terminal-source-window/evidence.json)
 
 Define targets as causal incremental net utility against feasible abstention,
 liquidation or hedging, with fixed quantities, actual/qualified cost laws, cash

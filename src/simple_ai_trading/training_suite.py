@@ -2513,6 +2513,10 @@ def train_for_objective(
         development_selected_score = float(best["score"])
         terminal_start = int(candle_list[terminal_start_index].close_time)
         terminal_end = int(candle_list[-1].close_time)
+        source_interval = {
+            "start_timestamp": terminal_start,
+            "end_timestamp": terminal_end,
+        }
         # Earlier candles provide feature warmup for the selected model only.
         final_rows, _ = _rows_for_candidate(
             candle_list,
@@ -2567,6 +2571,7 @@ def train_for_objective(
                     rows=len(best_terminal_rows),
                     dataset_fingerprint=terminal_dataset_fingerprint,
                     model_fingerprint=terminal_model_sha256,
+                    source_interval=source_interval,
                 )
             except Exception as exc:
                 terminal_reason = f"terminal_reservation_failed: {exc}"
@@ -2629,10 +2634,7 @@ def train_for_objective(
             terminal_holdout["passed"] = False
             terminal_holdout["reason"] = "terminal_dataset_fingerprint_drift"
             terminal_score = float("-inf")
-        terminal_holdout["source_interval"] = {
-            "start_timestamp": terminal_start,
-            "end_timestamp": terminal_end,
-        }
+        terminal_holdout["source_interval"] = source_interval
         try:
             terminal_result_sha256 = terminal_result_fingerprint(terminal_holdout)
         except (TypeError, ValueError, OverflowError) as exc:
@@ -2692,18 +2694,22 @@ def train_for_objective(
                         "terminal_holdout": terminal_holdout,
                     },
                 ) from exc
-            if not reservation_evidence_passed(
-                terminal_holdout.get("reservation"),
-                expected_dataset_fingerprint=terminal_dataset_fingerprint,
-                expected_model_fingerprint=terminal_model_sha256,
-                expected_result_fingerprint=terminal_result_sha256,
-                expected_rows=len(best_terminal_rows),
-                expected_first_timestamp=int(best_terminal_rows[0].timestamp),
-                expected_last_timestamp=int(best_terminal_rows[-1].timestamp),
-                expected_symbol=terminal_symbol,
-                expected_market_type=market_type,
-                expected_objective=objective.name,
-            ) and terminal_holdout.get("passed") is True:
+            if (
+                not reservation_evidence_passed(
+                    terminal_holdout.get("reservation"),
+                    expected_dataset_fingerprint=terminal_dataset_fingerprint,
+                    expected_model_fingerprint=terminal_model_sha256,
+                    expected_result_fingerprint=terminal_result_sha256,
+                    expected_rows=len(best_terminal_rows),
+                    expected_first_timestamp=int(best_terminal_rows[0].timestamp),
+                    expected_last_timestamp=int(best_terminal_rows[-1].timestamp),
+                    expected_symbol=terminal_symbol,
+                    expected_market_type=market_type,
+                    expected_objective=objective.name,
+                    expected_source_interval=source_interval,
+                )
+                and terminal_holdout.get("passed") is True
+            ):
                 terminal_reason = "terminal_reservation_evidence_mismatch"
                 selection_risk["passed"] = False
                 selection_risk["reason"] = terminal_reason

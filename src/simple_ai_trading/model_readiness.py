@@ -153,6 +153,7 @@ def _terminal_holdout_passed(
         expected_symbol=expected_symbol,
         expected_market_type=expected_market_type,
         expected_objective=expected_objective,
+        expected_source_interval=raw.get("source_interval"),
     )
     return (
         raw.get("schema_version") == "terminal-holdout-v1"

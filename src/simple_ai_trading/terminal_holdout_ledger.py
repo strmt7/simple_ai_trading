@@ -14,8 +14,11 @@ from typing import Any, Mapping, cast
 from .assets import is_supported_major_symbol, normalize_symbol
 from .types import config_paths
 
-LEDGER_SCHEMA_VERSION = "terminal-holdout-ledger-v1"
+LEDGER_SCHEMA_VERSION = "terminal-holdout-ledger-v2"
+_LEGACY_LEDGER_SCHEMA_VERSION = "terminal-holdout-ledger-v1"
 RESERVATION_SCHEMA_VERSION = "terminal-holdout-reservation-v1"
+_SOURCE_RESERVATION_SCHEMA_VERSION = "terminal-holdout-reservation-v2"
+_UNSPECIFIED_SOURCE_INTERVAL = object()
 SUPPORTED_RISK_OBJECTIVES = frozenset({"conservative", "regular", "aggressive"})
 _HEX_DIGITS = frozenset("0123456789abcdef")
 _RESULT_STATUSES = frozenset({"accepted", "rejected", "evaluation_error"})
@@ -47,6 +50,21 @@ def _strict_int(value: object, *, label: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{label} must be an integer")
     return int(value)
+
+
+def _source_bounds(
+    interval: object, first_timestamp: int, last_timestamp: int
+) -> tuple[int, int]:
+    if not isinstance(interval, Mapping) or set(interval) != {
+        "start_timestamp",
+        "end_timestamp",
+    }:
+        raise ValueError("terminal source interval fields are invalid")
+    first = _strict_int(interval["start_timestamp"], label="source start timestamp")
+    last = _strict_int(interval["end_timestamp"], label="source end timestamp")
+    if not 0 <= first <= first_timestamp <= last_timestamp <= last:
+        raise ValueError("terminal source interval must enclose the scored rows")
+    return first, last
 
 
 def terminal_model_fingerprint(model: object) -> str:
@@ -100,8 +118,14 @@ def reservation_evidence_passed(
     expected_symbol: str | None = None,
     expected_market_type: str | None = None,
     expected_objective: str | None = None,
+    expected_source_interval: object = _UNSPECIFIED_SOURCE_INTERVAL,
 ) -> bool:
     if not isinstance(raw, Mapping):
+        return False
+    schema = raw.get("schema_version")
+    if schema not in (RESERVATION_SCHEMA_VERSION, _SOURCE_RESERVATION_SCHEMA_VERSION):
+        return False
+    if schema == RESERVATION_SCHEMA_VERSION and "source_interval" in raw:
         return False
     try:
         reservation_id = _sha256(raw.get("reservation_id"), label="reservation_id")
@@ -117,14 +141,25 @@ def reservation_evidence_passed(
         objective = str(raw.get("objective") or "").strip().lower()
         first_timestamp = _strict_int(raw.get("first_timestamp"), label="first_timestamp")
         last_timestamp = _strict_int(raw.get("last_timestamp"), label="last_timestamp")
+        if schema == _SOURCE_RESERVATION_SCHEMA_VERSION:
+            bounds = _source_bounds(
+                raw.get("source_interval"), first_timestamp, last_timestamp
+            )
+            if (
+                expected_source_interval is not _UNSPECIFIED_SOURCE_INTERVAL
+                and _source_bounds(
+                    expected_source_interval, first_timestamp, last_timestamp
+                )
+                != bounds
+            ):
+                return False
         rows = _strict_int(raw.get("rows"), label="rows")
         reserved_at_ms = _strict_int(raw.get("reserved_at_ms"), label="reserved_at_ms")
         completed_at_ms = _strict_int(raw.get("completed_at_ms"), label="completed_at_ms")
     except (TypeError, ValueError, OverflowError):
         return False
     if (
-        raw.get("schema_version") != RESERVATION_SCHEMA_VERSION
-        or not reservation_id
+        not reservation_id
         or not ledger_id
         or raw.get("status") != "complete"
         or raw.get("result_status") != "accepted"
@@ -237,6 +272,25 @@ class TerminalHoldoutLedger:
             ON terminal_holdout_reservations (
                 symbol, market_type, objective, first_timestamp, last_timestamp
             );
+            CREATE TABLE IF NOT EXISTS terminal_holdout_source_windows (
+                reservation_id TEXT PRIMARY KEY REFERENCES terminal_holdout_reservations(reservation_id)
+                    DEFERRABLE INITIALLY DEFERRED,
+                start_timestamp INTEGER NOT NULL,
+                end_timestamp INTEGER NOT NULL,
+                includes_source_interval INTEGER NOT NULL CHECK (includes_source_interval IN (0, 1)),
+                CHECK (start_timestamp >= 0 AND end_timestamp >= start_timestamp)
+            );
+            CREATE TRIGGER IF NOT EXISTS terminal_holdout_require_source_policy
+            BEFORE INSERT ON terminal_holdout_reservations
+            WHEN (SELECT value FROM governance_metadata WHERE key = 'schema_version')
+                 = 'terminal-holdout-ledger-v2'
+                 AND NOT EXISTS (
+                     SELECT 1 FROM terminal_holdout_source_windows
+                     WHERE reservation_id = NEW.reservation_id
+                 )
+            BEGIN
+                SELECT RAISE(ABORT, 'terminal reservation requires current source-window policy');
+            END;
             """
         )
         columns = {
@@ -255,8 +309,27 @@ class TerminalHoldoutLedger:
         schema_row = connection.execute(
             "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
         ).fetchone()
-        if schema_row is None or str(schema_row[0]) != LEDGER_SCHEMA_VERSION:
+        if schema_row is None or str(schema_row[0]) not in {
+            _LEGACY_LEDGER_SCHEMA_VERSION,
+            LEDGER_SCHEMA_VERSION,
+        }:
             raise TerminalHoldoutLedgerError("unsupported terminal ledger schema")
+        if (
+            schema_row[0] == LEDGER_SCHEMA_VERSION
+            and connection.execute(
+                """
+            SELECT 1 FROM terminal_holdout_reservations AS r
+            LEFT JOIN terminal_holdout_source_windows AS w USING (reservation_id)
+            WHERE w.reservation_id IS NULL OR w.start_timestamp > r.first_timestamp
+                OR w.end_timestamp < r.last_timestamp
+            LIMIT 1
+            """
+            ).fetchone()
+            is not None
+        ):
+            raise TerminalHoldoutLedgerError(
+                "terminal ledger source windows are incomplete"
+            )
         ledger_row = connection.execute(
             "SELECT value FROM governance_metadata WHERE key = 'ledger_id'"
         ).fetchone()
@@ -317,8 +390,12 @@ class TerminalHoldoutLedger:
 
     @staticmethod
     def _row_payload(row: sqlite3.Row) -> dict[str, object]:
-        return {
-            "schema_version": RESERVATION_SCHEMA_VERSION,
+        payload: dict[str, object] = {
+            "schema_version": (
+                _SOURCE_RESERVATION_SCHEMA_VERSION
+                if row["includes_source_interval"]
+                else RESERVATION_SCHEMA_VERSION
+            ),
             "reservation_id": str(row["reservation_id"]),
             "ledger_id": str(row["ledger_id"]),
             "symbol": str(row["symbol"]),
@@ -340,6 +417,27 @@ class TerminalHoldoutLedger:
                 else None
             ),
         }
+        if row["includes_source_interval"]:
+            payload["source_interval"] = {
+                "start_timestamp": int(row["source_start"]),
+                "end_timestamp": int(row["source_end"]),
+            }
+        return payload
+
+    @staticmethod
+    def _reservation_row(
+        connection: sqlite3.Connection, reservation_id: str
+    ) -> sqlite3.Row | None:
+        return connection.execute(
+            """
+            SELECT r.*, w.start_timestamp AS source_start, w.end_timestamp AS source_end,
+                   w.includes_source_interval
+            FROM terminal_holdout_reservations AS r
+            LEFT JOIN terminal_holdout_source_windows AS w USING (reservation_id)
+            WHERE r.reservation_id = ?
+            """,
+            [reservation_id],
+        ).fetchone()
 
     def reserve(
         self,
@@ -352,6 +450,7 @@ class TerminalHoldoutLedger:
         rows: int,
         dataset_fingerprint: str,
         model_fingerprint: str,
+        source_interval: Mapping[str, int] | None = None,
     ) -> dict[str, object]:
         contract = self._validate_contract(
             symbol=symbol,
@@ -363,33 +462,45 @@ class TerminalHoldoutLedger:
             dataset_fingerprint=dataset_fingerprint,
             model_fingerprint=model_fingerprint,
         )
+        first = cast(int, contract["first_timestamp"])
+        last = cast(int, contract["last_timestamp"])
+        if source_interval is not None:
+            first, last = _source_bounds(source_interval, first, last)
+            contract["source_interval"] = {
+                "start_timestamp": first,
+                "end_timestamp": last,
+            }
         now_ms = time.time_ns() // 1_000_000
         seed = json.dumps(contract, sort_keys=True, separators=(",", ":")).encode("ascii")
         reservation_id = hashlib.sha256(seed + os.urandom(32) + str(time.time_ns()).encode("ascii")).hexdigest()
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
-            ledger_row = connection.execute(
-                "SELECT value FROM governance_metadata WHERE key = 'ledger_id'"
-            ).fetchone()
-            if ledger_row is None:
+            metadata = dict(
+                connection.execute("SELECT key, value FROM governance_metadata")
+            )
+            if "ledger_id" not in metadata:
                 raise TerminalHoldoutLedgerError("terminal ledger identity is missing")
-            ledger_id = _sha256(ledger_row[0], label="ledger_id")
+            ledger_id = _sha256(metadata["ledger_id"], label="ledger_id")
             overlap = connection.execute(
                 """
-                SELECT reservation_id, first_timestamp, last_timestamp, status
-                FROM terminal_holdout_reservations
-                WHERE symbol = ? AND market_type = ? AND objective = ?
-                  AND first_timestamp <= ? AND last_timestamp >= ?
-                ORDER BY reserved_at_ms, reservation_id
+                SELECT r.reservation_id, r.status,
+                       COALESCE(w.start_timestamp, r.first_timestamp) AS first_timestamp,
+                       COALESCE(w.end_timestamp, r.last_timestamp) AS last_timestamp
+                FROM terminal_holdout_reservations AS r
+                LEFT JOIN terminal_holdout_source_windows AS w USING (reservation_id)
+                WHERE r.symbol = ? AND r.market_type = ? AND r.objective = ?
+                  AND COALESCE(w.start_timestamp, r.first_timestamp) <= ?
+                  AND COALESCE(w.end_timestamp, r.last_timestamp) >= ?
+                ORDER BY r.reserved_at_ms, r.reservation_id
                 LIMIT 1
                 """,
                 [
                     contract["symbol"],
                     contract["market_type"],
                     contract["objective"],
-                    contract["last_timestamp"],
-                    contract["first_timestamp"],
+                    last,
+                    first,
                 ],
             ).fetchone()
             if overlap is not None:
@@ -398,6 +509,28 @@ class TerminalHoldoutLedger:
                     f"reservation={overlap['reservation_id']} "
                     f"timestamps={overlap['first_timestamp']}..{overlap['last_timestamp']} "
                     f"status={overlap['status']}"
+                )
+            # Record the admitted window before its reservation. The deferred
+            # foreign key keeps both rows atomic and the trigger fences old writers.
+            connection.execute(
+                "INSERT INTO terminal_holdout_source_windows VALUES (?, ?, ?, ?)",
+                [reservation_id, first, last, int(source_interval is not None)],
+            )
+            if (
+                source_interval is not None
+                and metadata.get("schema_version") == _LEGACY_LEDGER_SCHEMA_VERSION
+            ):
+                # Preserve exactly the scored bounds that v1 could prove.
+                connection.execute(
+                    """
+                    INSERT OR IGNORE INTO terminal_holdout_source_windows
+                    SELECT reservation_id, first_timestamp, last_timestamp, 0
+                    FROM terminal_holdout_reservations
+                    """
+                )
+                connection.execute(
+                    "UPDATE governance_metadata SET value = ? WHERE key = 'schema_version'",
+                    [LEDGER_SCHEMA_VERSION],
                 )
             connection.execute(
                 """
@@ -423,10 +556,7 @@ class TerminalHoldoutLedger:
                     now_ms,
                 ],
             )
-            row = connection.execute(
-                "SELECT * FROM terminal_holdout_reservations WHERE reservation_id = ?",
-                [reservation_id],
-            ).fetchone()
+            row = self._reservation_row(connection, reservation_id)
             connection.execute("COMMIT")
             if row is None:  # pragma: no cover - guarded by the inserted primary key
                 raise TerminalHoldoutLedgerError("terminal reservation insert was not readable")
@@ -477,10 +607,7 @@ class TerminalHoldoutLedger:
                 """,
                 [status, result, result_sha256, detail, completed_at_ms, reservation],
             )
-            row = connection.execute(
-                "SELECT * FROM terminal_holdout_reservations WHERE reservation_id = ?",
-                [reservation],
-            ).fetchone()
+            row = self._reservation_row(connection, reservation)
             connection.execute("COMMIT")
             if row is None:  # pragma: no cover - guarded by the initial lookup
                 raise TerminalHoldoutLedgerError("terminal reservation disappeared")
@@ -496,10 +623,7 @@ class TerminalHoldoutLedger:
         reservation = _sha256(reservation_id, label="reservation_id")
         connection = self._connect()
         try:
-            row = connection.execute(
-                "SELECT * FROM terminal_holdout_reservations WHERE reservation_id = ?",
-                [reservation],
-            ).fetchone()
+            row = self._reservation_row(connection, reservation)
             return self._row_payload(row) if row is not None else None
         finally:
             connection.close()
@@ -523,6 +647,7 @@ class TerminalHoldoutLedger:
             "objective",
             "first_timestamp",
             "last_timestamp",
+            "source_interval",
             "rows",
             "dataset_fingerprint",
             "model_fingerprint",

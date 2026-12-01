@@ -16,11 +16,11 @@ GitHub connector. The user owns release approval.
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b2556ace`. | Recheck exact final source and reconcile scanner coverage, alert disposition and dependency availability. [Workflow run](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b2556aceaa3e363445f9d5feb39f6b7ab1cb6a0a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| Native profile | Native launch passes its selected profile to installed status, controls, positions, reconciliation and recovery. An offline wheel test verified scoped status and Stop from another directory and rejected a conflicting override. | Verify the changed Windows smoke and qualify an upgrade between two independently built native versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Verification record](review/2026-12-01/native-autonomous-profile/evidence.json) |
+| Native profile | Native launch passes its selected profile to installed status, controls, positions, reconciliation and recovery. An offline wheel test verified scoped status and Stop from another directory and rejected a conflicting override. The extracted Windows candidate passed scoped status deadline and shutdown smoke. | Qualify an upgrade between two independently built native versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46757639227/job/143037619226) |
 | Binance control | Stop latches the actual enrolled controller. The live loop captures the Pause epoch before inference and verifies it through dispatch. An earlier lease's owned reduction stays available under Stop. | Qualify independent supervision when strategy work freezes, and close the remaining native writer and account-identity gaps. [Control evidence](review/2026-12-01/binance-operator-authority/review.md) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Retained zero-fill openings can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled opening and filled USD-M close application, original-basis and attributable cash evidence, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Paired Spot](SPOT_ROUNDTRIP.md) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
-| Model evaluation | A common terminal candle interval is selected before candidate labels. A 200-test lane verified that changing terminal prices leaves development scores and selection inputs identical. | Fence reuse of the wider raw intervals across runs and qualify causal after-cost utility on independently admitted data. [Holdout evidence](review/2026-12-01/common-terminal-holdout/review.md) |
+| Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
 | Development context | The mandatory handoffs shrank from 16,309 to 8,722 UTF-8 bytes before the guide link. CI emits compact test counts and a coverage total. The full coverage artifacts and immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The full Linux failure set consists of ten original-input cases and one
@@ -163,11 +163,12 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    quantity, funding or settlement terms, quality and missingness before
    constructing labels. Preserve existing immutable research receipts and
    original test evidence.
-3. Extend terminal reservation to cover reused raw intervals in addition to
-   scored rows. Define how earlier warmup, label tail and fold availability
-   affect interval ownership. Use tests with overlapping raw windows,
-   different horizons and nonoverlapping scored rows. Preserve old receipt
-   decoding and require a deliberate revision for new reservation semantics.
+3. Use the same terminal ledger for repeated runs of the same symbol, market
+   and objective. V2 reserves the raw candle suffix before evaluation and
+   includes its label tail. Earlier feature warmup remains in the development
+   prefix. Retain historical V1 receipts and exclude their recorded scored
+   timestamps when choosing new terminal periods. Use independently dated
+   source evidence if a historical run's wider terminal bounds are needed.
 4. Compare a simple economic baseline and any proposed model using the same
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-

@@ -1360,6 +1360,7 @@ def _terminal_reservation_passed(
         expected_first_timestamp=int(checked_first_timestamp),
         expected_last_timestamp=int(checked_last_timestamp),
         expected_objective=objective,
+        expected_source_interval=terminal.get("source_interval"),
     )
 
 

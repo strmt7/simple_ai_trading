@@ -1,0 +1,38 @@
+{
+  "parent": "cab6f5439519c4b025cc5948438264f9804ebb90",
+  "captured_at_utc": "2026-12-01T22:29:32+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "c65253c4108bfb3f6b5c70477cecebc32dd5e49364deb457a457b9ef04907254",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "fb8b833ba8567908146ae0b0559eb88ee9d646540de5aafa2a53ad08e5905f0f",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "b6561a2f7d9d96a00c3873c4c50ed72cd28c1b39e996abcaf6fce0164bc18c3a",
+    "src/simple_ai_trading/ai_review.py": "c56222aa7d13aeed0193471859f9243f5c7cf7b4e314162cb1482387e0f1b6bb",
+    "src/simple_ai_trading/financial_sanity.py": "8c19564a6bcfcae8be129fc17939d2faa6e5154baf7b7ba22c582990d5ffd746",
+    "src/simple_ai_trading/model_readiness.py": "d377ccbd29f3ec0999c8006dee24ed424438ab0b24e53901e25abafa1c4bfa27",
+    "src/simple_ai_trading/terminal_holdout_ledger.py": "7fd71adef34a5a0b5530299836816e41928a69ff971580ee74365cf21e38b0f4",
+    "src/simple_ai_trading/training_suite.py": "3ebf8fa901a96e28a7ca7898c361d26fc029c7c5709d7bc1a87edefcbea46352",
+    "tests/test_ai_review.py": "c272ce5fb1b6754f64047903f1b109abf45e5c816afa9ad9e65f2280c8f5ae9c",
+    "tests/test_model_readiness.py": "48eab3d108cae44841b551b5533bfc8ca36c91049b7fbf9291dd3859bb25b820",
+    "tests/test_terminal_holdout_ledger.py": "98cfb23cfc204066dad7e5cc56cd1d591e77f2075a9daeb02a9b1d97163a0c59",
+    "tests/test_training_suite.py": "8ceed49afe7689cc79b14bb0542082daea475a1187b3127bf1165c0b9af653ba"
+  },
+  "verification": {
+    "broad_python_313_passed": 267,
+    "broad_result_sha256": "32fa09100d9a12f098496533f5870b4a63d841a7780445d6782df2957d78239f",
+    "locked_python_311_passed": 51,
+    "locked_python_311_result_sha256": "fbdc38bb22ab9d4d108abbac2db93d82b0ba41432f10b852f0bcab0f5bdcf50b",
+    "exact_python_313_passed": 52,
+    "exact_junit_sha256": "08cbbdff0548bf1df41dd275345dc4f79ec2609ec7f0828191165e3959e88247",
+    "changed_executable_lines": 52,
+    "covered_changed_executable_lines": 52,
+    "changed_coverage_sha256": "b5ff2ea86a0f383b212c4732c6f9ac308d284ab7361558e84965b4d08c4f56fb",
+    "v1_upgrade_keeps_original_receipt": true,
+    "v2_rejects_overlapping_raw_intervals_with_disjoint_scored_rows": true,
+    "already_open_legacy_writer_is_fenced_after_v2_upgrade": true,
+    "ai_review_and_start_gate_preserve_the_v2_receipt": true
+  },
+  "qualification": {
+    "inputs": "generated fixtures and model-lab reports",
+    "venue_requests": 0,
+    "production_models_fit": 0
+  }
+}

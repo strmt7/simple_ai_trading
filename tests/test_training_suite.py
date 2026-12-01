@@ -2358,6 +2358,8 @@ def test_terminal_role_is_fixed_across_candidate_label_horizons(
             "end_timestamp": terminal_end,
         }
     )
+    for terminal in (first_terminal, second_terminal):
+        assert terminal["reservation"]["source_interval"] == terminal["source_interval"]
 
 
 def test_terminal_evaluation_failure_is_finalized_without_masking_primary_error(
