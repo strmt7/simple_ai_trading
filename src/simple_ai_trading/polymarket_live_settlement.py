@@ -30,7 +30,7 @@ from .polymarket_live import (
 from .polymarket_live_v2 import PolymarketLiveCredentials
 
 
-POLYMARKET_UNIFIED_SDK_VERSION = "0.17.0"
+POLYMARKET_UNIFIED_SDK_VERSION = "0.18.0"
 POLYMARKET_POLYGON_RPC_URL = "https://polygon.drpc.org"
 _TRANSACTION_HASH = re.compile(r"^0x[0-9a-f]{64}$")
 _TRANSACTION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$")
@@ -616,6 +616,12 @@ def _redemption_payout_proof(
     )
 
 
+def _close_sdk_client(client: object) -> None:
+    close = getattr(client, "close", None)
+    if callable(close):
+        close()
+
+
 class OfficialPolymarketUnifiedRedemptionVenue:
     """Pinned official-SDK redemption with exactly one transaction submit."""
 
@@ -638,7 +644,6 @@ class OfficialPolymarketUnifiedRedemptionVenue:
             )
         self.credentials = credentials
         self.gasless_credentials = gasless_credentials
-        self.session = session or requests.Session()
         self.rpc_url = str(rpc_url or "").strip()
         if not self.rpc_url.startswith("https://"):
             raise ValueError("Polygon RPC URL must use HTTPS")
@@ -655,19 +660,29 @@ class OfficialPolymarketUnifiedRedemptionVenue:
             str,
             tuple[int, PolymarketRedemptionPreflight],
         ] = {}
-        self._client = client or self._build_client()
-        wallet = str(getattr(self._client, "wallet", "")).lower()
-        wallet_type = str(getattr(self._client, "wallet_type", ""))
         expected_wallet_type = {
             0: "EOA",
             1: "POLY_PROXY",
             2: "GNOSIS_SAFE",
             3: "DEPOSIT_WALLET",
         }[credentials.signature_type]
-        if wallet != credentials.funder_address or wallet_type != expected_wallet_type:
-            raise PolymarketLiveBlocked(
-                "unified SDK wallet identity differs from configured credentials"
-            )
+        sdk = self._build_client() if client is None else client
+        try:
+            wallet = str(getattr(sdk, "wallet", "")).lower()
+            wallet_type = str(getattr(sdk, "wallet_type", ""))
+            if (
+                wallet != credentials.funder_address
+                or wallet_type != expected_wallet_type
+            ):
+                raise PolymarketLiveBlocked(
+                    "unified SDK wallet identity differs from configured credentials"
+                )
+            self.session = requests.Session() if session is None else session
+        except BaseException:
+            if client is None:
+                _close_sdk_client(sdk)
+            raise
+        self._client = sdk
 
     def _build_client(self) -> object:
         try:
@@ -717,9 +732,7 @@ class OfficialPolymarketUnifiedRedemptionVenue:
                     _relayer_transaction_type_for_wallet,
                 )
             except ImportError as exc:
-                close = getattr(client, "close", None)
-                if callable(close):
-                    close()
+                _close_sdk_client(client)
                 raise RuntimeError(
                     "audited unified SDK deployment check differs"
                 ) from exc
@@ -731,14 +744,10 @@ class OfficialPolymarketUnifiedRedemptionVenue:
                     type=_relayer_transaction_type_for_wallet(wallet_type),
                 )
             except BaseException:
-                close = getattr(client, "close", None)
-                if callable(close):
-                    close()
+                _close_sdk_client(client)
                 raise
             if not deployed:
-                close = getattr(client, "close", None)
-                if callable(close):
-                    close()
+                _close_sdk_client(client)
                 raise PolymarketLiveBlocked(
                     "configured Polymarket smart wallet is not deployed"
                 )
@@ -1177,10 +1186,10 @@ class OfficialPolymarketUnifiedRedemptionVenue:
     def close(self) -> None:
         with self._preflight_lock:
             self._fresh_preflights.clear()
-        close = getattr(self._client, "close", None)
-        if callable(close):
-            close()
-        self.session.close()
+        try:
+            _close_sdk_client(self._client)
+        finally:
+            self.session.close()
 
 
 class PolymarketRedemptionCoordinator:

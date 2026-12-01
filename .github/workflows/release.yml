@@ -19,25 +19,19 @@ on:
         default: ""
         type: string
       publish_release:
-        description: Publish the draft prerelease after artifacts are attached
+        description: Publish a GitHub prerelease after validation and artifact checks
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:
   contents: read
-
-concurrency:
-  group: beta-release-${{ inputs.release_version || github.run_id }}
-  cancel-in-progress: false
 
 jobs:
   hosted-windows-beta:
     name: Hosted Windows beta release validation
     runs-on: windows-2025
     timeout-minutes: 120
-    permissions:
-      contents: write # Required to create or replace the requested prerelease and tag.
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,12 +39,152 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Run beta release pipeline
-        uses: ./.github/actions/windows-beta-release
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Resolve release metadata
+        shell: pwsh
+        env:
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          python tools/release_metadata.py "--requested-version=$env:RELEASE_VERSION_INPUT" --json-output out\release-metadata.json
+          if ($LASTEXITCODE -ne 0) {
+              throw "Unable to resolve candidate metadata."
+          }
+      - name: Install project and release dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          uv sync --locked --extra foundation-ai --extra gpu --extra polymarket-live --extra reporting --group test --group release --group tools
+
+      - name: Fetch original research test history
+        shell: pwsh
+        run: uv run --no-sync python -m tools.prepare_test_history
+
+      - name: Run Python tests and coverage gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force -Path .pytest-tmp | Out-Null
+          $testBase = Join-Path .pytest-tmp ([guid]::NewGuid().ToString("N"))
+          uv run --no-sync coverage run --source=src/simple_ai_trading -m pytest -q --basetemp $testBase
+          uv run --no-sync coverage xml -o out\coverage.xml
+          uv run --no-sync coverage report
+
+      - name: Build native Windows app
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File tools\build_native_windows.ps1 -PythonExecutable .venv\Scripts\python.exe -CMakeExecutable .venv\Scripts\cmake.exe -NinjaExecutable .venv\Scripts\ninja.exe
+
+      - name: Smoke CLI and native launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv run --no-sync python -m simple_ai_trading --help
+          uv run --no-sync python -m simple_ai_trading objectives
+          uv run --no-sync python -m simple_ai_trading compute
+          uv run --no-sync python -m simple_ai_trading.windows_app --help
+          .\run-shell.cmd --help
+          .\run-gui.cmd --help
+          if (-not (Test-Path -LiteralPath "build\windows\SimpleAITrading.exe")) {
+              throw "Native SimpleAITrading.exe was not produced."
+          }
+          powershell -ExecutionPolicy Bypass -File tools\smoke_native_windows_ui.ps1
+          powershell -ExecutionPolicy Bypass -File tools\validate_native_windows_layout.ps1
+
+      - name: Build Python distributions
+        shell: pwsh
+        run: uv run --no-sync python -m build --installer uv --sdist --wheel --outdir out\python-dist
+
+      - name: Create portable Windows beta bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bundle = Join-Path $PWD "out\$env:PACKAGE_BASE"
+          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "bin") | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "python-dist") | Out-Null
+          Copy-Item -LiteralPath "build\windows\SimpleAITrading.exe" -Destination (Join-Path $bundle "bin\SimpleAITrading.exe")
+          Copy-Item -LiteralPath "run-gui.cmd", "run-shell.cmd", "LICENSE", "README.md", "pyproject.toml", "uv.lock" -Destination $bundle
+          Copy-Item -LiteralPath "docs" -Destination (Join-Path $bundle "docs") -Recurse
+          Copy-Item -LiteralPath "native\windows\generated\command_contract.hpp" -Destination (Join-Path $bundle "command_contract.hpp")
+          Copy-Item -Path "out\python-dist\*" -Destination (Join-Path $bundle "python-dist")
+          @"
+          Simple AI Trading $env:RELEASE_VERSION beta portable bundle
+
+          1. Install Python 3.11.
+          2. Install the wheel from python-dist.
+          3. Run bin\SimpleAITrading.exe or run-gui.cmd.
+
+          This is a beta prerelease. Mainnet trading remains disabled by default.
+          "@ | Set-Content -LiteralPath (Join-Path $bundle "BETA-NOTES.txt")
+          Compress-Archive -LiteralPath $bundle -DestinationPath "out\$env:PACKAGE_BASE-portable.zip" -Force
+
+      - name: Generate checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-ChildItem -LiteralPath out -Recurse -File |
+              Where-Object { $_.Extension -in @(".zip", ".whl", ".gz", ".xml") } |
+              ForEach-Object {
+                  $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+                  "$hash  $($_.Name)" | Set-Content -LiteralPath "$($_.FullName).sha256"
+              }
+
+      - name: Upload release candidate artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simple-ai-trading-beta-release-candidate
+          if-no-files-found: error
+          path: |
+            out/*.zip
+            out/*.sha256
+            out/python-dist/*
+            out/coverage.xml
+            out/release-metadata.json
+
+  publish-windows-beta:
+    name: Publish explicitly requested beta
+    if: ${{ inputs.publish_release }}
+    needs: hosted-windows-beta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: beta-release-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download verified beta candidate
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: simple-ai-trading-beta-release-candidate
+          path: out
+
+      - name: Publish GitHub beta prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        with:
-          release_version: ${{ inputs.release_version }}
-          replace_existing: ${{ inputs.replace_existing }}
-          replacement_acknowledgement: ${{ inputs.replacement_acknowledgement }}
-          publish_release: ${{ inputs.publish_release }}
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
+          REPLACE_EXISTING: ${{ inputs.replace_existing }}
+          REPLACEMENT_ACKNOWLEDGEMENT: ${{ inputs.replacement_acknowledgement }}
+        run: >-
+          python3 -m tools.publish_windows_beta
+          --repository "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --candidate out --requested-version="$RELEASE_VERSION_INPUT"
+          --replace-existing="$REPLACE_EXISTING"
+          --replacement-acknowledgement="$REPLACEMENT_ACKNOWLEDGEMENT"

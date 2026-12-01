@@ -22,7 +22,7 @@ The direct cash ledger is:
 It decomposes into:
 
 `P = q*(F0-S0) + q*sum(w_i*(S_i-I_i))`
-`    + q*sum((v_i-w_i)*S_i) + q*sum(v_i*(X_i-S_i)) - C`.
+`+ q*sum((v_i-w_i)*S_i) + q*sum(v_i*(X_i-S_i)) - C`.
 
 These are entry basis, index tracking, timing tracking, execution tracking and
 other costs, respectively. Execution price impact is already in `X_i`; charging

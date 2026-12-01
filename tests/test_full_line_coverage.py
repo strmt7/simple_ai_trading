@@ -247,7 +247,7 @@ def _flat_model(
                 "immutable_market_data": True,
                 "engine": "hftbacktest",
                 "engine_version": "2.4.4",
-                "schema_version": "binance-usdm-l2-v3",
+                "schema_version": "binance-usdm-l2-v4",
                 "symbol": "BTCUSDC",
                 "queue_model": "risk_adverse_queue_model",
                 "latency_model": "empirical_feed_and_order_latency",
@@ -693,9 +693,23 @@ def test_cli_remaining_helper_edges(tmp_path, monkeypatch, capsys) -> None:
     assert cli._build_order_notional(100.0, 10.0, cfg, "spot", 1.0, QuantityClient([20.0, 0.0]), constraints=constraints) == (0.0, 0.0)
 
     order_client = _LiveClient()
-    cli._paper_or_live_order(order_client, RuntimeConfig(market_type="spot"), StrategyConfig(leverage=50), side="BUY", size=0.1, dry_run=False)
+    order_runtime = RuntimeConfig(market_type="spot")
+    order_strategy = StrategyConfig(leverage=50)
+    with pytest.raises(BinanceAPIError, match="requires? durable owned execution"):
+        cli._paper_or_live_order(
+            order_client,
+            order_runtime,
+            order_strategy,
+            side="BUY",
+            size=0.1,
+            dry_run=False,
+        )
+    assert order_client.orders == []
+    cli._paper_or_live_order(
+        order_client, order_runtime, order_strategy, side="BUY", size=0.1, dry_run=True
+    )
     assert order_client.orders[-1]["leverage"] == 1.0
-    assert "live order: BUY" in capsys.readouterr().out
+    assert "paper order:" in capsys.readouterr().out
 
     class ConnectClient:
         base_url = "mock://connect"

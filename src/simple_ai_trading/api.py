@@ -1398,6 +1398,7 @@ class BinanceClient:
         dry_run: bool,
         client_order_id: str,
         expected_scope: BinanceExecutionScope,
+        before_dispatch: Callable[[], None] | None = None,
     ) -> Dict[str, object]:
         """Submit an exact quote principal, excluding commissions and other costs.
 
@@ -1443,6 +1444,7 @@ class BinanceClient:
             signed=True,
             label="quote BUY order",
             expected_scope=expected_scope,
+            **_dispatch_kwargs(before_dispatch),
         )
         try:
             binding.validate(response)

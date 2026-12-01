@@ -17,7 +17,7 @@ from .api import BinanceClient
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
-from .binance_order_responses import SpotQuoteOrderBinding
+from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeLeaseInterlock
 from .binance_spot_commissions import SpotCommissionSchedule
 from .binance_spot_order_trades import observe_spot_order_trades
@@ -50,11 +50,6 @@ def _available(account: object, required: Mapping[str, Fraction]) -> None:
         for asset, amount in required.items()
     ):
         raise OpenIntentError("roundtrip allocation exceeds current free balances")
-
-
-def _request(record: dict) -> SpotRoundtripRequest:
-    # Validate the full record, including retained cash and commission movements.
-    return _validate_record(record)
 
 
 @dataclass(frozen=True)
@@ -144,26 +139,55 @@ class SpotRoundtripExecution:
                 "roundtrip preflight expired or its execution scope changed"
             )
 
-    def _dispatch(
-        self, binding, *, scope: BinanceExecutionScope
-    ) -> Mapping[str, object]:
+    def _submit_prepared_leg(
+        self,
+        operation_id: str,
+        binding: MarketOrderBinding | SpotQuoteOrderBinding,
+        *,
+        scope: BinanceExecutionScope,
+        revision: int,
+        started: int,
+        first: bool,
+        opening_storage: BinanceExecutionStorage | None = None,
+    ) -> None:
+        def before_dispatch() -> None:
+            if opening_storage is not None:
+                opening_storage.verify(scope=scope)
+                self.interlock.assert_opening_allowed()
+            current_revision, _ = self._pending(scope, operation_id)
+            if current_revision != revision:
+                raise OpenIntentError(
+                    "prepared roundtrip revision changed before dispatch"
+                )
+            self._fresh(started, scope)
+
+        # The SDK invokes this after throttling and before signing or sending.
         if isinstance(binding, SpotQuoteOrderBinding):
-            return self.client.place_spot_quote_buy(
+            order = self.client.place_spot_quote_buy(
                 binding.symbol,
                 binding.quote_quantity,
                 dry_run=False,
                 client_order_id=binding.client_order_id,
                 expected_scope=scope,
+                before_dispatch=before_dispatch,
             )
-        # The request constructor already proves the existing float adapter's
-        # eight-decimal serialization equals this exact base quantity.
-        return self.client.place_order(
-            binding.symbol,
-            "SELL",
-            float(binding.quantity),
-            dry_run=False,
-            client_order_id=binding.client_order_id,
-            expected_scope=scope,
+        else:
+            # The request constructor proves the float adapter's wire precision.
+            order = self.client.place_order(
+                binding.symbol,
+                binding.side,
+                float(binding.quantity),
+                dry_run=False,
+                client_order_id=binding.client_order_id,
+                expected_scope=scope,
+                before_dispatch=before_dispatch,
+            )
+        self.journal.record_order(
+            operation_id,
+            order,
+            first=first,
+            scope=scope,
+            expected_revision=revision,
         )
 
     def submit_first(self, request: SpotRoundtripRequest) -> dict:
@@ -180,18 +204,15 @@ class SpotRoundtripExecution:
         with self.interlock.submission_guard():
             self._fresh(started, scope)
             storage.verify(scope=scope)
-            self.journal.prepare(request, scope=scope, create=False)
-            revision, _ = self._pending(scope, request.operation_id)
-            self._fresh(started, scope)
-            self.interlock.assert_opening_allowed()
-            storage.verify(scope=scope)
-            order = self._dispatch(request.binding(first=True), scope=scope)
-            self.journal.record_order(
+            revision = self.journal.prepare(request, scope=scope, create=False)
+            self._submit_prepared_leg(
                 request.operation_id,
-                order,
-                first=True,
+                request.binding(first=True),
                 scope=scope,
-                expected_revision=revision,
+                revision=revision,
+                started=started,
+                first=True,
+                opening_storage=storage,
             )
         return self._pending(scope, request.operation_id)[1]
 
@@ -212,15 +233,17 @@ class SpotRoundtripExecution:
         """
         scope = self._scope()
         revision, record = self._pending(scope, operation_id)
-        request = _request(record)
+        request = _validate_record(record)
         if record["phase"] != "FIRST_TERMINAL" or record["first"]["status"] != "FILLED":
             raise OpenIntentError("roundtrip first leg is not fully reconciled")
         binding = request.binding(first=False, amount=amount)
         _validate_record({**record, "phase": "SECOND_UNKNOWN", "second_amount": amount})
-        opening = isinstance(binding, SpotQuoteOrderBinding)
-        if opening:
+        storage = (
+            self._storage() if isinstance(binding, SpotQuoteOrderBinding) else None
+        )
+        if storage is not None:
             self.interlock.assert_opening_allowed()
-            self._storage().verify(scope=scope)
+            storage.verify(scope=scope)
         delta = _movements(request, record["first"], first=True)
         remaining = {
             asset: allocated + delta[asset]
@@ -229,30 +252,26 @@ class SpotRoundtripExecution:
         started = self._preflight(request, scope=scope, first=False, required=remaining)
         guard = (
             self.interlock.submission_guard()
-            if opening
+            if storage is not None
             else self.interlock.control.close_guard(
                 timeout_seconds=self.close_lock_timeout_seconds
             )
         )
         with guard:
             self._fresh(started, scope)
-            if opening:
-                self._storage().verify(scope=scope)
-            self.journal.prepare_second(
+            if storage is not None:
+                storage.verify(scope=scope)
+            revision = self.journal.prepare_second(
                 operation_id, amount, scope=scope, expected_revision=revision
             )
-            revision, _ = self._pending(scope, operation_id)
-            self._fresh(started, scope)
-            if opening:
-                self.interlock.assert_opening_allowed()
-                self._storage().verify(scope=scope)
-            order = self._dispatch(binding, scope=scope)
-            self.journal.record_order(
+            self._submit_prepared_leg(
                 operation_id,
-                order,
-                first=False,
+                binding,
                 scope=scope,
-                expected_revision=revision,
+                revision=revision,
+                started=started,
+                first=False,
+                opening_storage=storage,
             )
         return self._pending(scope, operation_id)[1]
 
@@ -260,7 +279,7 @@ class SpotRoundtripExecution:
         """Observe the exact UNKNOWN leg once; never submit, complete or rearm."""
         scope = self._scope()
         revision, record = self._pending(scope, operation_id)
-        request = _request(record)
+        request = _validate_record(record)
         if record["phase"] not in {"FIRST_UNKNOWN", "SECOND_UNKNOWN"}:
             return record
         first = record["phase"] == "FIRST_UNKNOWN"

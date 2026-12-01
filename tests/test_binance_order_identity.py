@@ -47,7 +47,22 @@ def test_submission_and_reconciliation_preserve_the_exact_identity(
     monkeypatch, identity, market_type
 ) -> None:
     client = BinanceClient(api_key="", api_secret="", market_type=market_type)
-    request = Mock(return_value={"status": "NEW"})
+    request = Mock(
+        return_value={
+            "status": "NEW",
+            "symbol": "BTCUSDT",
+            "orderId": 123,
+            "clientOrderId": identity,
+            "side": "BUY",
+            "type": "MARKET",
+            "origQty": "0.001",
+            **(
+                {"positionSide": "BOTH", "reduceOnly": False}
+                if market_type == "futures"
+                else {}
+            ),
+        }
+    )
     monkeypatch.setattr(client, "_request_dict", request)
     monkeypatch.setattr(client, "set_leverage", Mock())
 

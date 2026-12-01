@@ -417,7 +417,7 @@ def roundtrip_pending(connection: sqlite3.Connection) -> dict | None:
 
 def _save(
     connection: sqlite3.Connection, record: dict, *, complete: bool = False
-) -> None:
+) -> int:
     request = _validate_record(record)
     if complete is not (record["phase"] == "COMPLETE"):
         raise OpenIntentError("roundtrip completion differs from its phase")
@@ -427,14 +427,17 @@ def _save(
         "INSERT INTO spot_roundtrip VALUES (?, ?, ?, ?) ON CONFLICT(operation_id) DO UPDATE SET phase=excluded.phase, record_json=excluded.record_json, record_sha256=excluded.record_sha256",
         (request.operation_id, record["phase"], body, checksum),
     )
-    connection.execute(
-        "UPDATE spot_roundtrip_control SET revision=revision+1, completed_count=completed_count+?, active_operation_id=?, active_sha256=? WHERE id=1",
+    row = connection.execute(
+        "UPDATE spot_roundtrip_control SET revision=revision+1, completed_count=completed_count+?, active_operation_id=?, active_sha256=? WHERE id=1 RETURNING revision",
         (
             int(complete),
             None if complete else request.operation_id,
             None if complete else checksum,
         ),
-    )
+    ).fetchone()
+    if row is None:
+        raise OpenIntentError("roundtrip control record disappeared during mutation")
+    return row[0]
 
 
 def roundtrip_client_id_consumed(
@@ -465,8 +468,8 @@ class SpotRoundtripJournal:
         *,
         scope: BinanceExecutionScope,
         create: bool = True,
-    ) -> None:
-        """Reserve an explicit allocation and first UNKNOWN under the common writer."""
+    ) -> int:
+        """Reserve a first UNKNOWN and return its committed revision."""
         from .positions import PositionsStore
 
         if (
@@ -535,7 +538,7 @@ class SpotRoundtripJournal:
                 (request.operation_id,),
             ).fetchone():
                 raise OpenIntentError("roundtrip identity is already consumed")
-            _save(
+            return _save(
                 connection,
                 {
                     "format": 2 if request.fee_asset_allocations else 1,
@@ -608,7 +611,7 @@ class SpotRoundtripJournal:
         scope: BinanceExecutionScope,
         expected_revision: int,
         change,
-    ) -> None:
+    ) -> int:
         if (
             not isinstance(scope, BinanceExecutionScope)
             or scope.market_type != "spot"
@@ -644,7 +647,7 @@ class SpotRoundtripJournal:
                     "roundtrip changed during preflight or observation"
                 )
             complete = change(record)
-            _save(connection, record, complete=complete)
+            return _save(connection, record, complete=complete)
 
     def record_order(
         self,
@@ -720,7 +723,9 @@ class SpotRoundtripJournal:
         *,
         scope: BinanceExecutionScope,
         expected_revision: int,
-    ) -> None:
+    ) -> int:
+        """Reserve a second UNKNOWN and return its committed revision."""
+
         def change(record):
             if (
                 record["phase"] != "FIRST_TERMINAL"
@@ -730,7 +735,7 @@ class SpotRoundtripJournal:
             record["second_amount"], record["phase"] = amount, "SECOND_UNKNOWN"
             return False
 
-        self._change(
+        return self._change(
             operation_id,
             scope=scope,
             expected_revision=expected_revision,

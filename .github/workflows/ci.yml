@@ -57,6 +57,9 @@ jobs:
       - name: Audit financial terminology
         run: uv run --locked python tools/audit_financial_terminology.py
 
+      - name: Fetch original research test history
+        run: uv run --no-sync python -m tools.prepare_test_history
+
       - name: Run tests with coverage
         run: |
           uv run --locked coverage run --source=src/simple_ai_trading -m pytest -q

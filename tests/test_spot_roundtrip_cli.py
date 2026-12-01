@@ -121,8 +121,10 @@ class Venue:
                 dry_run,
                 client_order_id,
                 expected_scope,
+                before_dispatch,
             ):
                 assert (symbol, dry_run, expected_scope) == ("BTCUSDC", False, SCOPE)
+                before_dispatch()
                 return venue.fill("BUY", quote_quantity, client_order_id)
 
             def place_order(
@@ -134,6 +136,7 @@ class Venue:
                 dry_run,
                 client_order_id,
                 expected_scope,
+                before_dispatch,
             ):
                 assert (symbol, side, dry_run, expected_scope) == (
                     "BTCUSDC",
@@ -141,6 +144,7 @@ class Venue:
                     False,
                     SCOPE,
                 )
+                before_dispatch()
                 return venue.fill(side, f"{quantity:.8f}", client_order_id)
 
             def get_order(

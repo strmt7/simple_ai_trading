@@ -1,11 +1,12 @@
 """Real enrolled storage and constructed native responses; no network access."""
 
 from dataclasses import replace
+from fractions import Fraction
 import threading
 
 import pytest
 
-from simple_ai_trading.api import BinanceAPIError
+from simple_ai_trading.api import BinanceAPIError, BinanceClient
 from simple_ai_trading.binance_execution_scope import (
     BINANCE_SPOT_TESTNET,
     BinanceExecutionScope,
@@ -30,7 +31,6 @@ from simple_ai_trading.binance_spot_roundtrip_intents import (
     SpotRoundtripJournal,
     SpotRoundtripRequest,
 )
-from fractions import Fraction
 
 
 SCOPE = BinanceExecutionScope.from_api_key(
@@ -98,8 +98,9 @@ class Client:
             raise BinanceAPIError("commission scope changed")
         return self.schedule
 
-    def _write(self, amount, *, client_order_id, expected_scope):
+    def _write(self, amount, *, client_order_id, expected_scope, before_dispatch):
         assert expected_scope == self.scope
+        before_dispatch()
         revision, state = self.journal.pending(scope=expected_scope)
         assert revision >= 1
         first = state["phase"] == "FIRST_UNKNOWN"
@@ -291,6 +292,80 @@ def test_scope_rotation_and_expiry_fail_before_dispatch(tmp_path, monkeypatch):
     assert gateway.journal.pending(scope=SCOPE) is None
 
 
+@pytest.mark.parametrize("mode", ["buy-sell", "sell-buy"])
+@pytest.mark.parametrize("first", [True, False])
+def test_sdk_throttle_cannot_send_expired_roundtrip_leg(
+    tmp_path, monkeypatch, mode, first
+):
+    gateway, req, client, _ = setup(tmp_path, mode)
+    if not first:
+        gateway.submit_first(req)
+    clock = 0
+
+    def delay_dispatch():
+        nonlocal clock
+        clock += 6_000_000_000
+
+    monkeypatch.setattr(
+        "simple_ai_trading.binance_spot_roundtrip_execution.time.monotonic_ns",
+        lambda: clock,
+    )
+    native = BinanceClient("offline-gateway-key", "offline-secret", market_type="spot")
+    try:
+        monkeypatch.setattr(native, "get_account", client.get_account)
+        monkeypatch.setattr(
+            native, "get_spot_commission_schedule", client.get_spot_commission_schedule
+        )
+        monkeypatch.setattr(native, "_throttle", delay_dispatch)
+        monkeypatch.setattr(
+            native.session, "request", lambda *a, **k: pytest.fail("network forbidden")
+        )
+        live_gateway = replace(gateway, client=native)
+        with pytest.raises(OpenIntentError, match="expired"):
+            if first:
+                live_gateway.submit_first(req)
+            else:
+                live_gateway.submit_second(
+                    IDENTITY, amount="1" if mode == "buy-sell" else "100"
+                )
+    finally:
+        native.session.close()
+    assert clock > 0
+    _, pending = gateway.journal.pending(scope=SCOPE)
+    assert pending["phase"] == ("FIRST_UNKNOWN" if first else "SECOND_UNKNOWN")
+    assert pending["first" if first else "second"] is None
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_observation_after_prepare_revokes_that_revisions_dispatch(
+    tmp_path, monkeypatch, first
+):
+    gateway, req, client, _ = setup(tmp_path)
+    if not first:
+        gateway.submit_first(req)
+    prepare_name = "prepare" if first else "prepare_second"
+    prepare = getattr(SpotRoundtripJournal, prepare_name)
+
+    def observe_after_commit(journal, *args, **kwargs):
+        revision = prepare(journal, *args, **kwargs)
+        order = receipt(req, first=first, amount=None if first else "1")
+        journal.record_order(
+            IDENTITY, order, first=first, scope=SCOPE, expected_revision=revision
+        )
+        return revision
+
+    monkeypatch.setattr(SpotRoundtripJournal, prepare_name, observe_after_commit)
+    with pytest.raises(OpenIntentError, match="prepared roundtrip revision changed"):
+        if first:
+            gateway.submit_first(req)
+        else:
+            gateway.submit_second(IDENTITY, amount="1")
+    assert len(client.writes) == (0 if first else 1)
+    assert gateway.journal.pending(scope=SCOPE)[1]["phase"] == (
+        "FIRST_TERMINAL" if first else "SECOND_TERMINAL"
+    )
+
+
 @pytest.mark.parametrize(
     "damage",
     [
@@ -393,11 +468,11 @@ def test_storage_loss_inside_opening_guard_never_creates_or_dispatches(
     def interrupted(journal, request, *, scope, create):
         assert create is False
         if after_prepare:
-            original(journal, request, scope=scope, create=create)
+            revision = original(journal, request, scope=scope, create=create)
             storage.enrollment_path.unlink()
-        else:
-            journal.journal.path.rename(tmp_path / "retained.sqlite3")
-            original(journal, request, scope=scope, create=create)
+            return revision
+        journal.journal.path.rename(tmp_path / "retained.sqlite3")
+        return original(journal, request, scope=scope, create=create)
 
     monkeypatch.setattr(SpotRoundtripJournal, "prepare", interrupted)
     with pytest.raises(ValueError):
@@ -423,8 +498,6 @@ def test_second_principal_rejects_foreign_wallet_inventory_before_account_access
 
 
 def test_scoped_account_request_rejects_rotation_before_native_transport(monkeypatch):
-    from simple_ai_trading.api import BinanceClient
-
     client = BinanceClient("offline-key", "offline-secret", market_type="spot")
     try:
         scope = client.execution_scope()
@@ -439,8 +512,6 @@ def test_scoped_account_request_rejects_rotation_before_native_transport(monkeyp
 
 
 def test_scoped_account_request_reaches_transport_with_original_binding(monkeypatch):
-    from simple_ai_trading.api import BinanceClient
-
     client = BinanceClient("offline-key", "offline-secret", market_type="spot")
     try:
         scope = client.execution_scope()

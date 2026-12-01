@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from json import JSONDecodeError
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
 from simple_ai_trading.api import BinanceAPIError, BinanceClient
-from simple_ai_trading.autonomous import _submit_open_position
-from simple_ai_trading.positions import OpenPosition
+from simple_ai_trading.binance_owned_execution import submit_durable_open
+from simple_ai_trading.positions import OpenPosition, PositionsStore
 
 
 def _response(failure: str) -> Mock | requests.Timeout:
@@ -94,9 +95,14 @@ def test_existing_read_retry_budget_is_preserved(monkeypatch, failure) -> None:
 
 @pytest.mark.parametrize("query_found", [True, False])
 def test_autonomous_recovery_queries_before_any_resubmission(
-    monkeypatch, query_found
+    tmp_path, monkeypatch, enrolled_binance_runtime, query_found
 ) -> None:
-    client = BinanceClient(api_key="", api_secret="", max_retries=4)
+    client = BinanceClient(
+        api_key="offline-key", api_secret="offline-secret", max_retries=4
+    )
+    store = PositionsStore(tmp_path)
+    scope = client.execution_scope()
+    authority = enrolled_binance_runtime(store, scope, opening_policy_quote="USDT")
     identity = "sait-o-recovery123"
     position = OpenPosition(
         id="recovery123",
@@ -123,6 +129,15 @@ def test_autonomous_recovery_queries_before_any_resubmission(
             "side": "BUY",
             "type": "MARKET",
             "origQty": "0.001",
+            "fills": [
+                {
+                    "price": "50000",
+                    "qty": "0.001",
+                    "commission": "0",
+                    "commissionAsset": "BTC",
+                    "tradeId": 10,
+                }
+            ],
         }
         if query_found
         else {"code": -2013, "msg": "order not found"}
@@ -131,24 +146,29 @@ def test_autonomous_recovery_queries_before_any_resubmission(
     monkeypatch.setattr(client.session, "request", request)
     monkeypatch.setattr(client, "_throttle", Mock())
 
-    def unsigned_test_transport(method, path, params=None, *, signed=False, label=""):
-        # Retain production submission, transport and recovery; omit only signing.
-        return client._request(method, path, params, signed=False)
-
-    monkeypatch.setattr(client, "_request_dict", unsigned_test_transport)
-    if query_found:
-        result = _submit_open_position(client, position)
-        assert result.open_client_order_id == identity
-        assert result.open_exchange_order_id == "123"
-        assert result.exchange_status == "FILLED"
-    else:
-        with pytest.raises(BinanceAPIError, match="order not found"):
-            _submit_open_position(client, position)
-        assert position.open_exchange_order_id == ""
+    try:
+        if query_found:
+            result = submit_durable_open(client, position, store, interlock=authority)
+            assert result.position.open_client_order_id == identity
+            assert result.position.open_exchange_order_id == "123"
+            assert result.position.exchange_status == "FILLED"
+            assert store.opening_intents.pending_position(scope=scope) is None
+        else:
+            with pytest.raises(BinanceAPIError, match="order not found"):
+                submit_durable_open(client, position, store, interlock=authority)
+            assert (
+                store.opening_intents.pending_position(scope=scope).open_client_order_id
+                == identity
+            )
+            assert store.load_open() == []
+    finally:
+        client.session.close()
 
     assert [call.args[0] for call in request.call_args_list] == ["POST", "GET"]
-    assert request.call_args_list[0].kwargs["params"]["newClientOrderId"] == identity
-    assert request.call_args_list[1].kwargs["params"]["origClientOrderId"] == identity
+    sent = parse_qs(urlsplit(request.call_args_list[0].args[1]).query)
+    observed = parse_qs(urlsplit(request.call_args_list[1].args[1]).query)
+    assert sent["newClientOrderId"] == [identity]
+    assert observed["origClientOrderId"] == [identity]
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])

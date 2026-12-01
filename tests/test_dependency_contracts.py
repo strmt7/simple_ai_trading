@@ -14,13 +14,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_tornado_optional_security_pin_matches_lock() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert (
-        "tornado==6.6" in project["project"]["optional-dependencies"]["microstructure"]
+    requirements = project["project"]["optional-dependencies"]["microstructure"]
+    version = next(
+        item.removeprefix("tornado==")
+        for item in requirements
+        if item.startswith("tornado==")
     )
+    assert tuple(int(part) for part in version.split(".")) >= (6, 6, 1)
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     assert [
         item["version"] for item in lock["package"] if item["name"] == "tornado"
-    ] == ["6.6"]
+    ] == [version]
 
 
 def test_urllib3_security_floor_and_lock_exclude_deflate_loop_versions() -> None:
@@ -86,10 +90,13 @@ def test_super_linter_excludes_both_raw_roots_not_authored_research() -> None:
         "data/example/raw/source.md",
         "docs/model-research/polymarket/raw/example/source.md",
         "/runner/project/data/example/raw/source.md",
+        "docs/review/2026-09-04/paradex-fee-source/fees.md",
+        "docs/review/2026-09-04/paradex-fee-source/profiles.md",
     ):
         assert re.search(pattern, path)
     for path in (
         "docs/review/2026-09-04/model-evidence-reassessment.md",
+        "docs/review/2026-09-04/paradex-fee-source/review.md",
         "docs/model-research/polymarket/review.md",
         "src/simple_ai_trading/model_lab.py",
     ):

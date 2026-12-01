@@ -30,6 +30,14 @@ class ReleaseMetadata:
     package_version: str
     package_base: str
 
+    def environment(self) -> dict[str, str]:
+        return {
+            "RELEASE_VERSION": self.release_version,
+            "RELEASE_TAG": self.release_tag,
+            "PACKAGE_VERSION": self.package_version,
+            "PACKAGE_BASE": self.package_base,
+        }
+
 
 def pep440_to_beta_semver(value: str) -> str:
     match = PEP440_BETA_PATTERN.fullmatch(value.strip())
@@ -128,12 +136,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    values = {
-        "RELEASE_VERSION": metadata.release_version,
-        "RELEASE_TAG": metadata.release_tag,
-        "PACKAGE_VERSION": metadata.package_version,
-        "PACKAGE_BASE": metadata.package_base,
-    }
+    values = metadata.environment()
     if args.json_output is not None:
         args.json_output.parent.mkdir(parents=True, exist_ok=True)
         args.json_output.write_text(json.dumps(values, indent=2, sort_keys=True) + "\n", encoding="utf-8")

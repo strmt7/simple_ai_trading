@@ -1638,6 +1638,71 @@ def test_official_client_builder_pins_version_and_skips_wallet_mutation(
     assert len(captured) == 1
 
 
+def test_locked_sdk_pin_uses_current_construction_path_without_network(monkeypatch):
+    from polymarket import SecureClient
+
+    client = FakeUnifiedClient()
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs["validate_credentials"])
+        return client
+
+    monkeypatch.setattr(SecureClient, "_create", create)
+    venue = OfficialPolymarketUnifiedRedemptionVenue(_credentials())
+    try:
+        assert venue._client is client
+        assert calls == [True]
+    finally:
+        venue.close()
+    assert client.closed is True
+
+
+@pytest.mark.parametrize("failure", ["wallet_identity", "session_setup"])
+def test_redemption_venue_releases_owned_sdk_on_constructor_failure(
+    monkeypatch, failure
+):
+    client = FakeUnifiedClient()
+    monkeypatch.setattr(
+        OfficialPolymarketUnifiedRedemptionVenue, "_build_client", lambda self: client
+    )
+
+    def make_session():
+        if failure == "wallet_identity":
+            pytest.fail("wallet identity must be validated before creating the session")
+        raise OSError("session factory failed")
+
+    monkeypatch.setattr(settlement_module.requests, "Session", make_session)
+    if failure == "wallet_identity":
+        client.wallet_type = "GNOSIS_SAFE"
+        with pytest.raises(PolymarketLiveBlocked, match="wallet identity differs"):
+            OfficialPolymarketUnifiedRedemptionVenue(_credentials())
+    else:
+        with pytest.raises(OSError, match="session factory failed"):
+            OfficialPolymarketUnifiedRedemptionVenue(_credentials())
+    assert client.closed is True
+
+
+def test_redemption_venue_closes_http_session_if_sdk_close_raises(monkeypatch):
+    client = FakeUnifiedClient()
+    venue = OfficialPolymarketUnifiedRedemptionVenue(_credentials(), client=client)
+    http_closed = []
+    real_close = venue.session.close
+
+    def fail():
+        raise OSError("SDK close failed")
+
+    def close_http():
+        real_close()
+        http_closed.append(True)
+
+    monkeypatch.setattr(client, "close", fail)
+    monkeypatch.setattr(venue.session, "close", close_http)
+    with pytest.raises(OSError, match="SDK close failed"):
+        venue.close()
+    assert http_closed == [True]
+
+
 @pytest.mark.parametrize("deployed", [False, True])
 def test_official_smart_wallet_builder_checks_deployment_without_creating_it(
     monkeypatch: pytest.MonkeyPatch,

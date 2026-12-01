@@ -275,7 +275,7 @@ def test_all_remote_github_actions_are_commit_pinned() -> None:
 
 def test_full_test_workflows_use_locked_uv_environments() -> None:
     ci = _read(".github/workflows/ci.yml")
-    release = _read(".github/actions/windows-beta-release/action.yml")
+    release = _read(".github/workflows/release.yml")
     setup_uv = "astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2"
     assert ci.count(setup_uv) == 2
     assert setup_uv in release
@@ -291,6 +291,8 @@ def test_full_test_workflows_use_locked_uv_environments() -> None:
     )
     assert "pip install" not in ci
     assert "pip install" not in release
+    assert "uv run --no-sync python -m tools.prepare_test_history" in ci
+    assert "uv run --no-sync python -m tools.prepare_test_history" in release
     assert '$ErrorActionPreference = "Stop"' in ci
     assert "$PSNativeCommandUseErrorActionPreference = $true" in ci
 

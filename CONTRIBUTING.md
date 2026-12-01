@@ -35,7 +35,9 @@ uv run --locked --group test python -m ruff format --check src/simple_ai_trading
 ```
 
 Run focused tests during iteration and the affected domain at a behavior
-checkpoint. At a shared-core or release verification boundary, use:
+checkpoint. For a fresh clone, fetch the original public Git history required
+by the historical research tests with `uv run --no-sync python -m tools.prepare_test_history`.
+At a shared-core or release verification boundary, use:
 
 ```bash
 uv run --locked --group test python -m coverage run -m pytest

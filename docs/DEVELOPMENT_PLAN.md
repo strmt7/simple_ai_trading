@@ -172,9 +172,9 @@ flowchart TD
 
 The [first repair phase](review/2026-11-11/feedback-repair/review.md) passes the
 affected cases and local Ruff, terminology and Vulture scopes. Historical text
-bindings are now content-specific. Markdown/workflow issues and hosted/full-suite
-acceptance remain open. Continue `EXEC-01` without repeatedly running these
-unchanged successful scopes or turning historical formatting into a broad phase.
+bindings are now content-specific. The current workflow fetches original research
+Git objects before the broad test lane. The Markdown exception is limited to the
+two hash-bound publisher extracts. Hosted and full-suite acceptance remain open.
 
 Use the retained exact-commit logs: four terminology findings, 13 Ruff import
 diagnostics, nine unused-parameter diagnostics, nine Markdown diagnostic instances
@@ -227,9 +227,10 @@ bind policy and the strict position pair atomically before UNKNOWN, then recheck
 through actual SDK dispatch after throttling. Autonomous and CLI ordinary owned
 openings use this path; owned closes and recovery retain separate authority.
 The [procedure](BINANCE_CAPITAL_POLICY.md) preserves Stop and cash history.
-Paired/alternate writers, complete intent/generation fencing, native valuation
-and the remaining state contract below still require integration. This slice
-does not complete M2 or justify delaying independent M3 preparation.
+The paired Spot path now rechecks committed leg revisions, preflight age and
+scope at the SDK send boundary. Opening legs also recheck their lease and enrolled
+execution storage. Paired loss-policy accounting, alternate writers, complete
+intent/generation fencing and native valuation still require integration.
 
 The [cash-peak repair](review/2026-11-11/cash-peak-risk/review.md) fixes a reproduced
 Binance capital-admission defect: retracement of settled gains was treated as zero
@@ -455,8 +456,9 @@ pins or create replacement PRs unnecessarily.
 
 ### DIST-01 and IP-01 — Portable installation and commercial boundary
 
-First provide a validation path that performs zero release/tag/draft mutations;
-the current release composite is not that path. Test supported same-OS/architecture
+The manual [beta workflow](../.github/workflows/release.yml) defaults to a
+read-only candidate build. The publication job requires explicit opt-in and
+verifies artifacts before any release change. Test supported same-OS/architecture
 clean-host installation, missing dependency provisioning from reviewed locks,
 uninstall/upgrade, offline/driver failure and CLI/native parity. Discover or
 accept configured tools/paths instead of assuming a developer installation.

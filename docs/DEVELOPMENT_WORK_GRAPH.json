@@ -199,6 +199,7 @@
       "priority": 1,
       "scope_refs": [
         "tools/audit_financial_terminology.py",
+        "tools/prepare_test_history.py",
         ".github/workflows/ci.yml",
         ".github/workflows/ruff.yml",
         ".github/workflows/vulture.yml",
@@ -207,7 +208,7 @@
       "status": "partially_complete",
       "title": "Restore useful mainline feedback",
       "progress_evidence": "docs/review/2026-11-11/feedback-repair/evidence.json",
-      "remaining": "Retained-source Markdown and workflow advisory treatment; current broad-suite and hosted acceptance remain unproved.",
+      "remaining": "Historical Git preflight and targeted lint repairs are in place. Protected-input availability, stale fixture repair, current broad-suite and hosted acceptance remain open.",
       "terminology_followup": {
         "path": "docs/review/2026-11-11/opening-numerics/publication-check.json",
         "result_sha256": "36b1782369cbd5b0b20f4697a40aeb3c36db55fb651f782ed4809a3627f10d11",
@@ -252,12 +253,13 @@
         "src/simple_ai_trading/binance_capital_policy_cli.py",
         "src/simple_ai_trading/binance_capital_state.py",
         "src/simple_ai_trading/binance_owned_execution.py",
+        "src/simple_ai_trading/binance_spot_roundtrip_execution.py",
         "src/simple_ai_trading/api.py"
       ],
       "status": "partially_complete",
       "title": "Durable policy, loss and recovery authority",
       "progress_evidence": "docs/review/2026-11-11/opening-policy-transaction/evidence.json",
-      "remaining": "Paired/alternate final admission, Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision.",
+      "remaining": "Paired loss-policy accounting and alternate writer admission, Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision.",
       "entry_boundary_validation": {
         "path": "docs/review/2026-11-11/opening-numerics/evidence.json",
         "classification": "Reproduced malformed-decision admission repaired; explicit model/AI approvals and finite numerical construction. Final policy/generation and universal writer integration remain open.",
@@ -481,11 +483,12 @@
       "priority": 2,
       "scope_refs": [
         ".github/workflows/release.yml",
-        ".github/actions/windows-beta-release/action.yml",
+        "tools/publish_windows_beta.py",
         "pyproject.toml"
       ],
-      "status": "planned",
-      "title": "Mutation-free validation and portable clean-host installation"
+      "status": "partially_complete",
+      "title": "Mutation-free validation and portable clean-host installation",
+      "remaining": "The workflow has a read-only validation job and an opt-in publication job. Hosted Windows candidate verification, supported clean-host lifecycle tests and failure recovery remain open."
     },
     {
       "depends_on": [

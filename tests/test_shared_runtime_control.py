@@ -221,7 +221,7 @@ print('guard_released')
             outcomes.put(
                 run_captured_process(
                     [
-                        str(Path(sys.executable).resolve()),
+                        sys.executable,
                         "-c",
                         worker,
                         str(path),

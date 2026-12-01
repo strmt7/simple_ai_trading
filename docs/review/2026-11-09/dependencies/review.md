@@ -9,7 +9,7 @@ hosted closure requires publication and GitHub's subsequent evaluation.
 Subsequent API readback at 16:57 UTC for published commit
 `969b06d912dbe15da742171225a7cff12b2dd09c` confirmed all 17 alerts fixed and zero
 open Dependabot alerts. The five superseded dependency PRs (#24, #23, #22, #18,
-#17) were closed. The leased historical rewrite and connector-created development
+and #17) were closed. The leased historical rewrite and connector-created development
 commit were published with exact tree/attribution verification. This closes the
 audited dependency alerts, not every hosted code-quality finding or release gate.
 
