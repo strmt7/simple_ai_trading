@@ -1,0 +1,31 @@
+{
+  "parent": "0734bc4ab8d25b9fb11624343045ac2abf4b1e77",
+  "captured_at_utc": "2026-12-01T20:57:08+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "6e5579ee41d0ba3f2d5ca271c1b6fc4454d136a9565b43985b20f42743431a3d",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "7bd543688177bc44a1c466c62b2a34d310aefaa4d640db8065821f34615a88c9",
+    "docs/review/2026-12-01/common-terminal-holdout/review.md": "4cbee8f915fc3aa5e5fee6d7b794ab677c3c0c07cbfefb69475aaf100d53c068",
+    "src/simple_ai_trading/training_suite.py": "4003374e406f768706757d36beadf772baa86eddee58fc9422708f99da8aed26",
+    "tests/test_training_suite.py": "b2cc0188b647a23e22cf5c82a3a450dea602c24c4242ddd644fb9f45e79ed761"
+  },
+  "verification": {
+    "baseline_overlapping_source_minutes": [
+      399,
+      400,
+      401,
+      402,
+      403
+    ],
+    "baseline_junit_sha256": "13beaee7f9765ebb4cc72c95459e23232882ffe8590a838d372591d53baca37a",
+    "passing_tests": 200,
+    "changed_lines": 29,
+    "covered_changed_lines": 29,
+    "junit_sha256": "0d1485aefa59295afcc9c99890dc201fcd5cb300c36ab9c5ca34b3fe26a18cdc",
+    "diff_coverage_sha256": "0d015fed05131d3145e0b8002bca1a1c8e45d5cb874bed59e69db8868b1c4d7d"
+  },
+  "qualification": {
+    "source_inputs": "generated offline test candles",
+    "venue_requests": 0,
+    "production_models_fit": 0
+  }
+}

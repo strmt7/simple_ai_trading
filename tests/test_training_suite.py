@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -94,6 +95,13 @@ def _rows(n: int) -> list[ModelRow]:
     return [ModelRow(timestamp=i, close=1.0, features=(0.1, 0.2), label=i % 2) for i in range(n)]
 
 
+def _candle_clock_rows(candles: Sequence[Candle]) -> list[ModelRow]:
+    return [
+        replace(row, timestamp=candle.close_time)
+        for row, candle in zip(_rows(len(candles)), candles, strict=True)
+    ]
+
+
 def _passing_terminal_gate(
     rows: Sequence[ModelRow],
     *_args,
@@ -167,10 +175,11 @@ def _configure_terminal_audit_failure_path(
         risk_per_trade=0.01,
         seed=7,
     )
-    rows = _rows(100)
     feature_cfg = default_config_for("conservative", ())
     monkeypatch.setattr(
-        training_suite, "make_advanced_rows", lambda *_a, **_k: list(rows)
+        training_suite,
+        "make_advanced_rows",
+        lambda candles, *_a, **_k: _candle_clock_rows(candles),
     )
     monkeypatch.setattr(
         training_suite, "_candidate_grid", lambda _training: [candidate]
@@ -181,7 +190,7 @@ def _configure_terminal_audit_failure_path(
     monkeypatch.setattr(
         training_suite,
         "_rows_for_candidate",
-        lambda *_a, **_k: (list(rows), feature_cfg),
+        lambda candles, *_a, **_k: (_candle_clock_rows(candles), feature_cfg),
     )
     monkeypatch.setattr(
         training_suite,
@@ -747,32 +756,35 @@ def test_walk_forward_split_large_rows_splits_properly() -> None:
     assert len(test) >= 5
 
 
-def test_terminal_holdout_reservation_is_chronological_and_purged() -> None:
-    rows = _rows(100)
-
-    development, terminal = training_suite._reserve_terminal_holdout(rows, purge_gap=3)
-
-    assert [row.timestamp for row in development] == list(range(77))
-    assert [row.timestamp for row in terminal] == list(range(80, 100))
-    assert set(row.timestamp for row in development).isdisjoint(row.timestamp for row in terminal)
+@pytest.mark.parametrize(("count", "expected_index"), [(10, 5), (100, 80)])
+def test_terminal_holdout_boundary_uses_source_candles(
+    count: int, expected_index: int
+) -> None:
+    candles = _synthetic_candles(count)
+    assert training_suite._terminal_holdout_start_index(candles) == expected_index
 
 
-def test_terminal_holdout_reservation_fails_closed_for_tiny_inputs() -> None:
-    rows = _rows(9)
-
-    development, terminal = training_suite._reserve_terminal_holdout(rows, purge_gap=3)
-
-    assert development == []
-    assert terminal == rows
-    assert development is not terminal
+def test_terminal_holdout_boundary_fails_closed_for_tiny_inputs() -> None:
+    with pytest.raises(
+        ValueError, match="Insufficient candles to reserve terminal holdout"
+    ):
+        training_suite._terminal_holdout_start_index(_synthetic_candles(9))
 
 
-def test_terminal_holdout_reservation_rejects_non_chronological_rows() -> None:
-    rows = _rows(12)
-    rows[6], rows[7] = rows[7], rows[6]
+def test_terminal_holdout_boundary_rejects_non_chronological_candles() -> None:
+    candles = _synthetic_candles(12)
+    candles[6], candles[7] = candles[7], candles[6]
 
     with pytest.raises(ValueError, match="strictly chronological"):
-        training_suite._reserve_terminal_holdout(rows, purge_gap=3)
+        training_suite._terminal_holdout_start_index(candles)
+
+
+@pytest.mark.parametrize("close_time", [True, -1, 320000.5])
+def test_terminal_holdout_boundary_rejects_ambiguous_source_times(close_time) -> None:
+    candles = _synthetic_candles(12)
+    candles[5] = replace(candles[5], close_time=close_time)
+    with pytest.raises(ValueError, match="must be nonnegative integers"):
+        training_suite._terminal_holdout_start_index(candles)
 
 
 def test_terminal_row_fingerprint_binds_every_feature_value() -> None:
@@ -2052,7 +2064,7 @@ def test_train_for_objective_keeps_terminal_rows_sealed_until_final_model(
         risk_per_trade=0.01,
         seed=7,
     )
-    candidate_rows = _rows(100)
+    candles = _synthetic_candles(n=260)
     feature_cfg = default_config_for("conservative", ())
     backtest_windows: list[tuple[int, int]] = []
     gate_windows: list[tuple[int, int]] = []
@@ -2064,7 +2076,7 @@ def test_train_for_objective_keeps_terminal_rows_sealed_until_final_model(
     monkeypatch.setattr(
         training_suite,
         "_rows_for_candidate",
-        lambda *_a, **_k: (list(candidate_rows), feature_cfg),
+        lambda candles, *_a, **_k: (_candle_clock_rows(candles), feature_cfg),
     )
     monkeypatch.setattr(
         training_suite,
@@ -2155,7 +2167,7 @@ def test_train_for_objective_keeps_terminal_rows_sealed_until_final_model(
 
     ledger = TerminalHoldoutLedger(tmp_path / "terminal-ledger.sqlite3")
     outcome = train_for_objective(
-        _synthetic_candles(n=260),
+        candles,
         StrategyConfig(),
         objective,
         output_dir=tmp_path,
@@ -2166,13 +2178,13 @@ def test_train_for_objective_keeps_terminal_rows_sealed_until_final_model(
         terminal_symbol="BTCUSDT",
     )
 
-    expected_development_end = 80 - training_suite._label_purge_gap(feature_cfg) - 1
-    assert gate_windows == [(0, expected_development_end)]
-    assert ablation_windows == [(0, expected_development_end)]
-    assert backtest_windows == [(0, expected_development_end), (80, 99)]
+    expected_development = (candles[0].close_time, candles[207].close_time)
+    expected_terminal = (candles[208].close_time, candles[-1].close_time)
+    assert gate_windows == [expected_development]
+    assert ablation_windows == [expected_development]
+    assert backtest_windows == [expected_development, expected_terminal]
     terminal = outcome.selection_risk["terminal_holdout"]
-    assert terminal["start_timestamp"] == 80
-    assert terminal["end_timestamp"] == 99
+    assert (terminal["start_timestamp"], terminal["end_timestamp"]) == expected_terminal
     assert terminal["meta_label_enabled"] is True
     assert terminal["evaluation_count"] == 1
     assert terminal["reservation"]["status"] == "complete"
@@ -2193,8 +2205,159 @@ def test_train_for_objective_keeps_terminal_rows_sealed_until_final_model(
             terminal_ledger=ledger,
             terminal_symbol="BTCUSDT",
         )
-    assert backtest_windows.count((80, 99)) == 1
+    assert backtest_windows.count(expected_terminal) == 1
     assert not (reuse_dir / "model_conservative.json").exists()
+
+
+def test_terminal_role_is_fixed_across_candidate_label_horizons(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candles = _synthetic_candles(n=500)
+    terminal_start = candles[400].close_time
+    terminal_end = candles[-1].close_time
+    objective = ObjectiveSpec(
+        name="conservative",
+        label="Synthetic chronology test",
+        summary="Synthetic chronology test",
+        long_description="Tests candidate selection with a fixed terminal window.",
+        scorer=lambda result: result.realized_pnl,
+        min_closed_trades=0,
+        min_edge_vs_buy_hold=None,
+        min_market_edge_pct=None,
+    )
+    candidates = _candidate_grid(_default_training(objective))
+    short, long = (
+        next(
+            candidate
+            for candidate in candidates
+            if candidate.label_mode == "forward_return"
+            and candidate.label_lookahead_multiplier == multiplier
+        )
+        for multiplier in (0.25, 1.75)
+    )
+    backtests: list[tuple[int, int, int, str]] = []
+
+    def fit(rows, feature_cfg, **_kwargs):
+        model = _fake_trained_model(len(rows[0].features))
+        model.bias = float(feature_cfg.label_lookahead)
+        return model, SimpleNamespace(row_count=len(rows), positive_rate=0.5)
+
+    def backtest(rows, model, _strategy, **_kwargs):
+        backtests.append(
+            (
+                rows[0].timestamp,
+                rows[-1].timestamp,
+                int(model.bias),
+                training_suite._model_rows_fingerprint(rows),
+            )
+        )
+        return _make_result(realized_pnl=30 + model.bias + rows[-1].close / 1_000)
+
+    monkeypatch.setattr(training_suite, "get_objective", lambda _name: objective)
+    monkeypatch.setattr(
+        training_suite, "_candidate_grid", lambda _training: [short, long]
+    )
+    monkeypatch.setattr(
+        training_suite,
+        "_local_refinement_candidates",
+        lambda candidate: [
+            replace(candidate, learning_rate=candidate.learning_rate * 0.75)
+        ],
+    )
+    monkeypatch.setattr(training_suite, "train_advanced", fit)
+    monkeypatch.setattr(training_suite, "run_backtest", backtest)
+    monkeypatch.setattr(
+        training_suite,
+        "calibrate_probability_temperature",
+        lambda *_a, **_k: SimpleNamespace(status="fail"),
+    )
+    monkeypatch.setattr(
+        training_suite,
+        "_calibrate_candidate_threshold",
+        lambda *_a, **_k: (0.6, "fixture", None),
+    )
+    monkeypatch.setattr(
+        training_suite, "_refine_threshold_on_selection_rows", lambda *_a, **_k: None
+    )
+    monkeypatch.setattr(
+        training_suite, "_purged_walk_forward_gate", lambda *_a, **_k: {"passed": True}
+    )
+    monkeypatch.setattr(
+        training_suite, "optimize_hybrid_model_zoo", lambda *_a, **_k: None
+    )
+    monkeypatch.setattr(
+        training_suite, "_feature_ablation_report", lambda *_a, **_k: []
+    )
+    monkeypatch.setattr(
+        training_suite,
+        "build_meta_label_report",
+        lambda *_a, **_k: SimpleNamespace(policy={}, asdict=lambda: {}),
+    )
+    monkeypatch.setattr(
+        training_suite,
+        "_selection_risk_report",
+        lambda best, *_a, **_k: {"passed": True, "deflated_score": best["score"]},
+    )
+
+    def train(source: list[Candle], output: Path) -> tuple[object, dict[str, object]]:
+        backtests.clear()
+        ledger = TerminalHoldoutLedger(output / "terminal.sqlite3")
+        outcome = train_for_objective(
+            source,
+            StrategyConfig(),
+            objective,
+            market_type="spot",
+            starting_cash=1_000,
+            output_dir=output,
+            max_workers=1,
+            compute_backend="cpu",
+            terminal_ledger=ledger,
+            terminal_symbol="BTCUSDT",
+        )
+        assert outcome.best_params["label_lookahead_multiplier"] == 1.75
+        assert outcome.selection_risk is not None
+        terminal = outcome.selection_risk["terminal_holdout"]
+        assert isinstance(terminal, dict)
+        assert ledger.evidence_matches(terminal["reservation"])
+        return outcome.selection_risk["development_selected_score"], terminal
+
+    first_score, first_terminal = train(candles, tmp_path / "first")
+    first_backtests = tuple(backtests)
+    assert backtests[-1][0] == terminal_start
+    assert backtests[-1][1] <= terminal_end
+    assert {lookahead for _, _, lookahead, _ in backtests[:-1]} == {2, 14}
+    assert all(
+        last_timestamp + (lookahead + 1) * 60_000 < terminal_start
+        for _, last_timestamp, lookahead, _ in backtests[:-1]
+    )
+
+    changed = [
+        replace(
+            candle,
+            open=candle.open * 2,
+            high=candle.high * 2,
+            low=candle.low * 2,
+            close=candle.close * 2,
+        )
+        if candle.close_time >= terminal_start
+        else candle
+        for candle in candles
+    ]
+    second_score, second_terminal = train(changed, tmp_path / "changed-terminal")
+    assert tuple(backtests[:-1]) == first_backtests[:-1]
+    assert backtests[-1][:3] == first_backtests[-1][:3]
+    assert first_score == second_score
+    assert (
+        first_terminal["dataset_fingerprint"] != second_terminal["dataset_fingerprint"]
+    )
+    assert (
+        first_terminal["source_interval"]
+        == second_terminal["source_interval"]
+        == {
+            "start_timestamp": terminal_start,
+            "end_timestamp": terminal_end,
+        }
+    )
 
 
 def test_terminal_evaluation_failure_is_finalized_without_masking_primary_error(
@@ -2538,7 +2701,7 @@ def test_train_for_objective_gpu_backend_forces_sequential_workers(
     monkeypatch.setattr(
         training_suite,
         "make_advanced_rows",
-        lambda *_args, **_kwargs: _rows(220),
+        lambda candles, *_a, **_k: _candle_clock_rows(candles),
     )
     observed: list[tuple[str, int, int]] = []
 

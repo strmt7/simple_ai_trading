@@ -2,8 +2,8 @@
 
 For every registered objective (Conservative / Regular / Aggressive) the suite:
 
-1. Expands candles into candidate-specific advanced feature vectors.
-2. Seals a purged terminal suffix before any model or policy selection.
+1. Seals a common terminal candle interval before building candidate labels.
+2. Expands the development candles into candidate-specific advanced feature vectors.
 3. Splits development rows into fit/calibration, selection, and validation.
 4. Evaluates a curated hyperparameter grid; each candidate is an independent,
    picklable unit of work dispatched through a ``ProcessPoolExecutor`` when
@@ -29,7 +29,8 @@ import os
 import struct
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
-from itertools import product
+from itertools import pairwise, product
+from numbers import Integral
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -641,28 +642,27 @@ def _walk_forward_split(
     return list(rows[:train_end]), list(rows[split:])
 
 
-def _reserve_terminal_holdout(
-    rows: Sequence[ModelRow],
-    *,
-    purge_gap: int,
-) -> tuple[list[ModelRow], list[ModelRow]]:
-    """Seal the terminal suffix before any candidate or policy selection."""
+def _terminal_holdout_start_index(candles: Sequence[Candle]) -> int:
+    """Locate the terminal role using only the source candle chronology."""
 
-    ordered = list(rows)
+    if len(candles) < 10:
+        raise ValueError("Insufficient candles to reserve terminal holdout")
     if any(
-        int(current.timestamp) <= int(previous.timestamp)
-        for previous, current in zip(ordered, ordered[1:])
+        isinstance(candle.close_time, bool)
+        or not isinstance(candle.close_time, Integral)
+        or candle.close_time < 0
+        for candle in candles
     ):
-        raise ValueError("terminal holdout rows must be strictly chronological")
-    if len(ordered) < 10:
-        # The generic walk-forward helper mirrors tiny inputs on both sides.
-        # A terminal holdout must instead fail closed without any row overlap.
-        return [], ordered
-    return _walk_forward_split(
-        ordered,
-        eval_ratio=_TERMINAL_HOLDOUT_RATIO,
-        purge_gap=purge_gap,
-    )
+        raise ValueError(
+            "terminal holdout candle close times must be nonnegative integers"
+        )
+    if any(
+        current.close_time <= previous.close_time
+        for previous, current in pairwise(candles)
+    ):
+        raise ValueError("terminal holdout candles must be strictly chronological")
+    split = int(len(candles) * (1.0 - _TERMINAL_HOLDOUT_RATIO))
+    return max(5, min(len(candles) - 5, split))
 
 
 def _purged_walk_forward_splits(
@@ -1766,7 +1766,7 @@ def _evaluate_candidate(payload: dict[str, Any]) -> dict[str, Any]:
     base_rows_train: list[ModelRow] = payload["rows_train"]
     base_rows_eval: list[ModelRow] = payload["rows_eval"]
     base_feature_cfg: AdvancedFeatureConfig = payload["feature_cfg"]
-    candle_payload: Sequence[Candle] | None = payload.get("candles")
+    development_candles: Sequence[Candle] | None = payload.get("candles")
     base_strategy: StrategyConfig = payload["base_strategy"]
     objective_name: str = payload["objective"]
     market_type: str = payload["market_type"]
@@ -1779,22 +1779,18 @@ def _evaluate_candidate(payload: dict[str, Any]) -> dict[str, Any]:
     objective = get_objective(objective_name)
     training = _default_training(objective)
     strategy = _strategy_for_candidate(base_strategy, candidate, training)
-    if candle_payload is not None:
-        all_rows, feature_cfg = _rows_for_candidate(
-            candle_payload,
+    if development_candles is not None:
+        development_rows, feature_cfg = _rows_for_candidate(
+            development_candles,
             [],
             base_feature_cfg,
             candidate,
             strategy=strategy,
             compute_backend=compute_backend,
         )
-        if not all_rows:
+        if not development_rows:
             raise ValueError("Candidate label profile produced zero advanced training rows")
         purge_gap = _label_purge_gap(feature_cfg)
-        development_rows, _terminal_rows = _reserve_terminal_holdout(
-            all_rows,
-            purge_gap=purge_gap,
-        )
         rows_train, rows_eval = _walk_forward_split(
             development_rows,
             purge_gap=purge_gap,
@@ -2119,12 +2115,22 @@ def train_for_objective(
     """
 
     candle_list = list(candles)
+    terminal_start_index = len(candle_list)
+    development_candles = candle_list
+    if runner is None:
+        terminal_start_index = _terminal_holdout_start_index(candle_list)
+        # Candidate rows can use only labels completed within the supplied candles.
+        development_candles = candle_list[:terminal_start_index]
     feature_cfg = _cost_aware_feature_config(
         default_config_for(objective.name, base_strategy.enabled_features),
         base_strategy,
     )
     effective_compute_backend = effective_training_backend_name(compute_backend)
-    rows = make_advanced_rows(candle_list, feature_cfg, compute_backend=effective_compute_backend)
+    rows = make_advanced_rows(
+        development_candles,
+        feature_cfg,
+        compute_backend=effective_compute_backend,
+    )
     if not rows:
         raise ValueError("Insufficient candles to build advanced training rows")
     training = _default_training(objective)
@@ -2134,17 +2140,7 @@ def train_for_objective(
     if not candidates:
         raise ValueError("Candidate grid produced zero evaluable entries")
     base_purge_gap = _label_purge_gap(feature_cfg)
-    if runner is None:
-        development_rows, _terminal_rows = _reserve_terminal_holdout(
-            rows,
-            purge_gap=base_purge_gap,
-        )
-        train_rows, eval_rows = _walk_forward_split(
-            development_rows,
-            purge_gap=base_purge_gap,
-        )
-    else:
-        train_rows, eval_rows = _walk_forward_split(rows, purge_gap=base_purge_gap)
+    train_rows, eval_rows = _walk_forward_split(rows, purge_gap=base_purge_gap)
     effective_score_batch_size = int(score_batch_size if score_batch_size is not None else batch_size)
 
     if runner is not None:
@@ -2189,7 +2185,7 @@ def train_for_objective(
                 "candidate": candidate,
                 "rows_train": train_rows,
                 "rows_eval": eval_rows,
-                "candles": candle_list,
+                "candles": development_candles,
                 "feature_cfg": feature_cfg,
                 "base_strategy": base_strategy,
                 "objective": objective.name,
@@ -2222,43 +2218,49 @@ def train_for_objective(
     if runner is None:
         for local_candidate in _local_refinement_candidates(best["candidate"]):
             local_refinement_candidates += 1
-            local_result = _evaluate_candidate({
-                "candidate": local_candidate,
-                "rows_train": train_rows,
-                "rows_eval": eval_rows,
-                "candles": candle_list,
-                "feature_cfg": feature_cfg,
-                "base_strategy": base_strategy,
-                "objective": objective.name,
-                "market_type": market_type,
-                "starting_cash": starting_cash,
-                "compute_backend": effective_compute_backend,
-                "batch_size": batch_size,
-                "score_batch_size": effective_score_batch_size,
-                "include_full_fit_fallback": True,
-            })
+            local_result = _evaluate_candidate(
+                {
+                    "candidate": local_candidate,
+                    "rows_train": train_rows,
+                    "rows_eval": eval_rows,
+                    "candles": development_candles,
+                    "feature_cfg": feature_cfg,
+                    "base_strategy": base_strategy,
+                    "objective": objective.name,
+                    "market_type": market_type,
+                    "starting_cash": starting_cash,
+                    "compute_backend": effective_compute_backend,
+                    "batch_size": batch_size,
+                    "score_batch_size": effective_score_batch_size,
+                    "include_full_fit_fallback": True,
+                }
+            )
             local_results.append(local_result)
         ranked_pool = sorted([*results, *local_results], key=_candidate_rank_key, reverse=True)
         best = _risk_aware_best(best, ranked_pool)
         ensemble_results: list[dict[str, Any]] = []
         for base_result in ranked_pool[:_ENSEMBLE_REFINEMENT_CANDIDATES]:
             ensemble_refinement_candidates += 1
-            ensemble_result = _evaluate_candidate({
-                "candidate": base_result["candidate"],
-                "rows_train": train_rows,
-                "rows_eval": eval_rows,
-                "candles": candle_list,
-                "feature_cfg": feature_cfg,
-                "base_strategy": base_strategy,
-                "objective": objective.name,
-                "market_type": market_type,
-                "starting_cash": starting_cash,
-                "ensemble_seeds": _ensemble_seed_pack(int(base_result["candidate"].seed)),
-                "compute_backend": effective_compute_backend,
-                "batch_size": batch_size,
-                "score_batch_size": effective_score_batch_size,
-                "include_full_fit_fallback": True,
-            })
+            ensemble_result = _evaluate_candidate(
+                {
+                    "candidate": base_result["candidate"],
+                    "rows_train": train_rows,
+                    "rows_eval": eval_rows,
+                    "candles": development_candles,
+                    "feature_cfg": feature_cfg,
+                    "base_strategy": base_strategy,
+                    "objective": objective.name,
+                    "market_type": market_type,
+                    "starting_cash": starting_cash,
+                    "ensemble_seeds": _ensemble_seed_pack(
+                        int(base_result["candidate"].seed)
+                    ),
+                    "compute_backend": effective_compute_backend,
+                    "batch_size": batch_size,
+                    "score_batch_size": effective_score_batch_size,
+                    "include_full_fit_fallback": True,
+                }
+            )
             ensemble_results.append(ensemble_result)
             if (
                 ensemble_result["score"] > best["score"] + 1e-12
@@ -2274,7 +2276,7 @@ def train_for_objective(
             if not math.isfinite(float(candidate_result["score"])):
                 continue
             gate_rows, gate_feature_cfg = _rows_for_candidate(
-                candle_list,
+                development_candles,
                 rows,
                 feature_cfg,
                 candidate_result["candidate"],
@@ -2294,13 +2296,9 @@ def train_for_objective(
                 }
                 last_gate = candidate_result["walk_forward_gate"]
                 continue
-            gate_development_rows, _gate_terminal_rows = _reserve_terminal_holdout(
-                gate_rows,
-                purge_gap=_label_purge_gap(gate_feature_cfg),
-            )
             gate = _purged_walk_forward_gate(
                 candidate_result["candidate"],
-                gate_development_rows,
+                gate_rows,
                 base_strategy,
                 gate_feature_cfg,
                 objective,
@@ -2329,8 +2327,8 @@ def train_for_objective(
             best = gated_best
 
         best_strategy = best["strategy"]
-        best_rows, best_feature_cfg = _rows_for_candidate(
-            candle_list,
+        best_development_rows, best_feature_cfg = _rows_for_candidate(
+            development_candles,
             rows,
             feature_cfg,
             best["candidate"],
@@ -2338,10 +2336,6 @@ def train_for_objective(
             compute_backend=effective_compute_backend,
         )
         best_purge_gap = _label_purge_gap(best_feature_cfg)
-        best_development_rows, best_terminal_rows = _reserve_terminal_holdout(
-            best_rows,
-            purge_gap=best_purge_gap,
-        )
         best_train_rows, best_eval_rows = _walk_forward_split(
             best_development_rows,
             purge_gap=best_purge_gap,
@@ -2517,6 +2511,20 @@ def train_for_objective(
             }]
     if runner is None:
         development_selected_score = float(best["score"])
+        terminal_start = int(candle_list[terminal_start_index].close_time)
+        terminal_end = int(candle_list[-1].close_time)
+        # Earlier candles provide feature warmup for the selected model only.
+        final_rows, _ = _rows_for_candidate(
+            candle_list,
+            rows,
+            feature_cfg,
+            best["candidate"],
+            strategy=best["strategy"],
+            compute_backend=effective_compute_backend,
+        )
+        best_terminal_rows = [
+            row for row in final_rows if terminal_start <= row.timestamp <= terminal_end
+        ]
         terminal_dataset_fingerprint = _model_rows_fingerprint(best_terminal_rows)
         try:
             terminal_model_sha256 = terminal_model_fingerprint(best["model"])
@@ -2621,6 +2629,10 @@ def train_for_objective(
             terminal_holdout["passed"] = False
             terminal_holdout["reason"] = "terminal_dataset_fingerprint_drift"
             terminal_score = float("-inf")
+        terminal_holdout["source_interval"] = {
+            "start_timestamp": terminal_start,
+            "end_timestamp": terminal_end,
+        }
         try:
             terminal_result_sha256 = terminal_result_fingerprint(terminal_holdout)
         except (TypeError, ValueError, OverflowError) as exc:

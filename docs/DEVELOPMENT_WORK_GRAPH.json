@@ -379,10 +379,13 @@
       "scope_refs": [
         "src/simple_ai_trading/training_suite.py",
         "docs/review/2026-11-10/selection-risk-integrity/review.md",
-        "docs/review/2026-11-11/model-utility/review.md"
+        "docs/review/2026-11-11/model-utility/review.md",
+        "docs/review/2026-12-01/common-terminal-holdout/review.md"
       ],
-      "status": "planned",
-      "title": "Economic targets and independent evaluation"
+      "status": "partially_complete",
+      "title": "Economic targets and independent evaluation",
+      "progress_evidence": "docs/review/2026-12-01/common-terminal-holdout/evidence.json",
+      "remaining": "Qualify economic labels and independent utility. The ledger still fences scored rows and needs a separate proof for reuse of the wider raw interval across runs."
     },
     {
       "depends_on": [

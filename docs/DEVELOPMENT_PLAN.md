@@ -412,6 +412,11 @@ reassure an unchanged manifest or reopen protected captures.
 
 ### MODEL-01 — Economic targets and valid evaluation
 
+The [common terminal holdout](review/2026-12-01/common-terminal-holdout/review.md)
+fixes one source-clock interval before candidate label construction. Grid,
+refinement and ensemble selection use the development prefix. The terminal
+report records the reserved interval and the winning candidate's scored rows.
+
 Define targets as causal incremental net utility against feasible abstention,
 liquidation or hedging, with fixed quantities, actual/qualified cost laws, cash
 availability and relevant capital. Record every searched model/feature/policy
