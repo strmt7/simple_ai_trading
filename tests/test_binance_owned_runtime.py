@@ -165,6 +165,37 @@ def test_default_session_authority_and_explicit_authority_publish_owned_inventor
     assert venue.writes == ["BUY", "BUY"]
 
 
+def test_owned_open_pause_resume_revokes_admission_before_reservation(
+    tmp_path, monkeypatch, enrolled_binance_runtime
+):
+    store = PositionsStore(tmp_path)
+    authority = enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    writer = BinanceRuntimeControl(authority.control.ledger_path)
+    venue = Venue(store)
+    verify = BinanceExecutionStorage.verify
+    transitions = []
+
+    def verify_then_pause(storage, *, scope):
+        result = verify(storage, scope=scope)
+        if not transitions:
+            writer.set_paused(True, reason="operator_pause")
+            transitions.append(writer.set_paused(False, reason="operator_resume"))
+        return result
+
+    monkeypatch.setattr(BinanceExecutionStorage, "verify", verify_then_pause)
+
+    with pytest.raises(OpenIntentError, match="runtime authority") as denied:
+        submit_durable_open(venue, position(), store, interlock=authority)
+
+    assert "runtime pause epoch changed" in str(denied.value.__cause__)
+    assert len(transitions) == 1 and transitions[0].paused is False
+    assert not store.opening_intents.entry_block_reason()
+    assert store.load_open() == []
+    assert venue.writes == []
+    assert submit_durable_open(venue, position(), store, interlock=authority).position
+    assert venue.writes == ["BUY"]
+
+
 @pytest.mark.parametrize(
     "damage", ["stop", "controller", "opening-marker", "capital-policy-marker"]
 )

@@ -370,19 +370,19 @@ def submit_durable_open(
         )
 
     def before_dispatch():
-        authority.assert_opening_allowed()
+        authority.assert_opening_allowed(expected_pause_epoch=pause_epoch)
         storage.verify(scope=scope)
         policies.assert_opening_current(
             position, scope=scope, now_ms_value=int(time.time() * 1000)
         )
 
     try:
-        authority.assert_opening_allowed()
+        pause_epoch = authority.opening_pause_epoch()
         storage.verify(scope=scope)
-        with authority.submission_guard():
+        with authority.submission_guard(expected_pause_epoch=pause_epoch):
             storage.verify(scope=scope)
             journal.prepare(position, scope=scope, create=False, admission=admit)
-            authority.assert_opening_allowed()
+            authority.assert_opening_allowed(expected_pause_epoch=pause_epoch)
             storage.verify(scope=scope)
             policies.assert_opening_current(
                 position, scope=scope, now_ms_value=int(time.time() * 1000)

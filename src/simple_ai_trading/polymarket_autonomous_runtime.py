@@ -714,10 +714,8 @@ class PolymarketAutonomousSupervisor:
         )
 
         def assert_pause_epoch(expected: int | None) -> None:
-            if lease is not None and lease.opening_pause_epoch() != expected:
-                raise PolymarketLiveBlocked(
-                    "Polymarket runtime pause epoch changed after decision admission"
-                )
+            if lease is not None:
+                lease.assert_opening_allowed(expected_pause_epoch=expected)
 
         def evaluate() -> tuple[PolymarketAutonomousDecision, int | None]:
             pause_epoch = None if lease is None else lease.opening_pause_epoch()

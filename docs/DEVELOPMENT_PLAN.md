@@ -233,7 +233,9 @@ openings use this path; owned closes and recovery retain separate authority.
 The [procedure](BINANCE_CAPITAL_POLICY.md) preserves Stop and cash history.
 The paired Spot path now rechecks committed leg revisions, preflight age and
 scope at the SDK send boundary. Opening legs also recheck their lease and enrolled
-execution storage. Paired loss-policy accounting, alternate writers, complete
+execution storage. [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
+checks the persisted Pause epoch before reservation and at SDK dispatch.
+Paired loss-policy accounting, alternate writers, complete
 intent/generation fencing and native valuation still require integration.
 
 The [cash-peak repair](review/2026-11-11/cash-peak-risk/review.md) fixes a reproduced

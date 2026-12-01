@@ -943,13 +943,26 @@ class RuntimeControl:
         self._assert_snapshot_allows_open(snapshot, lease_id=str(lease_id))
         return snapshot
 
-    def assert_opening_allowed(self, lease_id: str) -> None:
-        self.opening_snapshot(lease_id)
+    def assert_opening_allowed(
+        self, lease_id: str, *, expected_pause_epoch: int | None = None
+    ) -> None:
+        snapshot = self.opening_snapshot(lease_id)
+        if (
+            expected_pause_epoch is not None
+            and snapshot.pause_epoch != expected_pause_epoch
+        ):
+            raise self.blocked_error(
+                f"{self.namespace.label} runtime pause epoch changed after admission"
+            )
 
     @contextmanager
-    def submission_guard(self, lease_id: str) -> Iterator[None]:
+    def submission_guard(
+        self, lease_id: str, *, expected_pause_epoch: int | None = None
+    ) -> Iterator[None]:
         with self._interlock():
-            self.assert_opening_allowed(str(lease_id))
+            self.assert_opening_allowed(
+                lease_id, expected_pause_epoch=expected_pause_epoch
+            )
             yield
 
     def heartbeat(self, lease_id: str) -> bool:
@@ -1308,15 +1321,23 @@ class RuntimeLeaseInterlock:
     control: RuntimeControl
     lease_id: str
 
-    def assert_opening_allowed(self) -> None:
-        self.control.assert_opening_allowed(self.lease_id)
+    def assert_opening_allowed(
+        self, *, expected_pause_epoch: int | None = None
+    ) -> None:
+        self.control.assert_opening_allowed(
+            self.lease_id, expected_pause_epoch=expected_pause_epoch
+        )
 
     def opening_pause_epoch(self) -> int:
         return self.control.opening_snapshot(self.lease_id).pause_epoch
 
     @contextmanager
-    def submission_guard(self) -> Iterator[None]:
-        with self.control.submission_guard(self.lease_id):
+    def submission_guard(
+        self, *, expected_pause_epoch: int | None = None
+    ) -> Iterator[None]:
+        with self.control.submission_guard(
+            self.lease_id, expected_pause_epoch=expected_pause_epoch
+        ):
             yield
 
 

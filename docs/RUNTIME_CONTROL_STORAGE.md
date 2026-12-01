@@ -91,6 +91,9 @@ create an independent supervisor or infer flat exposure from local metadata.
 
 Opening admission holds the existing runtime submission guard through UNKNOWN
 precommit, dispatch, acknowledgement validation and durable inventory completion.
+It captures the lease's Pause epoch before checking execution storage. A Pause
+and Resume before reservation require a fresh call. The SDK gate checks the
+same epoch immediately before transmission.
 It rechecks controller and journal authority before dispatch and never recreates
 a missing execution journal. Interrupted or ambiguous execution retains the
 existing reconciliation barrier. Signed uses of the legacy nondurable position

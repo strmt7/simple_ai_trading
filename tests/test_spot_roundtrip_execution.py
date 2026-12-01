@@ -273,6 +273,39 @@ def test_stop_during_preflight_is_rechecked_before_journal_or_dispatch(tmp_path)
     assert gateway.journal.pending(scope=SCOPE) is None
 
 
+@pytest.mark.parametrize(
+    ("mode", "first"), [("buy-sell", True), ("sell-buy", True), ("sell-buy", False)]
+)
+def test_pause_resume_revokes_roundtrip_opening_during_preflight(tmp_path, mode, first):
+    gateway, req, client, control = setup(tmp_path, mode)
+    if not first:
+        gateway.submit_first(req)
+    previous_pending = gateway.journal.pending(scope=SCOPE)
+    previous_writes = list(client.writes)
+    writer = BinanceRuntimeControl(control.ledger_path)
+
+    def pause_and_resume():
+        writer.set_paused(True, reason="operator_pause")
+        writer.set_paused(False, reason="operator_resume")
+
+    client.account_hook = pause_and_resume
+
+    def submit():
+        if first:
+            return gateway.submit_first(req)
+        return gateway.submit_second(IDENTITY, amount="100")
+
+    with pytest.raises(RuntimeControlBlocked, match="runtime pause epoch changed"):
+        submit()
+    assert writer.snapshot().paused is False
+    assert client.writes == previous_writes
+    assert gateway.journal.pending(scope=SCOPE) == previous_pending
+
+    client.account_hook = None
+    assert submit()["phase"] == ("FIRST_TERMINAL" if first else "SECOND_TERMINAL")
+    assert len(client.writes) == len(previous_writes) + 1
+
+
 def test_scope_rotation_and_expiry_fail_before_dispatch(tmp_path, monkeypatch):
     gateway, req, client, _ = setup(tmp_path)
     client.account_hook = lambda: setattr(

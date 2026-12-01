@@ -149,11 +149,14 @@ class SpotRoundtripExecution:
         started: int,
         first: bool,
         opening_storage: BinanceExecutionStorage | None = None,
+        opening_pause_epoch: int | None = None,
     ) -> None:
         def before_dispatch() -> None:
             if opening_storage is not None:
                 opening_storage.verify(scope=scope)
-                self.interlock.assert_opening_allowed()
+                self.interlock.assert_opening_allowed(
+                    expected_pause_epoch=opening_pause_epoch
+                )
             current_revision, _ = self._pending(scope, operation_id)
             if current_revision != revision:
                 raise OpenIntentError(
@@ -194,14 +197,14 @@ class SpotRoundtripExecution:
         """Commit FIRST_UNKNOWN before the single native first-leg write."""
         if not isinstance(request, SpotRoundtripRequest):
             raise OpenIntentError("roundtrip requires an explicit validated allocation")
-        self.interlock.assert_opening_allowed()
+        pause_epoch = self.interlock.opening_pause_epoch()
         scope = self._scope()
         storage = self._storage()
         storage.verify(scope=scope)
         started = self._preflight(
             request, scope=scope, first=True, required=request.allocations
         )
-        with self.interlock.submission_guard():
+        with self.interlock.submission_guard(expected_pause_epoch=pause_epoch):
             self._fresh(started, scope)
             storage.verify(scope=scope)
             revision = self.journal.prepare(request, scope=scope, create=False)
@@ -213,6 +216,7 @@ class SpotRoundtripExecution:
                 started=started,
                 first=True,
                 opening_storage=storage,
+                opening_pause_epoch=pause_epoch,
             )
         return self._pending(scope, request.operation_id)[1]
 
@@ -241,8 +245,9 @@ class SpotRoundtripExecution:
         storage = (
             self._storage() if isinstance(binding, SpotQuoteOrderBinding) else None
         )
+        pause_epoch = None
         if storage is not None:
-            self.interlock.assert_opening_allowed()
+            pause_epoch = self.interlock.opening_pause_epoch()
             storage.verify(scope=scope)
         delta = _movements(request, record["first"], first=True)
         remaining = {
@@ -251,7 +256,7 @@ class SpotRoundtripExecution:
         }
         started = self._preflight(request, scope=scope, first=False, required=remaining)
         guard = (
-            self.interlock.submission_guard()
+            self.interlock.submission_guard(expected_pause_epoch=pause_epoch)
             if storage is not None
             else self.interlock.control.close_guard(
                 timeout_seconds=self.close_lock_timeout_seconds
@@ -272,6 +277,7 @@ class SpotRoundtripExecution:
                 started=started,
                 first=False,
                 opening_storage=storage,
+                opening_pause_epoch=pause_epoch,
             )
         return self._pending(scope, operation_id)[1]
 

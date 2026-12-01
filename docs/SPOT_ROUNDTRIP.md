@@ -90,8 +90,10 @@ fees, financing or profitability.
 Each leg binds the revision committed by its UNKNOWN preparation. After SDK
 throttling, dispatch rechecks that revision, the execution scope and preflight
 age. The first leg and a second BUY also recheck the opening lease and enrolled
-execution storage. A failed late check retains the prepared obligation for exact
-reconciliation.
+execution storage. They capture the Pause epoch before account preflight and
+check it before UNKNOWN preparation and at SDK dispatch. Pause and Resume during
+preflight require a fresh call. A failed check after preparation retains the
+obligation for exact reconciliation.
 
 ## Status and restart
 

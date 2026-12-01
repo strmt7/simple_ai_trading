@@ -255,7 +255,8 @@
         "src/simple_ai_trading/binance_capital_state.py",
         "src/simple_ai_trading/binance_owned_execution.py",
         "src/simple_ai_trading/binance_spot_roundtrip_execution.py",
-        "src/simple_ai_trading/api.py"
+        "src/simple_ai_trading/api.py",
+        "docs/review/2026-12-01/binance-pause-fence/review.md"
       ],
       "status": "partially_complete",
       "title": "Durable policy, loss and recovery authority",
