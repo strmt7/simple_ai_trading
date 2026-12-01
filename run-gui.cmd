@@ -24,6 +24,11 @@ if exist "%NATIVE_EXE%" goto run_native
 set "NATIVE_EXE=%APP_DIR%bin\SimpleAITrading.exe"
 if exist "%NATIVE_EXE%" goto run_native
 
+if "%~1"=="--data-dir" (
+    echo [simple-ai-trading] Autonomous profile selection requires the native app.
+    exit /b 2
+)
+
 set "TRADER_EXE=%APP_DIR%.venv311\Scripts\simple-ai-trading-windows.exe"
 if exist "%TRADER_EXE%" goto run_local_exe
 
@@ -68,7 +73,7 @@ echo   powershell -ExecutionPolicy Bypass -File tools\build_native_windows.ps1
 exit /b 1
 
 :help
-echo usage: run-gui.cmd [--help]
+echo usage: run-gui.cmd [--help] [--data-dir "absolute autonomous directory"]
 echo.
 echo Launches the native Simple AI Trading Windows app from a checkout or beta bundle.
 echo In a source checkout, build it with:

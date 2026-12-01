@@ -193,5 +193,8 @@ jobs:
             "tests/test_cli_new_commands.py::test_paper_pause_resume_with_inactive_enrolled_control"
             "tests/test_cli_new_commands.py::test_cli_targets_the_original_enrolled_profile_from_another_directory"
             "tests/test_cli_new_commands.py::test_cli_rejects_an_unobserved_explicit_autonomous_profile"
+            "tests/test_cli_new_commands.py::test_profile_positions_and_reconciliation_share_the_selected_directory"
+            "tests/test_cli_new_commands.py::test_native_profile_reaches_the_original_session_and_rejects_conflicts"
+            "tests/test_cli_new_commands.py::test_native_profile_supplies_required_scopes_to_recovery_parsers"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-recovery

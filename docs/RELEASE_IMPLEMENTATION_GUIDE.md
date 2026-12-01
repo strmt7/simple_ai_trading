@@ -15,7 +15,8 @@ GitHub connector. The user owns release approval.
 | Native Windows | `b2556ace` passed 253 terminal and 481 recovery and lifetime cases. The extracted candidate used Python 3.13.17 and passed native compute and status teardown. | Prove two installed versions address a shared profile through the normal native workflow. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756262) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b2556ace`. | Recheck exact final source and reconcile scanner coverage, alert disposition and dependency availability. [Workflow run](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b2556aceaa3e363445f9d5feb39f6b7ab1cb6a0a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
-| CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Use the same selection in the native overview, controls and recovery, then qualify the real packaged upgrade. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) · [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) |
+| CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
+| Native profile | Native launch passes its selected profile to installed status, controls, positions, reconciliation and recovery. An offline wheel test verified scoped status and Stop from another directory and rejected a conflicting override. | Verify the changed Windows smoke and qualify an upgrade between two independently built native versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Verification record](review/2026-12-01/native-autonomous-profile/evidence.json) |
 | Binance control | Stop latches the actual enrolled controller. The live loop captures the Pause epoch before inference and verifies it through dispatch. An earlier lease's owned reduction stays available under Stop. | Qualify independent supervision when strategy work freezes, and close the remaining native writer and account-identity gaps. [Control evidence](review/2026-12-01/binance-operator-authority/review.md) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Retained zero-fill openings can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled opening and filled USD-M close application, original-basis and attributable cash evidence, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Paired Spot](SPOT_ROUNDTRIP.md) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
@@ -62,11 +63,10 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 ## 2. Finish shared installation and profile selection
 
-1. Make one operator-selected absolute state directory the input to native
-   launch and status. Keep program assets and model artifact paths explicit.
-   The CLI now routes all five legacy autonomous actions from one selected
-   directory. Reuse that contract instead of changing the program working
-   directory to simulate a profile.
+1. Launch the native app with the absolute profile and verify the activity log
+   identifies it. Keep program assets and model artifact paths explicit.
+   Exercise the five legacy autonomous actions, compact status and recovery
+   with that same directory from a separate working directory.
 2. Route the same scope through Start, status, Pause, Resume and Stop, compact
    reconciliation, positions, capital policy, and exact opening and closing
    recovery. Identify each route and required argument in the generated

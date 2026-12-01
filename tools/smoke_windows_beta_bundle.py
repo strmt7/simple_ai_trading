@@ -153,11 +153,13 @@ def _smoke_native_status_shutdown(
     (synthetic / "__init__.py").touch()
     fixture = Path(__file__).with_name("native_status_smoke_backend.py")
     (synthetic / "entrypoint.py").write_bytes(fixture.read_bytes())
+    profile = scratch / "original profile 100%"
+    profile.mkdir()
     for reason, timeout in (("close", 12), ("deadline", 30)):
         case = scratch / reason
         case.mkdir()
         _checked(
-            [str(native)],
+            [str(native), "--data-dir", str(profile)],
             cwd=case,
             label=f"native status {reason}",
             timeout=timeout,
@@ -170,6 +172,7 @@ def _smoke_native_status_shutdown(
                 "SIMPLE_AI_TRADING_GUI_SMOKE": "1",
                 "SAT_STATUS_SMOKE_RECEIPT": str(case / "status-pids.json"),
                 "SAT_STATUS_SMOKE_CASE": reason,
+                "SAT_STATUS_SMOKE_PROFILE": str(profile),
             },
         )
         _check_native_receipt(case, expected_backend="synthetic-status-probe")

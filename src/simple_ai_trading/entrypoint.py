@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+from pathlib import Path
 import sys
 
 from . import cli
@@ -14,6 +16,23 @@ from .round74_segmented_development_cli import (
 )
 from .round74_segmented_terminal_cli import (
     register_round74_segmented_terminal_commands,
+)
+
+_NATIVE_PROFILE_ENV = "SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR"
+_AUTONOMOUS_PROFILE_COMMANDS = frozenset(
+    {
+        "autonomous",
+        "capital-policy",
+        "close",
+        "coordinator",
+        "live",
+        "positions",
+        "reconcile",
+        "recover-close",
+        "recover-open",
+        "spot-roundtrip",
+        "status",
+    }
 )
 
 
@@ -48,7 +67,25 @@ def main(argv: list[str] | None = None) -> int:
         argv = sys.argv[1:]
     if not argv:
         return cli.command_menu(argparse.Namespace())
+    profile = os.environ.get(_NATIVE_PROFILE_ENV)
+    selected = None
+    field = "positions_root" if argv[0] == "coordinator" else "data_dir"
+    if profile is not None and argv[0] in _AUTONOMOUS_PROFILE_COMMANDS:
+        if not Path(profile).is_absolute():
+            print("Native autonomous profile must be absolute.", file=sys.stderr)
+            return 2
+        selected = Path(os.path.abspath(profile))
+        option = "--" + field.replace("_", "-")
+        argv = [argv[0], option, str(selected), *argv[1:]]
     args = _parse_args(argv)
+    if selected is not None:
+        if Path(os.path.abspath(getattr(args, field))) != selected:
+            print(
+                "Command data directory differs from the native profile.",
+                file=sys.stderr,
+            )
+            return 2
+        setattr(args, field, selected)
     return int(args.func(args))
 
 

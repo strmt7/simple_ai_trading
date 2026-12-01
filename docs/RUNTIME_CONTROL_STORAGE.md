@@ -148,6 +148,20 @@ profile returns an error without creating state. Stop uses the original
 enrolled authority and leaves unresolved work visible. Commands without an
 explicit selection use the installation-relative `data/autonomous` default.
 
+On Windows, the native app can bind an existing directory at launch.
+
+```text
+run-gui.cmd --data-dir "<absolute-original-autonomous-directory>"
+```
+
+The activity log shows that directory. Native Start, status, Pause, Resume,
+Stop, positions and reconciliation use it. The installed entry point also
+passes it to exact order recovery, the capital policy command and Spot
+roundtrip. The direct loop uses the same position store, and the coordinator
+receives the same position root. A conflicting command argument returns an
+error before the operation. Reconciliation writes its default report inside
+the selected profile. Explicit report paths remain available.
+
 ## Retained closing application
 
 The [terminal application checkpoint](review/2026-11-11/terminal-application/review.md)

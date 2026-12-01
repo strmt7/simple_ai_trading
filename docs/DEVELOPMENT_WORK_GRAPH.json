@@ -545,7 +545,7 @@
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
       "progress_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-      "remaining": "Hosted Python 3.13 candidate, native and recovery checks passed. CLI autonomous actions accept an explicit profile. Route it through native status, controls and recovery, then prove side-by-side upgrade, failed upgrade and retired-program removal."
+      "remaining": "Hosted Python 3.13 candidate, native and recovery checks passed. The explicit profile now reaches native routes and the installed CLI. Verify the scoped Windows smoke and prove an actual two-version upgrade, failed upgrade and retired-program removal."
     },
     {
       "depends_on": [
@@ -683,7 +683,7 @@
       "task": "DIST-01",
       "milestone": "M6",
       "priority": 2,
-      "action": "Route the explicit CLI execution profile through normal native status, controls and recovery. Exercise two installed versions and a separate CLI working directory against that profile.",
+      "action": "Exercise two independently built native versions and a separate CLI working directory against the selected profile. Verify shared status, authority and recovery through upgrade, failure and removal.",
       "output": "Profile identity, authoritative Stop and retained recovery survive upgrade, failed upgrade and retired-program removal.",
       "stop": "A missing profile or failed identity validation requires an actionable local result. Candidate checks have read-only repository access."
     }

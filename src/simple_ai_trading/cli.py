@@ -594,8 +594,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="compare signed exchange exposure with the local autonomous position ledger",
     )
     parser_reconcile.add_argument("--json", action="store_true")
+    parser_reconcile.add_argument("--data-dir", help="autonomous state directory")
     parser_reconcile.add_argument(
-        "--output", default="data/autonomous/reconciliation.json"
+        "--output",
+        help="report path (default: reconciliation.json in the state directory)",
     )
     parser_reconcile.add_argument("--quantity-tolerance", type=float, default=1e-8)
     parser_reconcile.set_defaults(func=command_reconcile)
@@ -3047,6 +3049,7 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="external_signals",
         help="disable cached free external signal adjustment for this run",
     )
+    parser_live.add_argument("--data-dir", help="autonomous state directory")
     parser_live.set_defaults(func=command_live)
 
     parser_status = subparsers.add_parser(
@@ -3056,6 +3059,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--compact",
         action="store_true",
         help="print one secret-free operator status line",
+    )
+    parser_status.add_argument(
+        "--data-dir", help="autonomous state directory for compact status"
     )
     parser_status.set_defaults(func=command_status)
 
@@ -3625,6 +3631,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also print bounded post-trade learning feedback",
     )
+    parser_positions.add_argument("--data-dir", help="autonomous state directory")
     parser_positions.set_defaults(func=command_positions)
 
     parser_close = subparsers.add_parser(
@@ -3632,6 +3639,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="refuse unsafe ledger-only closure and direct users to autonomous stop",
     )
     parser_close.add_argument("position_id", help="position id or 'all'")
+    parser_close.add_argument("--data-dir", help="autonomous state directory")
     parser_close.set_defaults(func=command_close)
 
     return parser
@@ -7593,10 +7601,14 @@ def command_recover_close(args: argparse.Namespace) -> int:
 
 
 def command_reconcile(args: argparse.Namespace) -> int:
-    from .positions import PositionsStore
     from .reconciliation import reconcile_account_positions
     from .storage import write_json_atomic
 
+    try:
+        store = _autonomous_profile_store(getattr(args, "data_dir", None))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     runtime = load_runtime()
     if not _has_api_credentials(runtime):
         print(_credential_required_message("Reconciliation"), file=sys.stderr)
@@ -7607,7 +7619,7 @@ def command_reconcile(args: argparse.Namespace) -> int:
         report = reconcile_account_positions(
             account,
             runtime,
-            PositionsStore(),
+            store,
             quantity_tolerance=max(
                 0.0, float(getattr(args, "quantity_tolerance", 1e-8))
             ),
@@ -7615,7 +7627,12 @@ def command_reconcile(args: argparse.Namespace) -> int:
     except (BinanceAPIError, OSError, ValueError) as exc:
         print(f"reconcile failed: {exc}", file=sys.stderr)
         return 2
-    output = Path(getattr(args, "output", "data/autonomous/reconciliation.json"))
+    requested_output = getattr(args, "output", None)
+    output = (
+        Path(requested_output)
+        if requested_output is not None
+        else store.root / "reconciliation.json"
+    )
     write_json_atomic(output, report.asdict(), indent=2, sort_keys=True)
     if getattr(args, "json", False):
         print(json.dumps(report.asdict(), indent=2))
@@ -7895,18 +7912,24 @@ def _ai_provider_runtime_status(
 
 def command_status(args: argparse.Namespace) -> int:
     from .autonomous import (
-        AutonomousConfig,
         STATE_PAUSED,
         STATE_RUNNING,
         STATE_STOPPING,
         AutonomousControl,
     )
     from .command_contract import command_contract_digest
-    from .positions import PositionsStore
 
+    compact = bool(getattr(args, "compact", False))
+    if compact:
+        data_dir = getattr(args, "data_dir", None)
+        try:
+            store = _autonomous_profile_store(data_dir)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     runtime = load_runtime()
     strategy = load_strategy()
-    if bool(getattr(args, "compact", False)):
+    if compact:
         if runtime.testnet:
             environment = "testnet"
         elif runtime.demo:
@@ -7915,16 +7938,33 @@ def command_status(args: argparse.Namespace) -> int:
             environment = "paper"
         else:
             environment = "non-mainnet"
-        control = AutonomousControl().read()
+        control = AutonomousControl(store.root / "state.json").read()
         state = str(control.get("state") or "UNKNOWN").lower()
         active_execution = str(control.get("execution") or "")
+        if data_dir is not None:
+            if not control.get("ts_ms"):
+                state = "unknown"
+            controller = BinanceRuntimeControl.for_positions_root(store.root)
+            try:
+                if _autonomous_binance_control_required(
+                    controller, store, execution=active_execution
+                ):
+                    snapshot = controller.snapshot()
+                    if snapshot.state == "running":
+                        state = "paused" if snapshot.paused else "running"
+                        active_execution = "live"
+                    elif snapshot.state == "stop_requested" and snapshot.lease_id:
+                        state, active_execution = "stopping", "live"
+            except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+                print(f"Binance runtime status unavailable ({exc})", file=sys.stderr)
+                return 2
         execution = (
             active_execution
             if state.upper() in {STATE_RUNNING, STATE_PAUSED, STATE_STOPPING}
             and active_execution in {"paper", "live"}
             else ("paper" if runtime.dry_run else "live")
         )
-        local = PositionsStore().inspect_local_status()
+        local = store.inspect_local_status()
         counts = local.obligations
         pending_openings = "unavailable" if counts is None else counts.pending_openings
         pending_closes = "unavailable" if counts is None else counts.pending_closes
@@ -7938,7 +7978,7 @@ def command_status(args: argparse.Namespace) -> int:
         }:
             try:
                 heartbeat_payload = json.loads(
-                    AutonomousConfig().heartbeat_path.read_text(encoding="utf-8")
+                    (store.root / "heartbeat.json").read_text(encoding="utf-8")
                 )
             except (OSError, json.JSONDecodeError):
                 heartbeat_payload = {}
@@ -15723,6 +15763,11 @@ def command_signals_benchmark(args: argparse.Namespace) -> int:  # skipcq: PY-R1
 
 
 def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
+    try:
+        profile_store = _autonomous_profile_store(getattr(args, "data_dir", None))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     runtime = load_runtime()
     cfg = load_strategy()
     try:
@@ -15963,7 +16008,7 @@ def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     live_events = cast(list[dict[str, object]], live_run["events"])
     if risk_policy.warning_count:
         print(f"risk policy warnings: {risk_policy.warning_count}")
-    live_position_store = PositionsStore() if not effective_dry_run else None
+    live_position_store = profile_store if not effective_dry_run else None
     current_position_id = ""
     current_open_client_order_id = ""
     current_open_exchange_order_id = ""
@@ -15999,14 +16044,11 @@ def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
             print(f"Authenticated live startup blocked: {reason}.", file=sys.stderr)
             persist_live_startup_block("startup_reconciliation_error", reason)
             return 2
-        position_store = (
-            live_position_store if live_position_store is not None else PositionsStore()
-        )
         try:
             reconciliation_report = reconcile_account_positions(
                 exchange_account_snapshot,
                 runtime,
-                position_store,
+                profile_store,
                 quantity_tolerance=1e-8,
             )
         except (OSError, ValueError) as exc:
@@ -16030,7 +16072,7 @@ def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
         ledger_positions = [
             position
-            for position in position_store.load_open()
+            for position in profile_store.load_open()
             if not position.dry_run
             and str(position.symbol).upper() == runtime.symbol.upper()
         ]
@@ -18135,6 +18177,43 @@ def _autonomous_binance_control_required(
     return False
 
 
+def _autonomous_profile_store(
+    data_dir: str | Path | None, *, require_existing: bool = True
+) -> PositionsStore:
+    from .autonomous import default_paper_journal_path
+
+    if data_dir is None:
+        return PositionsStore()
+    if not str(data_dir).strip():
+        raise ValueError("Autonomous data directory must be nonempty.")
+    store = PositionsStore(root=Path(data_dir).absolute())
+    if require_existing:
+        try:
+            observed = any(
+                path.exists()
+                for path in (
+                    store.root / "state.json",
+                    store.open_path,
+                    store.ledger_path,
+                    store.opening_intents.path,
+                    default_paper_journal_path(store.root),
+                )
+            ) or _autonomous_binance_control_required(
+                BinanceRuntimeControl.for_positions_root(store.root),
+                store,
+                execution=None,
+            )
+        except OSError as exc:
+            raise ValueError(
+                f"Autonomous profile is unreadable ({exc})\nAutonomous data directory {store.root}"
+            ) from exc
+        if not observed:
+            raise ValueError(
+                f"No autonomous state in the selected profile.\nAutonomous data directory {store.root}"
+            )
+    return store
+
+
 def command_autonomous(args: argparse.Namespace) -> int:
     from .ai_start_gate import evaluate_ai_start_gate
     from .autonomous import (
@@ -18144,7 +18223,6 @@ def command_autonomous(args: argparse.Namespace) -> int:
         STATE_STOPPED,
         STATE_STOPPING,
         AutonomousControl,
-        default_paper_journal_path,
         run_loop,
     )
     from .live_ai_assist import (
@@ -18154,42 +18232,17 @@ def command_autonomous(args: argparse.Namespace) -> int:
         minimum_exact_case_window_seconds,
     )
     from .objective import get_objective
-    from .positions import PositionsStore
 
     action = args.action
     data_dir = getattr(args, "data_dir", None)
-    if data_dir is not None and not str(data_dir).strip():
-        print("Autonomous data directory must be nonempty.", file=sys.stderr)
+    try:
+        store = _autonomous_profile_store(data_dir, require_existing=action != "start")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
         return 2
-    store = (
-        PositionsStore()
-        if data_dir is None
-        else PositionsStore(root=Path(data_dir).absolute())
-    )
     control = AutonomousControl(store.root / "state.json")
     controller = BinanceRuntimeControl.for_positions_root(store.root)
     receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
-    if data_dir is not None and action != "start":
-        try:
-            known_scope = any(
-                path.exists()
-                for path in (
-                    control.path,
-                    store.open_path,
-                    store.ledger_path,
-                    store.opening_intents.path,
-                    default_paper_journal_path(store.root),
-                )
-            ) or _autonomous_binance_control_required(controller, store, execution=None)
-        except OSError as exc:
-            print(f"Autonomous profile is unreadable ({exc}){receipt}", file=sys.stderr)
-            return 2
-        if not known_scope:
-            print(
-                f"No autonomous state in the selected profile.{receipt}",
-                file=sys.stderr,
-            )
-            return 2
     if action == "start":
         try:
             objective = get_objective(args.objective)
@@ -18559,7 +18612,6 @@ def command_autonomous(args: argparse.Namespace) -> int:
 
 def command_positions(args: argparse.Namespace) -> int:
     from .positions import (
-        PositionsStore,
         compute_stats,
         load_learning_feedback,
         render_positions_table,
@@ -18567,7 +18619,11 @@ def command_positions(args: argparse.Namespace) -> int:
         render_stats_lines,
     )
 
-    store = PositionsStore()
+    try:
+        store = _autonomous_profile_store(getattr(args, "data_dir", None))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     opens = store.load_open()
     if not opens:
         print("(no open positions)")
@@ -18588,9 +18644,11 @@ def command_positions(args: argparse.Namespace) -> int:
 
 
 def command_close(args: argparse.Namespace) -> int:
-    from .positions import PositionsStore
-
-    store = PositionsStore()
+    try:
+        store = _autonomous_profile_store(getattr(args, "data_dir", None))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     target = args.position_id
     if target.lower() == "all":
         opens = store.load_open()

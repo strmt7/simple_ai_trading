@@ -1,0 +1,41 @@
+{
+  "parent": "4178ac2561daaadaa2c9fb4068c1d7778799fb12",
+  "captured_at_utc": "2026-12-01T22:13:49+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "9526d6d2b0914b938531364441450c1565ca80f1cf00775af3c5e23227650a11",
+    "docs/DEVELOPMENT_PLAN.md": "98798bad153051d9b82c85f5c3ab6ff4305622716ff86d3452395abe9d0bde43",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "c6a8b26e824b7e91fce521834fcedcc2ccc94d7e96daa8a04878e871beca3306",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "6b65d97d1cd3dbc106222fe3d68ae8ea9430b18a2fa8b1ef100161f8cf2a7b6a",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "df18c6d5b0858c69c23cb88f462bf61dd6ee92f67dd470c200ef6d9fdbbfec2b",
+    "native/windows/generated/command_contract.hpp": "b8e7fa249d1b67fa4c9d2925411ab83f4acd4910e8e894a74de6b7dc1b36635c",
+    "native/windows/src/main.cpp": "2dfc1b90e66f28a8be8faa431feeac96231257e326b803cfb09c892a6f2e9ca8",
+    "run-gui.cmd": "3358de70a3cf415312839e4ad218ed059b60edc1a147b100126be9fb213b0517",
+    "src/simple_ai_trading/cli.py": "745d2e677e9fbb6b57aec020cd0512648b8d5da7ae55be88ef5d0232c5fdd640",
+    "src/simple_ai_trading/entrypoint.py": "44ec487f61292389b5263f8f4701fd7f970d405044f1260bc4ecbd3730c2a4a3",
+    "tests/test_cli_new_commands.py": "b19377c6c33919aac3eb095ee62413abeef227264f63603c6203f641ea48c2ae",
+    "tests/test_release_workflow.py": "1ddd3ec4e1b6e84e1d4635fde076e9655fae2c86ce8ee57b0310842fd3eba36f",
+    "tools/build_windows_beta_bundle.py": "64258f264f63379918e25bbc9308d52d4023c3400833290fc60c407c42984b33",
+    "tools/native_status_smoke_backend.py": "d9499cec0479cc69bcc2c08a7154ba8e6383a41d6cd102a4cb4cc475489b1e16",
+    "tools/smoke_windows_beta_bundle.py": "1a9e7de7422139b51482aa21875559c95c4b81cb268397b35028c871bd460660"
+  },
+  "verification": {
+    "combined_passing_tests": 602,
+    "combined_junit_sha256": "2a362b113902416a2d60220a16859f6f19cbedd34d044ccae4ac2fe055f49386",
+    "additional_missing_profile_cases": 3,
+    "missing_profile_junit_sha256": "8ebb63faa830ab28ec8ef8ed9af74a04fdef09492294c1f437b69777334122e7",
+    "covered_changed_application_lines": 92,
+    "changed_application_lines": 92,
+    "diff_coverage_sha256": "576e2d7bd0487b63654ccf19cbd6402769c95ae932ac8973ec1a84756fd41b92",
+    "locked_python_311_passing_tests": 12,
+    "locked_python_311_junit_sha256": "89fa245fb304cda69370d858bd32a53b8241468f47d04dbdf93f9e6c1851eb21",
+    "offline_installed_wheel_sha256": "b6c3a3ee435421c321dd3abf47718b0672bd3e616cf88028601592dac94413e0",
+    "offline_installed_profile_conflict_rejected": true,
+    "offline_installed_foreign_profile_bytes_preserved": true
+  },
+  "qualification": {
+    "venue_requests": 0,
+    "account_requests": 0,
+    "orders": 0,
+    "release_objects_created": 0
+  }
+}

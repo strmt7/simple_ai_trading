@@ -140,6 +140,9 @@ struct HiddenCommandResult {
 
 class MainWindow {
   public:
+    explicit MainWindow(std::filesystem::path profile_directory)
+        : profile_directory_(std::move(profile_directory)) {}
+
     int run(HINSTANCE instance, int show) {
         if (env_present(L"SIMPLE_AI_TRADING_GUI_PREVIEW_BMP") && !env_present(L"SIMPLE_AI_TRADING_GUI_DRY_RUN")) {
             return 2;
@@ -238,6 +241,7 @@ class MainWindow {
     }
 
   private:
+    const std::filesystem::path profile_directory_;
     HINSTANCE instance_{};
     HWND hwnd_{};
     HWND title_{};
@@ -481,6 +485,9 @@ class MainWindow {
         output_ = dry_run_
             ? L"Dry-run preview. Commands and venue states are simulated.\r\nNo account or order requests are sent.\r\n"
             : L"Ready.\r\n" + runtime_summary() + L"\r\n";
+        if (!profile_directory_.empty()) {
+            output_ += L"Autonomous data directory " + profile_directory_.wstring() + L"\r\n";
+        }
         sync_output();
         layout();
         SetTimer(hwnd_, kApiBudgetTimerId, kApiBudgetRefreshMs, nullptr);
@@ -2548,7 +2555,7 @@ class MainWindow {
         return decoded;
     }
 
-    static HiddenCommandResult run_hidden_cli(
+    HiddenCommandResult run_hidden_cli(
         const std::wstring& args, const std::atomic_bool* status_cancel = nullptr) {
         const ULONGLONG started_at = GetTickCount64();
         const auto status_stopped = [&] {
@@ -2562,7 +2569,7 @@ class MainWindow {
         const std::wstring command =
             python_invocation(root) + L" -m simple_ai_trading.entrypoint " + args;
         auto environment = cli_environment(root);
-        if (!root.empty() && environment.empty()) {
+        if ((!root.empty() || !profile_directory_.empty()) && environment.empty()) {
             return {};
         }
         SECURITY_ATTRIBUTES security{};
@@ -2865,8 +2872,8 @@ class MainWindow {
         }
     };
 
-    static std::vector<wchar_t> cli_environment(const std::filesystem::path& root) {
-        if (root.empty()) {
+    std::vector<wchar_t> cli_environment(const std::filesystem::path& root) const {
+        if (root.empty() && profile_directory_.empty()) {
             return {};
         }
         std::unique_ptr<wchar_t, decltype(&FreeEnvironmentStringsW)> inherited(
@@ -2884,7 +2891,15 @@ class MainWindow {
                     entry.substr(0, separator), entry.substr(separator + 1));
             }
         }
-        variables[L"SIMPLE_AI_TRADING_REPO_ROOT"] = root.wstring();
+        if (!root.empty()) {
+            variables[L"SIMPLE_AI_TRADING_REPO_ROOT"] = root.wstring();
+        }
+        constexpr auto profile_name = L"SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR";
+        if (profile_directory_.empty()) {
+            variables.erase(profile_name);
+        } else {
+            variables[profile_name] = profile_directory_.wstring();
+        }
         variables[L"PYTHONUTF8"] = L"1";
         if (has_source_checkout(root)) {
             auto& python_path = variables[L"PYTHONPATH"];
@@ -2923,6 +2938,22 @@ class MainWindow {
 } // namespace app
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
-    app::MainWindow window;
+    int count = 0;
+    std::unique_ptr<wchar_t*, decltype(&LocalFree)> arguments(
+        CommandLineToArgvW(GetCommandLineW(), &count), &LocalFree);
+    if (!arguments) return 2;
+    std::filesystem::path profile;
+    if (count != 1) {
+        if (count == 3 && std::wcscmp(arguments.get()[1], L"--data-dir") == 0) {
+            profile = std::filesystem::path(arguments.get()[2]);
+        }
+        if (!profile.is_absolute()) {
+            MessageBoxW(nullptr, L"Supply an absolute autonomous directory with --data-dir.",
+                        L"Simple AI Trading", MB_OK | MB_ICONERROR);
+            return 2;
+        }
+    }
+    arguments.reset();
+    app::MainWindow window(profile.lexically_normal());
     return window.run(instance, show);
 }

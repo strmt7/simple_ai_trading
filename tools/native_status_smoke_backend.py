@@ -68,6 +68,10 @@ def _verify_status_processes(receipt: Path, *, wait_for_deadline: bool) -> None:
 
 def main() -> int:
     receipt = Path(os.environ["SAT_STATUS_SMOKE_RECEIPT"])
+    if os.environ.get("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR") != os.environ.get(
+        "SAT_STATUS_SMOKE_PROFILE"
+    ):
+        raise RuntimeError("synthetic backend received the wrong autonomous profile")
     match sys.argv[1:]:
         case ["status", "--compact"]:
             return _hold_status(receipt)

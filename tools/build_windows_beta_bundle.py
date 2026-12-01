@@ -58,8 +58,10 @@ uv pip install --no-deps --python .venv\Scripts\python.exe python-dist\{wheel.na
 Use .\run-shell.cmd to open the terminal interface. The first install downloads
 Python and packages if they are missing from the uv cache.
 The default execution state is relative to the extracted directory.
-For an upgrade, use the original installation to Stop and reconcile its
-sessions. Keep that directory and its data through recovery and migration.
+Use .\run-gui.cmd --data-dir "absolute autonomous directory" to select an
+existing profile shared with another installed version.
+Before replacing an installation, Stop and reconcile its existing session.
+Keep the original directory and its data through recovery and migration.
 Status in a new directory describes that directory's state.
 The source repository contains the complete documentation.
 Binance execution is limited to paper, testnet or Demo Trading.

@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"00c946d5fca4cdb8bd3ad62208cbed983d58e925576e04836e1494d89ed6c637";
+inline constexpr const wchar_t* kCommandContractSha256 = L"c35660cdfac78a2c0d3da62ff7a4cb20dcb1a954fadf45d884ddeddf35426f38";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -265,6 +265,7 @@ inline constexpr CommandOptionSpec kOptions_capital_policy[] = {
 };
 
 inline constexpr CommandOptionSpec kOptions_close[] = {
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory", L"1", false, true, false},
     {L"position_id", L"position_id", L"", L"", L"position id or 'all'", L"1", true, true, false},
 };
 
@@ -553,6 +554,7 @@ inline constexpr CommandOptionSpec kOptions_live[] = {
     {L"--live", L"live", L"", L"false", L"force authenticated testnet execution even when runtime.dry_run is true", L"0", false, false, false},
     {L"--external-signals", L"external_signals", L"", L"", L"enable cached free external signal adjustment for this run", L"0", false, false, false},
     {L"--no-external-signals", L"external_signals", L"", L"true", L"disable cached free external signal adjustment for this run", L"0", false, false, false},
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory", L"1", false, true, false},
 };
 
 inline constexpr CommandOptionSpec kOptions_microstructure_capture[] = {
@@ -1000,6 +1002,7 @@ inline constexpr CommandOptionSpec kOptions_polymarket_verify[] = {
 inline constexpr CommandOptionSpec kOptions_positions[] = {
     {L"--stats", L"stats", L"", L"false", L"also print realized + unrealized stats", L"0", false, false, false},
     {L"--learning", L"learning", L"", L"false", L"also print bounded post-trade learning feedback", L"0", false, false, false},
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory", L"1", false, true, false},
 };
 
 inline constexpr CommandOptionSpec kOptions_prepare[] = {
@@ -1025,7 +1028,8 @@ inline constexpr CommandOptionSpec kOptions_prepare[] = {
 
 inline constexpr CommandOptionSpec kOptions_reconcile[] = {
     {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
-    {L"--output", L"output", L"", L"data/autonomous/reconciliation.json", L"", L"1", false, true, false},
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory", L"1", false, true, false},
+    {L"--output", L"output", L"", L"", L"report path (default: reconciliation.json in the state directory)", L"1", false, true, false},
     {L"--quantity-tolerance", L"quantity_tolerance", L"", L"1e-08", L"", L"1", false, true, false},
 };
 
@@ -1150,6 +1154,7 @@ inline constexpr CommandOptionSpec kOptions_spot_roundtrip[] = {
 
 inline constexpr CommandOptionSpec kOptions_status[] = {
     {L"--compact", L"compact", L"", L"false", L"print one secret-free operator status line", L"0", false, false, false},
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory for compact status", L"1", false, true, false},
 };
 
 inline constexpr CommandOptionSpec kOptions_strategy[] = {
@@ -1443,7 +1448,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"binance-round74-recover-sealed", L"Export the complete validated result from its one-use store. This command does not reopen the event database, targets, or AI models.", kOptions_binance_round74_recover_sealed, 2},
     {L"binance-round74-sealed-evaluate", L"Reserve the terminal test before reading target artifacts, run the frozen ML and two-model AI family, perform exact delayed L2 replay, and persist a recoverable result. This command grants no trading authority and cannot be retried after access is reserved.", kOptions_binance_round74_sealed_evaluate, 20},
     {L"capital-policy", L"usage: simple-ai-trading capital-policy [-h] [--action {inspect,activate,recover}] --data-dir DATA_DIR [--policy POLICY] [--expected-head-sha256 EXPECTED_HEAD_SHA256] [--expected-store-id EXPECTED_STORE_ID] [--expected-record-sha256 EXPECTED_RECORD_SHA256] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--policy-enrollment POLICY_ENROLLMENT] [--json]", kOptions_capital_policy, 11},
-    {L"close", L"usage: simple-ai-trading close [-h] position_id", kOptions_close, 1},
+    {L"close", L"usage: simple-ai-trading close [-h] [--data-dir DATA_DIR] position_id", kOptions_close, 2},
     {L"compute", L"usage: simple-ai-trading compute [-h] [--backend {auto,cpu,cuda,rocm,xpu,mps,directml}]", kOptions_compute, 1},
     {L"configure", L"usage: simple-ai-trading configure [-h]", nullptr, 0},
     {L"connect", L"usage: simple-ai-trading connect [-h]", nullptr, 0},
@@ -1476,7 +1481,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"impact-target-v2-study-audit", L"usage: simple-ai-trading impact-target-v2-study-audit [-h] [--database DATABASE] --study-id STUDY_ID [--memory-limit MEMORY_LIMIT] [--database-threads DATABASE_THREADS] [--json]", kOptions_impact_target_v2_study_audit, 5},
     {L"impact-test-seal", L"Verify complete test-only replay and persist a redacted immutable study seal without evaluating or reporting outcomes.", kOptions_impact_test_seal, 6},
     {L"impact-test-unlock", L"Revalidate the immutable pretest and repository identities, then permit test-only target replay exactly once.", kOptions_impact_test_unlock, 8},
-    {L"live", L"usage: simple-ai-trading live [-h] [--model MODEL] [--steps STEPS] [--sleep SLEEP] [--leverage LEVERAGE] [--retrain-interval RETRAIN_INTERVAL] [--retrain-window RETRAIN_WINDOW] [--retrain-min-rows RETRAIN_MIN_ROWS] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--batch-size BATCH_SIZE] [--paper] [--live] [--external-signals] [--no-external-signals]", kOptions_live, 13},
+    {L"live", L"usage: simple-ai-trading live [-h] [--model MODEL] [--steps STEPS] [--sleep SLEEP] [--leverage LEVERAGE] [--retrain-interval RETRAIN_INTERVAL] [--retrain-window RETRAIN_WINDOW] [--retrain-min-rows RETRAIN_MIN_ROWS] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--batch-size BATCH_SIZE] [--paper] [--live] [--external-signals] [--no-external-signals] [--data-dir DATA_DIR]", kOptions_live, 14},
     {L"menu", L"usage: simple-ai-trading menu [-h]", nullptr, 0},
     {L"microstructure-capture", L"usage: simple-ai-trading microstructure-capture [-h] [--symbols SYMBOLS] [--seconds SECONDS] [--output-root OUTPUT_ROOT] [--db DB] [--timeout TIMEOUT] [--no-convert] [--json]", kOptions_microstructure_capture, 7},
     {L"microstructure-prequential", L"usage: simple-ai-trading microstructure-prequential [-h] [--input INPUT] [--warehouse WAREHOUSE] [--cache-root CACHE_ROOT] [--output OUTPUT] [--predictions PREDICTIONS] [--chart CHART] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--training-window-days TRAINING_WINDOW_DAYS] [--minimum-training-days MINIMUM_TRAINING_DAYS] [--calibration-days CALIBRATION_DAYS] [--policy-days POLICY_DAYS] [--evaluation-block-days EVALUATION_BLOCK_DAYS] [--minimum-segment-rows MINIMUM_SEGMENT_ROWS] [--minimum-class-rows MINIMUM_CLASS_ROWS] [--bootstrap-samples BOOTSTRAP_SAMPLES] [--max-folds MAX_FOLDS] [--memory-limit MEMORY_LIMIT] [--threads THREADS] [--json]", kOptions_microstructure_prequential, 19},
@@ -1511,9 +1516,9 @@ inline constexpr CommandSpec kCommands[] = {
     {L"polymarket-round21-sidecar-terminal", L"After the independent public Binance sidecar reaches its scheduled end, bind every segment result into a terminal manifest. This command opens no capture payload, outcome, model, credential, account, Polymarket execution state, or order.", kOptions_polymarket_round21_sidecar_terminal, 5},
     {L"polymarket-round21-terminal", L"After the independent Polymarket capture reaches its scheduled end, bind every completed, degraded, interrupted, and failed segment into one hash-valid terminal transport manifest. This command opens no capture database, outcome, model, credential, account, or order.", kOptions_polymarket_round21_terminal, 6},
     {L"polymarket-verify", L"Independently rebuild features, the chronological split, deterministic model fit, held-out predictions, and every execution-latency scenario from the immutable recorder database. This command has no trading authority.", kOptions_polymarket_verify, 6},
-    {L"positions", L"usage: simple-ai-trading positions [-h] [--stats] [--learning]", kOptions_positions, 2},
+    {L"positions", L"usage: simple-ai-trading positions [-h] [--stats] [--learning] [--data-dir DATA_DIR]", kOptions_positions, 3},
     {L"prepare", L"usage: simple-ai-trading prepare [-h] [--historical HISTORICAL] [--model MODEL] [--limit LIMIT] [--batch-size BATCH_SIZE] [--preset {balanced,custom,quick,thorough}] [--epochs EPOCHS] [--learning-rate LEARNING_RATE] [--l2-penalty L2_PENALTY] [--seed SEED] [--start-cash START_CASH] [--walk-forward] [--no-walk-forward] [--walk-forward-train WALK_FORWARD_TRAIN] [--walk-forward-test WALK_FORWARD_TEST] [--walk-forward-step WALK_FORWARD_STEP] [--calibrate-threshold] [--no-calibrate-threshold] [--online-doctor]", kOptions_prepare, 18},
-    {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 3},
+    {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--data-dir DATA_DIR] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 4},
     {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 13},
     {L"recover-open", L"usage: simple-ai-trading recover-open [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR [--client-order-id CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_open, 11},
     {L"report", L"usage: simple-ai-trading report [-h] [--account] [--doctor] [--no-doctor] [--online] [--input INPUT] [--model MODEL]", kOptions_report, 6},
@@ -1523,7 +1528,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"signals-benchmark", L"usage: simple-ai-trading signals-benchmark [-h] [--provider-limit PROVIDER_LIMIT] [--parallelism PARALLELISM] [--iterations ITERATIONS] [--timeout TIMEOUT] [--provider-jitter PROVIDER_JITTER] [--ollama-news] [--no-ollama-news] [--ollama-model OLLAMA_MODEL] [--ollama-url OLLAMA_URL] [--ollama-timeout OLLAMA_TIMEOUT] [--cache CACHE] [--no-telemetry] [--json]", kOptions_signals_benchmark, 13},
     {L"source-grades", L"usage: simple-ai-trading source-grades [-h] [--db DB] [--window-hours WINDOW_HOURS] [--ollama] [--no-ollama] [--ollama-model OLLAMA_MODEL] [--ollama-url OLLAMA_URL] [--ollama-timeout OLLAMA_TIMEOUT] [--json]", kOptions_source_grades, 8},
     {L"spot-roundtrip", L"usage: simple-ai-trading spot-roundtrip [-h] [--action {execute,status,recover,continue,complete,inspect-storage,provision-storage,recover-storage}] [--quantity QUANTITY] [--quote-budget QUOTE_BUDGET] [--mode {auto,buy-sell,sell-buy}] [--operation-id OPERATION_ID] [--data-dir DATA_DIR] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--expected-snapshot-sha256 EXPECTED_SNAPSHOT_SHA256] [--expected-store-id EXPECTED_STORE_ID] [--expected-record-sha256 EXPECTED_RECORD_SHA256] [--yes]", kOptions_spot_roundtrip, 13},
-    {L"status", L"usage: simple-ai-trading status [-h] [--compact]", kOptions_status, 1},
+    {L"status", L"usage: simple-ai-trading status [-h] [--compact] [--data-dir DATA_DIR]", kOptions_status, 2},
     {L"strategy", L"usage: simple-ai-trading strategy [-h] [--profile {active,aggressive,balanced,conservative,custom,regular}] [--risk-level {conservative,regular,aggressive}] [--reinvest-profits] [--no-reinvest-profits] [--leverage LEVERAGE] [--risk RISK] [--max-position MAX_POSITION] [--stop STOP] [--take TAKE] [--cooldown COOLDOWN] [--min-position-hold-bars MIN_POSITION_HOLD_BARS] [--flat-signal-exit-grace-bars FLAT_SIGNAL_EXIT_GRACE_BARS] [--max-position-hold-bars MAX_POSITION_HOLD_BARS] [--max-open MAX_OPEN] [--min-diversified-assets MIN_DIVERSIFIED_ASSETS] [--max-asset-allocation MAX_ASSET_ALLOCATION] [--max-portfolio-risk MAX_PORTFOLIO_RISK] [--min-quote-volume-usdc MIN_QUOTE_VOLUME_USDC] [--min-trade-count-24h MIN_TRADE_COUNT_24H] [--max-spread-bps MAX_SPREAD_BPS] [--min-liquidity-score MIN_LIQUIDITY_SCORE] [--unpredictability-cooldown UNPREDICTABILITY_COOLDOWN] [--max-regime-unpredictability MAX_REGIME_UNPREDICTABILITY] [--max-prediction-entropy MAX_PREDICTION_ENTROPY] [--min-model-confidence MIN_MODEL_CONFIDENCE] [--max-trades-per-day MAX_TRADES_PER_DAY] [--signal-threshold SIGNAL_THRESHOLD] [--max-drawdown MAX_DRAWDOWN] [--max-daily-loss MAX_DAILY_LOSS] [--max-session-loss MAX_SESSION_LOSS] [--max-consecutive-losses MAX_CONSECUTIVE_LOSSES] [--max-network-errors MAX_NETWORK_ERRORS] [--recovery-cooldown-seconds RECOVERY_COOLDOWN_SECONDS] [--taker-fee-bps TAKER_FEE_BPS] [--slippage-bps SLIPPAGE_BPS] [--label-threshold LABEL_THRESHOLD] [--model-lookback MODEL_LOOKBACK] [--training-epochs TRAINING_EPOCHS] [--confidence-beta CONFIDENCE_BETA] [--feature-window-short FEATURE_WINDOW_SHORT] [--feature-window-long FEATURE_WINDOW_LONG] [--set-features SET_FEATURES] [--enable-feature ENABLE_FEATURE] [--disable-feature DISABLE_FEATURE] [--external-signals] [--no-external-signals] [--external-signal-max-adjustment EXTERNAL_SIGNAL_MAX_ADJUSTMENT] [--external-signal-min-providers EXTERNAL_SIGNAL_MIN_PROVIDERS] [--external-signal-ttl EXTERNAL_SIGNAL_TTL] [--external-signal-timeout EXTERNAL_SIGNAL_TIMEOUT] [--external-news-ai] [--no-external-news-ai] [--external-news-ai-model EXTERNAL_NEWS_AI_MODEL] [--external-news-ai-url EXTERNAL_NEWS_AI_URL] [--external-news-ai-timeout EXTERNAL_NEWS_AI_TIMEOUT] [--external-news-provider-limit EXTERNAL_NEWS_PROVIDER_LIMIT] [--external-provider-parallelism EXTERNAL_PROVIDER_PARALLELISM] [--external-provider-jitter EXTERNAL_PROVIDER_JITTER] [--external-poll-jitter EXTERNAL_POLL_JITTER] [--telemetry-db TELEMETRY_DB] [--no-telemetry] [--source-grading] [--no-source-grading] [--source-grading-interval SOURCE_GRADING_INTERVAL] [--source-grading-window-hours SOURCE_GRADING_WINDOW_HOURS] [--source-grade-max-age-hours SOURCE_GRADE_MAX_AGE_HOURS]", kOptions_strategy, 66},
     {L"tape-depth-confirm", L"usage: simple-ai-trading tape-depth-confirm [-h] --selection SELECTION --report REPORT [--output OUTPUT] [--json]", kOptions_tape_depth_confirm, 4},
     {L"tape-depth-design", L"usage: simple-ai-trading tape-depth-design [-h] [--risk-level {conservative,regular,aggressive}] [--sampled-count SAMPLED_COUNT] [--seed SEED] [--output OUTPUT] [--json]", kOptions_tape_depth_design, 5},

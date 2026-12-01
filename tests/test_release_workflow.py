@@ -164,7 +164,8 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
         notes = archive.read(prefix + "BETA-NOTES.txt")
         assert b"uv pip sync --require-hashes" in notes
         assert b"execution state is relative to the extracted directory" in notes
-        assert b"use the original installation to Stop and reconcile" in notes
+        assert b'run-gui.cmd --data-dir "absolute autonomous directory"' in notes
+        assert b"Stop and reconcile its existing session" in notes
     with pytest.raises(FileExistsError):
         build_bundle(root, output, metadata)
     assert r"%APP_DIR%bin\SimpleAITrading.exe" in (REPO / "run-gui.cmd").read_text(

@@ -720,6 +720,7 @@ def test_cli_targets_the_original_enrolled_profile_from_another_directory(
     newer = tmp_path / "new version"
     newer.mkdir()
     monkeypatch.chdir(newer)
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
     local = AutonomousControl()
     local.write(STATE_RUNNING, execution="paper")
     local_bytes = local.path.read_bytes()
@@ -737,14 +738,21 @@ def test_cli_targets_the_original_enrolled_profile_from_another_directory(
     assert main(["autonomous", "status", *selection]) == 0
     status = capsys.readouterr().out
     assert "state=UNAVAILABLE" in status and "Binance runtime state=running" in status
+    assert main(["status", "--compact", *selection]) == 0
+    compact = capsys.readouterr().out
+    assert "bot_state=running" in compact and "execution=live" in compact
     assert not original.path.exists()
     original.write(STATE_RUNNING, execution="live")
     assert main(["autonomous", "pause", *selection]) == 0
     assert authority.control.snapshot().paused
+    assert main(["status", "--compact", *selection]) == 0
+    assert "bot_state=paused" in capsys.readouterr().out
     assert main(["autonomous", "resume", *selection]) == 0
     assert not authority.control.snapshot().paused
     assert main(["autonomous", "stop", *selection]) == 0
     assert authority.control.snapshot().state == "stop_requested"
+    assert main(["status", "--compact", *selection]) == 0
+    assert "bot_state=stopping" in capsys.readouterr().out
     assert local.path.read_bytes() == local_bytes
     assert original.state() == "STOPPING"
 
@@ -762,10 +770,136 @@ def test_cli_rejects_an_unobserved_explicit_autonomous_profile(
     path = "" if path_kind == "blank" else str(target)
     for action in ("status", "pause", "resume", "stop"):
         assert main(["autonomous", action, "--data-dir", path]) == 2
+    for command in (
+        ("status", "--compact"),
+        ("positions",),
+        ("reconcile",),
+        ("close", "all"),
+        ("live",),
+    ):
+        assert main([*command, "--data-dir", path]) == 2
     error = capsys.readouterr().err
     assert "must be nonempty" in error or "No autonomous state" in error
     assert not (target / "state.json").exists()
     assert not (tmp_path / "data").exists()
+
+
+def test_profile_positions_and_reconciliation_share_the_selected_directory(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    selected = PositionsStore(tmp_path / "original profile 100%")
+    selected.record_open(
+        OpenPosition(
+            id="paper-position",
+            symbol="ETHUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=20,
+            leverage=1,
+            opened_at_ms=1,
+            notional=20,
+            dry_run=True,
+        )
+    )
+    calls = []
+
+    def account():
+        calls.append("account")
+        return {"balances": []}
+
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        lambda: RuntimeConfig(
+            api_key="fixture-key", api_secret="fixture-secret", market_type="spot"
+        ),
+    )
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: calls.append("close")),
+        get_account=account,
+    )
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    selection = ["--data-dir", str(selected.root)]
+    assert main(["positions", *selection]) == 0
+    assert "paper-position" in capsys.readouterr().out
+    assert main(["reconcile", *selection]) == 0
+    report = json.loads((selected.root / "reconciliation.json").read_text())
+    assert report["local_paper_open_count"] == 1
+    assert calls == ["account", "close"]
+    assert main(["close", "all", *selection]) == 2
+    assert selected.load_open()[0].id == "paper-position"
+    assert not (tmp_path / "data").exists()
+
+
+def test_native_profile_reaches_the_original_session_and_rejects_conflicts(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
+    selected = PositionsStore(tmp_path / "original profile 100%")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(selected, scope)
+    original = AutonomousControl(selected.root / "state.json")
+    original.write(STATE_RUNNING, execution="live")
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(selected.root))
+    other = tmp_path / "different profile"
+
+    assert entrypoint.main(["status", "--compact"]) == 0
+    assert "bot_state=running" in capsys.readouterr().out
+    assert entrypoint.main(["autonomous", "stop", "--data-d", str(other)]) == 2
+    assert "differs from the native profile" in capsys.readouterr().err
+    assert authority.control.snapshot().state == "running"
+    assert not other.exists()
+    assert (
+        entrypoint.main(["autonomous", "stop", "--data-dir", str(selected.root)]) == 0
+    )
+    assert authority.control.snapshot().state == "stop_requested"
+    assert not (tmp_path / "data").exists()
+
+
+def test_native_profile_supplies_required_scopes_to_recovery_parsers(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading import entrypoint
+
+    selected = tmp_path / "original profile 100%"
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(selected))
+    parser = entrypoint._parse_args
+    scopes = []
+
+    def observe(argv):
+        args = parser(argv)
+
+        def inspect(bound):
+            scopes.append(
+                getattr(bound, "data_dir", getattr(bound, "positions_root", None))
+            )
+            return 0
+
+        args.func = inspect
+        return args
+
+    monkeypatch.setattr(entrypoint, "_parse_args", observe)
+    for command in (
+        ["recover-open"],
+        ["recover-close", "--list-pending"],
+        ["capital-policy"],
+        ["spot-roundtrip"],
+        ["live"],
+        ["coordinator"],
+    ):
+        assert entrypoint.main(command) == 0
+    assert scopes == [selected] * 6
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", "relative")
+    assert entrypoint.main(["status", "--compact"]) == 2
+    assert "must be absolute" in capsys.readouterr().err
 
 
 def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys):
@@ -787,6 +921,8 @@ def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys)
     state.write(STATE_RUNNING, execution="live")
     before = state.path.read_bytes()
     assert main(["autonomous", "status", *option]) == 2
+    assert "Binance runtime status unavailable" in capsys.readouterr().err
+    assert main(["status", "--compact", *option]) == 2
     assert "Binance runtime status unavailable" in capsys.readouterr().err
     assert state.path.read_bytes() == before
 
