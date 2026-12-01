@@ -8,7 +8,8 @@ guarantee. Native account/order use still needs its separately authorized sessio
 ## Authority and lifetime
 
 The session owner must already have enrolled the control store, reconciled its
-owned obligations, enrolled the execution journal and obtained a valid running
+owned obligations, enrolled the execution journal and activated the matching
+[Binance loss policy](BINANCE_CAPITAL_POLICY.md) before acquiring a running
 lease. It supplies that lease to
 the command through `SIMPLE_AI_TRADING_BINANCE_RUNTIME_LEASE`. Never print,
 persist or recover its value from logs. The command does not acquire or release
@@ -90,8 +91,10 @@ fees, financing or profitability.
 Each leg binds the revision committed by its UNKNOWN preparation. After SDK
 throttling, dispatch rechecks that revision, the execution scope and preflight
 age. The first leg and a second BUY also recheck the opening lease and enrolled
-execution storage. They capture the Pause epoch before account preflight and
-check it before UNKNOWN preparation and at SDK dispatch. Pause and Resume during
+execution storage. Each of those legs records the active policy digest with
+UNKNOWN and checks that revision against the retained cash ledger at SDK
+dispatch. They capture the Pause epoch before account preflight and check it
+before UNKNOWN preparation and at SDK dispatch. Pause and Resume during
 preflight require a fresh call. A failed check after preparation retains the
 obligation for exact reconciliation.
 

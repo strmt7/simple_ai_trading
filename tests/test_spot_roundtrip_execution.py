@@ -1,12 +1,15 @@
 """Real enrolled storage and constructed native responses; no network access."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from fractions import Fraction
 import threading
+import time
 
 import pytest
 
+from conftest import enroll_synthetic_binance_runtime
 from simple_ai_trading.api import BinanceAPIError, BinanceClient
+from simple_ai_trading.binance_capital_policy import BinanceCapitalPolicyStore
 from simple_ai_trading.binance_execution_scope import (
     BINANCE_SPOT_TESTNET,
     BinanceExecutionScope,
@@ -19,7 +22,6 @@ from simple_ai_trading.binance_open_intents import (
 from simple_ai_trading.binance_runtime_control import (
     BinanceRuntimeControl,
     RuntimeControlBlocked,
-    RuntimeLeaseInterlock,
 )
 from simple_ai_trading.binance_spot_commissions import (
     SpotCommissionComponent,
@@ -31,6 +33,8 @@ from simple_ai_trading.binance_spot_roundtrip_intents import (
     SpotRoundtripJournal,
     SpotRoundtripRequest,
 )
+from simple_ai_trading.position_transactions import position_transaction
+from simple_ai_trading.positions import ClosedTrade, PositionsStore
 
 
 SCOPE = BinanceExecutionScope.from_api_key(
@@ -158,7 +162,7 @@ class Client:
         ]
 
 
-def setup(tmp_path, mode="buy-sell"):
+def setup(tmp_path, mode="buy-sell", *, policy_quote="USDC"):
     req = SpotRoundtripRequest(
         IDENTITY,
         "BTCUSDC",
@@ -170,17 +174,168 @@ def setup(tmp_path, mode="buy-sell"):
     journal = SpotRoundtripJournal(
         BinanceOpenIntentJournal(tmp_path / "intents.sqlite3")
     )
-    control = BinanceRuntimeControl(tmp_path / "runtime.sqlite3")
-    control.provision_storage()
-    BinanceExecutionStorage(journal.journal, control).provision(scope=SCOPE)
-    # This fixture has no positions or native account; it starts reconciled flat.
-    assert control.complete_stale_stop(exposure_closed=True)
-    lease = control.acquire()
-    client = Client(journal, req)
-    gateway = SpotRoundtripExecution(
-        client, journal, RuntimeLeaseInterlock(control, lease)
+    interlock = enroll_synthetic_binance_runtime(
+        PositionsStore(tmp_path),
+        SCOPE,
+        execution_journal=journal.journal,
+        opening_policy_quote=policy_quote,
     )
-    return gateway, req, client, control
+    client = Client(journal, req)
+    gateway = SpotRoundtripExecution(client, journal, interlock)
+    return gateway, req, client, interlock.control
+
+
+def _policy_store(gateway):
+    journal = gateway.journal.journal
+    return BinanceCapitalPolicyStore(
+        PositionsStore(journal.path.parent),
+        control=gateway.interlock.control,
+        execution_journal=journal,
+    )
+
+
+def _retain_legacy_first_leg(gateway, req):
+    revision = gateway.journal.prepare(req, scope=SCOPE, create=False)
+    gateway.journal.record_order(
+        IDENTITY, receipt(req), first=True, scope=SCOPE, expected_revision=revision
+    )
+
+
+def _retain_loss(gateway):
+    closed_at = int(time.time() * 1000)
+    trade = ClosedTrade(
+        id="offline-closed-trade",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=80,
+        leverage=1,
+        opened_at_ms=closed_at - 1000,
+        closed_at_ms=closed_at,
+        realized_pnl=-20,
+        realized_pnl_pct=-0.2,
+    )
+    with position_transaction(
+        gateway.journal.journal, create=False, write=True
+    ) as transaction:
+        transaction.replace({"ledger.json": PositionsStore._encode([asdict(trade)])})
+
+
+def test_missing_capital_policy_blocks_first_leg_without_reserving(tmp_path):
+    gateway, req, client, _ = setup(tmp_path, policy_quote=None)
+    with pytest.raises(OpenIntentError, match="requires an activated capital policy"):
+        gateway.submit_first(req)
+    assert client.writes == []
+    assert gateway.journal.pending(scope=SCOPE) is None
+
+
+def test_missing_capital_policy_blocks_a_legacy_sell_buy_acquisition(tmp_path):
+    gateway, req, client, _ = setup(tmp_path, "sell-buy", policy_quote=None)
+    _retain_legacy_first_leg(gateway, req)
+    before = gateway.journal.pending(scope=SCOPE)
+    with pytest.raises(OpenIntentError, match="requires an activated capital policy"):
+        gateway.submit_second(IDENTITY, amount="100")
+    assert client.writes == []
+    assert gateway.journal.pending(scope=SCOPE) == before
+
+
+def test_legacy_acquisition_binds_only_its_new_policy_revision(tmp_path):
+    gateway, req, _, _ = setup(tmp_path, "sell-buy")
+    _retain_legacy_first_leg(gateway, req)
+    policy_digest = _policy_store(gateway).inspect()["head_sha256"]
+    result = gateway.submit_second(IDENTITY, amount="100")
+    assert result["opening_policy"] == {"first": None, "second": policy_digest}
+
+
+def test_legacy_receipt_owned_sale_works_through_stop_without_a_policy(tmp_path):
+    gateway, req, client, control = setup(tmp_path, policy_quote=None)
+    _retain_legacy_first_leg(gateway, req)
+    control.request_stop(reason="offline-stop")
+    trade = gateway.submit_second(IDENTITY, amount="1")
+    assert trade["phase"] == "SECOND_TERMINAL" and "opening_policy" not in trade
+    assert len(client.writes) == 1
+    assert control.snapshot().state == "stop_requested"
+
+
+def test_daily_loss_blocks_roundtrip_reservation(tmp_path):
+    gateway, req, client, _ = setup(tmp_path)
+    _retain_loss(gateway)
+    with pytest.raises(OpenIntentError, match="daily-loss-lockout"):
+        gateway.submit_first(req)
+    assert client.writes == [] and gateway.journal.pending(scope=SCOPE) is None
+
+
+@pytest.mark.parametrize("first,drop_policy", [(True, False), (False, True)])
+def test_native_dispatch_rechecks_current_policy_after_throttling(
+    tmp_path, monkeypatch, first, drop_policy
+):
+    gateway, req, client, _ = setup(tmp_path, "buy-sell" if first else "sell-buy")
+    if not first:
+        gateway.submit_first(req)
+    policies = _policy_store(gateway)
+    accepted_digest = policies.inspect()["head_sha256"]
+
+    def interrupt(*_args, **_kwargs):
+        if drop_policy:
+            policies.enrollment_path.unlink()
+        else:
+            _retain_loss(gateway)
+
+    native = BinanceClient("offline-gateway-key", "offline-secret", market_type="spot")
+    try:
+        monkeypatch.setattr(native, "get_account", client.get_account)
+        monkeypatch.setattr(
+            native, "get_spot_commission_schedule", client.get_spot_commission_schedule
+        )
+        monkeypatch.setattr(native, "_throttle", interrupt)
+        monkeypatch.setattr(
+            native.session, "request", lambda *a, **k: pytest.fail("network forbidden")
+        )
+        live_gateway = replace(gateway, client=native)
+        expected = "daily-loss-lockout" if first else "capital policy"
+        with pytest.raises(OpenIntentError, match=expected):
+            if first:
+                live_gateway.submit_first(req)
+            else:
+                live_gateway.submit_second(IDENTITY, amount="100")
+    finally:
+        native.session.close()
+    _, pending = gateway.journal.pending(scope=SCOPE)
+    assert pending["phase"] == ("FIRST_UNKNOWN" if first else "SECOND_UNKNOWN")
+    leg = "first" if first else "second"
+    assert pending[leg] is None
+    assert pending["opening_policy"][leg] == accepted_digest
+
+
+@pytest.mark.parametrize("digest", [None, "0" * 64])
+def test_prepared_leg_requires_the_exact_durable_policy_digest(
+    tmp_path, monkeypatch, digest
+):
+    gateway, req, client, _ = setup(tmp_path)
+    prepare = SpotRoundtripJournal.prepare
+
+    def stale_digest(journal, request, *, scope, create, opening_admission):
+        def reserve(transaction):
+            opening_admission(transaction)
+            return digest
+
+        return prepare(
+            journal,
+            request,
+            scope=scope,
+            create=create,
+            opening_admission=reserve if digest is not None else None,
+        )
+
+    monkeypatch.setattr(SpotRoundtripJournal, "prepare", stale_digest)
+    with pytest.raises(
+        OpenIntentError, match="policy (binding is missing|revision changed)"
+    ):
+        gateway.submit_first(req)
+    assert client.writes == []
+    assert gateway.journal.pending(scope=SCOPE)[1]["phase"] == "FIRST_UNKNOWN"
 
 
 @pytest.mark.parametrize("mode", ["buy-sell", "sell-buy"])
@@ -498,14 +653,26 @@ def test_storage_loss_inside_opening_guard_never_creates_or_dispatches(
     original = SpotRoundtripJournal.prepare
     storage = BinanceExecutionStorage(gateway.journal.journal, control)
 
-    def interrupted(journal, request, *, scope, create):
+    def interrupted(journal, request, *, scope, create, opening_admission):
         assert create is False
         if after_prepare:
-            revision = original(journal, request, scope=scope, create=create)
+            revision = original(
+                journal,
+                request,
+                scope=scope,
+                create=create,
+                opening_admission=opening_admission,
+            )
             storage.enrollment_path.unlink()
             return revision
         journal.journal.path.rename(tmp_path / "retained.sqlite3")
-        return original(journal, request, scope=scope, create=create)
+        return original(
+            journal,
+            request,
+            scope=scope,
+            create=create,
+            opening_admission=opening_admission,
+        )
 
     monkeypatch.setattr(SpotRoundtripJournal, "prepare", interrupted)
     with pytest.raises(ValueError):

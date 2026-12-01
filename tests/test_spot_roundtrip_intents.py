@@ -106,6 +106,39 @@ def record(j, req, response, *, first=True):
     )
 
 
+def test_invalid_policy_digest_aborts_roundtrip_reservation(tmp_path):
+    j = journal(tmp_path)
+    with position_transaction(j.journal, write=True) as transaction:
+        j.journal._prepare_scope(transaction, SCOPE)
+    with pytest.raises(OpenIntentError, match="policy digest is invalid"):
+        j.prepare(
+            request(),
+            scope=SCOPE,
+            create=False,
+            opening_admission=lambda _: "bad digest",
+        )
+    assert j.pending(scope=SCOPE) is None
+
+
+@pytest.mark.parametrize(
+    "changes,message",
+    [
+        ({"unexpected": True}, "record schema"),
+        ({"request": []}, "request fields"),
+        ({"opening_policy": {"first": "a" * 64, "second": "b" * 64}}, "policy binding"),
+    ],
+)
+def test_bound_roundtrip_record_rejects_malformed_policy_evidence(
+    tmp_path, changes, message
+):
+    j = journal(tmp_path)
+    j.prepare(request(), scope=SCOPE, opening_admission=lambda _: "a" * 64)
+    _, record = j.pending(scope=SCOPE)
+    assert record["opening_policy"] == {"first": "a" * 64, "second": None}
+    with pytest.raises(OpenIntentError, match=message):
+        _validate_record({**record, **changes})
+
+
 def second(j, req, amount):
     revision, _ = j.pending(scope=SCOPE)
     j.prepare_second(req.operation_id, amount, scope=SCOPE, expected_revision=revision)

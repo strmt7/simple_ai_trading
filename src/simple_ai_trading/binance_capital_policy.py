@@ -155,15 +155,20 @@ class BinanceCapitalPolicyStore:
         control=None,
         execution_enrollment_path=None,
         enrollment_path=None,
+        execution_journal=None,
     ):
         self.store = store
         self.control = control or BinanceRuntimeControl(
             store.root / "binance_runtime_control.sqlite3"
         )
         self.storage = BinanceExecutionStorage(
-            store.opening_intents, self.control, execution_enrollment_path
+            store.opening_intents if execution_journal is None else execution_journal,
+            self.control,
+            execution_enrollment_path,
         )
         journal = self.storage.journal.path
+        if journal.resolve().parent != store.root.resolve():
+            raise OpenIntentError("capital policy journal and position root differ")
         self.enrollment_path = (
             Path(enrollment_path)
             if enrollment_path is not None
@@ -188,9 +193,12 @@ class BinanceCapitalPolicyStore:
         return scope
 
     def _enrollment(self, *, prepared=False):
-        record = RuntimeStorageEnrollment.read(
-            self.enrollment_path, allow_prepared=prepared
-        )
+        try:
+            record = RuntimeStorageEnrollment.read(
+                self.enrollment_path, allow_prepared=prepared
+            )
+        except (OSError, ValueError):
+            raise OpenIntentError("capital policy enrollment is unavailable") from None
         if (record.namespace, record.control_schema_version) != (
             _NAMESPACE,
             _ENROLLMENT_SCHEMA,
@@ -425,11 +433,48 @@ class BinanceCapitalPolicyStore:
         return current["head_sha256"]
 
     def admit_opening(self, position, transaction, *, scope, now_ms_value):
-        """Evaluate current enrolled limits and the caller's locked ledger pair.
+        """Evaluate an ordinary opening with its supplied instrument mark."""
+        from .binance_capital_state import finite_real_number
 
-        The owning gateway holds its runtime submission guard. No connection,
-        policy activation, enrollment, lease or account request is created here.
-        """
+        mark = finite_real_number(position.entry_price)
+        if mark is None or mark <= 0:
+            raise OpenIntentError("opening capital valuation mark is unqualified")
+        return self._admit_cash_snapshot(
+            transaction,
+            scope=scope,
+            symbol=position.symbol,
+            market_type=position.market_type,
+            mark=mark,
+            expected_head_sha256=position.capital_policy_sha256,
+            now_ms_value=now_ms_value,
+        )
+
+    def admit_roundtrip_opening(
+        self, symbol, transaction, *, scope, now_ms_value, expected_head_sha256=None
+    ):
+        """Evaluate retained cash for a Spot opening while owned inventory is empty."""
+        return self._admit_cash_snapshot(
+            transaction,
+            scope=scope,
+            symbol=symbol,
+            market_type="spot",
+            mark=None,
+            expected_head_sha256=expected_head_sha256,
+            now_ms_value=now_ms_value,
+        )
+
+    def _admit_cash_snapshot(
+        self,
+        transaction,
+        *,
+        scope,
+        symbol,
+        market_type,
+        mark,
+        expected_head_sha256,
+        now_ms_value,
+    ):
+        """Read the enrolled policy and ledger pair under the caller's guard."""
         from .binance_capital_state import (
             CapitalLossLimits,
             evaluate_capital_snapshot,
@@ -467,26 +512,21 @@ class BinanceCapitalPolicyStore:
         if not policy.matches(
             limits,
             policy.reference_cash_quote,
-            symbol=position.symbol,
-            market_type=position.market_type,
+            symbol=symbol,
+            market_type=market_type,
             scope_market_type=scope.market_type,
         ):
             raise OpenIntentError("opening policy instrument or quote unit differs")
-        if position.capital_policy_sha256 and (
-            position.capital_policy_sha256 != current["head_sha256"]
-        ):
+        if expected_head_sha256 and (expected_head_sha256 != current["head_sha256"]):
             raise OpenIntentError("opening capital policy revision changed")
-        mark = finite_real_number(position.entry_price)
-        if mark is None or mark <= 0:
-            raise OpenIntentError("opening capital valuation mark is unqualified")
         snapshot = self.store.snapshot_from_transaction(transaction, strict=True)
         decision = evaluate_capital_snapshot(
             snapshot,
             mark,
             limits,
             now_ms_value=now_ms_value,
-            mark_symbol=position.symbol,
-            mark_market_type=position.market_type,
+            mark_symbol=symbol,
+            mark_market_type=market_type,
             policy_digest=current["head_sha256"],
         )
         if not decision.allowed:

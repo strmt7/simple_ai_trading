@@ -20,6 +20,7 @@ from simple_ai_trading.binance_execution_scope import (
     BINANCE_SPOT_TESTNET,
     BinanceExecutionScope,
 )
+from simple_ai_trading.binance_open_intents import OpenIntentError
 from simple_ai_trading.positions import ClosedTrade, PositionsStore
 from simple_ai_trading.runtime_control_storage import RuntimeStorageEnrollment
 from simple_ai_trading.types import StrategyConfig
@@ -75,6 +76,14 @@ def guard(store, strategy=None, reference=1000):
 
 def activate(case):
     return case[2].activate(case[3], expected_head_sha256=case[4]["head_sha256"])
+
+
+def test_capital_policy_rejects_journal_from_another_directory(tmp_path):
+    store = PositionsStore(tmp_path / "positions")
+    foreign = PositionsStore(tmp_path / "other")
+    with pytest.raises(OpenIntentError, match="journal and position root differ"):
+        BinanceCapitalPolicyStore(store, execution_journal=foreign.opening_intents)
+    assert not store.root.exists() and not foreign.root.exists()
 
 
 def test_inspection_never_initializes_a_policy_and_signed_admission_blocks(policy_case):

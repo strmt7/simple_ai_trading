@@ -1,0 +1,34 @@
+{
+  "parent": "cf72b93247eff92d03b5674a2c82809d961daef9",
+  "captured_at_utc": "2026-12-01T17:45:38+00:00",
+  "checked_files_sha256": {
+    "docs/BINANCE_CAPITAL_POLICY.md": "73168bde034915cc5007073d26b1cb2b66d3e0eebf8e2406863b500e9f6b1c08",
+    "docs/DEVELOPMENT_PLAN.md": "a2aacf17a77dce072c31e804ee88d34a18bda3c8caf135935d5f136b5fcfa916",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "89d274de8d7718a51d194495c28e4eec73acd560ccf6997d0a0956f1e66ee634",
+    "docs/SPOT_ROUNDTRIP.md": "26c8ab6fbd732825c2f71e59c06b156961bef6ee183cea5962b1cb6f3b3e5140",
+    "docs/review/2026-12-01/roundtrip-policy-admission/review.md": "bb6791576626fdfc4dc26808ad5c0baca9aadb8f14c716efa4d4df5448acbf80",
+    "src/simple_ai_trading/binance_capital_policy.py": "e03c8fc919b76341e7658c307d003e4e48da0f7e76520a689fcb0da61167496e",
+    "src/simple_ai_trading/binance_spot_roundtrip_execution.py": "fd4f085657f644105bb838c0895475fd80ceeb10a0de79dc421ff23d17761986",
+    "src/simple_ai_trading/binance_spot_roundtrip_intents.py": "9552d44377c0f075ba748822c938b2c4bfa915041a280f8fc8b581e177ae9843",
+    "tests/conftest.py": "b81dd5aff739b3abe79e81cfcbbaf23412418bd0f3d84b91683513b19b20956f",
+    "tests/test_binance_capital_policy.py": "03308885ad5e511a075c75378e463be0314ef23af937022817b6d21a15296f77",
+    "tests/test_spot_roundtrip_cli.py": "2233de6281aae20e49e4d7378949e9730457500345cb57d1b98d50d997b04f41",
+    "tests/test_spot_roundtrip_execution.py": "7b742127daf7e2870e94250a758bcd6495b7f13e633826e3fa290936f6185866",
+    "tests/test_spot_roundtrip_intents.py": "e0d685ee1b62726eade63596902093f4e2183af84b651d59d30741a644d26f09"
+  },
+  "verification": {
+    "baseline_reproductions": 2,
+    "baseline_junit_sha256": "67b334207946543d5374caf46cf16aedcdb6484ed80dfc2d50153a7e889d6ab8",
+    "passing_tests": 440,
+    "skips": 3,
+    "failures": 0,
+    "junit_report_sha256": "394b93210971fd17488c1eb5f2f4a2008b43b2ebcbafb94afcd15b6a8066d3cf",
+    "covered_changed_lines": 69,
+    "changed_lines": 71
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

@@ -236,8 +236,9 @@ scope at the SDK send boundary. Opening legs also recheck their lease and enroll
 execution storage. [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
 checks the persisted Pause epoch before reservation and at SDK dispatch.
 [Roundtrip fill recovery](review/2026-12-01/roundtrip-fill-evidence/review.md)
-preserves identified fills through cumulative updates.
-Paired loss-policy accounting, alternate writers, complete
+preserves identified fills through cumulative updates. [Roundtrip policy admission](review/2026-12-01/roundtrip-policy-admission/review.md)
+binds both opening legs to the enrolled policy before reservation and at SDK
+dispatch. Roundtrip cash-loss accounting, alternate writers, complete
 intent/generation fencing and native valuation still require integration.
 
 The [cash-peak repair](review/2026-11-11/cash-peak-risk/review.md) fixes a reproduced

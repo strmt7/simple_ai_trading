@@ -14,6 +14,7 @@ from pathlib import Path
 import time
 
 from .api import BinanceClient
+from .binance_capital_policy import BinanceCapitalPolicyStore
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
@@ -28,6 +29,7 @@ from .binance_spot_roundtrip_intents import (
     _validate_record,
 )
 from .binance_terminal_fills import _decimal
+from .positions import PositionsStore
 
 
 def _available(account: object, required: Mapping[str, Fraction]) -> None:
@@ -89,6 +91,25 @@ class SpotRoundtripExecution:
             self.journal.journal, self.interlock.control, self.execution_enrollment_path
         )
 
+    def _opening_admission(self, storage, *, scope, symbol):
+        policies = BinanceCapitalPolicyStore(
+            PositionsStore(storage.journal.path.parent),
+            control=storage.control,
+            execution_enrollment_path=storage.enrollment_path,
+            execution_journal=storage.journal,
+        )
+
+        def admit(transaction, *, expected_head_sha256=None):
+            return policies.admit_roundtrip_opening(
+                symbol,
+                transaction,
+                scope=scope,
+                now_ms_value=int(time.time() * 1000),
+                expected_head_sha256=expected_head_sha256,
+            )
+
+        return admit
+
     def _preflight(
         self,
         request: SpotRoundtripRequest,
@@ -148,21 +169,37 @@ class SpotRoundtripExecution:
         revision: int,
         started: int,
         first: bool,
-        opening_storage: BinanceExecutionStorage | None = None,
+        opening_admission=None,
         opening_pause_epoch: int | None = None,
     ) -> None:
-        def before_dispatch() -> None:
-            if opening_storage is not None:
-                opening_storage.verify(scope=scope)
-                self.interlock.assert_opening_allowed(
-                    expected_pause_epoch=opening_pause_epoch
-                )
-            current_revision, _ = self._pending(scope, operation_id)
-            if current_revision != revision:
+        leg = "first" if first else "second"
+        phase = "FIRST_UNKNOWN" if first else "SECOND_UNKNOWN"
+
+        def verify(transaction, current_revision, current):
+            if (
+                current_revision != revision
+                or current["phase"] != phase
+                or current["request"]["operation_id"] != operation_id
+            ):
                 raise OpenIntentError(
                     "prepared roundtrip revision changed before dispatch"
                 )
+            if opening_admission is not None:
+                digest = current.get("opening_policy", {}).get(leg)
+                if digest is None:
+                    raise OpenIntentError(
+                        "prepared roundtrip policy binding is missing"
+                    )
+                opening_admission(transaction, expected_head_sha256=digest)
+
+        def before_dispatch() -> None:
+            if self.journal.pending(scope=scope, verify=verify) is None:
+                raise OpenIntentError("roundtrip has no matching active obligation")
             self._fresh(started, scope)
+            if opening_admission is not None:
+                self.interlock.assert_opening_allowed(
+                    expected_pause_epoch=opening_pause_epoch
+                )
 
         # The SDK invokes this after throttling and before signing or sending.
         if isinstance(binding, SpotQuoteOrderBinding):
@@ -201,13 +238,16 @@ class SpotRoundtripExecution:
         scope = self._scope()
         storage = self._storage()
         storage.verify(scope=scope)
+        admit = self._opening_admission(storage, scope=scope, symbol=request.symbol)
         started = self._preflight(
             request, scope=scope, first=True, required=request.allocations
         )
         with self.interlock.submission_guard(expected_pause_epoch=pause_epoch):
             self._fresh(started, scope)
             storage.verify(scope=scope)
-            revision = self.journal.prepare(request, scope=scope, create=False)
+            revision = self.journal.prepare(
+                request, scope=scope, create=False, opening_admission=admit
+            )
             self._submit_prepared_leg(
                 request.operation_id,
                 request.binding(first=True),
@@ -215,7 +255,7 @@ class SpotRoundtripExecution:
                 revision=revision,
                 started=started,
                 first=True,
-                opening_storage=storage,
+                opening_admission=admit,
                 opening_pause_epoch=pause_epoch,
             )
         return self._pending(scope, request.operation_id)[1]
@@ -246,9 +286,11 @@ class SpotRoundtripExecution:
             self._storage() if isinstance(binding, SpotQuoteOrderBinding) else None
         )
         pause_epoch = None
+        admit = None
         if storage is not None:
             pause_epoch = self.interlock.opening_pause_epoch()
             storage.verify(scope=scope)
+            admit = self._opening_admission(storage, scope=scope, symbol=request.symbol)
         delta = _movements(request, record["first"], first=True)
         remaining = {
             asset: allocated + delta[asset]
@@ -267,7 +309,11 @@ class SpotRoundtripExecution:
             if storage is not None:
                 storage.verify(scope=scope)
             revision = self.journal.prepare_second(
-                operation_id, amount, scope=scope, expected_revision=revision
+                operation_id,
+                amount,
+                scope=scope,
+                expected_revision=revision,
+                opening_admission=admit,
             )
             self._submit_prepared_leg(
                 operation_id,
@@ -276,7 +322,7 @@ class SpotRoundtripExecution:
                 revision=revision,
                 started=started,
                 first=False,
-                opening_storage=storage,
+                opening_admission=admit,
                 opening_pause_epoch=pause_epoch,
             )
         return self._pending(scope, operation_id)[1]

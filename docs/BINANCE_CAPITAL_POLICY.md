@@ -115,8 +115,14 @@ callback; their separate ownership, quantity and reconciliation guards still app
 
 ## Scope limits
 
-This phase binds ordinary owned Binance openings through the SDK send boundary.
-Universal direct-writer and roundtrip policy fencing, Polymarket policy, complete
+Ordinary Binance openings, the first Spot roundtrip leg and a second-leg BUY
+bind the active policy through the SDK send boundary. Roundtrip admission checks
+the retained ordinary cash ledger with empty ordinary inventory. The receipt-owned
+second SELL retains its closing authority. Roundtrip cash and residual inventory
+need their own valuation and accounting before entering the shared loss budget.
+[Roundtrip policy verification](review/2026-12-01/roundtrip-policy-admission/review.md)
+
+Universal direct-writer fencing, Polymarket policy, complete
 intent/source/model/gateway-generation binding, account UID,
 complete native marked/day baselines, external flows, reservations, price/margin
 limits, model/generation identity, quarantine, rearm and independent supervision

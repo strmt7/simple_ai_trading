@@ -34,6 +34,15 @@ _PHASES = {
     "COMPLETE",
 }
 _TERMINAL = {"FILLED", "CANCELED", "EXPIRED", "EXPIRED_IN_MATCH", "REJECTED"}
+_RECORD_FIELDS = {
+    "format",
+    "request",
+    "scope",
+    "phase",
+    "first",
+    "second_amount",
+    "second",
+}
 _ORDER_COLUMNS = ("operation_id", "phase", "record_json", "record_sha256")
 _CONTROL_COLUMNS = (
     "id",
@@ -212,6 +221,18 @@ def _fill_cash_evidence(order: dict) -> tuple[dict, dict]:
     return identified, fees
 
 
+def _policy_digest(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _bind_opening_policy(record: dict, leg: str, digest: str) -> None:
+    if not _policy_digest(digest):
+        raise OpenIntentError("roundtrip opening policy digest is invalid")
+    record["format"] = 3
+    policies = record.setdefault("opening_policy", {"first": None, "second": None})
+    policies[leg] = digest
+
+
 def _movements(
     request: SpotRoundtripRequest,
     order: dict,
@@ -267,11 +288,15 @@ def _movements(
 def _validate_record(record: dict) -> SpotRoundtripRequest:
     if (
         not isinstance(record, dict)
-        or set(record)
-        != {"format", "request", "scope", "phase", "first", "second_amount", "second"}
-        or type(record["format"]) is not int
-        or record["format"] not in {1, 2}
+        or type(record.get("format")) is not int
+        or record["format"] not in {1, 2, 3}
+        or not isinstance(record.get("phase"), str)
         or record["phase"] not in _PHASES
+    ):
+        raise OpenIntentError("roundtrip record schema is invalid")
+    policy_bound = record["format"] == 3
+    if set(record) != (
+        _RECORD_FIELDS | {"opening_policy"} if policy_bound else _RECORD_FIELDS
     ):
         raise OpenIntentError("roundtrip record schema is invalid")
     request_fields = record["request"]
@@ -283,13 +308,18 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
         "initial_base_allocation",
         "initial_quote_allocation",
     }
+    has_fee_allocations = record["format"] == 2 or (
+        policy_bound
+        and isinstance(request_fields, dict)
+        and "fee_asset_allocations" in request_fields
+    )
     expected = legacy_fields | (
-        {"fee_asset_allocations"} if record["format"] == 2 else set()
+        {"fee_asset_allocations"} if has_fee_allocations else set()
     )
     if not isinstance(request_fields, dict) or set(request_fields) != expected:
         raise OpenIntentError("roundtrip request fields differ from its record format")
     values = dict(request_fields)
-    if record["format"] == 2:
+    if has_fee_allocations:
         rows = values["fee_asset_allocations"]
         if (
             not isinstance(rows, list)
@@ -303,6 +333,23 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
     if scope.market_type != "spot":
         raise OpenIntentError("roundtrip scope must be Spot")
     phase = record["phase"]
+    if policy_bound:
+        policies = record["opening_policy"]
+        if (
+            not isinstance(policies, dict)
+            or set(policies) != {"first", "second"}
+            or all(digest is None for digest in policies.values())
+            or any(
+                digest is not None and not _policy_digest(digest)
+                for digest in policies.values()
+            )
+            or policies["second"] is not None
+            and (
+                request.mode != "sell-buy"
+                or phase in {"FIRST_UNKNOWN", "FIRST_TERMINAL"}
+            )
+        ):
+            raise OpenIntentError("roundtrip opening policy binding differs")
     if phase != "FIRST_UNKNOWN" and record["first"] is None:
         raise OpenIntentError("roundtrip phase lacks its first observation")
     balances = request.allocations
@@ -485,6 +532,7 @@ class SpotRoundtripJournal:
         *,
         scope: BinanceExecutionScope,
         create: bool = True,
+        opening_admission=None,
     ) -> int:
         """Reserve a first UNKNOWN and return its committed revision."""
         from .positions import PositionsStore
@@ -555,28 +603,30 @@ class SpotRoundtripJournal:
                 (request.operation_id,),
             ).fetchone():
                 raise OpenIntentError("roundtrip identity is already consumed")
-            return _save(
-                connection,
-                {
-                    "format": 2 if request.fee_asset_allocations else 1,
-                    "request": {
-                        key: (
-                            [list(row) for row in value]
-                            if key == "fee_asset_allocations"
-                            else value
-                        )
-                        for key, value in asdict(request).items()
-                        if key != "fee_asset_allocations" or value
-                    },
-                    "scope": asdict(scope),
-                    "phase": "FIRST_UNKNOWN",
-                    "first": None,
-                    "second_amount": None,
-                    "second": None,
+            record = {
+                "format": 2 if request.fee_asset_allocations else 1,
+                "request": {
+                    key: (
+                        [list(row) for row in value]
+                        if key == "fee_asset_allocations"
+                        else value
+                    )
+                    for key, value in asdict(request).items()
+                    if key != "fee_asset_allocations" or value
                 },
-            )
+                "scope": asdict(scope),
+                "phase": "FIRST_UNKNOWN",
+                "first": None,
+                "second_amount": None,
+                "second": None,
+            }
+            if opening_admission is not None:
+                _bind_opening_policy(record, "first", opening_admission(transaction))
+            return _save(connection, record)
 
-    def pending(self, *, scope: BinanceExecutionScope) -> tuple[int, dict] | None:
+    def pending(
+        self, *, scope: BinanceExecutionScope, verify=None
+    ) -> tuple[int, dict] | None:
         if not isinstance(scope, BinanceExecutionScope) or scope.market_type != "spot":
             raise OpenIntentError("roundtrip recovery requires its Spot scope")
         with position_transaction(self.journal) as transaction:
@@ -591,6 +641,8 @@ class SpotRoundtripJournal:
             revision = transaction.connection.execute(
                 "SELECT revision FROM spot_roundtrip_control WHERE id=1"
             ).fetchone()[0]
+            if verify is not None:
+                verify(transaction, revision, record)
             return revision, record
 
     def operation(
@@ -663,7 +715,7 @@ class SpotRoundtripJournal:
                 raise OpenIntentError(
                     "roundtrip changed during preflight or observation"
                 )
-            complete = change(record)
+            complete = change(record, transaction)
             return _save(connection, record, complete=complete)
 
     def record_order(
@@ -680,7 +732,7 @@ class SpotRoundtripJournal:
             raise OpenIntentError("roundtrip observation leg must be explicit")
         selected = _selected(order)
 
-        def change(record):
+        def change(record, _transaction):
             phase = "FIRST_UNKNOWN" if first else "SECOND_UNKNOWN"
             if record["phase"] != phase:
                 raise OpenIntentError(
@@ -739,16 +791,19 @@ class SpotRoundtripJournal:
         *,
         scope: BinanceExecutionScope,
         expected_revision: int,
+        opening_admission=None,
     ) -> int:
         """Reserve a second UNKNOWN and return its committed revision."""
 
-        def change(record):
+        def change(record, transaction):
             if (
                 record["phase"] != "FIRST_TERMINAL"
                 or record["first"]["status"] != "FILLED"
             ):
                 raise OpenIntentError("roundtrip first leg is not fully reconciled")
             record["second_amount"], record["phase"] = amount, "SECOND_UNKNOWN"
+            if opening_admission is not None:
+                _bind_opening_policy(record, "second", opening_admission(transaction))
             return False
 
         return self._change(
@@ -763,7 +818,7 @@ class SpotRoundtripJournal:
     ) -> None:
         """Release only two fully reconciled orders; this does not claim flat wealth."""
 
-        def change(record):
+        def change(record, _transaction):
             if (
                 record["phase"] != "SECOND_TERMINAL"
                 or record["second"]["status"] != "FILLED"

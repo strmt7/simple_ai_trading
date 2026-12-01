@@ -230,18 +230,10 @@ class Venue:
 
 
 @pytest.fixture
-def context(tmp_path, monkeypatch):
-    from simple_ai_trading.binance_execution_storage import BinanceExecutionStorage
-
-    control = BinanceRuntimeControl(tmp_path / "binance_runtime_control.sqlite3")
-    control.provision_storage()
-    BinanceExecutionStorage(
-        PositionsStore(tmp_path).opening_intents, control
-    ).provision(scope=SCOPE)
-    # The constructed fixture has no prior owned/native obligations.
-    assert control.complete_stale_stop(exposure_closed=True)
-    lease = control.acquire()
-    monkeypatch.setenv(LEASE_ENV, lease)
+def context(tmp_path, enrolled_binance_runtime):
+    authority = enrolled_binance_runtime(
+        PositionsStore(tmp_path), SCOPE, opening_policy_quote="USDC"
+    )
     runtime = RuntimeConfig(
         market_type="spot",
         testnet=True,
@@ -249,7 +241,7 @@ def context(tmp_path, monkeypatch):
         api_secret="offline-command-secret",
     )
     venue = Venue()
-    return tmp_path, control, lease, runtime, venue
+    return tmp_path, authority.control, authority.lease_id, runtime, venue
 
 
 def command(context, action="execute", **options):

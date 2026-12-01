@@ -323,6 +323,7 @@ def enroll_synthetic_binance_runtime(
     start=True,
     capital_policy=None,
     opening_policy_quote=None,
+    execution_journal=None,
 ):
     """Construct explicit authority for an account with no real venue obligations."""
     from simple_ai_trading.binance_execution_storage import BinanceExecutionStorage
@@ -334,7 +335,10 @@ def enroll_synthetic_binance_runtime(
     control = BinanceRuntimeControl(store.root / "binance_runtime_control.sqlite3")
     control.provision_storage()
     if execution:
-        binding = BinanceExecutionStorage(store.opening_intents, control)
+        binding = BinanceExecutionStorage(
+            store.opening_intents if execution_journal is None else execution_journal,
+            control,
+        )
         existing = binding.inspect()
         binding.provision(
             scope=scope,
@@ -360,7 +364,9 @@ def enroll_synthetic_binance_runtime(
             BinanceCapitalPolicyStore,
         )
 
-        policies = BinanceCapitalPolicyStore(store, control=control)
+        policies = BinanceCapitalPolicyStore(
+            store, control=control, execution_journal=execution_journal
+        )
         observed = policies.inspect()
         policy = BinanceCapitalPolicy(
             schema_version="binance-capital-policy-v1",
