@@ -15,9 +15,13 @@ def load(name):
     return json.loads((BASE / name).read_bytes())
 
 
-def test_source_capture_boundaries_and_exact_retained_result():
+def test_source_capture_boundaries_and_exact_retained_result(
+    validate_archived_long_only_frontier,
+):
     contract = load("contract.json")
-    frontier._validate_contract(contract, BASE / "contract.json")
+    validate_archived_long_only_frontier(
+        contract, BASE / "contract.json", "976eb121f7b64506c5e8f2c4d31c14c1503c2960"
+    )
     result = load("result.json")
     assert (
         frontier.base._canonical_hash(result, "result_sha256")

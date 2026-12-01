@@ -19,9 +19,13 @@ def load(name: str) -> dict:
     return json.loads((BASE / name).read_bytes())
 
 
-def test_prospective_capture_and_retained_byte_bindings() -> None:
+def test_prospective_capture_and_retained_byte_bindings(
+    validate_archived_long_only_frontier,
+) -> None:
     contract, result = load("contract.json"), load("result.json")
-    frontier._validate_contract(contract, BASE / "contract.json")
+    validate_archived_long_only_frontier(
+        contract, BASE / "contract.json", "74ca563ede34e97d6eae50d31d5be6989adea197"
+    )
     frozen = datetime.fromisoformat(contract["frozen_at_utc"])
     next_day = frozen.astimezone(ZoneInfo("America/New_York")).date() + timedelta(
         days=1

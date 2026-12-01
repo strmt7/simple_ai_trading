@@ -154,6 +154,23 @@ def archived_priority_registry(archived_source_checkout):
     return load
 
 
+@pytest.fixture
+def validate_archived_long_only_frontier(monkeypatch, archived_source_checkout):
+    from tools import adjudicate_polymarket_exact_mlb_monotone_prefilter as resolver
+    from tools import screen_polymarket_exact_negrisk_long_only_frontier as frontier
+
+    def validate(contract: dict, path: Path, revision: str) -> None:
+        relative = path.relative_to(ROOT)
+        assert contract["contract_path"] == relative.as_posix()
+        paths = tuple(item["path"] for item in contract["implementations"])
+        source = archived_source_checkout(revision, paths)
+        with monkeypatch.context() as context:
+            context.setattr(resolver, "ROOT", source)
+            frontier._validate_contract(contract, source / relative)
+
+    return validate
+
+
 @pytest.fixture(scope="session")
 def archived_round27_source(archived_source_checkout) -> Path:
     """Materialize the source revision that matches Round 27's final remediation."""

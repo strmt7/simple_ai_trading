@@ -17,9 +17,13 @@ def load(name):
     return json.loads((BASE / name).read_bytes())
 
 
-def test_prospective_date_transport_and_exact_source_bindings():
+def test_prospective_date_transport_and_exact_source_bindings(
+    validate_archived_long_only_frontier,
+):
     c, r = load("contract.json"), load("result.json")
-    f._validate_contract(c, BASE / "contract.json")
+    validate_archived_long_only_frontier(
+        c, BASE / "contract.json", "0583445e8c03c96fa4bec96c7e26671efa9c7399"
+    )
     frozen = datetime.fromisoformat(c["frozen_at_utc"].replace("Z", "+00:00"))
     next_local_day = frozen.astimezone(ZoneInfo("America/New_York")).date() + timedelta(
         days=1

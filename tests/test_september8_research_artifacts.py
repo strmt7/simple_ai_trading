@@ -14,6 +14,12 @@ from tools.capture_public_source_contract import _canonical_hash
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = Path("docs/review/2026-09-08")
+ARCHIVED_CAPTURE_REVISIONS = {
+    "usdt-flexible/source-contract.json": "6d6098cd731d9aaaa8449c1d48969b7fa7726d93",
+    "hk-listing-match/announcement-contract.json": "6d6098cd731d9aaaa8449c1d48969b7fa7726d93",
+    "hk-listing-match/polymarket-instruments-contract.json": "6d6098cd731d9aaaa8449c1d48969b7fa7726d93",
+    "tradfi-september10-change/source-contract.json": "512b5ef1b69e41b30539772e9cf01b78b7836ad9",
+}
 
 
 def _load(path: Path, field: str = "result_sha256") -> dict:
@@ -22,16 +28,10 @@ def _load(path: Path, field: str = "result_sha256") -> dict:
     return value
 
 
-@pytest.mark.parametrize(
-    "relative",
-    [
-        "usdt-flexible/source-contract.json",
-        "hk-listing-match/announcement-contract.json",
-        "hk-listing-match/polymarket-instruments-contract.json",
-        "tradfi-september10-change/source-contract.json",
-    ],
-)
-def test_source_bytes_chronology_and_journals_reconstruct(relative):
+@pytest.mark.parametrize("relative", ARCHIVED_CAPTURE_REVISIONS)
+def test_source_bytes_chronology_and_journals_reconstruct(
+    relative, archived_source_checkout
+):
     contract = _load(BASE / relative, "contract_sha256")
     output = contract["outputs"]
     source = _load(Path(output["result_path"]))
@@ -54,9 +54,14 @@ def test_source_bytes_chronology_and_journals_reconstruct(relative):
     assert len(raw) == receipt["response_bytes"] <= contract["response_byte_ceiling"]
     assert receipt["status_code"] == 200 and receipt["error_type"] is None
     assert source["source_gate"]["passed"] and not source["accepted_edge"]
-    for binding in contract["implementations"]:
+    implementations = contract["implementations"]
+    source_root = archived_source_checkout(
+        ARCHIVED_CAPTURE_REVISIONS[relative],
+        tuple(binding["path"] for binding in implementations),
+    )
+    for binding in implementations:
         assert (
-            hashlib.sha256((ROOT / binding["path"]).read_bytes()).hexdigest()
+            hashlib.sha256((source_root / binding["path"]).read_bytes()).hexdigest()
             == binding["sha256"]
         )
 
