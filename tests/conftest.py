@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import sys
 from decimal import Context, localcontext
 import json
@@ -15,10 +16,40 @@ SRC = ROOT / "src"
 _ARCHIVED_REVIEW_RECORDS = {
     "docs/AGENT_WORKFLOWS.md",
     "docs/CONTINUATION.md",
+    "docs/review/2026-09-04/inflation-definition-pair/0-journal.jsonl",
+    "docs/review/2026-09-04/inflation-definition-pair/0-raw.json",
+    "docs/review/2026-09-04/inflation-definition-pair/1-journal.jsonl",
+    "docs/review/2026-09-04/inflation-definition-pair/1-raw.json",
+    "docs/review/2026-09-04/inflation-definition-pair/bls-aggregation-plan.json",
+    "docs/review/2026-09-04/inflation-definition-pair/bls-aggregation-tool-extraction.json",
+    "docs/review/2026-09-04/inflation-definition-pair/bls-source-plan.json",
+    "docs/review/2026-09-04/inflation-definition-pair/bls-tool-extraction.json",
+    "docs/review/2026-09-04/inflation-definition-pair/definitions.json",
+    "docs/review/2026-09-04/inflation-definition-pair/plan.json",
+    "docs/review/2026-09-04/inflation-definition-pair/review.json",
     "docs/review/2026-09-04/maker-execution-review-plan.json",
+    "docs/review/2026-09-05/triangle-window/contract.json",
+    "docs/review/2026-09-05/triangle-window/result.json",
+    "docs/review/2026-09-08/mrna-topbook/contract.json",
+    "docs/review/2026-09-08/mrna-topbook/futures-contract.json",
+    "docs/review/2026-09-08/mrna-topbook/futures-journal.jsonl",
+    "docs/review/2026-09-08/mrna-topbook/futures-result.json",
+    "docs/review/2026-09-08/mrna-topbook/raw/futures.json",
+    "docs/review/2026-09-08/mrna-topbook/raw/spot.json",
+    "docs/review/2026-09-08/mrna-topbook/result.json",
+    "docs/review/2026-09-08/mrna-topbook/spot-contract.json",
+    "docs/review/2026-09-08/mrna-topbook/spot-journal.jsonl",
+    "docs/review/2026-09-08/mrna-topbook/spot-result.json",
+    "docs/review/2026-10-07/funding-mark-population/01-btcusdt-comparison-journal.jsonl",
+    "docs/review/2026-10-07/funding-mark-population/01-btcusdt-comparison.json",
+    "docs/review/2026-10-07/funding-mark-population/01-btcusdt-contract.json",
     "docs/review/2026-10-08/inventory-action-intent.json",
     "docs/review/2026-11-09/paired-inventory-cash/intent.json",
 }
+_ARCHIVED_REVIEW_RECORDS.update(
+    f"docs/review/2026-09-05/triangle-window/book-{index:02d}.json"
+    for index in range(12)
+)
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
@@ -167,6 +198,23 @@ def archived_priority_registry(archived_source_checkout):
         return json.loads((root / relative).read_text(encoding="utf-8"))
 
     return load
+
+
+@pytest.fixture
+def read_retained_binance_spot_source():
+    exchange_info = "data/binance-spot-sor-liquidity-overlay-v1/raw/exchangeInfo.json"
+    response_bytes = 17_532_885
+
+    def read(relative: str) -> bytes:
+        path = ROOT / relative
+        if relative != exchange_info:
+            return path.read_bytes()
+        with gzip.open(path.with_suffix(".json.gz"), "rb") as stream:
+            raw = stream.read(response_bytes + 1)
+        assert len(raw) == response_bytes
+        return raw
+
+    return read
 
 
 @pytest.fixture

@@ -8,6 +8,35 @@ import pytest
 from tools import screen_mrna_bstock_topbook as study
 
 
+@pytest.fixture
+def original_mrna_evidence(monkeypatch, archived_source_checkout):
+    root = study.ROOT
+    directory = study.DIRECTORY.relative_to(root)
+    contract_path = study.DIRECTORY / "contract.json"
+    contract = study.load_bound(contract_path, "contract_sha256")
+    evidence_paths = {
+        study.INVENTORY,
+        (directory / "contract.json").as_posix(),
+        (directory / "result.json").as_posix(),
+    }
+    for source in contract["sources"]:
+        evidence_paths.add(source["path"])
+        plan = study.load_bound(
+            root / source["path"], "contract_sha256", source["sha256"]
+        )
+        assert plan["authority"]["protected_capture_touched"] is False
+        evidence_paths.update(plan["outputs"].values())
+    implementation_paths = {binding["path"] for binding in contract["implementations"]}
+    archive = archived_source_checkout(
+        "8629bf8ba0f1da636556db4a92347ade2039e144",
+        tuple(sorted(evidence_paths | implementation_paths)),
+    )
+    for path in evidence_paths:
+        assert (root / path).read_bytes() == (archive / path).read_bytes()
+    monkeypatch.setattr(study, "ROOT", archive)
+    monkeypatch.setattr(study, "DIRECTORY", archive / directory)
+
+
 def book(symbol="MRNABUSDT", **values):
     return json.dumps(
         {
@@ -84,7 +113,9 @@ def test_production_loader_accepts_hash_bound_retained_actual_books():
         }
 
 
-def test_retained_mrna_result_reconstructs_without_network(monkeypatch):
+def test_retained_mrna_result_reconstructs_without_network(
+    monkeypatch, original_mrna_evidence
+):
     def forbidden(*args, **kwargs):
         pytest.fail("retained reconstruction attempted capture")
 
@@ -97,7 +128,9 @@ def test_retained_mrna_result_reconstructs_without_network(monkeypatch):
     assert retained["accepted_edge"] is False
 
 
-def test_retained_freeze_precedes_both_complete_journaled_responses():
+def test_retained_freeze_precedes_both_complete_journaled_responses(
+    original_mrna_evidence,
+):
     contract = study.validate()
     frozen = study.datetime.fromisoformat(
         contract["frozen_at_utc"].replace("Z", "+00:00")
@@ -129,7 +162,7 @@ def test_retained_freeze_precedes_both_complete_journaled_responses():
         assert rows[1]["error_type"] is None
 
 
-def test_consumed_capture_cannot_repeat(monkeypatch):
+def test_consumed_capture_cannot_repeat(monkeypatch, original_mrna_evidence):
     def forbidden(*args, **kwargs):
         pytest.fail("consumed study attempted capture")
 

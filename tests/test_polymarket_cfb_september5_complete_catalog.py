@@ -265,7 +265,9 @@ def test_september6_best_package_fails_depth_before_fee_access() -> None:
     )
 
 
-def test_september7_complete_catalog_rejects_before_books_and_fees() -> None:
+def test_september7_complete_catalog_rejects_before_books_and_fees(
+    archived_priority_registry,
+) -> None:
     contract = _load(SEPT7_CATALOG_CONTRACT)
     result = _load(SEPT7_CATALOG_RESULT)
     raw = (SEPT7_CATALOG_DATA / "raw/events.json").read_bytes()
@@ -297,7 +299,7 @@ def test_september7_complete_catalog_rejects_before_books_and_fees() -> None:
     assert result["authority"]["book_requests"] == 0
     assert result["authority"]["fee_requests"] == 0
 
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("d64db96406d22c9dfe6fddebff223a1432c3aeef")
     assert _self_hash(registry, "result_sha256") == registry["result_sha256"]
     family = next(
         row for row in registry["prioritized_hypotheses"] if row["priority_rank"] == 30

@@ -18,7 +18,10 @@ from tools.screen_paradex_index_boundaries import (
 )
 
 
-def documentation_dispositions(root: Path = ROOT) -> dict:
+def documentation_dispositions(
+    root: Path = ROOT, *, source_root: Path | None = None
+) -> dict:
+    source_root = root if source_root is None else source_root
     base = root / "docs/review/2026-09-04/paradex-index-source"
     disposition = json.loads((base / "disposition.json").read_bytes())
     expected = disposition.pop("result_sha256")
@@ -27,7 +30,7 @@ def documentation_dispositions(root: Path = ROOT) -> dict:
     )
     assert digest(canonical(disposition)) == expected
     assert (
-        digest((root / disposition["extractor_path"]).read_bytes())
+        digest((source_root / disposition["extractor_path"]).read_bytes())
         == disposition["extractor_sha256"]
     )
     journal_raw = (base / "requests.jsonl").read_bytes()
@@ -51,19 +54,22 @@ def documentation_dispositions(root: Path = ROOT) -> dict:
     return resolved
 
 
-def verify(root: Path = ROOT) -> dict:
+def verify(root: Path = ROOT, *, source_root: Path | None = None) -> dict:
+    """Reconstruct retained evidence with the hash-bound implementation tree."""
+    source_root = root if source_root is None else source_root
     contract_path = root / "docs/review/2026-09-04/paradex-index-contract.json"
     contract = json.loads(contract_path.read_bytes())
     expected = contract.pop("contract_sha256")
     assert digest(canonical(contract)) == expected
-    removed_sources = documentation_dispositions(root)
+    removed_sources = documentation_dispositions(root, source_root=source_root)
     for path, source_hash in contract["source_sha256"].items():
         if path in removed_sources:
             # Original response identity is preserved, not reconstructed. The
             # reviewed safe section has its own explicit hash and disposition.
             assert removed_sources[path] == source_hash
         else:
-            assert digest((root / path).read_bytes()) == source_hash, path
+            binding_root = source_root if Path(path).suffix == ".py" else root
+            assert digest((binding_root / path).read_bytes()) == source_hash, path
     base = root / contract["output_root"]
     result = json.loads((base / "result.json").read_bytes())
     result_hash = result.pop("result_sha256")

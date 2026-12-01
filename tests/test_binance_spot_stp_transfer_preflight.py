@@ -34,7 +34,9 @@ def _self_hash(payload: dict[str, object]) -> str:
     return _sha256(_canonical(body))
 
 
-def test_official_sources_and_request_boundary_reconstruct() -> None:
+def test_official_sources_and_request_boundary_reconstruct(
+    read_retained_binance_spot_source,
+) -> None:
     artifact = json.loads(ARTIFACT.read_text(encoding="ascii"))
     assert _self_hash(artifact) == artifact["result_sha256"]
     for source in (
@@ -42,7 +44,10 @@ def test_official_sources_and_request_boundary_reconstruct() -> None:
         artifact["sources"]["current_exchange_info"],
         artifact["sources"]["ordinary_internal_transfer_index"],
     ):
-        assert _sha256((ROOT / source["path"]).read_bytes()) == source["sha256"]
+        assert (
+            _sha256(read_retained_binance_spot_source(source["path"]))
+            == source["sha256"]
+        )
 
     intent = json.loads(
         (ROOT / artifact["sources"]["request_intent"]).read_text(encoding="utf-8")

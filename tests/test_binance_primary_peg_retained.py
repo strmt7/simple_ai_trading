@@ -39,7 +39,9 @@ def _self_hash(payload: dict[str, object], field: str = "result_sha256") -> str:
     return _sha256(_canonical(body))
 
 
-def test_contract_sources_and_candidate_reconstruct() -> None:
+def test_contract_sources_and_candidate_reconstruct(
+    read_retained_binance_spot_source,
+) -> None:
     contract = json.loads(CONTRACT.read_text(encoding="ascii"))
     candidate = json.loads(CANDIDATE.read_text(encoding="ascii"))
 
@@ -49,7 +51,10 @@ def test_contract_sources_and_candidate_reconstruct() -> None:
         (ROOT / contract["implementation"]["tool_path"]).read_bytes()
     )
     for source in contract["official_sources"].values():
-        assert _sha256((ROOT / source["path"]).read_bytes()) == source["sha256"]
+        assert (
+            _sha256(read_retained_binance_spot_source(source["path"]))
+            == source["sha256"]
+        )
     for source in contract["windows"]:
         assert _sha256((ROOT / source["path"]).read_bytes()) == source["sha256"]
 

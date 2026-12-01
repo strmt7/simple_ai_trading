@@ -42,12 +42,19 @@ def _required_apr(
     )
 
 
-def test_dominance_bound_reconstructs_from_hash_bound_sources() -> None:
+def test_dominance_bound_reconstructs_from_hash_bound_sources(
+    archived_source_checkout,
+) -> None:
     artifact = json.loads(ARTIFACT.read_text(encoding="ascii"))
     assert _self_hash(artifact) == artifact["result_sha256"]
 
-    for source in artifact["source_binding"]:
-        payload = (ROOT / source["path"]).read_bytes()
+    bindings = artifact["source_binding"]
+    source_root = archived_source_checkout(
+        "dfbc709a91a3e0cae8c4d69451327d65e114a76e",
+        tuple(source["path"] for source in bindings),
+    )
+    for source in bindings:
+        payload = (source_root / source["path"]).read_bytes()
         assert hashlib.sha256(payload).hexdigest() == source["file_sha256"]
         assert json.loads(payload)["result_sha256"] == source["result_sha256"]
 

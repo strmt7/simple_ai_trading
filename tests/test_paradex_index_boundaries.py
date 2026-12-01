@@ -174,10 +174,23 @@ def test_timeout_retains_partial_body_and_terminal_journal(monkeypatch, tmp_path
     assert final["raw_sha256"] == screen.digest(b"partial")
 
 
-def test_complete_committed_publication_reconstructs_without_network():
+@pytest.fixture
+def archived_index_source(archived_source_checkout):
+    return archived_source_checkout(
+        "f7b5ff4122defc24e8f34be1ccc8d83a42899920",
+        (
+            "tools/extract_paradex_funding_sources.py",
+            "tools/screen_paradex_index_boundaries.py",
+        ),
+    )
+
+
+def test_complete_committed_publication_reconstructs_without_network(
+    archived_index_source,
+):
     from tools.verify_paradex_index_publication import verify
 
-    result = verify()
+    result = verify(source_root=archived_index_source)
     assert result["verified_raw_responses"] == 84
     assert result["verified_intervals"] == 78
     assert result["raw_bytes"] == 1308306
@@ -185,10 +198,10 @@ def test_complete_committed_publication_reconstructs_without_network():
     assert result["selected_offset_ms_max"] <= 301000
 
 
-def test_primary_docs_explicit_safe_section_dispositions():
+def test_primary_docs_explicit_safe_section_dispositions(archived_index_source):
     from tools.verify_paradex_index_publication import documentation_dispositions
 
-    assert len(documentation_dispositions()) == 2
+    assert len(documentation_dispositions(source_root=archived_index_source)) == 2
 
 
 def test_source_extraction_excludes_embedded_non_page_material():

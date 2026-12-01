@@ -1,4 +1,3 @@
-import gzip
 import hashlib
 import json
 from decimal import Decimal
@@ -19,7 +18,6 @@ RESULT_PATH = ROOT / (
     "docs/model-research/action-value/"
     "binance-spot-sor-liquidity-overlay-result-v1-2026-08-29.json"
 )
-REGISTRY_PATH = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 JOURNAL_PATH = ROOT / (
     "data/binance-spot-sor-liquidity-overlay-v1/request-journal.jsonl"
 )
@@ -109,14 +107,14 @@ def test_sor_top_level_evaluation_weakly_dominates_and_enforces_capacity() -> No
     assert direct_buy["public_candidate"] is False
 
 
-def test_one_request_terminal_result_reconstructs_retained_evidence() -> None:
+def test_one_request_terminal_result_reconstructs_retained_evidence(
+    archived_source_checkout,
+    archived_priority_registry,
+    read_retained_binance_spot_source,
+) -> None:
     contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
     result = json.loads(RESULT_PATH.read_text(encoding="utf-8"))
-    registry = json.loads(
-        (
-            ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-        ).read_text(encoding="utf-8")
-    )
+    registry = archived_priority_registry("5a1447287b6d8305b37e5a96710e95e5d8892cd8")
     journal = [
         json.loads(line)
         for line in JOURNAL_PATH.read_text(encoding="utf-8").splitlines()
@@ -124,8 +122,13 @@ def test_one_request_terminal_result_reconstructs_retained_evidence() -> None:
     ]
 
     assert _canonical_hash(contract, "contract_sha256") == contract["contract_sha256"]
-    for implementation in contract["implementations"]:
-        implementation_path = ROOT / implementation["path"]
+    implementations = contract["implementations"]
+    source = archived_source_checkout(
+        "71ae2e808f246c1c0efc1b8dced8ad3458ee3473",
+        tuple(item["path"] for item in implementations),
+    )
+    for implementation in implementations:
+        implementation_path = source / implementation["path"]
         assert (
             hashlib.sha256(implementation_path.read_bytes()).hexdigest()
             == (implementation["sha256"])
@@ -137,8 +140,7 @@ def test_one_request_terminal_result_reconstructs_retained_evidence() -> None:
     )
 
     receipt = result["capture"]["exchange_info_receipt"]
-    with gzip.open(RAW_GZIP_PATH, "rb") as stream:
-        raw = stream.read()
+    raw = read_retained_binance_spot_source(receipt["raw_path"])
     assert hashlib.sha256(raw).hexdigest() == receipt["response_sha256"]
     assert len(raw) == receipt["response_bytes"]
     assert hashlib.sha256(RAW_GZIP_PATH.read_bytes()).hexdigest() == (
@@ -162,17 +164,9 @@ def test_one_request_terminal_result_reconstructs_retained_evidence() -> None:
         "trading_authority": False,
     }
 
-    assert (
-        _canonical_hash(registry, "result_sha256")
-        == (
-            json.loads(
-                (
-                    ROOT
-                    / "docs/model-research/structural-edge-priority-registry-v1.json"
-                ).read_text(encoding="utf-8")
-            )["result_sha256"]
-        )
-    )
+    expected_hash = "0511b6dbb8f560470335fb6146edade7a50c3f24406c529f03a3f1fca769409b"
+    assert registry["result_sha256"] == expected_hash
+    assert _canonical_hash(registry, "result_sha256") == expected_hash
     terminal = {row["family"]: row for row in registry["terminal_do_not_repeat"]}
     assert (
         terminal["binance_spot_SOR_liquidity_overlay_current_production_configuration"][

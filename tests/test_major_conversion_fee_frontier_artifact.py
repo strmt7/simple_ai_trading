@@ -2,13 +2,21 @@ import hashlib
 import json
 from decimal import Decimal as D
 
+from tools import review_major_conversion_fee_frontier as frontier
 from tools.review_major_conversion_fee_frontier import BASE, ROOT, review
 
 
-def test_full_retained_route_frontier_reconstructs_without_promotion():
+def test_full_retained_route_frontier_reconstructs_without_promotion(
+    monkeypatch, archived_source_checkout
+):
     result = json.loads((BASE / "result.json").read_bytes())
-    assert review() == result
     plan = json.loads((BASE / "plan.json").read_bytes())
+    paths = (*plan["source_sha256"], *(entry["path"] for entry in plan["inputs"]))
+    source_root = archived_source_checkout(
+        "03dc5d044c8fd9a9e8e5a80951047f067234f402", paths
+    )
+    monkeypatch.setattr(frontier, "ROOT", source_root)
+    assert review() == result
     assert {x["sample_index"] for x in plan["inputs"]} == set(range(12))
     for entry in plan["inputs"]:
         assert (

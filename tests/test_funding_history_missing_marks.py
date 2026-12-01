@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from simple_ai_trading.funding_cash import parse_binance_usdm_funding_history
+from tools import adjudicate_polymarket_exact_mlb_monotone_prefilter as resolver
 from tools.adjudicate_funding_archive_clock import write_once
 
 
@@ -60,12 +61,27 @@ def test_retained_page_preserves_all_empty_marks_and_terminal_failure():
     assert not result["accepted_edge"]
 
 
-def test_consumed_adjudication_refuses_reexecution_without_changing_evidence():
+def test_consumed_adjudication_refuses_reexecution_without_changing_evidence(
+    monkeypatch, archived_source_checkout
+):
+    contract_path = FAILED / "01-btcusdt-contract.json"
+    contract = json.loads(contract_path.read_bytes())
+    assert contract["authority"]["protected_capture_touched"] is False
+    contract_relative = contract_path.relative_to(ROOT).as_posix()
     paths = (
-        FAILED / "01-btcusdt-comparison.json",
-        FAILED / "01-btcusdt-comparison-journal.jsonl",
+        contract["adjudication_output"],
+        contract["adjudication_journal"],
     )
-    before = tuple(path.read_bytes() for path in paths)
+    implementations = tuple(item["path"] for item in contract["implementations"])
+    source = archived_source_checkout(
+        "53712873d89e87052cb58c693e9f6ebe6ec87204",
+        (contract_relative, *paths, *implementations),
+    )
+    before = tuple((ROOT / path).read_bytes() for path in paths)
+    assert (source / contract_relative).read_bytes() == contract_path.read_bytes()
+    assert tuple((source / path).read_bytes() for path in paths) == before
+    monkeypatch.setattr(resolver, "ROOT", source)
     with pytest.raises(FileExistsError):
-        write_once(FAILED / "01-btcusdt-contract.json")
-    assert tuple(path.read_bytes() for path in paths) == before
+        write_once(source / contract_relative)
+    assert tuple((source / path).read_bytes() for path in paths) == before
+    assert tuple((ROOT / path).read_bytes() for path in paths) == before

@@ -27,10 +27,6 @@ def _canonical_hash(payload: dict[str, object], field: str) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _symbol_projection(payload: dict[str, object]) -> dict[str, dict[str, object]]:
     projection: dict[str, dict[str, object]] = {}
     for symbol in payload["symbols"]:  # type: ignore[index]
@@ -54,7 +50,9 @@ def _symbol_projection(payload: dict[str, object]) -> dict[str, dict[str, object
     return projection
 
 
-def test_opo_terms_and_production_testnet_configuration_are_source_bound() -> None:
+def test_opo_terms_and_production_testnet_configuration_are_source_bound(
+    read_retained_binance_spot_source,
+) -> None:
     result = json.loads(RESULT.read_text(encoding="utf-8"))
     assert _canonical_hash(result, "result_sha256") == result["result_sha256"]
 
@@ -64,11 +62,11 @@ def test_opo_terms_and_production_testnet_configuration_are_source_bound() -> No
         "official_OPO_source_receipt",
         "official_changelog",
         "official_agent_native_index",
-        "retained_production_exchangeInfo",
         "frozen_testnet_exchangeInfo_raw",
     ):
         source = sources[source_name]
-        assert _sha256(ROOT / source["path"]) == source["sha256"]
+        payload = (ROOT / source["path"]).read_bytes()
+        assert hashlib.sha256(payload).hexdigest() == source["sha256"]
 
     faq = (ROOT / sources["official_OPO_FAQ"]["path"]).read_text(
         encoding="utf-8"
@@ -77,9 +75,10 @@ def test_opo_terms_and_production_testnet_configuration_are_source_bound() -> No
     assert "commission deducted as appropriate" in faq
     assert "Only working orders on the `BUY` side" in faq
 
-    production = json.loads(
-        (ROOT / sources["retained_production_exchangeInfo"]["path"]).read_bytes()
-    )
+    production_source = sources["retained_production_exchangeInfo"]
+    raw = read_retained_binance_spot_source(production_source["path"])
+    assert hashlib.sha256(raw).hexdigest() == production_source["sha256"]
+    production = json.loads(raw)
     testnet = json.loads(
         (ROOT / sources["frozen_testnet_exchangeInfo_raw"]["path"]).read_bytes()
     )

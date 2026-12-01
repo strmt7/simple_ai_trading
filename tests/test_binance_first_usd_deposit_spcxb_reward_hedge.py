@@ -12,13 +12,8 @@ ARTIFACT = (
     / "docs/model-research/action-value"
     / ("binance-first-usd-deposit-spcxb-reward-hedge-candidate-v1-2026-08-27.json")
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 ARTIFACT_HASH = "e0b6ed9311d2a022abee417a677b952e83cf918fc6b396804f5cba39fd83d4ed"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "2f3b1dfbe64d7f9ea1787a08ed059a49564f9f24f37aed18519e88355a9713d2"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -38,7 +33,9 @@ def _canonical_hash(payload: dict[str, object]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def test_first_usd_deposit_reward_candidate_reconstructs_and_fails_closed() -> None:
+def test_first_usd_deposit_reward_candidate_reconstructs_and_fails_closed(
+    archived_priority_registry,
+) -> None:
     artifact = _load(ARTIFACT)
     economics = artifact["economics"]
     task = economics["task_route_sensitivity"]
@@ -69,7 +66,7 @@ def test_first_usd_deposit_reward_candidate_reconstructs_and_fails_closed() -> N
     assert artifact["adjudication"]["public_forward_net_profit_floor"] == "0"
     assert artifact["adjudication"]["accepted_edge"] is False
 
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("4331aca80bbfbd8ba5de75e4c4c06e8b8d06875c")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry) == REGISTRY_HASH
     hypothesis = next(

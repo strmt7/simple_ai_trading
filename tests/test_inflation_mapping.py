@@ -2,13 +2,14 @@
 
 from decimal import Decimal as D
 import json
+import runpy
 
 import pytest
 
-from tools.review_inflation_mapping import BASE, aggregation, build_review, sha
+from tools.review_inflation_mapping import BASE, ROOT, aggregation, sha
 
 
-def test_review_reconstructs_without_market_prices():
+def test_review_reconstructs_without_market_prices(archived_source_checkout):
     value = json.loads((BASE / "review.json").read_bytes())
     expected = value.pop("result_sha256")
     assert (
@@ -20,7 +21,15 @@ def test_review_reconstructs_without_market_prices():
         == expected
     )
     value.pop("created_at_utc")
-    assert value == build_review()
+    sources = value["source_sha256"]
+    root = archived_source_checkout(
+        "d2d83c2a730e126248b0232000042c45c4993e83", tuple(sources)
+    )
+    for path, digest in sources.items():
+        if not path.endswith(".py"):
+            assert sha((ROOT / path).read_bytes()) == digest
+    reviewer = runpy.run_path(str(root / "tools/review_inflation_mapping.py"))
+    assert value == reviewer["build_review"]()
     assert value["market_counts"] == [12, 9]
     assert not value["prices_inspected"] and not value["accepted_edge"]
 
