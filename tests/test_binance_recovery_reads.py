@@ -6,6 +6,7 @@ from time import monotonic
 
 import pytest
 
+from polymarket_worker_support import isolated_worker_script
 from simple_ai_trading import binance_recovery_reads as module
 from simple_ai_trading import polymarket_http_process as http_module
 from simple_ai_trading.api import BinanceAPIError
@@ -74,15 +75,13 @@ def native_reads(tmp_path, monkeypatch):
         def factory(**configuration):
             settings.append(configuration)
             worker = http_module.PolymarketHttpProcess(**configuration)
-            command = worker._command
-            worker._command = lambda descriptor: [
-                *command(descriptor)[:4],
+            worker._command = lambda descriptor: isolated_worker_script(
                 _SCRIPT,
-                *command(descriptor)[5:],
+                str(descriptor),
                 str(payload),
                 mode,
                 str(marker),
-            ]
+            )
             return worker
 
         monkeypatch.setattr(module, "_http_process", factory)
