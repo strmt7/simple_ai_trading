@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Callable
 
 from .binance_execution_scope import BinanceExecutionScope
@@ -25,14 +27,44 @@ class OpenIntentError(ValueError):
 class BinanceOpenIntentJournal:
     path: Path
 
+    @staticmethod
+    def _initialize_if_missing(path: Path) -> None:
+        if path.exists():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=f".{path.name}.", dir=path.parent) as staging:
+            staged = Path(staging) / path.name
+            with closing(sqlite3.connect(staged, timeout=1.0)) as connection:
+                connection.execute("PRAGMA synchronous=FULL")
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "CREATE TABLE open_intent ("
+                    "client_id TEXT PRIMARY KEY, position_id TEXT NOT NULL UNIQUE, "
+                    "request_json TEXT NOT NULL, "
+                    "state TEXT NOT NULL CHECK(state IN ('UNKNOWN', 'RECORDED')))"
+                )
+                connection.execute(
+                    "CREATE TABLE execution_scope ("
+                    "id INTEGER PRIMARY KEY CHECK(id=1), scope_json TEXT NOT NULL)"
+                )
+                connection.execute("PRAGMA user_version=2")
+                connection.commit()
+            try:
+                # Publish a complete schema at once and never replace a winner.
+                if os.name == "nt":
+                    staged.rename(path)
+                else:
+                    path.hardlink_to(staged)
+            except FileExistsError:
+                pass
+
     def _connect(
         self, *, create: bool = False, write: bool = False
     ) -> sqlite3.Connection:
         path = Path(self.path).resolve()
-        existed = path.exists()
         if create:
-            path.parent.mkdir(parents=True, exist_ok=True)
-        mode = "rwc" if create else "rw" if write else "ro"
+            self._initialize_if_missing(path)
+        mode = "rw" if create or write else "ro"
         connection = sqlite3.connect(
             f"{path.as_uri()}?mode={mode}", uri=True, timeout=1.0
         )
@@ -40,23 +72,6 @@ class BinanceOpenIntentJournal:
             if create or write:
                 connection.execute("PRAGMA synchronous=FULL")
                 connection.execute("BEGIN IMMEDIATE")
-                # A competing first writer may have initialized and enrolled the
-                # namespace while this connection waited for its writer lock.
-                if (
-                    not existed
-                    and connection.execute("PRAGMA user_version").fetchone()[0] == 0
-                ):
-                    connection.execute(
-                        "CREATE TABLE IF NOT EXISTS open_intent ("
-                        "client_id TEXT PRIMARY KEY, position_id TEXT NOT NULL UNIQUE, "
-                        "request_json TEXT NOT NULL, "
-                        "state TEXT NOT NULL CHECK(state IN ('UNKNOWN', 'RECORDED')))"
-                    )
-                    connection.execute(
-                        "CREATE TABLE IF NOT EXISTS execution_scope ("
-                        "id INTEGER PRIMARY KEY CHECK(id=1), scope_json TEXT NOT NULL)"
-                    )
-                    connection.execute("PRAGMA user_version=2")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             columns = tuple(
                 row[1] for row in connection.execute("PRAGMA table_info(open_intent)")

@@ -223,6 +223,11 @@ application, explicit rearm, complete rollback detection or power-loss proof.
 384 distinct staged checks include an actual interrupted child and concurrent
 writers. No actual user ledger was migrated or changed.
 
+The December 1 [first-writer repair](review/2026-12-01/position-first-writer/review.md)
+publishes a committed initial SQLite schema in one filesystem operation. It
+preserves an existing journal and keeps subsequent position changes under the
+same SQLite writer lock.
+
 The September 8 [native opening observation stage](review/2026-09-08/binance-native-opening-inventory.md)
 retains exact execution-derived asset and derivative movements in the existing
 scoped intent database. It does not qualify account balances, apply active

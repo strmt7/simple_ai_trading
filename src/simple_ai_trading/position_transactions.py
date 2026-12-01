@@ -162,7 +162,6 @@ def position_transaction(
 ) -> Iterator[PositionTransaction]:
     """Fence participants; create=False also forbids initialization on mutation."""
     root = Path(journal.path).resolve().parent
-    initializing = write and create and not Path(journal.path).exists()
     if not write and not Path(journal.path).exists():
         before = _snapshot(root)
         # A first writer may have enrolled the pair while we read the files.
@@ -172,12 +171,6 @@ def position_transaction(
     try:
         with closing(journal._connect(create=write and create, write=True)) as connection:
             try:
-                if initializing:
-                    # Rollback of the first invalid ledger mutation must not
-                    # leave an existing empty SQLite file with no valid schema.
-                    # No intent, scope binding or position state is committed here.
-                    connection.commit()
-                    connection.execute("BEGIN IMMEDIATE")
                 _recover(connection, root)
                 yield PositionTransaction(root, connection, _snapshot(root))
                 connection.commit()

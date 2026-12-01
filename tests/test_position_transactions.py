@@ -8,6 +8,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
+from threading import Event
 
 import pytest
 
@@ -126,6 +127,45 @@ def test_competing_store_instances_do_not_lose_new_positions(tmp_path):
     assert {p.id for p in PositionsStore(tmp_path).load_open(strict=True)} == {
         f"owned-{index}" for index in range(12)
     }
+
+
+def test_second_first_writer_never_sees_uninitialized_database(tmp_path, monkeypatch):
+    store = PositionsStore(tmp_path)
+    original_connect = sqlite3.connect
+    first_connected, resume_first = Event(), Event()
+
+    def connect(*args, **kwargs):
+        connection = original_connect(*args, **kwargs)
+        if not first_connected.is_set():
+            first_connected.set()
+            if not resume_first.wait(10):
+                connection.close()
+                raise TimeoutError("first writer was not resumed")
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(store.record_open, _position())
+        try:
+            assert first_connected.wait(10)
+            PositionsStore(tmp_path).record_open(replace(_position(), id="second"))
+        finally:
+            resume_first.set()
+        first.result(timeout=10)
+    assert {position.id for position in store.load_open(strict=True)} == {
+        "retained",
+        "second",
+    }
+
+
+@pytest.mark.parametrize("existing", [b"", b"corrupt journal"])
+def test_first_write_preserves_unrecognized_existing_database(tmp_path, existing):
+    store = PositionsStore(tmp_path)
+    store.opening_intents.path.write_bytes(existing)
+    with pytest.raises(ValueError):
+        store.record_open(_position())
+    assert store.opening_intents.path.read_bytes() == existing
+    assert not store.open_path.exists()
 
 
 @pytest.mark.parametrize("name", ["open_positions.json", "ledger.json"])

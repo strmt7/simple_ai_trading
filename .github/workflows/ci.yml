@@ -152,4 +152,4 @@ jobs:
           $env:TEMP = Join-Path $pwd ".pytest-tmp"
           $env:TMP = $env:TEMP
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-          uv run --no-sync python -m pytest -q tests/test_tui.py tests/test_style.py tests/test_shell.py tests/test_cli.py tests/test_foundation_worker_client.py tests/test_windows_owned_job.py -p no:cacheprovider --basetemp .pytest-tmp/windows-ci
+          uv run --no-sync python -m pytest -q tests/test_tui.py tests/test_style.py tests/test_shell.py tests/test_cli.py tests/test_foundation_worker_client.py tests/test_windows_owned_job.py tests/test_position_transactions.py -p no:cacheprovider --basetemp .pytest-tmp/windows-ci
