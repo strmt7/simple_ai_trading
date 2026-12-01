@@ -527,13 +527,15 @@
         ".github/workflows/release.yml",
         "tools/build_windows_beta_bundle.py",
         "tools/publish_windows_beta.py",
+        "tools/smoke_windows_beta_bundle.py",
         "pyproject.toml",
-        "docs/review/2026-12-01/windows-recovery-regressions/review.md"
+        "docs/review/2026-12-01/windows-recovery-regressions/review.md",
+        "docs/review/2026-12-01/windows-candidate-validation/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "progress_evidence": "docs/review/2026-12-01/windows-recovery-regressions/evidence.json",
-      "remaining": "Hosted packaged-native smoke passed. The expanded Windows recovery tests, supported clean-host lifecycle and failure recovery remain open."
+      "progress_evidence": "docs/review/2026-12-01/windows-candidate-validation/evidence.json",
+      "remaining": "Hosted packaged-native and recovery tests passed on Python 3.11. Python 3.13 candidate CI, the supported clean-host lifecycle and failure recovery require acceptance."
     },
     {
       "depends_on": [

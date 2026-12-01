@@ -1,0 +1,30 @@
+{
+  "parent": "553dd4a70049e0c9296d20d5e957bf7cfc6ba472",
+  "captured_at_utc": "2026-12-01T20:13:18+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "92da0ceb224c943ef83e3452d60b17297e67fa03ae6973cbc1d92462c665698c",
+    "docs/DEVELOPMENT_PLAN.md": "2f6630078b81916032a3d128c42a7fddf4e5a164f2ada1c5d0471ec72b3d922e",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "950c29c6159ae161b95d540467ab80419948a708ef1ba0f0be9cd5d1d200ea68",
+    "docs/review/2026-12-01/windows-candidate-validation/review.md": "6be1e382ce843df4083986b93b60fd297ab9b58c9a2a6899c2c7f7c8b8a8bf69",
+    "tests/test_release_workflow.py": "6f762f32d588c4017a21d08edd84c7764bb32f37a979c2b89aeec7f4db15ec04",
+    "tools/smoke_windows_beta_bundle.py": "17ae4b70be91b2348fcc3f19421e3d1afd5088ca1b291dfee177a165b7710b4c"
+  },
+  "verification": {
+    "baseline_false_native_receipts_reproduced": 2,
+    "python_311_tests_passed": 61,
+    "python_313_tests_passed": 61,
+    "python_311_junit_sha256": "77c7156a2203bfbbacd1a2bdde160fb4958e71013cffe78cf49cc24982564591",
+    "python_313_junit_sha256": "17f4a8b716d551f0a8c232ee85faf5f353827c5a7c3dd0caa55447e6708cfc6b",
+    "setup_python_action": "https://github.com/actions/setup-python/blob/6d4fd22b20465ccc0f7354476588e8df7c9ca0e0/action.yml",
+    "setup_python_action_sha256": "0829b3f54d769f8b25cefd4d856c735bc8e097d6597835b838ebb4da497c838d",
+    "python_313_offline_uv_venv_with_space_and_percent_path": true,
+    "previous_windows_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46726310961/job/142925147627",
+    "previous_windows_head": "ae7045e7503b746069598de1e4346b63d205e72e",
+    "previous_windows_terminal_tests_passed": 238,
+    "previous_windows_recovery_and_lifetime_tests_passed": 336
+  },
+  "qualification": {
+    "repository_workflow_dispatches": 0,
+    "published_releases": 0
+  }
+}

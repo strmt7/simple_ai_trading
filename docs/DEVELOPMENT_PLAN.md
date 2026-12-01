@@ -536,8 +536,12 @@ uninstall/upgrade, offline/driver failure and CLI/native parity. Discover or
 accept configured tools/paths instead of assuming a developer installation.
 
 Hosted Windows validates the extracted bundle's installed CLI and native UI.
-The same workflow now includes a focused recovery and process resource suite.
+The focused Windows recovery and resource suite has passed on the hosted
+runner. The candidate check now selects Python 3.13 for the extracted install
+and verifies the exit result of the native compute command itself. Source UI
+and regression checks remain on Python 3.11.
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
+[Candidate validation](review/2026-12-01/windows-candidate-validation/review.md)
 
 Select and measure a protected distribution boundary: compiled proprietary
 modules/selective protection versus a deliberately chosen service architecture.

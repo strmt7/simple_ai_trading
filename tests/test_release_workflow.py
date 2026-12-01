@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from unittest.mock import Mock
 from zipfile import ZipFile
 
 import pytest
@@ -190,8 +191,19 @@ def test_portable_bundle_failure_leaves_no_candidate_archive(
     assert list(output.glob("*.zip")) == []
 
 
+@pytest.mark.parametrize(
+    ("selector", "expected_python"),
+    [
+        ({}, smoke_windows_beta_bundle.sys.executable),
+        ({"python_request": "3.13"}, "3.13"),
+        (
+            {"python_request": str(REPO / "custom Python/python.exe")},
+            str(REPO / "custom Python/python.exe"),
+        ),
+    ],
+)
 def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
-    bundle_inputs, monkeypatch
+    bundle_inputs, monkeypatch, selector, expected_python
 ):
     root, output, metadata = bundle_inputs
     archive = build_bundle(root, output, metadata)
@@ -205,10 +217,10 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
     monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_native", lambda *args: None)
     monkeypatch.setenv("PYTHONPATH", "unrelated-checkout")
-    smoke_windows_beta_bundle.smoke_bundle(archive, metadata, uv="uv")
+    smoke_windows_beta_bundle.smoke_bundle(archive, metadata, uv="uv", **selector)
 
     assert [arguments[:4] for arguments, _ in invocations[:3]] == [
-        ["uv", "venv", "--python", smoke_windows_beta_bundle.sys.executable],
+        ["uv", "venv", "--python", expected_python],
         ["uv", "pip", "sync", "--require-hashes"],
         ["uv", "pip", "install", "--no-deps"],
     ]
@@ -224,6 +236,43 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
     assert all(not settings["cwd"].exists() for _, settings in invocations)
 
 
+def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
+    bundle_inputs, monkeypatch
+):
+    root, output, metadata = bundle_inputs
+    checked = Mock()
+    smoke = Mock()
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "smoke_bundle", smoke)
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
+    )
+
+    smoke_windows_beta_bundle.main(
+        [
+            "--candidate",
+            str(output),
+            "--requested-version",
+            metadata.release_version,
+            "--python",
+            "3.13",
+        ]
+    )
+
+    assert checked.call_args_list[0].args[0][:3] == [
+        smoke_windows_beta_bundle.sys.executable,
+        "-m",
+        "build",
+    ]
+    smoke.assert_called_once_with(
+        output.resolve() / f"{metadata.package_base}-portable.zip",
+        metadata,
+        uv="uv",
+        python_request="3.13",
+    )
+
+
 def test_smoke_rejects_bundle_members_outside_expected_root(tmp_path):
     archive = tmp_path / "candidate.zip"
     with ZipFile(archive, "w") as bundle:
@@ -234,10 +283,18 @@ def test_smoke_rejects_bundle_members_outside_expected_root(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "receipt", [None, "compute=cpu (exit 2)", "compute=cpu (exit 0)"]
+    ("command_output", "success"),
+    [
+        (None, False),
+        ("requested=auto compute=cpu device=cpu\n\n(exit 2)\n", False),
+        ("\n(exit 0)\n", False),
+        ("compute=\n\n(exit 0)\n", False),
+        ("compute=cpu compute=directml\n\n(exit 0)\n", False),
+        ("requested=auto compute=cpu device=cpu\n\n(exit 0)\n", True),
+    ],
 )
 def test_native_smoke_binds_backend_success_to_owned_launch(
-    tmp_path, monkeypatch, receipt
+    tmp_path, monkeypatch, command_output, success
 ):
     bundle = tmp_path / "candidate"
     invocations = []
@@ -246,17 +303,26 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
         invocations.append((arguments, settings))
         if str(bundle / "bin/SimpleAITrading.exe") == arguments[0]:
             case = settings["environment"].get("SAT_STATUS_SMOKE_CASE")
-            output = "compute=synthetic-status-probe (exit 0)" if case else receipt
+            output = (
+                "compute=synthetic-status-probe\n\n(exit 0)\n"
+                if case
+                else command_output
+            )
             if output is not None:
-                (settings["cwd"] / "SimpleAITradingGuiSmoke.log").write_text(
-                    output, encoding="utf-8"
+                receipt = (
+                    "Ready.\n"
+                    "Runtime: repo=candidate compute=outside (exit 0); python=private\n"
+                    "\n> simple-ai-trading compute\n" + output
+                )
+                (settings["cwd"] / "SimpleAITradingGuiSmoke.log").write_bytes(
+                    receipt.replace("\n", "\r\n").encode("utf-8")
                 )
 
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
     monkeypatch.setattr(
         smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
     )
-    if receipt and "(exit 0)" in receipt:
+    if success:
         smoke_windows_beta_bundle._smoke_native(bundle, tmp_path, {})
     else:
         with pytest.raises(RuntimeError, match="packaged native"):
@@ -266,7 +332,7 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
     assert invocations[2][1]["cwd"] == tmp_path
     assert invocations[2][1]["environment"] == {"SIMPLE_AI_TRADING_GUI_SMOKE": "1"}
     cases = [settings["environment"] for _, settings in invocations[3:]]
-    if receipt and "(exit 0)" in receipt:
+    if success:
         assert [case["SAT_STATUS_SMOKE_CASE"] for case in cases] == [
             "close",
             "deadline",
@@ -278,6 +344,19 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
             ).is_file()
     else:
         assert cases == []
+
+
+def test_native_status_smoke_requires_exact_backend_marker(tmp_path):
+    (tmp_path / "SimpleAITradingGuiSmoke.log").write_text(
+        "Ready.\n\n> simple-ai-trading compute\n"
+        "compute=synthetic-status-probe-other\n\n(exit 0)\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError, match="packaged native"):
+        smoke_windows_beta_bundle._check_native_receipt(
+            tmp_path, expected_backend="synthetic-status-probe"
+        )
 
 
 def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):

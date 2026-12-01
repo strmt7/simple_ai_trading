@@ -143,8 +143,18 @@ jobs:
           .\run-shell.cmd --help
           .\run-gui.cmd --help
 
+      - name: Setup Python 3.13 for the portable candidate
+        id: candidate-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          update-environment: false
+
       - name: Build and smoke the portable Windows candidate
-        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle --candidate out/windows-ci
+        env:
+          SAT_CANDIDATE_PYTHON: ${{ steps.candidate-python.outputs.python-path }}
+        shell: pwsh
+        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle --candidate out/windows-ci --python "$env:SAT_CANDIDATE_PYTHON"
 
       - name: Run Windows terminal regression tests
         shell: pwsh

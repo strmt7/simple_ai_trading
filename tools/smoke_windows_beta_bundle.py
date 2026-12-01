@@ -121,12 +121,27 @@ def _smoke_environment(scratch: Path) -> dict[str, str]:
     return environment
 
 
-def _check_native_receipt(scratch: Path, expected_output: str) -> None:
+def _check_native_receipt(
+    scratch: Path, *, expected_backend: str | None = None
+) -> None:
     log = scratch / "SimpleAITradingGuiSmoke.log"
     if not log.is_file() or log.stat().st_size > 1_000_000:
         raise RuntimeError("packaged native compute smoke did not retain its receipt")
     receipt = log.read_text(encoding="utf-8", errors="replace")
-    if expected_output not in receipt or "(exit 0)" not in receipt:
+    # The activity log includes the install path before the compute command.
+    _, _, command_output = receipt.rpartition("\n> simple-ai-trading compute\n")
+    output, _, exit_status = command_output.rstrip().rpartition("\n")
+    backends = [
+        field.removeprefix("compute=")
+        for field in output.split()
+        if field.startswith("compute=")
+    ]
+    if (
+        exit_status != "(exit 0)"
+        or len(backends) != 1
+        or not backends[0]
+        or (expected_backend is not None and backends[0] != expected_backend)
+    ):
         raise RuntimeError("packaged native app could not run its backend")
 
 
@@ -157,7 +172,7 @@ def _smoke_native_status_shutdown(
                 "SAT_STATUS_SMOKE_CASE": reason,
             },
         )
-        _check_native_receipt(case, "compute=synthetic-status-probe")
+        _check_native_receipt(case, expected_backend="synthetic-status-probe")
         print(f"Native status {reason} smoke passed.")
 
 
@@ -179,11 +194,18 @@ def _smoke_native(bundle: Path, scratch: Path, environment: dict[str, str]) -> N
         timeout=60,
         environment={**environment, "SIMPLE_AI_TRADING_GUI_SMOKE": "1"},
     )
-    _check_native_receipt(scratch, "compute=")
+    _check_native_receipt(scratch)
     _smoke_native_status_shutdown(native, scratch, environment)
 
 
-def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
+def smoke_bundle(
+    archive: Path,
+    metadata: ReleaseMetadata,
+    *,
+    uv: str,
+    python_request: str | None = None,
+) -> None:
+    interpreter = sys.executable if python_request is None else python_request
     with TemporaryDirectory(prefix="sat candidate 100% ") as directory:
         scratch = Path(directory)
         bundle = _extract(archive, scratch, metadata.package_base)
@@ -193,7 +215,7 @@ def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
         venv = bundle / ".venv"
         python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         _checked(
-            [uv, "venv", "--python", sys.executable, str(venv)],
+            [uv, "venv", "--python", interpreter, str(venv)],
             cwd=bundle,
             label="candidate virtual environment",
             timeout=60,
@@ -250,11 +272,18 @@ def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
             _smoke_native(bundle, scratch, environment)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=Path("out"))
     parser.add_argument("--requested-version", default="")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--python",
+        help=(
+            "Python version or absolute executable path for the candidate install "
+            "(defaults to the current interpreter)."
+        ),
+    )
+    args = parser.parse_args(argv)
     root = Path.cwd()
     candidate = args.candidate.resolve()
     metadata = resolve_metadata(
@@ -295,7 +324,7 @@ def main() -> None:
         timeout=60,
     )
     archive = build_bundle(root, candidate, metadata)
-    smoke_bundle(archive, metadata, uv=uv)
+    smoke_bundle(archive, metadata, uv=uv, python_request=args.python)
     print(f"Installed beta candidate smoke passed on {os.name}")
 
 
