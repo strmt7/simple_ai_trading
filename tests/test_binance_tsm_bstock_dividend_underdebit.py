@@ -16,7 +16,6 @@ RESULT = ROOT / (
     "binance-tsm-bstock-dividend-underdebit-v1-2026-08-30.json"
 )
 JOURNAL = ROOT / "data/binance-tsm-bstock-dividend-underdebit-v1/journal.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 CONTRACT_HASH = "4c2bfffa8b67e53328f1fde9a9395fc210613635ae624c450c9ca631a3d9553e"
 RESULT_HASH = "82acc3529620f1d9c728eac24ea0fb256f228e4065650c766dff057d198a5e60"
 
@@ -98,8 +97,10 @@ def test_two_issuer_pages_and_journal_are_exact() -> None:
         assert request["status_code"] == 200
 
 
-def test_registry_self_hash_and_family_update_reconstruct() -> None:
-    registry = _load(REGISTRY)
+def test_registry_self_hash_and_family_update_reconstruct(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("d9d6704c6d83842a80a2113d6d63ff5af9bb451a")
 
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     assert len(registry["prioritized_hypotheses"]) == 44

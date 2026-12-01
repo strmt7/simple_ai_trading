@@ -148,17 +148,16 @@ def test_four_public_captures_are_hash_bound_and_unauthenticated() -> None:
         assert result["authority"]["protected_capture_touched"] is False
 
 
-def test_registry_terminalizes_exact_aster_population_without_promotion() -> None:
+def test_registry_terminalizes_exact_aster_population_without_promotion(
+    archived_priority_registry,
+) -> None:
     result_path = (
         ROOT
         / "docs/model-research/action-value"
         / ("binance-wallet-aster-usd1-funding-prefilter-result-v1-2026-09-01.json")
     )
-    registry_path = (
-        ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-    )
     result = json.loads(result_path.read_text(encoding="ascii"))
-    registry = json.loads(registry_path.read_text(encoding="ascii"))
+    registry = archived_priority_registry("ad58cc480a0ff8507062dd2555f4f720652fe197")
 
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     terminal = next(

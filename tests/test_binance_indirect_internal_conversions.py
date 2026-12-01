@@ -26,7 +26,6 @@ SPREAD_TRIAGE_CONTRACT = ROOT / (
     "docs/model-research/action-value/"
     "binance-direct-indirect-spread-replication-triage-contract-v1-2026-08-30.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 EXPECTED_ADJUDICATION_HASH = (
     "0307a9dbfb26ca62e94ae01e5b5d40316340b686a60829e85f258c07e565678c"
 )
@@ -36,11 +35,9 @@ EXPECTED_SPREAD_TRIAGE_HASH = (
 EXPECTED_SPREAD_TRIAGE_CONTRACT_HASH = (
     "8844cbab660ac00fc119089bc81c0d56348ac2086285ee9296b0c4d80ff10151"
 )
-EXPECTED_REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_HASH = (
+    "9459be90ad52d85f8d23824b04aca3e39bc397c941b47735aca4342a78f00d82"
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -174,8 +171,10 @@ def test_activity_adjudication_accepts_only_the_fail_closed_mechanism() -> None:
     )
 
 
-def test_registry_adds_the_indirect_organic_conversion_overlay_once() -> None:
-    registry = _load(REGISTRY)
+def test_registry_adds_the_indirect_organic_conversion_overlay_once(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("fb42ee7fa879b16461226229ad4ce577eeb16289")
     assert registry["result_sha256"] == EXPECTED_REGISTRY_HASH
     assert _embedded_hash(registry, "result_sha256") == EXPECTED_REGISTRY_HASH
     assert [row["priority_rank"] for row in registry["prioritized_hypotheses"]] == list(
@@ -191,7 +190,9 @@ def test_registry_adds_the_indirect_organic_conversion_overlay_once() -> None:
     }
 
 
-def test_standalone_route_spread_replication_stays_fail_closed() -> None:
+def test_standalone_route_spread_replication_stays_fail_closed(
+    archived_priority_registry,
+) -> None:
     contract = _load(SPREAD_TRIAGE_CONTRACT)
     assert contract["contract_sha256"] == EXPECTED_SPREAD_TRIAGE_CONTRACT_HASH
     assert (
@@ -218,7 +219,7 @@ def test_standalone_route_spread_replication_stays_fail_closed() -> None:
         row["profitable"] is False for row in execution["scalable_route_examples"]
     )
 
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("8a1ccb3292730aeb42b6d59bb9b8e450e874b166")
     assert _embedded_hash(registry, "result_sha256") == registry["result_sha256"]
     family = registry["prioritized_hypotheses"][-1]
     assert EXPECTED_SPREAD_TRIAGE_HASH in {

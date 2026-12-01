@@ -14,7 +14,6 @@ CANDIDATE = ROOT / (
     "docs/model-research/binance/"
     "spot-primary-peg-execution-overlay-candidate-v1-2026-08-30.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 RAW_DIR = ROOT / (
     "docs/model-research/binance/raw/spot-primary-peg-execution-overlay-v1-2026-08-30"
 )
@@ -117,9 +116,9 @@ def test_recurrent_rejection_counterfactual_is_not_profit_evidence() -> None:
     }
 
 
-def test_rank_five_registry_lineage_is_fail_closed() -> None:
+def test_rank_five_registry_lineage_is_fail_closed(archived_priority_registry) -> None:
     candidate = json.loads(CANDIDATE.read_text(encoding="ascii"))
-    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    registry = archived_priority_registry("eeb575257f1dba1a55f2fa3d8fae1a3bd0e92f87")
 
     assert _self_hash(registry) == registry["result_sha256"]
     rank_five = next(

@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ACTION = ROOT / "docs/model-research/action-value"
 EDGE = ACTION / "predictfun-maker-rebate-and-cross-venue-adjudication-v1-2026-09-01.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-AUDIT = ACTION / "accepted-edge-profitability-durability-audit-v1-2026-08-30.json"
+REGISTRY = "docs/model-research/structural-edge-priority-registry-v1.json"
+AUDIT = "docs/model-research/action-value/accepted-edge-profitability-durability-audit-v1-2026-08-30.json"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -48,10 +48,15 @@ def test_predictfun_sources_and_math_are_bound() -> None:
     assert math["maximum_nominal_rebate_per_share_usdt_equivalent_with_discount"] == 0.00225
 
 
-def test_predictfun_edge_is_scoped_and_false_parities_are_terminal() -> None:
+def test_predictfun_edge_is_scoped_and_false_parities_are_terminal(
+    archived_source_checkout,
+) -> None:
     edge = _load(EDGE)
-    registry = _load(REGISTRY)
-    audit = _load(AUDIT)
+    source = archived_source_checkout(
+        "4ad63e7c78e68b428b40a6b500d5d8459982e64b", (REGISTRY, AUDIT)
+    )
+    registry = _load(source / REGISTRY)
+    audit = _load(source / AUDIT)
 
     assert _self_hash(registry) == registry["result_sha256"]
     assert _self_hash(audit) == audit["result_sha256"]
@@ -60,7 +65,11 @@ def test_predictfun_edge_is_scoped_and_false_parities_are_terminal() -> None:
     assert edge["adjudication"]["cross_venue_arbitrage_accepted"] is False
     assert edge["adjudication"]["public_forward_profit_floor_usdt"] == 0
     assert registry["accepted_edge_count"] == 31
-    assert audit["source_binding"]["accepted_edge_count"] == 31
+    assert audit["source_binding"] == {
+        "accepted_edge_count": 31,
+        "registry_path": REGISTRY,
+        "registry_result_sha256": registry["result_sha256"],
+    }
 
     hypothesis = next(
         row

@@ -18,7 +18,6 @@ CATALOG_RESULT = (
     ROOT
     / "docs/model-research/action-value/polymarket-sep30-et-negrisk-complete-set-catalog-result-v1-2026-09-01.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 
 
 def _load(path: Path) -> dict:
@@ -55,9 +54,11 @@ def test_retained_projection_is_reproducibly_rejected_before_books() -> None:
     assert retained["adjudication"]["book_request_justified"] is False
 
 
-def test_incomplete_catalog_and_registry_remain_fail_closed() -> None:
+def test_incomplete_catalog_and_registry_remain_fail_closed(
+    archived_priority_registry,
+) -> None:
     catalog = _load(CATALOG_RESULT)
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("80a7a446736df36fe1417725a05ba8b4583bd6e1")
     assert catalog["capture"]["next_cursor_present"] is True
     assert catalog["capture"]["population_complete_under_frozen_filter"] is False
     assert catalog["screen"]["fixed_negrisk_event_count"] == 3

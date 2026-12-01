@@ -1,22 +1,18 @@
 # Continue development
 
-Read [AGENTS](../AGENTS.md) and [Agent Start](AGENT_START.md). The full goal remains
-active under the [development plan](DEVELOPMENT_PLAN.md) and
-[work graph](DEVELOPMENT_WORK_GRAPH.json). The [assessment](REPO_STATE_2026_11_11.md)
-binds the current planning baseline; select one evidenced work package without
-shrinking the financial, product, final-review or bug-hunt scope.
+Read [AGENTS](../AGENTS.md) and [Agent Start](AGENT_START.md). Use the
+[development plan](DEVELOPMENT_PLAN.md), [work graph](DEVELOPMENT_WORK_GRAPH.json)
+and [baseline assessment](REPO_STATE_2026_11_11.md) to select one work package
+within the full financial, product, final-review and bug-hunt scope.
 Follow the [resumption protocol](AGENT_WORKFLOWS.md#progress-blocking-and-resumption).
 The [handoff archive](archive/agent-history/README.md) retains earlier source phases.
 
 ## Current decision
 
 Financial counts are **206 observations / 65 hypotheses / 37 historical scoped
-mechanisms / 0 qualified stable edges**. Prefer recurring after-cost cash,
-executable payoff identities and feasible capital. Expiring promotions, more
-rows, higher GPU utilization and narrow passing tests do not qualify profit.
-Use the [work priorities](WORK_PRIORITIES.md), [full revamp map](REVAMP_2026_11_09.md)
-and [dated product assessment](PRODUCT_READINESS_2026_11_10.md). The latter binds
-its original commit; later implementation evidence below supersedes its old gaps.
+mechanisms / 0 qualified stable edges**. Prioritize recurring after-cost cash,
+executable payoff identities and feasible capital. Use the [work priorities](WORK_PRIORITIES.md),
+[revamp map](REVAMP_2026_11_09.md) and [dated product assessment](PRODUCT_READINESS_2026_11_10.md).
 
 1. Advance an informative financial question whose complete retry trigger is
    independently satisfied. Read the affected complete registry row, canonical
@@ -36,9 +32,8 @@ its original commit; later implementation evidence below supersedes its old gaps
 
 ## Financial frontier
 
-These are source phases and decision routes. Read the linked evidence and the
-current [registry](model-research/structural-edge-priority-registry-v1.json)
-before continuing an affected family. None supplies a qualified stable edge.
+Read the linked evidence and [registry](model-research/structural-edge-priority-registry-v1.json)
+before continuing a family.
 
 | Family | Current information and next boundary |
 | --- | --- |
@@ -136,19 +131,18 @@ before continuing an affected family. None supplies a qualified stable edge.
 ## Maintenance and full qualification
 
 The [dependency cohort](review/2026-11-10/dependencies/review.md) passed its isolated
-scope; alert inventory, scanner coverage and quota remain separate. Skip exhausted
-providers until verified availability. [Feedback repair](review/2026-11-11/feedback-repair/review.md)
-passes 48 affected cases plus local Ruff, terminology and Vulture scopes, preserving
-historical evidence. The test setup now fetches the original public Git objects
-required by historical assertions. Protected inputs, broader fixture repairs and
-hosted acceptance remain open. Eligible financial work retains priority.
+scope. Verify alert inventory, scanner coverage and provider availability independently.
+[Feedback repair](review/2026-11-11/feedback-repair/review.md) passed 48 affected
+cases plus Ruff, terminology and Vulture scopes. Tests fetch the original public
+Git objects for historical assertions. Protected inputs, broader fixture repairs
+and hosted acceptance remain open.
 
 Preserve licensing and readable source. [Commercial protection](WORK_PRIORITIES.md#commercial-code-protection-recorded-not-implemented)
 needs clean-host qualification. The main revamp precedes the line-bound review
 and final bug hunt.
 
 Follow the [connector publication rules](AI_COMMIT_IDENTITY.md) and preserve
-original result identities. The user retains the release decision.
+original result identities.
 
 [Storage relocation](review/2026-11-09/research-storage/review.md) is complete.
 Preserve its dataset, migration state and automatic-review deletion boundary.

@@ -65,7 +65,7 @@ def test_tape_depth_forecaster_is_predictive_but_never_executable(tmp_path) -> N
     dataset = _predictive_dataset()
     artifact = train_tape_depth_forecaster(
         dataset,
-        risk_level="conservative",
+        risk_level="regular",
         compute_backend="cpu",
         minimum_segment_rows=500,
     )
@@ -74,6 +74,7 @@ def test_tape_depth_forecaster_is_predictive_but_never_executable(tmp_path) -> N
     assert artifact.rejection_reasons == ()
     assert artifact.trading_authority is False
     assert artifact.execution_claim is False
+    assert artifact.risk_level == "regular"
     assert artifact.split.purge_ms == 61_000
     assert artifact.evaluation_metrics.direction_auc > 0.90
     assert (
@@ -360,6 +361,7 @@ def test_tape_depth_zero_action_evaluation_is_rejected(monkeypatch) -> None:
     assert "calibration_threshold_signed_gross_return_not_positive" in (
         artifact.rejection_reasons
     )
+    assert "risk_policy_action_count_below_minimum" in artifact.rejection_reasons
 
 
 def test_tape_depth_loader_rejects_missing_or_invalid_learned_statistics(

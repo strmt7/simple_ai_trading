@@ -8,7 +8,6 @@ ARTIFACT = (
     ROOT
     / "docs/model-research/action-value/predictfun-public-chain-and-polymarket-post-sep2-trigger-adjudication-v1-2026-09-01.json"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 
 
 def _load(path: Path) -> dict:
@@ -44,9 +43,11 @@ def test_public_chain_and_wnba_adjudication_is_hash_bound_and_fail_closed() -> N
     assert artifact["predictfun_collateral_yield"]["decision"].startswith("terminal")
 
 
-def test_registry_binds_all_three_terminal_families_without_new_edge() -> None:
+def test_registry_binds_all_three_terminal_families_without_new_edge(
+    archived_priority_registry,
+) -> None:
     artifact = _load(ARTIFACT)
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("5de3b433e821e6662f8f96f160497dee0bbe2d50")
     assert _self_hash(registry) == registry["result_sha256"]
     assert registry["accepted_edge_count"] == 31
     assert len(registry["prioritized_hypotheses"]) == 48
