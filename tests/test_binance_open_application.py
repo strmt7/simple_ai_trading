@@ -1,28 +1,42 @@
-"""Explicit terminal zero-fill continuation through the owned opening operator."""
+"""Explicit terminal application through the owned opening operator."""
 
 import json
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
+from fractions import Fraction
 
 import pytest
 
 from simple_ai_trading import cli, position_transactions
 from simple_ai_trading.binance_open_intents import OpenIntentError
 from simple_ai_trading.binance_open_recovery import (
+    apply_opening_recovery,
     apply_zero_fill_opening_recovery,
     collect_opening_recovery,
     inspect_opening_recovery,
 )
-from simple_ai_trading.positions import PositionsStore
+from simple_ai_trading.binance_owned_execution import (
+    _apply_close_order,
+    _apply_open_order,
+    close_trade_template,
+)
+from simple_ai_trading.binance_spot_cash import entry_cash_receipt
+from simple_ai_trading.positions import PositionsStore, is_bot_owned_position
 from test_binance_open_recovery import _Client, _case
 
 
 def _stage(
-    tmp_path, enrolled_binance_runtime, *, product="spot", filled=False, active=False
+    tmp_path,
+    enrolled_binance_runtime,
+    *,
+    product="spot",
+    filled=False,
+    active=False,
+    case=None,
 ):
     store = PositionsStore(tmp_path)
-    position, scope, order, trades = _case(product)
+    position, scope, order, trades = _case(product) if case is None else case
     if not filled:
         quote_field = "cummulativeQuoteQty" if product == "spot" else "cumQuote"
         order.update(status="EXPIRED", executedQty="0", **{quote_field: "0"})
@@ -113,7 +127,7 @@ def test_zero_fill_resolves_exact_opening_once_without_account_or_rearm(
 @pytest.mark.parametrize(
     "obstacle,message",
     [
-        ("filled", "zero-fill"),
+        ("filled_futures", "fully filled Spot"),
         ("active", "Stop"),
         ("digest", "digest"),
         ("local_lot", "inventory"),
@@ -129,8 +143,10 @@ def test_zero_fill_requires_stop_exact_receipt_and_consistent_owned_inventory(
     store, position, scope, control = _stage(
         tmp_path,
         enrolled_binance_runtime,
-        product="futures" if normalized_case else "spot",
-        filled=obstacle == "filled",
+        product="futures"
+        if normalized_case or obstacle == "filled_futures"
+        else "spot",
+        filled=obstacle == "filled_futures",
         active=obstacle == "active",
     )
     journal = store.opening_intents
@@ -176,15 +192,18 @@ def test_zero_fill_requires_stop_exact_receipt_and_consistent_owned_inventory(
     assert control.snapshot() == stopped
 
 
+@pytest.mark.parametrize("filled", [False, True])
 def test_committed_application_receipt_survives_interrupted_first_projection(
-    tmp_path, enrolled_binance_runtime, monkeypatch, capsys
+    tmp_path, enrolled_binance_runtime, monkeypatch, capsys, filled
 ):
-    store, position, scope, control = _stage(tmp_path, enrolled_binance_runtime)
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=filled
+    )
     stopped = control.snapshot()
     args = _apply_args(store, _inspect(store, capsys))
 
     def interrupt(_path, _body):
-        raise OSError("offline interruption before publishing the empty projection")
+        raise OSError("offline interruption before publishing the first projection")
 
     with monkeypatch.context() as patch:
         patch.setattr(position_transactions, "write_bytes_atomic", interrupt)
@@ -194,9 +213,10 @@ def test_committed_application_receipt_survives_interrupted_first_projection(
     assert not store.open_path.exists()
     selected = _inspect(store, capsys, position.open_client_order_id)
     assert selected["application_recorded"] is True
+    assert selected["inventory_application_recorded"] is filled
     assert not store.open_path.exists()
     with pytest.raises(OpenIntentError, match="inspected digest"):
-        apply_zero_fill_opening_recovery(
+        apply_opening_recovery(
             store,
             client_id=position.open_client_order_id,
             scope=scope,
@@ -205,28 +225,246 @@ def test_committed_application_receipt_survives_interrupted_first_projection(
         )
     assert not store.open_path.exists()
     assert cli.main(args) == 0
-    assert store.open_path.read_bytes() == store._encode([])
+    assert len(store.load_open(strict=True)) == int(filled)
     assert control.snapshot() == stopped
 
 
 @pytest.mark.parametrize(
-    "damage,message",
+    ("fee_asset", "fee", "net"),
+    [("BTC", "0.000002", "0.001998"), ("USDT", "0.10", "0.002")],
+)
+def test_fully_filled_spot_applies_exact_native_owned_inventory(
+    tmp_path, enrolled_binance_runtime, monkeypatch, capsys, fee_asset, fee, net
+):
+    case = _case()
+    case[3][0].update(commission=fee, commissionAsset=fee_asset)
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True, case=case
+    )
+    unrelated = replace(
+        position, id="unrelated-paper", dry_run=True, open_client_order_id=""
+    )
+    store.record_open(unrelated)
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("local Spot application attempted to access the account")
+
+    monkeypatch.setattr(cli, "load_runtime", forbidden)
+    monkeypatch.setattr(cli, "_build_client", forbidden)
+    stopped = control.snapshot()
+    pending = _inspect(store, capsys)
+    assert pending["terminal_observation"]["executed_quantity"] == "0.002"
+    assert pending["inventory_application_recorded"] is False
+    args = _apply_args(store, pending)
+    assert cli.main(args) == 0
+    applied = json.loads(capsys.readouterr().out)
+    assert applied["inventory_applied"] is True
+    assert applied["opening_intent_resolved"] and applied["application_recorded"]
+    assert applied["owned_quantity"] == net
+    assert applied["exchange_order_id"] == "123"
+    assert not any(
+        applied[field] for field in ("order_submitted", "account_queried", "rearmed")
+    )
+    preserved, recovered = store.load_open(strict=True)
+    assert preserved == unrelated
+    assert str(recovered.qty) == net
+    assert recovered.id == position.id and is_bot_owned_position(recovered)
+    cash = entry_cash_receipt(recovered)
+    assert cash is not None and cash.cash == Fraction(100)
+    assert cash.fee(fee_asset) == Fraction(fee)
+    assert store.opening_intents.pending_position(scope=scope) is None
+    before = store.open_path.read_bytes()
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == applied
+    assert store.open_path.read_bytes() == before
+    assert control.snapshot() == stopped
+
+
+def _prior_spot_projection(position, order, native_fill):
+    return _apply_open_order(
+        position,
+        order
+        | {
+            "fills": [
+                {
+                    "tradeId": native_fill["id"],
+                    "qty": "0.00200000",
+                    "price": "50000.00",
+                    "commission": native_fill["commission"],
+                    "commissionAsset": native_fill["commissionAsset"],
+                }
+            ],
+        },
+    )
+
+
+def test_filled_spot_can_resolve_an_already_published_identical_lot(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    case = _case()
+    store, position, _, _ = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True, case=case
+    )
+    previous = _prior_spot_projection(position, case[2], case[3][0])
+    store.record_open(previous)
+    before = store.open_path.read_bytes()
+
+    assert cli.main(_apply_args(store, _inspect(store, capsys))) == 0
+    assert json.loads(capsys.readouterr().out)["inventory_applied"] is True
+    assert store.open_path.read_bytes() == before
+    assert store.load_open(strict=True) == [previous]
+
+
+def test_filled_spot_cannot_use_the_zero_fill_api_or_replace_missing_receipts(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True
+    )
+    inspected = _inspect(store, capsys)
+    with pytest.raises(OpenIntentError, match="exact terminal zero-fill evidence"):
+        apply_zero_fill_opening_recovery(
+            store,
+            client_id=position.open_client_order_id,
+            scope=scope,
+            expected_recovery_sha256=inspected["recovery_sha256"],
+            control=control,
+        )
+    assert not store.open_path.exists()
+    args = _apply_args(store, inspected)
+    assert cli.main(args) == 0
+    capsys.readouterr()
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection, connection:
+        connection.execute("DELETE FROM opening_spot_fill_application")
+    before = (store.open_path.read_bytes(), store.opening_intents.path.read_bytes())
+    assert cli.main(args) == 2
+    assert "no matching application receipt" in capsys.readouterr().err
+    assert (
+        store.open_path.read_bytes(),
+        store.opening_intents.path.read_bytes(),
+    ) == before
+
+
+def test_filled_spot_application_replay_preserves_a_later_owned_close(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    store, _, _, _ = _stage(tmp_path, enrolled_binance_runtime, filled=True)
+    args = _apply_args(store, _inspect(store, capsys))
+    assert cli.main(args) == 0
+    original_result = json.loads(capsys.readouterr().out)
+    (opened,) = store.load_open(strict=True)
+    closing_id = "sait-c-recovery-one"
+    close = _apply_close_order(
+        close_trade_template(opened, 50_000, "offline fixture"),
+        {
+            "symbol": opened.symbol,
+            "orderId": 124,
+            "clientOrderId": closing_id,
+            "side": "SELL",
+            "type": "MARKET",
+            "status": "FILLED",
+            "origQty": "0.001998",
+            "executedQty": "0.001998",
+            "cummulativeQuoteQty": "99.90",
+            "fills": [
+                {
+                    "tradeId": 1,
+                    "qty": "0.001998",
+                    "price": "50000",
+                    "commission": "0",
+                    "commissionAsset": "USDT",
+                }
+            ],
+        },
+        closing_id,
+    )
+    store.record_close(close)
+    before = (store.open_path.read_bytes(), store.ledger_path.read_bytes())
+
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == original_result
+    assert store.load_open(strict=True) == []
+    assert (store.open_path.read_bytes(), store.ledger_path.read_bytes()) == before
+
+
+@pytest.mark.parametrize(
+    ("obstacle", "error"),
     [
-        ("DELETE FROM opening_zero_fill_application", "has no zero-fill"),
+        ("partial", "fully filled Spot"),
+        ("third_fee", "third-asset"),
+        ("unrepresentable_fee", "represented on the wire"),
+        ("wrong_fill_identity", "inventory conflicts"),
+        ("reused_trade", "trade identity belongs to another"),
+    ],
+)
+def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
+    tmp_path, enrolled_binance_runtime, capsys, obstacle, error
+):
+    case = _case()
+    prior_request, _, order, trades = case
+    if obstacle == "partial":
+        order.update(status="EXPIRED", executedQty="0.001", cummulativeQuoteQty="50")
+        trades[0].update(qty="0.001", quoteQty="50")
+    if obstacle == "third_fee":
+        trades[0]["commissionAsset"] = "BNB"
+    if obstacle == "unrepresentable_fee":
+        trades[0]["commission"] = "0.000000001"
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True, case=case
+    )
+    if obstacle == "wrong_fill_identity":
+        store.record_open(
+            _prior_spot_projection(position, order, trades[0] | {"id": 1})
+        )
+    if obstacle == "reused_trade":
+        foreign = replace(
+            prior_request, id="another-spot", open_client_order_id="sait-o-another-spot"
+        )
+        foreign_order = order | {
+            "orderId": 124,
+            "clientOrderId": foreign.open_client_order_id,
+        }
+        store.record_open(_prior_spot_projection(foreign, foreign_order, trades[0]))
+    before = store.open_path.read_bytes() if store.open_path.exists() else None
+    journal = store.opening_intents
+    journal_before = journal.path.read_bytes()
+    stopped = control.snapshot()
+
+    assert cli.main(_apply_args(store, _inspect(store, capsys))) == 2
+    assert error in json.loads(capsys.readouterr().err)["message"]
+    assert (
+        store.open_path.read_bytes() if store.open_path.exists() else None
+    ) == before
+    assert journal.path.read_bytes() == journal_before
+    assert journal.pending_position(scope=scope) == position
+    assert control.snapshot() == stopped
+
+
+@pytest.mark.parametrize(
+    "damage,message,filled",
+    [
+        ("DELETE FROM opening_zero_fill_application", "has no zero-fill", False),
         (
             "UPDATE opening_zero_fill_application SET source_sha256='broken'",
             "conflicts",
+            False,
         ),
         (
             "ALTER TABLE opening_zero_fill_application ADD COLUMN extra TEXT",
             "schema is not recognized",
+            False,
+        ),
+        (
+            "UPDATE opening_spot_fill_application SET position_json='{}'",
+            "conflicts",
+            True,
         ),
     ],
 )
 def test_selected_opening_inspection_refuses_inconsistent_application_receipts(
-    tmp_path, enrolled_binance_runtime, capsys, damage, message
+    tmp_path, enrolled_binance_runtime, capsys, damage, message, filled
 ):
-    store, position, _, _ = _stage(tmp_path, enrolled_binance_runtime)
+    store, position, _, _ = _stage(tmp_path, enrolled_binance_runtime, filled=filled)
     assert cli.main(_apply_args(store, _inspect(store, capsys))) == 0
     capsys.readouterr()
     with closing(sqlite3.connect(store.opening_intents.path)) as conn, conn:

@@ -6,7 +6,8 @@ import json
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from decimal import Decimal
 from hashlib import sha256
 from itertools import chain
 from pathlib import Path
@@ -20,11 +21,14 @@ from .binance_open_intents import (
     OpenIntentError,
     validate_opening_client_id,
 )
+from .binance_owned_execution import _apply_open_order
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
+from .binance_spot_cash import entry_cash_receipt
 from .binance_terminal_fills import (
     TerminalFillEvidence,
-    TerminalOrder,
+    execution_id,
     terminal_fill_evidence_payload,
+    terminal_spot_fill_rows,
     validate_terminal_fills,
     validate_terminal_order,
 )
@@ -36,7 +40,8 @@ if TYPE_CHECKING:
 
 
 _COLUMNS = ("client_id", "request_json", "order_json", "trades_json", "evidence_json")
-_APPLICATION_COLUMNS = ("client_id", "source_sha256")
+_ZERO_APPLICATION = "opening_zero_fill_application"
+_SPOT_APPLICATION = "opening_spot_fill_application"
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,7 @@ class OpeningRecoveryInspection:
     terminal_evidence: TerminalFillEvidence | None = None
     local_intent_state: str | None = None
     application_recorded: bool = False
+    inventory_application_recorded: bool = False
 
 
 @dataclass(frozen=True)
@@ -130,46 +136,111 @@ def _read_source(
     )
 
 
-def _zero_fill_order(source: _OpeningSource) -> TerminalOrder | None:
-    # Exact terminal validation also requires zero quote quantity and no fills.
+def _spot_full_position(source: _OpeningSource) -> OpenPosition:
     evidence = source.evidence
+    if (
+        evidence is None
+        or source.position.market_type != "spot"
+        or evidence.order.status != "FILLED"
+    ):
+        raise OpenIntentError(
+            "filled opening application requires a fully filled Spot BUY"
+        )
+    order = {
+        "symbol": source.position.symbol,
+        "side": "BUY",
+        "type": "MARKET",
+        "status": evidence.order.status,
+        "orderId": evidence.order.order_id,
+        "clientOrderId": source.position.open_client_order_id,
+        "executedQty": evidence.executed_quantity,
+        "origQty": evidence.order.original_quantity,
+        "cummulativeQuoteQty": evidence.quote_quantity,
+        "fills": terminal_spot_fill_rows(evidence),
+    }
+    position = _apply_open_order(source.position, order)
+    cash = entry_cash_receipt(position)
+    if cash is None or any(
+        fee and asset not in {cash.base, cash.quote} for asset, fee in cash.commissions
+    ):
+        raise OpenIntentError("third-asset opening commission requires reconciliation")
+    return position
+
+
+def _spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Decimal]]:
+    if not encoded:
+        return {}
+    return {
+        execution_id(row["tradeId"]): (
+            Decimal(row["qty"]),
+            Decimal(row["price"]),
+            row["commissionAsset"],
+            Decimal(row["commission"]),
+        )
+        for row in json.loads(encoded)["fills"]
+        if "tradeId" in row
+    }
+
+
+def _same_spot_lot(existing: object, projection: OpenPosition) -> bool:
+    """Compare full fill lineage while accepting different decimal encodings."""
     return (
-        evidence.order
-        if evidence is not None and evidence.executed_quantity == "0"
-        else None
+        isinstance(existing, OpenPosition)
+        and replace(
+            existing, spot_entry_cash_receipt=projection.spot_entry_cash_receipt
+        )
+        == projection
+        and entry_cash_receipt(existing) == entry_cash_receipt(projection)
+        and _spot_trade_facts(existing.spot_entry_cash_receipt)
+        == _spot_trade_facts(projection.spot_entry_cash_receipt)
     )
+
+
+def _application_rows(
+    connection: sqlite3.Connection, table: str, fields: tuple[str, ...], client_id: str
+) -> list[tuple]:
+    # Both callers supply fixed schema identifiers.
+    columns = tuple(row[1] for row in connection.execute(f"PRAGMA table_info({table})"))
+    if not columns:
+        return []
+    if columns != ("client_id", *fields):
+        raise OpenIntentError("opening application schema is not recognized")
+    return connection.execute(
+        f"SELECT {', '.join(fields)} FROM {table} WHERE client_id=? LIMIT 2",
+        (client_id,),
+    ).fetchall()
 
 
 def _application_recorded(
     connection: sqlite3.Connection, source: _OpeningSource
-) -> bool:
-    columns = tuple(
-        row[1]
-        for row in connection.execute(
-            "PRAGMA table_info(opening_zero_fill_application)"
-        )
+) -> str | None:
+    client_id = source.position.open_client_order_id
+    zero_rows = _application_rows(
+        connection, _ZERO_APPLICATION, ("source_sha256",), client_id
     )
-    if columns and columns != _APPLICATION_COLUMNS:
-        raise OpenIntentError("opening application schema is not recognized")
-    rows = (
-        connection.execute(
-            "SELECT source_sha256 FROM opening_zero_fill_application "
-            "WHERE client_id=? LIMIT 2",
-            (source.position.open_client_order_id,),
-        ).fetchall()
-        if columns
-        else []
+    spot_rows = _application_rows(
+        connection, _SPOT_APPLICATION, ("source_sha256", "position_json"), client_id
     )
-    zero_fill = _zero_fill_order(source) is not None
-    if rows and (
-        rows != [(source.digest,)] or source.state != "RECORDED" or not zero_fill
+    zero_fill = source.evidence is not None and source.evidence.executed_quantity == "0"
+    if zero_rows and (
+        zero_rows != [(source.digest,)] or source.state != "RECORDED" or not zero_fill
     ):
         raise OpenIntentError(
             "opening application conflicts with the original evidence"
         )
-    if not rows and source.state == "RECORDED" and zero_fill:
+    if spot_rows and (
+        zero_rows
+        or source.state != "RECORDED"
+        or spot_rows != [(source.digest, _encode(asdict(_spot_full_position(source))))]
+    ):
+        raise OpenIntentError(
+            "opening application conflicts with the original evidence"
+        )
+    if not zero_rows and source.state == "RECORDED" and zero_fill:
         raise OpenIntentError("recorded opening has no zero-fill application receipt")
-    return bool(rows)
+    if zero_rows:
+        return _ZERO_APPLICATION
+    return _SPOT_APPLICATION if spot_rows else None
 
 
 def inspect_opening_recovery(
@@ -191,6 +262,7 @@ def inspect_opening_recovery(
                     connection, client_id, scope=scope
                 )
             source = _read_source(connection, position, request, state, scope)
+            application = _application_recorded(connection, source)
             return OpeningRecoveryInspection(
                 scope=scope,
                 client_order_id=position.open_client_order_id,
@@ -199,7 +271,8 @@ def inspect_opening_recovery(
                 recovery_sha256=source.digest,
                 terminal_evidence=source.evidence,
                 local_intent_state=state,
-                application_recorded=_application_recorded(connection, source),
+                application_recorded=application is not None,
+                inventory_application_recorded=application == _SPOT_APPLICATION,
             )
     except OpenIntentError:
         raise
@@ -217,6 +290,28 @@ def apply_zero_fill_opening_recovery(
     execution_enrollment_path: Path | None = None,
 ) -> None:
     """Resolve the selected opening exactly once without inventing inventory."""
+    apply_opening_recovery(
+        store,
+        client_id=client_id,
+        scope=scope,
+        expected_recovery_sha256=expected_recovery_sha256,
+        control=control,
+        execution_enrollment_path=execution_enrollment_path,
+        allow_filled_spot=False,
+    )
+
+
+def apply_opening_recovery(
+    store: PositionsStore,
+    *,
+    client_id: str,
+    scope: BinanceExecutionScope,
+    expected_recovery_sha256: str,
+    control: BinanceRuntimeControl,
+    execution_enrollment_path: Path | None = None,
+    allow_filled_spot: bool = True,
+) -> OpenPosition | None:
+    """Commit an exact zero-fill resolution or fully filled Spot lot under Stop."""
     validate_opening_client_id(client_id)
     if (
         not isinstance(scope, BinanceExecutionScope)
@@ -230,23 +325,29 @@ def apply_zero_fill_opening_recovery(
     journal = store.opening_intents
     binding = BinanceExecutionStorage(journal, control, execution_enrollment_path)
     source: _OpeningSource
-    recorded: bool
+    recorded: str | None
     order_id: str
+    projected: OpenPosition | None = None
 
     def verify_source(connection: sqlite3.Connection) -> None:
-        nonlocal source, recorded, order_id
+        nonlocal source, recorded, order_id, projected
         position, request, state = journal._selected_request(
             connection, client_id, scope=scope
         )
         source = _read_source(connection, position, request, state, scope)
         if source.digest != expected_recovery_sha256:
             raise OpenIntentError("opening evidence differs from the inspected digest")
-        order = _zero_fill_order(source)
-        if order is None:
+        evidence = source.evidence
+        if evidence is None or (
+            evidence.executed_quantity != "0" and not allow_filled_spot
+        ):
             raise OpenIntentError(
                 "opening application requires exact terminal zero-fill evidence"
             )
-        order_id = order.order_id
+        if evidence.executed_quantity != "0":
+            projected = _spot_full_position(source)
+            journal.validate_result(source.position, projected)
+        order_id = evidence.order.order_id
         recorded = _application_recorded(connection, source)
 
     try:
@@ -258,21 +359,57 @@ def apply_zero_fill_opening_recovery(
                 connection = transaction.connection
                 opens, closed = store.snapshot_from_transaction(transaction)
                 symbol = source.position.symbol.strip().upper()
-                if any(
-                    lot.id == source.position.id
-                    or lot.open_client_order_id == client_id
-                    or (
-                        lot.open_exchange_order_id == order_id
-                        and str(lot.symbol).strip().upper() == symbol
-                        and str(lot.market_type).strip().lower() == scope.market_type
-                    )
+                if recorded == _SPOT_APPLICATION:
+                    return projected
+                matches = [
+                    lot
                     for lot in chain(opens, closed)
-                ):
+                    if (
+                        lot.id == source.position.id
+                        or lot.open_client_order_id == client_id
+                        or (
+                            lot.open_exchange_order_id == order_id
+                            and str(lot.symbol).strip().upper() == symbol
+                            and str(lot.market_type).strip().lower()
+                            == scope.market_type
+                        )
+                    )
+                ]
+                if projected is None and matches:
                     raise OpenIntentError(
                         "local inventory conflicts with the zero-fill opening"
                     )
                 if recorded:
-                    return
+                    return projected
+                if source.state != "UNKNOWN":
+                    raise OpenIntentError(
+                        "recorded opening has no matching application receipt"
+                    )
+                if projected is not None:
+                    if matches and (
+                        len(matches) != 1 or not _same_spot_lot(matches[0], projected)
+                    ):
+                        raise OpenIntentError(
+                            "local inventory conflicts with the retained Spot opening"
+                        )
+                    trades = _spot_trade_facts(projected.spot_entry_cash_receipt).keys()
+                    for lot in chain(opens, closed):
+                        if (
+                            lot in matches
+                            or lot.symbol.strip().upper() != symbol
+                            or lot.market_type.strip().lower() != "spot"
+                        ):
+                            continue
+                        if any(
+                            trades & _spot_trade_facts(receipt).keys()
+                            for receipt in (
+                                lot.spot_entry_cash_receipt,
+                                getattr(lot, "spot_close_cash_receipt", ""),
+                            )
+                        ):
+                            raise OpenIntentError(
+                                "Spot opening trade identity belongs to another local lot"
+                            )
                 missing_projection = transaction.read(store.open_path) is None
                 if missing_projection and (
                     any(trade.dry_run is not True for trade in closed)
@@ -284,14 +421,24 @@ def apply_zero_fill_opening_recovery(
                     raise OpenIntentError(
                         "prior live history requires its original opening projection"
                     )
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS opening_zero_fill_application ("
-                    "client_id TEXT PRIMARY KEY, source_sha256 TEXT NOT NULL)"
-                )
-                connection.execute(
-                    "INSERT INTO opening_zero_fill_application VALUES (?, ?)",
-                    (client_id, source.digest),
-                )
+                if projected is None:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS opening_zero_fill_application ("
+                        "client_id TEXT PRIMARY KEY, source_sha256 TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "INSERT INTO opening_zero_fill_application VALUES (?, ?)",
+                        (client_id, source.digest),
+                    )
+                else:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS opening_spot_fill_application ("
+                        "client_id TEXT PRIMARY KEY, source_sha256 TEXT NOT NULL, position_json TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "INSERT INTO opening_spot_fill_application VALUES (?, ?, ?)",
+                        (client_id, source.digest, _encode(asdict(projected))),
+                    )
                 changed = connection.execute(
                     "UPDATE open_intent SET state='RECORDED' "
                     "WHERE client_id=? AND request_json=? AND state='UNKNOWN'",
@@ -299,10 +446,20 @@ def apply_zero_fill_opening_recovery(
                 )
                 if changed.rowcount != 1:
                     raise OpenIntentError("opening changed before application commit")
-                if missing_projection:
+                if projected is not None and not matches:
+                    rows = store._decode(transaction.read(store.open_path), strict=True)
+                    transaction.replace(
+                        {
+                            store.open_path.name: store._encode(
+                                [*rows, asdict(projected)]
+                            )
+                        }
+                    )
+                elif missing_projection:
                     # Preserve the missing-ledger safety check for any recorded
                     # opening. This enrolls an empty first projection atomically.
                     transaction.replace({store.open_path.name: store._encode([])})
+                return projected
     except OpenIntentError:
         raise
     except RuntimeControlError:

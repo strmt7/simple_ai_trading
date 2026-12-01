@@ -234,29 +234,36 @@ again before dispatch. Cached evidence is available locally. Collection retains
 UNKNOWN and the existing Stop state for later reconciliation.
 [Opening collection verification](review/2026-12-01/stopped-opening-collection/review.md)
 
-Apply an exact terminal zero-fill receipt under the same ownerless Stop and
-original execution enrollment. Use the client ID, scope digest and recovery
-digest returned by inspection.
+Apply exact terminal evidence under the same ownerless Stop and original
+execution enrollment. Use the client ID, scope digest and recovery digest
+returned by inspection.
 
 ```text
 simple-ai-trading recover-open --data-dir "<existing-owned-directory>" --action apply --client-order-id "<owned-opening-id>" --expected-scope-sha256 "<inspected-scope>" --expected-recovery-sha256 "<inspected-receipt>" --json
 ```
 
 Application records the receipt and resolves the intent in one writer
-transaction. The response includes `opening_intent_resolved=true` and
-`inventory_applied=false`. When the first open projection is absent and there
-is no prior live opening history, the paired transaction publishes an empty
-initial projection. Existing inventories retain their exact bytes. A conflicting
-local lot or execution ID and a receipt with any fills require separate
-reconciliation. Stop remains latched.
-The execution-ID check uses the canonical symbol and product, including when
-an older inventory row uses different capitalization.
+transaction under the latched Stop. The response includes
+`opening_intent_resolved=true`. A zero-fill result reports
+`inventory_applied=false` and preserves any existing inventory. The first
+zero-fill application can initialize an empty projection when there is no
+prior live opening history.
+
+A fully filled Spot BUY with complete native fee evidence in base or quote
+reports `inventory_applied=true`, its exchange order ID and the net owned
+quantity. The position keeps its original client ID and risk template, gross
+fill, native fees and exact quote cash. If the same lot was already published
+before the original acknowledgement failed, its complete trade IDs and cash
+must match, and its existing bytes are preserved. The execution-ID check
+normalizes symbol and product for older inventory rows. Partial terminal
+fills, filled USD-M openings, unrepresentable net amounts, conflicting local
+lots and unvalued third-asset fees require separate reconciliation.
 
 After an uncertain application, inspect the same `--client-order-id` to see
 whether its receipt committed. The inspection leaves the position files
 untouched. Repeating application with the same digests completes pending
-publication and never sends an order.
-[Zero-fill opening verification](review/2026-12-01/zero-fill-opening-application/review.md)
+publication and returns the original application result after a later close.
+[Zero-fill verification](review/2026-12-01/zero-fill-opening-application/review.md) · [Filled Spot verification](review/2026-12-01/full-spot-opening-application/evidence.json)
 [Stop and inventory verification](review/2026-12-01/legacy-stop-obligations/review.md)
 
 ### Local operator command

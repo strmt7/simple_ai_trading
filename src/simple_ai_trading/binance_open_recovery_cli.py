@@ -8,7 +8,7 @@ from .api import BinanceAPIError
 from .binance_open_intents import OpenIntentError
 from .binance_open_recovery import (
     OpeningRecoveryInspection,
-    apply_zero_fill_opening_recovery,
+    apply_opening_recovery,
     inspect_opening_recovery,
 )
 from .binance_recovery_cli_support import configured_credentials, read_payload
@@ -33,6 +33,7 @@ def _inspection_payload(inspected: OpeningRecoveryInspection) -> dict:
         "recovery_sha256": inspected.recovery_sha256,
         "local_intent_state": inspected.local_intent_state,
         "application_recorded": inspected.application_recorded,
+        "inventory_application_recorded": inspected.inventory_application_recorded,
         "retained_evidence": evidence is not None,
         "terminal_observation": terminal_fill_observation(evidence)
         if evidence is not None
@@ -82,7 +83,7 @@ def run_open_recovery(
                 )
             if inspected.local_intent_state == "RECORDED":
                 message = (
-                    "The local zero-fill application is recorded. Ledger projections were left untouched."
+                    "The retained opening application is recorded."
                     if inspected.application_recorded
                     else "The selected opening is recorded in the local journal."
                 )
@@ -111,8 +112,12 @@ def run_open_recovery(
                 raise OpenIntentError(
                     "apply requires the exact retained opening evidence digest"
                 )
-            payload.update(application_outcome="unknown", application_recorded=None)
-            apply_zero_fill_opening_recovery(
+            payload.update(
+                application_outcome="unknown",
+                application_recorded=None,
+                inventory_application_recorded=None,
+            )
+            position = apply_opening_recovery(
                 store,
                 client_id=args.client_order_id,
                 scope=inspected.scope,
@@ -126,9 +131,19 @@ def run_open_recovery(
                 application_recorded=True,
                 local_intent_state="RECORDED",
                 opening_intent_resolved=True,
-                inventory_applied=False,
-                message="Resolved the retained zero-fill opening under Stop.",
+                inventory_applied=position is not None,
+                inventory_application_recorded=position is not None,
+                message=(
+                    "Applied the retained fully filled Spot opening under Stop."
+                    if position is not None
+                    else "Resolved the retained zero-fill opening under Stop."
+                ),
             )
+            if position is not None:
+                payload.update(
+                    exchange_order_id=position.open_exchange_order_id,
+                    owned_quantity=f"{position.qty:.8f}".rstrip("0").rstrip("."),
+                )
             return 0, payload
         if (
             inspected.request_sha256 is None

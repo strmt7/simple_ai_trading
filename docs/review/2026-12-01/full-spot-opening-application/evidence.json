@@ -1,0 +1,47 @@
+{
+  "parent": "f0954bcf4079f5be8e171e756c70dbcf4487b4f4",
+  "captured_at_utc": "2026-12-01T22:43:00+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "4b47ad077dcac98241b0cc87b5d73b9542af86a336d26f9ebba082c6564128e2",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "3897ec2d98b2bec65cc7682717e94c48e2b7b9b1b378acb17b1c92e592525c35",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "119b34cc3d1ddadf33cdb12922b5fc9c11949d9bfe5bc80c6a7f77b342140367",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "708db2a0f5e6ba5691a83d928e1eace084a17ee8cd1ee328e3e50bb8ed2950c3",
+    "src/simple_ai_trading/binance_close_application.py": "fe48c05b4803ffb2240ca0ab1bed371a241838cb1c9d2d1c905fd25740a8db27",
+    "src/simple_ai_trading/binance_open_recovery.py": "28d3e1030e6225804902d4f87f1b07976ed153a27e3b6fd1837739146248bcff",
+    "src/simple_ai_trading/binance_open_recovery_cli.py": "195f6d850aafe8bee2a05465955bbd287014aa5c5d463dd4ea9d65fcc209efaf",
+    "src/simple_ai_trading/binance_terminal_fills.py": "f8fb5228f7ffef5e5b251944c83f1bc723156759d4ddb06b2539051f3a4022d2",
+    "src/simple_ai_trading/cli.py": "1300525483283f0c0f2160bdb5719b66cdc57e24788faa7a7a8e230470649932",
+    "tests/test_binance_open_application.py": "0de86cbce4710927f097aafb8709bb8f009a8fd14340304fdb3625fbea1f67f8"
+  },
+  "verification": {
+    "broad_python_313": {
+      "passed": 773,
+      "skipped": 4,
+      "junit_sha256": "5ca7e1e35ed3467cc95ea571d07d6774102b5231cd37973d8f0d825bf762b46e"
+    },
+    "exact_python_313": {
+      "passed": 89,
+      "skipped": 1,
+      "junit_sha256": "21a97055a6b4eb6a1351df95e7ff3fb5fb01b4f3e60dd971a02ccbc1c20b08d5"
+    },
+    "locked_python_311": {
+      "passed": 110,
+      "skipped": 1,
+      "junit_sha256": "75f650afa758d2134164b82106116a72410baec204f8f69e93d134deb7df0850"
+    },
+    "changed_executable_lines": 83,
+    "covered_changed_executable_lines": 83,
+    "changed_coverage_sha256": "97119737d0f8af75cf0499732ff64e5fdb224b50666631bf04bd2f28e6e72b36",
+    "matching_prior_projection_bytes_preserved": true,
+    "committed_redo_replayed_after_publication_interruption": true,
+    "later_owned_close_survives_application_replay": true,
+    "unqualified_fees_and_conflicting_trade_identities_leave_opening_pending": true,
+    "native_command_contract_unchanged_after_regeneration": true
+  },
+  "qualification": {
+    "account_requests": 0,
+    "orders": 0,
+    "rearm_operations": 0,
+    "source_inputs": "synthetic native receipts and position transactions"
+  }
+}

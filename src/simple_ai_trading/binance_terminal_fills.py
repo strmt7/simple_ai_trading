@@ -102,6 +102,20 @@ def terminal_fill_observation(evidence: TerminalFillEvidence) -> dict:
     return observation
 
 
+def terminal_spot_fill_rows(evidence: TerminalFillEvidence) -> list[dict[str, str]]:
+    return [
+        {
+            "tradeId": fill.trade_id,
+            "qty": fill.quantity,
+            "price": fill.price,
+            "quoteQty": fill.quote_quantity,
+            "commission": fill.commission,
+            "commissionAsset": fill.commission_asset,
+        }
+        for fill in evidence.fills
+    ]
+
+
 def validate_terminal_order(
     requested: OpenPosition,
     scope: BinanceExecutionScope,

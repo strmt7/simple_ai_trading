@@ -29,6 +29,7 @@ from .binance_open_intents import OpenIntentError
 from .binance_owned_execution import _apply_close_order, close_trade_template
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_spot_cash import entry_cash_receipt, validate_spot_cash_record
+from .binance_terminal_fills import terminal_spot_fill_rows
 from .position_transactions import position_transaction
 from .positions import (
     ClosedTrade,
@@ -282,17 +283,7 @@ def _projection(
         cumulative, remaining = None, original
     else:
         order = dict(source.order)
-        order["fills"] = [
-            {
-                "tradeId": fill.trade_id,
-                "qty": fill.quantity,
-                "price": fill.price,
-                "quoteQty": fill.quote_quantity,
-                "commission": fill.commission,
-                "commissionAsset": fill.commission_asset,
-            }
-            for fill in execution.fills
-        ]
+        order["fills"] = terminal_spot_fill_rows(execution)
         template = replace(
             close_trade_template(
                 original, original.entry_price, "terminal-close-recovery"

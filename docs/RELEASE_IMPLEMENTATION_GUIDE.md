@@ -18,7 +18,7 @@ GitHub connector. The user owns release approval.
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
 | Native profile | Native launch passes its selected profile to installed status, controls, positions, reconciliation and recovery. An offline wheel test verified scoped status and Stop from another directory and rejected a conflicting override. The extracted Windows candidate passed scoped status deadline and shutdown smoke. | Qualify an upgrade between two independently built native versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46757639227/job/143037619226) |
 | Binance control | Stop latches the actual enrolled controller. The live loop captures the Pause epoch before inference and verifies it through dispatch. An earlier lease's owned reduction stays available under Stop. | Qualify independent supervision when strategy work freezes, and close the remaining native writer and account-identity gaps. [Control evidence](review/2026-12-01/binance-operator-authority/review.md) |
-| Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Retained zero-fill openings can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled opening and filled USD-M close application, original-basis and attributable cash evidence, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Paired Spot](SPOT_ROUNDTRIP.md) |
+| Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and fully filled Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete partial Spot and filled USD-M opening application, filled USD-M closing cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Filled Spot verification](review/2026-12-01/full-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
 | Development context | The mandatory handoffs shrank from 16,309 to 8,722 UTF-8 bytes before the guide link. CI emits compact test counts and a coverage total. The full coverage artifacts and immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
@@ -127,11 +127,12 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 ## 4. Complete filled and legacy recovery
 
-1. Select the next concrete application path by the existing unresolved
-   intent. Start with filled Spot opening or one-way USD-M reduction whose
-   native receipt has complete source and exact original ownership evidence.
-   Freeze the scope, order IDs, request, retained receipt and current
-   projection identities before modifying local inventory.
+1. Use the fully filled Spot application as the reference for the next path.
+   Qualify terminal partial Spot BUYs with exact native net inventory and
+   explicit residual semantics, or select a one-way USD-M reduction whose
+   native receipt has complete source and original ownership evidence.
+   Freeze scope, order IDs, request, retained receipt and current projection
+   identities before modifying local inventory.
 2. Define the inventory and cash law from native order and trade evidence.
    For Spot, distinguish gross fill, base commission, signed net quantity and
    exact quote cash. For USD-M, bind margin asset, attributable native income

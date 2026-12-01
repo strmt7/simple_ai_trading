@@ -604,7 +604,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser_recover_open = subparsers.add_parser(
         "recover-open",
-        help="inspect owned openings, collect receipts, or resolve terminal zero fills",
+        help="inspect owned openings, collect receipts, or apply terminal evidence",
     )
     parser_recover_open.add_argument(
         "--action", choices=["inspect", "collect", "apply"], default="inspect"
