@@ -678,6 +678,11 @@ class PolymarketAutonomousSupervisor:
     def _market_has_owned_exposure(self, market_id: str) -> bool:
         return market_id in self._owned_market_ids()
 
+    def _seconds_until_forced_exit(self, market: PolymarketFiveMinuteMarket) -> float:
+        return (
+            market.end_ms - self.forced_exit_seconds * 1_000 - self._clock_ms()
+        ) / 1_000
+
     def _retire_decision(
         self, task: asyncio.Task[tuple[PolymarketAutonomousDecision, int | None]]
     ) -> None:
@@ -704,7 +709,8 @@ class PolymarketAutonomousSupervisor:
             )
         ):
             return None
-        portfolio = self._portfolio(markets[0], observed_at_ms=observed_at_ms)
+        market = markets[0]
+        portfolio = self._portfolio(market, observed_at_ms=observed_at_ms)
         generation = self._decision_generation
         interlock = getattr(self.runtime_guard, "opening_interlock", None)
         lease = (
@@ -726,7 +732,12 @@ class PolymarketAutonomousSupervisor:
             return decision, pause_epoch
 
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.decision_timeout_seconds
+        started = loop.time()
+        # Bind the wall-clock cutoff to elapsed time for this decision.
+        forced_exit_deadline = started + self._seconds_until_forced_exit(market)
+        deadline = min(started + self.decision_timeout_seconds, forced_exit_deadline)
+        if loop.time() >= deadline:
+            return None
         task = asyncio.create_task(asyncio.to_thread(evaluate))
         self._pending_decision = task
         try:
@@ -743,7 +754,7 @@ class PolymarketAutonomousSupervisor:
                 self._retire_decision(task)
             else:
                 task.add_done_callback(self._retire_decision)
-        if loop.time() >= deadline:
+        if loop.time() >= deadline or self._seconds_until_forced_exit(market) <= 0:
             self._last_fault = "decision_timeout"
             return None
         if self._decision_generation != generation:
@@ -751,6 +762,9 @@ class PolymarketAutonomousSupervisor:
             return None
         if not isinstance(decision, PolymarketAutonomousDecision):
             raise TypeError("decision provider returned an invalid decision")
+        # A decision has only one action group, so an owned sale cannot inherit
+        # the cutoff for a purchase.
+        acquires_inventory = bool(decision.proposals or decision.locks)
 
         def assert_control_current() -> None:
             assert_pause_epoch(pause_epoch)
@@ -758,6 +772,11 @@ class PolymarketAutonomousSupervisor:
                 raise PolymarketLiveBlocked(
                     "Polymarket decision generation was revoked by operator control"
                 )
+            if acquires_inventory and (
+                loop.time() >= forced_exit_deadline
+                or self._seconds_until_forced_exit(market) <= 0
+            ):
+                raise PolymarketLiveBlocked("Polymarket forced-exit window has begun")
 
         source_check = decision.source_admission_check
 
@@ -767,10 +786,11 @@ class PolymarketAutonomousSupervisor:
                 source_check()
                 assert_control_current()
 
+        # Carry the decision's generation and opening cutoff through the
+        # existing preparation and final dispatch checks.
+        admitted = replace(decision, source_admission_check=assert_dispatch_admission)
         self._decisions += 1
-        # Carry the completed decision's generation through preparation and the
-        # existing final dispatch check, even if a Pause is followed by Resume.
-        return replace(decision, source_admission_check=assert_dispatch_admission)
+        return admitted
 
     async def _close_owned(self) -> bool:
         self._requested_closes += 1
@@ -939,26 +959,33 @@ class PolymarketAutonomousSupervisor:
 
     async def _model_loop(self, services_stop: asyncio.Event) -> None:
         while not (services_stop.is_set() or self._shutdown_requested.is_set()):
-            now = self._clock_ms()
+            wait_seconds = self.decision_interval_seconds
             try:
-                active = await self._discover_and_subscribe(observed_at_ms=now)
+                active = await self._discover_and_subscribe(
+                    observed_at_ms=self._clock_ms()
+                )
                 if self._shutdown_requested.is_set():
                     return
                 market = active[0]
-                entry_window_closed = (
-                    market.end_ms - now <= self.forced_exit_seconds * 1_000
-                )
-                if entry_window_closed:
-                    if self._owned_market_ids():
-                        await self._close_owned()
-                elif not self._paused:
+                now = self._clock_ms()
+                if self._seconds_until_forced_exit(market) > 0 and not self._paused:
                     decision = await self._decision(active, observed_at_ms=now)
-                    if decision is not None:
+                    if (
+                        decision is not None
+                        and self._seconds_until_forced_exit(market) > 0
+                    ):
                         await self._apply_decision(
                             decision,
                             market,
                             observed_at_ms=now,
                         )
+                if self._shutdown_requested.is_set():
+                    return
+                remaining = self._seconds_until_forced_exit(market)
+                if remaining > 0:
+                    wait_seconds = min(wait_seconds, remaining)
+                elif self._owned_market_ids():
+                    await self._close_owned()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -966,7 +993,7 @@ class PolymarketAutonomousSupervisor:
             try:
                 await asyncio.wait_for(
                     self._shutdown_requested.wait(),
-                    timeout=self.decision_interval_seconds,
+                    timeout=wait_seconds,
                 )
             except TimeoutError:
                 continue

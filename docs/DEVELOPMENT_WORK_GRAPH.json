@@ -297,12 +297,13 @@
         "src/simple_ai_trading/owned_http_process.py",
         "src/simple_ai_trading/foundation_worker_client.py",
         "docs/review/2026-12-01/durable-pause-fence/review.md",
+        "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
         "docs/review/2026-12-01/foundation-response-boundary/review.md"
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-01/polymarket-decision-generation/evidence.json",
+      "progress_evidence": "docs/review/2026-12-01/polymarket-forced-exit-cutoff/evidence.json",
       "remaining": "Independent completed-work and reconciliation observation, separate credential-bearing execution, parent-exit teardown, and cross-venue generation and ownership acceptance."
     },
     {

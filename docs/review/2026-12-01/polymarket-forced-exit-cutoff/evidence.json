@@ -1,0 +1,28 @@
+{
+  "parent": "44740d86170f376a3f974a344eb32b7496d6e604",
+  "captured_at_utc": "2026-12-01T20:17:04+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "6127a24fedf4c1cc12ab1ad8adcf62a85baea690df8874d65a6ea16ea2911070",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "953d927a1da1639fb5dead53fbe05986d00ace7b12e60576ddfa4304e614467d",
+    "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md": "e48d7a4dd7c201137c9dab10c2aafaa1027fcf0bf175e00e937e47555bc6342b",
+    "src/simple_ai_trading/polymarket_autonomous_runtime.py": "a144e2b32478b51be060ee84fa70f7305096d162312fd6f554fc853fd4d7e9c6",
+    "tests/test_polymarket_autonomous_runtime.py": "2da1af73b59714f749f7ce44d1ccb9df3eb7a47be710903bf7cabf0bbe9c809b"
+  },
+  "verification": {
+    "reproduced_baseline_cases": 3,
+    "passing_tests": 513,
+    "skips": 0,
+    "failures": 0,
+    "covered_changed_lines": 27,
+    "changed_lines": 27,
+    "junit_sha256": "8d66f3295cd485d70afa3963f3d47b4b81dfd689a02b5a9bc8181d52c347b615",
+    "diff_coverage_sha256": "aa97e7ca55c8d76044920397751386fccda604a067acfb1482a86c66fc14a1ca"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0,
+    "production_grants_created": 0,
+    "requires_fresh_implementation_qualification": true
+  }
+}

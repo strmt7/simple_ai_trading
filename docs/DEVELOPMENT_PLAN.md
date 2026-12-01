@@ -291,7 +291,9 @@ the remaining coordinated-rollback threat stated precisely.
 rejects decisions revoked by local Pause through final HTTP admission.
 [Persisted Pause epochs](review/2026-12-01/durable-pause-fence/review.md) also
 revoke decisions when a durable Pause and Resume both occur between supervisor
-polls. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
+polls. The [forced-exit cutoff](review/2026-12-01/polymarket-forced-exit-cutoff/review.md)
+limits time spent waiting for a model decision and revokes late acquisition at
+dispatch. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
 ties direct HTTP, discovery and inference workers to their controller's lifetime.
 The [foundation worker](review/2026-12-01/foundation-input-parent/review.md)
 also binds controller lifetime before model loading and bounds stdin reads.

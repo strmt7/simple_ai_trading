@@ -11,7 +11,7 @@ import sys
 from threading import Event
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -1547,6 +1547,229 @@ def test_forced_exit_window_never_opens_new_exposure(tmp_path: Path) -> None:
     asyncio.run(run())
 
     assert calls == 0
+
+
+def test_decision_skips_model_when_cutoff_has_already_arrived(tmp_path: Path) -> None:
+    provider = Mock()
+    supervisor = _supervisor(tmp_path, provider=provider)
+    market = _market()
+    cutoff = market.end_ms - supervisor.forced_exit_seconds * 1_000
+    supervisor._clock_ms = lambda: cutoff
+
+    decision = asyncio.run(supervisor._decision((market,), observed_at_ms=cutoff - 1))
+
+    assert decision is None
+    assert supervisor._pending_decision is None
+    provider.decide.assert_not_called()
+
+
+def test_stop_after_decision_leaves_owned_reduction_to_shutdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = SimpleNamespace(decide=Mock(return_value=PolymarketAutonomousDecision()))
+    supervisor = _supervisor(tmp_path, provider=provider)
+    cutoff = EVENT_END_MS - supervisor.forced_exit_seconds * 1_000
+    observed_at_ms = cutoff - 1_000
+    supervisor._clock_ms = lambda: observed_at_ms
+    monkeypatch.setattr(supervisor, "_owned_market_ids", lambda: {OWNED_MARKET_ID})
+    close = AsyncMock(return_value=True)
+    monkeypatch.setattr(supervisor, "_close_owned", close)
+
+    async def stop_after_decision(*_args: object, **_kwargs: object) -> None:
+        nonlocal observed_at_ms
+        observed_at_ms = cutoff
+        supervisor.request_stop()
+
+    monkeypatch.setattr(supervisor, "_apply_decision", stop_after_decision)
+
+    async def run() -> None:
+        await asyncio.wait_for(supervisor._model_loop(asyncio.Event()), timeout=3)
+
+    asyncio.run(run())
+    provider.decide.assert_called_once()
+    close.assert_not_awaited()
+
+
+@pytest.mark.parametrize("decision_timeout", [0.1, 3.0])
+def test_stalled_decision_does_not_delay_forced_exit(
+    tmp_path: Path, decision_timeout: float
+) -> None:
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        evaluation_started = asyncio.Event()
+        evaluation_released = Event()
+        close_started = asyncio.Event()
+        owned = {OWNED_MARKET_ID}
+
+        def decide(**_kwargs: object) -> PolymarketAutonomousDecision:
+            loop.call_soon_threadsafe(evaluation_started.set)
+            if not evaluation_released.wait(timeout=5):
+                raise TimeoutError("synthetic strategy wait expired")
+            return PolymarketAutonomousDecision()
+
+        async def close() -> bool:
+            owned.clear()
+            close_started.set()
+            return True
+
+        supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=decide))
+        supervisor.decision_interval_seconds = 3.0
+        supervisor.decision_timeout_seconds = decision_timeout
+        forced_exit_at = EVENT_END_MS - supervisor.forced_exit_seconds * 1_000
+        started = loop.time()
+        supervisor._clock_ms = lambda: (
+            forced_exit_at - 600 + int((loop.time() - started) * 1_000)
+        )
+        supervisor._owned_market_ids = lambda: set(owned)  # type: ignore[method-assign]
+        supervisor._close_owned = close  # type: ignore[method-assign]
+        task = asyncio.create_task(supervisor.run())
+        try:
+            await asyncio.wait_for(evaluation_started.wait(), timeout=1.5)
+            await asyncio.wait_for(close_started.wait(), timeout=1.5)
+            assert not evaluation_released.is_set()
+            assert supervisor._clock_ms() >= forced_exit_at
+            pending = supervisor._pending_decision
+            assert pending is not None and not pending.done()
+        finally:
+            supervisor.request_stop()
+            pending = supervisor._pending_decision
+            evaluation_released.set()
+            await asyncio.wait_for(task, timeout=3)
+            if pending is not None:
+                await asyncio.wait_for(asyncio.shield(pending), timeout=1)
+
+        assert supervisor.snapshot().stop_completed
+        assert supervisor.snapshot().decisions == 0
+        assert supervisor._pending_decision is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("crosses_cutoff", [False, True])
+def test_opening_admission_keeps_forced_exit_cutoff_through_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crosses_cutoff: bool
+) -> None:
+    from simple_ai_trading import polymarket_live as live_module
+    from simple_ai_trading.polymarket_sdk_transport import current_order_dispatch
+    from test_polymarket_autonomous import _Venue as QuoteVenue
+    import test_polymarket_live as live_fixtures
+
+    provider = SimpleNamespace()
+    supervisor = _supervisor(tmp_path, provider=provider)
+    market = _market()
+    supervisor.forced_exit_seconds = 45
+    cutoff = market.end_ms - supervisor.forced_exit_seconds * 1_000
+    observed_at_ms = cutoff - 500
+    supervisor._clock_ms = lambda: observed_at_ms
+    provider.decide = lambda *, portfolio, **_kwargs: PolymarketAutonomousDecision(
+        proposals=(
+            replace(
+                _proposal(supervisor.promotion),
+                risk_state_sha256=portfolio.risk_state.risk_state_sha256,
+                decision_time_ms=observed_at_ms,
+                expires_at_ms=observed_at_ms + 900,
+                proposal_sha256="",
+            ),
+        )
+    )
+    monkeypatch.setattr(
+        live_module, "time", SimpleNamespace(time=lambda: observed_at_ms / 1_000)
+    )
+    monkeypatch.setattr(live_fixtures, "NOW_MS", observed_at_ms)
+    venue = live_fixtures.FakeVenue()
+    venue.funding_balance = Decimal("10000")
+    venue.open_quote = QuoteVenue(observed_at_ms=observed_at_ms).open_quote
+    supervisor.coordinator = live_module.PolymarketLiveCoordinator(
+        venue, supervisor.ledger, risk_limits=live_fixtures.RISK_LIMITS
+    )
+    supervisor._wallet_capital_gate_passed = True
+    submit = venue.submit_order
+
+    def submit_at_dispatch(prepared):
+        nonlocal observed_at_ms
+        admission = current_order_dispatch()
+        assert admission is not None
+        if crosses_cutoff:
+            observed_at_ms = cutoff
+        admission.assert_current()
+        admission.begin_transmission()
+        return submit(prepared)
+
+    venue.submit_order = submit_at_dispatch
+
+    async def evaluate_and_apply() -> None:
+        decision = await supervisor._decision((market,), observed_at_ms=observed_at_ms)
+        assert decision is not None
+        await supervisor._apply_decision(
+            decision, market, observed_at_ms=observed_at_ms
+        )
+
+    asyncio.run(evaluate_and_apply())
+    (record,) = supervisor.ledger.records()
+    if not crosses_cutoff:
+        assert record.state == "live"
+        assert venue.submit_calls == 1
+        return
+
+    assert venue.submit_calls == 0
+    assert record.state == "rejected"
+    assert record.failure_code == "admission_revoked_before_http_dispatch"
+    assert supervisor.snapshot().blocked_opens == 1
+
+
+@pytest.mark.parametrize("transition", ["locks", "reductions"])
+def test_elapsed_cutoff_blocks_inventory_buy_and_preserves_owned_sale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, transition: str
+) -> None:
+    provider = SimpleNamespace()
+    supervisor = _supervisor(tmp_path, provider=provider)
+    market = _market()
+    observed_at_ms = market.end_ms - supervisor.forced_exit_seconds * 1_000 - 500
+    supervisor._clock_ms = lambda: observed_at_ms
+    proposal = (
+        _lock(supervisor.promotion)
+        if transition == "locks"
+        else _reduction(supervisor.promotion)
+    )
+    provider.decide = lambda **_kwargs: PolymarketAutonomousDecision(
+        **{transition: (proposal,)}
+    )
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        monotonic = loop.time
+        elapsed = 0.0
+        monkeypatch.setattr(loop, "time", lambda: monotonic() + elapsed)
+        decision = await supervisor._decision((market,), observed_at_ms=observed_at_ms)
+        assert decision is not None and decision.source_admission_check is not None
+        elapsed = 0.5
+
+        if transition == "locks":
+            with pytest.raises(PolymarketLiveBlocked, match="forced-exit window"):
+                decision.source_admission_check()
+        else:
+            decision.source_admission_check()
+
+    asyncio.run(run())
+
+
+def test_model_revalidates_action_groups_before_dispatch(tmp_path: Path) -> None:
+    provider = SimpleNamespace()
+    supervisor = _supervisor(tmp_path, provider=provider)
+    lock = _lock(supervisor.promotion)
+    reduction = _reduction(supervisor.promotion)
+    with pytest.raises(ValueError, match="cannot mix Polymarket transition types"):
+        PolymarketAutonomousDecision(locks=(lock,), reductions=(reduction,))
+
+    malformed = PolymarketAutonomousDecision(locks=(lock,))
+    # Inject a producer fault after construction to exercise admission itself.
+    object.__setattr__(malformed, "reductions", (reduction,))
+    provider.decide = Mock(return_value=malformed)
+
+    with pytest.raises(ValueError, match="cannot mix Polymarket transition types"):
+        asyncio.run(supervisor._decision((_market(),), observed_at_ms=NOW_MS))
+    provider.decide.assert_called_once()
+    assert supervisor.snapshot().decisions == 0
 
 
 def test_run_with_pre_requested_stop_never_invokes_model(tmp_path: Path) -> None:
