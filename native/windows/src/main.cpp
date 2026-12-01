@@ -217,7 +217,7 @@ class MainWindow {
         DwmSetWindowAttribute(hwnd_, DWMWA_TEXT_COLOR, &caption_text, sizeof(caption_text));
         DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border));
 
-        ShowWindow(hwnd_, show);
+        ShowWindow(hwnd_, smoke_ ? SW_HIDE : show);
         UpdateWindow(hwnd_);
         if (smoke_) {
             run_sequence({L"compute"});

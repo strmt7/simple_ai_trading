@@ -102,42 +102,11 @@ jobs:
           powershell -ExecutionPolicy Bypass -File tools\smoke_native_windows_ui.ps1
           powershell -ExecutionPolicy Bypass -File tools\validate_native_windows_layout.ps1
 
-      - name: Build Python distributions
-        shell: pwsh
-        run: uv run --no-sync python -m build --installer uv --sdist --wheel --outdir out\python-dist
-
-      - name: Create portable Windows beta bundle
+      - name: Build and smoke the portable Windows candidate
         shell: pwsh
         env:
           RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $true
-          uv export --locked --no-default-groups --no-emit-project --format requirements-txt --output-file out\python-dist\base-requirements.txt
-          uv run --no-sync python -m tools.build_windows_beta_bundle "--requested-version=$env:RELEASE_VERSION_INPUT"
-
-      - name: Smoke installed candidate CLI and launchers
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $true
-          $bootstrap = (Resolve-Path .venv\Scripts\python.exe).Path
-          $smokeDir = Join-Path $env:RUNNER_TEMP ("sat candidate " + [guid]::NewGuid().ToString("N"))
-          Expand-Archive -LiteralPath "out\$env:PACKAGE_BASE-portable.zip" -DestinationPath $smokeDir
-          Push-Location (Join-Path $smokeDir $env:PACKAGE_BASE)
-          try {
-              uv venv --python $bootstrap .venv
-              $python = (Resolve-Path .venv\Scripts\python.exe).Path
-              uv pip sync --require-hashes --python $python python-dist\base-requirements.txt
-              $wheel = Get-ChildItem -LiteralPath python-dist -Filter "*.whl" -File
-              uv pip install --no-deps --python $python $wheel.FullName
-              & $python -I -m simple_ai_trading --help
-              & $python -I -c "from pathlib import Path; from simple_ai_trading.windows_app import find_native_executable; assert find_native_executable() == Path.cwd() / 'bin' / 'SimpleAITrading.exe'"
-              .\run-shell.cmd --help
-              .\run-gui.cmd --help
-          } finally {
-              Pop-Location
-          }
+        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle "--requested-version=$env:RELEASE_VERSION_INPUT"
 
       - name: Generate checksums
         shell: pwsh

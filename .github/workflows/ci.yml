@@ -103,7 +103,7 @@ jobs:
   windows-python311-smoke:
     name: Windows Python 3.11 and native UI smoke
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -124,7 +124,7 @@ jobs:
           enable-cache: true
 
       - name: Install project
-        run: uv sync --locked --group test --group tools
+        run: uv sync --locked --group test --group tools --group release
 
       - name: Smoke CLI and Windows launchers
         shell: pwsh
@@ -139,6 +139,9 @@ jobs:
           uv run --locked python -m simple_ai_trading.windows_app --help
           .\run-shell.cmd --help
           .\run-gui.cmd --help
+
+      - name: Build and smoke the portable Windows candidate
+        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle --candidate out/windows-ci
 
       - name: Run Windows terminal regression tests
         shell: pwsh

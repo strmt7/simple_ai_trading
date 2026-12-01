@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import pytest
 
 from simple_ai_trading import windows_app
-from tools import publish_windows_beta
+from tools import publish_windows_beta, smoke_windows_beta_bundle
 from tools.build_windows_beta_bundle import SUPPORT_FILES, build_bundle
 from tools.release_metadata import resolve_metadata, validate_beta_version
 
@@ -89,9 +89,7 @@ def test_beta_validation_is_read_only_and_publication_is_explicit() -> None:
     assert "$PSNativeCommandUseErrorActionPreference = $true" in validation
     assert "coverage report --fail-under" not in validation
     assert "SimpleAITrading.exe" in validation
-    assert "tools.build_windows_beta_bundle" in validation
-    assert "uv pip sync --require-hashes" in validation
-    assert "& $python -I -m simple_ai_trading --help" in validation
+    assert "uv run --no-sync python -m tools.smoke_windows_beta_bundle" in validation
 
 
 @pytest.fixture
@@ -190,6 +188,77 @@ def test_portable_bundle_failure_leaves_no_candidate_archive(
     with pytest.raises((ValueError, OSError)):
         build_bundle(root, output, metadata)
     assert list(output.glob("*.zip")) == []
+
+
+def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
+    bundle_inputs, monkeypatch
+):
+    root, output, metadata = bundle_inputs
+    archive = build_bundle(root, output, metadata)
+    invocations = []
+
+    def checked(arguments, **settings):
+        invocations.append((arguments, settings))
+        assert settings["cwd"].name == metadata.package_base
+        assert (settings["cwd"] / "bin/SimpleAITrading.exe").is_file()
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_native", lambda *args: None)
+    monkeypatch.setenv("PYTHONPATH", "unrelated-checkout")
+    smoke_windows_beta_bundle.smoke_bundle(archive, metadata, uv="uv")
+
+    assert [arguments[:4] for arguments, _ in invocations[:3]] == [
+        ["uv", "venv", "--python", smoke_windows_beta_bundle.sys.executable],
+        ["uv", "pip", "sync", "--require-hashes"],
+        ["uv", "pip", "install", "--no-deps"],
+    ]
+    assert invocations[3][0][-4:] == ["-I", "-m", "simple_ai_trading", "--help"]
+    assert "find_native_executable()" in invocations[4][0][-1]
+    assert "PYTHONPATH" not in invocations[3][1]["environment"]
+    assert all(not settings["cwd"].exists() for _, settings in invocations)
+
+
+def test_smoke_rejects_bundle_members_outside_expected_root(tmp_path):
+    archive = tmp_path / "candidate.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("wrong-root/README.md", "synthetic package fixture")
+    with pytest.raises(ValueError, match="outside its package root"):
+        smoke_windows_beta_bundle._extract(archive, tmp_path / "unpack", "candidate")
+    assert not (tmp_path / "unpack").exists()
+
+
+@pytest.mark.parametrize(
+    "receipt", [None, "compute=cpu (exit 2)", "compute=cpu (exit 0)"]
+)
+def test_native_smoke_binds_backend_success_to_owned_launch(
+    tmp_path, monkeypatch, receipt
+):
+    bundle = tmp_path / "candidate"
+    invocations = []
+
+    def checked(arguments, **settings):
+        invocations.append((arguments, settings))
+        if (
+            str(bundle / "bin/SimpleAITrading.exe") == arguments[0]
+            and receipt is not None
+        ):
+            (tmp_path / "SimpleAITradingGuiSmoke.log").write_text(
+                receipt, encoding="utf-8"
+            )
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
+    )
+    if receipt and "(exit 0)" in receipt:
+        smoke_windows_beta_bundle._smoke_native(bundle, tmp_path, {})
+    else:
+        with pytest.raises(RuntimeError, match="packaged native"):
+            smoke_windows_beta_bundle._smoke_native(bundle, tmp_path, {})
+
+    assert [args[3] for args, _ in invocations[:2]] == ["run-shell.cmd", "run-gui.cmd"]
+    assert invocations[-1][1]["cwd"] == tmp_path
+    assert invocations[-1][1]["environment"] == {"SIMPLE_AI_TRADING_GUI_SMOKE": "1"}
 
 
 def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):

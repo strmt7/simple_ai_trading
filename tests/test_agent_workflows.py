@@ -290,9 +290,9 @@ def test_full_test_workflows_use_locked_uv_environments() -> None:
         "--extra reporting --group test --group release" in release
     )
     assert "pip install" not in ci
-    assert "\n          pip install" not in release
-    assert "uv pip sync --require-hashes" in release
-    assert "uv pip install --no-deps" in release
+    assert "pip install" not in release
+    assert "python -m tools.smoke_windows_beta_bundle" in ci
+    assert "python -m tools.smoke_windows_beta_bundle" in release
     assert "uv run --no-sync python -m tools.prepare_test_history" in ci
     assert "uv run --no-sync python -m tools.prepare_test_history" in release
     assert '$ErrorActionPreference = "Stop"' in ci
