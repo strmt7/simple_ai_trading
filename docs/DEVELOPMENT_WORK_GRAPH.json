@@ -12,6 +12,7 @@
     "check_reuse": "Reuse unchanged qualified scopes; reopen affected source/dependency/profile/input assumptions. External-state claims require current evidence.",
     "completion": "Task/phase success does not complete the goal. Full requirement-by-requirement proof is necessary.",
     "continuous_financial_priority": "FIN-01",
+    "development_branch": "main",
     "dependencies": "Delivery acceptance dependencies, not a prohibition on useful independent preparation. Exact source/capture/account rules always control.",
     "host_lifecycle": "Bounded hidden session-owned helpers; exception-safe teardown; no service, scheduler, startup hook or interference with unrelated work.",
     "next_preferred_local_batch": "SAFE-01",
@@ -38,6 +39,7 @@
     "release_decision": "user only"
   },
   "plan_document": "docs/DEVELOPMENT_PLAN.md",
+  "release_implementation_guide": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
   "requirements": [
     {
       "id": "REQ-ECONOMICS",
@@ -543,7 +545,7 @@
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
       "progress_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-      "remaining": "Hosted Python 3.13 candidate, native and recovery checks passed. Prove a shared installed profile through side-by-side upgrade, recovery, failed upgrade and retired-program removal."
+      "remaining": "Hosted Python 3.13 candidate, native and recovery checks passed. CLI autonomous actions accept an explicit profile. Route it through native status, controls and recovery, then prove side-by-side upgrade, failed upgrade and retired-program removal."
     },
     {
       "depends_on": [
@@ -633,16 +635,16 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-01T20:51:21Z",
+  "updated_at_utc": "2026-12-01T21:54:28Z",
   "current_checkpoint": {
-    "inspected_production_source": "c5ddf5924c0f0d01375dd0445fa8c07ff81e8f1b",
+    "inspected_production_source": "acf192fabaf6cf229246b68a9600487cfcab4a7d",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-    "scope": "Independent release feedback plus exact findings on installed scope, durable operator authority and temporal model validation."
+    "scope": "Installed validation, durable controls, exact CLI profile selection and common model holdout. The implementation guide records hosted evidence at its exact source revision."
   },
   "next_actions": [
     {
@@ -681,7 +683,7 @@
       "task": "DIST-01",
       "milestone": "M6",
       "priority": 2,
-      "action": "Exercise two installed versions and a separate CLI working directory against one explicitly selected execution profile.",
+      "action": "Route the explicit CLI execution profile through normal native status, controls and recovery. Exercise two installed versions and a separate CLI working directory against that profile.",
       "output": "Profile identity, authoritative Stop and retained recovery survive upgrade, failed upgrade and retired-program removal.",
       "stop": "A missing profile or failed identity validation requires an actionable local result. Candidate checks have read-only repository access."
     }

@@ -18,6 +18,8 @@ contains task IDs, acceptance dependencies and next-work routing. The
 [capital architecture](CAPITAL_PROTECTION_ARCHITECTURE.md), exact capture contracts
 and current registry remain controlling within their scopes. Historical evidence
 is preserved, and a source-bound result overrides an unsupported plan assertion.
+The [implementation guide](RELEASE_IMPLEMENTATION_GUIDE.md) records the exact
+verified checkpoint and detailed steps for each remaining release gate.
 
 ## Execution in the existing agent harness
 
@@ -49,8 +51,8 @@ is preserved, and a source-bound result overrides an unsupported plan assertion.
    work. A gated source/account/provider branch does not block independent work.
    Only the full completion audit can close the overall goal.
 
-Work-in-progress is one active agent work package under the current no-subagent
-rule. Work streams share outputs and the same goal; no parallel agents, new chat,
+One worker develops and publishes on `main`. Work streams share outputs and
+the same goal; no parallel agents, new chat,
 standing automation, host service, scheduler or startup hook is created. A later
 explicit change in agent authority requires deliberate coordination and source
 ownership, not an inference from this graph. Dependency edges describe delivery
@@ -563,7 +565,7 @@ uninstall/upgrade, offline/driver failure and CLI/native parity. Discover or
 accept configured tools/paths instead of assuming a developer installation.
 
 Hosted Windows validated the extracted Python 3.13.17 candidate and native
-compute receipt at `c5ddf5924`. Source UI and regression checks run on Python
+compute receipt at `b2556ace`. Source UI and regression checks run on Python
 3.11. The [explicit autonomous profile](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory)
 connects CLI operations to the original directory across working locations.
 The native upgrade test must use two program directories and one explicitly

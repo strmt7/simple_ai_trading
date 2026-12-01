@@ -1,0 +1,232 @@
+# Release status and implementation guide
+
+This guide expands the [active plan](DEVELOPMENT_PLAN.md) and
+[work graph](DEVELOPMENT_WORK_GRAPH.json) for implementation. The
+[compact handoff](CONTINUATION.md) routes daily work. Develop as one worker
+in this session on `main`. Publish source commits through the authenticated
+GitHub connector. The user owns release approval.
+[Repository instructions](../AGENTS.md) · [Publication contract](AI_COMMIT_IDENTITY.md)
+
+## Verified checkpoint
+
+| Area | Evidence | Remaining acceptance |
+| --- | --- | --- |
+| Broad Linux | `b2556ace` passed 11,149 tests with 98 skips, 11 baseline failures and zero test errors. Changed-line coverage was 99%. Both POSIX launchers and the artifact upload passed. | Recover the original input dependencies and resolve the provenance audit. Run the same gate on the eventual release revision. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) |
+| Native Windows | `b2556ace` passed 253 terminal and 481 recovery and lifetime cases. The extracted candidate used Python 3.13.17 and passed native compute and status teardown. | Prove two installed versions address a shared profile through the normal native workflow. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756262) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b2556ace`. | Recheck exact final source and reconcile scanner coverage, alert disposition and dependency availability. [Workflow run](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b2556aceaa3e363445f9d5feb39f6b7ab1cb6a0a) |
+| Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
+| CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Use the same selection in the native overview, controls and recovery, then qualify the real packaged upgrade. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) · [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) |
+| Binance control | Stop latches the actual enrolled controller. The live loop captures the Pause epoch before inference and verifies it through dispatch. An earlier lease's owned reduction stays available under Stop. | Qualify independent supervision when strategy work freezes, and close the remaining native writer and account-identity gaps. [Control evidence](review/2026-12-01/binance-operator-authority/review.md) |
+| Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Retained zero-fill openings can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled opening and filled USD-M close application, original-basis and attributable cash evidence, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Paired Spot](SPOT_ROUNDTRIP.md) |
+| Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
+| Model evaluation | A common terminal candle interval is selected before candidate labels. A 200-test lane verified that changing terminal prices leaves development scores and selection inputs identical. | Fence reuse of the wider raw intervals across runs and qualify causal after-cost utility on independently admitted data. [Holdout evidence](review/2026-12-01/common-terminal-holdout/review.md) |
+| Development context | The mandatory handoffs shrank from 16,309 to 8,722 UTF-8 bytes before the guide link. CI emits compact test counts and a coverage total. The full coverage artifacts and immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+
+The full Linux failure set consists of ten original-input cases and one
+provenance audit. The venue cases cover Binance options and perpetual
+conversion, EURI and TUSD redemption, funding estimates, staking, TSM
+dividends and a Polymarket CFB catalog. Use the exact case IDs in the hosted
+log. The latest Linux result also confirms the three connection fixture
+regressions cleared. [Hosted test and coverage receipt](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840)
+
+The financial registry still records zero qualified stable edges. Exercise
+software routes with offline fixtures until native data, account scope,
+capital and model acceptance are independently available for the specific
+profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#financial-decision-protocol)
+
+## 1. Maintain useful feedback
+
+1. Start from clean `main`. Record the actual commit, lock and applicable
+   instructions. Select one work-package ID and the smallest test that can
+   prove the change through its normal entry point.
+2. Preserve full changeline coverage and the exact historical input checks.
+   Keep the independent POSIX step and structured test summary when a
+   historical input fails. Compare failure IDs to the checkpoint before
+   classifying a broader failure as a regression.
+3. For a retained-input failure, identify the exact source locator, digest,
+   original revision and completeness checks from its test and study contract.
+   Reuse available original objects first. Apply the existing capture
+   prerequisites before any new source access. Record the missing condition
+   when an original remains unavailable.
+4. For the provenance audit, inventory only the reported paths and anchored
+   phrases. Prove every retained result keeps its original identity before
+   proposing a relocation. Verify the current tree against the provenance test
+   and publication-path gate. Preserve historical evidence under its original
+   digest and revision.
+5. Run affected tests, generated-contract parity where relevant, Ruff,
+   terminology and the staged portable-path check. For broad acceptance retain
+   the exact JUnit counts, changed-line gate and the CI job for the published
+   revision. Inspect direct failures in the full artifacts as needed.
+
+[CI workflow](../.github/workflows/ci.yml) · [Provenance test](../tests/test_data_provenance_policy.py) · [Capture boundaries](RESEARCH_CAPTURE_BOUNDARIES.md)
+
+## 2. Finish shared installation and profile selection
+
+1. Make one operator-selected absolute state directory the input to native
+   launch and status. Keep program assets and model artifact paths explicit.
+   The CLI now routes all five legacy autonomous actions from one selected
+   directory. Reuse that contract instead of changing the program working
+   directory to simulate a profile.
+2. Route the same scope through Start, status, Pause, Resume and Stop, compact
+   reconciliation, positions, capital policy, and exact opening and closing
+   recovery. Identify each route and required argument in the generated
+   capability contract. Give the user the resolved scope and its observation
+   state at the point of action, including unreadable directories or lost
+   enrollment.
+3. Keep existing enrollment identity when reusing a directory. For an actual
+   move, define a separate transaction that verifies the original controller,
+   execution marker, journal and position pair before migration. Require a
+   retained recovery point. Inject interruption before and after every
+   publication boundary and verify that another attempt resumes safely.
+4. Extract candidate A and candidate B into different paths containing spaces
+   and a percent sign. Operate one explicit profile from both native windows
+   and a CLI in a third directory. Use an active paper session and an
+   unresolved test intent. Verify B reaches A's exact authority, the rejected
+   target remains untouched, and pending state stays visible.
+5. Attempt an unavailable or damaged update in the fixture, then launch A and
+   revalidate the profile. Complete a successful replacement and remove only
+   program files. Compare the profile identity, pending records and bytes
+   across failure, success and removal.
+6. Extend the mutation-free Windows candidate smoke to cover this upgrade
+   path. Verify the extracted Python 3.13 environment and the Python 3.11
+   source checks independently, without a source checkout in the installed
+   application path.
+
+[Native command routing](../native/windows/src/main.cpp) · [Generated contract](../native/windows/generated/command_contract.hpp) · [Candidate smoke](../tools/smoke_windows_beta_bundle.py)
+
+## 3. Complete independent execution safety
+
+1. Inventory every opening, owned reduction, cancellation, replacement,
+   roundtrip and redemption caller. For each, record scope, intent, policy,
+   current controller or lease, existing dispatch guard and terminal evidence.
+   Locate alternate SDK and transport routes by source-bound search.
+2. Choose one normal Binance loop slice for independent supervision. The
+   session controller owns the authority state and observation deadlines.
+   Strategy work returns a typed proposal with source and model identities,
+   sequence, expiry and the bound control epoch. Deterministic admission
+   supplies the current lease, scope, reservation and policy.
+3. Recheck authority after queueing and immediately before a native send.
+   Cover Pause followed by Resume during inference, a revoked epoch after
+   admission, competing scope selection, Stop, stale heartbeat and a worker
+   restart. Test order acknowledgements lost at the transport boundary.
+4. Freeze a contained strategy worker. Verify the operator can observe Stop,
+   the gateway rejects late acquisitions and the original owned reduction and
+   recovery remain usable. Preserve all unresolved records. Prove parent
+   exit, process tree cleanup and bounded memory and connection lifetimes on
+   Linux and Windows.
+5. Extend the accepted slice to the other writer roles and to Polymarket.
+   Requalify exact implementation manifests and immutable control evidence
+   for each tested profile. Keep live account activation subject to the
+   existing scope, credential and user-approval requirements.
+6. Complete durable cash and policy state under enrolled storage. Include
+   scope, units, fees, marked valuation, cash peak, external flows, day
+   boundary, reservations, quarantine and explicit rearm. Test simultaneous
+   reduction and entry and prove missing or replaced inputs prevent new risk.
+
+[Capital architecture](CAPITAL_PROTECTION_ARCHITECTURE.md) · [Binance gateway](../src/simple_ai_trading/binance_owned_execution.py) · [Polymarket supervisor](../src/simple_ai_trading/polymarket_autonomous_runtime.py)
+
+## 4. Complete filled and legacy recovery
+
+1. Select the next concrete application path by the existing unresolved
+   intent. Start with filled Spot opening or one-way USD-M reduction whose
+   native receipt has complete source and exact original ownership evidence.
+   Freeze the scope, order IDs, request, retained receipt and current
+   projection identities before modifying local inventory.
+2. Define the inventory and cash law from native order and trade evidence.
+   For Spot, distinguish gross fill, base commission, signed net quantity and
+   exact quote cash. For USD-M, bind margin asset, attributable native income
+   and fees, original lot basis, position side and realized cash. Leave the
+   intent pending when a required unit or attribution is unavailable.
+3. Extend the existing application transaction with retryable, versioned
+   receipts. Check the expected source digest before repairing projections.
+   Atomically record the resolved source and matching position pair. Prove
+   replay after crash or a lost success response finishes the same changes
+   and keeps unrelated balances, lots and policy bytes.
+4. Exercise zero/partial/full fills, wrong market or account, reused trade
+   IDs, incomplete pages, fee mismatches, invalid numbers, intervening roots,
+   failure after journal commit and repeat invocation. Include simulated
+   loss of local state and explicit stopped adoption of an original store.
+5. Feed retained outcomes through CLI and native recovery. Distinguish
+   pending local IDs, exact read attempts, cached evidence, verified terminal
+   evidence and applied inventory. Require verified flatness and independent
+   policy checks for any later rearm.
+
+[Operator recovery](RUNTIME_CONTROL_STORAGE.md) · [USD-M cash evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md) · [Crash and digest fence](review/2026-12-01/close-application-digest-fence/review.md)
+
+## 5. Qualify evidence and models
+
+1. Select an eligible financial question by its first unresolved condition.
+   Document the feasible comparator, matched cash horizon, capital and the
+   smallest outcome that advances or closes the question. Prefer a
+   source-complete optimistic rejection when it answers the decision.
+2. Admit source identity, timestamp and availability, units, native costs,
+   quantity, funding or settlement terms, quality and missingness before
+   constructing labels. Preserve existing immutable research receipts and
+   original test evidence.
+3. Extend terminal reservation to cover reused raw intervals in addition to
+   scored rows. Define how earlier warmup, label tail and fold availability
+   affect interval ownership. Use tests with overlapping raw windows,
+   different horizons and nonoverlapping scored rows. Preserve old receipt
+   decoding and require a deliberate revision for new reservation semantics.
+4. Compare a simple economic baseline and any proposed model using the same
+   qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
+   capacity, abstention, calibration and tail uncertainty. Freeze outcome-
+   sensitive choices before scoring the final role.
+5. Qualify CPU behavior and numerical parity first. On the GPU workstation,
+   identify the real backend, precision and driver, then measure useful
+   end-to-end throughput and decision latency under the intended load.
+   Verify the CPU fallback, warmup, overload, worker termination and
+   repeatability independently of any speed claim.
+6. Review shadow or paper operation with the same profile binds and
+   source-clock evidence. Require independent finance approval and runtime
+   admission before any movement from research toward native execution.
+
+[Data and model plan](DEVELOPMENT_PLAN.md#model-01--economic-targets-and-valid-evaluation) · [Terminal ledger](../src/simple_ai_trading/terminal_holdout_ledger.py) · [Model readiness](../src/simple_ai_trading/model_readiness.py)
+
+## 6. Finish the operator product and release evidence
+
+1. Extract application code by verified ownership boundaries. Keep CLI parsing
+   and the generated contract thin. Move tested business behavior into
+   reusable handlers, then qualify normal native and terminal entry points
+   and the installed base profile after each extraction.
+2. Exercise all operator pages with intended configuration and profile
+   bindings. Check clear states for stale or unavailable telemetry, pending
+   recovery and logging. Verify tab order, screen reader labels, keyboard
+   operation, DPI, resizing and clean shutdown.
+3. Recheck supported Python and OS combinations, lock integrity, package
+   dependencies and scanner coverage. Record quotas or disabled analyzers as
+   evidence limits. Address findings with the smallest source-bound change
+   and keep the full targeted test and coverage gates.
+4. Inventory Windows and Linux shipped files and nested archives, licenses,
+   model assets and debug artifacts. Verify isolated install, offline
+   dependency failure, repair, upgrade and removal. Evaluate the commercial
+   protection boundary under existing MIT and third-party obligations.
+   Exercise Stop and owned recovery during protection or service failure.
+5. Perform the final revision-bound source review and exhaustive fault
+   qualification after the core revamp. Record ranges and invariants for
+   each package. Retain exact tests, native/CLI parity, dependency status,
+   hardware scope, economic acceptance and verified remaining blockers.
+6. Present the readiness evidence and supported profiles for the user's
+   release decision. Keep candidate validation on its read-only workflow.
+
+[Work priorities and commercial scope](WORK_PRIORITIES.md) · [Manual candidate workflow](../.github/workflows/release.yml) · [Final qualification](DEVELOPMENT_PLAN.md#qual-01--product-and-financial-qualification)
+
+## Work while the GPU is unavailable
+
+Continue profile routing, deterministic controller and writer integration,
+transactional recovery, CPU fault and history diagnostics, operator UI,
+dependency and candidate checks, and source-bound review. These steps have
+offline proofs and clear exit criteria. Schedule accelerator and actual
+workstation acceptance only when the intended hardware is available.
+Original retained inputs, secure account authority, native economics and the
+final release decision each have their own independent prerequisites.
+
+For a clean publication, stage only the proved package. Run
+`git diff --cached --check` and
+`uv run --no-sync python tools/check_portable_paths.py --staged`. Verify the
+connector's parent, tree, author and committer before advancing `main` with
+the expected-head lease. Read back the revision, sync the clean local tree,
+and verify its hosted checks. Keep the active plan and small handoff linked
+to the detailed evidence.
+
+[Development workflow](AGENT_WORKFLOWS.md) · [Commit identity](AI_COMMIT_IDENTITY.md)

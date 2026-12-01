@@ -2,7 +2,8 @@
 
 Read [AGENTS](../AGENTS.md) and [Agent Start](AGENT_START.md). Select one work
 package in the [active plan](DEVELOPMENT_PLAN.md) and
-[work graph](DEVELOPMENT_WORK_GRAPH.json). The
+[work graph](DEVELOPMENT_WORK_GRAPH.json). Use the
+[implementation guide](RELEASE_IMPLEMENTATION_GUIDE.md) for detailed steps. The
 [resumption protocol](AGENT_WORKFLOWS.md#progress-blocking-and-resumption)
 governs work, blocked gates and handoff. Exact prior details remain in the
 [previous handoff](https://github.com/strmt7/simple_ai_trading/blob/c5ddf5924c0f0d01375dd0445fa8c07ff81e8f1b/docs/CONTINUATION.md)
