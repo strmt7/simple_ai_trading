@@ -1,0 +1,35 @@
+{
+  "parent": "81f655e9be4cc725d8d63fab7628df7d0027bb4e",
+  "combined_coverage_base": "de75657a29119bd761b0713865fa93b5f46b1376",
+  "captured_at_utc": "2026-12-01T19:10:26+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "bf5e0a76ce01f20ab75c6d9b9c502dbec04e297245a16fe1af15fc5f1fe801ed",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "adb1d15d13aa6f62cc3b5ac2ce4e29aa562276818c3610a61f494ee1765e0d51",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "0bc74e9afbbdfab27b8ab47769a7ebb4bd40ccedd28b0f9a0b7a4c8d45555db7",
+    "docs/review/2026-12-01/combined-obligation-status/review.md": "c45d28c3408ca178bb5f3c1bb2903dafb93c5091b80e12cded38edd1c2abf75d",
+    "native/windows/src/operator_presentation.hpp": "3b038f7c4bfc23aa9cfe7ecfa78e92921746f5c1bc1cd6dc110ef6b2fbab32ca",
+    "native/windows/tests/operator_presentation_tests.cpp": "e0c4e627a080b13c49341deac37b486808cc8e1ea9a2a2114527df81405ecc09",
+    "src/simple_ai_trading/binance_open_intents.py": "d3acf9954091d3d751c7a3c44048bf794e34afc323e15c08afe8cae893367cf1",
+    "src/simple_ai_trading/cli.py": "80de904b25a17a45a59cafd1305f4d74a504ff97dd0eea86ca2ab4d6f4f1e8bf",
+    "src/simple_ai_trading/positions.py": "7396268a2f200de747d75aeebd66e31a17132a2d8b9687c4975b8ef9ea15a5eb",
+    "tests/test_operator_reconciliation_status.py": "47a3fd27b77010b4d8af300bb2426e4d039d5dd60427a6fb86b240ff138bc8c8"
+  },
+  "verification": {
+    "baseline_reproductions": 1,
+    "baseline_log_sha256": "b29fbeb3b766685ead3e57d4033c882cd3d927b4700206d7351e19ffb77208dc",
+    "combined_passing_tests": 547,
+    "combined_skips": 3,
+    "combined_failures": 0,
+    "combined_junit_sha256": "cab21a81f12e1cac7bc61073b5906932d6b7b1023c5b6b0fdaba9ba4b8779b16",
+    "combined_covered_changed_lines": 209,
+    "combined_changed_lines": 209,
+    "exact_status_checks": 16,
+    "exact_status_junit_sha256": "2405f6033e12bb4d3a7e4f5c9c3f409ac4efd04641e43ccaa40a1de1f6dd293b",
+    "cpp20_operator_presentation": "passed"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

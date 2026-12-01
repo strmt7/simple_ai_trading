@@ -418,13 +418,15 @@
       "priority": 2,
       "scope_refs": [
         "src/simple_ai_trading/command_contract.py",
+        "src/simple_ai_trading/positions.py",
         "native/windows/src/main.cpp",
         "docs/review/2026-12-01/native-status-shutdown/review.md",
-        "docs/review/2026-12-01/native-reconciliation-status/review.md"
+        "docs/review/2026-12-01/native-reconciliation-status/review.md",
+        "docs/review/2026-12-01/combined-obligation-status/review.md"
       ],
       "status": "partially_complete",
       "title": "Operational status, diagnostics and observability",
-      "progress_evidence": "docs/review/2026-12-01/native-reconciliation-status/evidence.json",
+      "progress_evidence": "docs/review/2026-12-01/combined-obligation-status/evidence.json",
       "remaining": "Shared scope, freshness, generations, guided recovery selection and supported surfaces still need acceptance."
     },
     {

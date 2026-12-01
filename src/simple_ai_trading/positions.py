@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import sqlite3
 import time
 import uuid
 from collections import Counter, defaultdict
@@ -31,8 +32,16 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Mapping
 
-from .binance_open_intents import BinanceOpenIntentJournal
-from .position_transactions import PositionTransaction, position_transaction
+from .binance_open_intents import (
+    BinanceOpenIntentJournal,
+    LocalExecutionObligations,
+    OpenIntentError,
+)
+from .position_transactions import (
+    PositionRecoveryPending,
+    PositionTransaction,
+    position_transaction,
+)
 from .storage import write_json_atomic
 
 BOT_OWNER = "simple_ai_trading"
@@ -255,6 +264,14 @@ def _reject_ledger_constant(value: str) -> None:
     raise ValueError("nonfinite position ledger value")
 
 
+@dataclass(frozen=True)
+class LocalPositionStatus:
+    position_count: int
+    ledger: str
+    reconciliation: str
+    obligations: LocalExecutionObligations | None
+
+
 @dataclass
 class PositionsStore:
     """Durable storage for open positions + closed trades ledger."""
@@ -336,9 +353,61 @@ class PositionsStore:
         with position_transaction(
             self.opening_intents, recover_prepared=False
         ) as transaction:
-            body = transaction.read(self.open_path)
-            entries = self._decode(body, strict=True)
-            return len(self._open_entries(entries, strict=True)), body is not None
+            return self._inspect_open_projection(transaction)
+
+    def _inspect_open_projection(
+        self, transaction: PositionTransaction
+    ) -> tuple[int, bool]:
+        body = transaction.read(self.open_path)
+        entries = self._decode(body, strict=True)
+        return len(self._open_entries(entries, strict=True)), body is not None
+
+    def inspect_local_status(self) -> LocalPositionStatus:
+        """Observe ledger and pending intent counts together without publishing redo."""
+        journal = self.opening_intents
+        counts = None
+
+        def observe_obligations(connection: sqlite3.Connection) -> None:
+            nonlocal counts
+            try:
+                counts = journal._local_obligations(connection)
+            except (OpenIntentError, sqlite3.Error):
+                counts = None
+
+        position_count, present = 0, False
+        try:
+            with position_transaction(
+                journal, recover_prepared=False, before_recovery=observe_obligations
+            ) as transaction:
+                position_count, present = self._inspect_open_projection(transaction)
+        except PositionRecoveryPending:
+            ledger = "unavailable"
+        except (OSError, ValueError):
+            ledger = "invalid"
+        else:
+            if not present and counts is not None and counts.recorded_openings:
+                ledger = "unavailable"
+            else:
+                ledger = "tracked" if position_count else "clear"
+
+        reconciliation = "unavailable"
+        if counts is not None:
+            pending = [
+                state
+                for state, count in (
+                    ("pending_open", counts.pending_openings),
+                    ("pending_close", counts.pending_closes),
+                    ("pending_roundtrip", counts.pending_roundtrips),
+                )
+                if count
+            ]
+            if len(pending) > 1:
+                reconciliation = "pending_multiple"
+            elif pending:
+                reconciliation = pending[0]
+            elif ledger in {"tracked", "clear"}:
+                reconciliation = "none"
+        return LocalPositionStatus(position_count, ledger, reconciliation, counts)
 
     def _open_entries(
         self, entries: list[dict[str, Any]], *, strict: bool

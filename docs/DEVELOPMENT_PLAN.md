@@ -449,6 +449,9 @@ finish without holding the app open.
 [Native reconciliation status](review/2026-12-01/native-reconciliation-status/review.md)
 shows pending local opening, closing and roundtrip records separately from
 the open-position count.
+[Combined obligation status](review/2026-12-01/combined-obligation-status/review.md)
+reports simultaneous opening and close obligations from one read-only ledger
+snapshot and exposes the per-category counts through compact status.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

@@ -83,6 +83,7 @@ int main() {
         StatusCase{L"pending_open", L"Opening pending", view::Tone::caution},
         StatusCase{L"pending_close", L"Close pending", view::Tone::caution},
         StatusCase{L"pending_roundtrip", L"Roundtrip pending", view::Tone::caution},
+        StatusCase{L"pending_multiple", L"Multiple pending", view::Tone::caution},
         StatusCase{L"none", L"No local pending", view::Tone::observed},
         StatusCase{L"unavailable", L"Unavailable", view::Tone::unknown},
         StatusCase{L"", L"Unavailable", view::Tone::unknown},

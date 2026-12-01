@@ -1,10 +1,14 @@
 """Verify native compact status against local execution journal snapshots."""
 
 import argparse
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
 
 import pytest
 
 from simple_ai_trading import cli
+from simple_ai_trading.binance_close_intents import prepare_close
 from simple_ai_trading.binance_spot_roundtrip_intents import (
     SpotRoundtripJournal,
     SpotRoundtripRequest,
@@ -13,22 +17,32 @@ from simple_ai_trading.positions import OpenPosition, PositionsStore
 from simple_ai_trading.position_transactions import position_transaction
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 from test_binance_close_recovery import _scope, _stage
+from test_binance_open_recovery import _case
 
 
 @pytest.mark.parametrize(
-    "source,expected",
+    "source,expected,counts",
     [
-        ("missing", "unavailable"),
-        ("damaged", "unavailable"),
-        ("empty", "none"),
-        ("opening", "pending_open"),
-        ("closing", "pending_close"),
-        ("roundtrip", "pending_roundtrip"),
-        ("prepared", "unavailable"),
+        ("missing", "unavailable", None),
+        ("damaged", "unavailable", None),
+        ("damaged_close", "unavailable", None),
+        ("empty", "none", (0, 0, 0)),
+        ("opening", "pending_open", (1, 0, 0)),
+        ("closing", "pending_close", (0, 1, 0)),
+        ("overlap", "pending_multiple", (1, 1, 0)),
+        ("roundtrip", "pending_roundtrip", (0, 0, 1)),
+        ("prepared", "unavailable", (0, 0, 0)),
+        ("missing_recorded_projection", "unavailable", (0, 0, 0)),
     ],
 )
 def test_compact_status_observes_local_obligations_without_account_access(
-    tmp_path, monkeypatch, capsys, leave_position_recovery_pending, source, expected
+    tmp_path,
+    monkeypatch,
+    capsys,
+    leave_position_recovery_pending,
+    source,
+    expected,
+    counts,
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -71,6 +85,30 @@ def test_compact_status_observes_local_obligations_without_account_access(
         )
     elif source == "closing":
         _stage(store.root)
+    elif source in {"overlap", "damaged_close", "missing_recorded_projection"}:
+        requested, _, _, _ = _case()
+        journal.prepare(requested, scope=scope)
+        position = replace(
+            requested, exchange_status="FILLED", open_exchange_order_id="123"
+        )
+        if source != "missing_recorded_projection":
+            store.record_open(position)
+        journal.record_complete(requested, position, scope=scope)
+        if source == "overlap":
+            second = replace(
+                requested, id="unresolved-opening", open_client_order_id="sait-o-second"
+            )
+            journal.prepare(second, scope=scope)
+            prepare_close(
+                store,
+                position,
+                client_id="sait-c-first",
+                scope=scope,
+                reduce_only=False,
+            )
+        elif source == "damaged_close":
+            with closing(sqlite3.connect(journal.path)) as conn, conn:
+                conn.execute("CREATE TABLE close_intent (unrecognized TEXT)")
     elif source == "roundtrip":
         SpotRoundtripJournal(journal).prepare(
             SpotRoundtripRequest("a" * 29, "BTCUSDT", "buy-sell", "100", "0", "100"),
@@ -79,12 +117,24 @@ def test_compact_status_observes_local_obligations_without_account_access(
     elif source == "prepared":
         leave_position_recovery_pending(journal, scope)
     before = journal.path.read_bytes() if journal.path.is_file() else None
+    files = (store.open_path, store.ledger_path)
+    projections = tuple(path.read_bytes() if path.is_file() else None for path in files)
 
     assert cli.command_status(argparse.Namespace(compact=True)) == 0
     line = capsys.readouterr().out
     assert f"obligations={expected} " in line
+    for key, value in zip(
+        ("pending_openings", "pending_closes", "pending_roundtrips"),
+        counts if counts is not None else ("unavailable",) * 3,
+    ):
+        assert f"{key}={value} " in line
     if source in {"opening", "roundtrip"}:
         assert "positions=0 ledger=clear" in line
+    if source in {"overlap", "damaged_close"}:
+        assert "positions=1 ledger=tracked" in line
+        assert store.inspect_open_ledger() == (1, True)
+    if source == "missing_recorded_projection":
+        assert "positions=0 ledger=unavailable" in line
     if source == "prepared":
         assert "positions=0 ledger=unavailable" in line
         assert not store.open_path.exists() and not store.ledger_path.exists()
@@ -92,3 +142,7 @@ def test_compact_status_observes_local_obligations_without_account_access(
         assert not journal.path.exists()
     else:
         assert journal.path.read_bytes() == before
+    assert (
+        tuple(path.read_bytes() if path.is_file() else None for path in files)
+        == projections
+    )

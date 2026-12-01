@@ -7841,7 +7841,6 @@ def command_status(args: argparse.Namespace) -> int:
         AutonomousControl,
     )
     from .command_contract import command_contract_digest
-    from .position_transactions import PositionRecoveryPending
     from .positions import PositionsStore
 
     runtime = load_runtime()
@@ -7864,26 +7863,11 @@ def command_status(args: argparse.Namespace) -> int:
             and active_execution in {"paper", "live"}
             else ("paper" if runtime.dry_run else "live")
         )
-        position_store = PositionsStore()
-        position_count, positions_present = 0, False
-        try:
-            position_count, positions_present = position_store.inspect_open_ledger()
-        except PositionRecoveryPending:
-            ledger_state = "unavailable"
-        except (OSError, ValueError):
-            ledger_state = "invalid"
-        else:
-            ledger_state = "tracked" if position_count else "clear"
-        block_reason = position_store.opening_intents.entry_block_reason(
-            positions_present=positions_present, require_journal=True
-        )
-        obligations = "none" if ledger_state in {"tracked", "clear"} else "unavailable"
-        if block_reason is not None:
-            obligations = {
-                "unresolved_opening_intents": "pending_open",
-                "unresolved_closing_intents": "pending_close",
-                "unresolved_spot_roundtrip": "pending_roundtrip",
-            }.get(block_reason.partition("=")[0], "unavailable")
+        local = PositionsStore().inspect_local_status()
+        counts = local.obligations
+        pending_openings = "unavailable" if counts is None else counts.pending_openings
+        pending_closes = "unavailable" if counts is None else counts.pending_closes
+        roundtrips = "unavailable" if counts is None else counts.pending_roundtrips
         ai_runtime, _ai_runtime_payload = _ai_provider_runtime_status(runtime)
         ai_assist = "disabled" if not runtime.ai_enabled else "gated"
         if runtime.ai_enabled and state.upper() in {
@@ -7919,8 +7903,10 @@ def command_status(args: argparse.Namespace) -> int:
             f"ai_model={str(runtime.ai_model or 'unselected').strip() or 'unselected'} "
             f"ai_runtime={ai_runtime} ai_assist={ai_assist} compute={compute} "
             f"reinvest={'on' if strategy.reinvest_profits else 'off'} symbol={runtime.symbol} "
-            f"market={runtime.market_type} execution={execution} positions={position_count} "
-            f"ledger={ledger_state} obligations={obligations} "
+            f"market={runtime.market_type} execution={execution} positions={local.position_count} "
+            f"ledger={local.ledger} obligations={local.reconciliation} "
+            f"pending_openings={pending_openings} pending_closes={pending_closes} "
+            f"pending_roundtrips={roundtrips} "
             f"ui_contract={command_contract_digest()}"
         )
         return 0

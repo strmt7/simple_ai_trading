@@ -114,6 +114,7 @@ inline Status reconciliation(std::wstring_view state) {
     if (state == L"pending_open") return {L"Opening pending", Tone::caution};
     if (state == L"pending_close") return {L"Close pending", Tone::caution};
     if (state == L"pending_roundtrip") return {L"Roundtrip pending", Tone::caution};
+    if (state == L"pending_multiple") return {L"Multiple pending", Tone::caution};
     if (state == L"none") return {L"No local pending", Tone::observed};
     return {};
 }

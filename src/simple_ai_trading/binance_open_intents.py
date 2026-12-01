@@ -35,6 +35,14 @@ def validate_opening_client_id(value: object) -> str:
 
 
 @dataclass(frozen=True)
+class LocalExecutionObligations:
+    recorded_openings: int
+    pending_openings: int
+    pending_closes: int
+    pending_roundtrips: int
+
+
+@dataclass(frozen=True)
 class BinanceOpenIntentJournal:
     path: Path
 
@@ -490,6 +498,28 @@ class BinanceOpenIntentJournal:
         ):
             raise OpenIntentError("opening fill quantity differs from its intent")
 
+    @staticmethod
+    def _opening_counts(connection: sqlite3.Connection) -> tuple[int, int]:
+        total, pending = connection.execute(
+            "SELECT COUNT(*), COUNT(CASE WHEN state IS NOT 'RECORDED' THEN 1 END) "
+            "FROM open_intent"
+        ).fetchone()
+        return total, pending
+
+    def _local_obligations(
+        self, connection: sqlite3.Connection
+    ) -> LocalExecutionObligations:
+        from .binance_close_intents import unresolved_close_count
+        from .binance_spot_roundtrip_intents import roundtrip_pending
+
+        total, opening = self._opening_counts(connection)
+        return LocalExecutionObligations(
+            recorded_openings=total - opening,
+            pending_openings=opening,
+            pending_closes=unresolved_close_count(connection),
+            pending_roundtrips=int(roundtrip_pending(connection) is not None),
+        )
+
     def entry_block_reason(
         self, *, positions_present: bool = True, require_journal: bool = False
     ) -> str | None:
@@ -501,12 +531,9 @@ class BinanceOpenIntentJournal:
         try:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN")
-                row = connection.execute(
-                    "SELECT COUNT(*), COUNT(CASE WHEN state IS NOT 'RECORDED' THEN 1 END) "
-                    "FROM open_intent"
-                ).fetchone()
-                if row[1]:
-                    return f"unresolved_opening_intents={row[1]}"
+                total, opening = self._opening_counts(connection)
+                if opening:
+                    return f"unresolved_opening_intents={opening}"
                 closing_count = unresolved_close_count(connection)
                 if closing_count:
                     return f"unresolved_closing_intents={closing_count}"
@@ -514,7 +541,7 @@ class BinanceOpenIntentJournal:
 
                 if roundtrip_pending(connection) is not None:
                     return "unresolved_spot_roundtrip=1"
-                if row[0] and not positions_present:
+                if total and not positions_present:
                     return "recorded_openings_missing_position_ledger"
                 return None
         except (sqlite3.Error, OSError, OpenIntentError):
