@@ -191,5 +191,7 @@ jobs:
             "tests/test_autonomous.py::test_native_opening_requires_fresh_inference_after_authority_returns"
             "tests/test_cli_new_commands.py::test_command_autonomous_resume_preserves_unavailable_enrolled_authority"
             "tests/test_cli_new_commands.py::test_paper_pause_resume_with_inactive_enrolled_control"
+            "tests/test_cli_new_commands.py::test_cli_targets_the_original_enrolled_profile_from_another_directory"
+            "tests/test_cli_new_commands.py::test_cli_rejects_an_unobserved_explicit_autonomous_profile"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-recovery

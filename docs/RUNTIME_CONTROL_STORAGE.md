@@ -129,6 +129,25 @@ remainder that cannot be represented exactly rejects before paired-store mutatio
 This preserves the original UNKNOWN obligation; it does not apply retained terminal
 observations or establish that a residual meets native filters or available cash.
 
+### Select the original session directory
+
+`autonomous` accepts `--data-dir` on Start, status, Pause, Resume and Stop.
+Select the same absolute directory when operating from a second installation
+or working directory. The selected directory holds the legacy control,
+heartbeat, log, position pair, paper journal and enrolled Binance authority.
+Start still selects its model through `--model`.
+
+```text
+simple-ai-trading autonomous status --data-dir "<original-autonomous-directory>"
+simple-ai-trading autonomous stop --data-dir "<original-autonomous-directory>"
+```
+
+Status reports the selected directory and any enrolled Binance controller it
+can verify, even when the legacy state is missing. An unobserved explicit
+profile returns an error without creating state. Stop uses the original
+enrolled authority and leaves unresolved work visible. Commands without an
+explicit selection use the installation-relative `data/autonomous` default.
+
 ## Retained closing application
 
 The [terminal application checkpoint](review/2026-11-11/terminal-application/review.md)

@@ -3549,6 +3549,10 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["start", "pause", "resume", "stop", "status"],
         help="autonomous action to perform",
     )
+    parser_autonomous.add_argument(
+        "--data-dir",
+        help="autonomous state directory (default: data/autonomous)",
+    )
     parser_autonomous.add_argument("--objective", default="conservative")
     parser_autonomous.add_argument(
         "--model",
@@ -18140,6 +18144,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
         STATE_STOPPED,
         STATE_STOPPING,
         AutonomousControl,
+        default_paper_journal_path,
         run_loop,
     )
     from .live_ai_assist import (
@@ -18151,8 +18156,40 @@ def command_autonomous(args: argparse.Namespace) -> int:
     from .objective import get_objective
     from .positions import PositionsStore
 
-    control = AutonomousControl()
     action = args.action
+    data_dir = getattr(args, "data_dir", None)
+    if data_dir is not None and not str(data_dir).strip():
+        print("Autonomous data directory must be nonempty.", file=sys.stderr)
+        return 2
+    store = (
+        PositionsStore()
+        if data_dir is None
+        else PositionsStore(root=Path(data_dir).absolute())
+    )
+    control = AutonomousControl(store.root / "state.json")
+    controller = BinanceRuntimeControl.for_positions_root(store.root)
+    receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
+    if data_dir is not None and action != "start":
+        try:
+            known_scope = any(
+                path.exists()
+                for path in (
+                    control.path,
+                    store.open_path,
+                    store.ledger_path,
+                    store.opening_intents.path,
+                    default_paper_journal_path(store.root),
+                )
+            ) or _autonomous_binance_control_required(controller, store, execution=None)
+        except OSError as exc:
+            print(f"Autonomous profile is unreadable ({exc}){receipt}", file=sys.stderr)
+            return 2
+        if not known_scope:
+            print(
+                f"No autonomous state in the selected profile.{receipt}",
+                file=sys.stderr,
+            )
+            return 2
     if action == "start":
         try:
             objective = get_objective(args.objective)
@@ -18386,6 +18423,10 @@ def command_autonomous(args: argparse.Namespace) -> int:
             stop_after_iterations=getattr(args, "iterations", None),
             heartbeat_every=max(1, int(getattr(args, "heartbeat_every", 1))),
             dry_run=effective_dry_run,
+            control_path=control.path,
+            heartbeat_path=store.root / "heartbeat.json",
+            positions_root=store.root,
+            log_path=store.root / "autonomous.log",
             starting_reference_cash=max(
                 0.0, float(getattr(args, "starting_cash", 1000.0))
             ),
@@ -18406,12 +18447,11 @@ def command_autonomous(args: argparse.Namespace) -> int:
             "autonomous: "
             f"{result.exit_reason} iterations={result.iterations} "
             f"opened={result.opened_trades} closed={result.closed_trades} skipped={result.skipped_entries}"
+            f"{receipt if data_dir is not None else ''}"
         )
         return 0
     if action in {"pause", "resume"}:
         paused = action == "pause"
-        store = PositionsStore()
-        controller = BinanceRuntimeControl.for_positions_root(store.root)
         execution = control.read().get("execution")
         try:
             if _autonomous_binance_control_required(
@@ -18420,21 +18460,17 @@ def command_autonomous(args: argparse.Namespace) -> int:
                 controller.set_paused(paused, reason=f"operator_{action}")
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
             print(
-                f"autonomous: {action} blocked by Binance runtime control ({exc})\n"
-                f"Autonomous data directory {controller.ledger_path.parent}",
+                f"autonomous: {action} blocked by Binance runtime control ({exc}){receipt}",
                 file=sys.stderr,
             )
             return 2
         state = STATE_PAUSED if paused else STATE_RUNNING
         control.write(state, note=f"CLI {action}")
-        print(f"autonomous: {state}")
+        print(f"autonomous: {state}{receipt if data_dir is not None else ''}")
         return 0
     if action == "stop":
         previous = control.read()
         previous_state = str(previous.get("state") or STATE_STOPPED)
-        store = PositionsStore()
-        controller = BinanceRuntimeControl.for_positions_root(store.root)
-        receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
         stop_epoch = None
         try:
             if _autonomous_binance_control_required(
@@ -18495,10 +18531,28 @@ def command_autonomous(args: argparse.Namespace) -> int:
         return 0
     # status
     payload = control.read()
+    state = payload.get("state")
+    if data_dir is not None:
+        if not payload.get("ts_ms"):
+            state = "UNAVAILABLE"
+        try:
+            if _autonomous_binance_control_required(
+                controller, store, execution=payload.get("execution")
+            ):
+                snapshot = controller.snapshot()
+                receipt += (
+                    f"\nBinance runtime state={snapshot.state} "
+                    f"paused={str(snapshot.paused).lower()} stop_epoch={snapshot.stop_epoch}"
+                )
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                f"Binance runtime status unavailable ({exc}){receipt}", file=sys.stderr
+            )
+            return 2
     print(
-        f"state={payload.get('state')} note={payload.get('note') or ''} "
+        f"state={state} note={payload.get('note') or ''} "
         f"execution={payload.get('execution') or 'unknown'} "
-        f"ts_ms={payload.get('ts_ms')}"
+        f"ts_ms={payload.get('ts_ms')}{receipt if data_dir is not None else ''}"
     )
     return 0
 

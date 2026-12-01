@@ -614,8 +614,15 @@ def _autonomous_control_path(tmp_path, monkeypatch):
     return tmp_path / "data" / "autonomous" / "state.json"
 
 
-def test_command_autonomous_start_stop_status(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("explicit_scope", [False, True])
+def test_command_autonomous_start_stop_status(
+    tmp_path, monkeypatch, capsys, explicit_scope
+):
     path = _autonomous_control_path(tmp_path, monkeypatch)
+    control_args = {}
+    if explicit_scope:
+        path = tmp_path / "shared profile 100%" / "state.json"
+        control_args["data_dir"] = str(path.parent)
     calls = {}
 
     def fake_decision_fn(**kwargs):
@@ -661,6 +668,7 @@ def test_command_autonomous_start_stop_status(tmp_path, monkeypatch, capsys):
         starting_cash=1500.0,
         paper=False,
         live=False,
+        **control_args,
     )
     assert cli.command_autonomous(args) == 0
     assert not path.exists()
@@ -670,6 +678,10 @@ def test_command_autonomous_start_stop_status(tmp_path, monkeypatch, capsys):
     assert calls["cfg"].heartbeat_every == 3
     assert calls["cfg"].starting_reference_cash == 1500.0
     assert calls["cfg"].dry_run is True
+    assert calls["cfg"].positions_root.absolute() == path.parent
+    assert calls["cfg"].control_path.absolute() == path
+    assert calls["cfg"].heartbeat_path.absolute() == path.parent / "heartbeat.json"
+    assert calls["cfg"].log_path.absolute() == path.parent / "autonomous.log"
     assert calls["decision_kwargs"]["model_path"] == Path("data/model.json")
     assert calls["decision_kwargs"]["effective_dry_run"] is True
     assert calls["decision_kwargs"]["strategy"].risk_level == "regular"
@@ -677,18 +689,106 @@ def test_command_autonomous_start_stop_status(tmp_path, monkeypatch, capsys):
     assert calls["strategy"].leverage == 7.0
     assert "autonomous: iteration-cap iterations=2 opened=1 closed=0 skipped=3" in capsys.readouterr().out
 
-    args_pause = argparse.Namespace(action="pause", objective="regular")
+    if explicit_scope:
+        from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+
+        AutonomousControl(path).write(STATE_RUNNING, execution="paper")
+    args_pause = argparse.Namespace(action="pause", objective="regular", **control_args)
     assert cli.command_autonomous(args_pause) == 0
     assert json.loads(path.read_text())["state"] == "PAUSED"
 
-    args_resume = argparse.Namespace(action="resume", objective="regular")
+    args_resume = argparse.Namespace(
+        action="resume", objective="regular", **control_args
+    )
     assert cli.command_autonomous(args_resume) == 0
-    args_stop = argparse.Namespace(action="stop", objective="regular")
+    args_stop = argparse.Namespace(action="stop", objective="regular", **control_args)
     assert cli.command_autonomous(args_stop) == 0
-    args_status = argparse.Namespace(action="status", objective="regular")
+    args_status = argparse.Namespace(
+        action="status", objective="regular", **control_args
+    )
     assert cli.command_autonomous(args_status) == 0
     out = capsys.readouterr().out
     assert "state=STOPPING" in out
+
+
+def test_cli_targets_the_original_enrolled_profile_from_another_directory(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+    from simple_ai_trading.entrypoint import main
+
+    newer = tmp_path / "new version"
+    newer.mkdir()
+    monkeypatch.chdir(newer)
+    local = AutonomousControl()
+    local.write(STATE_RUNNING, execution="paper")
+    local_bytes = local.path.read_bytes()
+    store = PositionsStore(tmp_path / "original profile 100%")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope)
+    original = AutonomousControl(store.root / "state.json")
+    original.write(STATE_RUNNING, execution="live")
+    selection = ["--data-dir", str(store.root)]
+
+    assert main(["autonomous", "status", *selection]) == 0
+    status = capsys.readouterr().out
+    assert "state=RUNNING" in status and str(store.root) in status
+    original.path.unlink()
+    assert main(["autonomous", "status", *selection]) == 0
+    status = capsys.readouterr().out
+    assert "state=UNAVAILABLE" in status and "Binance runtime state=running" in status
+    assert not original.path.exists()
+    original.write(STATE_RUNNING, execution="live")
+    assert main(["autonomous", "pause", *selection]) == 0
+    assert authority.control.snapshot().paused
+    assert main(["autonomous", "resume", *selection]) == 0
+    assert not authority.control.snapshot().paused
+    assert main(["autonomous", "stop", *selection]) == 0
+    assert authority.control.snapshot().state == "stop_requested"
+    assert local.path.read_bytes() == local_bytes
+    assert original.state() == "STOPPING"
+
+
+@pytest.mark.parametrize("path_kind", ["missing", "empty", "blank"])
+def test_cli_rejects_an_unobserved_explicit_autonomous_profile(
+    tmp_path, monkeypatch, capsys, path_kind
+):
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "wrong profile"
+    if path_kind == "empty":
+        target.mkdir()
+    path = "" if path_kind == "blank" else str(target)
+    for action in ("status", "pause", "resume", "stop"):
+        assert main(["autonomous", action, "--data-dir", path]) == 2
+    error = capsys.readouterr().err
+    assert "must be nonempty" in error or "No autonomous state" in error
+    assert not (target / "state.json").exists()
+    assert not (tmp_path / "data").exists()
+
+
+def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys):
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+    from simple_ai_trading.entrypoint import main
+
+    selected = tmp_path / "unreadable profile"
+    option = ["--data-dir", str(selected)]
+
+    def unavailable(*_args, **_kwargs):
+        raise PermissionError("profile access denied")
+
+    monkeypatch.setattr(cli, "_autonomous_binance_control_required", unavailable)
+    assert main(["autonomous", "stop", *option]) == 2
+    assert "Autonomous profile is unreadable" in capsys.readouterr().err
+    assert not selected.exists()
+
+    state = AutonomousControl(selected / "state.json")
+    state.write(STATE_RUNNING, execution="live")
+    before = state.path.read_bytes()
+    assert main(["autonomous", "status", *option]) == 2
+    assert "Binance runtime status unavailable" in capsys.readouterr().err
+    assert state.path.read_bytes() == before
 
 
 def test_command_autonomous_stop_signals_single_worker_without_second_order(

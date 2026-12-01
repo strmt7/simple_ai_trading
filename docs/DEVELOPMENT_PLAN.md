@@ -564,7 +564,9 @@ accept configured tools/paths instead of assuming a developer installation.
 
 Hosted Windows validated the extracted Python 3.13.17 candidate and native
 compute receipt at `c5ddf5924`. Source UI and regression checks run on Python
-3.11. The upgrade test must use two program directories and one explicitly
+3.11. The [explicit autonomous profile](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory)
+connects CLI operations to the original directory across working locations.
+The native upgrade test must use two program directories and one explicitly
 selected execution profile. Exercise an ongoing session and pending recovery,
 then verify failed upgrade and retired-program removal preserve that profile.
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)

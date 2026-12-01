@@ -98,6 +98,7 @@ def test_root_agent_context_is_compact_without_dropping_hard_routes() -> None:
         "docs/AI_COMMIT_IDENTITY.md",
         "authenticated official GitHub connector",
         "Work in this session only",
+        "Develop and publish only on `main`",
         "No live-money authority exists",
         "Never print, prompt, log, serialize, test, document, or commit credentials",
         "cocoindex-code-search",

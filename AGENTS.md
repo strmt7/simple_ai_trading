@@ -248,7 +248,7 @@ result and all other consumed populations, including WNBA September 3-9.
   evidence. Require calibration labels to end strictly before evaluation
   decisions; preserve the old runner, source bindings and historical results.
 
-- Work in this session only; use no subagent.
+- Work in this session only as a single agent. Develop and publish only on `main`.
 - Caveman and CocoIndex Code are mandatory for every AI agent: apply
   `.agents/skills/caveman/SKILL.md` to concise internal communication, and
   `.agents/skills/cocoindex-code-search/SKILL.md` before broad conceptual code

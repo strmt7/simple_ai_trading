@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"dacd0943fc8089e63219203803352046242f17e9fb666660346fa4bb0ce696d9";
+inline constexpr const wchar_t* kCommandContractSha256 = L"00c946d5fca4cdb8bd3ad62208cbed983d58e925576e04836e1494d89ed6c637";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -151,6 +151,7 @@ inline constexpr CommandOptionSpec kOptions_audit[] = {
 };
 
 inline constexpr CommandOptionSpec kOptions_autonomous[] = {
+    {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory (default: data/autonomous)", L"1", false, true, false},
     {L"--objective", L"objective", L"", L"conservative", L"", L"1", false, true, false},
     {L"--model", L"model", L"", L"data/model.json", L"model artifact used for autonomous decisions", L"1", false, true, false},
     {L"--ai-review", L"ai_review", L"", L"data/model_lab/ai_risk_review.json", L"hash-bound AI review artifact required when AI is active", L"1", false, true, false},
@@ -1434,7 +1435,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"api-budget", L"usage: simple-ai-trading api-budget [-h] [--db DB] [--market {spot,futures}] [--refresh] [--cached-only] [--max-age-seconds MAX_AGE_SECONDS] [--compact] [--json]", kOptions_api_budget, 7},
     {L"archive-sync", L"usage: simple-ai-trading archive-sync [-h] [--db DB] [--symbol SYMBOL] [--symbols SYMBOLS] [--top-symbols TOP_SYMBOLS] [--quote-asset QUOTE_ASSET] [--max-scan MAX_SCAN] [--min-history-months MIN_HISTORY_MONTHS] [--interval INTERVAL] [--market {spot,futures}] [--cadence {monthly,daily}] [--data-type {klines,aggTrades}] [--max-files MAX_FILES] [--start-period START_PERIOD] [--end-period END_PERIOD] [--plan-only] [--progress-path PROGRESS_PATH] [--max-planned-gb MAX_PLANNED_GB] [--timeout TIMEOUT] [--force] [--aggregate-only | --store-raw-agg-trades] [--no-verify-checksum] [--require-checksum] [--json]", kOptions_archive_sync, 24},
     {L"audit", L"usage: simple-ai-trading audit [-h] [--input INPUT] [--model MODEL]", kOptions_audit, 2},
-    {L"autonomous", L"usage: simple-ai-trading autonomous [-h] [--objective OBJECTIVE] [--model MODEL] [--ai-review AI_REVIEW] [--ai-url AI_URL] [--ai-timeout AI_TIMEOUT] [--poll-seconds POLL_SECONDS] [--iterations ITERATIONS] [--heartbeat-every HEARTBEAT_EVERY] [--starting-cash STARTING_CASH] [--paper] [--live] {start,pause,resume,stop,status}", kOptions_autonomous, 12},
+    {L"autonomous", L"usage: simple-ai-trading autonomous [-h] [--data-dir DATA_DIR] [--objective OBJECTIVE] [--model MODEL] [--ai-review AI_REVIEW] [--ai-url AI_URL] [--ai-timeout AI_TIMEOUT] [--poll-seconds POLL_SECONDS] [--iterations ITERATIONS] [--heartbeat-every HEARTBEAT_EVERY] [--starting-cash STARTING_CASH] [--paper] [--live] {start,pause,resume,stop,status}", kOptions_autonomous, 13},
     {L"backtest", L"usage: simple-ai-trading backtest [-h] [--input INPUT] [--model MODEL] [--start-cash START_CASH] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--score-batch-size SCORE_BATCH_SIZE] [--execution-db EXECUTION_DB]", kOptions_backtest, 6},
     {L"backtest-chart", L"usage: simple-ai-trading backtest-chart [-h] [--input INPUT] [--model MODEL] [--output OUTPUT] [--start-cash START_CASH] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--score-batch-size SCORE_BATCH_SIZE] [--execution-db EXECUTION_DB]", kOptions_backtest_chart, 7},
     {L"backtest-panel", L"usage: simple-ai-trading backtest-panel [-h] --interval INTERVAL [--market MARKET] [--from-date FROM_DATE] [--to-date TO_DATE] [--input INPUT] [--model MODEL] [--objective OBJECTIVE] [--tag TAG] [--notes NOTES] [--starting-cash STARTING_CASH] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--execution-db EXECUTION_DB]", kOptions_backtest_panel, 12},
