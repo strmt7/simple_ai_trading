@@ -113,7 +113,9 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
                 and path.suffix == ".py"
             )
             research_control = (
-                path.parts[:2] == ("docs", "model-research") and path.suffix == ".json"
+                path.parts[:2] == ("docs", "model-research")
+                and "raw" not in path.parts[2:]
+                and path.suffix == ".json"
             )
             if (
                 ".." in path.parts
@@ -135,6 +137,17 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
             if exc.returncode != 1:
                 raise
             git(ROOT, "merge-base", "--is-ancestor", revision, HISTORICAL_TEST_TIP)
+        if paths:
+            listing = git(
+                ROOT, "--literal-pathspecs", "ls-tree", "-z", revision, "--", *paths
+            )
+            regular_files = set()
+            for entry in filter(None, listing.split("\0")):
+                metadata, name = entry.split("\t", 1)
+                if metadata.split()[0] in {"100644", "100755"}:
+                    regular_files.add(name)
+            if regular_files != set(paths):
+                raise ValueError("archived checkout requires exact regular Git files")
         directory = tmp_path_factory.mktemp("archived-source")
         git(directory, "init", "--quiet", "--template=", "--object-format=sha1")
         alternates = directory / ".git/objects/info/alternates"
@@ -145,6 +158,7 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
         if paths:
             git(
                 directory,
+                "--literal-pathspecs",
                 "restore",
                 "--source",
                 revision,

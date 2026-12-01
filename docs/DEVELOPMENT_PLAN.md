@@ -546,6 +546,10 @@ suppression, coverage padding or unsafe financial-gate relaxation is acceptable.
 
 ### QUAL-01 — Product and financial qualification
 
+The December 1 checkpoint records the hosted Windows smoke, the clean Linux
+package build and the remaining historical evidence gaps.
+[Hosted CPU and package qualification](review/2026-12-01/hosted-cpu-checkpoint/review.md)
+
 Require complete paper/testnet lifecycle acceptance, supported installation/UI
 profiles, scoped security/dependency evidence, resource teardown, final review
 and bug-hunt closure. Financial qualification separately requires positive
