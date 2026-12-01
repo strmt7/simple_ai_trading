@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+
+import pytest
 
 from simple_ai_trading.positions import OpenPosition, PositionsStore
 from simple_ai_trading.reconciliation import exchange_exposures_from_account, reconcile_account_positions
@@ -55,6 +57,63 @@ def test_reconcile_futures_matches_live_local_position(tmp_path: Path) -> None:
     assert report.local_live_open_count == 1
     assert report.exchange_exposure_count == 1
     assert report.mismatches == []
+
+
+@pytest.mark.parametrize(
+    "damage,error",
+    [
+        ("duplicate_field", "open_positions_json_invalid_or_ambiguous"),
+        ("duplicate_position", "duplicate_position_id"),
+        ("overflow", "non_finite_number=qty"),
+    ],
+)
+def test_reconciliation_rejects_ambiguous_or_unrepresentable_open_inventory(
+    tmp_path, damage, error
+):
+    store = PositionsStore(tmp_path)
+    position = asdict(_position())
+    rows = [position]
+    exchange_qty = "0.25"
+    if damage == "duplicate_position":
+        rows.append(position)
+        exchange_qty = "0.5"
+    if damage == "overflow":
+        position["qty"] = 10**400
+    body = json.dumps(rows)
+    if damage == "duplicate_field":
+        body = body.replace("[{", '[{"qty": 2, ', 1)
+    store.open_path.write_text(body, encoding="utf-8")
+    before = store.open_path.read_bytes()
+
+    report = reconcile_account_positions(
+        {"positions": [{"symbol": "BTCUSDC", "positionAmt": exchange_qty}]},
+        RuntimeConfig(symbol="BTCUSDC", market_type="futures"),
+        store,
+    )
+    assert report.ok is False
+    assert report.local_live_open_count == 0
+    assert report.exchange_exposure_count == 1
+    assert report.ledger_integrity_error_count == 1
+    assert len(report.mismatches) == 1
+    assert any(error in mismatch.reason for mismatch in report.mismatches)
+    assert store.open_path.read_bytes() == before
+    assert not store.opening_intents.path.exists()
+
+
+def test_reconciliation_separates_matching_quantities_in_different_markets(tmp_path):
+    store = PositionsStore(tmp_path)
+    store.record_open(replace(_position(), market_type="spot"))
+    report = reconcile_account_positions(
+        {"positions": [{"symbol": "BTCUSDC", "positionAmt": "0.25"}]},
+        RuntimeConfig(symbol="BTCUSDC", market_type="futures"),
+        store,
+    )
+    assert report.ok is False
+    assert report.local_live_open_count == report.exchange_exposure_count == 1
+    assert {mismatch.reason for mismatch in report.mismatches} == {
+        "local_position_market_mismatch",
+        "exchange_exposure_without_local_position",
+    }
 
 
 def test_reconcile_detects_exchange_only_futures_exposure(tmp_path: Path) -> None:

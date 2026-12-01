@@ -1,0 +1,41 @@
+{
+  "parent": "b00fa170e2252a39e1e02d8ac3d90f421fcf8c75",
+  "combined_coverage_base": "ae7045e7503b746069598de1e4346b63d205e72e",
+  "captured_at_utc": "2026-12-01T20:04:37+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "8e243a899c2ae9f0ca55fc93e5a34f8b47c87c4ae2d5cb6d2ab48130c77cf4e4",
+    "docs/CONTINUATION.md": "88bc8ce7ac3c0b54b0053894b6ddcaf8c64ea309fd690c63c3798084337b344c",
+    "docs/DEVELOPMENT_PLAN.md": "0544fa05f8e5f6c86918470ddae6a93515e3a4d97e3170dffcf899c1b13c3cb8",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "b2d0fdcb61f23efa8e7d0d20e7431c5e7360f8cc13fa2148f70e48cda5db35cf",
+    "docs/review/2026-12-01/validated-opening-snapshot/review.md": "9b1ee3f251483fbbb1d892ae1d18f391297ff2926f78a5c3e4be3f9efabb8144",
+    "src/simple_ai_trading/execution_lifecycle.py": "9985d8c095003c1752eaa108bd4abca20fa6541fda71ad903c317ddede041e98",
+    "src/simple_ai_trading/positions.py": "61f40d0b7eca2491b5406ad489e6309956e6eb1fc5d2c0faccda7cd66d8a2e4e",
+    "src/simple_ai_trading/reconciliation.py": "3ad30a155b4d86dea2e97b9d27f86225e4083075cc284df9494b82bd788821f2",
+    "tests/test_execution_lifecycle.py": "3547c67c804cfb94cfedd47f365880705f0ec2c159bd532e82dd61be9ed3571d",
+    "tests/test_operator_reconciliation_status.py": "a1d007d0be0cccbb1a9feb59e27709ce154a313c8ba69d88a3cb16c7f177a248",
+    "tests/test_reconciliation.py": "253ca7bdeefa361de33118abf1b5d18dfa11273621e1183bf6422734966d5ce5"
+  },
+  "verification": {
+    "baseline_reproductions": 7,
+    "baseline_log_sha256": [
+      "3fe892fb7d70c86d35f25d39836c016ad01c20cce1b7bc381307517b46575231",
+      "582c379696761722681ffdbffaeec0ed62834eff3ac74219a258ae528d2c8b11",
+      "e571864afd1ef8e2965fb7bd05d40d0397ce253adc753433463c103c7447f8fa"
+    ],
+    "combined_passing_tests": 657,
+    "combined_skips": 0,
+    "combined_failures": 0,
+    "combined_junit_sha256": "f8581763193a9f7ecc415455128a291b1eff31435be602abf836c3166837482a",
+    "combined_covered_changed_lines": 175,
+    "combined_changed_lines": 178,
+    "windows_workflow_selected_files": 14,
+    "locked_linux_python_311_workflow_passing_tests": 414,
+    "locked_linux_python_311_workflow_platform_skips": 4,
+    "locked_linux_python_311_workflow_junit_sha256": "388c6ae0a55ad01d419a066d724b7c3667cdb246138943535617a18bf772a05e"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

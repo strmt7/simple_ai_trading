@@ -192,6 +192,7 @@ _OPEN_OPTIONAL_TEXT_FIELDS = frozenset(
         "spot_gross_entry_quantity",
         "spot_entry_base_commission",
         "spot_entry_cash_receipt",
+        "capital_policy_sha256",
     }
 )
 _OPEN_REQUIRED_FINITE_FIELDS = frozenset({"qty", "entry_price", "leverage", "notional"})
@@ -359,8 +360,10 @@ class PositionsStore:
         self, transaction: PositionTransaction
     ) -> tuple[int, bool]:
         body = transaction.read(self.open_path)
-        entries = self._decode(body, strict=True)
-        return len(self._open_entries(entries, strict=True)), body is not None
+        positions, errors = self._validated_open_bytes(body)
+        if errors:
+            raise ValueError("open position ledger failed validation")
+        return len(positions), body is not None
 
     def inspect_local_status(self) -> LocalPositionStatus:
         """Observe ledger and pending intent counts together without publishing redo."""
@@ -641,11 +644,16 @@ class PositionsStore:
 
     def open_integrity_errors(self) -> tuple[str, ...]:
         """Return lossless validation errors for the durable open-position ledger."""
+        _, errors = self.load_validated_open()
+        return errors
+
+    def load_validated_open(self) -> tuple[list[OpenPosition], tuple[str, ...]]:
+        """Recover the current projection, then read its positions and issues together."""
         try:
-            with position_transaction(self.opening_intents):
-                return self._open_file_integrity_errors(self.open_path)
+            with position_transaction(self.opening_intents) as transaction:
+                return self._validated_open_bytes(transaction.read(self.open_path))
         except (ValueError, OSError):
-            return ("position_transaction_unresolved",)
+            return [], ("position_transaction_unresolved",)
 
     # ---- validation helpers -------------------------------------------------
 
@@ -684,27 +692,39 @@ class PositionsStore:
         return True
 
     @classmethod
-    def _open_file_integrity_errors(cls, path: Path) -> tuple[str, ...]:
-        if not path.exists():
-            return ()
+    def _validated_open_bytes(
+        cls, body: bytes | None
+    ) -> tuple[list[OpenPosition], tuple[str, ...]]:
+        if body is None:
+            return [], ()
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(
+                body.decode("utf-8"), object_pairs_hook=_unique_ledger_fields
+            )
         except json.JSONDecodeError as exc:
-            return (
+            return [], (
                 f"open_positions_json_invalid:line={exc.lineno}:column={exc.colno}",
             )
-        except OSError as exc:
-            return (f"open_positions_unreadable:{exc.__class__.__name__}",)
+        except (ValueError, RecursionError):
+            return [], ("open_positions_json_invalid_or_ambiguous",)
         if not isinstance(payload, list):
-            return ("open_positions_payload_not_list",)
+            return [], ("open_positions_payload_not_list",)
 
         errors: list[str] = []
+        identities: set[str] = set()
         for index, entry in enumerate(payload):
             if not isinstance(entry, dict):
                 errors.append(f"open_positions_entry_{index}_not_object")
                 continue
             errors.extend(cls._open_entry_integrity_errors(index, entry))
-        return tuple(errors)
+            identity = entry.get("id")
+            if isinstance(identity, str) and identity.strip():
+                if identity in identities:
+                    errors.append(f"open_positions_entry_{index}_duplicate_position_id")
+                identities.add(identity)
+        if errors:
+            return [], tuple(errors)
+        return [OpenPosition(**entry) for entry in payload], ()
 
     @staticmethod
     def _open_entry_integrity_errors(index: int, entry: dict[str, Any]) -> list[str]:
@@ -747,18 +767,20 @@ class PositionsStore:
             if name not in entry:
                 continue
             value = entry.get(name)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(float(value))
-            ):
+            number = math.nan
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                try:
+                    number = float(value)
+                except OverflowError:
+                    pass
+            if not math.isfinite(number):
                 errors.append(f"open_positions_entry_{index}_non_finite_number={name}")
                 continue
-            if name in _OPEN_POSITIVE_FIELDS and float(value) <= 0.0:
+            if name in _OPEN_POSITIVE_FIELDS and number <= 0.0:
                 errors.append(
                     f"open_positions_entry_{index}_non_positive_number={name}"
                 )
-            if name in _OPEN_NONNEGATIVE_FIELDS and float(value) < 0.0:
+            if name in _OPEN_NONNEGATIVE_FIELDS and number < 0.0:
                 errors.append(f"open_positions_entry_{index}_negative_number={name}")
 
         opened_at_ms = entry.get("opened_at_ms")
@@ -775,8 +797,9 @@ class PositionsStore:
                 from .binance_spot_cash import validate_spot_cash_record
                 from .binance_spot_receipts import native_spot_entry_net
 
-                native_spot_entry_net(OpenPosition(**entry))
-                validate_spot_cash_record(OpenPosition(**entry))
+                position = OpenPosition(**entry)
+                native_spot_entry_net(position)
+                validate_spot_cash_record(position)
             except (TypeError, ValueError) as exc:
                 errors.append(
                     f"open_positions_entry_{index}_constructor_failed:{exc.__class__.__name__}"

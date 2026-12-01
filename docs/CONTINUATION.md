@@ -75,9 +75,9 @@ before continuing a family.
   [Operator collection](review/2026-11-11/recovery-workflow/review.md) connects pending inspection,
   bounded reads and Spot application with cached/uncertain outcomes. Operators
   can list unresolved local IDs before selecting a close to inspect.
-  [USD-M zero-fill recovery](review/2026-12-01/usd-m-zero-fill-recovery/review.md)
-  resolves exact terminal intents under Stop. Guided forms, filled USD-M and
-  legacy application, account qualification and rearm remain open.
+  [Opening and close recovery](RUNTIME_CONTROL_STORAGE.md) resolves exact
+  terminal zero fills under Stop. Filled openings and USD-M closes, guided
+  forms, legacy application, account qualification and rearm remain open.
 - The [Spot roundtrip](review/2026-11-10/roundtrip-command/review.md) routes both
   writes through the enrolled durable gateway. Only the receipt-owned second
   SELL uses closing authority through Stop. The [dispatch procedure](SPOT_ROUNDTRIP.md)

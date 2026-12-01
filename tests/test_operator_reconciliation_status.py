@@ -33,6 +33,8 @@ from test_binance_open_recovery import _case
         ("roundtrip", "pending_roundtrip", (0, 0, 1)),
         ("prepared", "unavailable", (0, 0, 0)),
         ("missing_recorded_projection", "unavailable", (0, 0, 0)),
+        ("invalid_open_quantity", "unavailable", (0, 0, 0)),
+        ("invalid_policy_digest", "unavailable", (0, 0, 0)),
     ],
 )
 def test_compact_status_observes_local_obligations_without_account_access(
@@ -116,6 +118,18 @@ def test_compact_status_observes_local_obligations_without_account_access(
         )
     elif source == "prepared":
         leave_position_recovery_pending(journal, scope)
+    elif source in {"invalid_open_quantity", "invalid_policy_digest"}:
+        requested, _, _, _ = _case()
+        with position_transaction(journal, write=True) as transaction:
+            journal._prepare_scope(transaction, scope)
+        invalid = (
+            {"qty": 10**400}
+            if source == "invalid_open_quantity"
+            else {"capital_policy_sha256": 42}
+        )
+        store.record_open(
+            replace(requested, dry_run=True, open_client_order_id="", **invalid)
+        )
     before = journal.path.read_bytes() if journal.path.is_file() else None
     files = (store.open_path, store.ledger_path)
     projections = tuple(path.read_bytes() if path.is_file() else None for path in files)
@@ -135,6 +149,8 @@ def test_compact_status_observes_local_obligations_without_account_access(
         assert store.inspect_open_ledger() == (1, True)
     if source == "missing_recorded_projection":
         assert "positions=0 ledger=unavailable" in line
+    if source in {"invalid_open_quantity", "invalid_policy_digest"}:
+        assert "positions=0 ledger=invalid" in line
     if source == "prepared":
         assert "positions=0 ledger=unavailable" in line
         assert not store.open_path.exists() and not store.ledger_path.exists()

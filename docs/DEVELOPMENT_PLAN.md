@@ -466,6 +466,9 @@ HTTP session after each probe.
 [Account diagnostics](review/2026-12-01/account-diagnostic-evidence/review.md)
 report incomplete balance and position evidence and close one-shot account
 sessions before rendering.
+[Validated opening snapshot](review/2026-12-01/validated-opening-snapshot/review.md)
+gives reconciliation and lifecycle checks a shared view of the local ledger
+and reports ambiguous records as unavailable.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

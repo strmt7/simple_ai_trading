@@ -368,6 +368,23 @@ def test_corrupt_open_ledger_blocks_all_signed_lifecycle_actions(
     )
 
 
+def test_stop_plan_keeps_unknown_ledger_out_of_positive_local_checks(tmp_path):
+    store = PositionsStore(tmp_path)
+    store.open_path.write_text("{", encoding="utf-8")
+    runtime = _runtime()
+    plan = build_execution_lifecycle_plan(
+        runtime,
+        _strategy(),
+        store,
+        action="operator-stop",
+        effective_dry_run=False,
+        reconciliation=_ok_reconciliation(runtime),
+    )
+    assert plan.can_close is False
+    verified = {check.label for check in plan.checks if check.status == "ok"}
+    assert verified.isdisjoint({"close intent", "bot ownership", "open capacity"})
+
+
 def test_unknown_open_ledger_fields_block_lifecycle(tmp_path: Path) -> None:
     store = PositionsStore(root=tmp_path)
     store.open_path.parent.mkdir(parents=True, exist_ok=True)

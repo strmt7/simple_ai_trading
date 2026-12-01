@@ -185,8 +185,7 @@ def build_execution_lifecycle_plan(
     normalized_action = str(action or "unknown").strip().lower() or "unknown"
     checks: list[LifecycleCheck] = []
 
-    ledger_errors = store.open_integrity_errors()
-    open_positions = [] if ledger_errors else store.load_open()
+    open_positions, ledger_errors = store.load_validated_open()
     live_positions = [position for position in open_positions if not position.dry_run]
     paper_positions = [position for position in open_positions if position.dry_run]
     ownership_rejections = _position_ownership_rejections(open_positions)
@@ -402,7 +401,7 @@ def build_execution_lifecycle_plan(
                 blocks_close=False,
             )
         )
-    else:
+    elif not ledger_errors:
         checks.append(
             _check("ok", "open capacity", f"{len(open_positions)}/{max_open}")
         )
@@ -410,6 +409,7 @@ def build_execution_lifecycle_plan(
     if (
         normalized_action in {"stop", "close", "risk-close", "operator-stop"}
         and not open_positions
+        and not ledger_errors
     ):
         checks.append(_check("ok", "close intent", "no local open positions"))
 

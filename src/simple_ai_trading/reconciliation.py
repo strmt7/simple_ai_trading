@@ -211,20 +211,19 @@ def reconcile_account_positions(
         or quantity_tolerance < 0
     ):
         raise ValueError("quantity tolerance must be finite and nonnegative")
-    ledger_integrity_errors = store.open_integrity_errors()
-    open_positions = [] if ledger_integrity_errors else store.load_open()
+    open_positions, ledger_integrity_errors = store.load_validated_open()
     live_positions = [position for position in open_positions if not position.dry_run]
     paper_positions = [position for position in open_positions if position.dry_run]
-    unverified_live_positions = [
-        (position, reason)
-        for position in live_positions
-        if (reason := bot_ownership_rejection_reason(position)) is not None
-    ]
-    verified_live_positions = [
-        position
-        for position in live_positions
-        if bot_ownership_rejection_reason(position) is None
-    ]
+    foreign_market_positions = []
+    unverified_live_positions = []
+    verified_live_positions = []
+    for position in live_positions:
+        if position.market_type.lower() != runtime.market_type:
+            foreign_market_positions.append(position)
+        elif (reason := bot_ownership_rejection_reason(position)) is not None:
+            unverified_live_positions.append((position, reason))
+        else:
+            verified_live_positions.append(position)
     account_rejection = _account_payload_rejection(account, runtime)
     account_mapping: Mapping[str, object] = (
         account if isinstance(account, Mapping) else {}
@@ -236,8 +235,12 @@ def reconcile_account_positions(
     )
     local = _aggregate_local(verified_live_positions)
     exchange = _aggregate_exchange(exposures)
-    # Invalid quantity evidence is unknown, not proof that local inventory vanished.
-    keys = [] if account_rejection is not None else sorted(set(local) | set(exchange))
+    # A comparison requires usable inventory on both sides.
+    keys = (
+        []
+        if account_rejection is not None or ledger_integrity_errors
+        else sorted(set(local) | set(exchange))
+    )
     mismatches: list[ReconciliationMismatch] = []
     for error in ledger_integrity_errors:
         mismatches.append(
@@ -279,6 +282,17 @@ def reconcile_account_positions(
             difference=difference,
             reason=reason,
         ))
+    for position in foreign_market_positions:
+        mismatches.append(
+            ReconciliationMismatch(
+                symbol=position.symbol.upper(),
+                side=position.side.upper(),
+                local_qty=float(position.qty),
+                exchange_qty=0.0,
+                difference=0.0,
+                reason="local_position_market_mismatch",
+            )
+        )
     for position, rejection in unverified_live_positions:
         symbol = str(position.symbol).upper()
         side = str(position.side).upper()
