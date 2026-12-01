@@ -1,0 +1,55 @@
+{
+  "parent": "c5bb5682f24efc62dceee99f7d6e67e5d646110d",
+  "captured_at_utc": "2026-12-01T23:08:30+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "fe23d2755bd9e098a700ced13f87c7e9623eedfab8082d171d8ae9cd39a91074",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "659ac6ae3c63757848fb51943220e3ff0fe26f48140225a7d40bd17ddfe9e3a3",
+    "tests/test_archived_source_checkout.py": "2e58ff075fa48822d10a7b5a52ce255fbaa4b6a75973b62c721e9006cfe94558",
+    "tools/prepare_test_history.py": "06fa8337b341b1e741cb8877498383af52df23f059d1ae3a50f0bfc49f9fc828"
+  },
+  "inputs": [
+    {
+      "sidecar": "docs/review/2026-09-04/spot-funding-sources/07-funding-btcusdt.raw",
+      "original": "data/binance-broad-crypto-funding-carry-preflight-v1/raw/07-funding-btcusdt.raw",
+      "sha256": "6b4219597b85ee51a7b0601ba1399b2775a4ca1356fe3db48c459376fad9b9a8",
+      "bytes": 63137
+    },
+    {
+      "sidecar": "docs/review/2026-09-04/spot-funding-sources/08-funding-ethusdt.raw",
+      "original": "data/binance-broad-crypto-funding-carry-preflight-v1/raw/08-funding-ethusdt.raw",
+      "sha256": "73901ed47ae67f544b586133083ed8aefde10dcf52bd2a8574f4e05c0863d6cc",
+      "bytes": 62650
+    },
+    {
+      "sidecar": "docs/review/2026-09-04/spot-funding-sources/09-funding-solusdt.raw",
+      "original": "data/binance-broad-crypto-funding-carry-preflight-v1/raw/09-funding-solusdt.raw",
+      "sha256": "fd94adb008bca4e083a8097fa3c675134ccb06fb2936546ee86d6b7fbe62d297",
+      "bytes": 61738
+    }
+  ],
+  "verification": {
+    "python_313": {
+      "passed": 34,
+      "junit_sha256": "fdc34c6d2b135e7ed6d6c0bd798ff19e6c725178c5314e082bd2672374b16f77"
+    },
+    "locked_python_311": {
+      "passed": 9,
+      "junit_sha256": "57ad126243f83742248d50b35bc7d2c35d25003df098abbd98c7943d16d682e8"
+    },
+    "restored_baseline_cases": [
+      "tests/test_binance_funding_estimate_lock.py::test_retained_funding_prefilter_rejects_unnecessary_live_capture",
+      "tests/test_binance_soft_staking_delta_neutral_funding_stack.py::test_stack_reconstructs_and_fails_every_after_cost_gate"
+    ],
+    "native_profile_ci_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46765340120/job/143064602496",
+    "policy_audit_violations": {
+      "tracked_data_paths": 370,
+      "tracked_data_roots": 148,
+      "benchmark_specification_phrase": 1
+    }
+  },
+  "qualification": {
+    "venue_requests": 0,
+    "historical_receipts_modified": 0,
+    "restored_raw_files_committed": 0
+  }
+}

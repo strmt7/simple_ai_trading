@@ -208,12 +208,13 @@
         ".github/workflows/vulture.yml",
         ".github/workflows/super-linter.yml",
         "docs/review/2026-12-01/git-diff-portability/review.md",
+        "docs/review/2026-12-01/retained-funding-test-inputs/evidence.json",
         "docs/review/2026-12-01/release-reassessment/review.md"
       ],
       "status": "partially_complete",
       "title": "Restore useful mainline feedback",
-      "progress_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-      "remaining": "Launcher smoke now has its own install prerequisite. Original research inputs, historical provenance and broad hosted acceptance remain open.",
+      "progress_evidence": "docs/review/2026-12-01/retained-funding-test-inputs/evidence.json",
+      "remaining": "Test preparation restores three original funding files, clearing two historical cases locally. Recover the remaining original research inputs, resolve the provenance audit, and confirm the next broad hosted comparison.",
       "terminology_followup": {
         "path": "docs/review/2026-11-11/opening-numerics/publication-check.json",
         "result_sha256": "36b1782369cbd5b0b20f4697a40aeb3c36db55fb651f782ed4809a3627f10d11",
@@ -549,7 +550,7 @@
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
       "progress_evidence": "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
-      "remaining": "Verify the expanded two-installation Windows smoke. Prove a two-version native upgrade, failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
+      "remaining": "The hosted two-installation smoke passed for one archive. Prove a two-version native upgrade, failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
     },
     {
       "depends_on": [
