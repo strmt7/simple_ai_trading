@@ -270,6 +270,8 @@ rejects decisions revoked by local Pause through final HTTP admission.
 revoke decisions when a durable Pause and Resume both occur between supervisor
 polls. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
 ties direct HTTP, discovery and inference workers to their controller's lifetime.
+The [foundation worker](review/2026-12-01/foundation-input-parent/review.md)
+also binds controller lifetime before model loading and bounds stdin reads.
 The independent gateway and all-writer acceptance remain open.
 
 Implement the architecture already specified in the capital roadmap: a small

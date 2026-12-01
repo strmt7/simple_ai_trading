@@ -124,6 +124,8 @@ class FoundationWorkerSupervisor:
             self.model_size,
             "--backend",
             self.backend,
+            "--controller-pid",
+            str(os.getpid()),
         ]
         if self.source_cache_root:
             command.extend(("--source-cache", self.source_cache_root))

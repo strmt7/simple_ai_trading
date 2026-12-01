@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import json
+import os
 import queue
 import subprocess
 import sys
@@ -10,11 +12,80 @@ from types import SimpleNamespace
 
 import pytest
 
+from simple_ai_trading import foundation_forecast, foundation_worker
 from simple_ai_trading.foundation_worker_client import (
     FoundationWorkerError,
     FoundationWorkerSupervisor,
 )
 from simple_ai_trading import foundation_worker_client as worker_client
+
+
+def test_supervisor_binds_foundation_startup_to_its_controller() -> None:
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+    )
+
+    args = supervisor._command()
+
+    assert args[args.index("--controller-pid") + 1] == str(os.getpid())
+
+
+def test_foundation_worker_checks_ownership_before_loading_the_model(
+    monkeypatch, capsys
+) -> None:
+    def reject(expected_parent):
+        assert expected_parent == 101
+        raise RuntimeError("synthetic controller exited")
+
+    monkeypatch.setattr(foundation_worker, "bind_linux_worker_parent", reject)
+    monkeypatch.setattr(
+        foundation_forecast.KronosForecastEngine,
+        "load",
+        lambda **_kwargs: pytest.fail("model loaded after its controller exited"),
+    )
+
+    status = foundation_worker.worker_main(
+        ["--model-size", "small", "--backend", "cpu", "--controller-pid", "101"]
+    )
+
+    assert status == 2
+    assert json.loads(capsys.readouterr().out)["type"] == "startup_error"
+
+
+def test_foundation_worker_limits_input_before_reading_the_whole_line(
+    monkeypatch, capsys
+) -> None:
+    class Input(io.StringIO):
+        def __iter__(self):
+            pytest.fail("worker attempted to iterate unbounded input lines")
+
+        def readline(self, size=-1):
+            assert size == 17
+            return super().readline(size)
+
+    monkeypatch.setattr(foundation_worker, "MAX_REQUEST_BYTES", 16)
+    monkeypatch.setattr(
+        foundation_worker,
+        "sys",
+        SimpleNamespace(stdin=Input(" " * 24), stderr=sys.stderr),
+    )
+    monkeypatch.setattr(
+        foundation_forecast.KronosForecastEngine,
+        "load",
+        lambda **_kwargs: SimpleNamespace(report=SimpleNamespace(asdict=dict)),
+    )
+
+    status = foundation_worker.worker_main(
+        ["--model-size", "small", "--backend", "cpu"]
+    )
+
+    assert status == 2
+    ready, denied = map(json.loads, capsys.readouterr().out.splitlines())
+    assert ready["type"] == "ready"
+    assert denied == {"type": "error", "message": "worker request exceeded byte limit"}
 
 
 class _HungLauncher:
@@ -128,7 +199,9 @@ def test_unsupported_windows_containment_prevents_process_launch(monkeypatch):
     def unsupported():
         raise OSError("unsupported job")
 
-    monkeypatch.setattr(worker_client, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(
+        worker_client, "os", SimpleNamespace(name="nt", getpid=os.getpid)
+    )
     monkeypatch.setattr(worker_client, "WindowsOwnedJob", unsupported)
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: calls.append(args))
     with pytest.raises(OSError, match="unsupported job"):
@@ -149,7 +222,9 @@ def test_assignment_failure_reaps_suspended_owned_process(monkeypatch):
     def reject(_process):
         raise OSError("job assignment failed")
 
-    monkeypatch.setattr(worker_client, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(
+        worker_client, "os", SimpleNamespace(name="nt", getpid=os.getpid)
+    )
     monkeypatch.setattr(job, "enroll_and_resume", reject)
     monkeypatch.setattr(worker_client, "WindowsOwnedJob", lambda: job)
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
@@ -170,7 +245,9 @@ def test_invalid_ready_runtime_id_cleans_up_job(monkeypatch, pid):
     process = _HungLauncher()
     process.stdout, process.stderr = io.StringIO(), io.StringIO()
     job = _FakeJob()
-    monkeypatch.setattr(worker_client, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(
+        worker_client, "os", SimpleNamespace(name="nt", getpid=os.getpid)
+    )
     monkeypatch.setattr(worker_client, "WindowsOwnedJob", lambda: job)
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
@@ -193,7 +270,9 @@ def test_non_windows_requires_original_child_identity_without_pid_signals(monkey
     )
     process = _HungLauncher()
     process.stdout, process.stderr = io.StringIO(), io.StringIO()
-    monkeypatch.setattr(worker_client, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(
+        worker_client, "os", SimpleNamespace(name="posix", getpid=os.getpid)
+    )
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
     monkeypatch.setattr(
         supervisor,

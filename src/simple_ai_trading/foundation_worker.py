@@ -12,6 +12,8 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from .owned_worker import bind_linux_worker_parent
+
 
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
 
@@ -26,6 +28,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--backend", required=True)
     parser.add_argument("--source-cache", default=None)
     parser.add_argument("--require-accelerator", action="store_true")
+    parser.add_argument("--controller-pid", type=int, default=None)
     return parser
 
 
@@ -63,6 +66,8 @@ def _request_frames(payload: dict[str, Any]) -> tuple[list[Any], list[Any], list
 def worker_main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.controller_pid is not None:
+            bind_linux_worker_parent(args.controller_pid)
         from .foundation_forecast import KronosForecastEngine
 
         with contextlib.redirect_stdout(sys.stderr):
@@ -84,7 +89,7 @@ def worker_main(argv: list[str] | None = None) -> int:
         traceback.print_exc(file=sys.stderr)
         return 2
     _emit({"type": "ready", "worker_pid": os.getpid(), "report": engine.report.asdict()})
-    for raw_line in sys.stdin:
+    for raw_line in iter(lambda: sys.stdin.readline(MAX_REQUEST_BYTES + 1), ""):
         if len(raw_line.encode("utf-8")) > MAX_REQUEST_BYTES:
             _emit({"type": "error", "message": "worker request exceeded byte limit"})
             return 2
