@@ -16,6 +16,16 @@ def _quantity(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _account_identity(value: object) -> str | None:
+    if (
+        not isinstance(value, str)
+        or not value
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)
+    ):
+        return None
+    return value.upper()
+
+
 def account_quantity_rejection(account: object, market_type: str) -> str | None:
     """Reject ambiguous identity or quantity rows, including duplicates and hedge conflicts."""
     if not isinstance(account, Mapping):
@@ -36,14 +46,9 @@ def account_quantity_rejection(account: object, market_type: str) -> str | None:
     for row in rows:
         if not isinstance(row, Mapping):
             return "account_quantity_row_not_mapping"
-        identity = row.get("symbol" if futures else "asset")
-        if (
-            not isinstance(identity, str)
-            or not identity
-            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in identity)
-        ):
+        identity = _account_identity(row.get("symbol" if futures else "asset"))
+        if identity is None:
             return "account_quantity_identity_invalid"
-        identity = identity.upper()
         side = row.get("positionSide", "BOTH") if futures else "SPOT"
         if not isinstance(side, str) or side not in (
             {"BOTH", "LONG", "SHORT"} if futures else {"SPOT"}
@@ -73,4 +78,25 @@ def account_quantity_rejection(account: object, market_type: str) -> str | None:
                 or not math.isfinite(free + locked)
             ):
                 return "spot_balance_quantity_invalid"
+    return None
+
+
+def futures_balance_rejection(account: Mapping[str, object]) -> str | None:
+    """Validate the wallet amounts reported by the USD-M account endpoint."""
+    assets = account.get("assets")
+    if not isinstance(assets, list):
+        return "futures_assets_missing_or_not_list"
+    seen: set[str] = set()
+    for row in assets:
+        asset = (
+            _account_identity(row.get("asset")) if isinstance(row, Mapping) else None
+        )
+        if asset is None or asset in seen:
+            return "futures_asset_identity_invalid"
+        seen.add(asset)
+        if any(
+            _quantity(row.get(field)) is None
+            for field in ("walletBalance", "availableBalance", "unrealizedProfit")
+        ):
+            return "futures_asset_balance_invalid"
     return None

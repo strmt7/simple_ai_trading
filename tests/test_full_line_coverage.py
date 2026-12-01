@@ -594,7 +594,10 @@ def test_cli_dashboard_account_and_artifact_helpers(tmp_path, monkeypatch, capsy
     assert cli._recent_artifacts(base_dir=tmp_path / "missing") == []
     save_runtime(RuntimeConfig(api_key="k", api_secret="s"))
 
-    class BadClient:
+    class Client:
+        session = SimpleNamespace(close=lambda: None)
+
+    class BadClient(Client):
         def get_account(self):
             raise BinanceAPIError("denied")
 
@@ -604,7 +607,7 @@ def test_cli_dashboard_account_and_artifact_helpers(tmp_path, monkeypatch, capsy
 
     save_runtime(RuntimeConfig(api_key="k", api_secret="s", market_type="spot"))
 
-    class EmptyClient:
+    class EmptyClient(Client):
         def get_account(self):
             return {"balances": [{"asset": "ETH", "free": "0", "locked": "0"}]}
 
@@ -612,14 +615,16 @@ def test_cli_dashboard_account_and_artifact_helpers(tmp_path, monkeypatch, capsy
     assert cli._account_overview_lines(RuntimeConfig(api_key="k", api_secret="s"))[-1] == "No non-zero balances found."
     assert cli._dashboard_snapshot(with_account=False).account_lines == ["Run Account balances after Connect to fetch balances."]
 
-    class MixedClient:
+    class MixedClient(Client):
         def get_account(self):
             return {"balances": [object(), {"asset": "BTC", "free": "0", "locked": "0"}]}
 
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: MixedClient())
-    assert cli._account_overview_lines(RuntimeConfig(api_key="k", api_secret="s"))[-1] == "BTC: free=0 locked=0"
+    mixed = cli._account_overview_lines(RuntimeConfig(api_key="k", api_secret="s"))
+    assert mixed[0].startswith("Account balances failed")
+    assert mixed[-1] == "BTC: free=0 locked=0"
 
-    class FuturesAccountClient:
+    class FuturesAccountClient(Client):
         def get_account(self):
             return {
                 "assets": [
@@ -636,6 +641,7 @@ def test_cli_dashboard_account_and_artifact_helpers(tmp_path, monkeypatch, capsy
 
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: FuturesAccountClient())
     futures_lines = cli._account_overview_lines(RuntimeConfig(api_key="k", api_secret="s", market_type="futures"))
+    assert futures_lines[0].startswith("Account balances failed")
     assert "USDC: wallet=42.0 available=40.0 unrealized=2.0" in futures_lines
     assert "BTCUSDC: position=0.01 entry=100.0 unrealized=1.5" in futures_lines
 

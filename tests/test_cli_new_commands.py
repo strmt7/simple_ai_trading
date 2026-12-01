@@ -376,8 +376,11 @@ def test_command_reconcile_requires_credentials(monkeypatch, capsys, tmp_path):
 
 def test_command_reconcile_writes_ok_report(monkeypatch, capsys, tmp_path):
     monkeypatch.chdir(tmp_path)
+    closed = []
 
     class _Client:
+        session = SimpleNamespace(close=lambda: closed.append(True))
+
         def get_account(self):
             return {"positions": [{"symbol": "BTCUSDC", "positionAmt": "0", "entryPrice": "0"}]}
 
@@ -392,12 +395,15 @@ def test_command_reconcile_writes_ok_report(monkeypatch, capsys, tmp_path):
     out = capsys.readouterr().out
     assert "reconcile: ok" in out
     assert (tmp_path / "data" / "autonomous" / "reconciliation.json").exists()
+    assert closed == [True]
 
 
 def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, capsys, tmp_path):
     monkeypatch.chdir(tmp_path)
 
     class _Client:
+        session = SimpleNamespace(close=lambda: None)
+
         def get_account(self):
             return {"positions": [{"symbol": "BTCUSDC", "positionAmt": "0.25", "entryPrice": "100", "notional": "25"}]}
 

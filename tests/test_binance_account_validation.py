@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from simple_ai_trading.binance_account_validation import account_quantity_rejection
+from simple_ai_trading.binance_account_validation import (
+    account_quantity_rejection,
+    futures_balance_rejection,
+)
 from simple_ai_trading.execution_lifecycle import build_execution_lifecycle_plan
 from simple_ai_trading.positions import OpenPosition, PositionsStore
 from simple_ai_trading.reconciliation import (
@@ -10,6 +13,29 @@ from simple_ai_trading.reconciliation import (
     reconcile_account_positions,
 )
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
+
+
+def test_futures_wallet_units_require_finite_amounts_and_unique_asset_rows():
+    wallet = {
+        "asset": "USDT",
+        "walletBalance": "-2",
+        "availableBalance": "0",
+        "unrealizedProfit": "-0.5",
+    }
+    assert futures_balance_rejection({"assets": [wallet]}) is None
+    assert futures_balance_rejection({"assets": []}) is None
+    assert (
+        futures_balance_rejection({"assets": [wallet, {**wallet, "asset": "usdt"}]})
+        == "futures_asset_identity_invalid"
+    )
+    assert (
+        futures_balance_rejection({"assets": [None]})
+        == "futures_asset_identity_invalid"
+    )
+    assert (
+        futures_balance_rejection({"assets": [{**wallet, "walletBalance": "NaN"}]})
+        == "futures_asset_balance_invalid"
+    )
 
 
 @pytest.mark.parametrize(

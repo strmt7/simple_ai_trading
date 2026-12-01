@@ -461,6 +461,9 @@ through the local Spot diagnostic.
 [Connection validation](review/2026-12-01/connection-validation-scope/review.md)
 binds terminal permission indicators to the checked settings and closes the
 HTTP session after each probe.
+[Account diagnostics](review/2026-12-01/account-diagnostic-evidence/review.md)
+report incomplete balance and position evidence and close one-shot account
+sessions before rendering.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

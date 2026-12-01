@@ -21,6 +21,10 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence, TypeVar, cast
 
+from .binance_account_validation import (
+    account_quantity_rejection,
+    futures_balance_rejection,
+)
 from .binance_open_intents import OpenIntentError
 from .binance_owned_execution import (
     BinanceOpeningResult,
@@ -4561,15 +4565,16 @@ def _account_overview_lines(runtime) -> list[str]:  # skipcq: PY-R1000
     if not _has_api_credentials(runtime):
         return [_credential_required_message("Account balances")]
     try:
-        client = _build_client(runtime)
-        account = client.get_account()
+        with _connection_client(runtime) as client:
+            account = _validated_account(client)
     except BinanceAPIError as exc:
         return [f"Account balances failed: {exc}"]
-    balances_payload = account.get("balances", []) if isinstance(account, dict) else []
-    assets_payload = account.get("assets", []) if isinstance(account, dict) else []
-    positions_payload = (
-        account.get("positions", []) if isinstance(account, dict) else []
-    )
+    rejection = account_quantity_rejection(account, runtime.market_type)
+    if rejection is None and runtime.market_type == "futures":
+        rejection = futures_balance_rejection(account)
+    balances_payload = account.get("balances", [])
+    assets_payload = account.get("assets", [])
+    positions_payload = account.get("positions", [])
     balances = balances_payload if isinstance(balances_payload, list) else []
     assets = assets_payload if isinstance(assets_payload, list) else []
     positions = positions_payload if isinstance(positions_payload, list) else []
@@ -4618,15 +4623,15 @@ def _account_overview_lines(runtime) -> list[str]:  # skipcq: PY-R1000
             interesting.append(
                 f"{symbol}: position={amount} entry={entry} unrealized={unrealized}"
             )
-    if not interesting:
-        return [
-            f"market={runtime.market_type} environment={_runtime_environment(runtime)} testnet={runtime.testnet}",
-            "No non-zero balances found.",
-        ]
-    return [
+    lines = [
         f"market={runtime.market_type} environment={_runtime_environment(runtime)} testnet={runtime.testnet}",
         *interesting[:20],
     ]
+    if rejection is not None:
+        lines.insert(0, f"Account balances failed: {rejection}")
+    elif not interesting:
+        lines.append("No non-zero balances found.")
+    return lines
 
 
 def _show_account_overview() -> int:
@@ -7590,7 +7595,8 @@ def command_reconcile(args: argparse.Namespace) -> int:
         print(_credential_required_message("Reconciliation"), file=sys.stderr)
         return 2
     try:
-        account = _build_client(runtime).get_account()
+        with _connection_client(runtime) as client:
+            account = client.get_account()
         report = reconcile_account_positions(
             account,
             runtime,

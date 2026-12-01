@@ -1267,8 +1267,11 @@ def test_show_account_overview_handles_missing_credentials(monkeypatch, capsys) 
 
 def test_show_account_overview_prints_balances(monkeypatch, capsys) -> None:
     runtime = type("R", (), {"api_key": "k", "api_secret": "s", "market_type": "spot", "testnet": True})()
+    closed = []
 
     class _Client:
+        session = SimpleNamespace(close=lambda: closed.append(True))
+
         def get_account(self):
             return {
                 "balances": [
@@ -1284,6 +1287,48 @@ def test_show_account_overview_prints_balances(monkeypatch, capsys) -> None:
     assert "Account balances" in output
     assert "BTC" in output
     assert "USDC" in output
+    assert closed == [True]
+
+
+@pytest.mark.parametrize(
+    "product,payload,reason",
+    [
+        ("spot", {}, "spot_balances_missing_or_not_list"),
+        ("spot", {"balances": None}, "spot_balances_missing_or_not_list"),
+        (
+            "spot",
+            {"balances": [{"asset": "ETH", "free": "NaN", "locked": "0"}]},
+            "spot_balance_quantity_invalid",
+        ),
+        ("futures", {"assets": []}, "futures_positions_missing_or_not_list"),
+        ("futures", {"positions": []}, "futures_assets_missing_or_not_list"),
+        (
+            "futures",
+            {"positions": [], "assets": [{"asset": "USDT", "availableBalance": "0"}]},
+            "futures_asset_balance_invalid",
+        ),
+    ],
+)
+def test_account_overview_fails_when_balance_evidence_is_incomplete(
+    monkeypatch, capsys, product, payload, reason
+) -> None:
+    from simple_ai_trading import cli
+
+    runtime = _runtime_config(
+        market_type=product, api_key="fixture-key", api_secret="fixture-secret"
+    )
+    closed = []
+    client = SimpleNamespace(
+        get_account=lambda: payload,
+        session=SimpleNamespace(close=lambda: closed.append(True)),
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    assert cli._show_account_overview() == 2
+    message = capsys.readouterr().out
+    assert "Account balances failed" in message and reason in message
+    assert "No non-zero balances found." not in message
+    assert closed == [True]
 
 
 def test_command_live_rejects_conflicting_force_modes(capsys) -> None:
