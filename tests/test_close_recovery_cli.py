@@ -419,13 +419,13 @@ def test_inspection_reports_committed_application_without_publishing_pending_red
     _, inspected = module.run_close_recovery(arguments(store))
     original = position_transactions._recover
 
-    def interrupt(connection, root):
+    def interrupt(connection, root, *, recover_prepared=True):
         row = connection.execute(
             "SELECT state FROM position_replacement WHERE id=1"
         ).fetchone()
-        if row == ("PREPARED",):
+        if recover_prepared and row == ("PREPARED",):
             raise OSError("synthetic interruption after durable commit")
-        return original(connection, root)
+        return original(connection, root, recover_prepared=recover_prepared)
 
     monkeypatch.setattr(position_transactions, "_recover", interrupt)
     status, uncertain = module.run_close_recovery(selected_apply(store, inspected))
