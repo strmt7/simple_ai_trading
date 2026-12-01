@@ -30,6 +30,7 @@ from .binance_spot_roundtrip_intents import (
     SpotRoundtripJournal,
     SpotRoundtripRequest,
     _movements,
+    _valid_operation_id,
     _validate_record,
 )
 from .binance_terminal_fills import _decimal
@@ -235,6 +236,53 @@ def _describe(record: dict) -> dict:
     }
 
 
+def _local_status(
+    journal: SpotRoundtripJournal,
+    control: BinanceRuntimeControl,
+    operation_id: str | None,
+) -> dict:
+    if operation_id is not None and not _valid_operation_id(operation_id):
+        raise RoundtripCommandError(
+            "Supply the exact --operation-id for an existing operation."
+        )
+    path = journal.journal.path
+    status = {
+        "operation_id": operation_id,
+        "new_exposure_authorized": False,
+        "execution_store_exists": path.is_file(),
+        "execution_block_reason": None,
+        "operation_observation": "unavailable",
+    }
+    if path.exists():
+        try:
+            inspection = journal.inspect(operation_id)
+            status["execution_block_reason"] = inspection.execution_block_reason
+            if inspection.record is None:
+                status["operation_observation"] = (
+                    "none_pending" if operation_id is None else "not_found"
+                )
+            else:
+                status.update(
+                    _describe(inspection.record),
+                    operation_observation="available",
+                    execution_scope_sha256=inspection.execution_scope_sha256,
+                )
+        except (sqlite3.Error, OSError, ValueError, TypeError):
+            status["execution_block_reason"] = "opening_intent_journal_unreadable"
+    try:
+        control.inspect_storage()
+        snapshot = control.snapshot()
+        status.update(
+            control_available=True,
+            runtime_state=snapshot.state,
+            paused=snapshot.paused,
+            stop_epoch=snapshot.stop_epoch,
+        )
+    except (RuntimeControlError, OSError, sqlite3.Error, ValueError):
+        status.update(control_available=False, runtime_state="unavailable")
+    return status
+
+
 def run_spot_roundtrip(
     args: argparse.Namespace,
     *,
@@ -273,24 +321,7 @@ def run_spot_roundtrip(
             payload.update(storage.inspect())
             return 0, payload
         if action == "status":
-            payload["new_exposure_authorized"] = False
-            payload.update(
-                execution_store_exists=journal.journal.path.is_file(),
-                execution_block_reason=journal.journal.entry_block_reason(
-                    positions_present=store.open_path.is_file()
-                ),
-            )
-            try:
-                control.inspect_storage()
-                snapshot = control.snapshot()
-                payload.update(
-                    control_available=True,
-                    runtime_state=snapshot.state,
-                    paused=snapshot.paused,
-                    stop_epoch=snapshot.stop_epoch,
-                )
-            except (RuntimeControlError, OSError, sqlite3.Error, ValueError):
-                payload.update(control_available=False, runtime_state="unavailable")
+            payload.update(_local_status(journal, control, operation_id))
             return 0, payload
         if action not in {
             "execute",
@@ -367,10 +398,7 @@ def run_spot_roundtrip(
             )
         if operation_id is None and action == "execute":
             operation_id = uuid.uuid4().hex[:29]
-        if (
-            not isinstance(operation_id, str)
-            or re.fullmatch(r"[0-9a-f]{29}", operation_id) is None
-        ):
+        if not _valid_operation_id(operation_id):
             raise RoundtripCommandError(
                 "Supply the exact --operation-id for an existing operation."
             )

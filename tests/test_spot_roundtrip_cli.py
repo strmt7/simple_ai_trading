@@ -1,11 +1,13 @@
 """Command integration with real enrolled storage and an offline venue ledger."""
 
 import argparse
+from contextlib import closing
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
 import json
+import sqlite3
 
 import pytest
 
@@ -447,7 +449,102 @@ def test_local_status_creates_no_files_calls_no_client_and_needs_no_credentials(
         payload["execution_store_exists"] is False
         and payload["new_exposure_authorized"] is False
     )
+    assert payload["operation_observation"] == "unavailable"
     assert not args.data_dir.exists()
+
+
+def test_local_status_finds_active_roundtrip_and_keeps_pending_redo(
+    context, monkeypatch, capsys, leave_position_recovery_pending
+):
+    root, control, _, runtime, venue = context
+    venue.raise_leg = 1
+    assert command(context)[0] == 2
+    store = PositionsStore(root)
+    leave_position_recovery_pending(store.opening_intents, SCOPE)
+    before = store.opening_intents.path.read_bytes()
+    runtime_before = control.snapshot()
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail(
+            "roundtrip status loaded credentials or constructed a signed client"
+        )
+
+    monkeypatch.setattr(cli, "load_runtime", forbidden)
+    monkeypatch.setattr(cli, "_build_client", forbidden)
+    args = ["spot-roundtrip", "--action", "status", "--data-dir", str(root)]
+    assert cli.main(args) == 0
+    observed = json.loads(capsys.readouterr().out)
+    assert observed["operation_observation"] == "available"
+    assert observed["operation_id"] == "a" * 29
+    assert observed["phase"] == "FIRST_UNKNOWN" and observed["next_action"] == "recover"
+    assert observed["execution_scope_sha256"] == SCOPE.digest()
+    assert observed["execution_block_reason"] == "unresolved_spot_roundtrip=1"
+    assert observed["operation_obligation_pending"] is True
+    assert observed["net_asset_movements"] is None
+    assert runtime.api_key not in json.dumps(observed)
+
+    assert cli.main(args + ["--operation-id", observed["operation_id"]]) == 0
+    assert json.loads(capsys.readouterr().out) == observed
+    assert cli.main(args + ["--operation-id", "b" * 29]) == 0
+    missing = json.loads(capsys.readouterr().out)
+    assert missing["operation_observation"] == "not_found"
+    assert missing["execution_block_reason"] == "unresolved_spot_roundtrip=1"
+    assert cli.main(args + ["--operation-id", "bad"]) == 2
+    assert "exact --operation-id" in capsys.readouterr().err
+    assert store.opening_intents.path.read_bytes() == before
+    assert not store.open_path.exists() and not store.ledger_path.exists()
+    assert control.snapshot() == runtime_before
+
+
+def test_local_status_selects_completed_roundtrip_by_exact_identity(context, capsys):
+    root = context[0]
+    assert command(context)[0] == 0
+    args = ["spot-roundtrip", "--action", "status", "--data-dir", str(root)]
+    assert cli.main(args) == 0
+    assert (
+        json.loads(capsys.readouterr().out)["operation_observation"] == "none_pending"
+    )
+    assert cli.main(args + ["--operation-id", "a" * 29]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["operation_observation"] == "available"
+    assert result["operation_obligation_pending"] is False
+    assert result["phase"] == "COMPLETE" and result["asset_movements_complete"] is True
+    assert result["next_action"] is None
+
+
+def test_local_status_rejects_an_operation_with_changed_original_scope(context):
+    root, _, _, _, venue = context
+    venue.raise_leg = 1
+    assert command(context)[0] == 2
+    journal = PositionsStore(root).opening_intents
+    other_scope = replace(SCOPE, credential_fingerprint="e" * 64)
+    with closing(sqlite3.connect(journal.path)) as conn, conn:
+        conn.execute(
+            "UPDATE execution_scope SET scope_json=?",
+            (json.dumps(asdict(other_scope), sort_keys=True, allow_nan=False),),
+        )
+    before = journal.path.read_bytes()
+    status, observed = command(context, "status", operation_id=None)
+    assert status == 0
+    assert observed["operation_observation"] == "unavailable"
+    assert observed["execution_block_reason"] == "opening_intent_journal_unreadable"
+    assert observed["operation_id"] is None
+    assert "phase" not in observed and "execution_scope_sha256" not in observed
+    assert journal.path.read_bytes() == before
+
+
+def test_status_and_storage_inspection_avoid_runtime_configuration(
+    tmp_path, monkeypatch, capsys
+):
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("local roundtrip diagnostics loaded runtime configuration")
+
+    monkeypatch.setattr(cli, "load_runtime", forbidden)
+    root = tmp_path / "absent"
+    argv = ["spot-roundtrip", "--data-dir", str(root), "--action"]
+    assert cli.main([*argv, "inspect-storage"]) == 0
+    assert json.loads(capsys.readouterr().out)["journal_exists"] is False
+    assert not root.exists()
 
 
 def test_missing_enrollment_never_bootstraps_from_execute(context):

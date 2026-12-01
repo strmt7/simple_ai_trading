@@ -452,6 +452,9 @@ the open-position count.
 [Combined obligation status](review/2026-12-01/combined-obligation-status/review.md)
 reports simultaneous opening and close obligations from one read-only ledger
 snapshot and exposes the per-category counts through compact status.
+[Roundtrip status](review/2026-12-01/roundtrip-local-status/review.md)
+exposes the active operation ID and supports exact historical selection
+through the local Spot diagnostic.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
 

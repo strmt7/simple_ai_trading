@@ -524,25 +524,31 @@ class BinanceOpenIntentJournal:
         self, *, positions_present: bool = True, require_journal: bool = False
     ) -> str | None:
         """Read the admission barrier without creating or repairing storage."""
-        from .binance_close_intents import unresolved_close_count
-
         if not Path(self.path).exists():
             return "opening_intent_journal_missing" if require_journal else None
         try:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN")
-                total, opening = self._opening_counts(connection)
-                if opening:
-                    return f"unresolved_opening_intents={opening}"
-                closing_count = unresolved_close_count(connection)
-                if closing_count:
-                    return f"unresolved_closing_intents={closing_count}"
-                from .binance_spot_roundtrip_intents import roundtrip_pending
-
-                if roundtrip_pending(connection) is not None:
-                    return "unresolved_spot_roundtrip=1"
-                if total and not positions_present:
-                    return "recorded_openings_missing_position_ledger"
-                return None
+                return self._entry_block_reason(
+                    connection, positions_present=positions_present
+                )
         except (sqlite3.Error, OSError, OpenIntentError):
             return "opening_intent_journal_unreadable"
+
+    def _entry_block_reason(
+        self, connection: sqlite3.Connection, *, positions_present: bool
+    ) -> str | None:
+        from .binance_close_intents import unresolved_close_count
+        from .binance_spot_roundtrip_intents import roundtrip_pending
+
+        total, opening = self._opening_counts(connection)
+        if opening:
+            return f"unresolved_opening_intents={opening}"
+        closing_count = unresolved_close_count(connection)
+        if closing_count:
+            return f"unresolved_closing_intents={closing_count}"
+        if roundtrip_pending(connection) is not None:
+            return "unresolved_spot_roundtrip=1"
+        if total and not positions_present:
+            return "recorded_openings_missing_position_ledger"
+        return None

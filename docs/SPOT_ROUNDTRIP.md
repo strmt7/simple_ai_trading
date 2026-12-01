@@ -110,10 +110,17 @@ credentials nor a client and creates no missing files:
 python -m simple_ai_trading.entrypoint spot-roundtrip --action status
 ```
 
+Status displays the active operation ID, its phase, the requested next action
+and any retained asset movements. With an explicit `--operation-id`, status
+inspects that exact active or completed operation. Its
+`operation_observation` field distinguishes an available record, no pending
+operation, a missing selected ID and unreadable storage.
+[Status verification](review/2026-12-01/roundtrip-local-status/review.md)
+
 Every new operation gets a durable 29-character ID; `--operation-id` can supply
-one prospectively. Retain that ID for restart. Do not select a new ID to bypass
-an unresolved operation. The following actions use its stored allocation, not
-new amount flags:
+one prospectively. Reuse the active ID shown in status for restart. Do not
+select a new ID to bypass an unresolved operation. The following actions use
+its stored allocation, not new amount flags:
 
 | Action | Behavior |
 | --- | --- |

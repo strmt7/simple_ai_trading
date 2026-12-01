@@ -7339,7 +7339,8 @@ def _roundtrip_second_quantity(
 def command_spot_roundtrip(args: argparse.Namespace) -> int:
     from .binance_spot_roundtrip_cli import run_spot_roundtrip
 
-    runtime = None if getattr(args, "action", "execute") == "status" else load_runtime()
+    action = getattr(args, "action", "execute")
+    runtime = None if action in {"status", "inspect-storage"} else load_runtime()
     status, payload = run_spot_roundtrip(
         args, runtime=runtime, client_factory=_build_client
     )

@@ -8,6 +8,7 @@ Both exact request units and complete observed asset movements remain durable.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 import hashlib
@@ -91,6 +92,10 @@ def _sha(body: str) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+def _valid_operation_id(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{29}", value) is not None
+
+
 @dataclass(frozen=True)
 class SpotRoundtripRequest:
     operation_id: str
@@ -103,8 +108,7 @@ class SpotRoundtripRequest:
 
     def __post_init__(self) -> None:
         if (
-            not isinstance(self.operation_id, str)
-            or re.fullmatch(r"[0-9a-f]{29}", self.operation_id) is None
+            not _valid_operation_id(self.operation_id)
             or not is_supported_major_symbol(self.symbol)
             or self.mode not in {"buy-sell", "sell-buy"}
         ):
@@ -425,6 +429,13 @@ def _decode_record(row: tuple, operation_id: str) -> dict:
     return record
 
 
+def _read_operation(connection: sqlite3.Connection, operation_id: str) -> dict | None:
+    if connection.execute("PRAGMA user_version").fetchone()[0] != 4:
+        return None
+    row = connection.execute(_RECORD_SELECT, (operation_id,)).fetchone()
+    return None if row is None else _decode_record(row, operation_id)
+
+
 def roundtrip_pending(connection: sqlite3.Connection) -> dict | None:
     """Validate enrollment and the active pointer without creating any tables."""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
@@ -520,6 +531,13 @@ def roundtrip_client_id_consumed(
         ).fetchone()
         is not None
     )
+
+
+@dataclass(frozen=True)
+class SpotRoundtripInspection:
+    record: dict | None
+    execution_scope_sha256: str | None
+    execution_block_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -651,10 +669,7 @@ class SpotRoundtripJournal:
         """Read a completed or active operation without recreating its storage."""
         if not isinstance(scope, BinanceExecutionScope) or scope.market_type != "spot":
             raise OpenIntentError("roundtrip history requires its Spot scope")
-        if (
-            not isinstance(operation_id, str)
-            or re.fullmatch(r"[0-9a-f]{29}", operation_id) is None
-        ):
+        if not _valid_operation_id(operation_id):
             raise OpenIntentError(
                 "roundtrip history requires its exact operation identity"
             )
@@ -663,15 +678,37 @@ class SpotRoundtripJournal:
                 return None
             connection = transaction.connection
             self.journal._bind_scope(connection, scope)
-            if connection.execute("PRAGMA user_version").fetchone()[0] != 4:
-                return None
-            row = connection.execute(_RECORD_SELECT, (operation_id,)).fetchone()
-            if row is None:
-                return None
-            record = _decode_record(row, operation_id)
-            if record["scope"] != asdict(scope):
+            record = _read_operation(connection, operation_id)
+            if record is not None and record["scope"] != asdict(scope):
                 raise OpenIntentError("roundtrip history belongs to another scope")
             return record
+
+    def inspect(self, operation_id: str | None = None) -> SpotRoundtripInspection:
+        """Find the active or explicitly selected record in one read-only snapshot."""
+        from .positions import PositionsStore
+
+        if operation_id is not None and not _valid_operation_id(operation_id):
+            raise OpenIntentError(
+                "roundtrip inspection requires the exact operation ID"
+            )
+        store = PositionsStore(self.journal.path.parent)
+        with closing(self.journal._connect()) as connection:
+            connection.execute("BEGIN")
+            record = (
+                roundtrip_pending(connection)
+                if operation_id is None
+                else _read_operation(connection, operation_id)
+            )
+            scope_digest = None
+            if record is not None:
+                scope = self.journal._original_scope(connection)
+                if record["scope"] != asdict(scope):
+                    raise OpenIntentError("roundtrip history belongs to another scope")
+                scope_digest = scope.digest()
+            reason = self.journal._entry_block_reason(
+                connection, positions_present=store.open_path.is_file()
+            )
+            return SpotRoundtripInspection(record, scope_digest, reason)
 
     def _change(
         self,
@@ -684,8 +721,7 @@ class SpotRoundtripJournal:
         if (
             not isinstance(scope, BinanceExecutionScope)
             or scope.market_type != "spot"
-            or not isinstance(operation_id, str)
-            or re.fullmatch(r"[0-9a-f]{29}", operation_id) is None
+            or not _valid_operation_id(operation_id)
         ):
             raise OpenIntentError(
                 "roundtrip mutation requires its exact identity and Spot scope"
