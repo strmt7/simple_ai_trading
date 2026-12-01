@@ -143,7 +143,9 @@ def test_frozen_offline_run_checks_sources_and_never_repeats(
         module.run(path)
 
 
-def test_retained_cfb_deployment_and_every_economic_row_reconstruct():
+def test_retained_cfb_deployment_and_every_economic_row_reconstruct(
+    archived_priority_registry,
+):
     root = Path(__file__).resolve().parents[1]
     folder = root / "docs/review/2026-09-08/cfb-deployment"
     for name, field in [
@@ -182,11 +184,10 @@ def test_retained_cfb_deployment_and_every_economic_row_reconstruct():
         assert row["lower_threshold"] <= row["upper_threshold"]
         assert row["strictly_subfloor"] is False
     assert min(Decimal(r["cost"]) for r in screen["relations"]) == Decimal("1.07")
-    registry = json.loads(
-        (
-            root / "docs/model-research/structural-edge-priority-registry-v1.json"
-        ).read_bytes()
-    )
+    registry = archived_priority_registry("69d8d64608c209d23bb5841d4f076ba85dd7f84d")
+    expected_hash = "77559fc956e7ab00af5ac0527113875848230263f0811a24eb492a7b77be7003"
+    assert registry["result_sha256"] == expected_hash
+    assert module._canonical_hash(registry, "result_sha256") == expected_hash
     memberships = [
         (row["priority_rank"], artifact["path"])
         for row in registry["prioritized_hypotheses"]
