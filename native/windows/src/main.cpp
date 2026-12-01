@@ -51,6 +51,8 @@ constexpr COLORREF kMuted = RGB(172, 183, 190);
 constexpr COLORREF kSubtle = RGB(115, 127, 135);
 constexpr UINT_PTR kApiBudgetTimerId = 301;
 constexpr UINT kApiBudgetRefreshMs = 90000;
+constexpr ULONGLONG kStatusBackendTimeoutMs = 15000;
+constexpr DWORD kStatusBackendPollMs = 20;
 
 enum ControlId : int {
     kPageListId = 100,
@@ -2505,7 +2507,7 @@ class MainWindow {
             }
             return L"API budget: dry-run";
         }
-        HiddenCommandResult result = run_hidden_cli(args);
+        HiddenCommandResult result = run_hidden_cli(args, &close_requested_);
         if (!result.launched || result.exit_code != 0) {
             return L"";
         }
@@ -2549,7 +2551,16 @@ class MainWindow {
         return decoded;
     }
 
-    static HiddenCommandResult run_hidden_cli(const std::wstring& args) {
+    static HiddenCommandResult run_hidden_cli(
+        const std::wstring& args, const std::atomic_bool* status_cancel = nullptr) {
+        const ULONGLONG started_at = GetTickCount64();
+        const auto status_stopped = [&] {
+            return status_cancel &&
+                (status_cancel->load() || GetTickCount64() - started_at >= kStatusBackendTimeoutMs);
+        };
+        if (status_stopped()) {
+            return {};
+        }
         const auto root = repo_root();
         const std::wstring command =
             python_invocation(root) + L" -m simple_ai_trading.entrypoint " + args;
@@ -2584,24 +2595,42 @@ class MainWindow {
             return {};
         }
 
+        OwnedHandle status_job;
+        if (status_cancel) {
+            status_job.reset(CreateJobObjectW(nullptr, nullptr));
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (!status_job.valid() || !SetInformationJobObject(
+                    status_job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+                return {};
+            }
+        }
+
+        const DWORD attribute_count = status_cancel ? 2 : 1;
         SIZE_T attribute_bytes = 0;
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_bytes);
+        InitializeProcThreadAttributeList(nullptr, attribute_count, 0, &attribute_bytes);
         if (attribute_bytes == 0) {
             return {};
         }
         std::vector<unsigned char> attribute_storage(attribute_bytes);
         auto* raw_attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
             attribute_storage.data());
-        if (!InitializeProcThreadAttributeList(raw_attributes, 1, 0, &attribute_bytes)) {
+        if (!InitializeProcThreadAttributeList(raw_attributes, attribute_count, 0, &attribute_bytes)) {
             return {};
         }
+        std::array<HANDLE, 2> child_handles{null_input.get(), write_pipe.get()};
+        HANDLE child_job = status_job.get();
         using AttributeList = std::remove_pointer_t<LPPROC_THREAD_ATTRIBUTE_LIST>;
         std::unique_ptr<AttributeList, decltype(&DeleteProcThreadAttributeList)>
             attributes(raw_attributes, &DeleteProcThreadAttributeList);
-        std::array<HANDLE, 2> child_handles{null_input.get(), write_pipe.get()};
         if (!UpdateProcThreadAttribute(
                 attributes.get(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                 child_handles.data(), sizeof(child_handles), nullptr, nullptr)) {
+            return {};
+        }
+        if (status_cancel && (status_stopped() || !UpdateProcThreadAttribute(
+                attributes.get(), 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                &child_job, sizeof(child_job), nullptr, nullptr))) {
             return {};
         }
 
@@ -2617,7 +2646,7 @@ class MainWindow {
         PROCESS_INFORMATION process_info{};
         std::vector<wchar_t> mutable_command(command.begin(), command.end());
         mutable_command.push_back(L'\0');
-        if (!CreateProcessW(
+        const BOOL launched = CreateProcessW(
                 nullptr,
                 mutable_command.data(),
                 nullptr,
@@ -2627,7 +2656,9 @@ class MainWindow {
                 environment.empty() ? nullptr : environment.data(),
                 root.empty() ? nullptr : root.c_str(),
                 &startup.StartupInfo,
-                &process_info)) {
+                &process_info);
+        attributes.reset();
+        if (!launched) {
             return {};
         }
         OwnedHandle process(process_info.hProcess);
@@ -2641,12 +2672,37 @@ class MainWindow {
         bool truncated = false;
         DWORD read_error = ERROR_SUCCESS;
         std::array<char, 4096> buffer{};
-        DWORD read = 0;
         while (true) {
+            DWORD limit = static_cast<DWORD>(buffer.size());
+            if (status_cancel) {
+                if (status_stopped()) {
+                    break;
+                }
+                // Check process exit before peeking so the child's final output is visible.
+                const DWORD state = WaitForSingleObject(process.get(), 0);
+                if (state == WAIT_FAILED) {
+                    read_error = GetLastError();
+                    break;
+                }
+                DWORD available = 0;
+                if (!PeekNamedPipe(read_pipe.get(), nullptr, 0, nullptr, &available, nullptr)) {
+                    read_error = GetLastError();
+                    break;
+                }
+                if (available == 0) {
+                    if (state == WAIT_OBJECT_0) {
+                        break;
+                    }
+                    Sleep(kStatusBackendPollMs);
+                    continue;
+                }
+                limit = std::min(limit, available);
+            }
+            DWORD read = 0;
             if (!ReadFile(
                     read_pipe.get(),
                     buffer.data(),
-                    static_cast<DWORD>(buffer.size()),
+                    limit,
                     &read,
                     nullptr)) {
                 read_error = GetLastError();
@@ -2656,13 +2712,6 @@ class MainWindow {
                 break;
             }
             const std::size_t count = static_cast<std::size_t>(read);
-            if (count >= kMaximumCommandOutputBytes) {
-                bytes.assign(
-                    buffer.data() + count - kMaximumCommandOutputBytes,
-                    kMaximumCommandOutputBytes);
-                truncated = true;
-                continue;
-            }
             if (bytes.size() + count > kMaximumCommandOutputBytes) {
                 bytes.erase(
                     0,
@@ -2671,7 +2720,19 @@ class MainWindow {
             }
             bytes.append(buffer.data(), count);
         }
-        const DWORD wait_result = WaitForSingleObject(process.get(), INFINITE);
+        DWORD wait_result = WAIT_TIMEOUT;
+        if (status_cancel) {
+            while (!status_stopped() && wait_result == WAIT_TIMEOUT) {
+                wait_result = WaitForSingleObject(process.get(), kStatusBackendPollMs);
+            }
+            status_job.reset();
+            if (wait_result != WAIT_OBJECT_0 || status_stopped()) {
+                WaitForSingleObject(process.get(), 2000);
+                return {};
+            }
+        } else {
+            wait_result = WaitForSingleObject(process.get(), INFINITE);
+        }
         DWORD raw_exit_code = 2;
         if (
             wait_result != WAIT_OBJECT_0 ||

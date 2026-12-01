@@ -416,6 +416,10 @@ accuracy improvement.
 
 ### OPS-01 and UI-01 — Operator behavior and all application surfaces
 
+[Native background status](review/2026-12-01/native-status-shutdown/review.md)
+uses a per-command deadline and job ownership so stalled status probes can
+finish without holding the app open.
+
 Build a coherent source-bound status/diagnostic contract across CLI, terminal
 and native UI: venue/product/account scope, paper/simulated/observed evidence,
 units, data age, model/gateway generation, owned positions, native costs,

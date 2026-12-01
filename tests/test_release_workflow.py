@@ -238,13 +238,13 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
 
     def checked(arguments, **settings):
         invocations.append((arguments, settings))
-        if (
-            str(bundle / "bin/SimpleAITrading.exe") == arguments[0]
-            and receipt is not None
-        ):
-            (tmp_path / "SimpleAITradingGuiSmoke.log").write_text(
-                receipt, encoding="utf-8"
-            )
+        if str(bundle / "bin/SimpleAITrading.exe") == arguments[0]:
+            case = settings["environment"].get("SAT_STATUS_SMOKE_CASE")
+            output = "compute=synthetic-status-probe (exit 0)" if case else receipt
+            if output is not None:
+                (settings["cwd"] / "SimpleAITradingGuiSmoke.log").write_text(
+                    output, encoding="utf-8"
+                )
 
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
     monkeypatch.setattr(
@@ -257,8 +257,21 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
             smoke_windows_beta_bundle._smoke_native(bundle, tmp_path, {})
 
     assert [args[3] for args, _ in invocations[:2]] == ["run-shell.cmd", "run-gui.cmd"]
-    assert invocations[-1][1]["cwd"] == tmp_path
-    assert invocations[-1][1]["environment"] == {"SIMPLE_AI_TRADING_GUI_SMOKE": "1"}
+    assert invocations[2][1]["cwd"] == tmp_path
+    assert invocations[2][1]["environment"] == {"SIMPLE_AI_TRADING_GUI_SMOKE": "1"}
+    cases = [settings["environment"] for _, settings in invocations[3:]]
+    if receipt and "(exit 0)" in receipt:
+        assert [case["SAT_STATUS_SMOKE_CASE"] for case in cases] == [
+            "close",
+            "deadline",
+        ]
+        for case in cases:
+            assert Path(case["SAT_STATUS_SMOKE_RECEIPT"]).parent == Path(case["TEMP"])
+            assert (
+                Path(case["PYTHONPATH"]) / "simple_ai_trading/entrypoint.py"
+            ).is_file()
+    else:
+        assert cases == []
 
 
 def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):

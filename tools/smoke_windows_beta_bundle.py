@@ -94,6 +94,46 @@ def _smoke_environment(scratch: Path) -> dict[str, str]:
     return environment
 
 
+def _check_native_receipt(scratch: Path, expected_output: str) -> None:
+    log = scratch / "SimpleAITradingGuiSmoke.log"
+    if not log.is_file() or log.stat().st_size > 1_000_000:
+        raise RuntimeError("packaged native compute smoke did not retain its receipt")
+    receipt = log.read_text(encoding="utf-8", errors="replace")
+    if expected_output not in receipt or "(exit 0)" not in receipt:
+        raise RuntimeError("packaged native app could not run its backend")
+
+
+def _smoke_native_status_shutdown(
+    native: Path, scratch: Path, environment: dict[str, str]
+) -> None:
+    synthetic = scratch / "synthetic status backend" / "simple_ai_trading"
+    synthetic.mkdir(parents=True)
+    (synthetic / "__init__.py").touch()
+    fixture = Path(__file__).with_name("native_status_smoke_backend.py")
+    (synthetic / "entrypoint.py").write_bytes(fixture.read_bytes())
+    for reason, timeout in (("close", 12), ("deadline", 30)):
+        case = scratch / reason
+        case.mkdir()
+        _checked(
+            [str(native)],
+            cwd=case,
+            label=f"native status {reason}",
+            timeout=timeout,
+            environment={
+                **environment,
+                "TMP": str(case),
+                "TEMP": str(case),
+                "PYTHONPATH": str(synthetic.parent),
+                "SIMPLE_AI_TRADING_PYTHON": sys._base_executable,
+                "SIMPLE_AI_TRADING_GUI_SMOKE": "1",
+                "SAT_STATUS_SMOKE_RECEIPT": str(case / "status-pids.json"),
+                "SAT_STATUS_SMOKE_CASE": reason,
+            },
+        )
+        _check_native_receipt(case, "compute=synthetic-status-probe")
+        print(f"Native status {reason} smoke passed.")
+
+
 def _smoke_native(bundle: Path, scratch: Path, environment: dict[str, str]) -> None:
     shell = resolve_required_executable("cmd.exe")
     for launcher in ("run-shell.cmd", "run-gui.cmd"):
@@ -104,19 +144,16 @@ def _smoke_native(bundle: Path, scratch: Path, environment: dict[str, str]) -> N
             timeout=30,
             environment=environment,
         )
+    native = bundle / "bin/SimpleAITrading.exe"
     _checked(
-        [str(bundle / "bin/SimpleAITrading.exe")],
+        [str(native)],
         cwd=scratch,
         label="hidden packaged native app",
         timeout=60,
         environment={**environment, "SIMPLE_AI_TRADING_GUI_SMOKE": "1"},
     )
-    log = scratch / "SimpleAITradingGuiSmoke.log"
-    if not log.is_file() or log.stat().st_size > 1_000_000:
-        raise RuntimeError("packaged native compute smoke did not retain its receipt")
-    receipt = log.read_text(encoding="utf-8", errors="replace")
-    if "compute=" not in receipt or "(exit 0)" not in receipt:
-        raise RuntimeError("packaged native app could not run its installed backend")
+    _check_native_receipt(scratch, "compute=")
+    _smoke_native_status_shutdown(native, scratch, environment)
 
 
 def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:

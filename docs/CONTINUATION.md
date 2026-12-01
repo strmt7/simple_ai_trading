@@ -124,6 +124,8 @@ before continuing a family.
   Stop priority during Pause and reject stale status. [Workspace repair](review/2026-11-11/operator-workspace/review.md)
   fixes System/Risk overlap at 1280×860 DIPs, labels both venues simulated and
   binds hidden exports to a page; 61 focused cases and Release checks pass.
+  [Background status](review/2026-12-01/native-status-shutdown/review.md) has
+  a 15-second deadline and ends its process tree when the app closes.
   Real data freshness, other pages/states, keyboard/accessibility, broader DPI
   and persistent policy acceptance remain open. Use bounded hidden previews;
   never repeat black-frame probes or foreground activation.

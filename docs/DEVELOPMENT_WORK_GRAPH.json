@@ -406,10 +406,12 @@
       "priority": 2,
       "scope_refs": [
         "src/simple_ai_trading/command_contract.py",
-        "native/windows/src/main.cpp"
+        "native/windows/src/main.cpp",
+        "docs/review/2026-12-01/native-status-shutdown/review.md"
       ],
-      "status": "planned",
-      "title": "Operational status, diagnostics and observability"
+      "status": "partially_complete",
+      "title": "Operational status, diagnostics and observability",
+      "remaining": "Native background probes have bounded process ownership. Shared scope, freshness, generations, recovery diagnostics and supported surfaces still need acceptance."
     },
     {
       "depends_on": [
