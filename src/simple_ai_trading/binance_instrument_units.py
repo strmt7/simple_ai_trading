@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 
 from .binance_execution_scope import BinanceExecutionScope
@@ -34,3 +35,15 @@ def instrument_asset_units(
             contractType="PERPETUAL", marginAsset=quote, underlyingType="COIN"
         )
     return result
+
+
+def verify_reported_margin_asset(
+    units: Mapping[str, str], validated_trades_json: str
+) -> None:
+    """Compare every reported margin unit, including on incomplete pages."""
+    expected = units.get("marginAsset")
+    if expected is not None and any(
+        trade.get("marginAsset", expected) != expected
+        for trade in json.loads(validated_trades_json)
+    ):
+        raise OpenIntentError("reported fill margin asset differs from the instrument")

@@ -7,7 +7,6 @@ never converted into quote currency without separate valuation evidence.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Mapping
 from contextlib import closing
@@ -15,10 +14,13 @@ from dataclasses import asdict, dataclass, field
 from decimal import Decimal, localcontext
 
 from .binance_execution_scope import BinanceExecutionScope
-from .binance_instrument_units import instrument_asset_units
+from .binance_instrument_units import (
+    instrument_asset_units,
+    verify_reported_margin_asset,
+)
 from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
-from .binance_open_recovery import _encode, _read_record
-from .binance_terminal_fills import _text, validate_terminal_fills
+from .binance_open_recovery import _encode, _read_record, _validate_retained
+from .binance_terminal_fills import _text
 
 _COLUMNS = ("client_id", "request_json", "assets_json", "movement_json")
 
@@ -74,14 +76,11 @@ def retain_opening_inventory(
             if pending != (request,):
                 raise OpenIntentError("opening changed before inventory retention")
             record = _read_record(connection, position.open_client_order_id)
-            if record is None or record[0] != request:
+            if record is None:
                 raise OpenIntentError("exact retained terminal fills are required")
-            _, order, trades, encoded = record
-            evidence = validate_terminal_fills(
-                position, scope, json.loads(order), json.loads(trades)
-            )
-            if encoded != _encode(asdict(evidence)):
-                raise OpenIntentError("terminal fill evidence changed")
+            evidence = _validate_retained(position, scope, request, record)
+            _, _, trades_json, _ = record
+            verify_reported_margin_asset(assets, trades_json)
             with localcontext() as context:
                 context.prec = 100
                 quantity = Decimal(evidence.executed_quantity)

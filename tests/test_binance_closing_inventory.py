@@ -97,6 +97,33 @@ def test_futures_notional_is_not_principal_cash(
     )
 
 
+@pytest.mark.parametrize("reported", ["USDT", "USDC"])
+@pytest.mark.parametrize("partially_reported", [False, True])
+def test_futures_close_inventory_checks_new_receipt_margin_units(
+    tmp_path, reported, partially_reported
+):
+    store, kwargs, client, _ = case(tmp_path, "futures", collect=False)
+    if partially_reported:
+        client.trades[0].update(
+            qty="0.001", quoteQty="55", commission="0.055", realizedPnl="5"
+        )
+        client.trades.append({**client.trades[0], "id": client.trades[0]["id"] + 1})
+    client.trades[0]["marginAsset"] = reported
+    collect_closing_recovery(client, store, client_id=kwargs["client_id"])
+    journal = store.opening_intents
+    if reported == "USDT":
+        result = retain_closing_inventory(store, **kwargs)
+        assert result.reported_realized_pnl == "10"
+        assert result.reported_realized_pnl_asset == "USDT"
+        assert result.asset_deltas == (("USDT", "-0.11"),)
+    else:
+        before = journal.path.read_bytes()
+        with pytest.raises(OpenIntentError, match="margin asset differs"):
+            retain_closing_inventory(store, **kwargs)
+        assert journal.path.read_bytes() == before
+    assert journal.entry_block_reason() == "unresolved_closing_intents=1"
+
+
 def test_restart_idempotence_and_no_arbitrary_metadata_retention(tmp_path):
     store, kwargs, client, _ = case(tmp_path, "futures")
     first = retain_closing_inventory(store, **kwargs)

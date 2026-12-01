@@ -162,6 +162,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
           $tests = @(
             "tests/test_binance_owned_runtime.py"
+            "tests/test_binance_opening_inventory.py"
+            "tests/test_binance_closing_inventory.py"
             "tests/test_binance_recovery_reads.py"
             "tests/test_binance_close_application.py"
             "tests/test_close_recovery_collection_cli.py"

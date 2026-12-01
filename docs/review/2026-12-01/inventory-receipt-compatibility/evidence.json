@@ -1,0 +1,38 @@
+{
+  "parent": "32209cc21bfdd0316f34aedaf116da6b2c103b4c",
+  "combined_coverage_base": "de75657a29119bd761b0713865fa93b5f46b1376",
+  "captured_at_utc": "2026-12-01T19:25:35+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "78587e6910579a322dca04665c67baa62b06c68eb723c96cd7674e07f64f0b37",
+    "docs/DEVELOPMENT_PLAN.md": "87dfc12f6213c6477d967a4f3edd3e511423fec5c4b60691fdf351af371dbdcb",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "cc75fd0c780fa586ce6e3d23a6705cf4fb1efe55496028fd971330dff500eec0",
+    "docs/review/2026-12-01/inventory-receipt-compatibility/review.md": "866c11224a9958a823834d0d0f60313c4ea0a8b51bcc925263a38ffea9ad4dc2",
+    "src/simple_ai_trading/binance_close_application.py": "b87609ba98036c429d8fc182ae638e3157a8f98ee885f372b70968ad98edfe06",
+    "src/simple_ai_trading/binance_close_recovery.py": "db0f02f46018af801c1ecd3a7f3647af58e8b09fb391120296e0b59e960bdcbe",
+    "src/simple_ai_trading/binance_closing_inventory.py": "137c3568dc10119ade1f4233823d06d74af15cdf2a0fd199e8c29b850d671faa",
+    "src/simple_ai_trading/binance_instrument_units.py": "a48fd44340bcfc3b84334d1cbe7e7780c54eb9ae1a378ba82a4856c19b9f838c",
+    "src/simple_ai_trading/binance_opening_inventory.py": "3b50138f571f1d41f6f8565c52370e23dae7861b2c5d052dfd8c1971cc292e80",
+    "tests/test_binance_closing_inventory.py": "6ad354fc69436c5705d3d1f272aad5ea430eab809e97c548eb1c91135a246634",
+    "tests/test_binance_opening_inventory.py": "82b602dd1a9ce20fa95a6b126991b6be4c3d91d2b75c8f84d0a3cefccbb96a8e"
+  },
+  "verification": {
+    "hosted_reproduction_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46718909269/job/142898588138",
+    "baseline_reproductions": 49,
+    "baseline_log_sha256": "7cc59e47ba99132e7aef57d18babbfe63154b37bde73d2c913a1dd93a5a58113",
+    "combined_passing_tests": 806,
+    "combined_skips": 4,
+    "combined_failures": 0,
+    "combined_junit_sha256": "93fa2899991bb5673f437033e47b49b28d931435e62bd9b1282efc9ed9a28fb5",
+    "combined_covered_changed_lines": 308,
+    "combined_changed_lines": 309,
+    "locked_linux_python_311_selected_test_files": 10,
+    "locked_linux_python_311_passing_tests": 332,
+    "locked_linux_python_311_platform_skips": 4,
+    "locked_linux_python_311_junit_sha256": "fdffa27b27069a474930ecb239040d67c512cbab6eff94a83e17ce3003ca2b67"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

@@ -209,6 +209,9 @@ needed by the larger workflow.
 [USD-M margin evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 retains the reported margin asset alongside exact trade totals and identifies
 the remaining cash, lot and income proofs for filled application.
+[Inventory receipt compatibility](review/2026-12-01/inventory-receipt-compatibility/review.md)
+shares canonical recovery validation with both inventory readers and checks
+reported USD-M margin units against the instrument.
 [Opening inspection](review/2026-12-01/local-opening-inspection/review.md)
 exposes the scoped pending request and any terminal receipt through the CLI
 and native Risk command contract.

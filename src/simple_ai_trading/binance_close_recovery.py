@@ -127,6 +127,23 @@ def _evidence(
     return ClosingRecoveryEvidence(client_id, execution, pnl)
 
 
+def _validate_retained(
+    position: OpenPosition,
+    scope: BinanceExecutionScope,
+    client_id: str,
+    request: str,
+    record: tuple,
+) -> tuple[dict, ClosingRecoveryEvidence]:
+    retained_request, order_json, trades_json, encoded = record
+    if retained_request != request:
+        raise OpenIntentError("retained closing belongs to a different intent")
+    order = json.loads(order_json)
+    evidence = _evidence(position, scope, client_id, order, json.loads(trades_json))
+    if encoded != _encode_evidence(evidence):
+        raise OpenIntentError("retained terminal closing evidence changed")
+    return order, evidence
+
+
 def collect_closing_recovery(
     client: BinanceClient,
     store: PositionsStore,
@@ -147,6 +164,7 @@ def collect_closing_recovery(
     scope = client.execution_scope()
     try:
         with closing(journal._connect()) as connection:
+            connection.execute("BEGIN")
             pending = _pending(connection, store, scope, client_id)
             if pending is None:
                 return None
@@ -158,19 +176,9 @@ def collect_closing_recovery(
                 raise OpenIntentError("closing request changed before its order read")
             retained = _record(connection, client_id)
         if retained is not None:
-            request, order_json, trades_json, encoded = retained
-            if request != request_json:
-                raise OpenIntentError("retained closing belongs to a different intent")
-            result = _evidence(
-                position,
-                scope,
-                client_id,
-                json.loads(order_json),
-                json.loads(trades_json),
-            )
-            if encoded != _encode_evidence(result):
-                raise OpenIntentError("retained closing evidence is inconsistent")
-            return result
+            return _validate_retained(
+                position, scope, client_id, request_json, retained
+            )[1]
         order = client.get_order(
             position.symbol, orig_client_order_id=client_id, expected_scope=scope
         )

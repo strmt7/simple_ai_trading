@@ -19,10 +19,9 @@ from .binance_close_intents import (
 from .binance_close_recovery import (
     ClosingRecoveryEvidence,
     _encode,
-    _encode_evidence,
-    _evidence,
     _pending,
     _record,
+    _validate_retained,
 )
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
@@ -138,13 +137,9 @@ def _source(connection, store, scope, client_id) -> _Source:
     ):
         raise OpenIntentError("closing application request is inconsistent")
     record = _record(connection, client_id)
-    if record is None or record[0] != request:
+    if record is None:
         raise OpenIntentError("exact retained terminal closing evidence is required")
-    _, order_json, trades_json, encoded = record
-    order = json.loads(order_json)
-    evidence = _evidence(position, scope, client_id, order, json.loads(trades_json))
-    if encoded != _encode_evidence(evidence):
-        raise OpenIntentError("retained terminal closing evidence changed")
+    order, evidence = _validate_retained(position, scope, client_id, request, record)
     digest = hashlib.sha256(_encode(record).encode()).hexdigest()
     return _Source(position, request, state, order, evidence, digest)
 

@@ -148,6 +148,30 @@ def test_linear_futures_notional_is_not_a_spot_cash_purchase(
     assert result.gross_quote_quantity == "100"
 
 
+@pytest.mark.parametrize("reported", ["USDT", "USDC"])
+@pytest.mark.parametrize("partially_reported", [False, True])
+def test_futures_open_inventory_checks_new_receipt_margin_units(
+    tmp_path, reported, partially_reported
+):
+    journal, kwargs, client = _case(tmp_path, "futures", collect=False)
+    trades = client.get_order_trades.return_value
+    if partially_reported:
+        trades[0].update(qty="0.001", quoteQty="50", commission="0.000001")
+        trades.append({**trades[0], "id": trades[0]["id"] + 1})
+    trades[0]["marginAsset"] = reported
+    collect_opening_recovery(client, journal)
+    if reported == "USDT":
+        result = retain_opening_inventory(journal, **kwargs)
+        assert result.asset_deltas == (("BTC", "-0.000002"),)
+        assert result.derivative_position_delta == "0.002"
+    else:
+        before = journal.path.read_bytes()
+        with pytest.raises(OpenIntentError, match="margin asset differs"):
+            retain_opening_inventory(journal, **kwargs)
+        assert journal.path.read_bytes() == before
+    assert journal.entry_block_reason() == "unresolved_opening_intents=1"
+
+
 @pytest.mark.parametrize(
     "change",
     [

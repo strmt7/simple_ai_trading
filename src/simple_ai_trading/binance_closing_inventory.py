@@ -6,13 +6,15 @@ from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal, localcontext
-import json
 import sqlite3
 
 from .binance_close_intents import validate_closing_client_id
-from .binance_close_recovery import _encode, _evidence, _pending, _record
+from .binance_close_recovery import _encode, _pending, _record, _validate_retained
 from .binance_execution_scope import BinanceExecutionScope
-from .binance_instrument_units import instrument_asset_units
+from .binance_instrument_units import (
+    instrument_asset_units,
+    verify_reported_margin_asset,
+)
 from .binance_open_intents import OpenIntentError
 from .binance_terminal_fills import _text
 from .positions import PositionsStore
@@ -77,18 +79,17 @@ def retain_closing_inventory(
             position, request = pending
             assets = instrument_asset_units(instrument, position.symbol, scope)
             record = _record(connection, client_id)
-            if record is None or record[0] != request:
+            if record is None:
                 raise OpenIntentError("exact retained closing fills are required")
-            _, order, trades, encoded = record
-            evidence = _evidence(
-                position, scope, client_id, json.loads(order), json.loads(trades)
+            _, evidence = _validate_retained(
+                position, scope, client_id, request, record
             )
-            if encoded != _encode(asdict(evidence)):
-                raise OpenIntentError("terminal closing evidence changed")
+            execution = evidence.execution
+            _, _, trades_json, _ = record
+            verify_reported_margin_asset(assets, trades_json)
             with localcontext() as context:
                 # Existing execution decimal/page bounds keep all sums exact.
                 context.prec = 100
-                execution = evidence.execution
                 quantity = Decimal(execution.executed_quantity)
                 quote = Decimal(execution.quote_quantity)
                 movements: dict[str, Decimal] = {}
