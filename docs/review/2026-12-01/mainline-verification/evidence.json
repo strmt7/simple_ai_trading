@@ -1,0 +1,86 @@
+{
+  "verified_source": "a887df74d79da2c0a567f5863208a171b7de3e4a",
+  "verified_tree": "ad7d33ddabbefee041955c8750f3de8803725798",
+  "captured_at_utc": "2026-12-01T23:47:00+00:00",
+  "local_linux_python_313": {
+    "counts": {
+      "passed": 11225,
+      "failed": 9,
+      "errors": 0,
+      "skipped": 91
+    },
+    "failures_by_module": {
+      "tests.test_binance_crypto_option_perpetual_lower_bound_retained": 1,
+      "tests.test_binance_euri_redemption_parity_artifact": 1,
+      "tests.test_binance_funding_estimate_lock": 1,
+      "tests.test_binance_options_perpetual_conversion_prefilter": 2,
+      "tests.test_binance_tsm_bstock_dividend_underdebit": 1,
+      "tests.test_binance_tusd_redemption_parity_candidate": 1,
+      "tests.test_data_provenance_policy": 1,
+      "tests.test_polymarket_future_cfb_monotone_catalog": 1
+    },
+    "junit_sha256": "c50f5c5abee7cdc55485e62f0ad2ddadc73251aa7a2aa590367633e0fd5e2aa4",
+    "failure_case_ids": [
+      "tests/test_binance_crypto_option_perpetual_lower_bound_retained.py::test_contract_binds_complete_retained_population_and_frozen_costs",
+      "tests/test_binance_euri_redemption_parity_artifact.py::test_euri_source_and_retained_population_are_hash_bound",
+      "tests/test_binance_funding_estimate_lock.py::test_contract_and_retained_sources_reconstruct",
+      "tests/test_binance_options_perpetual_conversion_prefilter.py::test_v1_frozen_contract_sources_and_implementation_reconstruct",
+      "tests/test_binance_options_perpetual_conversion_prefilter.py::test_v2_repairs_only_timestamp_semantics_and_reconstructs",
+      "tests/test_binance_tsm_bstock_dividend_underdebit.py::test_contract_result_and_retained_lineage_reconstruct",
+      "tests/test_binance_tusd_redemption_parity_candidate.py::test_tusd_source_and_retained_population_are_hash_bound",
+      "tests/test_data_provenance_policy.py::test_tracked_repo_does_not_publish_synthetic_financial_evidence",
+      "tests/test_polymarket_future_cfb_monotone_catalog.py::test_retained_multi_event_parity_rejects_every_exact_relation"
+    ]
+  },
+  "hosted_linux": {
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112539",
+    "counts": {
+      "passed": 11192,
+      "failed": 9,
+      "errors": 0,
+      "skipped": 98
+    },
+    "failure_case_ids_match_local_linux": true,
+    "coverage_export_passed": true,
+    "changed_line_check_passed": true,
+    "changed_executable_application_lines": 0,
+    "posix_launchers_passed": true,
+    "artifact_upload_passed": true
+  },
+  "hosted_windows": {
+    "passed": 760,
+    "skipped": 0,
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112949",
+    "installed_shared_profile_smoke": true
+  },
+  "static_checks": {
+    "ruff": 46766916812,
+    "vulture": 46766916684,
+    "super_linter": 46766916694,
+    "codeql": 46766917038
+  },
+  "exact_source_distributions": {
+    "simple_ai_trading-0.1.0b1.tar.gz": {
+      "files": 1619,
+      "sha256": "42d0c263d5de0942d2c6993ea576b91e7790134fea05b649eeece90be4ab75d7",
+      "unexpected_entries": []
+    },
+    "simple_ai_trading-0.1.0b1-py3-none-any.whl": {
+      "files": 597,
+      "sha256": "5c042562b600ac12ecb31bb2e38310f717b4418bbe6a9d876f939a2807a94c1b",
+      "unexpected_entries": []
+    }
+  },
+  "rebuilt_wheel_installed_offline_and_passed_extended_cli_help": true,
+  "history_preparation_followup": {
+    "focused_tests_passed": 36,
+    "focused_junit_sha256": "9d6bdda6fe1d38cd812d09ac421aeab55d7b0c5c391baa24fde6d40cddaf2202",
+    "cached_original_commit_preparation_passed_with_git_network_disabled": true
+  },
+  "qualification": {
+    "venue_requests": 0,
+    "account_requests": 0,
+    "orders": 0,
+    "releases_created": 0
+  }
+}

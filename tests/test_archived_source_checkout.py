@@ -1,6 +1,7 @@
 """Verify that test archives materialize exact, declared Git files."""
 
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 
@@ -29,6 +30,48 @@ def test_generic_research_control_path_excludes_raw_data(archived_source_checkou
         archived_source_checkout(
             REVISION, ("docs/model-research/binance/raw/undeclared.json",)
         )
+
+
+@pytest.mark.parametrize("cached", [True, False])
+def test_test_history_fetches_only_when_exact_object_is_unavailable(
+    monkeypatch, cached
+):
+    commands = []
+    restored = []
+
+    def run(args, **kwargs):
+        commands.append(args)
+        assert kwargs["cwd"] == prepare_test_history.REPO_ROOT
+        return CompletedProcess(args, 0 if len(commands) > 1 or cached else 1)
+
+    monkeypatch.setattr(prepare_test_history.subprocess, "run", run)
+    monkeypatch.setattr(
+        prepare_test_history, "restore_reviewed_funding_inputs", restored.append
+    )
+    prepare_test_history.main()
+
+    assert commands[0] == [
+        "git",
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "cat-file",
+        "-e",
+        f"{prepare_test_history.HISTORICAL_TEST_TIP}^{{commit}}",
+    ]
+    if cached:
+        assert len(commands) == 1
+    else:
+        assert commands[1] == [
+            "git",
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            prepare_test_history.PUBLIC_REPOSITORY,
+            prepare_test_history.HISTORICAL_TEST_TIP,
+        ]
+        assert commands[2:] == commands[:1]
+    assert restored == [prepare_test_history.REPO_ROOT]
 
 
 @pytest.mark.parametrize("conflict", [None, "sidecar", "destination", "concurrent"])

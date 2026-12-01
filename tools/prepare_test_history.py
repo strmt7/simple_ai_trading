@@ -61,34 +61,38 @@ def restore_reviewed_funding_inputs(root: Path) -> None:
 
 
 def main() -> None:
-    # Fetch the exact object without changing branches, tags or FETCH_HEAD.
-    subprocess.run(
-        [
-            "git",
-            "fetch",
-            "--no-tags",
-            "--no-write-fetch-head",
-            "--no-recurse-submodules",
-            PUBLIC_REPOSITORY,
-            HISTORICAL_TEST_TIP,
-        ],
+    inspect = [
+        "git",
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "cat-file",
+        "-e",
+        f"{HISTORICAL_TEST_TIP}^{{commit}}",
+    ]
+    available = subprocess.run(
+        inspect,
         cwd=REPO_ROOT,
-        check=True,
-        timeout=300,
-    )
-    subprocess.run(
-        [
-            "git",
-            "--no-replace-objects",
-            "--no-lazy-fetch",
-            "cat-file",
-            "-e",
-            f"{HISTORICAL_TEST_TIP}^{{commit}}",
-        ],
-        cwd=REPO_ROOT,
-        check=True,
+        stderr=subprocess.DEVNULL,
+        check=False,
         timeout=10,
     )
+    if available.returncode:
+        # Fetch the exact object without changing branches, tags or FETCH_HEAD.
+        subprocess.run(
+            [
+                "git",
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                PUBLIC_REPOSITORY,
+                HISTORICAL_TEST_TIP,
+            ],
+            cwd=REPO_ROOT,
+            check=True,
+            timeout=300,
+        )
+        subprocess.run(inspect, cwd=REPO_ROOT, check=True, timeout=10)
     restore_reviewed_funding_inputs(REPO_ROOT)
 
 

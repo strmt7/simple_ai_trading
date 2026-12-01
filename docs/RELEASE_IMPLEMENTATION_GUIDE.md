@@ -11,9 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Broad Linux | `b2556ace` passed 11,149 tests with 98 skips, 11 baseline failures and zero test errors. Changed-line coverage was 99%. Both POSIX launchers and the artifact upload passed. | Recover the original input dependencies and resolve the provenance audit. Run the same gate on the eventual release revision. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) |
-| Native Windows | `c5bb5682` passed native UI, package, exact recovery and resource tests. The extracted candidate passed native status deadline and shutdown checks and the shared-profile Stop smoke. | Prove two independently built installed versions address an enrolled profile. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46765340120/job/143064602496) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b2556ace`. | Recheck exact final source and reconcile scanner coverage, alert disposition and dependency availability. [Workflow run](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b2556aceaa3e363445f9d5feb39f6b7ab1cb6a0a) |
+| Local Linux | The full Python 3.13 suite on `a887df74` passed 11,225 tests with 91 skips, nine known failures and zero errors. The two restored funding cases passed. | Recover original inputs for eight historical cases and resolve the provenance audit. [Verification record](review/2026-12-01/mainline-verification/evidence.json) |
+| Hosted Linux | `a887df74` passed 11,192 tests with 98 skips, nine known failures and zero errors. The failure IDs match the local run. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112539) |
+| Native Windows | `a887df74` passed 760 tests covering terminal and recovery behavior. The extracted candidate also passed native UI, status deadline, shutdown and the two-installation shared-profile Stop smoke. | Prove two independently built installed versions address an enrolled profile. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112949) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
 | Native profile | Two distinct source-revision wheels observed and stopped a shared synthetic profile offline while preserving each install's default state. The hosted Windows smoke exercised both native launches through `run-gui.cmd` using two installs of one archive. | Qualify an upgrade between two independently built native versions with pending recovery. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Cross-install proof](review/2026-12-01/installed-profile-continuity/evidence.json) |
@@ -21,14 +22,14 @@ GitHub connector. The user owns release approval.
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The mandatory handoffs shrank from 16,309 to 8,722 UTF-8 bytes before the guide link. CI emits compact test counts and a coverage total. The full coverage artifacts and immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Development context | The two mandatory handoffs total 8,806 UTF-8 bytes, 46% below the beginning of this pass. CI emits compact test counts and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
 the original receipt hashes. Test preparation now restores those three
-files to their original ignored paths, and the funding prefilter and
-staking tests passed locally. Eight original-input cases remain for the
-next hosted comparison. [Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Restoration evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json)
+files to their original ignored paths. The funding prefilter and staking
+tests passed locally and on GitHub. Eight original-input cases remain.
+[Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Restoration evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json)
 
 The financial registry still records zero qualified stable edges. Exercise
 software routes with offline fixtures until native data, account scope,
@@ -46,8 +47,11 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    classifying a broader failure as a regression.
 3. For a retained-input failure, identify the exact source locator, digest,
    original revision and completeness checks from its test and study contract.
-   Reuse available original objects first. Apply the existing capture
-   prerequisites before any new source access. Record the missing condition
+   Run `uv run --no-sync python -m tools.prepare_test_history` in the source
+   checkout. Preparation uses the local exact historical commit when present.
+   It restores reviewed funding bytes after checking their original digests.
+   Apply the existing capture prerequisites before any new source access.
+   Record the missing condition
    when an original remains unavailable. Check the absent option ticker and
    futures premium snapshots, bStock token list and Polymarket holding-yield
    raw input against the canonical result ledgers. EURI and TUSD share a
