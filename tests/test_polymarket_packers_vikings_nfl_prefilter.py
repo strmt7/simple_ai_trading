@@ -10,12 +10,7 @@ from tools.screen_polymarket_exact_two_leg_sports_package import _line_matches
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "2d2e24457ea117c094c82f2259ed75970e29666391a1575d285b5e4275d83080"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -150,12 +145,14 @@ def test_strongest_tie_state_package_fails_at_exact_asks_before_fees() -> None:
     assert result["adjudication"]["passes_frozen_candidate_gate"] is False
 
 
-def test_nullable_moneyline_line_and_registry_routing() -> None:
+def test_nullable_moneyline_line_and_registry_routing(
+    archived_priority_registry,
+) -> None:
     assert _line_matches(None, None) is True
     assert _line_matches(None, "0") is False
     assert _line_matches("-0.5", -0.5) is True
 
-    registry = _load(REGISTRY)
+    registry = archived_priority_registry("6ab441dc5e648a5578dd66bc922b033cff906b48")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
     row = next(

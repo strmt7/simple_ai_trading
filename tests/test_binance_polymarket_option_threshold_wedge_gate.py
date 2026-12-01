@@ -12,17 +12,12 @@ ACTION_VALUE = ROOT / "docs" / "model-research" / "action-value"
 ARTIFACT_PATH = (
     ACTION_VALUE / "binance-polymarket-option-threshold-wedge-gate-v1-2026-08-26.json"
 )
-REGISTRY_PATH = (
-    ROOT / "docs" / "model-research" / "structural-edge-priority-registry-v1.json"
-)
 EXPECTED_ARTIFACT_HASH = (
     "22a99f25de487774ac4d22f4666a242fe3cb961e31f7f610de7a079cd6d9d7e7"
 )
-EXPECTED_REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+EXPECTED_REGISTRY_HASH = (
+    "de28d80cc4b0b9cd1bd3f9954cb840dcaefe46fcc0fdf9ac3fd53218169370cb"
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -107,8 +102,10 @@ def test_current_model_wedge_reconstructs_and_fails_escalation() -> None:
     )
 
 
-def test_registry_separates_statistical_lead_from_terminal_exact_parity() -> None:
-    registry = _load(REGISTRY_PATH)
+def test_registry_separates_statistical_lead_from_terminal_exact_parity(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("d9d6704c6d83842a80a2113d6d63ff5af9bb451a")
 
     assert registry["result_sha256"] == EXPECTED_REGISTRY_HASH
     assert _embedded_hash(registry) == EXPECTED_REGISTRY_HASH

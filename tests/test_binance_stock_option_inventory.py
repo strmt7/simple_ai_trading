@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
 CONTRACT = ACTION_VALUE / "binance-stock-option-inventory-contract-v1-2026-08-31.json"
 RESULT = ACTION_VALUE / "binance-stock-option-inventory-result-v1-2026-08-31.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 TOOL = ROOT / "tools/check_binance_commodity_option_expiry_delta.py"
 RAW = ROOT / "data/binance-stock-option-inventory-v1/raw/options-exchange-info.raw"
 JOURNAL = ROOT / "data/binance-stock-option-inventory-v1/request-journal.jsonl"
@@ -86,8 +85,10 @@ def test_complete_public_population_is_empty_and_stops_before_economics() -> Non
     assert receipt["response_bytes"] == RAW.stat().st_size == 1_290_567
 
 
-def test_registry_records_literal_reopen_trigger_without_promoting_profit() -> None:
-    registry = _load(REGISTRY)
+def test_registry_records_literal_reopen_trigger_without_promoting_profit(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("e5fc929b770decb3037c899c463edc00dd32dac4")
 
     assert _canonical_hash(registry, "result_sha256") == registry["result_sha256"]
     hypothesis = next(

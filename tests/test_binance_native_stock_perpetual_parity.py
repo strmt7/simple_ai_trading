@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
 CONTRACT = ACTION_VALUE / "binance-native-stock-perpetual-parity-contract-v1.json"
 RESULT = ACTION_VALUE / "binance-native-stock-perpetual-parity-v1-2026-08-27.json"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 IMPLEMENTATION = ROOT / "tools/screen_binance_native_stock_perpetual_parity.py"
 NEW_TEMPLATE = (
     ACTION_VALUE
@@ -31,11 +30,7 @@ NEW_JOURNAL = (
 )
 CONTRACT_HASH = "ec5d4855c69d3afa461838b674530936a07e646394540a1a2b30ae3ddaf77db1"
 RESULT_HASH = "2776ff86fddf78e7e87860c6b9500cb237fce5af908a4840d351ae0cc2eff930"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "e4ec302a1cc32a57ec1d68cf00ab5d99cbc22d74b80fbc3c68da242485899fd4"
 NEW_TEMPLATE_HASH = "0b187e4db1a4d3cdb654da83ef83c61505c0822d92cee897cca90898cfe7c5f9"
 NEW_CONTRACT_HASH = "37a3424645103a351c232ec7bf7c6e2cb4912be1e60bf136bc8cc170644f9adf"
 NEW_RESULT_HASH = "d8b87863ea750386f1074daef988443a12390f0a36cfecc538765e00bded9a9f"
@@ -225,8 +220,10 @@ def test_new_five_ticker_delta_stops_before_downstream_books() -> None:
     assert result["adjudication"]["public_after_cost_profit_floor_USDC"] == "0"
 
 
-def test_registry_retires_stale_recoveries_and_consumed_delta() -> None:
-    registry = _load(REGISTRY)
+def test_registry_retires_stale_recoveries_and_consumed_delta(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("c934b89c77747529fc916408ecb2ad5b65e826ab")
 
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH

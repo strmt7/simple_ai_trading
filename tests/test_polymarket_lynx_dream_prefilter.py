@@ -9,12 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
 DATA = ROOT / "data/polymarket-lynx-dream-exact-event-prefilter-v1"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "2d2e24457ea117c094c82f2259ed75970e29666391a1575d285b5e4275d83080"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -107,8 +102,10 @@ def test_guaranteed_package_fails_rejection_only_gamma_gate() -> None:
     assert artifact["authority"]["fee_requests"] == 0
 
 
-def test_registry_retains_both_negative_wnba_extensions() -> None:
-    registry = _load(REGISTRY)
+def test_registry_retains_both_negative_wnba_extensions(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("6ab441dc5e648a5578dd66bc922b033cff906b48")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
     row = next(

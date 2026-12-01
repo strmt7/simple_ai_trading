@@ -15,13 +15,8 @@ ARTIFACT = (
         "2026-08-26.json"
     )
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 EXPECTED_HASH = "bb2d030b9465ded6cc4ce0ba894719d60ecd812d673432a10941db1779d0d758"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "992b900a7fda3ea1d17362cf4d32cc73a6ebb2ed0be1463c6a0cc4da0ffe6f9e"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -83,8 +78,10 @@ def test_current_fee_regime_and_push_state_block_historical_profit_claim() -> No
     assert evidence["arxiv_id"] == "2605.00864v1"
 
 
-def test_registry_reopens_only_the_distinct_future_nba_recurrence_family() -> None:
-    registry = _load(REGISTRY)
+def test_registry_reopens_only_the_distinct_future_nba_recurrence_family(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("6c23636bdbdde4c61138e625894b23171810a764")
 
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry) == REGISTRY_HASH

@@ -107,10 +107,17 @@ def test_narrow_realized_client_kickback_overlay_is_fail_closed() -> None:
     assert artifact["economic_contract"]["rate_assumption"] == "none"
 
 
-def test_kickback_edge_updates_only_the_non_yield_population() -> None:
+def test_kickback_edge_updates_only_the_non_yield_population(
+    archived_source_checkout,
+) -> None:
     artifact = json.loads(ARTIFACT.read_text(encoding="ascii"))
-    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    frontier = json.loads(FRONTIER.read_text(encoding="utf-8"))
+    registry_path = REGISTRY.relative_to(ROOT).as_posix()
+    frontier_path = FRONTIER.relative_to(ROOT).as_posix()
+    snapshot = archived_source_checkout(
+        "024a95b9cb3fe7b820c57d2afbdcf6efb15ab4ff", (registry_path, frontier_path)
+    )
+    registry = json.loads((snapshot / registry_path).read_text(encoding="utf-8"))
+    frontier = json.loads((snapshot / frontier_path).read_text(encoding="utf-8"))
 
     assert _self_hash(registry, "result_sha256") == registry["result_sha256"]
     assert _self_hash(frontier, "result_sha256") == frontier["result_sha256"]

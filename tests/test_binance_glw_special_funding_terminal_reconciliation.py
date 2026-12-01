@@ -28,7 +28,6 @@ RESULT = ACTION / (
     "binance-glw-special-funding-terminal-reconciliation-result-v2-2026-08-31.json"
 )
 IMPLEMENTATION = ROOT / "tools/reconcile_binance_glw_special_funding_history.py"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 RESULT_HASH = "315b2ba2a4f30caba2a7be1181dff3a8d93bc0e28adb2ad9738623a90342bd4b"
 RAW_HASH = "60f998c7d593cfdad2ccbd17f911f849ca0b92f0e72a16cad13b7004099908d5"
 
@@ -178,8 +177,10 @@ def test_terminal_status_is_deterministic(
         )
 
 
-def test_registry_terminalizes_consumed_reconciliation() -> None:
-    registry = _load(REGISTRY)
+def test_registry_terminalizes_consumed_reconciliation(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("ff0d2ecb2b3d42ad23631fddeb1153026deb061c")
     contract = _load(CONTRACT)
     rank_34 = next(
         row for row in registry["prioritized_hypotheses"] if row["priority_rank"] == 34

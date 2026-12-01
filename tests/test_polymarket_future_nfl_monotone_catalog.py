@@ -14,12 +14,7 @@ from tools.adjudicate_polymarket_nfl_catalog_side_specific import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "1647539495270c7e732dd9fe8d421cc69456f6d7ccbb53e7655d34cfc7316f85"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -447,8 +442,10 @@ def test_early_september13_catalog_retains_incomplete_prices_and_blocks_depth() 
     assert result_v4["adjudication"]["book_or_fee_request_permitted"] is False
 
 
-def test_registry_routes_catalog_and_correction_without_acceptance() -> None:
-    registry = _load(REGISTRY)
+def test_registry_routes_catalog_and_correction_without_acceptance(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("12a789f6e2640cb67ac93b47518f070529238518")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
     row = next(

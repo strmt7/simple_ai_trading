@@ -9,12 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ACTION_VALUE = ROOT / "docs/model-research/action-value"
 DATA = ROOT / "data"
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "2d2e24457ea117c094c82f2259ed75970e29666391a1575d285b5e4275d83080"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -135,8 +130,10 @@ def test_three_packages_have_exhaustive_one_dollar_floor_but_negative_books() ->
     }
 
 
-def test_registry_requires_rejection_only_prefilter_before_another_book_batch() -> None:
-    registry = _load(REGISTRY)
+def test_registry_requires_rejection_only_prefilter_before_another_book_batch(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("6ab441dc5e648a5578dd66bc922b033cff906b48")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
     row = next(

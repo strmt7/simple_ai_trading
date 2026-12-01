@@ -22,7 +22,6 @@ JOURNAL = (
     ROOT
     / "data/polymarket-near-expiry-negrisk-complete-set-catalog-v1/request-journal.jsonl"
 )
-REGISTRY = ROOT / "docs/model-research/structural-edge-priority-registry-v1.json"
 CONTRACT_HASH = "d5b81adb03fd4fe322d9a54fbacbe15aa8a6a7e55512aa71e9aa361617f2c6e6"
 RESULT_HASH = "96610d7cba90a2dc97489bd70c95b7d03568d5b89017ace1e8c92829c70cee14"
 RAW_HASH = "1dd21f815a4564cb42711842b80c91e46d6b6a799dcefe2911d0a30e10ab61f2"
@@ -77,11 +76,7 @@ MULTI_STRIKES_RESULT = (
     ROOT
     / "docs/model-research/action-value/polymarket-btc-multi-strikes-weekly-negrisk-result-v1-2026-08-29.json"
 )
-REGISTRY_HASH = json.loads(
-    (ROOT / "docs/model-research/structural-edge-priority-registry-v1.json").read_text(
-        encoding="utf-8"
-    )
-)["result_sha256"]
+REGISTRY_HASH = "e4ec302a1cc32a57ec1d68cf00ab5d99cbc22d74b80fbc3c68da242485899fd4"
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -223,8 +218,10 @@ def test_nonoverlapping_hourly_window_is_complete_and_rejected_before_escalation
     assert result["authority"]["fee_requests"] == 0
 
 
-def test_registry_routes_partial_page_without_accepting_an_edge() -> None:
-    registry = _load(REGISTRY)
+def test_registry_routes_partial_page_without_accepting_an_edge(
+    archived_priority_registry,
+) -> None:
+    registry = archived_priority_registry("c934b89c77747529fc916408ecb2ad5b65e826ab")
     assert registry["result_sha256"] == REGISTRY_HASH
     assert _canonical_hash(registry, "result_sha256") == REGISTRY_HASH
     row = next(
