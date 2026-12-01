@@ -323,7 +323,7 @@ def _runtime_interlock(
 ) -> RuntimeLeaseInterlock:
     if interlock is None:
         interlock = RuntimeLeaseInterlock(
-            BinanceRuntimeControl(Path(store.root) / "binance_runtime_control.sqlite3"),
+            BinanceRuntimeControl.for_positions_root(store.root),
             os.environ.get(BINANCE_RUNTIME_LEASE_ENV, ""),
         )
     if not isinstance(interlock, RuntimeLeaseInterlock) or not isinstance(
@@ -342,6 +342,7 @@ def submit_durable_open(
     *,
     interlock: RuntimeLeaseInterlock | None = None,
     execution_enrollment_path: Path | None = None,
+    expected_pause_epoch: int | None = None,
 ) -> BinanceOpeningResult:
     """Persist uncertainty before transmission and inventory before admission release."""
     position = replace(position)
@@ -377,7 +378,9 @@ def submit_durable_open(
         )
 
     try:
-        pause_epoch = authority.opening_pause_epoch()
+        pause_epoch = expected_pause_epoch
+        if pause_epoch is None:
+            pause_epoch = authority.opening_pause_epoch()
         storage.verify(scope=scope)
         with authority.submission_guard(expected_pause_epoch=pause_epoch):
             storage.verify(scope=scope)
@@ -419,6 +422,7 @@ def _submit_durable_open_position(
     *,
     interlock: RuntimeLeaseInterlock | None = None,
     execution_enrollment_path: Path | None = None,
+    expected_pause_epoch: int | None = None,
 ) -> OpenPosition:
     return submit_durable_open(
         client,
@@ -426,6 +430,7 @@ def _submit_durable_open_position(
         store,
         interlock=interlock,
         execution_enrollment_path=execution_enrollment_path,
+        expected_pause_epoch=expected_pause_epoch,
     ).position
 
 

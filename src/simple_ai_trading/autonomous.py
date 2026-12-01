@@ -8,8 +8,8 @@ The autonomous loop is deliberately conservative:
 * Writes a heartbeat artifact after every iteration so operators can see
   liveness from another shell or from the TUI.
 * Reads a small control file each iteration.  The file contains one of
-  ``RUNNING``, ``PAUSED``, ``STOPPING``.  A separate command
-  (``autonomous pause/resume/stop``) just rewrites that file.
+  ``RUNNING``, ``PAUSED``, ``STOPPING``. Operator commands also update the
+  enrolled runtime that governs native opening authority.
 * Uses an objective-tagged model artifact so the user can flip between
   Conservative, Regular, and Aggressive without rebooting.
 
@@ -54,6 +54,7 @@ from .binance_owned_execution import (
     _submit_close_position as _submit_close_position,
     _submit_durable_close_position as _submit_durable_close_position,
     _next_close_client_order_id as _next_close_client_order_id,
+    _runtime_interlock,
 )
 from .binance_capital_state import (
     CapitalGuard,
@@ -63,6 +64,7 @@ from .binance_capital_state import (
     utc_day_index as _safe_day_ms,
 )
 from .binance_paper import BinancePaperBroker
+from .binance_runtime_control import RuntimeControlError, RuntimeLeaseInterlock
 from .execution_lifecycle import ExecutionLifecyclePlan, build_execution_lifecycle_plan
 from .intervals import interval_milliseconds
 from .logging_ext import configure as configure_logging
@@ -919,6 +921,26 @@ def _entry_gate(
     )
 
 
+def _opening_pause_epoch(authority: RuntimeLeaseInterlock) -> int | None:
+    try:
+        return authority.opening_pause_epoch()
+    except (RuntimeControlError, OSError, sqlite3.Error):
+        return None
+
+
+def _durable_stop_requested(authority: RuntimeLeaseInterlock) -> bool:
+    if not authority.lease_id:
+        return False
+    try:
+        snapshot = authority.control.snapshot()
+        return (
+            snapshot.state == "stop_requested"
+            and snapshot.lease_id == authority.lease_id
+        )
+    except (RuntimeControlError, OSError, sqlite3.Error):
+        return False
+
+
 def run_loop(
     client: BinanceClient,
     runtime: RuntimeConfig,
@@ -942,6 +964,7 @@ def run_loop(
         api_budget_report = ensure_api_budget_headroom(runtime, client)
         logger.info("autonomous api-budget %s", summarize_api_budget(api_budget_report))
     store = PositionsStore(root=cfg.positions_root)
+    opening_authority = None if cfg.dry_run else _runtime_interlock(store, None)
     paper_broker: BinancePaperBroker | None = None
     if cfg.dry_run:
         journal_path = (
@@ -1014,7 +1037,10 @@ def run_loop(
         while True:
             iteration += 1
             state = control.state()
-            if state == STATE_STOPPING:
+            if state == STATE_STOPPING or (
+                opening_authority is not None
+                and _durable_stop_requested(opening_authority)
+            ):
                 mark_price = _stop_close_mark_price(
                     client, runtime, store, last_mark_price, logger
                 )
@@ -1097,6 +1123,11 @@ def run_loop(
                         and int(strategy.max_open_positions) > len(open_positions)
                         and not same_instrument_open
                     )
+                pause_epoch = (
+                    None
+                    if opening_authority is None
+                    else _opening_pause_epoch(opening_authority)
+                )
                 decision = decision_fn(client, runtime, strategy, objective)
             except BinanceAPIError as err:
                 network_errors += 1
@@ -1495,6 +1526,19 @@ def run_loop(
                 symbol=runtime.symbol,
                 market_type=runtime.market_type,
             )
+            # Revoked entry authority cannot suppress the owned exits above.
+            if (
+                gate.allowed
+                and decision.side in {"LONG", "SHORT"}
+                and opening_authority is not None
+                and (
+                    pause_epoch is None
+                    or pause_epoch != _opening_pause_epoch(opening_authority)
+                )
+            ):
+                gate = replace(
+                    gate, allowed=False, reason="runtime-opening-authority-revoked"
+                )
             if decision.side in {"LONG", "SHORT"} and gate.allowed:
                 if cfg.dry_run:
                     if paper_broker is None:
@@ -1558,8 +1602,16 @@ def run_loop(
                             )
                         position, paper_result = paper_broker.open_position(position)
                     else:
+                        if opening_authority is None or pause_epoch is None:
+                            raise ValueError(
+                                "native opening requires pre-inference authority"
+                            )
                         position = _submit_durable_open_position(
-                            client, position, store
+                            client,
+                            position,
+                            store,
+                            interlock=opening_authority,
+                            expected_pause_epoch=pause_epoch,
                         )
                 except (BinanceAPIError, ValueError, OSError) as exc:
                     logger.error(

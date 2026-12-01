@@ -48,8 +48,8 @@ evidence when those families are selected.
   binds the original controller and files. Preserve Stop and UNKNOWN through
   storage loss, migration and explicit rearm. Account UID qualification and
   universal native write fencing remain open.
-- [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
-  binds the persisted Pause epoch at dispatch. The
+- [Binance operator authority](review/2026-12-01/binance-operator-authority/review.md)
+  binds control through inference and dispatch. The
   [scoped loss policy](BINANCE_CAPITAL_POLICY.md) governs ordinary and paired
   opening authority. Continue independent supervision and remaining writer
   integration. The [release reassessment](review/2026-12-01/release-reassessment/review.md)

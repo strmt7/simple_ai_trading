@@ -15,6 +15,7 @@ import importlib.util
 import json
 import math
 import random
+import sqlite3
 import subprocess  # nosec B404
 import sys
 import time
@@ -25,6 +26,7 @@ from .binance_account_validation import (
     account_quantity_rejection,
     futures_balance_rejection,
 )
+from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
 from .binance_owned_execution import (
     BinanceOpeningResult,
@@ -33,6 +35,7 @@ from .binance_owned_execution import (
     submit_durable_open,
     submit_durable_close,
 )
+from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_spot_cash import native_spot_cash_mark
 from .api import BinanceAPIError, BinanceClient, Candle, _default_base_url
 from .api_budget import (
@@ -18106,6 +18109,28 @@ def _build_autonomous_decision_fn(
     return decide, None, model_notice
 
 
+def _autonomous_binance_control_required(
+    controller: BinanceRuntimeControl, store: PositionsStore, *, execution: object
+) -> bool:
+    """Recognize native authority even if part of its enrollment is missing."""
+    if execution == "live":
+        return True
+    storage = BinanceExecutionStorage(store.opening_intents, controller)
+    for path in (
+        controller.ledger_path,
+        controller.enrollment_path,
+        controller.lock_path,
+        controller.close_lock_path,
+        cast(Path, storage.enrollment_path),
+    ):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
 def command_autonomous(args: argparse.Namespace) -> int:
     from .ai_start_gate import evaluate_ai_start_gate
     from .autonomous import (
@@ -18383,23 +18408,55 @@ def command_autonomous(args: argparse.Namespace) -> int:
             f"opened={result.opened_trades} closed={result.closed_trades} skipped={result.skipped_entries}"
         )
         return 0
-    if action == "pause":
-        control.write(STATE_PAUSED, note="CLI pause")
-        print("autonomous: PAUSED")
-        return 0
-    if action == "resume":
-        control.write(STATE_RUNNING, note="CLI resume")
-        print("autonomous: RUNNING")
+    if action in {"pause", "resume"}:
+        paused = action == "pause"
+        store = PositionsStore()
+        controller = BinanceRuntimeControl.for_positions_root(store.root)
+        execution = control.read().get("execution")
+        try:
+            if _autonomous_binance_control_required(
+                controller, store, execution=execution
+            ) and (execution != "paper" or controller.snapshot().state == "running"):
+                controller.set_paused(paused, reason=f"operator_{action}")
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                f"autonomous: {action} blocked by Binance runtime control ({exc})\n"
+                f"Autonomous data directory {controller.ledger_path.parent}",
+                file=sys.stderr,
+            )
+            return 2
+        state = STATE_PAUSED if paused else STATE_RUNNING
+        control.write(state, note=f"CLI {action}")
+        print(f"autonomous: {state}")
         return 0
     if action == "stop":
-        previous_state = str(control.read().get("state") or STATE_STOPPED)
+        previous = control.read()
+        previous_state = str(previous.get("state") or STATE_STOPPED)
         store = PositionsStore()
+        controller = BinanceRuntimeControl.for_positions_root(store.root)
+        receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
+        stop_epoch = None
+        try:
+            if _autonomous_binance_control_required(
+                controller, store, execution=previous.get("execution")
+            ):
+                stop_epoch = controller.request_stop().stop_epoch
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                "autonomous: STOPPING; close_incomplete durable Binance Stop "
+                f"unavailable ({exc}){receipt}",
+                file=sys.stderr,
+            )
+            control.write(STATE_STOPPING, note="CLI stop")
+            return 2
+        if stop_epoch is not None:
+            receipt += f"\nBinance Stop latched at epoch {stop_epoch}."
         positions, ledger_errors = store.load_validated_open()
         control.write(STATE_STOPPING, note="CLI stop")
         if ledger_errors:
             print(
                 "autonomous: STOPPING; close_incomplete "
-                f"ledger_errors={len(ledger_errors)} {', '.join(ledger_errors[:5])}",
+                f"ledger_errors={len(ledger_errors)} {', '.join(ledger_errors[:5])}{receipt}",
                 file=sys.stderr,
             )
             return 2
@@ -18409,7 +18466,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
             )
             if intent_reason:
                 print(
-                    f"autonomous: STOPPING; close_incomplete {intent_reason}",
+                    f"autonomous: STOPPING; close_incomplete {intent_reason}{receipt}",
                     file=sys.stderr,
                 )
                 return 2
@@ -18418,16 +18475,22 @@ def command_autonomous(args: argparse.Namespace) -> int:
                 print(
                     "autonomous: STOPPING; close_incomplete "
                     f"tracked_positions={len(positions)} no active worker acknowledged the request; "
-                    "positions remain open and require reconciliation",
+                    f"positions remain open and require reconciliation{receipt}",
                     file=sys.stderr,
                 )
                 return 2
+            if stop_epoch is not None:
+                print(
+                    "autonomous: STOPPING; durable Stop latched, reconciliation pending "
+                    f"tracked_positions=0{receipt}"
+                )
+                return 0
             control.write(STATE_STOPPED, note="CLI stop; already flat")
-            print("autonomous: STOPPED; tracked_positions=0")
+            print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
             return 0
         print(
             "autonomous: STOPPING; request accepted by the single execution worker "
-            f"tracked_positions={len(positions)}"
+            f"tracked_positions={len(positions)}{receipt}"
         )
         return 0
     # status

@@ -828,6 +828,152 @@ def test_command_autonomous_stop_accepts_flat_fresh_store(
     assert not store.open_path.exists()
 
 
+def test_command_autonomous_stop_latches_enrolled_control_without_legacy_state(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(PositionsStore(), scope)
+    before_epoch = authority.control.snapshot().stop_epoch
+    assert not path.exists()
+
+    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 0
+    assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
+    output = capsys.readouterr().out.splitlines()
+    assert "reconciliation pending" in output[0]
+    stop_epoch = before_epoch + 1
+    assert f"Binance Stop latched at epoch {stop_epoch}." in output
+
+    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 0
+    assert authority.control.snapshot().stop_epoch == stop_epoch
+
+
+@pytest.mark.parametrize(
+    "damage", ["missing-marker", "replaced-database", "lost-control"]
+)
+def test_command_autonomous_stop_rejects_lost_enrolled_control(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, damage
+):
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    store = PositionsStore()
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope)
+    control = authority.control
+    resources = (
+        control.ledger_path,
+        control.lock_path,
+        control.close_lock_path,
+        control.enrollment_path,
+    )
+    if damage == "missing-marker":
+        control.enrollment_path.unlink()
+    elif damage == "replaced-database":
+        control.ledger_path.replace(tmp_path / "retained-control.sqlite3")
+        control.ledger_path.write_bytes(b"synthetic replacement")
+    else:
+        for resource in resources:
+            resource.unlink()
+    before = {
+        resource: resource.read_bytes() if resource.is_file() else None
+        for resource in resources
+    }
+    journal_bytes = store.opening_intents.path.read_bytes()
+
+    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "durable Binance Stop" in captured.err
+    assert str(store.root.absolute()) in captured.err
+    assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
+    assert {
+        resource: resource.read_bytes() if resource.is_file() else None
+        for resource in resources
+    } == before
+    assert store.opening_intents.path.read_bytes() == journal_bytes
+
+
+def test_command_autonomous_stop_requires_control_for_retained_native_session(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+    from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
+
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    AutonomousControl(path).write(STATE_RUNNING, execution="live")
+    controller = BinanceRuntimeControl.for_positions_root(PositionsStore().root)
+
+    assert cli.command_autonomous(argparse.Namespace(action="stop")) == 2
+    assert "durable Binance Stop" in capsys.readouterr().err
+    assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
+    assert not controller.ledger_path.exists()
+    assert not controller.enrollment_path.exists()
+    assert not controller.lock_path.exists()
+
+
+@pytest.mark.parametrize("condition", ["stop", "stale", "missing"])
+def test_command_autonomous_resume_preserves_unavailable_enrolled_authority(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, condition
+):
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_PAUSED
+    from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
+    from simple_ai_trading.entrypoint import main
+
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(PositionsStore(), scope)
+    AutonomousControl(path).write(STATE_PAUSED, execution="live")
+    authority.control.set_paused(True, reason="operator_pause")
+    if condition == "stop":
+        assert main(["autonomous", "stop"]) == 0
+    elif condition == "stale":
+        expired = (
+            authority.control.snapshot().heartbeat_at_ms
+            + authority.control.maximum_heartbeat_age_ms
+            + 1
+        )
+        monkeypatch.setattr(BinanceRuntimeControl, "_now_ms", lambda _control: expired)
+    else:
+        authority.control.enrollment_path.unlink()
+    previous_state = path.read_bytes()
+    previous_control = authority.control.ledger_path.read_bytes()
+    capsys.readouterr()
+
+    assert main(["autonomous", "resume"]) == 2
+    assert path.read_bytes() == previous_state
+    assert authority.control.ledger_path.read_bytes() == previous_control
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "resume" in output.err
+    if condition == "missing":
+        assert main(["autonomous", "pause"]) == 2
+        assert path.read_bytes() == previous_state
+        assert not authority.control.enrollment_path.exists()
+
+
+def test_paper_pause_resume_with_inactive_enrolled_control(
+    tmp_path, monkeypatch, enrolled_binance_runtime
+):
+    from simple_ai_trading.autonomous import (
+        AutonomousControl,
+        STATE_PAUSED,
+        STATE_RUNNING,
+    )
+    from simple_ai_trading.entrypoint import main
+
+    path = _autonomous_control_path(tmp_path, monkeypatch)
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(PositionsStore(), scope, start=False)
+    paper = AutonomousControl(path)
+    paper.write(STATE_RUNNING, execution="paper")
+    original = authority.control.snapshot()
+
+    assert main(["autonomous", "pause"]) == 0
+    assert paper.state() == STATE_PAUSED
+    assert main(["autonomous", "resume"]) == 0
+    assert paper.state() == STATE_RUNNING
+    assert authority.control.snapshot() == original
+
+
 def test_command_autonomous_unknown_objective(tmp_path, monkeypatch, capsys):
     _autonomous_control_path(tmp_path, monkeypatch)
     args = argparse.Namespace(action="start", objective="bogus", model="data/model.json")

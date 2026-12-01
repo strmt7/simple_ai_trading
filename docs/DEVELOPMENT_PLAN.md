@@ -306,6 +306,11 @@ Its supervisor validates response identity, shape and numeric data before it
 releases the request lock. Faulty workers are reaped within that request.
 [Foundation response review](review/2026-12-01/foundation-response-boundary/review.md)
 
+[Binance operator authority](review/2026-12-01/binance-operator-authority/review.md)
+routes Stop, Pause and Resume to the enrolled controller used by order
+admission and binds the pre-inference Pause epoch through dispatch. A delayed
+legacy status update cannot override the active lease's durable Stop.
+
 The independent gateway and all-writer acceptance remain open.
 
 Implement the architecture already specified in the capital roadmap: a small

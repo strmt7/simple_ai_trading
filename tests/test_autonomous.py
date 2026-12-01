@@ -1827,6 +1827,146 @@ def test_run_loop_live_open_submits_bot_client_order_id(
     assert opens[0].exchange_status == "FILLED"
 
 
+@pytest.mark.parametrize("stale_legacy_resume", [False, True])
+def test_cli_stop_during_inference_revokes_native_opening(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, stale_legacy_resume
+):
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    config = _make_config(
+        tmp_path,
+        dry_run=False,
+        stop_after_iterations=2,
+        positions_root=store.root,
+        control_path=AutonomousControl().path,
+    )
+    client = FakeClient(price=125.0)
+    strategy = replace(_strategy(), max_open_positions=1)
+    authority = enrolled_binance_runtime(
+        store,
+        client.execution_scope(),
+        capital_policy=_capital_policy_for(config, strategy),
+    )
+    stop_observations = []
+
+    def decide(_client, _runtime, _strategy, _objective):
+        exit_code = main(["autonomous", "stop"])
+        stop_observations.append((exit_code, authority.control.snapshot().state))
+        if stale_legacy_resume:
+            AutonomousControl().write(STATE_RUNNING, note="delayed legacy update")
+        return Decision(side="LONG", confidence=0.8, mark_price=125.0)
+
+    result = run_loop(
+        client,
+        _runtime(),
+        strategy,
+        config,
+        decision_fn=decide,
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+        reconcile_fn=lambda _client, runtime, _store: ReconciliationReport(
+            ok=True,
+            market_type=runtime.market_type,
+            symbols_checked=[runtime.symbol],
+            local_open_count=0,
+            local_live_open_count=0,
+            local_paper_open_count=0,
+            exchange_exposure_count=0,
+        ),
+    )
+
+    assert client.orders == []
+    assert stop_observations == [(0, "stop_requested")]
+    assert result.exit_reason == "operator-stop"
+    assert result.opened_trades == 0
+    assert store.opening_intents.entry_block_reason() is None
+    assert store.load_open() == []
+    output = capsys.readouterr().out.splitlines()
+    assert output[0].startswith("autonomous: STOPPING;")
+    assert str(store.root.absolute()) in output[1]
+
+
+@pytest.mark.parametrize("interruption", ["pause-resume", "missing-control"])
+def test_native_opening_requires_fresh_inference_after_authority_returns(
+    tmp_path, monkeypatch, enrolled_binance_runtime, interruption
+):
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    config = _make_config(
+        tmp_path,
+        stop_after_iterations=2,
+        dry_run=False,
+        positions_root=store.root,
+        control_path=AutonomousControl().path,
+    )
+    decisions = []
+    dispatch_iterations = []
+    transitions = []
+
+    class ObservingClient(FakeClient):
+        def place_order(self, *args, **kwargs):
+            dispatch_iterations.append(len(decisions))
+            return super().place_order(*args, **kwargs)
+
+    client = ObservingClient(price=125.0)
+    strategy = replace(_strategy(), max_open_positions=1)
+    authority = enrolled_binance_runtime(
+        store,
+        client.execution_scope(),
+        capital_policy=_capital_policy_for(config, strategy),
+    )
+    initial_epoch = authority.opening_pause_epoch()
+    original_marker = authority.control.enrollment_path
+    retained_marker = tmp_path / "retained-enrollment.json"
+    if interruption == "missing-control":
+        original_marker.replace(retained_marker)
+
+    def decide(_client, _runtime, _strategy, _objective):
+        decisions.append(Decision(side="LONG", confidence=0.8, mark_price=125.0))
+        if len(decisions) == 1:
+            if interruption == "pause-resume":
+                pause_exit = main(["autonomous", "pause"])
+                paused = authority.control.snapshot().paused
+                resume_exit = main(["autonomous", "resume"])
+                transitions.append((pause_exit, paused, resume_exit))
+            else:
+                retained_marker.replace(original_marker)
+        return decisions[-1]
+
+    result = run_loop(
+        client,
+        _runtime(),
+        strategy,
+        config,
+        decision_fn=decide,
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+        reconcile_fn=lambda _client, runtime, _store: ReconciliationReport(
+            ok=True,
+            market_type=runtime.market_type,
+            symbols_checked=[runtime.symbol],
+            local_open_count=0,
+            local_live_open_count=0,
+            local_paper_open_count=0,
+            exchange_exposure_count=0,
+        ),
+    )
+
+    assert dispatch_iterations == [2]
+    assert result.opened_trades == 1
+    assert result.skipped_entries == 1
+    expected_epoch = initial_epoch + (2 if interruption == "pause-resume" else 0)
+    observed_epoch = authority.opening_pause_epoch()
+    assert observed_epoch == expected_epoch
+    if interruption == "pause-resume":
+        assert transitions == [(0, True, 0)]
+    assert store.opening_intents.entry_block_reason() is None
+
+
 def test_open_position_uses_meta_label_size_multiplier(tmp_path: Path) -> None:
     cfg = _make_config(tmp_path, starting_reference_cash=1000.0)
     strategy = replace(

@@ -7,6 +7,7 @@ Callers must separately bind execution scope, owned assets and durable intents.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Iterator
 
 from .runtime_control import (
@@ -31,6 +32,11 @@ class BinanceRuntimeControl(RuntimeControl):
         schema_version=BINANCE_RUNTIME_CONTROL_SCHEMA_VERSION,
         label="Binance",
     )
+
+    @classmethod
+    def for_positions_root(cls, root: str | Path) -> BinanceRuntimeControl:
+        """Resolve the default control for ordinary owned Binance positions."""
+        return cls(Path(root) / "binance_runtime_control.sqlite3")
 
     @contextmanager
     def stopped_recovery_guard(self, *, timeout_seconds: float = 1.0) -> Iterator[None]:

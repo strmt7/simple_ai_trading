@@ -196,6 +196,35 @@ def test_owned_open_pause_resume_revokes_admission_before_reservation(
     assert venue.writes == ["BUY"]
 
 
+def test_supplied_inference_epoch_blocks_stale_order_but_default_still_opens(
+    tmp_path, enrolled_binance_runtime
+):
+    store = PositionsStore(tmp_path)
+    authority = enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    assert BinanceRuntimeControl.for_positions_root(str(store.root)).ledger_path == (
+        authority.control.ledger_path
+    )
+    decision_epoch = authority.opening_pause_epoch()
+    authority.control.set_paused(True, reason="operator_pause")
+    authority.control.set_paused(False, reason="operator_resume")
+    venue = Venue(store)
+
+    with pytest.raises(OpenIntentError, match="runtime authority") as denied:
+        submit_durable_open(
+            venue,
+            position(),
+            store,
+            interlock=authority,
+            expected_pause_epoch=decision_epoch,
+        )
+    assert "runtime pause epoch changed" in str(denied.value.__cause__)
+    assert venue.writes == [] and store.load_open() == []
+    assert store.opening_intents.entry_block_reason() is None
+
+    assert submit_durable_open(venue, position(), store).position
+    assert venue.writes == ["BUY"]
+
+
 @pytest.mark.parametrize(
     "damage", ["stop", "controller", "opening-marker", "capital-policy-marker"]
 )
@@ -224,6 +253,37 @@ def test_owned_close_survives_opening_authority_loss(
         close_trade_template(opened, 50000, "test"),
         store,
         reduce_only=False,
+    )
+    assert closed.trade.qty == opened.qty and store.load_open() == []
+    assert venue.writes == ["BUY", "SELL"]
+
+
+def test_owned_close_is_available_after_cli_stop_retains_the_lease(
+    tmp_path, monkeypatch, enrolled_binance_runtime
+):
+    from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    authority = enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    venue = Venue(store)
+    opened = submit_durable_open(venue, position(), store).position
+    AutonomousControl().write(STATE_RUNNING, execution="live")
+
+    assert main(["autonomous", "stop"]) == 0
+    snapshot = authority.control.snapshot()
+    assert snapshot.state == "stop_requested"
+    original_lease_retained = snapshot.lease_id == authority.lease_id
+    assert original_lease_retained
+
+    closed = submit_durable_close(
+        venue,
+        opened,
+        close_trade_template(opened, 50000, "operator-stop"),
+        store,
+        reduce_only=False,
+        interlock=authority,
     )
     assert closed.trade.qty == opened.qty and store.load_open() == []
     assert venue.writes == ["BUY", "SELL"]
