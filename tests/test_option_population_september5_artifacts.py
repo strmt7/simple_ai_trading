@@ -22,7 +22,9 @@ def load(name):
     return json.loads((FOLDER / name).read_bytes())
 
 
-def test_contracts_implementations_and_source_receipts_reconstruct():
+def test_contracts_implementations_and_source_receipts_reconstruct(
+    archived_source_checkout,
+):
     for name in (
         "source-contract.json",
         "population-contract.json",
@@ -48,8 +50,16 @@ def test_contracts_implementations_and_source_receipts_reconstruct():
         bindings = obj.get("implementation_sha256", {}) | {
             b["path"]: b["sha256"] for b in obj.get("implementations", [])
         }
+        if not bindings:
+            continue
+        source_root = archived_source_checkout(
+            "7226f19eb797ef7f44a65342a00e3740c3108e82", tuple(bindings)
+        )
         for path, expected in bindings.items():
-            assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected
+            assert (
+                hashlib.sha256((source_root / path).read_bytes()).hexdigest()
+                == expected
+            )
 
     for name in (
         "source-result.json",

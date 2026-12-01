@@ -12,6 +12,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+_ARCHIVED_REVIEW_CONTROLS = {
+    "docs/review/2026-09-04/maker-execution-review-plan.json",
+    "docs/review/2026-10-08/inventory-action-intent.json",
+    "docs/review/2026-11-09/paired-inventory-cash/intent.json",
+}
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
@@ -68,6 +73,12 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
                 and path.parts[0] in {"src", "tools"}
                 and path.suffix == ".py"
             )
+            test_source = (
+                path.parts[:1] == ("tests",)
+                and len(path.parts) == 2
+                and path.name.startswith("test_")
+                and path.suffix == ".py"
+            )
             research_control = (
                 path.parts[:2] == ("docs", "model-research") and path.suffix == ".json"
             )
@@ -76,7 +87,9 @@ def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
                 or path.as_posix() != name
                 or not (
                     source
+                    or test_source
                     or research_control
+                    or name in _ARCHIVED_REVIEW_CONTROLS
                     or name in {".gitattributes", "pyproject.toml", "uv.lock"}
                 )
             ):

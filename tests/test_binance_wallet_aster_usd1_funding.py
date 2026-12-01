@@ -104,7 +104,9 @@ def test_frozen_population_fails_before_basis_books_or_accounts() -> None:
     )
 
 
-def test_four_public_captures_are_hash_bound_and_unauthenticated() -> None:
+def test_four_public_captures_are_hash_bound_and_unauthenticated(
+    archived_source_checkout,
+) -> None:
     action_value = ROOT / "docs/model-research/action-value"
     result_paths = [
         action_value
@@ -131,10 +133,15 @@ def test_four_public_captures_are_hash_bound_and_unauthenticated() -> None:
         )
         assert _canonical_hash(result, "result_sha256") == result["result_sha256"]
         assert result["contract"]["sha256"] == contract["contract_sha256"]
+        implementations = contract["implementations"]
+        source_root = archived_source_checkout(
+            "ad58cc480a0ff8507062dd2555f4f720652fe197",
+            tuple(item["path"] for item in implementations),
+        )
         assert all(
-            hashlib.sha256((ROOT / item["path"]).read_bytes()).hexdigest()
+            hashlib.sha256((source_root / item["path"]).read_bytes()).hexdigest()
             == item["sha256"]
-            for item in contract["implementations"]
+            for item in implementations
         )
         assert receipt["status_code"] == 200
         assert receipt["response_bytes"] == raw_path.stat().st_size

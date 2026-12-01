@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from tools import review_maker_execution_semantics as review
 from tools.review_maker_execution_semantics import (
     ROOT,
     build_report,
@@ -90,12 +91,19 @@ def test_retained_full_fill_labels_cannot_identify_partial_inventory() -> None:
     assert not report["profitability_claim"]
 
 
-def test_committed_report_reconstructs_and_source_bytes_match() -> None:
+def test_committed_report_reconstructs_and_source_bytes_match(
+    monkeypatch, archived_source_checkout
+) -> None:
     report = json.loads(
         (ROOT / "docs/review/2026-09-04/maker-execution-review.json").read_bytes()
     )
+    sources = report["source_sha256"]
+    source = archived_source_checkout(
+        "2535912e138932fb68b2478f321cecc549fd3edc", tuple(sources)
+    )
+    monkeypatch.setattr(review, "ROOT", source)
     assert report == build_report()
-    for path, digest in report["source_sha256"].items():
-        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
+    for path, digest in sources.items():
+        assert hashlib.sha256((source / path).read_bytes()).hexdigest() == digest
     expected = report.pop("result_sha256")
     assert hashlib.sha256(canonical(report)).hexdigest() == expected

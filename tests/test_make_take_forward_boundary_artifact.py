@@ -7,15 +7,22 @@ from pathlib import Path
 import pytest
 
 
-def test_forward_boundary_diagnostic_is_source_bound_and_reconstructs():
+def test_forward_boundary_diagnostic_is_source_bound_and_reconstructs(
+    archived_source_checkout,
+):
     root = Path(__file__).resolve().parents[1]
     artifact = json.loads(
         (root / "docs/review/2026-09-05/make-take-forward-boundary.json").read_bytes()
     )
-    for path, expected in artifact["source_sha256"].items():
-        assert hashlib.sha256((root / path).read_bytes()).hexdigest() == expected
+    sources = artifact["source_sha256"]
+    source = archived_source_checkout(
+        "bdee35a018cf895aece53d20dcc097f27ffd4699", tuple(sources)
+    )
+    for path, expected in sources.items():
+        assert hashlib.sha256((source / path).read_bytes()).hexdigest() == expected
     spec = importlib.util.spec_from_file_location(
-        "forward_boundary_fixture", root / "tests/test_make_take_forward_evaluation.py"
+        "forward_boundary_fixture",
+        source / "tests/test_make_take_forward_evaluation.py",
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

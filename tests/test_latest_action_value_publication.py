@@ -62,7 +62,9 @@ def _verify_embedded_hash(name: str, key: str, expected: str) -> dict[str, objec
     return value
 
 
-def test_latest_action_value_publication_is_exact_round72_evidence() -> None:
+def test_latest_action_value_publication_is_exact_round72_evidence(
+    archived_source_checkout,
+) -> None:
     publication = _json("report.json")
     canonical = dict(publication)
     claimed = canonical.pop("publication_canonical_sha256")
@@ -99,11 +101,16 @@ def test_latest_action_value_publication_is_exact_round72_evidence() -> None:
             "requested": "auto",
         },
     }
-    for path_key, oid_key in (
+    publication_tools = (
         ("publisher_path", "publisher_git_blob_oid"),
         ("chart_renderer_path", "chart_renderer_git_blob_oid"),
-    ):
-        path = ROOT / str(publication[path_key])
+    )
+    source = archived_source_checkout(
+        "23d09a74e1799034706fb60192dc6b038b6cf988",
+        tuple(str(publication[path_key]) for path_key, _ in publication_tools),
+    )
+    for path_key, oid_key in publication_tools:
+        path = source / str(publication[path_key])
         assert path.is_file()
         assert _git_blob_oid(path) == publication[oid_key]
 
