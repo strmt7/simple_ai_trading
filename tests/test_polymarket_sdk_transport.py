@@ -24,6 +24,7 @@ from simple_ai_trading.polymarket_order_dispatch import (
 httpx = pytest.importorskip("httpx")
 PolyApiException = pytest.importorskip("py_clob_client_v2.exceptions").PolyApiException
 sdk_helpers = import_module("py_clob_client_v2.http_helpers.helpers")
+bounded_http = import_module("simple_ai_trading.bounded_http")
 transport_module = import_module("simple_ai_trading.polymarket_sdk_transport")
 PolymarketSdkTransport = transport_module.PolymarketSdkTransport
 
@@ -167,7 +168,7 @@ def test_incomplete_response_is_uncertain_and_always_closed(monkeypatch, mode):
     )
     if mode == "late":
         clock = iter([0, 0, 0.5, 3])
-        monkeypatch.setattr(transport_module, "monotonic", lambda: next(clock))
+        monkeypatch.setattr(bounded_http, "monotonic", lambda: next(clock))
     try:
         with pytest.raises(PolyApiException) as exc:
             transport.request("POST", CLOB_BASE_URL + "/order", data="{}")
@@ -190,7 +191,7 @@ def test_body_parsing_past_deadline_cannot_become_acceptance_or_rejection(
         clock[0] = 3.0
         return value
 
-    monkeypatch.setattr(transport_module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: clock[0])
     monkeypatch.setattr(httpx.Response, "json", late_json)
     transport = _transport(
         lambda request: httpx.Response(status, json={"success": True})

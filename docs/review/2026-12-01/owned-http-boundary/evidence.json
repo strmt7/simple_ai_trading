@@ -1,0 +1,52 @@
+{
+  "parent": "6bd895b33868468a1a80e040f168efed5297c910",
+  "combined_coverage_base": "0dcf432600521fe4a870c3626bd1a0ad7c930652",
+  "captured_at_utc": "2026-12-01T17:22:43+00:00",
+  "baseline_regressions": 1,
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "788a2b50172ac130caea2eb94cb12a1c64c585916a31660f97feb3752d90a4e4",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "ff0e9abb98af62b6066928adeb2d4b4911530ef003c1a5c0dbf1102ce5c5269a",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "b27b5041462eeeb966d9f87c8c78406c1861eee43743523a2fdc135eed9e3caa",
+    "docs/review/2026-12-01/owned-http-boundary/review.md": "21f52db22ce7fae8b72979db914b8542d7734d6f1b184e72082f3b5a7a2118c5",
+    "pyproject.toml": "3d39a29e732271f42675030a8accf1d0be86d73df4cb5164eec4a0ab1dc280dd",
+    "src/simple_ai_trading/binance_recovery_reads.py": "dc9e39133f2320ae5ed9e2b06c6cce5f23665689c6cda1599a615ea4fcc4cbcc",
+    "src/simple_ai_trading/bounded_http.py": "a5fb767db20bba3686a674f90185533bd29958203253454799140c27daa40cab",
+    "src/simple_ai_trading/owned_http_process.py": "31f1e6689fc581bae245730980eedef0a89843285e3f860b3c4eb75656a428f0",
+    "src/simple_ai_trading/owned_worker_channel.py": "0601d5c320b7491a746d357aafa71482219b1cbe9319c3c26abf146a5479c60b",
+    "src/simple_ai_trading/polymarket_inference_process.py": "04f71f4aa51075a90298a59d3ab49c18c44e044b3a5f73626a8e91b285fec678",
+    "src/simple_ai_trading/polymarket_round16_worker.py": "3f257af3ee3d93be088f8766d9614f506f582dabba66928d2e309b44715e1ef2",
+    "src/simple_ai_trading/polymarket_round21_worker.py": "8e8bd4c6b722329ef518357979f629c23782518921708d49caaeedb59b55974a",
+    "src/simple_ai_trading/polymarket_sdk_transport.py": "d92eab4032a4c7f762c3532491fa0226d6d4f48a9e16c21ea14fd1e2f6f7ac25",
+    "tests/test_binance_recovery_base_install.py": "3077bc7942be594c2aa576a2bf60e48820c50d316b970b57cf681733a295fa03",
+    "tests/test_binance_recovery_reads.py": "95178c488d82bce45eeb986733c97d2ec5daa0359f284a75b045b1e91567a17e",
+    "tests/test_owned_worker.py": "7aefac9f4ef5b3faf7f2cf575fdf58c6f5058a7ae46ad36164a6ce6997604615",
+    "tests/test_owned_worker_channel.py": "adb0914198a9b218025db32662f661c4b9607e4233fd254a09441cd8b5c451f6",
+    "tests/test_polymarket_http_process.py": "8579655c3199290b65bcd05946bfd81aded21011aa16bca8fe316b33bcfedbef",
+    "tests/test_polymarket_process_parent_exit.py": "92dcf060ae3a0ce10cdaf6695b8754e78d0da11a160a303de4654fb17934dfc9",
+    "tests/test_polymarket_sdk_transport.py": "b805a3d52759ad0a5bd4e4196a1dd7f665aa2fcc7ffb4b9cea60a36059102632",
+    "tests/test_polymarket_venue_independence.py": "3b645317dd12e91847684e8264d4fccff6994c8b86a2f32de2e0de2ed8485ead",
+    "tests/test_release_workflow.py": "49a6ef6ab86288795455f726acd3058cce71bb7b2fd8822fc4ac7220ae7d5f87",
+    "tools/smoke_windows_beta_bundle.py": "0869da5e7158ea19062ce414c76956dc6e331e00846ff3cfd6a29eb1680566f1",
+    "uv.lock": "d36b2fe401955d82b9f09d4b45787c78e73d136e56e16e2068a5c3095606169f"
+  },
+  "verification": {
+    "passing_tests": 250,
+    "skips": 1,
+    "failures": 0,
+    "junit_report_sha256": "4d5f8cdb16cc8ea2d99998c3d1ae0a93f82564862a8529cc517e9f2360e176dc",
+    "covered_changed_lines": 156,
+    "changed_lines": 156,
+    "linux_base_wheel": "passed",
+    "installed_base_dependencies": 31,
+    "loopback_signed_get": "passed",
+    "build_sha256": {
+      "simple_ai_trading-0.1.0b1-py3-none-any.whl": "3a5ef56f55734be93696ec1042975038b68c36cda0ad2e43a7f8cb1fdf5fbdde",
+      "simple_ai_trading-0.1.0b1.tar.gz": "893e644fb6f88e6a02fdbec6713db28f680d0b0294f9d8793306cb1533dc6d0f"
+    }
+  },
+  "qualification": {
+    "venue_network": "loopback only",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

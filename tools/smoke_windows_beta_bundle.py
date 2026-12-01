@@ -36,6 +36,27 @@ _OWNED_WORKER_PROBE = (
     "command = owned_worker_command('simple_ai_trading.entrypoint', '--help'); "
     "raise SystemExit(subprocess.run(command, timeout=30, check=False).returncode)"
 )
+_BINANCE_RECOVERY_HTTP_PROBE = """
+from importlib.util import find_spec
+from simple_ai_trading.binance_recovery_reads import _http_process
+
+assert find_spec("py_clob_client_v2") is None
+assert find_spec("polymarket") is None
+worker = _http_process(
+    base_url="http://127.0.0.1:1",
+    timeout_seconds=5,
+    maximum_response_bytes=4096,
+    read_only=True,
+    allowed_endpoints=("http://127.0.0.1:1/order",),
+)
+try:
+    worker.start()
+    child = worker._process
+    assert child is not None and child.poll() is None
+finally:
+    worker.close()
+assert child.poll() is not None
+"""
 
 
 def _checked(
@@ -215,6 +236,13 @@ def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
             [str(python), "-I", "-c", _OWNED_WORKER_PROBE],
             cwd=bundle,
             label="installed owned worker bootstrap",
+            timeout=45,
+            environment=environment,
+        )
+        _checked(
+            [str(python), "-I", "-c", _BINANCE_RECOVERY_HTTP_PROBE],
+            cwd=bundle,
+            label="installed Binance recovery HTTP worker",
             timeout=45,
             environment=environment,
         )

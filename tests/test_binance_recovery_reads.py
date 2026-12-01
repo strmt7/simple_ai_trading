@@ -8,10 +8,11 @@ import pytest
 
 from polymarket_worker_support import isolated_worker_script
 from simple_ai_trading import binance_recovery_reads as module
-from simple_ai_trading import polymarket_http_process as http_module
+from simple_ai_trading import owned_http_process as http_module
 from simple_ai_trading.api import BinanceAPIError
 from simple_ai_trading.binance_close_application import closing_recovery_sha256
 from simple_ai_trading.binance_open_intents import OpenIntentError
+from simple_ai_trading.bounded_http import HttpTransportError
 from simple_ai_trading.runtime_control import RuntimeControlError
 from test_binance_close_recovery import _scope, _stage
 
@@ -21,8 +22,8 @@ import hashlib,hmac,json,os,sys,time
 from pathlib import Path
 from urllib.parse import urlencode,urlsplit
 sys.path.insert(0,sys.argv[1])
-from simple_ai_trading import polymarket_http_process as engine
-from simple_ai_trading import polymarket_sdk_transport as native
+from simple_ai_trading import bounded_http as native
+from simple_ai_trading import owned_http_process as engine
 if 'RECOVERY_PARENT_SECRET' in os.environ:
     raise RuntimeError('ambient credentials inherited')
 source=json.loads(Path(sys.argv[3]).read_text())
@@ -36,7 +37,7 @@ def request(self,method,endpoint,*,headers=None,data=None,params=None):
         time.sleep(60)
     if mode=='exit': os._exit(5)
     if mode=='reject':
-        raise engine.PolyApiException(error_msg='PRIVATE-SENTINEL')
+        raise native.HttpTransportError('PRIVATE-SENTINEL')
     if mode!='policy':
         if headers != {'X-MBX-APIKEY':source['expected_api_key']}:
             raise RuntimeError('key binding differs')
@@ -46,7 +47,7 @@ def request(self,method,endpoint,*,headers=None,data=None,params=None):
         if signature != expected or values['recvWindow']!='5000':
             raise RuntimeError('signature binding differs')
     return source['order'] if endpoint.endswith('/order') else source['trades']
-native._InlineSdkTransport.request=request
+native.BoundedHttpTransport.request=request
 engine._worker(int(sys.argv[2]))
 """
 
@@ -74,7 +75,7 @@ def native_reads(tmp_path, monkeypatch):
 
         def factory(**configuration):
             settings.append(configuration)
-            worker = http_module.PolymarketHttpProcess(**configuration)
+            worker = http_module.OwnedHttpProcess(**configuration)
             worker._command = lambda descriptor: isolated_worker_script(
                 _SCRIPT,
                 str(descriptor),
@@ -254,7 +255,7 @@ def test_authenticated_child_rejects_writes_and_unlisted_endpoints(
         )
     ) as client:
         client._http.start(timeout_seconds=5)
-        with pytest.raises(Exception):
+        with pytest.raises(HttpTransportError):
             client._http.request(
                 method,
                 _scope().origin + path,

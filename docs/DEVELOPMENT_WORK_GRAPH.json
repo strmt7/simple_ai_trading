@@ -281,7 +281,7 @@
         "docs/CAPITAL_PROTECTION_ARCHITECTURE.md",
         "src/simple_ai_trading/windows_owned_job.py",
         "src/simple_ai_trading/polymarket_autonomous_runtime.py",
-        "src/simple_ai_trading/polymarket_http_process.py",
+        "src/simple_ai_trading/owned_http_process.py",
         "src/simple_ai_trading/foundation_worker_client.py",
         "docs/review/2026-12-01/durable-pause-fence/review.md",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
@@ -445,10 +445,14 @@
       "scope_refs": [
         "src/simple_ai_trading/cli.py",
         "src/simple_ai_trading/polymarket_recorder.py",
-        "src/simple_ai_trading/binance_recovery_reads.py"
+        "src/simple_ai_trading/binance_recovery_reads.py",
+        "src/simple_ai_trading/bounded_http.py",
+        "src/simple_ai_trading/polymarket_sdk_transport.py"
       ],
-      "status": "planned",
-      "title": "Cohesive source and resource-ownership refactor"
+      "status": "partially_complete",
+      "title": "Cohesive source and resource-ownership refactor",
+      "progress_evidence": "docs/review/2026-12-01/owned-http-boundary/evidence.json",
+      "remaining": "Separate product handlers, reusable research kernels and immutable evidence through verified seams, and qualify ownership and error contracts at their normal entry points."
     },
     {
       "depends_on": [

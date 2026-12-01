@@ -216,6 +216,10 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
     assert "find_native_executable()" in invocations[4][0][-1]
     assert invocations[5][1]["label"] == "installed owned worker bootstrap"
     assert "owned_worker_command" in invocations[5][0][-1]
+    assert invocations[6][1]["label"] == "installed Binance recovery HTTP worker"
+    assert (
+        invocations[6][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
+    )
     assert "PYTHONPATH" not in invocations[3][1]["environment"]
     assert all(not settings["cwd"].exists() for _, settings in invocations)
 

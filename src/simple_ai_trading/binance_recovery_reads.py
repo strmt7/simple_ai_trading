@@ -68,14 +68,9 @@ def _validated_timeout(value):
 
 
 def _http_process(**configuration):
-    try:
-        from .polymarket_http_process import PolymarketHttpProcess
-    except ImportError:
-        raise OpenIntentError(
-            "Bounded recovery requires the locked polymarket-live optional environment; "
-            "provision it in the application's isolated environment before collection."
-        ) from None
-    return PolymarketHttpProcess(**configuration)
+    from .owned_http_process import OwnedHttpProcess
+
+    return OwnedHttpProcess(**configuration)
 
 
 class BinanceRecoveryReadClient:

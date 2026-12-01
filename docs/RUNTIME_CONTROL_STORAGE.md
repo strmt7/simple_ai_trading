@@ -248,10 +248,10 @@ page share a bounded response deadline in a hidden owned worker. Exact terminal
 fills and native cash must reconcile before retention. Cached evidence causes no
 account refresh. Missing prerequisites or ambiguous responses preserve the
 unresolved obligation. No order, application, Stop completion or rearm follows.
-This API requires the existing locked optional HTTP runtime; missing dependencies
-produce an actionable isolated-setup error. The API also accepts a lazy
-`credential_provider` instead of explicit credential strings. It is called only
-after local admission and only when new evidence is required. Optional fresh
+The recovery worker uses the HTTP runtime included in the base installation.
+The API also accepts a lazy `credential_provider` instead of explicit credential
+strings. It calls that provider only after local admission and when new evidence
+is required. Optional fresh
 `RecoveryReadProgress` records conservative read states independently of retention.
 The inspected request digest is checked again by the collector before any order
 read. Storage is reverified after private configuration loading and after

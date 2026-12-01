@@ -19,15 +19,18 @@ from time import monotonic
 from typing import Mapping
 
 import httpx
-from py_clob_client_v2.exceptions import PolyApiException
-
+from .bounded_http import (
+    BoundedHttpTransport,
+    HttpDispatchAdmission,
+    HttpTransportError,
+    validate_http_limits,
+)
 from .owned_worker import owned_worker_command
 from .owned_worker_channel import (
     BOOTSTRAP_HEADER as _BOOTSTRAP_HEADER,
     read_bootstrap,
     receive_exact,
 )
-from .polymarket_order_dispatch import OrderDispatchAdmission
 from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
 
 
@@ -104,7 +107,7 @@ def _public_endpoints(values, origins, public_only):
     return frozenset(output)
 
 
-class PolymarketHttpProcess:
+class OwnedHttpProcess:
     """Own one persistent HTTP child and serialize bounded individual exchanges.
 
     A failed child is reaped before a later caller can start a fresh generation.
@@ -112,6 +115,8 @@ class PolymarketHttpProcess:
     exact-order reconciliation and opening admission to the durable gateway.
     This is process containment, not a credential-security sandbox.
     """
+
+    _user_agent = "simple-ai-trading"
 
     def __init__(
         self,
@@ -136,7 +141,7 @@ class PolymarketHttpProcess:
         endpoints = _public_endpoints(
             allowed_endpoints, origins, public_only or read_only
         )
-        self._timeout = timeout_seconds
+        self._timeout = validate_http_limits(timeout_seconds, maximum_response_bytes)
         self._maximum_reply = 6 * maximum_response_bytes + 16 * 1024
         self._bootstrap = _encode(
             {
@@ -144,8 +149,9 @@ class PolymarketHttpProcess:
                 "public_only": public_only,
                 "read_only": read_only,
                 "allowed_endpoints": sorted(endpoints),
-                "timeout_seconds": timeout_seconds,
+                "timeout_seconds": self._timeout,
                 "maximum_response_bytes": maximum_response_bytes,
+                "user_agent": self._user_agent,
             },
             _MAX_BOOTSTRAP_BYTES,
         )
@@ -164,7 +170,7 @@ class PolymarketHttpProcess:
 
     def _command(self, descriptor):
         return owned_worker_command(
-            "simple_ai_trading.polymarket_http_process", str(descriptor)
+            "simple_ai_trading.owned_http_process", str(descriptor)
         )
 
     def _drop_child(self):
@@ -268,7 +274,7 @@ class PolymarketHttpProcess:
             raise ValueError("HTTP worker startup timeout is invalid")
         deadline = monotonic() + timeout
         if not self._exchange.acquire(timeout=timeout):
-            raise PolyApiException(error_msg="SDK transport capacity deadline exceeded")
+            raise HttpTransportError("HTTP transport capacity deadline exceeded")
         try:
             self._connect(deadline)
         finally:
@@ -283,7 +289,7 @@ class PolymarketHttpProcess:
         data: object = None,
         params: Mapping[str, object] | None = None,
         deadline: float | None = None,
-        admission: OrderDispatchAdmission | None = None,
+        admission: HttpDispatchAdmission | None = None,
     ) -> object:
         now = monotonic()
         if deadline is not None and (
@@ -299,9 +305,7 @@ class PolymarketHttpProcess:
         )
         budget = deadline - now
         if budget <= 0:
-            raise PolyApiException(
-                error_msg="SDK response deadline exceeded before dispatch"
-            )
+            raise HttpTransportError("HTTP response deadline exceeded before dispatch")
         # Use the pinned native query encoder before JSON IPC. Decimal, bool,
         # null and repeated values must retain HTTPX's exact wire semantics.
         query = httpx.QueryParams(params) if params is not None else None
@@ -321,14 +325,14 @@ class PolymarketHttpProcess:
             _MAX_REQUEST_BYTES,
         )
         if not self._exchange.acquire(timeout=min(budget, TIMEOUT_MAX)):
-            raise PolyApiException(error_msg="SDK transport capacity deadline exceeded")
+            raise HttpTransportError("HTTP transport capacity deadline exceeded")
         try:
             try:
                 connection = self._connect(deadline)
             except Exception:
                 self._drop_child()
-                raise PolyApiException(
-                    error_msg="SDK response deadline exceeded or worker unavailable"
+                raise HttpTransportError(
+                    "HTTP response deadline exceeded or worker unavailable"
                 ) from None
             # Check after serialized capacity and startup, before any order frame.
             # Callback failure does not invalidate an otherwise healthy child.
@@ -364,14 +368,13 @@ class PolymarketHttpProcess:
             except Exception:
                 self._drop_child()
                 # No partial/native error can be relabeled a definitive rejection.
-                raise PolyApiException(
-                    error_msg="SDK response deadline exceeded or worker unavailable"
+                raise HttpTransportError(
+                    "HTTP response deadline exceeded or worker unavailable"
                 ) from None
             if not reply["ok"]:
-                error = PolyApiException(error_msg="SDK transport request failed")
-                error.status_code = reply["status_code"]
-                error.error_msg = reply["value"]
-                raise error
+                raise HttpTransportError(
+                    reply["value"], status_code=reply["status_code"]
+                )
             return reply["value"]
         finally:
             self._exchange.release()
@@ -383,8 +386,6 @@ class PolymarketHttpProcess:
 
 
 def _worker(descriptor):
-    from .polymarket_sdk_transport import _InlineSdkTransport
-
     connection, bootstrap = read_bootstrap(descriptor, _MAX_BOOTSTRAP_BYTES)
     with connection:
         configuration = _decode(bootstrap)
@@ -395,6 +396,7 @@ def _worker(descriptor):
             "allowed_endpoints",
             "timeout_seconds",
             "maximum_response_bytes",
+            "user_agent",
         }:
             raise ValueError("HTTP bootstrap fields differ")
         origins = configuration["base_urls"]
@@ -405,6 +407,7 @@ def _worker(descriptor):
             or not 1 <= len(origins) <= 8
             or type(public_only) is not bool
             or type(read_only) is not bool
+            or not isinstance(configuration["user_agent"], str)
             or any(
                 not isinstance(url, str) or _origin_key(url) != url for url in origins
             )
@@ -417,10 +420,11 @@ def _worker(descriptor):
         with ExitStack() as owned:
             transports = {}
             for origin in origins:
-                transport = _InlineSdkTransport(
+                transport = BoundedHttpTransport(
                     base_url=origin,
                     timeout_seconds=configuration["timeout_seconds"],
                     maximum_response_bytes=configuration["maximum_response_bytes"],
+                    user_agent=configuration["user_agent"],
                 )
                 owned.callback(transport.close)
                 transports[origin] = transport
@@ -458,19 +462,17 @@ def _worker(descriptor):
                     raise ValueError("HTTP request exceeds its origin or read policy")
                 try:
                     if monotonic() >= deadline:
-                        raise PolyApiException(
-                            error_msg="SDK request expired before dispatch"
-                        )
+                        raise HttpTransportError("HTTP request expired before dispatch")
                     reply = {
                         "ok": True,
                         "status_code": 200,
                         "value": transport.request(**request),
                     }
-                except PolyApiException as exc:
+                except HttpTransportError as exc:
                     reply = {
                         "ok": False,
                         "status_code": exc.status_code,
-                        "value": exc.error_msg,
+                        "value": exc.detail,
                     }
                 body = _encode(reply, maximum_reply)
                 connection.sendall(_HEADER.pack(sequence, len(body)) + body)

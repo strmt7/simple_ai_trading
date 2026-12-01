@@ -16,7 +16,7 @@ from polymarket_worker_support import isolated_worker_script
 pytest.importorskip("py_clob_client_v2")
 from py_clob_client_v2.exceptions import PolyApiException
 
-from simple_ai_trading import polymarket_http_process as module
+from simple_ai_trading import owned_http_process as module
 from simple_ai_trading import polymarket_sdk_transport as sdk_transport
 from simple_ai_trading.polymarket import CLOB_BASE_URL
 from simple_ai_trading.polymarket_live import (
@@ -31,6 +31,7 @@ from simple_ai_trading.polymarket_order_dispatch import (
     OrderDispatchAdmission,
     PolymarketOrderNotSent,
 )
+from simple_ai_trading.polymarket_sdk_transport import PolymarketHttpProcess
 import test_polymarket_live as live_fixture
 from test_polymarket_live_v2 import _credentials
 
@@ -42,8 +43,8 @@ import sys
 import time
 
 sys.path.insert(0, sys.argv[1])
-from simple_ai_trading import polymarket_http_process as module
-from simple_ai_trading import polymarket_sdk_transport as native
+from simple_ai_trading import bounded_http as native
+from simple_ai_trading import owned_http_process as module
 
 if "HTTP_WORKER_TEST_SECRET" in os.environ:
     raise RuntimeError("environment isolation failed")
@@ -58,9 +59,7 @@ def request(self, method, endpoint, *, headers=None, data=None, params=None):
     if mode == "exit":
         os._exit(3)
     if mode == "reject":
-        error = module.PolyApiException(error_msg={"error": "offline rejection"})
-        error.status_code = 422
-        raise error
+        raise native.HttpTransportError({"error": "offline rejection"}, status_code=422)
     if mode == "public":
         if endpoint.endswith("/version"):
             return {"version": 2}
@@ -79,7 +78,7 @@ def request(self, method, endpoint, *, headers=None, data=None, params=None):
     }
 
 
-native._InlineSdkTransport.request = request
+native.BoundedHttpTransport.request = request
 if mode == "wrong_sequence":
     original = module._HEADER
 
@@ -111,7 +110,7 @@ def make_http_process_harness(tmp_path, monkeypatch):
 
     def create(mode="normal", timeout=0.4, *, worker=None, **settings):
         if worker is None:
-            worker = module.PolymarketHttpProcess(
+            worker = PolymarketHttpProcess(
                 base_url=CLOB_BASE_URL,
                 timeout_seconds=timeout,
                 maximum_response_bytes=4096,
@@ -266,6 +265,8 @@ def test_capacity_expires_without_dispatching_another_request(harness):
     worker, _ = create(timeout=0.05)
     worker._exchange.acquire()
     try:
+        with pytest.raises(PolyApiException, match="capacity deadline"):
+            worker.start()
         with pytest.raises(PolyApiException, match="capacity deadline"):
             worker.request("POST", CLOB_BASE_URL + "/order")
         assert not children

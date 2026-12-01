@@ -31,13 +31,13 @@ def test_bootstrap_binds_parent_before_running_the_module(monkeypatch) -> None:
         return 0
 
     def run_module(module, *, run_name):
-        assert module == "simple_ai_trading.polymarket_http_process"
+        assert module == "simple_ai_trading.owned_http_process"
         assert run_name == "__main__"
         assert sys.argv[1:] == ["42"]
         calls.append("worker")
 
     command = owned_worker.owned_worker_command(
-        "simple_ai_trading.polymarket_http_process", "42"
+        "simple_ai_trading.owned_http_process", "42"
     )
     assert command[:3] == [sys.executable, "-I", "-B"]
     assert command[4] == str(os.getpid())
@@ -53,15 +53,14 @@ def test_bootstrap_binds_parent_before_running_the_module(monkeypatch) -> None:
 
 
 def test_http_worker_uses_the_owned_bootstrap() -> None:
-    pytest.importorskip("py_clob_client_v2")
-    from simple_ai_trading.polymarket_http_process import PolymarketHttpProcess
+    from simple_ai_trading.owned_http_process import OwnedHttpProcess
 
-    worker = PolymarketHttpProcess(
+    worker = OwnedHttpProcess(
         base_url="http://127.0.0.1:8080", timeout_seconds=1, maximum_response_bytes=4096
     )
 
     assert worker._command(42) == owned_worker.owned_worker_command(
-        "simple_ai_trading.polymarket_http_process", "42"
+        "simple_ai_trading.owned_http_process", "42"
     )
 
 

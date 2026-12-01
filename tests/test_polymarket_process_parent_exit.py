@@ -20,7 +20,7 @@ def _hold_http_request(origin: str, receipt: Path) -> None:
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, shutdown)
-    from simple_ai_trading.polymarket_http_process import PolymarketHttpProcess
+    from simple_ai_trading.polymarket_sdk_transport import PolymarketHttpProcess
 
     transport = PolymarketHttpProcess(
         base_url=origin, timeout_seconds=8, maximum_response_bytes=4096

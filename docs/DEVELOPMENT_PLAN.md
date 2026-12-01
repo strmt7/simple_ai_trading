@@ -448,6 +448,11 @@ returns, balances or charts must not masquerade as evidence.
 
 ### ARCH-01 — Refactor through verified seams
 
+The [owned HTTP boundary](review/2026-12-01/owned-http-boundary/review.md) moves
+bounded HTTP execution and socket framing into shared modules. A clean base
+wheel can start exact-order Binance recovery. The Polymarket adapter retains
+SDK error handling and pre-dispatch admission.
+
 Map lifecycle and ownership before extracting modules from the large CLI,
 recorder, training, publication and execution files. Separate product handlers,
 research protocols, reusable economic kernels and immutable evidence. Create
