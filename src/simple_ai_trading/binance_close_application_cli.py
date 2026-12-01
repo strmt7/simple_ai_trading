@@ -18,6 +18,7 @@ from .binance_close_application import (
     pending_closing_client_ids,
 )
 from .binance_close_intents import validate_closing_client_id
+from .binance_close_recovery import ClosingRecoveryEvidence
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
@@ -86,6 +87,25 @@ def _read_payload(payload, progress):
         order_read_state=progress.order_state,
         trades_read_state=progress.trades_state,
     )
+
+
+def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | None:
+    if evidence is None:
+        return None
+    execution = evidence.execution
+    observation = {
+        "status": execution.order.status,
+        "executed_quantity": execution.executed_quantity,
+        "quote_quantity": execution.quote_quantity,
+        "fill_count": len(execution.fills),
+        "commissions": dict(execution.commissions),
+    }
+    if evidence.futures_realized_pnl is not None:
+        observation.update(
+            futures_reported_realized_pnl=evidence.futures_realized_pnl,
+            futures_reported_margin_asset=execution.futures_margin_asset,
+        )
+    return observation
 
 
 def run_close_recovery(
@@ -183,6 +203,7 @@ def run_close_recovery(
             retained_evidence_at_inspection=observed_recovery_digest is not None,
             local_intent_state=inspection.local_intent_state,
             application_recorded=inspection.application_recorded,
+            terminal_observation=_terminal_observation(inspection.terminal_evidence),
         )
         if action == "inspect":
             payload.update(
@@ -245,6 +266,7 @@ def run_close_recovery(
                 recovery_sha256=retained.recovery_sha256,
                 local_intent_state=retained.local_intent_state,
                 application_recorded=retained.application_recorded,
+                terminal_observation=_terminal_observation(retained.terminal_evidence),
                 message="Retained terminal evidence is available; inventory was not applied and Stop remains latched.",
             )
             return 0, payload

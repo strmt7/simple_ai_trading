@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from threading import Barrier
 
@@ -14,6 +15,7 @@ import pytest
 
 from simple_ai_trading.api import BinanceAPIError
 from simple_ai_trading.autonomous import _close_to_trade
+from simple_ai_trading.binance_close_application import closing_recovery_sha256
 from simple_ai_trading.binance_close_intents import prepare_close
 from simple_ai_trading.binance_close_recovery import collect_closing_recovery
 from simple_ai_trading.binance_execution_scope import (
@@ -306,6 +308,7 @@ def test_unvalidated_extra_fields_are_excluded_from_retention(tmp_path, product)
     if product == "spot":
         order["reduceOnly"] = "unvalidated-extra-marker"
         trades[0]["realizedPnl"] = "unvalidated-extra-marker"
+        trades[0]["marginAsset"] = "unvalidated-extra-marker"
     else:
         order["cummulativeQuoteQty"] = "unvalidated-extra-marker"
         trades[0]["isBuyer"] = "unvalidated-extra-marker"
@@ -317,6 +320,66 @@ def test_unvalidated_extra_fields_are_excluded_from_retention(tmp_path, product)
             "SELECT order_json, trades_json, evidence_json FROM closing_recovery"
         ).fetchone()
     assert all("unvalidated-extra-marker" not in value for value in row)
+
+
+def test_futures_margin_asset_survives_retention_and_cached_read(tmp_path):
+    store, _, client_id, order, trades = _stage(tmp_path, "futures")
+    trades[0]["marginAsset"] = "USDT"
+    client = _Client(order, trades, product="futures")
+
+    result = collect_closing_recovery(client, store, client_id=client_id)
+    assert result.execution.futures_margin_asset == "USDT"
+    assert collect_closing_recovery(client, store, client_id=client_id) == result
+    assert len(client.calls) == 2
+    with closing(sqlite3.connect(store.opening_intents.path)) as conn, conn:
+        retained = json.loads(
+            conn.execute("SELECT trades_json FROM closing_recovery").fetchone()[0]
+        )
+        assert retained[0]["marginAsset"] == "USDT"
+        retained[0]["marginAsset"] = "USDC"
+        conn.execute(
+            "UPDATE closing_recovery SET trades_json=?", (json.dumps(retained),)
+        )
+    with pytest.raises(
+        OpenIntentError, match="retained terminal closing evidence changed"
+    ):
+        closing_recovery_sha256(store, scope=_scope("futures"), client_id=client_id)
+
+
+@pytest.mark.parametrize("asset", [None, "usdt", "USDC"])
+def test_futures_malformed_or_conflicting_margin_assets_never_retain(tmp_path, asset):
+    store, _, client_id, order, trades = _stage(tmp_path, "futures")
+    trades[0].update(qty="0.001", quoteQty="55", marginAsset="USDT", realizedPnl="5")
+    trades.append(dict(trades[0], id=1, marginAsset=asset))
+    with pytest.raises(OpenIntentError, match="margin asset"):
+        collect_closing_recovery(
+            _Client(order, trades, product="futures"), store, client_id=client_id
+        )
+    with closing(sqlite3.connect(store.opening_intents.path)) as conn:
+        assert conn.execute("PRAGMA table_info(closing_recovery)").fetchall() == []
+
+
+def test_partial_margin_asset_coverage_does_not_infer_the_order_asset(tmp_path):
+    store, _, client_id, order, trades = _stage(tmp_path, "futures")
+    trades[0].update(qty="0.001", quoteQty="55", realizedPnl="5")
+    trades.append(dict(trades[0], id=1, marginAsset="USDT"))
+    client = _Client(order, trades, product="futures")
+    evidence = collect_closing_recovery(client, store, client_id=client_id)
+    assert evidence.execution.futures_margin_asset is None
+    assert evidence.futures_realized_pnl == "10"
+    assert collect_closing_recovery(client, store, client_id=client_id) == evidence
+    assert len(client.calls) == 2
+
+
+def test_legacy_futures_recovery_receipt_keeps_exact_digest(tmp_path):
+    store, _, client_id, order, trades = _stage(tmp_path, "futures")
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=client_id
+    )
+    assert (
+        closing_recovery_sha256(store, scope=_scope("futures"), client_id=client_id)
+        == "e90f448726915dd9f9525f5f5ea182c8c539aaa37c26c8051436f3cfe892eb2b"
+    )
 
 
 @pytest.mark.parametrize(

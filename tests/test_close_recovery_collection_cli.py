@@ -90,6 +90,7 @@ def test_pending_inspection_needs_no_terminal_record_or_credentials(
     assert status == 0 and result["status"] == "inspected"
     assert result["local_intent_state"] == "UNKNOWN"
     assert result["recovery_sha256"] is None and result["retained_evidence"] is False
+    assert result["terminal_observation"] is None
     assert result["application_recorded"] is False
     assert result["account_queried"] is False
     assert len(result["request_sha256"]) == 64 and result["symbol"] == "BTCUSDT"
@@ -141,6 +142,7 @@ def test_real_cli_inspect_collect_cache_and_apply(
         "not_started" if quantity == "0" else "response_received"
     )
     assert collected["application_outcome"] == "not_requested"
+    assert collected["terminal_observation"]["executed_quantity"] == quantity
     assert store.load_snapshot(strict=True) == before
     assert control.snapshot() == stopped
     assert len(marker.read_text().splitlines()) == (1 if quantity == "0" else 2)
@@ -213,6 +215,8 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
     if scenario != "filled":
         order.update(status="EXPIRED", executedQty="0", cumQuote="0")
         trades = []
+    else:
+        trades[0]["marginAsset"] = "USDT"
     marker = native_reads[0](order, trades)
     argv = [
         "recover-close",
@@ -248,10 +252,27 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
     expected_reads = ["GET /fapi/v1/order"]
     if scenario == "filled":
         expected_reads.append("GET /fapi/v1/userTrades")
+        assert collected["terminal_observation"] == {
+            "status": "FILLED",
+            "executed_quantity": "0.002",
+            "quote_quantity": "110",
+            "fill_count": 1,
+            "commissions": {"USDT": "0.11"},
+            "futures_reported_realized_pnl": "10" if side == "LONG" else "-10",
+            "futures_reported_margin_asset": "USDT",
+        }
+    else:
+        assert (
+            collected["terminal_observation"]["futures_reported_margin_asset"] is None
+        )
     assert marker.read_text().splitlines() == expected_reads
     monkeypatch.setattr(
         cli, "load_runtime", lambda: pytest.fail("application loaded credentials")
     )
+    assert cli.main(argv) == 0
+    reviewed = json.loads(capsys.readouterr().out)
+    assert reviewed["terminal_observation"] == collected["terminal_observation"]
+    assert reviewed["account_queried"] is False
     monkeypatch.setattr(
         application,
         "write_learning_feedback",

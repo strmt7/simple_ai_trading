@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal, localcontext
 
 from .binance_close_intents import validate_closing_client_id
@@ -78,6 +78,15 @@ class TerminalFillEvidence:
     executed_quantity: str
     quote_quantity: str
     commissions: tuple[tuple[str, str], ...]
+    futures_margin_asset: str | None = None
+
+
+def terminal_fill_evidence_payload(evidence: TerminalFillEvidence) -> dict:
+    """Keep the canonical bytes of receipts without margin-asset evidence."""
+    payload = asdict(evidence)
+    if evidence.futures_margin_asset is None:
+        del payload["futures_margin_asset"]
+    return payload
 
 
 def validate_terminal_order(
@@ -173,6 +182,7 @@ def validate_terminal_fills(
     fills: list[TerminalFill] = []
     seen: set[str] = set()
     commissions: dict[str, Decimal] = {}
+    margin_assets: list[str] = []
     with localcontext() as context:
         context.prec = 100  # Bounds above plus <=1000 rows keep every sum exact.
         quantity, quote_quantity = Decimal(0), Decimal(0)
@@ -206,6 +216,13 @@ def validate_terminal_fills(
                     if closing_client_id is not None
                     else "trade cannot establish an opening-only execution"
                 )
+            if scope.market_type == "futures" and "marginAsset" in trade:
+                margin_asset = trade["marginAsset"]
+                if not isinstance(margin_asset, str) or not re.fullmatch(
+                    r"[A-Z0-9]{1,32}", margin_asset
+                ):
+                    raise OpenIntentError("trade margin asset is invalid")
+                margin_assets.append(margin_asset)
             price, qty, quote = (
                 _decimal(trade.get(key)) for key in ("price", "qty", "quoteQty")
             )
@@ -246,6 +263,8 @@ def validate_terminal_fills(
             raise OpenIntentError(
                 "trade page does not reconcile terminal cumulative totals"
             )
+        if len(set(margin_assets)) > 1:
+            raise OpenIntentError("trade margin assets differ across the order")
         return TerminalFillEvidence(
             terminal,
             tuple(sorted(fills, key=lambda fill: int(fill.trade_id))),
@@ -253,5 +272,10 @@ def validate_terminal_fills(
             _text(quote_quantity),
             tuple(
                 (asset, _text(amount)) for asset, amount in sorted(commissions.items())
+            ),
+            futures_margin_asset=(
+                margin_assets[0]
+                if margin_assets and len(margin_assets) == len(fills)
+                else None
             ),
         )

@@ -47,7 +47,7 @@ def encode_execution_payloads(
     trade_fields = _TRADE_FIELDS + (
         ("isBuyer", "isMaker")
         if scope.market_type == "spot"
-        else ("side", "positionSide", "buyer", "maker", "realizedPnl")
+        else ("side", "positionSide", "buyer", "maker", "realizedPnl", "marginAsset")
     )
     return (
         json.dumps(

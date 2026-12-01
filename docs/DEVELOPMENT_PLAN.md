@@ -206,6 +206,9 @@ resolves exact terminal requests under Stop. Filled USD-M and legacy application
 guided native forms, account qualification and controlled rearm still require
 their own acceptance. Continue `SAFE-02` for the durable policy/recovery contract
 needed by the larger workflow.
+[USD-M margin evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
+retains the reported margin asset alongside exact trade totals and identifies
+the remaining cash, lot and income proofs for filled application.
 
 Extend the existing `recover-close` workflow to inspect an unresolved original
 request even before terminal evidence exists, then explicitly collect that

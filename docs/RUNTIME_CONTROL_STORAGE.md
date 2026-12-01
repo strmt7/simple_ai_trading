@@ -205,6 +205,10 @@ Inspection is the default and does not publish pending redo. Its
 retained terminal evidence, or is null when absent. It also distinguishes
 local intent state from a committed application receipt. Neither is current-account
 or flat-exposure proof, and application admission is explicitly unchecked.
+When retained fills are available, `terminal_observation` reports the status,
+executed quantity, quote amount and commissions in their own assets. USD-M
+observations also show the venue-reported realized PnL and the margin asset when
+every fill reported the same asset. [USD-M evidence and cash requirements](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 
 Collection is a separate authenticated read: select `--action collect` and pass
 the inspected values as `--expected-scope-sha256` and `--expected-request-sha256`.

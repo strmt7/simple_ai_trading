@@ -277,6 +277,19 @@ def test_recovery_persists_once_across_restart_and_never_clears_unknown(tmp_path
     assert payload["executed_quantity"] == "0.002"
 
 
+def test_futures_opening_receipt_preserves_native_margin_asset(tmp_path):
+    position, scope, order, trades = _case("futures")
+    trades[0]["marginAsset"] = "USDT"
+    journal = BinanceOpenIntentJournal(tmp_path / "intents.sqlite")
+    journal.prepare(position, scope=scope)
+    client = _Client(scope, order, trades)
+    evidence = collect_opening_recovery(client, journal)
+    assert evidence.futures_margin_asset == "USDT"
+    assert collect_opening_recovery(client, journal) == evidence
+    assert len(client.calls) == 2
+    assert journal.pending_position(scope=scope) == position
+
+
 @pytest.mark.parametrize(
     "failure", ["not_found", "wrong_order", "missing_trades", "different_scope"]
 )

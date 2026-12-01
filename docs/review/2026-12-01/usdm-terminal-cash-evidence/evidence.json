@@ -1,0 +1,52 @@
+{
+  "parent": "76b0951baa6c1dc1ed51a5691ecd616b7f1da281",
+  "captured_at_utc": "2026-12-01T18:18:20+00:00",
+  "publisher_operation_documents": [
+    {
+      "url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Account-Trade-List",
+      "html_sha256": "43a29fe6288050e36989b5bd571a0817cffb9eced51fc0088d48a5ba1de3c22d",
+      "extracted_operation_sha256": "4ee0fcd0ba23e52f4ca0410a004d2015b58a6e967b2ae8d2b9fd7d209541b9bb"
+    },
+    {
+      "url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Exchange-Information",
+      "html_sha256": "f1025f815e8462545267032ada479fd1cd4353881f0b017d3d6ad4d35a86a98d",
+      "extracted_operation_sha256": "72467c8e5fd0290075412ab46893ad0452525c9a97ebf75ec0cf6203c5f24745"
+    },
+    {
+      "url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Get-Income-History",
+      "html_sha256": "9a18b20a63d77925b0d12e71b2965e078bdcc5d9b0c668153f0a68ae029c2edf",
+      "extracted_operation_sha256": "ff8b402344dbacd0a25f7a3293d601b857d125ae1ec277a5ff4d9d4029a1dd0f"
+    }
+  ],
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "4a44bbdd3d0160aa1ae8e73bee367c9d4e5a274ca15523d7a43318452e7e874a",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "59cfd959537e99f5a4be174b268098b83bbf9c202acbfd4092785975c7a4d740",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "5a8a8dbd409b890aa13a58efd92b3a9b7b4076ec75b25d3beca84f970a93f840",
+    "docs/review/2026-12-01/usdm-terminal-cash-evidence/review.md": "8329d39c669cd309e42d1cf8ba12e87faeae21424255c2039804411973cedda3",
+    "src/simple_ai_trading/binance_terminal_fills.py": "4b7ac032b4d9a1befd046571414fa98f27164cefca8adc924fa28f27e7463b64",
+    "src/simple_ai_trading/binance_execution_payloads.py": "256d5c1a06d2f0840b984d87f28d98511baa8b23f2badbbe17963995787edbc2",
+    "src/simple_ai_trading/binance_close_recovery.py": "6a9e2f732ebb24efdb1baf9e7e6fdede58a3349642ec8c261932075fcd79faf9",
+    "src/simple_ai_trading/binance_open_recovery.py": "2e043166fadeae03b3e762f028e0cfc593559ec9d8ebed8cf087afd0498070dc",
+    "src/simple_ai_trading/binance_close_application.py": "0e86ceb3de4fef22c3f9d8af6f013d898248b96e35d63df56619b734215f8d04",
+    "src/simple_ai_trading/binance_close_application_cli.py": "6586988e1969de1c3ad21936935f95040e724d5d80e0edb8c253b312277cbe0c",
+    "tests/test_binance_close_recovery.py": "c16ca5ae085ac4e5f72683c0f34c71ee996e45f47185256ad91192037ad13182",
+    "tests/test_binance_open_recovery.py": "d8fdc0e5b65cced862c9cd7cf3c068653a847a15a6ed3f1127c70dd6de729ce4",
+    "tests/test_close_recovery_collection_cli.py": "39f07682c7fd89fc688ef298b706e332f4b18b74f40ee9643839c4ca601f804a"
+  },
+  "verification": {
+    "baseline_reproductions": 4,
+    "baseline_junit_sha256": "6b92118d2e5bc5fd2309aedd48be8c6e951ca090af06c8de3046cc1e9c5dd42b",
+    "passing_tests": 306,
+    "skips": 3,
+    "failures": 0,
+    "junit_report_sha256": "916ed6281c632bae45966e9afc499c4c4cd50b4d3840e6b2b67afd95f3f24a3f",
+    "covered_changed_lines": 41,
+    "changed_lines": 41,
+    "legacy_receipt_digest": "e90f448726915dd9f9525f5f5ea182c8c539aaa37c26c8051436f3cfe892eb2b"
+  },
+  "qualification": {
+    "external_access": "public developer documentation",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

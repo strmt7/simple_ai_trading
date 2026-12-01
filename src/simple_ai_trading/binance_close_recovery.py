@@ -7,7 +7,7 @@ import hashlib
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from typing import TYPE_CHECKING
 
@@ -23,6 +23,7 @@ from .binance_terminal_fills import (
     TerminalFillEvidence,
     _decimal,
     _text,
+    terminal_fill_evidence_payload,
     validate_terminal_fills,
     validate_terminal_order,
 )
@@ -45,6 +46,16 @@ class ClosingRecoveryEvidence:
 
 def _encode(value: object) -> str:
     return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def _encode_evidence(value: ClosingRecoveryEvidence) -> str:
+    return _encode(
+        {
+            "client_id": value.client_id,
+            "execution": terminal_fill_evidence_payload(value.execution),
+            "futures_realized_pnl": value.futures_realized_pnl,
+        }
+    )
 
 
 def _pending(
@@ -157,7 +168,7 @@ def collect_closing_recovery(
                 json.loads(order_json),
                 json.loads(trades_json),
             )
-            if encoded != _encode(asdict(result)):
+            if encoded != _encode_evidence(result):
                 raise OpenIntentError("retained closing evidence is inconsistent")
             return result
         order = client.get_order(
@@ -175,7 +186,7 @@ def collect_closing_recovery(
         )
         result = _evidence(position, scope, client_id, order, trades)
         order_json, trades_json = encode_execution_payloads(scope, order, trades)
-        encoded = _encode(asdict(result))
+        encoded = _encode_evidence(result)
         with closing(journal._connect(write=True)) as connection, connection:
             if _pending(connection, store, scope, client_id) != pending:
                 raise OpenIntentError("closing changed while recovery was queried")

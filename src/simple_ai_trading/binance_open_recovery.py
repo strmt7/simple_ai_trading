@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
-from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from .binance_execution_scope import BinanceExecutionScope
@@ -13,6 +12,7 @@ from .binance_execution_payloads import encode_execution_payloads
 from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
 from .binance_terminal_fills import (
     TerminalFillEvidence,
+    terminal_fill_evidence_payload,
     validate_terminal_fills,
     validate_terminal_order,
 )
@@ -63,7 +63,7 @@ def _retained(
     evidence = validate_terminal_fills(
         position, scope, json.loads(order), json.loads(trades)
     )
-    if encoded != _encode(asdict(evidence)):
+    if encoded != _encode(terminal_fill_evidence_payload(evidence)):
         raise OpenIntentError("retained recovery evidence is inconsistent")
     return evidence
 
@@ -100,7 +100,7 @@ def collect_opening_recovery(
         # or request headers. No native commission is converted into a quote fee.
         order_json, trades_json = encode_execution_payloads(scope, order, trades)
         request_json = journal._request(position, scope)
-        encoded = _encode(asdict(evidence))
+        encoded = _encode(terminal_fill_evidence_payload(evidence))
         with closing(journal._connect(write=True)) as connection, connection:
             journal._bind_scope(connection, scope)
             pending = connection.execute(

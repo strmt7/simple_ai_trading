@@ -16,14 +16,20 @@ from .binance_close_intents import (
     unresolved_close_count,
     validate_closing_client_id,
 )
-from .binance_close_recovery import _encode, _evidence, _pending, _record
+from .binance_close_recovery import (
+    ClosingRecoveryEvidence,
+    _encode,
+    _encode_evidence,
+    _evidence,
+    _pending,
+    _record,
+)
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
 from .binance_owned_execution import _apply_close_order, close_trade_template
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_spot_cash import entry_cash_receipt, validate_spot_cash_record
-from .binance_terminal_fills import TerminalFillEvidence
 from .position_transactions import position_transaction
 from .positions import (
     ClosedTrade,
@@ -61,6 +67,7 @@ class ClosingRecoveryInspection:
     application_recorded: bool
     request_sha256: str
     symbol: str
+    terminal_evidence: ClosingRecoveryEvidence | None = None
 
 
 def pending_closing_client_ids(
@@ -107,7 +114,7 @@ class _Source:
     request: str
     state: str
     order: dict
-    execution: TerminalFillEvidence
+    evidence: ClosingRecoveryEvidence
     digest: str
 
 
@@ -136,10 +143,10 @@ def _source(connection, store, scope, client_id) -> _Source:
     _, order_json, trades_json, encoded = record
     order = json.loads(order_json)
     evidence = _evidence(position, scope, client_id, order, json.loads(trades_json))
-    if encoded != _encode(asdict(evidence)):
+    if encoded != _encode_evidence(evidence):
         raise OpenIntentError("retained terminal closing evidence changed")
     digest = hashlib.sha256(_encode(record).encode()).hexdigest()
-    return _Source(position, request, state, order, evidence.execution, digest)
+    return _Source(position, request, state, order, evidence, digest)
 
 
 def closing_recovery_sha256(
@@ -148,6 +155,7 @@ def closing_recovery_sha256(
     """Inspect the exact retained evidence digest without requests or ledger mutation."""
     try:
         with closing(store.opening_intents._connect()) as connection:
+            connection.execute("BEGIN")
             return _source(connection, store, scope, client_id).digest
     except (sqlite3.Error, OSError, TypeError, ValueError, KeyError) as exc:
         if isinstance(exc, OpenIntentError):
@@ -194,6 +202,7 @@ def inspect_closing_recovery(
                 application is not None,
                 hashlib.sha256(source.request.encode("utf-8")).hexdigest(),
                 source.position.symbol,
+                terminal_evidence=source.evidence,
             )
     except (
         sqlite3.Error,
@@ -229,9 +238,10 @@ def _previous_fills(source: _Source, prior: ClosedTrade) -> None:
         if getattr(prior, field) != getattr(original, field):
             raise OpenIntentError("previous close differs from its original lot")
     validate_spot_cash_record(prior)
-    if prior.close_exchange_order_id != source.execution.order.order_id:
+    execution = source.evidence.execution
+    if prior.close_exchange_order_id != execution.order.order_id:
         raise OpenIntentError("previous close belongs to a different exchange order")
-    terminal = {fill.trade_id: fill for fill in source.execution.fills}
+    terminal = {fill.trade_id: fill for fill in execution.fills}
     seen = set()
     for fill in json.loads(prior.spot_close_cash_receipt)["fills"]:
         identity = str(fill.get("tradeId", ""))
@@ -256,7 +266,7 @@ def _projection(
     source: _Source, client_id: str, prior: ClosedTrade | None
 ) -> tuple[ClosedTrade | None, OpenPosition | None, ClosingApplicationResult]:
     original = source.position
-    execution = source.execution
+    execution = source.evidence.execution
     spot = original.market_type == "spot"
     if spot:
         if original.dry_run is not False or entry_cash_receipt(original) is None:
