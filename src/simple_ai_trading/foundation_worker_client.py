@@ -23,6 +23,15 @@ from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
 _STDERR_LINE_LIMIT = 4_096
 
 
+def _finite_number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("response value must be numeric")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("response value must be finite")
+    return number
+
+
 @dataclass(frozen=True)
 class WorkerPrediction:
     predicted_closes: tuple[tuple[float, ...], ...]
@@ -94,7 +103,7 @@ class FoundationWorkerSupervisor:
     ) -> None:
         try:
             for line in iter(lambda: stream.readline(MAX_REQUEST_BYTES + 1), ""):
-                if len(line) > MAX_REQUEST_BYTES:
+                if len(line.encode("utf-8")) > MAX_REQUEST_BYTES:
                     overrun.set()
                     break
                 target.put_nowait(line)
@@ -256,9 +265,27 @@ class FoundationWorkerSupervisor:
             )
         return payload
 
-    def _request(
-        self, request: dict[str, object], contexts: Sequence[Any]
-    ) -> tuple[int, dict[str, Any]]:
+    def predict(
+        self,
+        contexts: Sequence[Any],
+        *,
+        prediction_length: int,
+        temperature: float,
+        top_k: int,
+        top_p: float,
+        sample_count: int,
+        seed: int,
+    ) -> WorkerPrediction:
+        horizon = int(prediction_length)
+        request: dict[str, object] = {
+            "type": "predict",
+            "prediction_length": horizon,
+            "temperature": float(temperature),
+            "top_k": int(top_k),
+            "top_p": float(top_p),
+            "sample_count": int(sample_count),
+            "seed": int(seed),
+        }
         if not self._exchange.acquire(blocking=False):
             raise FoundationWorkerError(
                 "foundation worker already has a pending request", restartable=False
@@ -312,11 +339,17 @@ class FoundationWorkerSupervisor:
                         restartable=True,
                     ) from errors[0]
                 message = self._message(deadline - time.monotonic())
+                prediction = self._decode_prediction(
+                    message,
+                    request_id=request_id,
+                    context_count=len(contexts),
+                    horizon=horizon,
+                )
                 if time.monotonic() >= deadline:
                     raise FoundationWorkerError(
                         "foundation worker request timed out", restartable=True
                     )
-                return request_id, message
+                return prediction
             except BaseException:
                 self._stop(abort=True)
                 raise
@@ -343,63 +376,68 @@ class FoundationWorkerSupervisor:
             "future_ms": [int(value) for value in future_ms],
         }
 
-    def predict(
+    def _decode_prediction(
         self,
-        contexts: Sequence[Any],
+        message: dict[str, Any],
         *,
-        prediction_length: int,
-        temperature: float,
-        top_k: int,
-        top_p: float,
-        sample_count: int,
-        seed: int,
+        request_id: int,
+        context_count: int,
+        horizon: int,
     ) -> WorkerPrediction:
-        request = {
-            "type": "predict",
-            "prediction_length": int(prediction_length),
-            "temperature": float(temperature),
-            "top_k": int(top_k),
-            "top_p": float(top_p),
-            "sample_count": int(sample_count),
-            "seed": int(seed),
-        }
-        request_id, message = self._request(request, contexts)
-        if message.get("type") == "error":
+        kind = message.get("type")
+        response_id = message.get("id")
+        if (
+            type(response_id) is not int
+            or response_id != request_id
+            or kind not in ("result", "error")
+        ):
+            raise FoundationWorkerError(
+                "foundation worker protocol mismatch", restartable=False
+            )
+        if kind == "error":
             raise FoundationWorkerError(
                 f"foundation worker inference failed with "
                 f"{message.get('exception_type', 'Error')}: {message.get('message', '')}",
                 restartable=True,
             )
-        if message.get("type") != "result" or int(message.get("id", -1)) != request_id:
-            raise FoundationWorkerError(
-                f"foundation worker protocol mismatch: {message}",
-                restartable=False,
-            )
-        response_pid = int(message.get("worker_pid", 0))
-        if response_pid <= 0 or response_pid != self._runtime_pid:
+        response_pid = message.get("worker_pid")
+        if type(response_pid) is not int or response_pid != self._runtime_pid:
             raise FoundationWorkerError(
                 "foundation worker runtime PID changed within a session",
                 restartable=False,
             )
         raw_predictions = message.get("predicted_closes")
-        if not isinstance(raw_predictions, list) or len(raw_predictions) != len(
-            contexts
+        if (
+            not isinstance(raw_predictions, list)
+            or len(raw_predictions) != context_count
         ):
             raise FoundationWorkerError(
                 "foundation worker returned the wrong prediction count",
                 restartable=False,
             )
-        predictions = tuple(
-            tuple(float(value) for value in values) for values in raw_predictions
-        )
-        if any(len(values) != int(prediction_length) for values in predictions):
+        if any(
+            not isinstance(values, list) or len(values) != horizon
+            for values in raw_predictions
+        ):
             raise FoundationWorkerError(
                 "foundation worker returned the wrong prediction horizon",
                 restartable=False,
             )
+        try:
+            predictions = tuple(
+                tuple(_finite_number(value) for value in values)
+                for values in raw_predictions
+            )
+            worker_seconds = _finite_number(message.get("seconds"))
+            if worker_seconds < 0:
+                raise ValueError("response duration must be nonnegative")
+        except (OverflowError, ValueError) as exc:
+            raise FoundationWorkerError(
+                "foundation worker returned invalid numeric data", restartable=False
+            ) from exc
         return WorkerPrediction(
             predicted_closes=predictions,
-            worker_seconds=float(message.get("seconds", 0.0)),
+            worker_seconds=worker_seconds,
             worker_pid=response_pid,
         )
 

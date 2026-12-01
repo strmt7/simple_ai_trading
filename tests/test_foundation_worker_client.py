@@ -305,12 +305,27 @@ if mode == "response":
     raise SystemExit
 if mode == "shared_deadline":
     time.sleep(0.7)
-print(json.dumps({
+result = {
     "type": "result", "id": request["id"], "worker_pid": os.getpid(),
     "predicted_closes": [[100.0]], "seconds": 0.1,
-}), flush=True)
+}
+if mode == "override":
+    result.update(json.loads(sys.argv[2]))
+print(json.dumps(result), flush=True)
 sys.stdin.read()
 """
+
+
+def _predict_one(supervisor):
+    return supervisor.predict(
+        [object()],
+        prediction_length=1,
+        temperature=0.6,
+        top_k=0,
+        top_p=0.9,
+        sample_count=1,
+        seed=1,
+    )
 
 
 @pytest.mark.parametrize(
@@ -338,19 +353,8 @@ def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
         assert process is not None
         started = time.monotonic()
 
-        def predict():
-            return supervisor.predict(
-                [object()],
-                prediction_length=1,
-                temperature=0.6,
-                top_k=0,
-                top_p=0.9,
-                sample_count=1,
-                seed=1,
-            )
-
         if mode == "normal":
-            result = predict()
+            result = _predict_one(supervisor)
             assert result.predicted_closes == ((100.0,),)
             assert result.worker_pid == supervisor.pid
         else:
@@ -358,16 +362,77 @@ def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
                 "request pipe failed" if mode == "closed_input" else "request timed out"
             )
             with pytest.raises(FoundationWorkerError, match=message) as error:
-                predict()
+                _predict_one(supervisor)
             assert error.value.restartable
             assert supervisor.pid is None
             assert process.poll() is not None
             with pytest.raises(FoundationWorkerError, match="not running"):
-                predict()
+                _predict_one(supervisor)
         assert time.monotonic() - started < 3
 
 
-@pytest.mark.parametrize("lines", ["x" * 17 + "\n", "{}\n" * 3])
+@pytest.mark.parametrize(
+    ("overrides", "diagnostic", "restartable"),
+    [
+        ({"id": 2}, "protocol mismatch", False),
+        ({"id": "1"}, "protocol mismatch", False),
+        ({"type": "other"}, "protocol mismatch", False),
+        ({"worker_pid": 0}, "PID changed", False),
+        ({"predicted_closes": []}, "wrong prediction count", False),
+        ({"predicted_closes": [100.0]}, "wrong prediction horizon", False),
+        ({"predicted_closes": [[float("nan")]]}, "invalid numeric data", False),
+        ({"predicted_closes": [[True]]}, "invalid numeric data", False),
+        ({"seconds": -1}, "invalid numeric data", False),
+        ({"type": "error", "id": 2}, "protocol mismatch", False),
+        ({"type": "error", "message": "synthetic fault"}, "synthetic fault", True),
+    ],
+)
+def test_invalid_response_reaps_the_worker_before_releasing_request_lock(
+    monkeypatch, overrides, diagnostic, restartable
+):
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "_command",
+        lambda: [
+            sys.executable,
+            "-u",
+            "-c",
+            _REQUEST_CHILD,
+            "override",
+            json.dumps(overrides),
+        ],
+    )
+    monkeypatch.setattr(supervisor, "_context_payload", lambda _: {})
+    original_stop = supervisor._stop
+    aborted_under_lock = []
+
+    def stop(*, abort=False):
+        if abort:
+            aborted_under_lock.append(supervisor._exchange.locked())
+        original_stop(abort=abort)
+
+    monkeypatch.setattr(supervisor, "_stop", stop)
+    with supervisor:
+        process = supervisor.process
+        assert process is not None
+        with pytest.raises(FoundationWorkerError, match=diagnostic) as error:
+            _predict_one(supervisor)
+        assert error.value.restartable is restartable
+        assert aborted_under_lock == [True]
+        assert process.poll() is not None
+        assert supervisor.process is None
+        assert supervisor.pid is None
+        with pytest.raises(FoundationWorkerError, match="not running"):
+            _predict_one(supervisor)
+
+
+@pytest.mark.parametrize("lines", ["x" * 17 + "\n", "é" * 9 + "\n", "{}\n" * 3])
 def test_worker_response_buffer_rejects_oversized_lines_and_unsolicited_backlog(
     monkeypatch, lines
 ):
@@ -412,11 +477,11 @@ def test_worker_rejects_oversized_request_before_sending(monkeypatch):
         with pytest.raises(
             FoundationWorkerError, match="exceeded its byte limit"
         ) as error:
-            supervisor._request({"type": "predict"}, [object()])
+            _predict_one(supervisor)
         assert not error.value.restartable
         assert supervisor.process is not None
-        request_id, message = supervisor._request({"type": "predict"}, [])
-        assert message["type"] == "result" and message["id"] == request_id
+        monkeypatch.setattr(supervisor, "_context_payload", lambda _: {})
+        assert _predict_one(supervisor).predicted_closes == ((100.0,),)
 
 
 def test_worker_rejects_an_overlapping_exchange():
@@ -430,7 +495,7 @@ def test_worker_rejects_an_overlapping_exchange():
         with pytest.raises(
             FoundationWorkerError, match="already has a pending request"
         ):
-            supervisor._request({"type": "predict"}, [])
+            _predict_one(supervisor)
     assert supervisor._request_id == 0
 
 
@@ -447,6 +512,7 @@ def test_worker_discards_a_response_dequeued_at_the_deadline(monkeypatch):
         "_command",
         lambda: [sys.executable, "-u", "-c", _REQUEST_CHILD, "normal"],
     )
+    monkeypatch.setattr(supervisor, "_context_payload", lambda _: {})
     with supervisor:
         read = supervisor._message
         now = [100.0]
@@ -461,7 +527,7 @@ def test_worker_discards_a_response_dequeued_at_the_deadline(monkeypatch):
 
         monkeypatch.setattr(supervisor, "_message", delayed)
         with pytest.raises(FoundationWorkerError, match="request timed out"):
-            supervisor._request({"type": "predict"}, [])
+            _predict_one(supervisor)
         assert supervisor.process is None
 
 

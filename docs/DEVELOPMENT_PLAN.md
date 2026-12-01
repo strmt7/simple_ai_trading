@@ -272,6 +272,10 @@ polls. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/r
 ties direct HTTP, discovery and inference workers to their controller's lifetime.
 The [foundation worker](review/2026-12-01/foundation-input-parent/review.md)
 also binds controller lifetime before model loading and bounds stdin reads.
+Its supervisor validates response identity, shape and numeric data before it
+releases the request lock. Faulty workers are reaped within that request.
+[Foundation response review](review/2026-12-01/foundation-response-boundary/review.md)
+
 The independent gateway and all-writer acceptance remain open.
 
 Implement the architecture already specified in the capital roadmap: a small
