@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import tools.run_frozen_action_confirmation as runner
+from tools.prepare_test_history import HISTORICAL_TEST_TIP
 from tools.run_gross_architecture_screen import _canonical_sha256
 
 
@@ -30,7 +31,9 @@ def test_committed_round31_design_is_historically_hash_bound() -> None:
     assert design["reserved_terminal"]["date"] == "2024-03-30"
 
 
-def test_committed_round31_design_refuses_replay_after_code_evolves() -> None:
+def test_committed_round31_design_refuses_replay_after_code_evolves(
+    use_archived_implementation,
+) -> None:
     path = (
         runner.ROOT
         / "docs"
@@ -39,7 +42,9 @@ def test_committed_round31_design_refuses_replay_after_code_evolves() -> None:
         / "round-031-frozen-chronological-confirmation-design.json"
     )
 
-    with pytest.raises(ValueError, match="implementation"):
+    implementation = json.loads(path.read_text(encoding="utf-8"))["implementation"]
+    use_archived_implementation(runner, implementation, revision=HISTORICAL_TEST_TIP)
+    with pytest.raises(ValueError, match="implementation changed"):
         runner.load_frozen_confirmation_design(path)
 
 

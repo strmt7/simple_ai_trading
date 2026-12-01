@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import sys
 from decimal import Context, localcontext
-from pathlib import Path
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
 
 import pytest
 
@@ -22,6 +25,106 @@ def isolate_decimal_context():
     """Keep legacy research imports from changing another test's arithmetic."""
     with localcontext(Context()):
         yield
+
+
+@pytest.fixture(scope="session")
+def archived_source_checkout(tmp_path_factory: pytest.TempPathFactory):
+    """Use local original Git objects without modifying the development checkout."""
+    from tools.prepare_test_history import HISTORICAL_TEST_TIP
+
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
+
+    def git(directory: Path, *arguments: str) -> str:
+        return subprocess.check_output(
+            [
+                "git",
+                "--no-lazy-fetch",
+                "--no-replace-objects",
+                "-C",
+                str(directory),
+                *arguments,
+            ],
+            env=environment,
+            encoding="utf-8",
+            timeout=30,
+        ).strip()
+
+    objects = Path(
+        git(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    )
+
+    def checkout(revision: str, paths: tuple[str, ...] = ()) -> Path:
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError("archived source checkout requires an exact Git revision")
+        for name in paths:
+            path = PurePosixPath(name)
+            if (
+                not path.parts
+                or path.parts[0] not in {"src", "tools"}
+                or ".." in path.parts
+                or path.as_posix() != name
+                or path.suffix != ".py"
+            ):
+                raise ValueError(
+                    "archived source checkout accepts declared Python files"
+                )
+        git(ROOT, "merge-base", "--is-ancestor", revision, HISTORICAL_TEST_TIP)
+        directory = tmp_path_factory.mktemp("archived-source")
+        git(directory, "init", "--quiet", "--template=", "--object-format=sha1")
+        alternates = directory / ".git/objects/info/alternates"
+        alternates.parent.mkdir(parents=True, exist_ok=True)
+        alternates.write_text(f"{objects.as_posix()}\n", encoding="utf-8")
+        git(directory, "config", "core.autocrlf", "false")
+        git(directory, "update-ref", "--no-deref", "HEAD", revision)
+        if paths:
+            git(
+                directory,
+                "restore",
+                "--source",
+                revision,
+                "--staged",
+                "--worktree",
+                "--",
+                *paths,
+            )
+        return directory
+
+    return checkout
+
+
+@pytest.fixture(scope="session")
+def original_research_history(archived_source_checkout) -> Path:
+    from tools.prepare_test_history import HISTORICAL_TEST_TIP
+
+    return archived_source_checkout(HISTORICAL_TEST_TIP)
+
+
+@pytest.fixture
+def original_research_git(
+    monkeypatch: pytest.MonkeyPatch, original_research_history: Path
+) -> None:
+    """Run Git provenance checks against the original ancestry."""
+    for key in tuple(os.environ):
+        if key.upper().startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_DIR", str(original_research_history / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(original_research_history))
+    monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
+    monkeypatch.setenv("GIT_NO_REPLACE_OBJECTS", "1")
+
+
+@pytest.fixture
+def use_archived_implementation(monkeypatch, archived_source_checkout):
+    def use(runner, implementation, *, revision=None) -> None:
+        paths = tuple(item["path"] for item in implementation["files"])
+        source = archived_source_checkout(revision or implementation["commit"], paths)
+        monkeypatch.setattr(runner, "ROOT", source)
+
+    return use
 
 
 def enroll_synthetic_binance_runtime(

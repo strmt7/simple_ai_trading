@@ -21,6 +21,17 @@ from tools.release_metadata import (
 )
 
 
+# GitHub's Windows temp path may use an 8.3 alias while the installed launcher
+# resolves the long path. Verify that both names identify the bundled file.
+_LAUNCHER_DISCOVERY_PROBE = (
+    "from pathlib import Path; "
+    "from simple_ai_trading.windows_app import find_native_executable; "
+    "found = find_native_executable(); "
+    "expected = Path.cwd() / 'bin' / 'SimpleAITrading.exe'; "
+    "raise SystemExit(3 if found is None else 0 if found.samefile(expected) else 4)"
+)
+
+
 def _checked(
     arguments: list[str],
     *,
@@ -151,12 +162,7 @@ def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
             environment=environment,
         )
         _checked(
-            [
-                str(python),
-                "-I",
-                "-c",
-                "from pathlib import Path; from simple_ai_trading.windows_app import find_native_executable; assert find_native_executable() == Path.cwd() / 'bin' / 'SimpleAITrading.exe'",
-            ],
+            [str(python), "-I", "-c", _LAUNCHER_DISCOVERY_PROBE],
             cwd=bundle,
             label="installed native launcher discovery",
             timeout=45,

@@ -81,7 +81,8 @@ def test_round36_v1_binding_remains_canonically_verifiable() -> None:
     }
 
 
-def test_round36_current_binding_matches_hardened_implementation() -> None:
+@pytest.mark.usefixtures("original_research_git")
+def test_round36_binding_matches_original_hardened_implementation() -> None:
     _design, design_sha = load_signal_decay_design(DESIGN)
     binding, binding_sha = load_signal_decay_binding(
         BINDING,

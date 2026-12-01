@@ -184,6 +184,7 @@ def test_git_blob_binding_rejects_incomplete_contract() -> None:
         _validate_git_blob_binding(binding)
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round17_design_is_hash_bound_to_historical_implementation() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN, require_current=False)
 
@@ -215,6 +216,7 @@ def test_round17_design_rejects_hash_tampering(tmp_path: Path) -> None:
         load_outcome_mixture_design(source, require_current=False)
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round18_design_is_historical_and_changes_only_the_ranking_ablation() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN18, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -354,6 +356,7 @@ def test_round24_contract_changes_only_the_ranking_scope() -> None:
     )
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round19_design_is_historical_and_preserves_sealed_controls() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN19, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -387,6 +390,7 @@ def test_round19_design_is_historical_and_preserves_sealed_controls() -> None:
         assert design[section] == predecessor[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round20_design_is_historical_and_changes_only_side_architecture() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN20, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -421,6 +425,7 @@ def test_round20_design_is_historical_and_changes_only_side_architecture() -> No
         assert design[section] == predecessor[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round21_revision1_is_historical_and_changes_only_ranking_mode() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN21, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -457,6 +462,7 @@ def test_round21_revision1_is_historical_and_changes_only_ranking_mode() -> None
         assert design[section] == predecessor[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round21_revision2_is_historical_and_preserves_economic_contract() -> None:
     design, design_sha256 = load_outcome_mixture_design(
         DESIGN21_V2, require_current=False
@@ -490,6 +496,7 @@ def test_round21_revision2_is_historical_and_preserves_economic_contract() -> No
         assert design[section] == revision1[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round21_revision3_is_historical_and_preserves_economic_contract() -> None:
     design, design_sha256 = load_outcome_mixture_design(
         DESIGN21_V3, require_current=False
@@ -523,6 +530,7 @@ def test_round21_revision3_is_historical_and_preserves_economic_contract() -> No
         assert design[section] == revision2[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round22_design_is_historical_and_preserves_non_loss_contracts() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN22, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -566,6 +574,7 @@ def test_round22_design_is_historical_and_preserves_non_loss_contracts() -> None
         assert design[section] == predecessor[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round23_revision1_is_historical_and_changes_only_temporal_pooling() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN23, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -603,6 +612,7 @@ def test_round23_revision1_is_historical_and_changes_only_temporal_pooling() -> 
         assert design[section] == predecessor[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round23_revision2_is_historical_and_preserves_experiment_contract() -> None:
     design, design_sha256 = load_outcome_mixture_design(
         DESIGN23_V2, require_current=False
@@ -636,6 +646,7 @@ def test_round23_revision2_is_historical_and_preserves_experiment_contract() -> 
         assert design[section] == revision1[section]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round24_design_is_historical_and_changes_only_ranking_scope() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN24, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -677,6 +688,7 @@ def test_round24_design_is_historical_and_changes_only_ranking_scope() -> None:
     )
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round25_design_is_historical_parameter_matched_and_globally_ranked() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN25, require_current=False)
     round23, _round23_sha256 = load_outcome_mixture_design(
@@ -738,6 +750,7 @@ def test_round25_design_is_historical_parameter_matched_and_globally_ranked() ->
     )
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round26_design_is_historical_and_changes_only_expert_context() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN26, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -790,6 +803,7 @@ def test_round26_design_is_historical_and_changes_only_expert_context() -> None:
     )
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round27_design_is_historical_and_changes_only_the_horizon() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN27, require_current=False)
     predecessor, _predecessor_sha256 = load_outcome_mixture_design(
@@ -840,10 +854,9 @@ def test_round27_design_is_historical_and_changes_only_the_horizon() -> None:
     )
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round28_design_is_historical_and_changes_only_sampled_depth_inputs() -> None:
-    design, design_sha256 = load_outcome_mixture_design(
-        DESIGN28, require_current=False
-    )
+    design, design_sha256 = load_outcome_mixture_design(DESIGN28, require_current=False)
     baseline, _baseline_sha256 = load_outcome_mixture_design(
         DESIGN26, require_current=False
     )
@@ -896,10 +909,9 @@ def test_round28_design_is_historical_and_changes_only_sampled_depth_inputs() ->
     assert "does not relabel them as a full event-level order book" in official_basis
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_round29_historical_design_changes_only_the_horizon() -> None:
-    design, design_sha256 = load_outcome_mixture_design(
-        DESIGN29, require_current=False
-    )
+    design, design_sha256 = load_outcome_mixture_design(DESIGN29, require_current=False)
     baseline, _baseline_sha256 = load_outcome_mixture_design(
         DESIGN26, require_current=False
     )
@@ -914,9 +926,7 @@ def test_round29_historical_design_changes_only_the_horizon() -> None:
     assert design["execution"]["horizon_seconds"] == 1_800
     assert design["barrier_targets"]["horizon_seconds"] == 1_800
     assert design["data"]["required_data_types"] == ["bookTicker", "trades"]
-    assert design["predecessor_evidence"] == screen._ROUND_CONTRACTS[29][
-        "predecessor"
-    ]
+    assert design["predecessor_evidence"] == screen._ROUND_CONTRACTS[29]["predecessor"]
     assert screen._ROUND_CONTRACTS[29]["feature_version"] == "l1-tape-causal-v8"
     assert screen._ROUND_CONTRACTS[29]["trainable_parameter_count"] == 146_974
     assert design["model"]["candidate_id"] == (
@@ -957,10 +967,11 @@ def test_round29_historical_design_changes_only_the_horizon() -> None:
     )
 
 
-def test_round30_revision1_design_is_historical_and_changes_only_the_model_family() -> None:
-    design, design_sha256 = load_outcome_mixture_design(
-        DESIGN30, require_current=False
-    )
+@pytest.mark.usefixtures("original_research_git")
+def test_round30_revision1_design_is_historical_and_changes_only_the_model_family() -> (
+    None
+):
+    design, design_sha256 = load_outcome_mixture_design(DESIGN30, require_current=False)
     baseline, _baseline_sha256 = load_outcome_mixture_design(
         DESIGN26, require_current=False
     )
@@ -1000,9 +1011,7 @@ def test_round30_revision1_design_is_historical_and_changes_only_the_model_famil
     for name, value in baseline["runtime_resources"].items():
         if name != "training_data_mode":
             assert design["runtime_resources"][name] == value
-    implementation_paths = {
-        item["path"] for item in design["implementation"]["files"]
-    }
+    implementation_paths = {item["path"] for item in design["implementation"]["files"]}
     assert len(implementation_paths) == len(design["implementation"]["files"])
     assert "src/simple_ai_trading/microstructure_outcome_lightgbm.py" in (
         implementation_paths
@@ -1026,7 +1035,8 @@ def test_round30_revision1_design_is_historical_and_changes_only_the_model_famil
     )
 
 
-def test_round30_revision2_design_is_current_and_type_exact() -> None:
+@pytest.mark.usefixtures("original_research_git")
+def test_round30_revision2_archived_design_preserves_exact_types() -> None:
     design, design_sha256 = load_outcome_mixture_design(DESIGN30_V2)
     revision1, _revision1_sha256 = load_outcome_mixture_design(
         DESIGN30, require_current=False
@@ -1058,17 +1068,26 @@ def test_round30_revision2_design_is_current_and_type_exact() -> None:
     ):
         assert json.dumps(
             design[section], sort_keys=True, separators=(",", ":")
-        ) == json.dumps(
-            baseline[section], sort_keys=True, separators=(",", ":")
-        )
+        ) == json.dumps(baseline[section], sort_keys=True, separators=(",", ":"))
     assert isinstance(design["execution"]["taker_fee_bps_per_side"], float)
     assert isinstance(design["barrier_targets"]["maximum_stop_bps"], float)
     assert isinstance(
-        design["risk_profiles"][0]["calibration_gates"][
-            "maximum_drawdown_bps"
-        ],
+        design["risk_profiles"][0]["calibration_gates"]["maximum_drawdown_bps"],
         float,
     )
+
+
+def test_round30_current_gate_requires_original_source_checkout(
+    use_archived_implementation,
+) -> None:
+    with pytest.raises(
+        ValueError, match="implementation binding failed|implementation changed"
+    ):
+        load_outcome_mixture_design(DESIGN30_V2, require_current=True)
+    binding = json.loads(DESIGN30_V2.read_text(encoding="utf-8"))["implementation"]
+    use_archived_implementation(screen, binding)
+    design, _ = load_outcome_mixture_design(DESIGN30_V2, require_current=True)
+    assert design["implementation"] == binding
 
 
 def test_round30_revision2_rejects_numeric_type_drift(tmp_path: Path) -> None:
@@ -1119,6 +1138,7 @@ def test_round30_revision2_rejects_numeric_type_drift(tmp_path: Path) -> None:
         ),
     ],
 )
+@pytest.mark.usefixtures("original_research_git")
 def test_round30_design_rejects_runtime_model_or_training_drift(
     tmp_path: Path,
     section: str,
@@ -1247,6 +1267,7 @@ def test_round29_horizon_override_rejects_data_or_safety_drift(
         load_outcome_mixture_design(source, require_current=False)
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_profile_evaluation_calls_the_sealed_threshold_api(monkeypatch) -> None:
     design, _design_sha256 = load_outcome_mixture_design(DESIGN, require_current=False)
     score = SimpleNamespace(eligible=np.zeros(4, dtype=bool))

@@ -9,6 +9,8 @@ import subprocess
 
 import pytest
 
+import tools.run_gross_architecture_screen as runner
+from tools.prepare_test_history import HISTORICAL_TEST_TIP
 from tools.run_gross_architecture_screen import load_gross_architecture_design
 
 
@@ -185,12 +187,14 @@ def test_round13_design_validates_hash_and_current_implementation(tmp_path) -> N
     assert design_sha256 == payload["design_sha256"]
 
 
-def test_tracked_round13_v1_design_is_preserved_but_no_longer_current() -> None:
-    design, design_sha256 = load_gross_architecture_design(
+def test_tracked_round13_v1_design_is_preserved_but_no_longer_current(
+    use_archived_implementation,
+) -> None:
+    path = (
         ROOT
-        / "docs/model-research/action-value/round-013-gross-architecture-design.json",
-        require_current=False,
+        / "docs/model-research/action-value/round-013-gross-architecture-design.json"
     )
+    design, design_sha256 = load_gross_architecture_design(path, require_current=False)
     assert design_sha256 == (
         "6488e119fff23a3b41dc83009d2c9dd63502efa9b62d4d1300aebfa981755540"
     )
@@ -203,19 +207,21 @@ def test_tracked_round13_v1_design_is_preserved_but_no_longer_current() -> None:
         "included_in_dataset": False,
         "access_permitted": False,
     }
-    with pytest.raises(ValueError, match="implementation changed"):
-        load_gross_architecture_design(
-            ROOT
-            / "docs/model-research/action-value/round-013-gross-architecture-design.json"
-        )
-
-
-def test_tracked_round13_v2_design_is_preserved_after_optimizer_repair() -> None:
-    design, design_sha256 = load_gross_architecture_design(
-        ROOT
-        / "docs/model-research/action-value/round-013-gross-architecture-design-v2.json",
-        require_current=False,
+    use_archived_implementation(
+        runner, design["implementation"], revision=HISTORICAL_TEST_TIP
     )
+    with pytest.raises(ValueError, match="implementation changed"):
+        load_gross_architecture_design(path)
+
+
+def test_tracked_round13_v2_design_is_preserved_after_optimizer_repair(
+    use_archived_implementation,
+) -> None:
+    path = (
+        ROOT
+        / "docs/model-research/action-value/round-013-gross-architecture-design-v2.json"
+    )
+    design, design_sha256 = load_gross_architecture_design(path, require_current=False)
     assert design_sha256 == (
         "57fcf6d940810d251917961d281f96e0c3b9ac88e3bde06faa8c59cdeebcb6f7"
     )
@@ -228,11 +234,11 @@ def test_tracked_round13_v2_design_is_preserved_after_optimizer_repair() -> None
     assert supersession["model_artifacts_written"] == 0  # type: ignore[index]
     assert supersession["development_evaluation_scored"] is False  # type: ignore[index]
     assert supersession["terminal_holdout_accessed"] is False  # type: ignore[index]
+    use_archived_implementation(
+        runner, design["implementation"], revision=HISTORICAL_TEST_TIP
+    )
     with pytest.raises(ValueError, match="implementation changed"):
-        load_gross_architecture_design(
-            ROOT
-            / "docs/model-research/action-value/round-013-gross-architecture-design-v2.json"
-        )
+        load_gross_architecture_design(path)
 
 
 def test_round13_design_rejects_tampered_payload(tmp_path) -> None:

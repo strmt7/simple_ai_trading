@@ -119,7 +119,8 @@ def test_round33_runner_rejects_unhashed_design_change(tmp_path: Path) -> None:
         load_round33_design(changed)
 
 
-def test_round33_execution_binding_matches_current_git_blobs() -> None:
+@pytest.mark.usefixtures("original_research_git")
+def test_round33_execution_binding_matches_original_git_blobs() -> None:
     _design, design_sha, _profiles = load_round33_design(DESIGN)
     binding, binding_sha = load_round33_execution_binding(
         BINDING,

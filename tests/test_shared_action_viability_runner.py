@@ -94,7 +94,8 @@ def test_round32_runner_loads_exact_frozen_design() -> None:
     ]
 
 
-def test_round32_execution_binding_matches_current_git_blobs() -> None:
+@pytest.mark.usefixtures("original_research_git")
+def test_round32_execution_binding_matches_original_git_blobs() -> None:
     _design, design_sha, _profiles = load_round32_design(DESIGN)
     binding, binding_sha = load_round32_execution_binding(
         BINDING,

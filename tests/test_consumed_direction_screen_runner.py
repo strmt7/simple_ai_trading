@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from simple_ai_trading.microstructure_direction_screen import DirectionScreenPrediction
 from tools.run_consumed_direction_screen import (
@@ -45,6 +46,7 @@ def test_direction_screen_runner_loads_six_exact_variants() -> None:
     ] == [107, 107, 100, 100, 68, 68]
 
 
+@pytest.mark.usefixtures("original_research_git")
 def test_direction_screen_binding_matches_committed_implementation() -> None:
     _design, design_sha = load_direction_screen_design(DESIGN)
     binding, binding_sha = load_direction_screen_binding(
