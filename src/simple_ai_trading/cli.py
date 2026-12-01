@@ -7794,6 +7794,16 @@ def command_status(args: argparse.Namespace) -> int:
         ledger_state = (
             "invalid" if ledger_errors else ("tracked" if position_count else "clear")
         )
+        block_reason = position_store.opening_intents.entry_block_reason(
+            positions_present=position_store.open_path.is_file(), require_journal=True
+        )
+        obligations = "none"
+        if block_reason is not None:
+            obligations = {
+                "unresolved_opening_intents": "pending_open",
+                "unresolved_closing_intents": "pending_close",
+                "unresolved_spot_roundtrip": "pending_roundtrip",
+            }.get(block_reason.partition("=")[0], "unavailable")
         ai_runtime, _ai_runtime_payload = _ai_provider_runtime_status(runtime)
         ai_assist = "disabled" if not runtime.ai_enabled else "gated"
         if runtime.ai_enabled and state.upper() in {
@@ -7830,7 +7840,8 @@ def command_status(args: argparse.Namespace) -> int:
             f"ai_runtime={ai_runtime} ai_assist={ai_assist} compute={compute} "
             f"reinvest={'on' if strategy.reinvest_profits else 'off'} symbol={runtime.symbol} "
             f"market={runtime.market_type} execution={execution} positions={position_count} "
-            f"ledger={ledger_state} ui_contract={command_contract_digest()}"
+            f"ledger={ledger_state} obligations={obligations} "
+            f"ui_contract={command_contract_digest()}"
         )
         return 0
     print(

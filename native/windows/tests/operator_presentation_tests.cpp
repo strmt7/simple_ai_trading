@@ -9,12 +9,12 @@
 namespace view = simple_ai_trading::presentation;
 
 int main() {
-    struct BudgetCase {
+    struct StatusCase {
         std::wstring_view input;
         std::wstring_view label;
         view::Tone tone;
     };
-    const std::vector<BudgetCase> cases{
+    const std::vector<StatusCase> cases{
         {L"dry-run: simple-ai-trading api-budget --compact", L"Dry-run", view::Tone::simulation},
         {L"API budget: ok REQUEST_WEIGHT remaining=960/1200 used=240 window=1M", L"960/1200 remaining", view::Tone::observed},
         {L"API budget: warn ORDERS remaining=5/50 used=45 window=10S", L"Low: 5/50 remaining", view::Tone::caution},
@@ -69,6 +69,7 @@ int main() {
         check(view::compute(backend).tone == view::Tone::unknown, backend);
     }
     check(view::ledger(L"invalid", L"0").tone == view::Tone::critical, L"ledger integrity failure");
+    check(view::ledger(L"clear", L"0").label == L"0 open records", L"record count has local scope");
     check(view::ledger(L"clear", L"0").tone == view::Tone::observed, L"clear ledger");
     check(view::ledger(L"clear", L"2").tone == view::Tone::unknown, L"contradictory clear ledger");
     check(view::ledger(L"clear", L"").tone == view::Tone::unknown, L"missing clear ledger count");
@@ -78,6 +79,27 @@ int main() {
         check(view::ledger(L"tracked", count).tone == view::Tone::unknown, count);
     }
     check(view::ledger(L"future", L"1").tone == view::Tone::unknown, L"future ledger protocol");
+    const std::array reconciliation_cases{
+        StatusCase{L"pending_open", L"Opening pending", view::Tone::caution},
+        StatusCase{L"pending_close", L"Close pending", view::Tone::caution},
+        StatusCase{L"pending_roundtrip", L"Roundtrip pending", view::Tone::caution},
+        StatusCase{L"none", L"No local pending", view::Tone::observed},
+        StatusCase{L"unavailable", L"Unavailable", view::Tone::unknown},
+        StatusCase{L"", L"Unavailable", view::Tone::unknown},
+        StatusCase{L"future", L"Unavailable", view::Tone::unknown},
+    };
+    for (const auto& c : reconciliation_cases) {
+        const auto result = view::reconciliation(c.input);
+        check(result.label == c.label && result.tone == c.tone, c.input);
+    }
+    check(view::compact_status_value(L"ledger=clear obligations=pending_open", L"obligations") == L"pending_open",
+          L"reconciliation remains separate from the position ledger");
+    check(view::compact_status_value(L"obligations=pending_close ledger=tracked", L"obligations") == L"pending_close",
+          L"compact field at the start of the line");
+    check(view::compact_status_value(L"previous_obligations=none", L"obligations").empty(),
+          L"only exact compact field names match");
+    check(view::compact_status_value(L"obligations=none obligations=pending_open", L"obligations").empty(),
+          L"duplicate evidence is unavailable");
     check(view::runtime(L"running").label == L"Running state", L"running is a recorded state");
     check(view::runtime(L"stop_requested").label == L"Stop latched", L"durable Stop observation");
     check(view::runtime(L"stop_requested").tone == view::Tone::caution, L"Stop does not establish flatness");

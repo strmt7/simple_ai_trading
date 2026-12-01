@@ -29,6 +29,7 @@
 
 namespace app {
 namespace presentation = simple_ai_trading::presentation;
+using presentation::compact_status_value;
 using simple_ai_trading::native_contract::CommandSpec;
 using simple_ai_trading::native_contract::kCommandCount;
 using simple_ai_trading::native_contract::kCommandContractSha256;
@@ -314,6 +315,7 @@ class MainWindow {
     std::wstring ai_runtime_state_{L"unloaded"};
     std::wstring ai_assist_state_{L"gated"};
     std::wstring ledger_state_{L"Not checked"};
+    presentation::Status reconciliation_status_{L"Not checked", presentation::Tone::unknown};
     std::wstring api_reserve_state_{L"Loading"};
     std::wstring network_state_{L"Not checked"};
     presentation::Tone api_reserve_tone_ = presentation::Tone::unknown;
@@ -954,6 +956,7 @@ class MainWindow {
         std::wstring ai_assist_state;
         std::wstring ai_model_state;
         std::wstring ledger_state;
+        presentation::Status reconciliation_status;
         std::wstring api_reserve_state;
         std::wstring network_state;
         std::wstring command_contract_state;
@@ -973,6 +976,7 @@ class MainWindow {
             ai_assist_state = ai_assist_state_;
             ai_model_state = persisted_ai_model_;
             ledger_state = ledger_state_;
+            reconciliation_status = reconciliation_status_;
             api_reserve_state = api_reserve_state_;
             network_state = network_state_;
             command_contract_state = command_contract_state_;
@@ -1073,10 +1077,10 @@ class MainWindow {
         fill_rect(dc, RECT{gates.left, gates.top + scale(48), gates.right, gates.top + scale(49)}, RGB(48, 64, 72));
         const std::array<const wchar_t*, 5> gate_names{L"Bot ledger", L"Market regime", L"Data freshness", L"API reserve", L"Reconciliation"};
         const std::array<std::wstring, 5> gate_values{
-            ledger_state, L"Not evaluated", L"Not checked", api_reserve_state, L"Not checked"};
+            ledger_state, L"Not evaluated", L"Not checked", api_reserve_state, reconciliation_status.label};
         const std::array<presentation::Tone, 5> gate_tones{
             ledger_tone, presentation::Tone::unknown, presentation::Tone::unknown,
-            api_reserve_tone, presentation::Tone::unknown};
+            api_reserve_tone, reconciliation_status.tone};
         const int gate_row_h = std::max(scale(36), static_cast<int>(gates.bottom - gates.top - scale(49)) / 5);
         for (int index = 0; index < 5; ++index) {
             int top = gates.top + scale(49) + index * gate_row_h;
@@ -2298,17 +2302,6 @@ class MainWindow {
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
-    static std::wstring compact_status_value(const std::wstring& line, const std::wstring& key) {
-        const std::wstring prefix = key + L"=";
-        std::size_t start = line.find(prefix);
-        if (start == std::wstring::npos) {
-            return L"";
-        }
-        start += prefix.size();
-        const std::size_t end = line.find(L' ', start);
-        return line.substr(start, end == std::wstring::npos ? std::wstring::npos : end - start);
-    }
-
     static std::wstring display_token(std::wstring value) {
         if (!value.empty()) {
             value.front() = static_cast<wchar_t>(towupper(value.front()));
@@ -2343,6 +2336,7 @@ class MainWindow {
             const std::wstring execution = compact_status_value(line, L"execution");
             const std::wstring positions = compact_status_value(line, L"positions");
             const std::wstring ledger = compact_status_value(line, L"ledger");
+            const std::wstring obligations = compact_status_value(line, L"obligations");
             const std::wstring ui_contract = compact_status_value(line, L"ui_contract");
             const std::wstring compute = compact_status_value(line, L"compute");
             const bool command_contract_synced = ui_contract == kCommandContractSha256;
@@ -2381,6 +2375,9 @@ class MainWindow {
                     : presentation::ledger(ledger, positions);
                 ledger_state_ = ledger_view.label;
                 ledger_tone_ = ledger_view.tone;
+                reconciliation_status_ = dry_run_enabled()
+                    ? presentation::Status{L"Simulated", presentation::Tone::simulation}
+                    : presentation::reconciliation(obligations);
                 const auto compute_view = dry_run_enabled()
                     ? presentation::Status{L"Simulated", presentation::Tone::simulation}
                     : presentation::compute(compute);

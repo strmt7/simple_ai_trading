@@ -176,6 +176,11 @@ native forms, broader product application and explicit rearm remain unfinished.
 
 ### Local operator command
 
+The native Overview's Reconciliation row and `status --compact` distinguish
+pending journal obligations from the number of open position records. Missing
+or unreadable journals report unavailable. The row describes the configured
+local journal. Account and exposure reconciliation require their own evidence.
+
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or
 account data. Terminal evidence need not exist yet:

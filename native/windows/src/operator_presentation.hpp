@@ -20,6 +20,25 @@ inline Status runtime_display(std::wstring_view venue, Status observation, bool 
     return observation;
 }
 
+inline std::wstring compact_status_value(std::wstring_view line, std::wstring_view key) {
+    std::wstring prefix(key);
+    prefix += L'=';
+    std::wstring_view value;
+    bool seen = false;
+    while (!line.empty()) {
+        const auto space = line.find(L' ');
+        const auto field = line.substr(0, space);
+        if (field.starts_with(prefix)) {
+            if (seen) return {};
+            seen = true;
+            value = field.substr(prefix.size());
+        }
+        if (space == std::wstring_view::npos) break;
+        line.remove_prefix(space + 1);
+    }
+    return std::wstring(value);
+}
+
 inline bool unsigned_count(std::wstring_view text, std::uint64_t& value) {
     if (text.empty()) return false;
     value = 0;
@@ -81,13 +100,21 @@ inline Status ledger(std::wstring_view state, std::wstring_view positions) {
     if (state == L"invalid") return {L"Integrity failure", Tone::critical};
     if (state == L"clear") {
         if (positions != L"0") return {};
-        return {L"Clear - 0 open", Tone::observed};
+        return {L"0 open records", Tone::observed};
     }
     if (state == L"tracked") {
         std::uint64_t count = 0;
         if (!unsigned_count(positions, count) || count == 0) return {};
         return {std::wstring(positions) + L" tracked", Tone::caution};
     }
+    return {};
+}
+
+inline Status reconciliation(std::wstring_view state) {
+    if (state == L"pending_open") return {L"Opening pending", Tone::caution};
+    if (state == L"pending_close") return {L"Close pending", Tone::caution};
+    if (state == L"pending_roundtrip") return {L"Roundtrip pending", Tone::caution};
+    if (state == L"none") return {L"No local pending", Tone::observed};
     return {};
 }
 

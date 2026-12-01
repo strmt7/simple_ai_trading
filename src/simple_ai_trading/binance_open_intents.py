@@ -419,14 +419,17 @@ class BinanceOpenIntentJournal:
         ):
             raise OpenIntentError("opening fill quantity differs from its intent")
 
-    def entry_block_reason(self, *, positions_present: bool = True) -> str | None:
+    def entry_block_reason(
+        self, *, positions_present: bool = True, require_journal: bool = False
+    ) -> str | None:
         """Read the admission barrier without creating or repairing storage."""
         from .binance_close_intents import unresolved_close_count
 
         if not Path(self.path).exists():
-            return None
+            return "opening_intent_journal_missing" if require_journal else None
         try:
             with closing(self._connect()) as connection:
+                connection.execute("BEGIN")
                 row = connection.execute(
                     "SELECT COUNT(*), COUNT(CASE WHEN state IS NOT 'RECORDED' THEN 1 END) "
                     "FROM open_intent"

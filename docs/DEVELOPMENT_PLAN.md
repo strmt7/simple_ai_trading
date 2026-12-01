@@ -434,6 +434,9 @@ accuracy improvement.
 [Native background status](review/2026-12-01/native-status-shutdown/review.md)
 uses a per-command deadline and job ownership so stalled status probes can
 finish without holding the app open.
+[Native reconciliation status](review/2026-12-01/native-reconciliation-status/review.md)
+shows pending local opening, closing and roundtrip records separately from
+the open-position count.
 
 Build a coherent source-bound status/diagnostic contract across CLI, terminal
 and native UI: venue/product/account scope, paper/simulated/observed evidence,
