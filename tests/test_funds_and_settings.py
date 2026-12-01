@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -541,7 +543,10 @@ def test_direct_connection_settings_updates_credential_state(isolated_home, monk
 
     state = {"fingerprint": "", "status": "missing"}
     save_runtime(RuntimeConfig(validate_account=True))
-    monkeypatch.setattr(cli_mod, "_build_client", lambda _runtime: object())
+    session = Mock()
+    monkeypatch.setattr(
+        cli_mod, "_build_client", lambda _runtime: SimpleNamespace(session=session)
+    )
     monkeypatch.setattr(cli_mod, "_validate_runtime_connection", lambda _runtime, _client: None)
 
     action = next(item for item in _tui_actions(state) if item.title == "Connection settings")
@@ -550,6 +555,7 @@ def test_direct_connection_settings_updates_credential_state(isolated_home, monk
     assert asyncio.run(action.run(ui)) == 0
     assert state["fingerprint"] == _credential_fingerprint(load_runtime())
     assert state["status"] == "valid"
+    session.close.assert_called_once_with()
 
 
 def test_signed_actions_lock_out_non_testnet_runtime_even_with_valid_credentials(isolated_home) -> None:
@@ -604,7 +610,9 @@ def test_settings_menu_runtime_marks_missing_and_valid_credentials(isolated_home
             _runtime_form(interval="4h", api_key="fake-api-key", api_secret="fake-secret", validate_account="yes"),
         ],
     )
-    monkeypatch.setattr(cli_mod, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(
+        cli_mod, "_build_client", lambda _runtime: SimpleNamespace(session=Mock())
+    )
     monkeypatch.setattr(cli_mod, "_validate_runtime_connection", lambda _runtime, _client: None)
 
     asyncio.run(_ui_settings_menu(ui, mark_credentials=marks.append))
@@ -623,7 +631,9 @@ def test_settings_menu_runtime_marks_invalid_credentials(isolated_home, monkeypa
         menu_choices=["runtime", "close"],
         forms=[_runtime_form(api_key="fake-api-key", api_secret="fake-secret", validate_account="yes")],
     )
-    monkeypatch.setattr(cli_mod, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(
+        cli_mod, "_build_client", lambda _runtime: SimpleNamespace(session=Mock())
+    )
     monkeypatch.setattr(
         cli_mod,
         "_validate_runtime_connection",
@@ -654,7 +664,9 @@ def test_settings_menu_runtime_validation_without_credential_callback(isolated_h
         if calls["count"] == 2:
             raise BinanceAPIError("bad key")
 
-    monkeypatch.setattr(cli_mod, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(
+        cli_mod, "_build_client", lambda _runtime: SimpleNamespace(session=Mock())
+    )
     monkeypatch.setattr(cli_mod, "_validate_runtime_connection", validate)
 
     asyncio.run(_ui_settings_menu(ui))

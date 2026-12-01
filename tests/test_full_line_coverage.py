@@ -7,6 +7,7 @@ import runpy
 import sys
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -723,6 +724,7 @@ def test_cli_remaining_helper_edges(tmp_path, monkeypatch, capsys) -> None:
         def __init__(self, *, account=None, max_leverage=21) -> None:
             self.account = account
             self.max_leverage = max_leverage
+            self.session = Mock()
 
         def get_exchange_time(self):
             return 123
@@ -744,9 +746,17 @@ def test_cli_remaining_helper_edges(tmp_path, monkeypatch, capsys) -> None:
     assert "Connect requires Binance API key" in capsys.readouterr().err
 
     save_runtime(RuntimeConfig(market_type="spot", api_key="k", api_secret="s"))
-    monkeypatch.setattr(cli, "_build_client", lambda _runtime: ConnectClient(account="raw-account"))
+    malformed = ConnectClient(account="raw-account")
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: malformed)
+    assert cli.command_connect(argparse.Namespace()) == 2
+    assert "invalid account response" in capsys.readouterr().err
+    malformed.session.close.assert_called_once_with()
+
+    connected = ConnectClient(account={"canTrade": True})
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: connected)
     assert cli.command_connect(argparse.Namespace()) == 0
     assert "account:" in capsys.readouterr().out
+    connected.session.close.assert_called_once_with()
 
     save_runtime(RuntimeConfig(market_type="futures", api_key="k", api_secret="s"))
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: ConnectClient(account={}, max_leverage=33))
@@ -788,6 +798,9 @@ def test_cli_tui_actions_cover_cancel_invalid_and_success_paths(tmp_path, monkey
     assert "Connection settings invalid" in capsys.readouterr().err
 
     class BadValidationClient:
+        def __init__(self) -> None:
+            self.session = Mock()
+
         def ping(self):
             return {}
 
@@ -798,8 +811,10 @@ def test_cli_tui_actions_cover_cancel_invalid_and_success_paths(tmp_path, monkey
         return RuntimeConfig(api_key="k", api_secret="s", validate_account=True)
 
     monkeypatch.setattr(cli, "_ui_edit_runtime", validating_runtime)
-    monkeypatch.setattr(cli, "_build_client", lambda _runtime: BadValidationClient())
+    bad_client = BadValidationClient()
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: bad_client)
     assert asyncio.run(_action("Runtime settings").run(_ScriptedUI())) == 2
+    bad_client.session.close.assert_called_once_with()
 
     async def valid_runtime(_ui, _current):
         return RuntimeConfig(validate_account=False)
@@ -834,7 +849,7 @@ def test_cli_tui_actions_cover_cancel_invalid_and_success_paths(tmp_path, monkey
     assert asyncio.run(_action("Strategy settings").run(_ScriptedUI())) == 0
 
     save_runtime(RuntimeConfig(api_key="fake-api-key", api_secret="fake-secret"))
-    monkeypatch.setattr(cli, "command_connect", lambda _args: 0)
+    monkeypatch.setattr(cli, "_connect_runtime", lambda _runtime: 0)
     assert asyncio.run(_action("Connect").run(_ScriptedUI())) == 0
     monkeypatch.setattr(cli, "command_doctor", capture("doctor"))
     assert asyncio.run(_action("Readiness check").run(_ScriptedUI(forms=[None]))) == 0
