@@ -175,6 +175,8 @@ affected cases and local Ruff, terminology and Vulture scopes. Historical text
 bindings are now content-specific. The current workflow fetches original research
 Git objects before the broad test lane. The Markdown exception is limited to the
 two hash-bound publisher extracts. Hosted and full-suite acceptance remain open.
+[Git path audit](review/2026-12-01/git-diff-portability/review.md) checks added
+hunk content with deterministic Git output and portable reserved-path matching.
 
 Use the retained exact-commit logs: four terminology findings, 13 Ruff import
 diagnostics, nine unused-parameter diagnostics, nine Markdown diagnostic instances

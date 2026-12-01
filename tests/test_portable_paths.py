@@ -4,7 +4,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from tools.check_portable_paths import contains_workstation_path, inspect_diff
+from tools.check_portable_paths import (
+    contains_workstation_path,
+    inspect_diff,
+    inspect_names,
+)
 
 
 def test_host_path_is_reported_without_exposing_the_value():
@@ -42,6 +46,52 @@ def test_removing_old_path_and_private_binary_additions_are_distinct(tmp_path):
     ) == [
         ("<private-migration-content>", 0, "private migration data cannot be tracked")
     ]
+
+
+def test_staged_audit_preserves_git_hunk_line_boundaries(tmp_path):
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "color.ui", "always"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "diff.noprefix", "true"], cwd=tmp_path, check=True)
+    candidate = "V:" + chr(92) + "fixture" + chr(92) + "private-record.json"
+    (tmp_path / "notes.txt").write_bytes(
+        f"++ release annotation {candidate}\nreview text\u2028{candidate}\n".encode()
+    )
+    subprocess.run(["git", "add", "--", "notes.txt"], cwd=tmp_path, check=True)
+    script = Path(__file__).resolve().parents[1] / "tools/check_portable_paths.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--staged"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "notes.txt:1: workstation path candidate" in result.stdout
+    assert "notes.txt:2: workstation path candidate" in result.stdout
+    assert candidate not in result.stdout + result.stderr
+
+
+def test_git_diff_maps_separate_files_and_reserved_portable_paths():
+    candidate = "V:" + chr(92) + "fixture"
+    patch = "\n".join(
+        (
+            "diff --git a/first.md b/first.md",
+            "+++ b/first.md",
+            "@@ -1 +3 @@",
+            "+++ b/" + candidate,
+            "diff --git a/second.md b/second.md",
+            "+++ b/second.md",
+            "@@ -1 +8 @@",
+            "+" + candidate,
+        )
+    )
+    assert [(path, number) for path, number, _ in inspect_diff(patch)] == [
+        ("first.md", 3),
+        ("second.md", 8),
+    ]
+    assert len(inspect_names(["Data/Historical-Research/source.zip"])) == 1
+    assert len(inspect_names(["DATA/STORAGE-MIGRATIONS"])) == 1
+    assert inspect_names(["data/storage-migrations-guide.md"]) == []
 
 
 def test_unc_source_literals_are_detected_before_and_after_string_escaping():

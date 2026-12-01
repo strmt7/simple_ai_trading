@@ -1,0 +1,29 @@
+{
+  "parent": "5d57576b9344bb0a562da54fee7fc2b39f03f739",
+  "captured_at_utc": "2026-12-01T19:47:22+00:00",
+  "checked_files_sha256": {
+    "tools/check_portable_paths.py": "9726357dec526b490fa9e2b89c697a97b28428cb42535668dbd43cfeeefe93ef",
+    "tests/test_portable_paths.py": "d61ff807b13c9b5b53491af5c66b0169de75281f92dd54f45479e66cab12ad81",
+    "docs/DEVELOPMENT_PLAN.md": "568cbc3a6465f2fb6e69a0e418ce15a97c6c60c6a0a1b3e13cb545cf006310e7",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "48095059c4ccdd7999ba4c0969387c838d792761c75e665bccc17c35859fa5a8",
+    "docs/review/2026-12-01/git-diff-portability/review.md": "8f2d8954fb26157fe3c67387c8ec7d9e4e9e7b2c76c166ac252be711c10b827d"
+  },
+  "verification": {
+    "baseline_reproductions": 2,
+    "baseline_log_sha256": "0a7deb5a16899edf3648974b921a7953e7c057d1bdbcf3747fbbe57be4a37ddb",
+    "python_313_passing_tests": 8,
+    "python_313_junit_sha256": "b7efbd8f1e2df1605a82ede652191118aeb279b54d0ea4ad8a8b8c32ec80a0b0",
+    "locked_linux_python_311_passing_tests": 8,
+    "locked_linux_python_311_junit_sha256": "f4c3308216d43ae24563b4f8fe86cc93808410baabc3a91bb0d99f257b944bae",
+    "checked_publication_range": [
+      "de75657a29119bd761b0713865fa93b5f46b1376",
+      "ae7045e7503b746069598de1e4346b63d205e72e"
+    ],
+    "revision_range_gate": "passed"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

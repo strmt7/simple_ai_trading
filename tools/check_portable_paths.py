@@ -12,7 +12,16 @@ _USER_HOME = re.compile(r"(?<![A-Za-z0-9:/])/(?:Users|home)/[^/\s'\"\\]+")
 _UNC = re.compile(
     r"(?<![A-Za-z0-9_./\\-])\\{2,}(?P<host>[A-Za-z0-9_.-]+)\\+[A-Za-z0-9_$.-]+"
 )
-_PRIVATE = ("data/historical-research/", "data/storage-migrations/")
+_HUNK_START = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_PRIVATE = ("data/historical-research", "data/storage-migrations")
+
+
+def _private_path(path: str) -> bool:
+    normalized = path.casefold()
+    return any(
+        normalized == prefix or normalized.startswith(prefix + "/")
+        for prefix in _PRIVATE
+    )
 
 
 def contains_workstation_path(line: str) -> bool:
@@ -30,10 +39,28 @@ def contains_workstation_path(line: str) -> bool:
 def inspect_diff(diff: str) -> list[tuple[str, int, str]]:
     """Check additions, allowing removal of legacy strings without republishing them."""
     errors, path, number = [], "", 0
-    for line in diff.splitlines():
-        if line.startswith("+++ b/"):
-            path = line[6:]
-            if path.startswith(_PRIVATE):
+    in_hunk = False
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            path, in_hunk = "", False
+        elif header := _HUNK_START.match(line):
+            number, in_hunk = int(header.group(1)), True
+        elif in_hunk:
+            if line.startswith("+"):
+                if contains_workstation_path(line[1:]):
+                    errors.append(
+                        (
+                            path,
+                            number,
+                            "workstation path candidate; matching value withheld",
+                        )
+                    )
+                number += 1
+            elif line.startswith(" "):
+                number += 1
+        elif line.startswith("+++ b/"):
+            path = line[6:].rstrip("\t")
+            if _private_path(path):
                 errors.append(
                     (
                         "<private-migration-content>",
@@ -41,22 +68,6 @@ def inspect_diff(diff: str) -> list[tuple[str, int, str]]:
                         "private migration data cannot be tracked",
                     )
                 )
-        elif line.startswith("@@"):
-            match = re.search(r"\+(\d+)", line)
-            if match:
-                number = int(match.group(1))
-        elif line.startswith("+") and not line.startswith("+++"):
-            if contains_workstation_path(line[1:]):
-                errors.append(
-                    (
-                        path,
-                        number,
-                        "workstation path candidate; matching value withheld",
-                    )
-                )
-            number += 1
-        elif line.startswith(" "):
-            number += 1
     return errors
 
 
@@ -65,7 +76,7 @@ def inspect_names(names: list[str]) -> list[tuple[str, int, str]]:
     return [
         ("<private-migration-content>", 0, "private migration data cannot be tracked")
         for name in names
-        if name.startswith(_PRIVATE)
+        if _private_path(name)
     ]
 
 
@@ -81,8 +92,11 @@ def main() -> None:
         "-c",
         "core.quotepath=false",
         "diff",
+        "--no-color",
         "--no-ext-diff",
         "--no-textconv",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
     ]
     if args.staged:
         scope = ["--cached"]
@@ -98,17 +112,19 @@ def main() -> None:
             text=True,
         ).strip()
         scope = [base, "HEAD"]
-    names = subprocess.check_output(
-        command + ["--name-only", "-z", "--diff-filter=ACMR", *scope, "--"], text=True
-    ).split("\0")
+    names = (
+        subprocess.check_output(
+            command + ["--name-only", "-z", "--diff-filter=ACMR", *scope, "--"]
+        )
+        .decode("utf-8")
+        .split("\0")
+    )
     result = subprocess.run(
         command + ["--unified=0", *scope, "--"],
         check=True,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
     )
-    errors = inspect_diff(result.stdout)
+    errors = inspect_diff(result.stdout.decode("utf-8"))
     errors.extend(inspect_names(names))
     errors = sorted(set(errors))
     for path, line, reason in errors:

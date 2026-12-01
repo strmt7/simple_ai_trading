@@ -198,16 +198,18 @@
       "plan_section": "BASE-01",
       "priority": 1,
       "scope_refs": [
+        "tools/check_portable_paths.py",
         "tools/audit_financial_terminology.py",
         "tools/prepare_test_history.py",
         ".github/workflows/ci.yml",
         ".github/workflows/ruff.yml",
         ".github/workflows/vulture.yml",
-        ".github/workflows/super-linter.yml"
+        ".github/workflows/super-linter.yml",
+        "docs/review/2026-12-01/git-diff-portability/review.md"
       ],
       "status": "partially_complete",
       "title": "Restore useful mainline feedback",
-      "progress_evidence": "docs/review/2026-11-11/feedback-repair/evidence.json",
+      "progress_evidence": "docs/review/2026-12-01/git-diff-portability/evidence.json",
       "remaining": "Historical Git preflight and targeted lint repairs are in place. Protected-input availability, stale fixture repair, current broad-suite and hosted acceptance remain open.",
       "terminology_followup": {
         "path": "docs/review/2026-11-11/opening-numerics/publication-check.json",
