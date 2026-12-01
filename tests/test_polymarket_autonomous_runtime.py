@@ -39,9 +39,11 @@ from simple_ai_trading.polymarket_live import (
     PolymarketWalletCapitalShortfall,
 )
 from simple_ai_trading.polymarket_live_risk import PolymarketLiveRiskState
+from simple_ai_trading.polymarket_live_runtime import PolymarketLiveRuntimeGuard
 from simple_ai_trading.polymarket_runtime_control import (
     PolymarketRuntimeControl,
     PolymarketRuntimeControlService,
+    PolymarketRuntimeLeaseInterlock,
 )
 from simple_ai_trading.polymarket_live_promotion import (
     VerifiedPolymarketLivePromotion,
@@ -263,13 +265,24 @@ def _supervisor(
     markets: tuple[PolymarketFiveMinuteMarket, ...] | None = None,
     market_variant: str = "fiveminute",
     wallet_balance: Decimal = Decimal("10000"),
+    durable_control: bool = False,
 ) -> PolymarketAutonomousSupervisor:
     promotion = _promotion(
         tmp_path / "promotion",
         market_variant=market_variant,
     )
     ledger = PolymarketLiveOrderLedger(tmp_path / "ledger.sqlite3")
-    guard = SimpleNamespace(mark_stopped=lambda: None)
+    if durable_control:
+        control = PolymarketRuntimeControl(ledger.path)
+        control.provision_storage()
+        assert control.complete_stale_stop(exposure_closed=True)
+        guard = PolymarketLiveRuntimeGuard(
+            opening_interlock=PolymarketRuntimeLeaseInterlock(
+                control, control.acquire()
+            )
+        )
+    else:
+        guard = SimpleNamespace(mark_stopped=lambda: None)
     coordinator = SimpleNamespace(
         ledger=ledger,
         runtime_authority=guard,
@@ -762,7 +775,9 @@ def test_expired_decision_cannot_close_exposure_in_the_next_market(
     assert supervisor.snapshot().decisions == 1
 
 
-@pytest.mark.parametrize("control", ["pause_resume", "stop"])
+@pytest.mark.parametrize(
+    "control", ["pause_resume", "stop", "durable_pause_resume", "durable_stop"]
+)
 def test_control_transition_revokes_in_flight_result(
     tmp_path: Path, control: str
 ) -> None:
@@ -778,7 +793,11 @@ def test_control_transition_revokes_in_flight_result(
                 raise RuntimeError("synthetic decision was not released")
             return PolymarketAutonomousDecision(close_owned_exposure=True)
 
-        supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=decide))
+        supervisor = _supervisor(
+            tmp_path,
+            provider=SimpleNamespace(decide=decide),
+            durable_control=control.startswith("durable_"),
+        )
         supervisor.decision_timeout_seconds = 2
         waiter = asyncio.create_task(
             supervisor._decision((_market(),), observed_at_ms=NOW_MS)
@@ -788,8 +807,17 @@ def test_control_transition_revokes_in_flight_result(
             if control == "pause_resume":
                 supervisor.pause()
                 supervisor.resume()
-            else:
+            elif control == "stop":
                 supervisor.request_stop()
+            else:
+                # This handle acts as the external operator before the polling
+                # loop can observe either transition.
+                writer = PolymarketRuntimeControl(supervisor.ledger.path)
+                if control == "durable_pause_resume":
+                    writer.set_paused(True, reason="operator_pause")
+                    writer.set_paused(False, reason="operator_resume")
+                else:
+                    writer.request_stop()
             release.set()
             assert await waiter is None
             assert supervisor.snapshot().decisions == 0
@@ -798,6 +826,99 @@ def test_control_transition_revokes_in_flight_result(
             await asyncio.gather(waiter, return_exceptions=True)
 
     asyncio.run(run())
+
+
+def test_durable_pause_blocks_evaluation_before_the_poll(tmp_path: Path) -> None:
+    provider = Mock()
+    supervisor = _supervisor(tmp_path, provider=provider, durable_control=True)
+    writer = PolymarketRuntimeControl(supervisor.ledger.path)
+    writer.set_paused(True, reason="operator_pause")
+
+    decision = asyncio.run(supervisor._decision((_market(),), observed_at_ms=NOW_MS))
+
+    assert decision is None
+    provider.decide.assert_not_called()
+    assert supervisor.snapshot().paused is False
+
+
+@pytest.mark.parametrize(
+    "phase",
+    ["fresh_after_resume", "unchanged_pause_epoch", "completed", "source", "signing"],
+)
+def test_durable_pause_epoch_reaches_the_opening_gateway(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    from simple_ai_trading.polymarket_live import PolymarketLiveCoordinator
+    import test_polymarket_live as live_fixtures
+
+    provider = SimpleNamespace()
+    supervisor = _supervisor(tmp_path, provider=provider, durable_control=True)
+    ledger = supervisor.ledger
+    guard = supervisor.runtime_guard
+    writer = PolymarketRuntimeControl(ledger.path)
+    monkeypatch.setattr(live_fixtures, "NOW_MS", int(time.time() * 1_000))
+    venue = live_fixtures.FakeVenue()
+    coordinator = PolymarketLiveCoordinator(
+        venue, ledger, risk_limits=live_fixtures.RISK_LIMITS, runtime_authority=guard
+    )
+    guard.note_stream_liveness()
+    coordinator.reconcile()
+    intent = live_fixtures._intent()
+
+    def pause_and_resume() -> None:
+        writer.set_paused(True, reason="operator_pause")
+        writer.set_paused(False, reason="operator_resume")
+
+    def check_source() -> None:
+        if writer.snapshot().pause_epoch == 0:
+            pause_and_resume()
+
+    provider.decide = lambda **_: PolymarketAutonomousDecision(
+        proposals=(_proposal(supervisor.promotion),),
+        source_admission_check=check_source if phase == "source" else None,
+    )
+    if phase == "fresh_after_resume":
+        pause_and_resume()
+    decision = asyncio.run(supervisor._decision((_market(),), observed_at_ms=NOW_MS))
+    assert decision is not None
+    if phase == "completed":
+        pause_and_resume()
+    elif phase == "unchanged_pause_epoch":
+        assert writer.set_paused(False, reason="already_resumed").pause_epoch == 0
+    elif phase == "signing":
+        prepare = venue.prepare_order
+
+        def prepare_then_pause(*args, **kwargs):
+            prepared = prepare(*args, **kwargs)
+            pause_and_resume()
+            return prepared
+
+        venue.prepare_order = prepare_then_pause
+
+    def send():
+        return coordinator.submit(
+            intent,
+            tick_size=Decimal("0.01"),
+            neg_risk=False,
+            source_admission_check=decision.source_admission_check,
+        )
+
+    if phase in {"fresh_after_resume", "unchanged_pause_epoch"}:
+        assert send().state == "live"
+        assert venue.submit_calls == 1
+        return
+
+    with pytest.raises(PolymarketLiveBlocked, match="runtime pause epoch changed"):
+        send()
+    assert writer.snapshot().paused is False
+    assert supervisor.snapshot().paused is False
+    assert venue.submit_calls == 0
+    if phase == "signing":
+        record = ledger.record(intent.intent_id)
+        assert record.state == "rejected"
+        assert record.failure_code == "source_admission_revoked_before_dispatch"
+    else:
+        assert ledger.records() == ()
 
 
 @pytest.mark.parametrize(

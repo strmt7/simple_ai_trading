@@ -937,11 +937,14 @@ class RuntimeControl:
                 f"{self.namespace.label} runtime lease does not permit new exposure"
             )
 
+    def opening_snapshot(self, lease_id: str) -> RuntimeControlSnapshot:
+        """Return the same enrolled snapshot used to admit this lease."""
+        snapshot = self.snapshot()
+        self._assert_snapshot_allows_open(snapshot, lease_id=str(lease_id))
+        return snapshot
+
     def assert_opening_allowed(self, lease_id: str) -> None:
-        self._assert_snapshot_allows_open(
-            self.snapshot(),
-            lease_id=str(lease_id),
-        )
+        self.opening_snapshot(lease_id)
 
     @contextmanager
     def submission_guard(self, lease_id: str) -> Iterator[None]:
@@ -1308,6 +1311,9 @@ class RuntimeLeaseInterlock:
     def assert_opening_allowed(self) -> None:
         self.control.assert_opening_allowed(self.lease_id)
 
+    def opening_pause_epoch(self) -> int:
+        return self.control.opening_snapshot(self.lease_id).pause_epoch
+
     @contextmanager
     def submission_guard(self) -> Iterator[None]:
         with self.control.submission_guard(self.lease_id):
@@ -1360,18 +1366,11 @@ class RuntimeControlService:
                     self.lease_id,
                 )
                 next_heartbeat = now + self.heartbeat_interval_seconds
-                snapshot = (
-                    await asyncio.to_thread(self.control.snapshot) if valid else None
-                )
-            else:
-                snapshot = await asyncio.to_thread(self.control.snapshot)
-                valid = (
-                    snapshot.state == "running" and snapshot.lease_id == self.lease_id
-                )
-            if not valid:
-                request_stop()
-                return
-            if snapshot is None:  # pragma: no cover - guarded by valid
+                if not valid:
+                    request_stop()
+                    return
+            snapshot = await asyncio.to_thread(self.control.snapshot)
+            if snapshot.state != "running" or snapshot.lease_id != self.lease_id:
                 request_stop()
                 return
             if snapshot.paused != pause_applied:

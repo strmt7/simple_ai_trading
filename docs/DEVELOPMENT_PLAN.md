@@ -263,8 +263,10 @@ the remaining coordinated-rollback threat stated precisely.
 ### SAFE-01 — Independent session supervisor and gateway
 
 [Polymarket generation admission](review/2026-12-01/polymarket-decision-generation/review.md)
-now rejects decisions revoked by Pause through final HTTP admission. The
-independent gateway and all-writer acceptance remain open.
+rejects decisions revoked by local Pause through final HTTP admission.
+[Persisted Pause epochs](review/2026-12-01/durable-pause-fence/review.md) also
+revoke decisions when a durable Pause and Resume both occur between supervisor
+polls. The independent gateway and all-writer acceptance remain open.
 
 Implement the architecture already specified in the capital roadmap: a small
 session-owned supervisor, a deterministic credential-bearing execution/risk

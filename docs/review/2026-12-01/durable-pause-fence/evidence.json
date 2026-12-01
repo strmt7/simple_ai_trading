@@ -1,0 +1,26 @@
+{
+  "baseline": "96673d99fb272501037b90dc0c7455cff4b85848",
+  "baseline_regressions": 8,
+  "captured_at_utc": "2026-12-01T14:15:19+00:00",
+  "checked_files_sha256": {
+    "docs/review/2026-12-01/durable-pause-fence/review.md": "4c20cfa67f7cc71e24b4dae077aa8860fc1575806385464c30468066e204ce66",
+    "src/simple_ai_trading/polymarket_autonomous_runtime.py": "b35cd53a4d5546d758fbc1a76d746f069ae8ba184a2160b5d3e137d6a0a9fc76",
+    "src/simple_ai_trading/runtime_control.py": "9efa3400c8255ff2ce335a742c5889d046605b15c5af0deaa7efe00995863382",
+    "tests/test_polymarket_autonomous_runtime.py": "6ad1213ce6684fda12a4fc24da1c6e53d5e86d9586fce7ae1d7d726dd6cd5371",
+    "tests/test_polymarket_runtime_control.py": "fa4c6bd66a2e50e0a3aaa1b945e510c022c67ff98e5b99a005a76e92ea309e6c"
+  },
+  "verification": {
+    "baseline_log_sha256": "e426ab70cc3bfc25751b51169a2e36f1c78b510b32208acd8b25c5edfea29cc5",
+    "focused_log_sha256": "6332976fed7e2d137ffa7ea011a953dd901161d600e081c1455ef11424b69b48",
+    "passing_tests": 486,
+    "skips": 1,
+    "failures": 0,
+    "covered_changed_lines": 33,
+    "changed_lines": 33
+  },
+  "qualification": {
+    "venue": "simulated",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

@@ -61,9 +61,10 @@ before continuing a family.
   new exposure requires verified migration. Account UID, coordinated rollback,
   universal writer fencing and recovery/rearm remain open.
   [Loss admission](review/2026-11-11/opening-policy-transaction/review.md) binds
-  ordinary openings through SDK dispatch. [Polymarket decisions](review/2026-12-01/polymarket-decision-generation/review.md)
-  also retain their generation through dispatch. Paired policy and independent
-  supervision remain open.
+  ordinary openings through SDK dispatch. Polymarket binds
+  [local generations](review/2026-12-01/polymarket-decision-generation/review.md)
+  and [persisted Pause epochs](review/2026-12-01/durable-pause-fence/review.md)
+  through dispatch. Paired policy and independent supervision remain open.
   [Valuation](review/2026-11-11/capital-valuation/review.md) and
   [cash peak](review/2026-11-11/cash-peak-risk/review.md) bind scoped marks and retained cash.
   [Signed residuals](review/2026-11-11/signed-residual/review.md)

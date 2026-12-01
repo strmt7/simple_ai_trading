@@ -42,6 +42,7 @@ from .polymarket_live_runtime import (
 )
 from .polymarket_live_settlement import PolymarketSettlementService
 from .polymarket_live_stop import stop_owned_polymarket_exposure
+from .polymarket_runtime_control import PolymarketRuntimeLeaseInterlock
 
 
 _CONDITION_ID = re.compile(r"^0x[0-9a-f]{64}$")
@@ -88,6 +89,8 @@ class PolymarketDurableControlService(Protocol):
         stop: asyncio.Event,
         *,
         request_stop: Callable[[], None],
+        pause_runtime: Callable[[], None] | None = None,
+        resume_runtime: Callable[[], None] | None = None,
     ) -> None: ...
 
 
@@ -430,7 +433,9 @@ class PolymarketAutonomousSupervisor:
         self._completed_closes = 0
         self._last_fault = ""
         self._consumed_proposals: set[str] = set()
-        self._pending_decision: asyncio.Task[PolymarketAutonomousDecision] | None = None
+        self._pending_decision: (
+            asyncio.Task[tuple[PolymarketAutonomousDecision, int | None]] | None
+        ) = None
         self._decision_generation = 0
         self._last_risk_state: PolymarketLiveRiskState | None = None
         self._wallet_capital_support_quote = Decimal("0")
@@ -674,7 +679,7 @@ class PolymarketAutonomousSupervisor:
         return market_id in self._owned_market_ids()
 
     def _retire_decision(
-        self, task: asyncio.Task[PolymarketAutonomousDecision]
+        self, task: asyncio.Task[tuple[PolymarketAutonomousDecision, int | None]]
     ) -> None:
         # Abandoned providers may still finish or raise. Observe completion,
         # but never deliver their result or reopen the slot while they run.
@@ -701,22 +706,39 @@ class PolymarketAutonomousSupervisor:
             return None
         portfolio = self._portfolio(markets[0], observed_at_ms=observed_at_ms)
         generation = self._decision_generation
+        interlock = getattr(self.runtime_guard, "opening_interlock", None)
+        lease = (
+            interlock
+            if isinstance(interlock, PolymarketRuntimeLeaseInterlock)
+            else None
+        )
+
+        def assert_pause_epoch(expected: int | None) -> None:
+            if lease is not None and lease.opening_pause_epoch() != expected:
+                raise PolymarketLiveBlocked(
+                    "Polymarket runtime pause epoch changed after decision admission"
+                )
+
+        def evaluate() -> tuple[PolymarketAutonomousDecision, int | None]:
+            pause_epoch = None if lease is None else lease.opening_pause_epoch()
+            decision = self.decision_provider.decide(
+                markets=markets, observed_at_ms=observed_at_ms, portfolio=portfolio
+            )
+            assert_pause_epoch(pause_epoch)
+            return decision, pause_epoch
+
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.decision_timeout_seconds
-        task = asyncio.create_task(
-            asyncio.to_thread(
-                self.decision_provider.decide,
-                markets=markets,
-                observed_at_ms=observed_at_ms,
-                portfolio=portfolio,
-            )
-        )
+        task = asyncio.create_task(asyncio.to_thread(evaluate))
         self._pending_decision = task
         try:
             async with asyncio.timeout_at(deadline):
-                decision = await asyncio.shield(task)
+                decision, pause_epoch = await asyncio.shield(task)
         except TimeoutError:
             self._last_fault = "decision_timeout"
+            return None
+        except PolymarketLiveBlocked as exc:
+            self._last_fault = str(exc)
             return None
         finally:
             if task.done():
@@ -732,7 +754,8 @@ class PolymarketAutonomousSupervisor:
         if not isinstance(decision, PolymarketAutonomousDecision):
             raise TypeError("decision provider returned an invalid decision")
 
-        def assert_generation() -> None:
+        def assert_control_current() -> None:
+            assert_pause_epoch(pause_epoch)
             if self._decision_generation != generation:
                 raise PolymarketLiveBlocked(
                     "Polymarket decision generation was revoked by operator control"
@@ -741,10 +764,10 @@ class PolymarketAutonomousSupervisor:
         source_check = decision.source_admission_check
 
         def assert_dispatch_admission() -> None:
-            assert_generation()
+            assert_control_current()
             if source_check is not None:
                 source_check()
-                assert_generation()
+                assert_control_current()
 
         self._decisions += 1
         # Carry the completed decision's generation through preparation and the

@@ -333,6 +333,51 @@ def test_control_service_applies_external_pause_and_resume(tmp_path) -> None:
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("transition", ["stop", "replace_lease"])
+def test_control_service_checks_authority_in_the_snapshot_after_heartbeat(
+    tmp_path, monkeypatch, transition
+) -> None:
+    async def scenario() -> None:
+        control = _enroll_flat_control(
+            PolymarketRuntimeControl(tmp_path / "ownership.sqlite3")
+        )
+        lease = control.acquire()
+        renew = control.heartbeat
+        snapshot = control.snapshot
+        calls = []
+
+        def heartbeat_then_stop(lease_id):
+            assert renew(lease_id)
+            control.request_stop()
+            if transition == "replace_lease":
+                control.release(lease, reason="synthetic_close_completed")
+                assert control.acquire() != lease
+            return True
+
+        def observe():
+            calls.append("snapshot")
+            return snapshot()
+
+        monkeypatch.setattr(control, "heartbeat", heartbeat_then_stop)
+        monkeypatch.setattr(control, "snapshot", observe)
+        service = PolymarketRuntimeControlService(
+            control, lease_id=lease, stop_poll_interval_seconds=0.1
+        )
+        await asyncio.wait_for(
+            service.run(
+                asyncio.Event(),
+                request_stop=lambda: calls.append("stop"),
+                pause_runtime=lambda: calls.append("pause"),
+                resume_runtime=lambda: calls.append("resume"),
+            ),
+            timeout=2,
+        )
+
+        assert calls == ["snapshot", "stop"]
+
+    asyncio.run(scenario())
+
+
 def _write_v1_runtime_control(path, legacy, *, record_sha256=None) -> None:
     connection = sqlite3.connect(path)
     try:

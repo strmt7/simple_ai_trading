@@ -280,7 +280,8 @@
         "docs/CAPITAL_PROTECTION_ARCHITECTURE.md",
         "src/simple_ai_trading/windows_owned_job.py",
         "src/simple_ai_trading/polymarket_autonomous_runtime.py",
-        "src/simple_ai_trading/polymarket_http_process.py"
+        "src/simple_ai_trading/polymarket_http_process.py",
+        "docs/review/2026-12-01/durable-pause-fence/review.md"
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
