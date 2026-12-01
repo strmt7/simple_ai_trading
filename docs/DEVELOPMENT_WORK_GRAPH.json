@@ -506,14 +506,17 @@
       "plan_section": "DIST-01",
       "priority": 2,
       "scope_refs": [
+        ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
         "tools/build_windows_beta_bundle.py",
         "tools/publish_windows_beta.py",
-        "pyproject.toml"
+        "pyproject.toml",
+        "docs/review/2026-12-01/windows-recovery-regressions/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "remaining": "Read-only validation assembles an allowlisted ZIP and smoke-tests the extracted CLI with locked dependencies. Hosted packaged-native verification, the supported clean-host lifecycle and failure recovery remain open."
+      "progress_evidence": "docs/review/2026-12-01/windows-recovery-regressions/evidence.json",
+      "remaining": "Hosted packaged-native smoke passed. The expanded Windows recovery tests, supported clean-host lifecycle and failure recovery remain open."
     },
     {
       "depends_on": [

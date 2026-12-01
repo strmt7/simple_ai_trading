@@ -153,3 +153,21 @@ jobs:
           $env:TMP = $env:TEMP
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
           uv run --no-sync python -m pytest -q tests/test_tui.py tests/test_style.py tests/test_shell.py tests/test_cli.py tests/test_foundation_worker_client.py tests/test_windows_owned_job.py tests/test_position_transactions.py -p no:cacheprovider --basetemp .pytest-tmp/windows-ci
+
+      - name: Run Windows owned-order recovery and resource regressions
+        shell: pwsh
+        run: |
+          $env:TEMP = Join-Path $pwd ".pytest-tmp"
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+          $tests = @(
+            "tests/test_binance_owned_runtime.py"
+            "tests/test_binance_recovery_reads.py"
+            "tests/test_binance_close_application.py"
+            "tests/test_close_recovery_collection_cli.py"
+            "tests/test_close_recovery_cli.py"
+            "tests/test_binance_open_application.py"
+            "tests/test_open_recovery_operator_cli.py"
+            "tests/test_spot_roundtrip_execution.py"
+          )
+          uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-recovery

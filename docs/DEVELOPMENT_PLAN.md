@@ -512,6 +512,10 @@ clean-host installation, missing dependency provisioning from reviewed locks,
 uninstall/upgrade, offline/driver failure and CLI/native parity. Discover or
 accept configured tools/paths instead of assuming a developer installation.
 
+Hosted Windows validates the extracted bundle's installed CLI and native UI.
+The same workflow now includes a focused recovery and process resource suite.
+[Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
+
 Select and measure a protected distribution boundary: compiled proprietary
 modules/selective protection versus a deliberately chosen service architecture.
 Keep development source readable and preserve MIT/third-party obligations;

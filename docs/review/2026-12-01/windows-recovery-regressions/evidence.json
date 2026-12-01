@@ -1,0 +1,26 @@
+{
+  "parent": "b7ee505717197383a0a8cd819deeb326d05a1065",
+  "captured_at_utc": "2026-12-01T19:03:00+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "f3b56bde3939f3921c9d0cf6089709b517740b6d6feeb92c0c9a3701602cf9cc",
+    "docs/DEVELOPMENT_PLAN.md": "18648cd3efbe3be96cd59f8a728e3bed2947775098555e3254ca14a14dc00774",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "18d40acf18af8191d72aabf45a7ce2e3620f5d41085634c82b286630b56ecc74",
+    "docs/review/2026-12-01/windows-recovery-regressions/review.md": "1a3308fe41b9fac41c7cf2e796e4c5ccde1ea227e3de8983bb498789dff11c94"
+  },
+  "verification": {
+    "locked_linux_python": "3.11.18",
+    "exact_selected_test_files": 8,
+    "passes": 254,
+    "platform_skips": 4,
+    "failures": 0,
+    "junit_sha256": "12532f945f311de8d545092703e31421c8fffd10af9d9c6d5abc572f9061b54d",
+    "previous_hosted_windows_commit": "de75657a29119bd761b0713865fa93b5f46b1376",
+    "previous_hosted_windows_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46718909269/job/142898588697",
+    "expanded_hosted_windows_result": "pending"
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}
