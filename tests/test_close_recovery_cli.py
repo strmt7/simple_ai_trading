@@ -85,6 +85,134 @@ def test_inspect_then_apply_and_repeat_uses_original_scope(
     assert module.run_close_recovery(selected_apply(store, inspected))[1] == result
 
 
+def test_list_pending_uses_the_real_parser_and_leaves_local_files_unchanged(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    store, control, _ = stage(tmp_path, enrolled_binance_runtime)
+    argv = ["recover-close", "--data-dir", str(store.root), "--list-pending"]
+    before = {
+        path.name: path.read_bytes() for path in store.root.iterdir() if path.is_file()
+    }
+    snapshot = control.snapshot()
+    assert cli.main(argv + ["--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "listed"
+    assert result["pending_client_order_ids"] == [CLIENT_ID]
+    assert result["next_after_client_order_id"] is None
+    assert result["market_type"] == "spot"
+    assert (
+        result["account_queried"]
+        is result["order_submitted"]
+        is result["rearmed"]
+        is False
+    )
+    assert cli.main(argv) == 0
+    assert CLIENT_ID in capsys.readouterr().out
+    assert control.snapshot() == snapshot
+    assert {
+        path.name: path.read_bytes() for path in store.root.iterdir() if path.is_file()
+    } == before
+
+    _, inspected = module.run_close_recovery(arguments(store))
+    assert module.run_close_recovery(selected_apply(store, inspected))[0] == 0
+    assert cli.main(argv + ["--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["pending_client_order_ids"] == []
+
+
+def test_pending_list_has_stable_pages_for_unresolved_ids(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    expected = [f"sait-c-candidate-{index:02d}" for index in range(65)]
+    with sqlite3.connect(store.opening_intents.path) as connection:
+        connection.executemany(
+            "INSERT INTO close_intent VALUES (?, 'fixture', '{}', 'UNKNOWN')",
+            [(client_id,) for client_id in reversed(expected)],
+        )
+    argv = ["recover-close", "--data-dir", str(store.root), "--list-pending"]
+    assert cli.main(argv) == 0
+    plain = capsys.readouterr().out
+    assert f"next_after_client_order_id={expected[62]}" in plain
+    assert cli.main(argv + ["--json"]) == 0
+    page = json.loads(capsys.readouterr().out)
+    assert page["pending_client_order_ids"] == [CLIENT_ID, *expected[:63]]
+    cursor = page["next_after_client_order_id"]
+    assert cli.main(argv + ["--after-client-order-id", cursor, "--json"]) == 0
+    continuation = json.loads(capsys.readouterr().out)
+    assert continuation["pending_client_order_ids"] == expected[63:]
+    assert continuation["next_after_client_order_id"] is None
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--list-pending", "--action", "apply"],
+        ["--list-pending", "--after-client-order-id", "foreign"],
+        ["--list-pending", "--expected-request-sha256", "0" * 64],
+        ["--client-order-id", CLIENT_ID, "--after-client-order-id", CLIENT_ID],
+    ],
+)
+def test_list_options_are_validated_before_the_journal_is_read(
+    tmp_path, monkeypatch, capsys, flags
+):
+    monkeypatch.setattr(
+        module,
+        "_original_scope",
+        lambda _: pytest.fail("invalid options read the store"),
+    )
+    assert (
+        cli.main(["recover-close", "--data-dir", str(tmp_path), "--json", *flags]) == 2
+    )
+    assert json.loads(capsys.readouterr().err)["status"] == "blocked"
+
+
+@pytest.mark.parametrize("damage", ["invalid_client", "invalid_state"])
+def test_pending_list_rejects_damaged_journal_without_disclosing_values(
+    tmp_path, enrolled_binance_runtime, capsys, damage
+):
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    with sqlite3.connect(store.opening_intents.path) as connection:
+        if damage == "invalid_client":
+            connection.execute("UPDATE close_intent SET client_id='PRIVATE-SENTINEL'")
+        else:
+            connection.execute("PRAGMA ignore_check_constraints=ON")
+            connection.execute("UPDATE close_intent SET state='PRIVATE-SENTINEL'")
+    assert (
+        cli.main(
+            ["recover-close", "--data-dir", str(store.root), "--list-pending", "--json"]
+        )
+        == 2
+    )
+    output = capsys.readouterr().err
+    assert "PRIVATE-SENTINEL" not in output
+    assert "pending_client_order_ids" not in json.loads(output)
+
+
+def test_pending_list_api_rejects_invalid_journal_before_creating_storage(tmp_path):
+    from simple_ai_trading.binance_close_application import pending_closing_client_ids
+    from simple_ai_trading.binance_open_intents import OpenIntentError
+    from simple_ai_trading.positions import PositionsStore
+    from test_binance_close_application import SCOPE
+
+    store = PositionsStore(tmp_path / "empty")
+    with pytest.raises(OpenIntentError):
+        pending_closing_client_ids(store, scope=SCOPE)
+    assert not store.root.exists()
+
+
+def test_programmatic_pending_selection_requires_one_selector(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        module,
+        "_original_scope",
+        lambda _: pytest.fail("mixed selection read the store"),
+    )
+    args = argparse.Namespace(
+        data_dir=tmp_path, list_pending=True, client_order_id=CLIENT_ID
+    )
+    status, payload = module.run_close_recovery(args)
+    assert status == 2 and payload["status"] == "blocked"
+
+
 @pytest.mark.parametrize(
     "which,value",
     [

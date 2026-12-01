@@ -40,6 +40,7 @@ _COLUMNS = (
     "result_json",
     "application_sha256",
 )
+_PENDING_PAGE_SIZE = 64
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,44 @@ class ClosingRecoveryInspection:
     application_recorded: bool
     request_sha256: str
     symbol: str
+
+
+def pending_closing_client_ids(
+    store: PositionsStore,
+    *,
+    scope: BinanceExecutionScope,
+    after_client_id: str | None = None,
+) -> tuple[tuple[str, ...], str | None]:
+    """List local unresolved client IDs from one read-only journal snapshot."""
+    cursor = (
+        validate_closing_client_id(after_client_id)
+        if after_client_id is not None
+        else None
+    )
+    try:
+        with closing(store.opening_intents._connect()) as connection:
+            connection.execute("BEGIN")
+            store.opening_intents._bind_scope(connection, scope)
+            if not unresolved_close_count(connection):
+                return (), None
+            rows = connection.execute(
+                "SELECT client_id, state FROM close_intent "
+                "WHERE state IS NOT 'RECORDED' "
+                "AND (? IS NULL OR client_id COLLATE BINARY > ?) "
+                "ORDER BY client_id COLLATE BINARY LIMIT ?",
+                (cursor, cursor, _PENDING_PAGE_SIZE + 1),
+            ).fetchall()
+            client_ids = tuple(validate_closing_client_id(row[0]) for row in rows)
+            if len(set(client_ids)) != len(client_ids) or any(
+                state != "UNKNOWN" for _, state in rows
+            ):
+                raise OpenIntentError("unresolved closing selection is inconsistent")
+            page = client_ids[:_PENDING_PAGE_SIZE]
+            return page, page[-1] if len(client_ids) > _PENDING_PAGE_SIZE else None
+    except (sqlite3.Error, OSError, TypeError, ValueError) as exc:
+        if isinstance(exc, OpenIntentError):
+            raise
+        raise OpenIntentError("unresolved closing selection is unavailable") from None
 
 
 @dataclass(frozen=True)

@@ -181,6 +181,13 @@ account data. Terminal evidence need not exist yet:
 simple-ai-trading recover-close --data-dir "<existing-owned-directory>" --client-order-id "<exact-owned-close-id>" --json
 ```
 
+Use `--list-pending` in place of `--client-order-id` to find unresolved close
+IDs in the existing journal. Listing reads one local snapshot. Each page
+contains up to 64 IDs in client-ID order. Pass any returned
+`next_after_client_order_id` as `--after-client-order-id` to request the next
+page. Inspect a selected ID to validate its request and obtain the digests
+needed for collection or application.
+
 Inspection is the default and does not publish pending redo. Its
 `execution_scope_sha256` identifies the original stored endpoint/product/key scope;
 `request_sha256` identifies the original request; `recovery_sha256` identifies

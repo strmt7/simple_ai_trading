@@ -199,7 +199,9 @@ The [operator collection phase](review/2026-11-11/recovery-workflow/review.md)
 connects pending inspection, bounded reads, cached reuse and retained Spot
 application through the real parser/handler and generated expert contract.
 Original request bindings are rechecked before reads, and uncertain read/retention
-outcomes remain explicit. [USD-M zero-fill recovery](review/2026-12-01/usd-m-zero-fill-recovery/review.md)
+outcomes remain explicit. The [operator command](RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+lists unresolved local IDs for selection before inspection.
+[USD-M zero-fill recovery](review/2026-12-01/usd-m-zero-fill-recovery/review.md)
 resolves exact terminal requests under Stop. Filled USD-M and legacy application,
 guided native forms, account qualification and controlled rearm still require
 their own acceptance. Continue `SAFE-02` for the durable policy/recovery contract

@@ -233,7 +233,7 @@
       ],
       "status": "partially_complete",
       "title": "Complete explicit operator close recovery",
-      "progress_evidence": "docs/review/2026-12-01/usd-m-zero-fill-recovery/evidence.json",
+      "progress_evidence": "docs/review/2026-12-01/pending-close-selection/evidence.json",
       "remaining": "Guided native forms, filled USD-M and legacy application, account qualification, controlled lost-owner migration and explicit rearm."
     },
     {

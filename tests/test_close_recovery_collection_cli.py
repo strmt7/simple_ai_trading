@@ -589,9 +589,12 @@ def test_generated_native_options_bind_the_real_parser():
     spec = next(item for item in command_specs() if item.name == "recover-close")
     action = next(item for item in spec.options if "--action" in item.flags)
     assert set(action.choices) == {"inspect", "collect", "apply"}
-    assert {"--expected-request-sha256", "--read-timeout-seconds"} <= {
-        flag for item in spec.options for flag in item.flags
-    }
+    assert {
+        "--expected-request-sha256",
+        "--read-timeout-seconds",
+        "--list-pending",
+        "--after-client-order-id",
+    } <= {flag for item in spec.options for flag in item.flags}
     header = (
         Path(__file__).resolve().parents[1]
         / "native/windows/generated/command_contract.hpp"

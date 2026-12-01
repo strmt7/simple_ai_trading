@@ -1,0 +1,38 @@
+{
+  "baseline": "3e3eb1026b88b60bf7b5a856dcf2d56f85125aeb",
+  "captured_at_utc": "2026-12-01T09:50:02+00:00",
+  "checked_files_sha256": {
+    "docs/review/2026-12-01/pending-close-selection/review.md": "056e08da9b5caa5486f3f15940617cf105a1cb1d88a38540d9407392c67521b4",
+    "native/windows/generated/command_contract.hpp": "250d31c3f3dbb42189146988f3cc0b44623fb68de2ef3f0046c05e45d5b3e7d1",
+    "src/simple_ai_trading/binance_close_application.py": "35dcc9e82770a9fccf0e04bc59053a9db8975885c075df7108ce848ba33e0242",
+    "src/simple_ai_trading/binance_close_application_cli.py": "d63b829d072f10010f16a845dbc76d19b61effca6a9cc2319c8c728682bb7d98",
+    "src/simple_ai_trading/cli.py": "da8cb24640f7019d181d1e644258e3bee1c3d7bf4f3c91fbfa24ecda99198d7d",
+    "tests/test_close_recovery_cli.py": "17a9a7f0480a265641e1a96e75670d59c3cfddd7f63b7f75ab5239f9b05cd821",
+    "tests/test_close_recovery_collection_cli.py": "260026f5e7616f403167b5d4b5352d9da6bc3d8bbf8b07615a48d641971eba55"
+  },
+  "exercised": [
+    "existing scoped journal snapshot",
+    "bounded pagination",
+    "resolved ID omitted",
+    "malformed local state",
+    "mutually exclusive selection"
+  ],
+  "qualification": {
+    "account_requests": 0,
+    "guided_native_form": false,
+    "orders": 0,
+    "windows_run": false
+  },
+  "verification": {
+    "changed_application_lines": 48,
+    "covered_changed_application_lines": 48,
+    "errors": 0,
+    "failures": 0,
+    "junit_sha256": "81b987463ab908752c6771c0b192608b1c26fc9b5a8ddd4f5cd21d5acec79b9b",
+    "passed": 875,
+    "skipped": 3,
+    "source_patch_sha256": "c2b236e318fc86a23dafa3973b84e6f3051644db7a1cabad992b4edd2f6393c7",
+    "stdout_sha256": "45a87f821c745c1d4616fe894d28135d73a8e2b13b273f8d3cec989c4a462924",
+    "tests": 878
+  }
+}

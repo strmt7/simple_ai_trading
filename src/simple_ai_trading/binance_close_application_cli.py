@@ -15,6 +15,7 @@ from .api import BinanceAPIError, _default_base_url
 from .binance_close_application import (
     apply_closing_recovery,
     inspect_closing_recovery,
+    pending_closing_client_ids,
 )
 from .binance_close_intents import validate_closing_client_id
 from .binance_execution_scope import BinanceExecutionScope
@@ -91,7 +92,9 @@ def run_close_recovery(
     args: argparse.Namespace, *, load_runtime_fn=None
 ) -> tuple[int, dict]:
     """Keep inspection/application offline; collect only under explicit admission."""
-    action = getattr(args, "action", "inspect")
+    selected_action = getattr(args, "action", "inspect")
+    listing = getattr(args, "list_pending", False) is True
+    action = "list_pending" if listing else selected_action
     payload = {
         "schema_version": "owned-close-operator-v2",
         "action": action,
@@ -104,9 +107,19 @@ def run_close_recovery(
     progress = RecoveryReadProgress()
     _read_payload(payload, progress)
     try:
-        if action not in {"inspect", "collect", "apply"}:
+        if selected_action not in {"inspect", "collect", "apply"}:
             raise OpenIntentError("choose inspect, collect or apply explicitly")
-        client_id = validate_closing_client_id(getattr(args, "client_order_id", None))
+        client_id = getattr(args, "client_order_id", None)
+        after = getattr(args, "after_client_order_id", None)
+        if listing:
+            if client_id is not None or selected_action != "inspect":
+                raise OpenIntentError("pending selection requires listing options")
+            if after is not None:
+                validate_closing_client_id(after)
+        else:
+            client_id = validate_closing_client_id(client_id)
+            if after is not None:
+                raise OpenIntentError("the page cursor requires pending selection")
         scope_digest = getattr(args, "expected_scope_sha256", None)
         recovery_digest = getattr(args, "expected_recovery_sha256", None)
         request_digest = getattr(args, "expected_request_sha256", None)
@@ -123,12 +136,13 @@ def run_close_recovery(
             raise OpenIntentError(
                 "collect requires exact scope and request inspection digests"
             )
-        if action == "inspect" and any(
+        if action in {"inspect", "list_pending"} and any(
             value is not None
             for value in (scope_digest, recovery_digest, request_digest, timeout)
         ):
+            selection = "listing" if listing else "inspection"
             raise OpenIntentError(
-                "inspection does not accept collection/application-only options"
+                f"{selection} does not accept collection/application-only options"
             )
         if (
             action == "apply" and (request_digest is not None or timeout is not None)
@@ -141,6 +155,20 @@ def run_close_recovery(
             raise OpenIntentError("select an existing owned execution directory")
         store = PositionsStore(Path(directory))
         scope, observed_scope_digest = _original_scope(store)
+        if listing:
+            client_ids, next_cursor = pending_closing_client_ids(
+                store, scope=scope, after_client_id=after
+            )
+            payload.update(
+                status="listed",
+                venue_origin=scope.origin,
+                market_type=scope.market_type,
+                execution_scope_sha256=observed_scope_digest,
+                pending_client_order_ids=list(client_ids),
+                next_after_client_order_id=next_cursor,
+                message=f"Listed {len(client_ids)} unresolved local close IDs.",
+            )
+            return 0, payload
         inspection = inspect_closing_recovery(store, scope=scope, client_id=client_id)
         observed_recovery_digest = inspection.recovery_sha256
         payload.update(

@@ -604,8 +604,15 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         help="existing owned execution directory",
     )
+    closing_selection = parser_recover_close.add_mutually_exclusive_group(required=True)
+    closing_selection.add_argument(
+        "--client-order-id", help="exact retained bot closing client ID"
+    )
+    closing_selection.add_argument(
+        "--list-pending", action="store_true", help="list unresolved local closing IDs"
+    )
     parser_recover_close.add_argument(
-        "--client-order-id", required=True, help="exact retained bot closing client ID"
+        "--after-client-order-id", help="list only: page cursor from the previous result"
     )
     parser_recover_close.add_argument(
         "--expected-scope-sha256",
@@ -7404,7 +7411,15 @@ def command_recover_close(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2), file=output)
     else:
         print(f"recover-close: {payload['status']} - {payload['message']}", file=output)
-        if status == 0 and payload["action"] == "inspect":
+        if status == 0 and payload["action"] == "list_pending":
+            for client_id in payload["pending_client_order_ids"]:
+                print(f"  {client_id}", file=output)
+            if payload["next_after_client_order_id"] is not None:
+                print(
+                    f"  next_after_client_order_id={payload['next_after_client_order_id']}",
+                    file=output,
+                )
+        elif status == 0 and payload["action"] == "inspect":
             print(
                 f"  {payload['market_type']} {payload['venue_origin']} client={payload['client_order_id']}",
                 file=output,
