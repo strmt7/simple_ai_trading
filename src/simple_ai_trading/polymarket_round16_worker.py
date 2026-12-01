@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import struct
 import sys
 import time
 
 import numpy as np
 
+from .owned_worker import owned_worker_command
 from .polymarket_inference_process import (
     PolymarketInferenceProcess,
     read_bootstrap,
@@ -23,11 +23,6 @@ from .polymarket_round16_shadow import (
 )
 
 
-_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-_BOOTSTRAP = (
-    "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
-    "runpy.run_module('simple_ai_trading.polymarket_round16_worker',run_name='__main__')"
-)
 _REQUEST_ID = struct.Struct("!Q")
 _REPLY = struct.Struct("!Qd")
 _VECTOR_BYTES = 4 * len(ROUND16_FEATURE_NAMES)
@@ -50,15 +45,9 @@ class PolymarketRound16InferenceWorker(PolymarketInferenceProcess):
         super().__init__(candidate, label="Round 16", timeout_seconds=timeout_seconds)
 
     def _command(self, descriptor: int) -> list[str]:
-        return [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            _BOOTSTRAP,
-            str(_PACKAGE_ROOT),
-            str(descriptor),
-        ]
+        return owned_worker_command(
+            "simple_ai_trading.polymarket_round16_worker", str(descriptor)
+        )
 
     def predict(self, features: np.ndarray) -> float:
         vector = np.asarray(features, dtype="<f4")

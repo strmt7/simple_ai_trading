@@ -16,6 +16,7 @@ from unittest.mock import Mock
 import pytest
 
 from polymarket_live_support import build_polymarket_live_promotion_fixture
+from polymarket_worker_support import isolated_worker_script
 import simple_ai_trading.polymarket_autonomous_runtime as runtime_module
 import simple_ai_trading.polymarket_market_discovery as discovery_module
 from simple_ai_trading.polymarket import (
@@ -1264,7 +1265,6 @@ def test_persisted_stop_reaps_active_round16_inference_before_recovery(
         inference_finished = Event()
         children = []
         owned = {OWNED_MARKET_ID}
-        command = worker._command
         popen = process_module.subprocess.Popen
         script = """
 import os, sys, time
@@ -1310,13 +1310,9 @@ module._worker(int(sys.argv[2]))
         monkeypatch.setattr(
             worker,
             "_command",
-            lambda descriptor: [
-                *command(descriptor)[:4],
-                script,
-                *command(descriptor)[5:],
-                str(marker),
-                str(finished),
-            ],
+            lambda descriptor: isolated_worker_script(
+                script, str(descriptor), str(marker), str(finished)
+            ),
         )
         supervisor = _supervisor(
             tmp_path,

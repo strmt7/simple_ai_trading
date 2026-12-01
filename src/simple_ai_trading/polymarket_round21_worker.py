@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 import hashlib
 import json
-from pathlib import Path
 import socket
 import struct
 import sys
@@ -14,6 +13,7 @@ import time
 
 import numpy as np
 
+from .owned_worker import owned_worker_command
 from .polymarket_inference_process import (
     PolymarketInferenceProcess,
     read_bootstrap,
@@ -30,11 +30,6 @@ from .polymarket_round21_model import (
 from .polymarket_round21_tcn import ROUND21_TCN_SEQUENCE_LENGTH
 
 
-_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-_BOOTSTRAP = (
-    "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
-    "runpy.run_module('simple_ai_trading.polymarket_round21_worker',run_name='__main__')"
-)
 _MESSAGE = struct.Struct("!QI")
 _MAX_MODEL_BYTES = 64 * 1024 * 1024
 _MAX_MESSAGE_BYTES = 2 * 1024 * 1024
@@ -257,15 +252,9 @@ class PolymarketRound21InferenceWorker(PolymarketInferenceProcess):
             )
 
     def _command(self, descriptor: int) -> list[str]:
-        return [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            _BOOTSTRAP,
-            str(_PACKAGE_ROOT),
-            str(descriptor),
-        ]
+        return owned_worker_command(
+            "simple_ai_trading.polymarket_round21_worker", str(descriptor)
+        )
 
     def _admit_backend(self, backend: dict) -> None:
         if not isinstance(backend, dict) or set(backend) != set(_BACKEND_FIELDS):

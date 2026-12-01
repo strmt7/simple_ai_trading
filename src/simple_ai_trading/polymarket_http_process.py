@@ -21,6 +21,7 @@ from typing import Mapping
 import httpx
 from py_clob_client_v2.exceptions import PolyApiException
 
+from .owned_worker import owned_worker_command
 from .polymarket_inference_process import read_bootstrap, receive_exact
 from .polymarket_order_dispatch import OrderDispatchAdmission
 from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
@@ -31,10 +32,6 @@ _BOOTSTRAP_HEADER = struct.Struct("!II")
 _MAX_REQUEST_BYTES = 1024 * 1024
 _MAX_BOOTSTRAP_BYTES = 16 * 1024
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-_BOOTSTRAP = (
-    "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
-    "runpy.run_module('simple_ai_trading.polymarket_http_process',run_name='__main__')"
-)
 
 
 def _unique_object(pairs):
@@ -163,15 +160,9 @@ class PolymarketHttpProcess:
             return self._closed
 
     def _command(self, descriptor):
-        return [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            _BOOTSTRAP,
-            str(_PACKAGE_ROOT),
-            str(descriptor),
-        ]
+        return owned_worker_command(
+            "simple_ai_trading.polymarket_http_process", str(descriptor)
+        )
 
     def _drop_child(self):
         with self._state:

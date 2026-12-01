@@ -12,6 +12,7 @@ from tempfile import TemporaryFile
 
 import requests
 
+from .owned_worker import owned_worker_command
 from .polymarket import (
     GAMMA_MARKETS_URL,
     PolymarketFiveMinuteMarket,
@@ -26,10 +27,6 @@ _MAX_REPLY_BYTES = 1024 * 1024
 _POLL_SECONDS = 0.05
 _REAP_SECONDS = 2
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-_BOOTSTRAP = (
-    "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
-    "runpy.run_module('simple_ai_trading.polymarket_market_discovery',run_name='__main__')"
-)
 
 
 def _horizon(variant: str) -> int:
@@ -105,16 +102,11 @@ class PolymarketOwnedMarketDiscovery:
         self._market_published.clear()
 
     def _command(self, variant: str, observed_at_ms: int) -> list[str]:
-        return [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            _BOOTSTRAP,
-            str(_PACKAGE_ROOT),
+        return owned_worker_command(
+            "simple_ai_trading.polymarket_market_discovery",
             variant,
             str(observed_at_ms),
-        ]
+        )
 
     async def discover(
         self,

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 
 import lightgbm as lgb
 import numpy as np
 import pytest
 
+from polymarket_worker_support import isolated_worker_script
 from simple_ai_trading.polymarket_round16_shadow import (
     ROUND16_FEATURE_NAMES,
     VerifiedRound16ShadowPredictor,
@@ -98,7 +98,6 @@ def test_round16_reply_fault_invalidates_worker(monkeypatch, fault):
         worker = PolymarketRound16InferenceWorker(
             _predictor("ridge_logistic"), timeout_seconds=0.25
         )
-        command = worker._command
         script = """
 import struct, sys, time
 sys.path.insert(0, sys.argv[1])
@@ -115,15 +114,7 @@ module._worker(int(sys.argv[2]))
         monkeypatch.setattr(
             worker,
             "_command",
-            lambda descriptor: [
-                sys.executable,
-                "-I",
-                "-B",
-                "-c",
-                script,
-                *command(descriptor)[5:],
-                fault,
-            ],
+            lambda descriptor: isolated_worker_script(script, str(descriptor), fault),
         )
         stop = asyncio.Event()
         task = asyncio.create_task(worker.run(stop))

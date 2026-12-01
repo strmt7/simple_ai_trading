@@ -30,6 +30,12 @@ _LAUNCHER_DISCOVERY_PROBE = (
     "expected = Path.cwd() / 'bin' / 'SimpleAITrading.exe'; "
     "raise SystemExit(3 if found is None else 0 if found.samefile(expected) else 4)"
 )
+_OWNED_WORKER_PROBE = (
+    "import subprocess; "
+    "from simple_ai_trading.owned_worker import owned_worker_command; "
+    "command = owned_worker_command('simple_ai_trading.entrypoint', '--help'); "
+    "raise SystemExit(subprocess.run(command, timeout=30, check=False).returncode)"
+)
 
 
 def _checked(
@@ -202,6 +208,13 @@ def smoke_bundle(archive: Path, metadata: ReleaseMetadata, *, uv: str) -> None:
             [str(python), "-I", "-c", _LAUNCHER_DISCOVERY_PROBE],
             cwd=bundle,
             label="installed native launcher discovery",
+            timeout=45,
+            environment=environment,
+        )
+        _checked(
+            [str(python), "-I", "-c", _OWNED_WORKER_PROBE],
+            cwd=bundle,
+            label="installed owned worker bootstrap",
             timeout=45,
             environment=environment,
         )

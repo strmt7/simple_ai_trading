@@ -101,7 +101,7 @@ before continuing a family.
 - The [fifteen-minute numerical predictor](review/2026-11-11/round16-worker/review.md)
   is integrated with a session-owned worker. Windows fixtures cover ridge/LightGBM
   parity, invalid/expired replies and Stop with a hung child, followed by recovery.
-  Earlier reports placing this predictor in the main process describe an old phase.
+  [Linux worker teardown](review/2026-12-01/linux-worker-parent-exit/review.md) covers controller death.
 - The [five-minute scorer](review/2026-11-11/round21-scoring/review.md) releases
   intake during numerical work and revokes in-flight/cached forecasts across
   required source epochs. [Dispatch admission](review/2026-11-11/dispatch-admission/review.md)

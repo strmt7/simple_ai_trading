@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from polymarket_worker_support import isolated_worker_script
 from simple_ai_trading import polymarket_inference_process as process_module
 from simple_ai_trading import polymarket_round21_tcn as tcn_module
 from simple_ai_trading import polymarket_round21_worker as worker_module
@@ -199,7 +200,6 @@ def test_reply_fault_revokes_and_reaps_round21_worker(
             population_layer="core",
             timeout_seconds=timeout_seconds,
         )
-        command = worker._command
         script = """
 import sys
 import time
@@ -252,12 +252,7 @@ module._worker(int(sys.argv[2]))
         monkeypatch.setattr(
             worker,
             "_command",
-            lambda descriptor: [
-                *command(descriptor)[:4],
-                script,
-                *command(descriptor)[5:],
-                fault,
-            ],
+            lambda descriptor: isolated_worker_script(script, str(descriptor), fault),
         )
         stop = asyncio.Event()
         task = asyncio.create_task(worker.run(stop))
@@ -292,7 +287,6 @@ def test_persisted_stop_reaps_round21_before_owned_recovery(
         )
         marker = tmp_path / "inference-entered"
         finished = tmp_path / "inference-finished"
-        command = worker._command
         script = """
 import os
 import sys
@@ -332,14 +326,13 @@ module._worker(int(sys.argv[2]))
         monkeypatch.setattr(
             worker,
             "_command",
-            lambda descriptor: [
-                *command(descriptor)[:4],
+            lambda descriptor: isolated_worker_script(
                 script,
-                *command(descriptor)[5:],
+                str(descriptor),
                 str(marker),
                 str(finished),
                 phase,
-            ],
+            ),
         )
         children = []
         original_popen = process_module.subprocess.Popen

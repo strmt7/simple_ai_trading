@@ -11,6 +11,8 @@ from threading import Event
 import pytest
 import httpx
 
+from polymarket_worker_support import isolated_worker_script
+
 pytest.importorskip("py_clob_client_v2")
 from py_clob_client_v2.exceptions import PolyApiException
 
@@ -115,18 +117,13 @@ def make_http_process_harness(tmp_path, monkeypatch):
                 maximum_response_bytes=4096,
                 **settings,
             )
-        command = worker._command
         marker = tmp_path / f"{mode}-{len(children)}.calls"
         monkeypatch.setattr(
             worker,
             "_command",
-            lambda descriptor: [
-                *command(descriptor)[:4],
-                _SCRIPT,
-                *command(descriptor)[5:],
-                mode,
-                str(marker),
-            ],
+            lambda descriptor: isolated_worker_script(
+                _SCRIPT, str(descriptor), mode, str(marker)
+            ),
         )
         return worker, marker
 
@@ -280,11 +277,10 @@ def test_capacity_expires_without_dispatching_another_request(harness):
 def test_startup_expiry_reaps_its_original_process(harness, monkeypatch):
     create, children = harness
     worker, _ = create()
-    command = worker._command
     monkeypatch.setattr(
         worker,
         "_command",
-        lambda descriptor: [*command(descriptor)[:4], "import time; time.sleep(60)"],
+        lambda _descriptor: isolated_worker_script("import time; time.sleep(60)"),
     )
     try:
         with pytest.raises(TimeoutError):

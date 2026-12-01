@@ -268,7 +268,9 @@ the remaining coordinated-rollback threat stated precisely.
 rejects decisions revoked by local Pause through final HTTP admission.
 [Persisted Pause epochs](review/2026-12-01/durable-pause-fence/review.md) also
 revoke decisions when a durable Pause and Resume both occur between supervisor
-polls. The independent gateway and all-writer acceptance remain open.
+polls. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
+ties direct HTTP, discovery and inference workers to their controller's lifetime.
+The independent gateway and all-writer acceptance remain open.
 
 Implement the architecture already specified in the capital roadmap: a small
 session-owned supervisor, a deterministic credential-bearing execution/risk

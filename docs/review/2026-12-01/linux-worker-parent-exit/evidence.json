@@ -1,0 +1,44 @@
+{
+  "parent": "91423ec7589348038aa60ca70098080417cfba38",
+  "combined_coverage_base": "6a61fb3e953826af72d0cd366e09a940a739515b",
+  "baseline_regressions": 1,
+  "captured_at_utc": "2026-12-01T14:39:43+00:00",
+  "checked_files_sha256": {
+    "docs/review/2026-12-01/linux-worker-parent-exit/review.md": "beba78dcacc6d9d8c2a410a187f2e5e7175e57e6675e11eae3019892d8336261",
+    "src/simple_ai_trading/binance_owned_execution.py": "2d91f9f51c33e761d49c39be5f1ee6eb7fc80ea6a976df811260d4bcb5e88bc7",
+    "src/simple_ai_trading/binance_spot_roundtrip_execution.py": "c203bdfd39ea09c9d7dfde58fcb00638d8f1ddb6437bc1e850c218e6c8161c4e",
+    "src/simple_ai_trading/owned_worker.py": "43ab44a3cf54e46a87643f9279d1d0e32540532d5ffbd8d7c092b1726101c4b9",
+    "src/simple_ai_trading/polymarket_autonomous_runtime.py": "525f8c995911cab45743ffebe363b502328534027def6644544e3587032eb09e",
+    "src/simple_ai_trading/polymarket_http_process.py": "4715be17b3b027dbfcfd813cd8535149e6a57e9d935bb3aa4d8e456b49cb2c5b",
+    "src/simple_ai_trading/polymarket_market_discovery.py": "5a5123ee849cefc86ce9f16f04f808c20d1f450bbd8735904af9e04b688333b8",
+    "src/simple_ai_trading/polymarket_round16_worker.py": "d657ae04f84204130865a47eb96c081eb5b98e158c325cc7bb971c9f82a0d39b",
+    "src/simple_ai_trading/polymarket_round21_worker.py": "94581e676f3819d9aa8e84016dc79c07b18ab192f3dd54c2ed2fa1959891b5de",
+    "src/simple_ai_trading/runtime_control.py": "e074e6d2a08e75819d4d6fff540f99079317e1fdaeee99694cb66d817a1365da",
+    "tests/polymarket_worker_support.py": "40de62752c1fbf0ff03ab795ec6caefc8dbc6830ca1a8e37d7adc9dcdd468d6f",
+    "tests/test_binance_owned_runtime.py": "96f7bc72f37805c386a1d87ffc520b0670953e2903f45b5a1945c77e4dc976a4",
+    "tests/test_owned_worker.py": "dc9814e9c1084b55fed7e099c3fafa22de73ba3f4745cf1469d5dd00b7d3cf10",
+    "tests/test_polymarket_autonomous_runtime.py": "452fcc838d525cd09ccd0450db3223e81e4932b2c37e66943fa7d6bac8b7e89d",
+    "tests/test_polymarket_http_process.py": "65b689865c55c85c2310ebabfd56a84964cb9b755475761fc373fe998f6bcab6",
+    "tests/test_polymarket_process_parent_exit.py": "e82ce8ba0511b4222f3a25dcf777bbfec06f88a6b6f6fb47d299bba6bf45205b",
+    "tests/test_polymarket_round16_worker.py": "9abbeb1b76f4471dbb588b6587ba6eba38624139114993b3aa49acb0842c0458",
+    "tests/test_polymarket_round21_worker.py": "0cbad735972b3beef3c29f4c957d4b5e5738f463b2cbad72a7edffed91a5b38d",
+    "tests/test_release_workflow.py": "766a09da614668a4d7beb8c34474fa98e83e50e320cc44ec06d90314ac26d51a",
+    "tests/test_spot_roundtrip_execution.py": "57e84b1c587c3cefa92b7da63044239d03cf1acf4b55dcc01ecb6388dd7e9512",
+    "tools/smoke_windows_beta_bundle.py": "f003945b59ee3e7bc41ef0b83e64249e8c5e2f698b71962443114197c2eba4a1"
+  },
+  "verification": {
+    "baseline_log_sha256": "3cc417ee6edf9f49c51b638b0162d6890217ed322d2e46ba27982b2a7a2c52fc",
+    "combined_log_sha256": "6b636b63975fceb479cbcce08bb48272a2b1f5ee530911ef8f3a7b50154c9cb1",
+    "passing_tests": 1010,
+    "skips": 3,
+    "failures": 0,
+    "covered_changed_lines": 54,
+    "changed_lines": 54,
+    "installed_wheel_bootstrap_linux": "passed"
+  },
+  "qualification": {
+    "venue_network": "loopback only",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

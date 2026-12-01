@@ -214,6 +214,8 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
     ]
     assert invocations[3][0][-4:] == ["-I", "-m", "simple_ai_trading", "--help"]
     assert "find_native_executable()" in invocations[4][0][-1]
+    assert invocations[5][1]["label"] == "installed owned worker bootstrap"
+    assert "owned_worker_command" in invocations[5][0][-1]
     assert "PYTHONPATH" not in invocations[3][1]["environment"]
     assert all(not settings["cwd"].exists() for _, settings in invocations)
 
