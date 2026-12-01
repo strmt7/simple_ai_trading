@@ -22,7 +22,7 @@ from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
 from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
 from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
 from .binance_spot_receipts import exact_spot_wire_quantity
-from .binance_terminal_fills import _decimal
+from .binance_terminal_fills import _decimal, execution_id
 from .position_transactions import position_transaction
 
 
@@ -193,6 +193,23 @@ def _selected(order: Mapping[str, object]) -> dict:
     if len(_json(value)) > 1_000_000:
         raise OpenIntentError("roundtrip observation exceeds its storage bound")
     return value
+
+
+def _fill_cash_evidence(order: dict) -> tuple[dict, dict]:
+    identified, fees = {}, {}
+    for row in order["fills"]:
+        asset = row.get("commissionAsset")
+        fee = Fraction(_decimal(row.get("commission")))
+        if fee:
+            fees[asset] = fees.get(asset, Fraction(0)) + fee
+        if "tradeId" in row:
+            identified[execution_id(row["tradeId"])] = (
+                _decimal(row.get("qty")),
+                _decimal(row.get("price")),
+                asset,
+                fee,
+            )
+    return identified, fees
 
 
 def _movements(
@@ -679,16 +696,15 @@ class SpotRoundtripJournal:
                 for key in ("executedQty", "cummulativeQuoteQty"):
                     if _decimal(selected.get(key)) < _decimal(old.get(key)):
                         raise OpenIntentError("roundtrip observation regressed")
-                previous_fees, current_fees = {}, {}
-                for observation, totals in (
-                    (old, previous_fees),
-                    (selected, current_fees),
+                previous_fills, previous_fees = _fill_cash_evidence(old)
+                current_fills, current_fees = _fill_cash_evidence(selected)
+                # The order acknowledgement may omit quoteQty, and the query
+                # may represent equal quantities differently or reorder fills.
+                if any(
+                    current_fills.get(trade_id) != terms
+                    for trade_id, terms in previous_fills.items()
                 ):
-                    for row in observation["fills"]:
-                        asset = row.get("commissionAsset")
-                        fee = Fraction(_decimal(row.get("commission")))
-                        if fee:
-                            totals[asset] = totals.get(asset, Fraction(0)) + fee
+                    raise OpenIntentError("roundtrip previously observed fill changed")
                 if any(
                     current_fees.get(asset, Fraction(0)) < fee
                     for asset, fee in previous_fees.items()

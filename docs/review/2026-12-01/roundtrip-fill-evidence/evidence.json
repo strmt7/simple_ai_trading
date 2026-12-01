@@ -1,0 +1,26 @@
+{
+  "parent": "7b5d185ee15fb9230290455137858da459be36df",
+  "captured_at_utc": "2026-12-01T17:29:03+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "42b0f5366b68a542ceeb171dec8a9c0aa152b60f4a10193acc5e3f9c0ffa7a34",
+    "docs/SPOT_ROUNDTRIP.md": "99333254089059ad72ecabea055c4336454fb4836e1cc8d25b38f749b97acb9e",
+    "docs/review/2026-12-01/roundtrip-fill-evidence/review.md": "48e8a01d27a2920e2a7f911c441f7f1723aef435f122bb075630efee671e47a2",
+    "src/simple_ai_trading/binance_spot_roundtrip_intents.py": "639c2013732b00aca8f855d27b86242d71ffef3aeb007a35bffbb0825d039584",
+    "tests/test_spot_roundtrip_intents.py": "c887f2b34c98295fe8b877dd0f2af88d1c7354cc2b1fa10b9bba837d0dee9de4"
+  },
+  "verification": {
+    "baseline_reproductions": 5,
+    "baseline_junit_sha256": "4f73023dc6c49fba41cededfe4f60f5f589935981363d8ad7d45d099ebda8c64",
+    "passing_tests": 340,
+    "skips": 3,
+    "failures": 0,
+    "junit_report_sha256": "b56f595474802168305319fe3fa0522c4908c2ea5f08a31220e24262a1f48991",
+    "covered_changed_lines": 15,
+    "changed_lines": 15
+  },
+  "qualification": {
+    "venue_network": "none",
+    "account_requests": 0,
+    "orders": 0
+  }
+}

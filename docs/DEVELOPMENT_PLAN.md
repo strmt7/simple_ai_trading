@@ -235,6 +235,8 @@ The paired Spot path now rechecks committed leg revisions, preflight age and
 scope at the SDK send boundary. Opening legs also recheck their lease and enrolled
 execution storage. [Binance opening admission](review/2026-12-01/binance-pause-fence/review.md)
 checks the persisted Pause epoch before reservation and at SDK dispatch.
+[Roundtrip fill recovery](review/2026-12-01/roundtrip-fill-evidence/review.md)
+preserves identified fills through cumulative updates.
 Paired loss-policy accounting, alternate writers, complete
 intent/generation fencing and native valuation still require integration.
 

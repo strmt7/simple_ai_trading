@@ -124,6 +124,11 @@ authority during opening Stop. A sell-buy second BUY remains an acquisition
 and needs the active opening lease. Lost controller storage does not authorize
 fresh setup; loss of the enrolled closing lock rejects without recreation.
 
+Recovery keeps the quantity, price and commission of every previously observed
+trade ID. A later trade page may add fills or present them in a different order.
+If it changes or omits an identified fill, the original revision remains pending.
+[Verification](review/2026-12-01/roundtrip-fill-evidence/review.md)
+
 `execute` and `continue` finish local completion automatically when both exact
 orders are reconciled FILLED. Repeating an action on a completed operation sends
 no new order. Native not-found, partial/canceled execution, incomplete fees,

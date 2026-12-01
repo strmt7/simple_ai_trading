@@ -517,6 +517,72 @@ def test_cumulative_identity_or_fee_regression_cannot_replace_prior_evidence(
     assert j.pending(scope=SCOPE) == before
 
 
+@pytest.mark.parametrize(
+    "changed", ["trade_id", "quantity", "price", "fee", "fee_asset"]
+)
+def test_growing_cumulative_execution_cannot_rewrite_an_identified_fill(
+    tmp_path, changed
+):
+    req = request()
+    j = journal(tmp_path)
+    j.prepare(req, scope=SCOPE)
+    partial = receipt(
+        req, quantity="0.5", fee="0.001", fee_asset="BTC", status="PARTIALLY_FILLED"
+    )
+    record(j, req, partial)
+    before = j.pending(scope=SCOPE)
+
+    first = partial["fills"][0].copy()
+    second = {**first, "tradeId": 43}
+    if changed == "trade_id":
+        first["tradeId"] = 44
+    elif changed == "quantity":
+        first["qty"], second["qty"] = "0.4", "0.6"
+    elif changed == "price":
+        first["price"], second["price"] = "101", "99"
+    elif changed == "fee":
+        first["commission"], second["commission"] = "0.0005", "0.0015"
+    else:
+        first["commissionAsset"] = "USDC"
+    terminal = {**receipt(req), "fills": [first, second]}
+
+    with pytest.raises(OpenIntentError, match="previously observed fill"):
+        record(j, req, terminal)
+    assert j.pending(scope=SCOPE) == before
+
+
+@pytest.mark.parametrize("prior_has_trade_id", [False, True])
+def test_recovery_can_append_fills_with_native_number_and_order_variations(
+    tmp_path, prior_has_trade_id
+):
+    req = request()
+    j = journal(tmp_path)
+    revision = j.prepare(req, scope=SCOPE)
+    partial = receipt(
+        req, quantity="0.5", fee="0.001", fee_asset="BTC", status="PARTIALLY_FILLED"
+    )
+    if not prior_has_trade_id:
+        partial["fills"][0].pop("tradeId")
+    record(j, req, partial)
+
+    first = {
+        "tradeId": "42",
+        "qty": "0.5000",
+        "price": "100.00",
+        "quoteQty": "50.0000",
+        "commission": "0.00100",
+        "commissionAsset": "BTC",
+    }
+    second = {**first, "tradeId": 43}
+    terminal = {**receipt(req), "fills": [second, first]}
+    record(j, req, terminal)
+
+    current, stored = j.pending(scope=SCOPE)
+    assert current == revision + 2
+    assert stored["phase"] == "FIRST_TERMINAL"
+    assert stored["first"]["fills"] == [second, first]
+
+
 def test_stale_revision_cannot_overwrite_a_new_native_observation(tmp_path):
     req = request()
     j = journal(tmp_path)
