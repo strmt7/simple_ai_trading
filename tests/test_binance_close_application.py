@@ -395,13 +395,13 @@ phase = sys.argv[2]
 store = PositionsStore(root)
 if phase == "committed":
     original = transactions._recover
-    def recover(connection, root):
+    def recover(connection, root, *, recover_prepared=True):
         row = connection.execute("SELECT state FROM position_replacement WHERE id=1").fetchone()
-        if row == ("PREPARED",):
+        if recover_prepared and row == ("PREPARED",):
             assert connection.execute("SELECT state FROM close_intent").fetchone() == ("RECORDED",)
             assert connection.execute("SELECT COUNT(*) FROM closing_application").fetchone() == (1,)
             os._exit(74)
-        return original(connection, root)
+        return original(connection, root, recover_prepared=recover_prepared)
     transactions._recover = recover
 else:
     original = transactions.write_bytes_atomic

@@ -331,6 +331,15 @@ class PositionsStore:
         entries = self._load(self.open_path, strict=strict)
         return self._open_entries(entries, strict=strict)
 
+    def inspect_open_ledger(self) -> tuple[int, bool]:
+        """Return the record count and presence from one read-only observation."""
+        with position_transaction(
+            self.opening_intents, recover_prepared=False
+        ) as transaction:
+            body = transaction.read(self.open_path)
+            entries = self._decode(body, strict=True)
+            return len(self._open_entries(entries, strict=True)), body is not None
+
     def _open_entries(
         self, entries: list[dict[str, Any]], *, strict: bool
     ) -> list[OpenPosition]:

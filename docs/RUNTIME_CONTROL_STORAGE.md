@@ -180,6 +180,9 @@ The native Overview's Reconciliation row and `status --compact` distinguish
 pending journal obligations from the number of open position records. Missing
 or unreadable journals report unavailable. The row describes the configured
 local journal. Account and exposure reconciliation require their own evidence.
+Compact status leaves a prepared position replacement pending. Execution storage
+adoption also leaves that replacement to normal position recovery and requires
+the resulting applied snapshot. [Verification](review/2026-12-01/read-only-position-status/review.md)
 
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or

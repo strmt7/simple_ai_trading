@@ -7766,6 +7766,7 @@ def command_status(args: argparse.Namespace) -> int:
         AutonomousControl,
     )
     from .command_contract import command_contract_digest
+    from .position_transactions import PositionRecoveryPending
     from .positions import PositionsStore
 
     runtime = load_runtime()
@@ -7789,15 +7790,19 @@ def command_status(args: argparse.Namespace) -> int:
             else ("paper" if runtime.dry_run else "live")
         )
         position_store = PositionsStore()
-        ledger_errors = position_store.open_integrity_errors()
-        position_count = len(position_store.load_open()) if not ledger_errors else 0
-        ledger_state = (
-            "invalid" if ledger_errors else ("tracked" if position_count else "clear")
-        )
+        position_count, positions_present = 0, False
+        try:
+            position_count, positions_present = position_store.inspect_open_ledger()
+        except PositionRecoveryPending:
+            ledger_state = "unavailable"
+        except (OSError, ValueError):
+            ledger_state = "invalid"
+        else:
+            ledger_state = "tracked" if position_count else "clear"
         block_reason = position_store.opening_intents.entry_block_reason(
-            positions_present=position_store.open_path.is_file(), require_journal=True
+            positions_present=positions_present, require_journal=True
         )
-        obligations = "none"
+        obligations = "none" if ledger_state in {"tracked", "clear"} else "unavailable"
         if block_reason is not None:
             obligations = {
                 "unresolved_opening_intents": "pending_open",

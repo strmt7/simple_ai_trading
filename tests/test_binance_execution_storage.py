@@ -120,6 +120,57 @@ def test_existing_journal_requires_exact_snapshot_adoption(storage):
     storage.verify(scope=SCOPE)
 
 
+@pytest.mark.parametrize("exact_digest", [False, True])
+def test_adoption_preserves_unpublished_position_recovery(
+    storage, leave_position_recovery_pending, exact_digest
+):
+    leave_position_recovery_pending(storage.journal, SCOPE)
+    inspected = storage.inspect()
+    control = storage.control.snapshot()
+    digest = inspected["journal_snapshot_sha256"] if exact_digest else "0" * 64
+    with pytest.raises(ValueError):
+        storage.provision(scope=SCOPE, expected_snapshot_sha256=digest)
+    assert storage.inspect() == inspected
+    assert storage.control.snapshot() == control
+    assert not (storage.journal.path.parent / "open_positions.json").exists()
+    assert not (storage.journal.path.parent / "ledger.json").exists()
+    assert not storage.enrollment_path.exists()
+
+    with position_transaction(storage.journal) as recovered:
+        assert recovered.before == (b"[]\n", b"[]\n")
+    applied = storage.inspect()["journal_snapshot_sha256"]
+    assert applied != inspected["journal_snapshot_sha256"]
+    assert (
+        storage.provision(scope=SCOPE, expected_snapshot_sha256=applied)[
+            "enrollment_state"
+        ]
+        == "ready"
+    )
+    assert storage.control.snapshot() == control
+
+
+def test_existing_adoption_never_creates_a_replacement_journal(storage, monkeypatch):
+    with position_transaction(storage.journal, write=True) as transaction:
+        storage.journal._prepare_scope(transaction, SCOPE)
+    digest = storage.inspect()["journal_snapshot_sha256"]
+    path = storage.journal.path
+    original = path.read_bytes()
+    retained = path.with_suffix(".retained")
+    connect = BinanceOpenIntentJournal._connect
+
+    def disappear(journal, *, create=False, write=False):
+        if write and journal.path == path:
+            path.rename(retained)
+        return connect(journal, create=create, write=write)
+
+    monkeypatch.setattr(BinanceOpenIntentJournal, "_connect", disappear)
+    with pytest.raises(ValueError):
+        storage.provision(scope=SCOPE, expected_snapshot_sha256=digest)
+    assert retained.read_bytes() == original
+    assert not path.exists()
+    assert not storage.enrollment_path.exists()
+
+
 def test_lost_marker_cannot_reenroll_existing_uuid(storage):
     storage.provision(scope=SCOPE)
     storage.enrollment_path.unlink()

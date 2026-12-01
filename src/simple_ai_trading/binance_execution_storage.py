@@ -191,7 +191,9 @@ class BinanceExecutionStorage:
                 FileIdentity.at(self.journal.path)
             else:
                 validate_parent(self.journal.path)
-            with position_transaction(self.journal, write=True) as transaction:
+            with position_transaction(
+                self.journal, write=True, create=not existed, recover_prepared=False
+            ) as transaction:
                 connection = transaction.connection
                 if connection is None or self._uuid(connection) is not None:
                     raise OpenIntentError("execution storage already has an identity")

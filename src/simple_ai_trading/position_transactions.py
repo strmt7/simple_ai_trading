@@ -1,7 +1,8 @@
 """Recoverable paired JSON replacements, serialized by the existing intent DB.
 
-The committed redo record is authoritative during interruption. Readers and
-writers using this boundary finish that record before observing either file.
+The committed redo record is authoritative during interruption. Participating
+recovery finishes that record before exposing either file. Read-only
+diagnostics report pending recovery and leave the projections untouched.
 External edits, missing enrolled files and unexpected bytes fail closed; they
 are not an invitation to restore an arbitrary snapshot. This is crash recovery,
 not protection against coordinated filesystem/database rollback or power loss.
@@ -31,6 +32,10 @@ _COLUMNS = (
 )
 
 
+class PositionRecoveryPending(ValueError):
+    """A committed position replacement still needs publication."""
+
+
 def _digest(bodies: tuple[bytes | None, ...]) -> str:
     digest = hashlib.sha256()
     for body in bodies:
@@ -51,7 +56,9 @@ def _snapshot(root: Path) -> tuple[bytes | None, bytes | None]:
     return _read(root / _FILES[0]), _read(root / _FILES[1])
 
 
-def _recover(connection: sqlite3.Connection, root: Path) -> None:
+def _recover(
+    connection: sqlite3.Connection, root: Path, *, recover_prepared: bool = True
+) -> None:
     columns = tuple(
         row[1] for row in connection.execute("PRAGMA table_info(position_replacement)")
     )
@@ -73,6 +80,8 @@ def _recover(connection: sqlite3.Connection, root: Path) -> None:
         raise ValueError("position transaction record is invalid")
     if digest != _digest(tuple(bodies)):
         raise ValueError("position transaction checksum differs")
+    if state == "PREPARED" and not recover_prepared:
+        raise PositionRecoveryPending("position transaction is pending recovery")
     before, after = tuple(bodies[:2]), tuple(bodies[2:])
     current = _snapshot(root)
     if state == "APPLIED":
@@ -158,9 +167,13 @@ class PositionTransaction:
 
 @contextmanager
 def position_transaction(
-    journal: BinanceOpenIntentJournal, *, write: bool = False, create: bool = True
+    journal: BinanceOpenIntentJournal,
+    *,
+    write: bool = False,
+    create: bool = True,
+    recover_prepared: bool = True,
 ) -> Iterator[PositionTransaction]:
-    """Fence participants; create=False also forbids initialization on mutation."""
+    """Fence participants and allow a read-only observation of applied state."""
     root = Path(journal.path).resolve().parent
     if not write and not Path(journal.path).exists():
         before = _snapshot(root)
@@ -169,9 +182,14 @@ def position_transaction(
             yield PositionTransaction(root, None, before)
             return
     try:
-        with closing(journal._connect(create=write and create, write=True)) as connection:
+        needs_writer = write or recover_prepared
+        with closing(
+            journal._connect(create=write and create, write=needs_writer)
+        ) as connection:
             try:
-                _recover(connection, root)
+                if not needs_writer:
+                    connection.execute("BEGIN")
+                _recover(connection, root, recover_prepared=recover_prepared)
                 yield PositionTransaction(root, connection, _snapshot(root))
                 connection.commit()
             except BaseException:

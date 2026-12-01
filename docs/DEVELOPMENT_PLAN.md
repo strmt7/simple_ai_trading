@@ -437,6 +437,8 @@ finish without holding the app open.
 [Native reconciliation status](review/2026-12-01/native-reconciliation-status/review.md)
 shows pending local opening, closing and roundtrip records separately from
 the open-position count.
+[Read-only position status](review/2026-12-01/read-only-position-status/review.md)
+preserves a prepared ledger replacement through status and failed adoption.
 
 Build a coherent source-bound status/diagnostic contract across CLI, terminal
 and native UI: venue/product/account scope, paper/simulated/observed evidence,

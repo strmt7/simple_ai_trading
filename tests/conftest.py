@@ -411,6 +411,33 @@ def enrolled_binance_runtime(monkeypatch):
 
 
 @pytest.fixture
+def leave_position_recovery_pending(monkeypatch):
+    from simple_ai_trading import position_transactions
+
+    def interrupt_projection(*_args, **_kwargs):
+        raise OSError("offline interruption before projection")
+
+    def prepare(journal, scope):
+        with position_transactions.position_transaction(
+            journal, write=True
+        ) as transaction:
+            journal._prepare_scope(transaction, scope)
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                position_transactions, "write_bytes_atomic", interrupt_projection
+            )
+            with pytest.raises(ValueError, match="storage is unavailable"):
+                with position_transactions.position_transaction(
+                    journal, write=True, create=False
+                ) as transaction:
+                    transaction.replace(
+                        {"open_positions.json": b"[]\n", "ledger.json": b"[]\n"}
+                    )
+
+    return prepare
+
+
+@pytest.fixture
 def process_resource_sample():
     """Observe only this test process; never inspect or alter another task."""
     import ctypes
