@@ -125,7 +125,10 @@ def inspect_opening_recovery(
 
 
 def collect_opening_recovery(
-    client: BinanceClient, journal: BinanceOpenIntentJournal
+    client: BinanceClient,
+    journal: BinanceOpenIntentJournal,
+    *,
+    expected_request_sha256: str | None = None,
 ) -> TerminalFillEvidence | None:
     """Query only the pending owned order, retain exact evidence, never submit/rearm."""
     scope = client.execution_scope()
@@ -133,6 +136,14 @@ def collect_opening_recovery(
     if position is None:
         return None
     try:
+        request_json = journal._request(position, scope)
+        if (
+            expected_request_sha256 is not None
+            and sha256(request_json.encode()).hexdigest() != expected_request_sha256
+        ):
+            raise OpenIntentError(
+                "opening request differs from the inspected collection digest"
+            )
         retained = _retained(journal, position, scope)
         if retained is not None:
             return retained
@@ -155,7 +166,6 @@ def collect_opening_recovery(
         # Persist only validated execution fields, never arbitrary account payloads
         # or request headers. No native commission is converted into a quote fee.
         order_json, trades_json = encode_execution_payloads(scope, order, trades)
-        request_json = journal._request(position, scope)
         encoded = _encode(terminal_fill_evidence_payload(evidence))
         with closing(journal._connect(write=True)) as connection, connection:
             journal._bind_scope(connection, scope)

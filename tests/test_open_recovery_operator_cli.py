@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from hashlib import sha256
 
 import pytest
@@ -16,7 +17,9 @@ from simple_ai_trading.binance_open_recovery import (
 from simple_ai_trading.command_contract import workflow_commands
 from simple_ai_trading.position_transactions import position_transaction
 from simple_ai_trading.positions import PositionsStore
+from simple_ai_trading.types import RuntimeConfig
 from test_binance_open_recovery import _Client, _case
+from test_binance_recovery_reads import native_reads as native_reads
 
 
 @pytest.mark.parametrize(
@@ -146,3 +149,121 @@ def test_opening_inspection_refuses_ambiguous_or_unbound_requests(
     with pytest.raises(OpenIntentError, match=message):
         inspect_opening_recovery(journal)
     assert journal.path.read_bytes() == before
+
+
+def _collection_args(store, capsys):
+    argv = ["recover-open", "--data-dir", str(store.root), "--json"]
+    assert cli.main(argv) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    return argv + [
+        "--action",
+        "collect",
+        "--expected-scope-sha256",
+        inspected["execution_scope_sha256"],
+        "--expected-request-sha256",
+        inspected["request_sha256"],
+    ]
+
+
+def _recovery_runtime(monkeypatch, product):
+    for name in (
+        "BINANCE_BASE_URL",
+        "BINANCE_SPOT_BASE_URL",
+        "BINANCE_FUTURES_BASE_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    return RuntimeConfig(
+        market_type=product,
+        testnet=True,
+        api_key="offline-placeholder",
+        api_secret="offline-secret",
+    )
+
+
+@pytest.mark.parametrize("product", ["spot", "futures"])
+def test_real_cli_collects_only_the_selected_opening_and_reuses_local_evidence(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads, product
+):
+    requested, scope, order, trades = _case(product)
+    store = PositionsStore(tmp_path)
+    store.opening_intents.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    marker = native_reads[0](order, trades)
+    collect = _collection_args(store, capsys)
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("rejected or cached opening collection loaded credentials")
+
+    monkeypatch.setattr(cli, "load_runtime", forbidden)
+    assert cli.main([*collect[:-1], "0" * 64]) == 2
+    rejected = json.loads(capsys.readouterr().err)
+    assert rejected["account_queried"] is False and not marker.exists()
+
+    runtime = _recovery_runtime(monkeypatch, product)
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    stopped = control.snapshot()
+    assert cli.main(collect) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (
+        result["collection_outcome"] == "retained" and result["account_queried"] is True
+    )
+    assert result["client_order_id"] == requested.open_client_order_id
+    assert result["terminal_observation"]["executed_quantity"] == "0.002"
+    assert len(marker.read_text().splitlines()) == 2
+    assert store.opening_intents.pending_position(scope=scope) == requested
+    assert control.snapshot() == stopped
+
+    monkeypatch.setattr(cli, "load_runtime", forbidden)
+    assert cli.main(collect) == 0
+    cached = json.loads(capsys.readouterr().out)
+    assert (
+        cached["collection_outcome"] == "cached" and cached["account_queried"] is False
+    )
+    assert cached["recovery_sha256"] == result["recovery_sha256"]
+    assert len(marker.read_text().splitlines()) == 2
+    assert not store.open_path.exists() and not store.ledger_path.exists()
+
+
+@pytest.mark.parametrize("failure", ["read_error", "changed_request"])
+def test_opening_collection_failures_preserve_uncertainty_and_close_the_worker(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads, failure
+):
+    requested, scope, order, trades = _case()
+    store = PositionsStore(tmp_path)
+    journal = store.opening_intents
+    journal.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    marker = native_reads[0](
+        order, trades, "reject" if failure == "read_error" else "normal"
+    )
+    collect = _collection_args(store, capsys)
+    runtime = _recovery_runtime(monkeypatch, "spot")
+
+    def load_configuration():
+        if failure == "changed_request":
+            revised = replace(requested, opened_at_ms=requested.opened_at_ms + 1)
+            with closing(sqlite3.connect(journal.path)) as conn, conn:
+                conn.execute(
+                    "UPDATE open_intent SET request_json=?",
+                    (journal._request(revised, scope),),
+                )
+        return runtime
+
+    monkeypatch.setattr(cli, "load_runtime", load_configuration)
+    stopped = control.snapshot()
+    assert cli.main(collect) == 2
+    unavailable = json.loads(capsys.readouterr().err)
+    assert unavailable["trades_read_state"] == "not_started"
+    if failure == "read_error":
+        assert unavailable["collection_outcome"] == "unknown"
+        assert unavailable["account_queried"] is None
+        assert unavailable["retained_evidence"] is None
+        assert unavailable["order_read_state"] == "attempted"
+        assert marker.read_text().splitlines() == ["GET /api/v3/order"]
+    else:
+        assert unavailable["collection_outcome"] == "not_started"
+        assert unavailable["account_queried"] is False
+        assert not marker.exists()
+    assert journal.entry_block_reason() == "unresolved_opening_intents=1"
+    assert control.snapshot() == stopped
+    assert not store.open_path.exists() and not store.ledger_path.exists()

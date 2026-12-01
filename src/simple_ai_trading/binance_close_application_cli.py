@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from .api import BinanceAPIError, _default_base_url
+from .api import BinanceAPIError
 from .binance_close_application import (
     apply_closing_recovery,
     inspect_closing_recovery,
@@ -19,6 +19,10 @@ from .binance_close_intents import validate_closing_client_id
 from .binance_close_recovery import ClosingRecoveryEvidence
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
+from .binance_recovery_cli_support import (
+    configured_credentials as _configured_credentials,
+)
+from .binance_recovery_cli_support import read_payload as _read_payload
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_recovery_reads import (
     RecoveryReadProgress,
@@ -39,41 +43,6 @@ def _original_scope(store: PositionsStore) -> tuple[BinanceExecutionScope, str]:
 
 def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
-
-
-def _configured_credentials(scope, load_runtime_fn):
-    """Resolve current configuration only after local collection admission."""
-    if load_runtime_fn is None:
-        from .config import load_runtime
-
-        load_runtime_fn = load_runtime
-    runtime = load_runtime_fn()
-    origin, _ = _default_base_url(
-        runtime.testnet, runtime.market_type, demo=getattr(runtime, "demo", False)
-    )
-    if (
-        runtime.market_type != scope.market_type
-        or origin != scope.origin
-        or BinanceExecutionScope.from_api_key(
-            origin, runtime.market_type, runtime.api_key
-        )
-        != scope
-    ):
-        raise OpenIntentError("configured credentials differ from original scope")
-    return runtime.api_key, runtime.api_secret
-
-
-def _read_payload(payload, progress):
-    states = (progress.order_state, progress.trades_state)
-    payload.update(
-        account_queried=True
-        if "response_received" in states
-        else None
-        if "attempted" in states
-        else False,
-        order_read_state=progress.order_state,
-        trades_read_state=progress.trades_state,
-    )
 
 
 def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | None:

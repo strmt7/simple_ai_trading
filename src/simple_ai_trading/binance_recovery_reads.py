@@ -15,7 +15,7 @@ from time import monotonic, time
 from typing import Callable
 from urllib.parse import urlencode
 
-from .api import BinanceAPIError
+from .api import BinanceAPIError, _validated_client_order_id
 from .binance_order_responses import validate_queried_order
 from .binance_close_recovery import (
     ClosingRecoveryEvidence,
@@ -27,7 +27,9 @@ from .binance_close_intents import validate_closing_client_id
 from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
+from .binance_open_recovery import collect_opening_recovery, inspect_opening_recovery
 from .binance_runtime_control import BinanceRuntimeControl
+from .binance_terminal_fills import TerminalFillEvidence
 from .positions import PositionsStore
 
 
@@ -99,7 +101,10 @@ class BinanceRecoveryReadClient:
             or re.fullmatch(r"[A-Z0-9]{1,32}", symbol) is None
         ):
             raise OpenIntentError("recovery symbol is invalid")
-        validate_closing_client_id(client_id)
+        if isinstance(client_id, str) and client_id.startswith("sait-o-"):
+            _validated_client_order_id(client_id)
+        else:
+            validate_closing_client_id(client_id)
         if (
             not isinstance(api_key, str)
             or re.fullmatch(r"[\x21-\x7e]{1,256}", api_key) is None
@@ -272,25 +277,15 @@ def closing_collection_sha256(
         raise OpenIntentError("closing collection request is unavailable") from None
 
 
-def collect_stopped_closing_recovery(
-    store: PositionsStore,
-    *,
-    scope: BinanceExecutionScope,
-    client_id: str,
-    expected_request_sha256: str,
-    control: BinanceRuntimeControl,
-    api_key: str | None = None,
-    api_secret: str | None = None,
-    execution_enrollment_path: Path | None = None,
-    timeout_seconds: float = 20.0,
-    credential_provider: Callable[[], tuple[str, str]] | None = None,
-    progress: RecoveryReadProgress | None = None,
-) -> ClosingRecoveryEvidence:
-    """Collect under ownerless Stop; retain uncertainty, never apply or rearm.
-
-    Calling this API is a separate authenticated read operation. It does not
-    obtain credentials, establish account authority or authorize future calls.
-    """
+def _collection_inputs(
+    control,
+    expected_request_sha256,
+    timeout_seconds,
+    credential_provider,
+    api_key,
+    api_secret,
+    progress,
+):
     if (
         not isinstance(control, BinanceRuntimeControl)
         or not isinstance(expected_request_sha256, str)
@@ -311,6 +306,51 @@ def collect_stopped_closing_recovery(
         or api_secret is not None
     ):
         raise OpenIntentError("choose one explicit recovery credential source")
+    return progress, timeout_seconds
+
+
+def _provided_credentials(credential_provider, api_key, api_secret):
+    if credential_provider is None:
+        return api_key, api_secret
+    try:
+        credentials = credential_provider()
+        if not isinstance(credentials, tuple) or len(credentials) != 2:
+            raise ValueError
+        return credentials
+    except Exception:
+        raise OpenIntentError(
+            "Configured recovery credentials are unavailable or differ from the original scope."
+        ) from None
+
+
+def collect_stopped_closing_recovery(
+    store: PositionsStore,
+    *,
+    scope: BinanceExecutionScope,
+    client_id: str,
+    expected_request_sha256: str,
+    control: BinanceRuntimeControl,
+    api_key: str | None = None,
+    api_secret: str | None = None,
+    execution_enrollment_path: Path | None = None,
+    timeout_seconds: float = 20.0,
+    credential_provider: Callable[[], tuple[str, str]] | None = None,
+    progress: RecoveryReadProgress | None = None,
+) -> ClosingRecoveryEvidence:
+    """Collect under ownerless Stop; retain uncertainty, never apply or rearm.
+
+    Calling this API is a separate authenticated read operation. It does not
+    obtain credentials, establish account authority or authorize future calls.
+    """
+    progress, timeout_seconds = _collection_inputs(
+        control,
+        expected_request_sha256,
+        timeout_seconds,
+        credential_provider,
+        api_key,
+        api_secret,
+        progress,
+    )
     storage = BinanceExecutionStorage(
         store.opening_intents, control, execution_enrollment_path
     )
@@ -346,16 +386,9 @@ def collect_stopped_closing_recovery(
                 raise OpenIntentError("cached closing changed; inspect the journal")
             progress.retained_reused = True
             return evidence
-        if credential_provider is not None:
-            try:
-                credentials = credential_provider()
-                if not isinstance(credentials, tuple) or len(credentials) != 2:
-                    raise ValueError
-                api_key, api_secret = credentials
-            except Exception:
-                raise OpenIntentError(
-                    "Configured recovery credentials are unavailable or differ from the original scope."
-                ) from None
+        api_key, api_secret = _provided_credentials(
+            credential_provider, api_key, api_secret
+        )
         # Loading private configuration is an external step; recheck enrollment
         # before constructing a reader. The collector rechecks the request too.
         storage.verify(scope=scope)
@@ -383,4 +416,75 @@ def collect_stopped_closing_recovery(
             )
         if progress.order_state == "not_started":
             progress.retained_reused = True
+        return evidence
+
+
+def collect_stopped_opening_recovery(
+    store: PositionsStore,
+    *,
+    scope: BinanceExecutionScope,
+    expected_request_sha256: str,
+    control: BinanceRuntimeControl,
+    api_key: str | None = None,
+    api_secret: str | None = None,
+    execution_enrollment_path: Path | None = None,
+    timeout_seconds: float = 20.0,
+    credential_provider: Callable[[], tuple[str, str]] | None = None,
+    progress: RecoveryReadProgress | None = None,
+) -> TerminalFillEvidence:
+    """Collect the original pending opening through an owned read-only worker."""
+    progress, timeout_seconds = _collection_inputs(
+        control,
+        expected_request_sha256,
+        timeout_seconds,
+        credential_provider,
+        api_key,
+        api_secret,
+        progress,
+    )
+    journal = store.opening_intents
+    storage = BinanceExecutionStorage(journal, control, execution_enrollment_path)
+    with control.stopped_recovery_guard():
+        storage.verify(scope=scope)
+        inspected = inspect_opening_recovery(journal)
+        if (
+            inspected.scope != scope
+            or inspected.request_sha256 != expected_request_sha256
+            or inspected.client_order_id is None
+            or inspected.symbol is None
+        ):
+            raise OpenIntentError(
+                "opening request differs from the inspected collection digest"
+            )
+        if inspected.terminal_evidence is not None:
+            evidence = collect_opening_recovery(
+                _RetainedScope(scope),
+                journal,
+                expected_request_sha256=expected_request_sha256,
+            )
+        else:
+            api_key, api_secret = _provided_credentials(
+                credential_provider, api_key, api_secret
+            )
+            storage.verify(scope=scope)
+            with closing(
+                BinanceRecoveryReadClient(
+                    scope=scope,
+                    symbol=inspected.symbol,
+                    client_id=inspected.client_order_id,
+                    api_key=api_key,
+                    api_secret=api_secret,
+                    timeout_seconds=timeout_seconds,
+                    progress=progress,
+                )
+            ) as client:
+                evidence = collect_opening_recovery(
+                    client, journal, expected_request_sha256=expected_request_sha256
+                )
+        storage.verify(scope=scope)
+        if evidence is None:
+            raise OpenIntentError(
+                "opening changed during collection; inspect the original journal"
+            )
+        progress.retained_reused = progress.order_state == "not_started"
         return evidence

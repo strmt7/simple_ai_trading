@@ -593,13 +593,44 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser_recover_open = subparsers.add_parser(
         "recover-open",
-        help="inspect a pending owned opening and any retained terminal receipt",
+        help="inspect a pending owned opening or collect its exact terminal receipt",
+    )
+    parser_recover_open.add_argument(
+        "--action", choices=["inspect", "collect"], default="inspect"
     )
     parser_recover_open.add_argument(
         "--data-dir",
         type=Path,
         required=True,
         help="existing owned execution directory",
+    )
+    parser_recover_open.add_argument(
+        "--expected-scope-sha256",
+        help="collect only: original scope digest from inspection",
+    )
+    parser_recover_open.add_argument(
+        "--expected-request-sha256",
+        help="collect only: original request digest from inspection",
+    )
+    parser_recover_open.add_argument(
+        "--read-timeout-seconds",
+        type=float,
+        help="collect only: total read deadline, 1–60 seconds (default 20)",
+    )
+    parser_recover_open.add_argument(
+        "--runtime-control",
+        type=Path,
+        help="collect only: existing enrolled control database",
+    )
+    parser_recover_open.add_argument(
+        "--runtime-enrollment",
+        type=Path,
+        help="collect only: independent control enrollment",
+    )
+    parser_recover_open.add_argument(
+        "--execution-enrollment",
+        type=Path,
+        help="collect only: independent execution enrollment",
     )
     parser_recover_open.add_argument("--json", action="store_true")
     parser_recover_open.set_defaults(func=command_recover_open)
@@ -7417,48 +7448,15 @@ def command_risk(args: argparse.Namespace) -> int:
 
 
 def command_recover_open(args: argparse.Namespace) -> int:
-    from .binance_open_intents import OpenIntentError
-    from .binance_open_recovery import inspect_opening_recovery
-    from .binance_terminal_fills import terminal_fill_observation
-    from .positions import PositionsStore
+    from .binance_open_recovery_cli import run_open_recovery
 
-    payload: dict[str, object] = {"account_queried": False}
-    status = 0
-    try:
-        inspected = inspect_opening_recovery(
-            PositionsStore(args.data_dir).opening_intents
-        )
-    except OpenIntentError as exc:
-        status = 2
-        payload.update(status="unavailable", message=str(exc))
-    else:
-        pending = inspected.client_order_id is not None
-        payload.update(
-            status="pending" if pending else "no_pending_opening",
-            message=(
-                "Inspected the unresolved local opening."
-                if pending
-                else "The journal has no unresolved opening."
-            ),
-            venue_origin=inspected.scope.origin,
-            market_type=inspected.scope.market_type,
-            execution_scope_sha256=inspected.scope.digest(),
-            client_order_id=inspected.client_order_id,
-            symbol=inspected.symbol,
-            request_sha256=inspected.request_sha256,
-            recovery_sha256=inspected.recovery_sha256,
-            terminal_observation=(
-                terminal_fill_observation(inspected.terminal_evidence)
-                if inspected.terminal_evidence is not None
-                else None
-            ),
-        )
+    status, payload = run_open_recovery(args, load_runtime_fn=load_runtime)
     output = sys.stdout if status == 0 else sys.stderr
     if args.json:
         print(json.dumps(payload, indent=2), file=output)
     else:
         print(payload["message"], file=output)
-        if payload.get("client_order_id") is not None:
+        if status == 0 and payload.get("client_order_id") is not None:
             print(
                 f"  {payload['market_type']} {payload['symbol']} client={payload['client_order_id']}",
                 file=output,

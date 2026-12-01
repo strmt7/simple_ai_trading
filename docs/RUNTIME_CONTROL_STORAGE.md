@@ -174,7 +174,7 @@ order. Repeated application is local and idempotent. Its result describes this
 particular application, not current account balances or global flatness. Guided
 native forms, broader product application and explicit rearm remain unfinished.
 
-### Inspect a pending opening
+### Inspect and collect a pending opening
 
 Use the existing owned execution directory to inspect its original opening
 request and any retained terminal receipt.
@@ -187,6 +187,19 @@ The result includes the original execution scope digest, client ID and request
 digest. When evidence exists, it includes the retained receipt digest and
 terminal observation. The Windows Expert Commands list offers `recover-open`
 in Risk under Owned opening recovery. [Verification](review/2026-12-01/local-opening-inspection/review.md)
+
+An explicitly authorized account read can collect terminal evidence for that
+opening while control is ownerless, paused and Stop-latched.
+
+```text
+simple-ai-trading recover-open --data-dir "<existing-owned-directory>" --action collect --expected-scope-sha256 "<inspected-scope>" --expected-request-sha256 "<inspected-request>" --json
+```
+
+The opening collection uses one exact order read and at most one matching trade
+page. It checks the original request before loading private configuration and
+again before dispatch. Cached evidence is available locally. Collection retains
+UNKNOWN and the existing Stop state for later reconciliation.
+[Opening collection verification](review/2026-12-01/stopped-opening-collection/review.md)
 
 ### Local operator command
 
