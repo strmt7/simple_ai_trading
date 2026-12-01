@@ -1,0 +1,40 @@
+{
+  "baseline": "7d812013a13521c7dac4e7311fb1c18fc8e9796d",
+  "baseline_regressions": 3,
+  "captured_at_utc": "2026-12-01T09:13:53+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "197ff6e1b15534ebbaa69cc93a6d5b8ca995649ab9519d30cbdbad36752c0bc3",
+    "docs/review/2026-12-01/foundation-worker-deadline/review.md": "b2bbe4f7f9244f3c021663a71c6e4680328c357fe1396ba9b784cc5407de8947",
+    "src/simple_ai_trading/foundation_worker_client.py": "9ae7b76f3a47f1edf1b3e6dc0c0d793f8587cd408c04e2bcda1b2145b9e13718",
+    "tests/test_foundation_worker_client.py": "3740ca0ea81b47e64480d674c41b7be0d4dafdb467747ba2e09bfa7c1b9a9dc8"
+  },
+  "exercised": [
+    "ordinary timely request",
+    "unread pipe",
+    "absent reply",
+    "combined deadline",
+    "oversized response and request",
+    "unsolicited output backlog"
+  ],
+  "qualification": {
+    "accelerator_run": false,
+    "benchmark_runs": 0,
+    "windows_run": false
+  },
+  "remaining": [
+    "hosted Windows worker run",
+    "accelerator verification",
+    "independent execution gateway"
+  ],
+  "verification": {
+    "baseline_failure_log_sha256": "e98c96cca62e119d3d87cf0ed3d0be81fd04062719b4240a557c4268c2305e31",
+    "errors": 0,
+    "failures": 0,
+    "junit_sha256": "4dc6038a5198ead5ca81f8d12d4e6d9276f229c1eb7cdc5a563c48a6a84e9e6e",
+    "passed": 137,
+    "skipped": 0,
+    "source_patch_sha256": "28d02d96e5539b3ce7fd9b72f49f095adbb9098ba10498b6cff9d5730eda9564",
+    "stdout_sha256": "8dbfc37ba3ccc8059a1cbf39e452e26bb51f22e5d1cc9779bd4618a976750e82",
+    "tests": 137
+  }
+}

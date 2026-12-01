@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import io
+import queue
 import subprocess
+import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -199,3 +203,144 @@ def test_non_windows_requires_original_child_identity_without_pid_signals(monkey
     assert supervisor.start() == {}
     supervisor.stop()
     assert process.terminated and supervisor._job is None
+
+
+_REQUEST_CHILD = """
+import json
+import os
+import sys
+import time
+
+mode = sys.argv[1]
+print(json.dumps({"type": "ready", "worker_pid": os.getpid(), "report": {}}), flush=True)
+if mode == "write":
+    time.sleep(4)
+    raise SystemExit
+if mode == "shared_deadline":
+    time.sleep(0.7)
+request = json.loads(sys.stdin.readline())
+if mode == "response":
+    time.sleep(4)
+    raise SystemExit
+if mode == "shared_deadline":
+    time.sleep(0.7)
+print(json.dumps({
+    "type": "result", "id": request["id"], "worker_pid": os.getpid(),
+    "predicted_closes": [[100.0]], "seconds": 0.1,
+}), flush=True)
+sys.stdin.read()
+"""
+
+
+@pytest.mark.parametrize("mode", ["normal", "write", "response", "shared_deadline"])
+def test_owned_request_deadline_covers_upload_and_response(monkeypatch, mode):
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+        request_timeout_seconds=1,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "_command",
+        lambda: [sys.executable, "-u", "-c", _REQUEST_CHILD, mode],
+    )
+    monkeypatch.setattr(
+        supervisor, "_context_payload", lambda _: {"values": "x" * 800_000}
+    )
+    with supervisor:
+        process = supervisor.process
+        assert process is not None
+        started = time.monotonic()
+
+        def predict():
+            return supervisor.predict(
+                [object()],
+                prediction_length=1,
+                temperature=0.6,
+                top_k=0,
+                top_p=0.9,
+                sample_count=1,
+                seed=1,
+            )
+
+        if mode == "normal":
+            result = predict()
+            assert result.predicted_closes == ((100.0,),)
+            assert result.worker_pid == supervisor.pid
+        else:
+            with pytest.raises(
+                FoundationWorkerError, match="request timed out"
+            ) as error:
+                predict()
+            assert error.value.restartable
+            assert supervisor.pid is None
+            assert process.poll() is not None
+            with pytest.raises(FoundationWorkerError, match="not running"):
+                predict()
+        assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize("lines", ["x" * 17 + "\n", "{}\n" * 3])
+def test_worker_response_buffer_rejects_oversized_lines_and_unsolicited_backlog(
+    monkeypatch, lines
+):
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+    )
+    monkeypatch.setattr(worker_client, "MAX_REQUEST_BYTES", 16)
+    responses = queue.Queue(maxsize=2)
+    overrun = threading.Event()
+    supervisor._pump_stdout(io.StringIO(lines), responses, overrun)
+    assert overrun.is_set()
+    assert responses.qsize() <= 2
+    supervisor._stdout = responses
+    supervisor._stdout_overrun = overrun
+    with pytest.raises(
+        FoundationWorkerError, match="exceeded its response buffer"
+    ) as error:
+        supervisor._message(0)
+    assert not error.value.restartable
+
+
+def test_worker_rejects_oversized_request_before_sending(monkeypatch):
+    supervisor = FoundationWorkerSupervisor(
+        model_size="small",
+        backend="cpu",
+        source_cache_root=None,
+        require_accelerator=False,
+    )
+    monkeypatch.setattr(
+        supervisor,
+        "_command",
+        lambda: [sys.executable, "-u", "-c", _REQUEST_CHILD, "normal"],
+    )
+    with supervisor:
+        monkeypatch.setattr(worker_client, "MAX_REQUEST_BYTES", 512)
+        monkeypatch.setattr(
+            supervisor, "_context_payload", lambda _: {"values": "x" * 1_024}
+        )
+        with pytest.raises(
+            FoundationWorkerError, match="exceeded its byte limit"
+        ) as error:
+            supervisor._request({"type": "predict"}, [object()])
+        assert not error.value.restartable
+        assert supervisor.process is not None
+        request_id, message = supervisor._request({"type": "predict"}, [])
+        assert message["type"] == "result" and message["id"] == request_id
+
+
+@pytest.mark.parametrize("timeout", [float("inf"), float("nan")])
+def test_unbounded_worker_timeouts_reject_before_start(timeout):
+    with pytest.raises(ValueError, match="timeouts must be finite"):
+        FoundationWorkerSupervisor(
+            model_size="small",
+            backend="cpu",
+            source_cache_root=None,
+            require_accelerator=False,
+            request_timeout_seconds=timeout,
+        )

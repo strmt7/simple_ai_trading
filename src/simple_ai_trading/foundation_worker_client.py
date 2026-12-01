@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
+import math
 import os
 import queue
 import subprocess  # nosec B404 - fixed interpreter/module invocation, no shell
 import sys
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from .foundation_worker import MAX_REQUEST_BYTES
 from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
+
+
+_STDERR_LINE_LIMIT = 4_096
 
 
 @dataclass(frozen=True)
@@ -50,15 +57,22 @@ class FoundationWorkerSupervisor:
             else None
         )
         self.require_accelerator = bool(require_accelerator)
-        self.startup_timeout_seconds = max(1.0, float(startup_timeout_seconds))
-        self.request_timeout_seconds = max(1.0, float(request_timeout_seconds))
+        startup_timeout = float(startup_timeout_seconds)
+        request_timeout = float(request_timeout_seconds)
+        if not math.isfinite(startup_timeout) or not math.isfinite(request_timeout):
+            raise ValueError("foundation worker timeouts must be finite")
+        self.startup_timeout_seconds = max(1.0, startup_timeout)
+        self.request_timeout_seconds = max(1.0, request_timeout)
         self.process: subprocess.Popen[str] | None = None
         self._job: WindowsOwnedJob | None = None
         self._runtime_pid: int | None = None
         self.report: dict[str, object] | None = None
-        self._stdout: queue.Queue[str | None] = queue.Queue()
+        self._stdout: queue.Queue[str | None] = queue.Queue(maxsize=2)
+        self._stdout_overrun = threading.Event()
         self._stderr: deque[str] = deque(maxlen=100)
         self._request_id = 0
+        self._exchange = threading.Lock()
+        self._sender: threading.Thread | None = None
 
     @property
     def pid(self) -> int | None:
@@ -72,22 +86,30 @@ class FoundationWorkerSupervisor:
 
     @property
     def stderr_tail(self) -> tuple[str, ...]:
-        return tuple(self._stderr)
+        return tuple(self._stderr.copy())
 
     @staticmethod
-    def _pump_stdout(stream: Any, target: queue.Queue[str | None]) -> None:
+    def _pump_stdout(
+        stream: Any, target: queue.Queue[str | None], overrun: threading.Event
+    ) -> None:
         try:
-            for line in stream:
-                target.put(line)
+            for line in iter(lambda: stream.readline(MAX_REQUEST_BYTES + 1), ""):
+                if len(line) > MAX_REQUEST_BYTES:
+                    overrun.set()
+                    break
+                target.put_nowait(line)
+        except queue.Full:
+            overrun.set()
         except (OSError, ValueError):
             pass
         finally:
-            target.put(None)
+            with suppress(queue.Full):
+                target.put_nowait(None)
 
     @staticmethod
     def _pump_stderr(stream: Any, target: deque[str]) -> None:
         try:
-            for line in stream:
+            for line in iter(lambda: stream.readline(_STDERR_LINE_LIMIT), ""):
                 target.append(line.rstrip())
         except (OSError, ValueError):
             pass
@@ -119,7 +141,8 @@ class FoundationWorkerSupervisor:
             raise
 
     def _start_owned_worker(self) -> dict[str, object]:
-        self._stdout = queue.Queue()
+        self._stdout = queue.Queue(maxsize=2)
+        self._stdout_overrun = threading.Event()
         self._stderr = deque(maxlen=100)
         creation_flags = 0
         if os.name == "nt":
@@ -152,7 +175,7 @@ class FoundationWorkerSupervisor:
             )
         threading.Thread(
             target=self._pump_stdout,
-            args=(stdout, self._stdout),
+            args=(stdout, self._stdout, self._stdout_overrun),
             daemon=True,
             name="foundation-worker-stdout",
         ).start()
@@ -196,7 +219,7 @@ class FoundationWorkerSupervisor:
         self, timeout_seconds: float, *, startup: bool = False
     ) -> dict[str, Any]:
         try:
-            line = self._stdout.get(timeout=max(0.1, float(timeout_seconds)))
+            line = self._stdout.get(timeout=max(0.0, float(timeout_seconds)))
         except queue.Empty as exc:
             tail = " | ".join(self.stderr_tail[-3:])
             raise FoundationWorkerError(
@@ -204,6 +227,11 @@ class FoundationWorkerSupervisor:
                 + (f": {tail}" if tail else ""),
                 restartable=not startup,
             ) from exc
+        if self._stdout_overrun.is_set():
+            raise FoundationWorkerError(
+                "foundation worker exceeded its response buffer",
+                restartable=False,
+            )
         if line is None:
             code = self.process.poll() if self.process is not None else None
             tail = " | ".join(self.stderr_tail[-3:])
@@ -225,6 +253,75 @@ class FoundationWorkerSupervisor:
                 restartable=False,
             )
         return payload
+
+    def _request(
+        self, request: dict[str, object], contexts: Sequence[Any]
+    ) -> tuple[int, dict[str, Any]]:
+        if not self._exchange.acquire(blocking=False):
+            raise FoundationWorkerError(
+                "foundation worker already has a pending request", restartable=False
+            )
+        try:
+            process = self.process
+            stream = process.stdin if process is not None else None
+            if process is None or stream is None or process.poll() is not None:
+                raise FoundationWorkerError(
+                    "foundation worker is not running", restartable=True
+                )
+            self._request_id += 1
+            request_id = self._request_id
+            request["id"] = request_id
+            request["contexts"] = [
+                self._context_payload(context) for context in contexts
+            ]
+            # ensure_ascii is enabled by default, so the character and byte counts
+            # agree with the worker's bound after text newline normalization.
+            packet = json.dumps(request, separators=(",", ":"), allow_nan=False) + "\n"
+            if len(packet) > MAX_REQUEST_BYTES:
+                raise FoundationWorkerError(
+                    "foundation worker request exceeded its byte limit",
+                    restartable=False,
+                )
+            deadline = time.monotonic() + self.request_timeout_seconds
+            errors: list[OSError | ValueError] = []
+
+            def send() -> None:
+                try:
+                    stream.write(packet)
+                    stream.flush()
+                except (OSError, ValueError) as exc:
+                    errors.append(exc)
+
+            sender = threading.Thread(
+                target=send, daemon=True, name="foundation-worker-request"
+            )
+            try:
+                sender.start()
+                self._sender = sender
+                sender.join(timeout=max(0.0, deadline - time.monotonic()))
+                if sender.is_alive():
+                    raise FoundationWorkerError(
+                        "foundation worker request timed out while sending",
+                        restartable=True,
+                    )
+                if errors:
+                    raise FoundationWorkerError(
+                        "foundation worker request pipe failed",
+                        restartable=True,
+                    ) from errors[0]
+                message = self._message(deadline - time.monotonic())
+                if time.monotonic() >= deadline:
+                    raise FoundationWorkerError(
+                        "foundation worker request timed out", restartable=True
+                    )
+                return request_id, message
+            except BaseException:
+                self._stop(abort=True)
+                raise
+            finally:
+                self._sender = None
+        finally:
+            self._exchange.release()
 
     @staticmethod
     def _context_payload(context: Any) -> dict[str, object]:
@@ -255,35 +352,16 @@ class FoundationWorkerSupervisor:
         sample_count: int,
         seed: int,
     ) -> WorkerPrediction:
-        process = self.process
-        if process is None or process.poll() is not None or process.stdin is None:
-            raise FoundationWorkerError(
-                "foundation worker is not running", restartable=True
-            )
-        self._request_id += 1
-        request_id = self._request_id
         request = {
             "type": "predict",
-            "id": request_id,
             "prediction_length": int(prediction_length),
             "temperature": float(temperature),
             "top_k": int(top_k),
             "top_p": float(top_p),
             "sample_count": int(sample_count),
             "seed": int(seed),
-            "contexts": [self._context_payload(context) for context in contexts],
         }
-        try:
-            process.stdin.write(
-                json.dumps(request, separators=(",", ":"), allow_nan=False) + "\n"
-            )
-            process.stdin.flush()
-        except (BrokenPipeError, OSError) as exc:
-            raise FoundationWorkerError(
-                f"foundation worker request pipe failed: {exc}",
-                restartable=True,
-            ) from exc
-        message = self._message(self.request_timeout_seconds)
+        request_id, message = self._request(request, contexts)
         if message.get("type") == "error":
             raise FoundationWorkerError(
                 f"foundation worker inference failed with "
@@ -324,6 +402,9 @@ class FoundationWorkerSupervisor:
         )
 
     def stop(self) -> None:
+        self._stop()
+
+    def _stop(self, *, abort: bool = False) -> None:
         if self._job is not None:
             # Kill only kernel-associated owned processes, never a reported PID.
             self._job.close()
@@ -334,11 +415,17 @@ class FoundationWorkerSupervisor:
         self.report = None
         if process is None:
             return
-        if process.stdin is not None:
-            try:
+        sender = self._sender
+        abort = abort or (sender is not None and sender.is_alive())
+        if abort:
+            # Closing a buffered stream before killing the child can block on
+            # the same lock as the sender that is waiting for pipe space.
+            if process.poll() is None:
+                with suppress(OSError):
+                    process.kill()
+        elif process.stdin is not None:
+            with suppress(OSError):
                 process.stdin.close()
-            except OSError:
-                pass
         if process.poll() is None:
             try:
                 process.wait(timeout=3.0)
@@ -356,6 +443,15 @@ class FoundationWorkerSupervisor:
                     pass
             except OSError:
                 pass
+        if sender is not None:
+            sender.join(timeout=3.0)
+        if (
+            abort
+            and process.stdin is not None
+            and (sender is None or not sender.is_alive())
+        ):
+            with suppress(OSError):
+                process.stdin.close()
         for stream in (process.stdout, process.stderr):
             if stream is not None:
                 try:
