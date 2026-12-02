@@ -48,6 +48,23 @@ def check_http_origin(origin: httpx.URL, endpoint: str) -> httpx.URL:
     return url
 
 
+def resolve_http_deadline(
+    caller_deadline: float | None, *, now: float, timeout_seconds: float
+) -> float:
+    if caller_deadline is not None and (
+        isinstance(caller_deadline, bool)
+        or not isinstance(caller_deadline, (int, float))
+        or not math.isfinite(caller_deadline)
+    ):
+        raise ValueError("HTTP caller deadline is invalid")
+    deadline = now + timeout_seconds
+    if caller_deadline is not None:
+        deadline = min(deadline, caller_deadline)
+    if deadline <= now:
+        raise HttpTransportError("HTTP response deadline exceeded before dispatch")
+    return deadline
+
+
 class BoundedHttpTransport:
     """Execute one native request in the owned child or an injected fixture."""
 
@@ -81,6 +98,7 @@ class BoundedHttpTransport:
         headers: Mapping[str, str] | None = None,
         data: object = None,
         params: Mapping[str, object] | None = None,
+        deadline: float | None = None,
         admission: HttpDispatchAdmission | None = None,
     ) -> object:
         url = check_http_origin(self._origin, endpoint)
@@ -97,7 +115,10 @@ class BoundedHttpTransport:
             if isinstance(data, str)
             else {"json": data}
         )
-        deadline = monotonic() + self.timeout_seconds
+        now = monotonic()
+        deadline = resolve_http_deadline(
+            deadline, now=now, timeout_seconds=self.timeout_seconds
+        )
         if admission is not None:
             admission.assert_current()
         try:
@@ -108,7 +129,7 @@ class BoundedHttpTransport:
                 url,
                 headers=request_headers,
                 params=params,
-                timeout=self.timeout_seconds,
+                timeout=deadline - now,
                 **body,
             ) as response:
                 self._check_deadline(deadline)

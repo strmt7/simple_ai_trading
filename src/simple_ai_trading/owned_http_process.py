@@ -5,7 +5,6 @@ from __future__ import annotations
 from contextlib import ExitStack
 import hashlib
 import json
-import math
 from pathlib import Path
 import socket
 import struct
@@ -20,6 +19,7 @@ from .bounded_http import (
     BoundedHttpTransport,
     HttpDispatchAdmission,
     HttpTransportError,
+    resolve_http_deadline,
     validate_http_limits,
 )
 from .owned_worker import owned_worker_command
@@ -223,20 +223,10 @@ class OwnedHttpProcess:
         admission: HttpDispatchAdmission | None = None,
     ) -> object:
         now = monotonic()
-        if deadline is not None and (
-            isinstance(deadline, bool)
-            or not isinstance(deadline, (int, float))
-            or not math.isfinite(deadline)
-        ):
-            raise ValueError("HTTP caller deadline is invalid")
-        deadline = (
-            min(now + self._timeout, deadline)
-            if deadline is not None
-            else now + self._timeout
+        deadline = resolve_http_deadline(
+            deadline, now=now, timeout_seconds=self._timeout
         )
         budget = deadline - now
-        if budget <= 0:
-            raise HttpTransportError("HTTP response deadline exceeded before dispatch")
         # Use the pinned native query encoder before JSON IPC. Decimal, bool,
         # null and repeated values must retain HTTPX's exact wire semantics.
         query = httpx.QueryParams(params) if params is not None else None

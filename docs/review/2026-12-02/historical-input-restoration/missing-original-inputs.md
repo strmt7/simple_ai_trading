@@ -1,0 +1,36 @@
+# Original inputs still required by historical tests
+
+The full USD-M verification and the hosted provenance checkpoint report the
+same eight original-input failures. All four individually identified files
+are absent at their original paths in the local Git history. An offline
+search examined 40,291 objects reachable from local refs and the original
+historical test revision. It checked the SHA-256 of every blob matching the
+specified byte lengths and found no matching copy. The search receipt has
+SHA-256 `f7529b8159509756fe0d3daf6d3e5fa5a64a010723473b3ade181eb5993c8ab1`.
+[Hosted test summary](review.md) · [Full local verification](../binance-owned-usdm-observations/evidence.json)
+
+| Original ignored path | Bytes | Required SHA-256 | Checks affected |
+| --- | ---: | --- | --- |
+| `data/binance-commodity-option-perpetual-lower-bound-v1/raw/options-all-tickers.raw` | 610,770 | `ae550eff1af3dce6738f410916f1ac07315a2ef2afa661af11eec4e56b756dbc` | Retained option lower bound and conversion prefilters v1 and v2. |
+| `data/binance-commodity-option-perpetual-lower-bound-v1/raw/futures-all-premium-index.raw` | 195,202 | `0c2feb28ca24c0aba7063b20fe9fdc66e17afb4156173de21e3e58ce75197ad9` | Funding estimate reconstruction. |
+| `data/binance-bstock-reference-parity-v1/raw/bstock-token-list.raw` | 14,678 | `4a5316cca64664312c93ec4e28706bcc641b43f0c686123b14981f75017d07c3` | TSM bStock dividend lineage. |
+| `data/polymarket-holding-yield-v3/raw/market-876506d8b2bd7a0d3fa4fe18c024eee6e1dd81ee24c26795dadd6cfe4a7b5d0d.raw` | 8,475 | `9dd1120926079237756d69a3f6181a1b85267757310485acd51b6d2d87d70a73` | Retained Polymarket multi-event reconstruction. |
+
+EURI and TUSD both require the original 60 `bookTicker-*.json` snapshots from
+`data/edge-research/binance-indirect-internal-conversion-screen-v1/raw`. The
+verified checkout found zero of the 60. Recover the whole original sequence
+and its journal or receipt index together. The original parent result and
+both child bindings must agree before the snapshots can qualify.
+[Parent result](../../../model-research/action-value/binance-indirect-internal-conversion-screen-v1-2026-08-29.json) · [EURI check](../../../../tests/test_binance_euri_redemption_parity_artifact.py) · [TUSD check](../../../../tests/test_binance_tusd_redemption_parity_candidate.py)
+
+1. Locate the original copies or an exact publication sidecar through the
+   existing research receipt. Confirm its custody and study scope.
+2. Compare byte count and SHA-256 before placing a file at its original local
+   path. For the book series, validate provenance, sequence and count for
+   all 60 snapshots before running either test. Keep conflicting local bytes
+   available for adjudication.
+3. Run `uv run --no-sync python -m tools.prepare_test_history` and rerun the
+   affected checks with the recovered originals. Compare the next full-test
+   failure-case digest and retain the original receipts and logs.
+
+[Option and premium receipts](../../../model-research/action-value/binance-commodity-option-perpetual-lower-bound-v1-2026-08-27.json) · [bStock receipt](../../../model-research/action-value/binance-bstock-reference-parity-v1-2026-08-26.json) · [Polymarket receipt](../../../model-research/polymarket/complete-set-holding-yield-reconciliation-v3-2026-08-26.json)

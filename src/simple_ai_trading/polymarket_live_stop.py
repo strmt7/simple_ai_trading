@@ -10,9 +10,11 @@ import time
 from typing import Callable
 
 from .polymarket_live import (
+    PolymarketCancelResult,
     PolymarketLiveBlocked,
     PolymarketLiveCoordinator,
     PolymarketLiveOrderLedger,
+    PolymarketReconciliation,
 )
 from .polymarket_runtime_control import PolymarketRuntimeControl
 
@@ -33,20 +35,6 @@ def _reconciliation_payload(result: object) -> dict[str, object]:
     return payload
 
 
-def _owned_inventory_payload(
-    ledger: PolymarketLiveOrderLedger,
-) -> list[dict[str, object]]:
-    return [
-        {
-            "market_id": item.market_id,
-            "token_id": item.token_id,
-            "quantity": format(item.quantity, "f"),
-            "provisional": item.provisional,
-        }
-        for item in ledger.owned_inventory()
-    ]
-
-
 def _stop_owned_polymarket_exposure_unlocked(
     *,
     coordinator: PolymarketLiveCoordinator,
@@ -61,44 +49,57 @@ def _stop_owned_polymarket_exposure_unlocked(
         (item.quantity for item in initial_inventory),
         Decimal("0"),
     )
-    cancellation = coordinator.cancel_owned_open_orders()
+    cancellation = PolymarketCancelResult((), ())
+    final = PolymarketReconciliation(
+        ok=False,
+        can_open=False,
+        can_close=False,
+        foreign_order_ids=(),
+        foreign_position_token_ids=(),
+        missing_position_token_ids=(),
+        blocking_intent_ids=(),
+        errors=("stop_timeout_before_reconciliation",),
+    )
     submitted_intent_ids: list[str] = []
     reason = ""
-    final = coordinator.reconcile()
-    while True:
+    verified_flat = False
+    if monotonic() < deadline:
+        cancellation = coordinator.cancel_owned_open_orders()
+    while monotonic() < deadline:
+        final = coordinator.reconcile()
+        if monotonic() >= deadline:
+            break
         inventory = ledger.owned_inventory()
         open_order_ids = ledger.open_owned_order_ids()
-        if not inventory and not open_order_ids:
-            break
         if monotonic() >= deadline:
-            reason = "stop_timeout"
             break
-        if open_order_ids:
-            sleep(min(0.25, max(0.0, deadline - monotonic())))
-            final = coordinator.reconcile()
-            continue
-        try:
-            closes = coordinator.submit_owned_close_orders(
-                maximum_book_age_ms=1_500,
-            )
-        except PolymarketLiveBlocked as exc:
-            reason = str(exc)
+        if not inventory and not open_order_ids:
+            verified_flat = True
             break
-        submitted_intent_ids.extend(record.intent.intent_id for record in closes)
-        if not closes:
-            reason = "owned_inventory_has_no_executable_close"
+        if not open_order_ids:
+            try:
+                closes = coordinator.submit_owned_close_orders(
+                    maximum_book_age_ms=1_500,
+                )
+            except PolymarketLiveBlocked as exc:
+                reason = str(exc)
+                break
+            submitted_intent_ids.extend(record.intent.intent_id for record in closes)
+            if not closes:
+                reason = "owned_inventory_has_no_executable_close"
+                break
+        remaining_seconds = deadline - monotonic()
+        if remaining_seconds <= 0:
             break
-        sleep(min(0.25, max(0.0, deadline - monotonic())))
-        final = coordinator.reconcile()
-    final = coordinator.reconcile()
+        sleep(min(0.25, remaining_seconds))
     remaining = ledger.owned_inventory()
     remaining_quantity = sum(
         (item.quantity for item in remaining),
         Decimal("0"),
     )
-    completed = not remaining and not ledger.open_owned_order_ids()
+    completed = verified_flat and not remaining and not ledger.open_owned_order_ids()
     if not completed and not reason:
-        reason = "owned_exposure_remains"
+        reason = "stop_timeout" if monotonic() >= deadline else "owned_exposure_remains"
     return (
         {
             "schema_version": "polymarket-live-stop-result-v1",
@@ -111,7 +112,15 @@ def _stop_owned_polymarket_exposure_unlocked(
             "submitted_close_intent_ids": submitted_intent_ids,
             "initial_owned_quantity": format(initial_quantity, "f"),
             "remaining_owned_quantity": format(remaining_quantity, "f"),
-            "remaining_owned_inventory": _owned_inventory_payload(ledger),
+            "remaining_owned_inventory": [
+                {
+                    "market_id": item.market_id,
+                    "token_id": item.token_id,
+                    "quantity": format(item.quantity, "f"),
+                    "provisional": item.provisional,
+                }
+                for item in remaining
+            ],
             "reason": reason,
             "foreign_state_untouched": True,
             "elapsed_seconds": round(monotonic() - started, 3),

@@ -600,21 +600,24 @@ def test_stop_owned_exposure_polls_open_order_then_times_out(
         owned_inventory=lambda: inventory,
         open_owned_order_ids=lambda: ("0x" + "3" * 64,),
     )
+    calls = []
+    clock = [0.0]
+    sleeps = []
+
+    def reconcile():
+        calls.append("reconcile")
+        return _reconciliation()
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock[0] += 2
+
     coordinator = SimpleNamespace(
         cancel_owned_open_orders=lambda: PolymarketCancelResult((), ()),
-        reconcile=_reconciliation,
+        reconcile=reconcile,
     )
-    clock = iter((0.0, 0.0, 0.0, 2.0, 2.0, 2.0))
-    sleeps: list[float] = []
-
-    def next_clock_value() -> float:
-        try:
-            return next(clock)
-        except StopIteration:
-            pytest.fail("monotonic test clock exhausted")
-
-    monkeypatch.setattr(live_cli.time, "monotonic", next_clock_value)
-    monkeypatch.setattr(live_cli.time, "sleep", sleeps.append)
+    monkeypatch.setattr(live_cli.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(live_cli.time, "sleep", sleep)
 
     payload, status = live_cli._stop_owned_exposure(
         coordinator=coordinator,  # type: ignore[arg-type]
@@ -625,6 +628,47 @@ def test_stop_owned_exposure_polls_open_order_then_times_out(
     assert status == 2
     assert payload["reason"] == "stop_timeout"
     assert sleeps == [0.25]
+    assert calls == ["reconcile"]
+
+
+@pytest.mark.parametrize("slow_phase", ["cancel", "reconcile", None])
+def test_stop_owned_exposure_requires_flatness_verified_inside_the_deadline(
+    monkeypatch: pytest.MonkeyPatch, slow_phase
+) -> None:
+    clock = [0.0]
+    calls = []
+
+    def cancel():
+        calls.append("cancel")
+        if slow_phase == "cancel":
+            clock[0] = 1.0
+        return PolymarketCancelResult((), ())
+
+    def reconcile():
+        calls.append("reconcile")
+        if slow_phase == "reconcile":
+            clock[0] = 1.0
+        return _reconciliation()
+
+    monkeypatch.setattr(live_cli.time, "monotonic", lambda: clock[0])
+    payload, status = live_cli._stop_owned_exposure(
+        coordinator=SimpleNamespace(
+            cancel_owned_open_orders=cancel, reconcile=reconcile
+        ),
+        ledger=SimpleNamespace(
+            owned_inventory=lambda: (), open_owned_order_ids=lambda: ()
+        ),
+        timeout_seconds=1,
+    )
+
+    assert calls == (["cancel"] if slow_phase == "cancel" else ["cancel", "reconcile"])
+    assert payload["completed"] is (slow_phase is None)
+    assert payload["reason"] == ("" if slow_phase is None else "stop_timeout")
+    assert status == (0 if slow_phase is None else 2)
+    if slow_phase == "cancel":
+        assert payload["reconciliation"]["errors"] == [
+            "stop_timeout_before_reconciliation"
+        ]
 
 
 def test_stop_owned_exposure_detects_concurrent_inventory_after_empty_snapshot() -> (

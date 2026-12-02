@@ -215,7 +215,7 @@
       "status": "partially_complete",
       "title": "Restore useful mainline feedback",
       "progress_evidence": "docs/review/2026-12-02/historical-input-restoration/review.md",
-      "remaining": "The isolated provenance audit passed after restoring 370 original files into ignored storage. Verify the hosted restore and recover the original inputs required by eight historical cases.",
+      "remaining": "Original restoration and provenance pass locally and on hosted Linux. Recover the exact original inputs required by eight historical cases.",
       "terminology_followup": {
         "path": "docs/review/2026-11-11/opening-numerics/publication-check.json",
         "result_sha256": "36b1782369cbd5b0b20f4697a40aeb3c36db55fb651f782ed4809a3627f10d11",
@@ -312,6 +312,7 @@
         "src/simple_ai_trading/foundation_worker_client.py",
         "docs/review/2026-12-01/durable-pause-fence/review.md",
         "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
+        "docs/review/2026-12-02/polymarket-fill-stop-deadlines/review.md",
         "docs/review/2026-12-01/binance-operator-authority/review.md",
         "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
         "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json",

@@ -187,9 +187,9 @@ determine their reported CI status.
 
 [Historical input restoration](review/2026-12-02/historical-input-restoration/review.md)
 retires 370 tracked runtime data paths and restores the original Git blob bytes
-into their ignored test locations. The isolated audit passed with its existing
-policy assertions. Remaining acceptance covers hosted restoration and the
-eight tests whose original inputs are still unavailable.
+into their ignored test locations. Restoration and the existing provenance
+assertions pass in an isolated checkout and on hosted Linux. Eight historical
+tests still require their original source bytes.
 
 Use the retained exact-commit logs: four terminology findings, 13 Ruff import
 diagnostics, nine unused-parameter diagnostics, nine Markdown diagnostic instances
@@ -318,7 +318,10 @@ rejects decisions revoked by local Pause through final HTTP admission.
 revoke decisions when a durable Pause and Resume both occur between supervisor
 polls. The [forced-exit cutoff](review/2026-12-01/polymarket-forced-exit-cutoff/review.md)
 limits time spent waiting for a model decision and revokes late acquisition at
-dispatch. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
+dispatch. [Fill and Stop deadlines](review/2026-12-02/polymarket-fill-stop-deadlines/review.md)
+bind venue metadata and trade pages to one budget. Stop begins each follow-up
+phase within its existing budget and reports pending when flatness remains
+unverified. The [Linux worker bootstrap](review/2026-12-01/linux-worker-parent-exit/review.md)
 ties direct HTTP, discovery and inference workers to their controller's lifetime.
 The [foundation worker](review/2026-12-01/foundation-input-parent/review.md)
 also binds controller lifetime before model loading and bounds stdin reads.

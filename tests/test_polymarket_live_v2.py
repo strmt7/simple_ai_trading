@@ -101,6 +101,8 @@ class FakeClient:
     def __init__(self) -> None:
         self.balance_response: object = {}
         self.trades: list[object] = []
+        self.trade_pages: dict[str, object] | None = None
+        self.trade_cursors: list[str] = []
         self.cancel_response: object = {"canceled": [], "not_canceled": {}}
         self.cancel_error: Exception | None = None
         self.cancel_calls = 0
@@ -126,9 +128,14 @@ class FakeClient:
         del params
         return self.balance_response
 
-    def get_trades(self, params: object) -> list[object]:
-        del params
-        return self.trades
+    def get_trades_paginated(self, params: object, *, next_cursor: str) -> object:
+        from py_clob_client_v2.constants import END_CURSOR
+
+        assert params.market == MARKET_ID
+        self.trade_cursors.append(next_cursor)
+        if self.trade_pages is not None:
+            return self.trade_pages[next_cursor]
+        return {"trades": self.trades, "next_cursor": END_CURSOR}
 
     def get_order(self, order_id: str) -> object:
         self.get_order_calls.append(order_id)
@@ -475,6 +482,122 @@ def test_trade_parser_prices_taker_fee_from_exact_market_schedule() -> None:
     client.trades[0] = {**client.trades[0], "trader_side": "MAKER"}
     with pytest.raises(PolymarketLiveBlocked, match="contradictory trade role"):
         venue.fills_for_orders((owned,), market_ids=(MARKET_ID,))
+
+
+@pytest.fixture
+def owned_trade_page():
+    owner = "0x" + "2" * 64
+    trade = {
+        "id": "offline-trade-001",
+        "taker_order_id": owner,
+        "market": MARKET_ID,
+        "asset_id": TOKEN_ID,
+        "side": "BUY",
+        "size": "5",
+        "price": "0.5",
+        "status": "CONFIRMED",
+        "last_update": "1764630000",
+        "transaction_hash": "0x" + "e" * 64,
+        "trader_side": "TAKER",
+        "maker_orders": [],
+    }
+    return owner, trade
+
+
+@pytest.mark.parametrize("second_kind", ["identical", "conflict", "wrong_market"])
+def test_trade_pages_require_consistent_owned_fills(owned_trade_page, second_kind):
+    constants = pytest.importorskip("py_clob_client_v2.constants")
+    owner, trade = owned_trade_page
+    client = FakeClient()
+    second = trade
+    if second_kind == "conflict":
+        second = {**trade, "size": "6"}
+    elif second_kind == "wrong_market":
+        second = {**trade, "market": "0x" + "3" * 64}
+    client.trade_pages = {
+        constants.INITIAL_CURSOR: {"trades": [trade], "next_cursor": "page-two"},
+        "page-two": {"trades": [second], "next_cursor": constants.END_CURSOR},
+    }
+    venue = OfficialPolymarketV2Venue(_credentials(), client=client)
+    if second_kind == "identical":
+        assert len(venue.fills_for_orders((owner,), market_ids=(MARKET_ID,))) == 1
+    else:
+        with pytest.raises(
+            PolymarketLiveBlocked, match="conflicting fill|queried market"
+        ):
+            venue.fills_for_orders((owner,), market_ids=(MARKET_ID,))
+    assert client.trade_cursors == [constants.INITIAL_CURSOR, "page-two"]
+
+
+@pytest.mark.parametrize("kind", ["repeated", "missing", "too_many"])
+def test_trade_pager_rejects_an_incomplete_population(kind, monkeypatch):
+    from simple_ai_trading import polymarket_live_v2 as adapter
+
+    constants = pytest.importorskip("py_clob_client_v2.constants")
+    client = FakeClient()
+    following = {
+        "repeated": constants.INITIAL_CURSOR,
+        "missing": None,
+        "too_many": "page-two",
+    }[kind]
+    client.trade_pages = {
+        constants.INITIAL_CURSOR: {"trades": [], "next_cursor": following}
+    }
+    monkeypatch.setattr(adapter, "_MAX_TRADE_PAGES", 1)
+    venue = OfficialPolymarketV2Venue(_credentials(), client=client)
+    with pytest.raises(
+        (ValueError, PolymarketLiveBlocked), match="invalid|repeated|bound"
+    ):
+        venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(MARKET_ID,))
+    assert client.trade_cursors == [constants.INITIAL_CURSOR]
+    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
+
+
+def test_trade_pager_charges_all_pages_against_one_deadline(monkeypatch):
+    from simple_ai_trading import polymarket_live_v2 as adapter
+
+    constants = pytest.importorskip("py_clob_client_v2.constants")
+    now = [100.0]
+    monkeypatch.setattr(adapter.time, "monotonic", lambda: now[0])
+    client = FakeClient()
+    calls = []
+
+    def get_page(params, *, next_cursor):
+        calls.append(
+            (params.market, next_cursor, adapter._SDK_FILL_READ_DEADLINE.get())
+        )
+        now[0] += 0.6
+        following = "page-two" if len(calls) == 1 else constants.END_CURSOR
+        return {"trades": [], "next_cursor": following}
+
+    client.get_trades_paginated = get_page
+    venue = OfficialPolymarketV2Venue(_credentials(), client=client, timeout_seconds=1)
+    with pytest.raises(TimeoutError, match="fill read deadline"):
+        venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(MARKET_ID,))
+    assert calls == [
+        (MARKET_ID, constants.INITIAL_CURSOR, 101),
+        (MARKET_ID, "page-two", 101),
+    ]
+    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
+
+
+def test_missing_polymarket_extra_clears_the_fill_deadline(monkeypatch):
+    import builtins
+
+    from simple_ai_trading import polymarket_live_v2 as adapter
+
+    venue = OfficialPolymarketV2Venue(_credentials(), client=FakeClient())
+    original_import = builtins.__import__
+
+    def without_sdk(name, *args, **kwargs):
+        if name == "py_clob_client_v2":
+            raise ImportError("optional SDK unavailable in this test")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_sdk)
+    with pytest.raises(RuntimeError, match="polymarket-live.*extra"):
+        venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(MARKET_ID,))
+    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
 
 
 def test_submission_transport_error_is_propagated_after_one_attempt() -> None:

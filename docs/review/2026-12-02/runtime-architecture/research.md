@@ -157,3 +157,30 @@ the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/do
 | Earlier Binance futures connector | 200 | `3e15517fb8a323cdb8c4e4fd9c61ee0c6db50cfdabcaa6287db1bcd78d1f1be1` | Accepted as the earlier connector contract. |
 | Pinned Polymarket client | 200 | `825a29c2313ee42fdce6965424c493895d405305a5dc88ce62e20eecb25c0bac` | Accepted for per-order and paginated trade semantics. |
 | Pinned Polymarket endpoints | 200 | `55ac61298cc32e5cf4bedbd331ec14c60e9bfed2269c2ff320b62f8bf3782541` | Accepted for distinct read and write endpoints. |
+
+## Replay and test storage
+
+- Azure's current architecture guidance describes immutable event streams,
+  versioning and replayable projections. The operator replay should bind the
+  original observation, model and admission receipt to each owned order. A
+  later projection can interpret the earlier version with explicit rules.
+  Keep scoped decisions and native order receipts available across upgrades.
+  [Azure event sourcing](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing)
+- AWS describes caller-supplied request identifiers and atomic recording of
+  intent with its effects. Apply that contract to the owned order journal.
+  Replay should explain a consumed identity and its retained outcome. A repeat
+  with different parameters belongs in reconciliation. Test that replay of a
+  completed profile does not submit an order or contact a venue.
+  [AWS retry guidance](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
+- Pytest clears an explicit `--basetemp` before a run. Allocate a directory
+  owned by one verification and retain JUnit and test logs separately. The
+  implicit test directories and completed fixture files are distinct from
+  committed or retained source evidence. Cleanup can then reclaim space
+  without affecting a live test or its evidence.
+  [Pytest temporary storage](https://docs.pytest.org/en/stable/how-to/tmp_path.html)
+
+| Source | Native status | Retained result SHA-256 |
+| --- | --- | --- |
+| Azure event sourcing | 200 | `0e7561da2a6da147095fd8de7a8a7060b5440398e466eeac16cbfb550074e3e7` |
+| AWS idempotent request retries | 200 | `b0a525f21368a4b8cc1c6ea5997083e07242d89697eb89fa7395e1600e2f663e` |
+| Pytest temporary storage | 200 | `bc41df19f54935b1207c0203089c269ddb13e77c9d5a12347c32e4fe26c53698` |

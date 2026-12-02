@@ -37,7 +37,10 @@ errors. Eight failures matched the original missing-input cases. Two older
 mocked fetch cases still expected a single checked revision. The revised tests
 cover all four availability combinations for the two exact revisions. The
 archival, restoration and provenance rerun passed all 21 cases with the same
-tool sources. Hosted acceptance remains open.
+tool sources. Hosted Linux then passed 11,298 tests with 98 skips, eight exact
+original-input failures and zero errors. Test preparation, the provenance
+audit, coverage checks, POSIX launchers and artifact upload passed. The native
+Windows job also passed. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46871890799/job/143428094589) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46871890799/job/143428095303)
 
 | Record | SHA-256 |
 | --- | --- |

@@ -121,6 +121,33 @@ def test_transport_preserves_signed_bytes_headers_and_phase_budgets(method):
         transport.close()
 
 
+def test_read_deadline_caps_network_timeout_and_rejects_expired_dispatch(monkeypatch):
+    from simple_ai_trading import bounded_http
+
+    captured = []
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: 100.0)
+
+    def handle(request):
+        captured.append(request)
+        return httpx.Response(200, json={"data": []})
+
+    transport = _transport(handle, timeout_seconds=5)
+    url = CLOB_BASE_URL + "/data/trades"
+    try:
+        assert transport.request("GET", url, deadline=100.5) == {"data": []}
+        assert captured[0].extensions["timeout"] == {
+            key: 0.5 for key in ("connect", "read", "write", "pool")
+        }
+        with pytest.raises(PolyApiException, match="deadline exceeded"):
+            transport.request("GET", url, deadline=100.0)
+        for invalid in [True, float("nan")]:
+            with pytest.raises(ValueError, match="caller deadline is invalid"):
+                transport.request("GET", url, deadline=invalid)
+        assert len(captured) == 1
+    finally:
+        transport.close()
+
+
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308, 429, 500, 503])
 def test_redirects_and_uncertain_responses_are_never_replayed(status):
     captured = []
@@ -305,6 +332,77 @@ def test_real_sdk_uses_isolated_transport_and_never_its_global_client(monkeypatc
         first.close()
         second.close()
     assert all(transport._client.is_closed for transport in owned)
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_pinned_sdk_uses_the_same_budget_across_market_metadata_and_trade_pages(
+    monkeypatch, complete
+):
+    from py_clob_client_v2.constants import END_CURSOR, INITIAL_CURSOR
+    from py_clob_client_v2.endpoints import GET_CLOB_MARKET, TRADES
+    from simple_ai_trading import bounded_http, polymarket_live_v2 as adapter
+
+    tick = [100.0]
+    calls = []
+    market = "0x" + "1" * 64
+    monkeypatch.setattr(adapter.time, "monotonic", lambda: tick[0])
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: tick[0])
+
+    def handle(request):
+        assert request.method == "GET"
+        path = request.url.path
+        cursor = request.url.params.get("next_cursor")
+        calls.append((path, cursor, request.extensions["timeout"]["read"]))
+        if path == GET_CLOB_MARKET + market:
+            tick[0] += 0.25
+            return httpx.Response(
+                200,
+                json={
+                    "c": market,
+                    "t": [{"t": "1" * 40, "o": "Up"}],
+                    "mos": 5,
+                    "mts": 0.01,
+                    "fd": {"r": 0.07, "e": 1, "to": True},
+                },
+            )
+        if path == TRADES:
+            assert request.url.params["market"] == market
+            assert "POLY_SIGNATURE" in request.headers
+            tick[0] += 0.25
+            page = {
+                "next_cursor": "page-two" if cursor == INITIAL_CURSOR else END_CURSOR
+            }
+            if complete or cursor == INITIAL_CURSOR:
+                page["data"] = []
+            return httpx.Response(200, json=page)
+        assert path == "/offline"
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(
+        transport_module,
+        "PolymarketSdkTransport",
+        lambda **settings: PolymarketSdkTransport(
+            **settings, transport=httpx.MockTransport(handle)
+        ),
+    )
+    venue = OfficialPolymarketV2Venue(_credentials(), timeout_seconds=1)
+    try:
+        if complete:
+            assert (
+                venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(market,)) == ()
+            )
+        else:
+            with pytest.raises(ValueError, match="trade page data is invalid"):
+                venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(market,))
+        assert venue._client._get(CLOB_BASE_URL + "/offline") == {}
+        assert calls == [
+            (GET_CLOB_MARKET + market, None, 1.0),
+            (TRADES, INITIAL_CURSOR, 0.75),
+            (TRADES, "page-two", 0.5),
+            ("/offline", None, 1.0),
+        ]
+    finally:
+        venue.close()
 
 
 def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeout():

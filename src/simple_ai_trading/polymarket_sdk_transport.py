@@ -103,6 +103,7 @@ class PolymarketSdkTransport:
         headers: Mapping[str, str] | None = None,
         data: object = None,
         params: Mapping[str, object] | None = None,
+        deadline: float | None = None,
     ) -> object:
         url = check_http_origin(self._origin, endpoint)
         admission = (
@@ -113,7 +114,13 @@ class PolymarketSdkTransport:
         options = {} if admission is None else {"admission": admission}
         try:
             return self._client.request(
-                method, endpoint, headers=headers, data=data, params=params, **options
+                method,
+                endpoint,
+                headers=headers,
+                data=data,
+                params=params,
+                deadline=deadline,
+                **options,
             )
         except HttpTransportError as error:
             raise _sdk_http_error(error) from None

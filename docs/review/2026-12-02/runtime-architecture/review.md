@@ -91,6 +91,18 @@ retained for USD-M, while filled application still requires native cash and
 lot evidence. Keep that qualification independent from public observations.
 [Owned USD-M verification](../binance-owned-usdm-observations/evidence.json) · [Cash evidence](../../2026-12-01/usdm-terminal-cash-evidence/review.md)
 
+## Polymarket fill and Stop review
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `bounded_http.py` | 51–165 | `8721961e57f2a65640712ce586ae2422dcb719ca` | Both transport variants use the earlier of the caller deadline and the transport limit. The injected client's phase budget uses the remaining time. |
+| `owned_http_process.py` | 214–289 | `5d133a6d0b4cce8cb17127b4dcbda36d90ea32a3` | The process controller passes the same deadline through dispatch, polling and response admission. Owned process lifecycle remains bound to its controller. |
+| `polymarket_sdk_transport.py` | 75–126 | `2ea257e1af844294af5529431ec7c58716ffd844` | The SDK adapter forwards the caller deadline on the existing origin-bound transport. Order admission remains specific to the native POST. |
+| `polymarket_live_v2.py` | 235–314, 1291–1424 | `7f676b0fba1d09a5b1cf5bdc34225ee21d7b7167` | Reconciliation imposes one fill-read deadline, validates raw page data before SDK decoding, and accepts only complete cursor populations with consistent owned rows. |
+| `polymarket_live_stop.py` | 1–179 | `90dfb7fe6317b4d95c7c8d447b3452f0fcc4b4d0` | A new Stop phase requires time remaining. Completion needs timely flatness and a final consistent inventory read. The response retains existing cancellation and reconciliation results. |
+
+[Polymarket fill and Stop verification](../polymarket-fill-stop-deadlines/review.md)
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer
