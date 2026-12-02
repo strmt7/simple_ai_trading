@@ -153,6 +153,11 @@ missing namespace or contradictory evidence never authorize a replacement
 write or automatic rearm. Unsupported partial resolution remains blocked.
 
 Output distinguishes observed movements from complete net asset movements.
+`observed_commissions` reports cumulative paid fees by asset in exact
+rational units. A missing first observation yields `null`. A receipt showing
+zero fees yields an empty object. A later cumulative fill page replaces the
+prior observation. A pending quote fee can block a second BUY at the active
+loss limit. Status and exact order recovery remain available.
 For a completed pair, `matched_cash_settlement` reports the exact quote
 movement and native terminal times when all nonquote changes sum to zero.
 `cash_settlement_status` explains missing evidence or residual units. A

@@ -77,6 +77,7 @@ def evaluate_capital_snapshot(
     policy_digest: str | None = None,
     policy_blocked: bool = False,
     paired_settlements: tuple[QuoteCashSettlement, ...] = (),
+    active_quote_fees: Fraction | None = None,
 ) -> CapitalGuard:
     """Evaluate a strictly decoded ledger snapshot, without loading or mutating storage.
 
@@ -154,10 +155,17 @@ def evaluate_capital_snapshot(
         return CapitalGuard(
             False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
         )
+    marking = Fraction(str(unrealized))
+    if active_quote_fees is not None:
+        if not isinstance(active_quote_fees, Fraction) or active_quote_fees < 0:
+            return CapitalGuard(
+                False, "cash-valuation-paired-unqualified", 0.0, 0.0, consecutive_losses
+            )
+        marking -= active_quote_fees
     try:
         cash_peak = settled_cash_drawdown(
             settlements,
-            unrealized_pnl_quote=unrealized,
+            unrealized_pnl_quote=marking,
             reference_cash_quote=reference,
             observed_at_ms=now_ms_value,
         )

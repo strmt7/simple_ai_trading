@@ -137,6 +137,14 @@ their separate authority. Synchronous replay accepts up to 4,096 completed
 pairs and 16 MiB of canonical records. Larger histories require a qualified
 checkpoint of their original receipts. [Installed replay and limitations](review/2026-12-02/paired-spot-cash/review.md#settled-quote-cash-in-opening-policy)
 
+While a pair is pending, each observed commission in the policy quote asset
+reduces current daily cash, lifetime cash and the settled-peak comparison.
+The reserve uses cumulative native fills from both legs and persists through
+restart. It does not increment the settled loss streak. Completion replaces
+the reserve with the pair's exact matched movement. An outstanding fee in
+another asset requires attributable valuation before new risk. The owned
+second SELL retains its closing authority. [Active fee verification](review/2026-12-02/paired-spot-cash/review.md#active-commissions-before-a-second-acquisition)
+
 ## Scope limits
 
 Universal direct-writer fencing, Polymarket policy, complete

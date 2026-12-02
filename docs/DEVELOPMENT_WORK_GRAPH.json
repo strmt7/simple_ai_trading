@@ -284,7 +284,7 @@
       "status": "partially_complete",
       "title": "Durable policy, loss and recovery authority",
       "progress_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md",
-      "remaining": "First-leg expenses and residual Spot inventory, original-source recovery for undated paired cash, larger-history checkpoints and alternate writer admission. Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision remain open.",
+      "remaining": "Residual Spot inventory and third-asset valuation, original-source recovery for undated paired cash, larger-history checkpoints and alternate writer admission. Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision remain open.",
       "entry_boundary_validation": {
         "path": "docs/review/2026-11-11/opening-numerics/evidence.json",
         "classification": "Reproduced malformed-decision admission repaired; explicit model/AI approvals and finite numerical construction. Final policy/generation and universal writer integration remain open.",
@@ -697,7 +697,7 @@
       "task": "SAFE-02",
       "milestone": "M2",
       "priority": 1,
-      "action": "Charge attributable quote fees during the active paired operation before a second acquisition. Prove partial and lost acknowledgements, preserve the closing guard, and replace the interim expense with the exact completed cash once. Qualify residual marks, older source recovery and larger-history checkpoints separately.",
+      "action": "Bind active and completed nonquote residuals to their original lot basis, exact commissions and an attributable valuation. Exercise partial and unknown legs across restart, preserve owned exits, and test that a second acquisition uses the same cash snapshot. Qualify older source recovery and larger-history checkpoints separately.",
       "output": "Source-bound caller map and a fully integrated path preserving owned reduction and UNKNOWN obligations.",
       "stop": "Reject unsupported new exposure; do not claim universal writer or complete capital protection from this slice."
     },

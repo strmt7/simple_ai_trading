@@ -9,6 +9,7 @@ from simple_ai_trading import binance_spot_roundtrip_intents as intents
 from simple_ai_trading.binance_open_intents import OpenIntentError
 from simple_ai_trading.binance_spot_roundtrip_cash import (
     matched_cash_settlement,
+    paired_cash_for_policy,
     paired_cash_history,
 )
 from simple_ai_trading.binance_capital_state import (
@@ -68,6 +69,69 @@ def history(rounds, snapshot=None):
     with position_transaction(rounds.journal, create=False) as transaction:
         return paired_cash_history(
             rounds.journal, transaction, ([], []) if snapshot is None else snapshot
+        )
+
+
+def policy_cash(rounds, symbol="BTCUSDC"):
+    with position_transaction(rounds.journal, create=False) as transaction:
+        return paired_cash_for_policy(
+            rounds.journal, transaction, ([], []), symbol=symbol
+        )
+
+
+def test_original_fee_reserve_is_replaced_once_by_completed_matched_cash(tmp_path):
+    rounds, req = journal(tmp_path), request("sell-buy", initial_quote_allocation="0")
+    assert policy_cash(rounds) == ((), 0) and not rounds.journal.path.exists()
+    rounds.prepare(req, scope=SCOPE)
+    assert _describe(rounds.pending(scope=SCOPE)[1])["observed_commissions"] is None
+    sale = {**receipt(req, fee="1"), "transactTime": 1000}
+    record(rounds, req, sale)
+    assert policy_cash(journal(tmp_path), "ETHUSDC") == ((), Fraction(1))
+    for symbol in ("BTCUSDT", ""):
+        with pytest.raises(OpenIntentError, match="policy quote asset"):
+            policy_cash(rounds, symbol)
+    second(rounds, req, "99")
+    buy = receipt(req, first=False, amount="99", price="99", fee_asset="BTC")
+    record(rounds, req, {**buy, "updateTime": 1001}, first=False)
+    revision, pending = rounds.pending(scope=SCOPE)
+    assert _describe(pending)["observed_commissions"] == {"USDC": "1"}
+    assert policy_cash(rounds) == ((), 1)
+    rounds.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
+    expected = (QuoteCashSettlement("BTCUSDC", 1000, 1001, Fraction(0)),)
+    assert policy_cash(journal(tmp_path)) == policy_cash(rounds) == (expected, 0)
+
+
+def test_pending_fee_retains_original_scope_and_units(tmp_path, monkeypatch):
+    rounds, req = journal(tmp_path), request()
+    rounds.prepare(req, scope=SCOPE)
+    record(rounds, req, receipt(req, fee="0.001", fee_asset="BTC"))
+    assert _describe(rounds.pending(scope=SCOPE)[1])["observed_commissions"] == {
+        "BTC": "1/1000"
+    }
+    with pytest.raises(OpenIntentError, match="policy quote asset"):
+        policy_cash(rounds)
+    foreign = replace(SCOPE, credential_fingerprint="e" * 64)
+    monkeypatch.setattr(type(rounds.journal), "_original_scope", lambda *_: foreign)
+    with pytest.raises(OpenIntentError, match="another execution scope"):
+        policy_cash(rounds)
+
+
+@pytest.mark.parametrize("fees", [Fraction(-1), 1.0])
+def test_open_costs_require_nonnegative_exact_fees(fees):
+    guard = evaluate_capital_snapshot(
+        ([], []),
+        None,
+        CapitalLossLimits(1, 1, 1, 2, 1000),
+        now_ms_value=1000,
+        active_quote_fees=fees,
+    )
+    assert not guard.allowed and guard.reason == "cash-valuation-paired-unqualified"
+
+
+def test_commission_report_rejects_an_unidentified_asset():
+    with pytest.raises(OpenIntentError, match="commission asset"):
+        intents.roundtrip_commissions(
+            {"first": {"fills": [{"commission": "1"}]}, "second": None}
         )
 
 

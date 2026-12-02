@@ -767,19 +767,20 @@ def _loss_budget_guard(
         ):
             policy_blocked = True
     paired = ()
+    active_fees = None
     try:
         if dry_run:
             snapshot = store.load_snapshot(strict=True)
         else:
             from .binance_open_intents import OpenIntentError
-            from .binance_spot_roundtrip_cash import paired_cash_history
+            from .binance_spot_roundtrip_cash import paired_cash_for_policy
             from .position_transactions import position_transaction
 
             with position_transaction(store.opening_intents) as transaction:
                 snapshot = store.snapshot_from_transaction(transaction, strict=True)
                 try:
-                    paired = paired_cash_history(
-                        store.opening_intents, transaction, snapshot
+                    paired, active_fees = paired_cash_for_policy(
+                        store.opening_intents, transaction, snapshot, symbol=mark_symbol
                     )
                 except OpenIntentError:
                     return CapitalGuard(
@@ -797,6 +798,7 @@ def _loss_budget_guard(
         policy_digest=policy_digest,
         policy_blocked=policy_blocked,
         paired_settlements=paired,
+        active_quote_fees=active_fees,
     )
 
 

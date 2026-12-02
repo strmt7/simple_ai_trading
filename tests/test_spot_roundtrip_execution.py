@@ -47,16 +47,18 @@ SCHEDULE = SpotCommissionSchedule(
 )
 
 
-def receipt(req, *, first=True, amount=None):
+def receipt(req, *, first=True, amount=None, operation_index=0):
     binding = req.binding(first=first, amount=amount)
     buy = binding.client_order_id.startswith("sait-o-")
+    sequence = operation_index * 2 + int(not first)
     # Both legs exchange one base unit for 100 quote units in these fixtures.
     return {
         "symbol": "BTCUSDC",
         "side": "BUY" if buy else "SELL",
         "type": "MARKET",
         "status": "FILLED",
-        "orderId": 42 if first else 43,
+        "orderId": 42 + sequence,
+        "transactTime": 1_700_000_000_000 + sequence,
         "clientOrderId": binding.client_order_id,
         "origQty": "1",
         "executedQty": "1",
@@ -68,7 +70,7 @@ def receipt(req, *, first=True, amount=None):
                 "qty": "1",
                 "commission": "0",
                 "commissionAsset": "BTC" if buy else "USDC",
-                "tradeId": 100 if first else 101,
+                "tradeId": 100 + sequence,
             }
         ],
     }
@@ -86,7 +88,12 @@ class Client:
             ],
         }
         self.writes, self.queries = [], []
+        self.operations = {}
         self.failure, self.order_hook, self.account_hook = None, None, None
+
+    def receipt(self, *, first, amount):
+        index = self.operations.setdefault(self.req.operation_id, len(self.operations))
+        return receipt(self.req, first=first, amount=amount, operation_index=index)
 
     def execution_scope(self):
         return self.scope
@@ -117,7 +124,7 @@ class Client:
             self.order_hook()
         if self.failure:
             raise self.failure
-        return receipt(self.req, first=first, amount=state["second_amount"])
+        return self.receipt(first=first, amount=state["second_amount"])
 
     def place_spot_quote_buy(self, symbol, quote_quantity, *, dry_run, **kwargs):
         assert symbol == self.req.symbol and dry_run is False
@@ -133,7 +140,8 @@ class Client:
         assert (symbol, expected_scope) == (self.req.symbol, self.scope)
         _, state = self.journal.pending(scope=self.scope)
         first = state["phase"] == "FIRST_UNKNOWN"
-        result = receipt(self.req, first=first, amount=state["second_amount"])
+        result = self.receipt(first=first, amount=state["second_amount"])
+        result["time"] = result["updateTime"] = result.pop("transactTime")
         assert result["clientOrderId"] == orig_client_order_id
         expected_order_binding.validate(result)
         self.queries.append("order")
@@ -146,7 +154,7 @@ class Client:
         assert (symbol, expected_scope) == (self.req.symbol, self.scope)
         _, state = self.journal.pending(scope=self.scope)
         first = state["phase"] == "FIRST_UNKNOWN"
-        order = receipt(self.req, first=first, amount=state["second_amount"])
+        order = self.receipt(first=first, amount=state["second_amount"])
         assert order_id == order["orderId"]
         self.queries.append("trades")
         fill = order["fills"][0]
@@ -772,6 +780,29 @@ def test_known_second_side_external_fee_rejects_before_first_submission(tmp_path
     assert gateway.journal.pending(scope=SCOPE) is None
 
 
+def _cancel_recover_complete(gateway, original, client, index):
+    req = replace(original, operation_id=f"{index + 1:029x}")
+    client.req, client.failure = req, KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        gateway.submit_first(req)
+    client.failure = None
+    gateway.recover(req.operation_id)
+    gateway.submit_second(req.operation_id, amount="1")
+    revision, _ = gateway.journal.pending(scope=SCOPE)
+    gateway.journal.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
+    return req.operation_id
+
+
+def test_interrupted_pairs_reuse_their_own_native_receipts_across_cycles(tmp_path):
+    gateway, original, client, _ = setup(tmp_path)
+    ids = [_cancel_recover_complete(gateway, original, client, i) for i in range(3)]
+    states = [gateway.journal.operation(op, scope=SCOPE) for op in ids]
+    orders = [state[leg] for state in states for leg in ("first", "second")]
+    assert len({order["orderId"] for order in orders}) == 6
+    assert len({order["fills"][0]["tradeId"] for order in orders}) == 6
+    assert len(client.writes) == 6
+
+
 @pytest.mark.skipif(
     __import__("os").name != "nt", reason="Windows handle-lifetime observation"
 )
@@ -831,17 +862,7 @@ def test_repeated_cancel_recovery_releases_owned_locks_and_native_handles(
     gateway, original, client, _ = setup(tmp_path)
     observations = []
     for index in range(24):
-        req = replace(original, operation_id=f"{index + 1:029x}")
-        client.req, client.failure = req, KeyboardInterrupt()
-        with pytest.raises(KeyboardInterrupt):
-            gateway.submit_first(req)
-        client.failure = None
-        gateway.recover(req.operation_id)
-        gateway.submit_second(req.operation_id, amount="1")
-        revision, _ = gateway.journal.pending(scope=SCOPE)
-        gateway.journal.complete(
-            req.operation_id, scope=SCOPE, expected_revision=revision
-        )
+        _cancel_recover_complete(gateway, original, client, index)
         if index >= 3:
             observations.append(
                 (handles(), len(runtime_control._LOCAL_LOCKS), private_bytes())

@@ -32,6 +32,7 @@ from .binance_spot_roundtrip_intents import (
     _movements,
     _valid_operation_id,
     _validate_record,
+    roundtrip_commissions,
     roundtrip_movements,
 )
 from .binance_terminal_fills import _decimal
@@ -237,6 +238,14 @@ def _describe(record: dict) -> dict:
         "operation_obligation_pending": record["phase"] != "COMPLETE",
         "asset_movements_complete": complete,
         "observed_asset_movements": observed,
+        "observed_commissions": (
+            {
+                asset: str(amount)
+                for asset, amount in roundtrip_commissions(record).items()
+            }
+            if record["first"] is not None
+            else None
+        ),
         "net_asset_movements": observed if complete else None,
         "matched_cash_settlement": settlement,
         "cash_settlement_status": settlement_status,

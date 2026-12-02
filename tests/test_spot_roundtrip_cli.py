@@ -107,8 +107,16 @@ class Venue:
                 return {
                     "canTrade": True,
                     "balances": [
-                        {"asset": "BTC", "free": str(venue.base), "locked": "0"},
-                        {"asset": "USDC", "free": str(venue.quote), "locked": "0"},
+                        {
+                            "asset": "BTC",
+                            "free": format(venue.base, "f"),
+                            "locked": "0",
+                        },
+                        {
+                            "asset": "USDC",
+                            "free": format(venue.quote, "f"),
+                            "locked": "0",
+                        },
                     ],
                 }
 
@@ -393,6 +401,57 @@ def test_unvalued_paired_inventory_blocks_signed_opening_and_preserves_owned_man
     assert _capital_blocks_owned_management(guard, store)
     store.record_open(position(dry_run=True))
     assert not _capital_blocks_owned_management(guard, store)
+
+
+@pytest.mark.parametrize("observation", ["acknowledged", "lost", "partial"])
+def test_observed_quote_fee_blocks_second_acquisition_before_reservation(
+    context, observation
+):
+    from simple_ai_trading.autonomous import AutonomousConfig, _loss_budget_guard
+    from simple_ai_trading.types import StrategyConfig
+
+    root, control, lease, _, venue = context
+    store = PositionsStore(root)
+    rounds = SpotRoundtripJournal(store.opening_intents)
+    venue.schedule = replace(
+        SCHEDULE, standard=replace(SCHEDULE.standard, taker=Fraction(1, 100))
+    )
+    venue.raise_leg = 1 if observation == "lost" else None
+    venue.partial = observation == "partial"
+
+    def decision():
+        return _loss_budget_guard(
+            store,
+            100,
+            StrategyConfig(),
+            AutonomousConfig(dry_run=False),
+            now_ms_value=1_700_000_000_005,
+            mark_symbol="BTCUSDC",
+            mark_market_type="spot",
+        )
+
+    code, state = command(context, quantity="10", quote_budget=None)
+    assert code == 2
+    if observation == "partial":
+        assert state["observed_commissions"] == {"USDC": "5"}
+        guard = decision()
+        assert guard.allowed and guard.daily_loss == pytest.approx(0.005)
+        order = venue.orders[venue.writes[0][2]]
+        order.update(status="FILLED", executedQty="10", cummulativeQuoteQty="1000")
+        order["fills"].append({**order["fills"][0], "tradeId": 1001})
+        venue.base -= 5
+        venue.quote += 495
+    if observation != "acknowledged":
+        assert command(context, "recover")[0] == 0
+    before = rounds.pending(scope=SCOPE)
+    assert before[1]["phase"] == "FIRST_TERMINAL"
+    code, state = command(context, "continue")
+    assert code == 2 and state["observed_commissions"] == {"USDC": "10"}
+    assert len(venue.writes) == 1 and rounds.pending(scope=SCOPE) == before
+    guard = decision()
+    assert guard.reason == "daily-loss-lockout:1.00%" and guard.force_close
+    assert guard.consecutive_losses == 0 and guard.session_loss == pytest.approx(0.01)
+    assert control.snapshot().lease_id == lease
 
 
 @pytest.mark.parametrize("leg", [1, 2])

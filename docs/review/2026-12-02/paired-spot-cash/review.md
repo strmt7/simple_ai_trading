@@ -102,8 +102,59 @@ source. Full local JUnit SHA-256
 | `capital_drawdown.py` | 1–88 | `f71ec9bfa999adcf6eeeece41127ebb2367f8620` |
 | `autonomous.py` | 722–815 | `d8cf5a55edca8bbec96b9dad69402650307cd3ea` |
 
-First-leg expenses during an active pair, nonzero residual inventory and
-original-source reconciliation of undated completed records remain separate
+Nonzero residual inventory and original-source reconciliation of undated
+completed records remain separate
 implementation steps. Large histories need an independently validated cash
 checkpoint before they can exceed the synchronous replay budget. The tests
 used constructed orders and provide no account or profitability qualification.
+
+## Active commissions before a second acquisition
+
+The installed `ebbd0a4ef` wheel recovered a synthetic sale of 10 BTC for
+1,000 USDC. The venue receipt charged 10 USDC. The signed guard reported
+zero daily loss and the operator submitted a second BUY despite a 1% daily
+limit on a 1,000 USDC reference. The fixture retained free BTC and USDC, so
+the outcome did not depend on zero-balance formatting.
+
+The journal now exposes paid commissions from the latest validated cumulative
+observation of each leg. Opening admission and the signed guard read those
+fees with the positions and completed cash in the same transaction. An active
+quote fee lowers marked cash until the settled movement replaces it. A known
+fee in another unit blocks a new acquisition pending attributable valuation.
+An unresolved operation retains ownership of its existing closing path.
+
+Three command regressions cover a direct acknowledgement, a lost response and
+a partial fill that grew from a 5 USDC fee to 10 USDC. At 5 USDC the guard
+reported 0.5% daily loss. At 10 USDC the second acquisition stopped before
+reservation, with one native write and no settled losses. A matched
+sell-then-buy at two different prices separately verified the one-unit fee
+reserve clears exactly once when the original base is restored.
+
+The source selection passed 831 cases with two platform skips and covered all
+49 changed executable lines. Locked Python 3.11.18 and installed Python
+3.14.10 each passed 287 cases with one platform skip. The wheel built from
+the source distribution matched all 600 Python modules. Its SHA-256 is
+`ad44743f1ce18151d5285b7d51f22a47f4bdf7a9eb827df28148d6f9c2158462`.
+A replacement process opened the same SQLite 3.53.1 profile, reported the
+10 USDC commission through the installed status command and rejected new
+risk at 1.00% with the original journal and profile files intact. The
+replacement receipt SHA-256 is
+`ae7ea5b1529a52f96bb22b450abf0c9556b2d53503667047ff18599852a3cbbc`.
+
+The hosted Windows lifecycle fixture on `ebbd0a4ef` omitted timestamps and
+reused two native order IDs across 24 independent operations. Its second
+opening hit the new historical cash check. A portable regression reproduced
+the same failure. The synthetic venue now gives each order and trade its own
+stable ID and returns its original native event time on recovery. The
+unchanged Windows resource limits still exercise all 24 interrupted pairs.
+The portable run completed 48 submissions and 48 recovery reads with zero
+net quote movement. [Original Windows result](https://github.com/strmt7/simple_ai_trading/actions/runs/46939661142/job/143670482519)
+
+| Reviewed path | Original boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `binance_spot_roundtrip_intents.py` | Commission extraction, fill validation and signed movements | `309b493fe7280dad1a6f6450f9e4c40bb6d48a87` |
+| `binance_spot_roundtrip_cash.py` | Complete module including original scope and unit comparison | `c8658a9ecb993efc74e4cc23b8ab742be310b78e` |
+| `binance_spot_roundtrip_cli.py` | Original record validation and local status projection | `d4595eb8ba878d430bb8543696f194209f02011d` |
+| `binance_capital_policy.py` | Transactional policy admission through decision | `764cfe7284011fe33ffe5be126cfacd2657c8f03` |
+| `binance_capital_state.py` | Complete supplied-snapshot evaluation | `3ebda257ad56a0c8660156e85abca0cdbb2ef1d4` |
+| `autonomous.py` | Signed loss guard and owned management | `6901f33ebefabb482ee14439b3fc0c897c76fa5e` |

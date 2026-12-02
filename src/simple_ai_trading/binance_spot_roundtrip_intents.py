@@ -265,6 +265,28 @@ def _bind_opening_policy(record: dict, leg: str, digest: str) -> None:
     policies[leg] = digest
 
 
+def _commissions(order: dict) -> dict[str, Fraction]:
+    fees: dict[str, Fraction] = {}
+    for row in order["fills"]:
+        asset = row.get("commissionAsset")
+        amount = Fraction(_decimal(row.get("commission")))
+        if not isinstance(asset, str) or re.fullmatch(r"[A-Z0-9]{1,32}", asset) is None:
+            raise OpenIntentError("roundtrip commission asset is missing or invalid")
+        if amount:
+            fees[asset] = fees.get(asset, Fraction(0)) + amount
+    return fees
+
+
+def roundtrip_commissions(record: dict) -> dict[str, Fraction]:
+    """Sum paid commissions in their own units from the latest observation of each leg."""
+    fees: dict[str, Fraction] = {}
+    for leg in ("first", "second"):
+        if (order := record[leg]) is not None:
+            for asset, amount in _commissions(order).items():
+                fees[asset] = fees.get(asset, Fraction(0)) + amount
+    return fees
+
+
 def _movements(
     request: SpotRoundtripRequest,
     order: dict,
@@ -295,23 +317,12 @@ def _movements(
         fill = acknowledged_fill(order, market_type="spot")
         if fill is None or fill.quote_quantity is None or not order["fills"]:
             raise OpenIntentError("roundtrip lacks complete native cash/fill evidence")
-    fees = dict.fromkeys(request.allocations, Fraction(0))
-    for row in order["fills"]:
-        asset = row.get("commissionAsset")
-        commission = Fraction(_decimal(row.get("commission")))
-        if (
-            not isinstance(asset, str)
-            or re.fullmatch(r"[A-Z0-9]{1,32}", asset) is None
-            or commission
-            and asset not in fees
-        ):
-            raise OpenIntentError(
-                "roundtrip commission is missing or uses an unallocated asset"
-            )
-        if asset in fees:
-            fees[asset] += commission
+    fees = _commissions(order)
+    allocations = request.allocations
+    if fees.keys() - allocations.keys():
+        raise OpenIntentError("roundtrip commission uses an unallocated asset")
     buy = isinstance(binding, SpotQuoteOrderBinding)
-    movements = {asset: -fee for asset, fee in fees.items()}
+    movements = {asset: -fees.get(asset, Fraction(0)) for asset in allocations}
     movements[request.base] += Fraction(quantity) if buy else -Fraction(quantity)
     movements[request.quote] += -Fraction(cash) if buy else Fraction(cash)
     return movements

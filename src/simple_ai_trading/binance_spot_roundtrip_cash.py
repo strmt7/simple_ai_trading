@@ -1,4 +1,4 @@
-"""Replay completed paired Spot receipts in their enrolled cash unit."""
+"""Value completed paired Spot cash and outstanding fees in their enrolled units."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from fractions import Fraction
 from itertools import chain
 from typing import TYPE_CHECKING
 
+from .assets import symbol_base_for_supported_quote
 from .binance_open_intents import OpenIntentError
 from .binance_spot_cash import spot_trade_facts
 from .binance_spot_roundtrip_intents import (
@@ -15,7 +16,9 @@ from .binance_spot_roundtrip_intents import (
     _order_event_ms,
     _require_distinct_legs,
     completed_roundtrips,
+    roundtrip_commissions,
     roundtrip_movements,
+    roundtrip_pending,
 )
 from .capital_drawdown import QuoteCashSettlement
 
@@ -100,3 +103,34 @@ def paired_cash_history(
             seen_trades.update(trades)
         result.append(settled)
     return tuple(result)
+
+
+def paired_cash_for_policy(
+    journal: BinanceOpenIntentJournal,
+    transaction: PositionTransaction,
+    snapshot: tuple[list[OpenPosition], list[ClosedTrade]],
+    *,
+    symbol: str,
+) -> tuple[tuple[QuoteCashSettlement, ...], Fraction]:
+    """Reserve already paid quote fees while the pair is still open."""
+    settlements = paired_cash_history(journal, transaction, snapshot)
+    connection = transaction.connection
+    active = roundtrip_pending(connection) if connection is not None else None
+    if active is None:
+        return settlements, Fraction(0)
+    if active["scope"] != asdict(journal._original_scope(connection)):
+        raise OpenIntentError(
+            "active paired Spot cash belongs to another execution scope"
+        )
+    fees = roundtrip_commissions(active)
+    if not fees:
+        return settlements, Fraction(0)
+    base = symbol_base_for_supported_quote(symbol)
+    quote = symbol[len(base) :] if base else ""
+    if fees.keys() != {quote} or not symbol_base_for_supported_quote(
+        active["request"]["symbol"], quote
+    ):
+        raise OpenIntentError(
+            "active paired Spot fees require valuation in the policy quote asset"
+        )
+    return settlements, fees[quote]
