@@ -231,6 +231,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    exact quote cash. For USD-M, bind margin asset, attributable native income
    and fees, original lot basis, position side and realized cash. Leave the
    intent pending when a required unit or attribution is unavailable.
+   The paired Spot journal preserves anonymous and identified fills across
+   recovery and checks both legs for reused native identities. Carry those
+   same terms into policy cash accounting. [Receipt review](review/2026-12-02/paired-spot-cash/review.md)
 3. Extend the existing application transaction with retryable, versioned
    receipts. Check the expected source digest before repairing projections.
    Atomically record the resolved source and matching position pair. Prove

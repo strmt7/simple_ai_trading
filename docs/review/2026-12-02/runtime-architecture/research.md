@@ -7,8 +7,15 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The final ledger covers 42
-distinct attempted pages, with 34 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 44
+distinct attempted pages, with 36 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+
+The additional Spot status and commission documents returned HTTP 200 on
+December 2. Their retained result SHA-256 digests are
+`c94c9f6a8cec347c5725a477b14c1dfaf62232599e647e358d4eac43d77cfc46` and
+`ed5c3350e03ca3e11b636453ab9145b01e692c4087a9d1d934dae157bb17e124`.
+The original REST reference was read again from its verified retained bytes.
+[Receipt findings and publisher references](../paired-spot-cash/review.md#recovery-across-cumulative-observations)
 
 ## Accepted sources and implementation consequences
 

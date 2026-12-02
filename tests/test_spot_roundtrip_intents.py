@@ -75,8 +75,10 @@ def receipt(
     fee="0",
     fee_asset="USDC",
     status="FILLED",
-    order_id=42,
+    order_id=None,
 ):
+    if order_id is None:
+        order_id = 42 if first else 43
     binding = req.binding(first=first, amount=amount)
     side = "BUY" if binding.client_order_id.startswith("sait-o-") else "SELL"
     with localcontext() as context:
@@ -451,6 +453,38 @@ def test_incomplete_or_foreign_ack_cannot_clear_unknown(tmp_path, changes):
     assert j.pending(scope=SCOPE) == before
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"status": "REJECTED"}, {"status": "NEW"}, {"cumQuote": "100"}, {"cumBase": "1"}],
+)
+def test_incompatible_spot_execution_keeps_original_reservation(tmp_path, changes):
+    req = request()
+    j = journal(tmp_path)
+    j.prepare(req, scope=SCOPE)
+    before = j.pending(scope=SCOPE)
+    with pytest.raises(OpenIntentError):
+        record(j, req, {**receipt(req), **changes})
+    assert j.pending(scope=SCOPE) == before
+
+
+@pytest.mark.parametrize("collision", ["order", "fill"])
+def test_second_leg_cannot_claim_an_identity_from_the_first(tmp_path, collision):
+    req = request()
+    j = journal(tmp_path)
+    j.prepare(req, scope=SCOPE)
+    record(j, req, receipt(req))
+    second(j, req, "1")
+    before = j.pending(scope=SCOPE)
+    sale = receipt(req, first=False, amount="1")
+    if collision == "order":
+        sale["orderId"] = "42"
+    else:
+        sale["fills"][0]["tradeId"] = "42"
+    with pytest.raises(OpenIntentError, match="first leg"):
+        record(j, req, sale, first=False)
+    assert j.pending(scope=SCOPE) == before
+
+
 @pytest.mark.parametrize("fee", ["0.1", "0"])
 def test_unallocated_fee_asset_requires_reconciliation_only_when_it_debits_assets(
     tmp_path, fee
@@ -624,6 +658,53 @@ def test_recovery_can_append_fills_with_native_number_and_order_variations(
     assert current == revision + 2
     assert stored["phase"] == "FIRST_TERMINAL"
     assert stored["first"]["fills"] == [second, first]
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_recovery_cannot_replace_anonymous_fills_with_equal_aggregate_cash(
+    tmp_path, first
+):
+    req = request()
+    j = journal(tmp_path)
+    j.prepare(req, scope=SCOPE)
+    if not first:
+        record(j, req, receipt(req))
+        second(j, req, "1")
+    leg = {"first": first, "amount": None if first else "1", "order_id": 45}
+    partial = receipt(req, **leg, quantity="0.5", status="PARTIALLY_FILLED")
+    fill = partial["fills"][0]
+    del fill["tradeId"]
+    fill["qty"] = "0.25"
+    partial["fills"].append(dict(fill))
+    record(j, req, partial, first=first)
+    before = j.pending(scope=SCOPE)
+
+    invalid = receipt(req, **leg)
+    invalid["fills"][0]["commissionAsset"] = []
+    with pytest.raises(OpenIntentError, match="commission asset"):
+        record(j, req, invalid, first=first)
+    assert j.pending(scope=SCOPE) == before
+
+    # One old row is retained. The other disappears inside a larger fill
+    # at the same price and fee. All cumulative quantities still reconcile.
+    terminal = receipt(req, **leg)
+    terminal["fills"] = [
+        {**fill, "tradeId": 10},
+        {**fill, "tradeId": 11, "qty": "0.75"},
+    ]
+    with pytest.raises(OpenIntentError, match="previously observed fill"):
+        record(journal(tmp_path), req, terminal, first=first)
+    assert j.pending(scope=SCOPE) == before
+
+    terminal["fills"] = [
+        {**fill, "tradeId": 11, "qty": "0.50"},
+        {**fill, "tradeId": 12},
+        {**fill, "tradeId": "10", "qty": "0.2500"},
+    ]
+    record(journal(tmp_path), req, terminal, first=first)
+    assert j.pending(scope=SCOPE)[1]["phase"] == (
+        "FIRST_TERMINAL" if first else "SECOND_TERMINAL"
+    )
 
 
 def test_stale_revision_cannot_overwrite_a_new_native_observation(tmp_path):

@@ -134,13 +134,16 @@ authority during opening Stop. A sell-buy second BUY remains an acquisition
 and needs the active opening lease. Lost controller storage does not authorize
 fresh setup; loss of the enrolled closing lock rejects without recreation.
 
-Recovery keeps the quantity, price and commission of every previously observed
-trade ID. A later trade page may add fills or present them in a different order.
-If it changes or omits an identified fill, the original revision remains pending.
+Recovery keeps the quantity, price, fee asset and commission of every observed
+fill. A later trade page may supply missing trade IDs, append new fills or
+reorder them. It must preserve each occurrence, including identical fills.
+The two sequential legs must have distinct native order and trade identities.
+Contradictory evidence leaves the original revision pending.
 The operator command uses one owned HTTP worker for one exact order read and,
 when execution occurred, one exact trade page. Both reads share a 20-second
 deadline. A timeout leaves the selected revision pending and ends the worker.
 [Fill evidence verification](review/2026-12-01/roundtrip-fill-evidence/review.md)
+[Paired receipt verification](review/2026-12-02/paired-spot-cash/review.md)
 [Bounded recovery verification](review/2026-12-01/roundtrip-bounded-recovery/review.md)
 
 `execute` and `continue` finish local completion automatically when both exact

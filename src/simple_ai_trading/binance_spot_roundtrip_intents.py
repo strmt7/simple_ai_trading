@@ -7,6 +7,7 @@ Both exact request units and complete observed asset movements remain durable.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import asdict, dataclass
@@ -192,6 +193,8 @@ class SpotRoundtripRequest:
 def _selected(order: Mapping[str, object]) -> dict:
     if not isinstance(order, Mapping):
         raise OpenIntentError("roundtrip observation must be an order object")
+    if "cumQuote" in order or "cumBase" in order:
+        raise OpenIntentError("roundtrip observation contains non-Spot cash units")
     value = {key: order[key] for key in _FIELDS if key in order}
     rows = value.get("fills")
     if (
@@ -208,21 +211,35 @@ def _selected(order: Mapping[str, object]) -> dict:
     return value
 
 
-def _fill_cash_evidence(order: dict) -> tuple[dict, dict]:
-    identified, fees = {}, {}
+def _observed_fill_terms(order: dict) -> tuple[dict, Counter]:
+    identified, occurrences = {}, Counter()
     for row in order["fills"]:
         asset = row.get("commissionAsset")
-        fee = Fraction(_decimal(row.get("commission")))
-        if fee:
-            fees[asset] = fees.get(asset, Fraction(0)) + fee
+        if not isinstance(asset, str):
+            raise OpenIntentError("roundtrip commission asset is missing or invalid")
+        terms = (
+            _decimal(row.get("qty")),
+            _decimal(row.get("price")),
+            asset,
+            _decimal(row.get("commission")),
+        )
+        occurrences[terms] += 1
         if "tradeId" in row:
-            identified[execution_id(row["tradeId"])] = (
-                _decimal(row.get("qty")),
-                _decimal(row.get("price")),
-                asset,
-                fee,
-            )
-    return identified, fees
+            identified[execution_id(row["tradeId"])] = terms
+    return identified, occurrences
+
+
+def _native_ids(order: dict) -> tuple[str, set[str]]:
+    return execution_id(order.get("orderId")), {
+        execution_id(row["tradeId"]) for row in order["fills"] if "tradeId" in row
+    }
+
+
+def _require_distinct_legs(first: dict, second: dict) -> None:
+    first_order, first_trades = _native_ids(first)
+    second_order, second_trades = _native_ids(second)
+    if first_order == second_order or not first_trades.isdisjoint(second_trades):
+        raise OpenIntentError("roundtrip native identity belongs to its first leg")
 
 
 def _policy_digest(value: object) -> bool:
@@ -767,6 +784,10 @@ class SpotRoundtripJournal:
         if type(first) is not bool:
             raise OpenIntentError("roundtrip observation leg must be explicit")
         selected = _selected(order)
+        if selected.get("status") in ("NEW", "REJECTED") and _decimal(
+            selected.get("executedQty")
+        ):
+            raise OpenIntentError("roundtrip native status contradicts its execution")
 
         def change(record, _transaction):
             phase = "FIRST_UNKNOWN" if first else "SECOND_UNKNOWN"
@@ -775,6 +796,8 @@ class SpotRoundtripJournal:
                     "roundtrip observation has no matching pending leg"
                 )
             field = "first" if first else "second"
+            if not first:
+                _require_distinct_legs(record["first"], selected)
             old = record[field]
             if old is not None:
                 if parse_execution_id(selected.get("orderId")) != parse_execution_id(
@@ -784,30 +807,15 @@ class SpotRoundtripJournal:
                 for key in ("executedQty", "cummulativeQuoteQty"):
                     if _decimal(selected.get(key)) < _decimal(old.get(key)):
                         raise OpenIntentError("roundtrip observation regressed")
-                previous_fills, previous_fees = _fill_cash_evidence(old)
-                current_fills, current_fees = _fill_cash_evidence(selected)
-                # The order acknowledgement may omit quoteQty, and the query
-                # may represent equal quantities differently or reorder fills.
-                if any(
-                    current_fills.get(trade_id) != terms
-                    for trade_id, terms in previous_fills.items()
+                previous_ids, previous_terms = _observed_fill_terms(old)
+                current_ids, current_terms = _observed_fill_terms(selected)
+                # The query may identify a formerly anonymous fill. Preserve
+                # every occurrence, even when several fills have equal terms.
+                if not (
+                    previous_ids.items() <= current_ids.items()
+                    and previous_terms <= current_terms
                 ):
                     raise OpenIntentError("roundtrip previously observed fill changed")
-                if any(
-                    current_fees.get(asset, Fraction(0)) < fee
-                    for asset, fee in previous_fees.items()
-                ):
-                    raise OpenIntentError("roundtrip commission observation regressed")
-                if _decimal(selected["executedQty"]) == _decimal(
-                    old["executedQty"]
-                ) and (
-                    _decimal(selected["cummulativeQuoteQty"])
-                    != _decimal(old["cummulativeQuoteQty"])
-                    or previous_fees != current_fees
-                ):
-                    raise OpenIntentError(
-                        "roundtrip cash or fees changed without execution"
-                    )
             record[field] = selected
             if selected.get("status") in _TERMINAL:
                 record["phase"] = "FIRST_TERMINAL" if first else "SECOND_TERMINAL"
@@ -860,6 +868,7 @@ class SpotRoundtripJournal:
                 or record["second"]["status"] != "FILLED"
             ):
                 raise OpenIntentError("roundtrip second leg remains an obligation")
+            _require_distinct_legs(record["first"], record["second"])
             record["phase"] = "COMPLETE"
             return True
 
