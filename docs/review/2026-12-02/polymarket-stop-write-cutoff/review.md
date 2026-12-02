@@ -85,6 +85,7 @@ Continue with configured transport contention, replacement supervision and
 the intended account profile. Preserve verified outcomes and the original
 obligations through restart and requalify the exact installed implementation.
 [Supervisor Stop review](../polymarket-stop-supervisor/review.md) · [Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety)
+
 ## Stop with a missing order view after process exit
 
 Two installed Python 3.14 processes shared one synthetic enrolled SQLite
@@ -143,3 +144,49 @@ to observe retirement. A completed provider task can return through `shield`
 while its already registered retirement callback is still queued. The test
 still requires the owned exit before the provider finishes, zero accepted
 decisions and retirement of the provider slot.
+
+## Terminal evidence for partial resting orders
+
+On `178c7d4`, a synthetic GTD order signed for `1` had confirmed fills of
+`0.4`. Both order views omitted it. Reconciliation recorded `filled` and
+reported that new exposure could open with only the partial fill accounted
+for. The reproduction receipt SHA-256 was
+`8dda4f1fe7418f5b399855e2d145375ee94338071363f2cc2d6d1b400b0e6d13`.
+
+A missing GTD order now remains pending until confirmed fills account for
+the full signed quantity or exact terminal order evidence binds its final
+matched amount. A retained terminal status and quantity can qualify later
+matching fills during reconciliation or Stop. The original signed identity,
+record hashes and quantities remain the basis for every transition.
+
+An older partial GTD row marked `filled` with the trade status `CONFIRMED`
+is treated as unresolved before a venue read. Its durable opening
+reservation, accounting, outstanding order handling and Stop use the same
+predicate. The first valid reconciliation can resolve it against the exact
+order. A concurrent authenticated update still wins the existing state
+comparison. These paths preserve the original order and fill receipts.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `polymarket_live.py` | 917–929, 1950–1964, 2503–2544, 3989–4085, 4810–4949 | `2ec63617d6e0952c96344681caa719094add8be4` | The shared unresolved predicate covers an older apparent terminal row through reservation, exact lookup and Stop. The missing-order path retains prior terminal proof and requires complete signed GTD quantity in the trade-only case. |
+| `polymarket_live_runtime.py` | 279–340 | `6149423b0caa00f25fb138b895028f99aa07ad5a` | Authenticated order events use the same unresolved predicate before applying exact, monotonic matched evidence. |
+| `tests/test_polymarket_live.py` | 1957–2128 | `c451e884689dab2c19aeac8477f30d8473550849` | Fixtures cover full fill, fresh and legacy partial records, retained terminal quantity and a concurrent cancellation reservation update. |
+
+The focused Linux source run passed 616 tests and covered all 46 changed
+executable lines. Its JUnit SHA-256 was
+`59bf1b0c0d707526261087fc3f7e6878c90942d1d668c82066571e0a3f8628da`.
+Locked Python 3.11.18 passed 306 focused tests. Its JUnit SHA-256 was
+`854a177dde8220a69a69604e4f699da3614f589a155830cb68ab14d73b051a5e`.
+The locally installed Python 3.14.10 wheel passed 126 checks with 16 optional
+skips. All 599 application modules matched the source. Its offline wheel
+SHA-256 was `7ce9d0f14ef3cc7f57d48050b8cea258f6d4d31773e842f7d8e09be26ebe8c48`.
+Installed JUnit SHA-256 was
+`4cddc0ef26c63205ecf574a55d5cf6ed3ab96ea75e53eea935a302c6777abd0d`.
+
+Two installed wheel processes shared the same synthetic SQLite 3.53.1
+ledger. The previous wheel created the ambiguous row. The candidate kept
+the original revision and fenced opening on its first read. Reconciliation
+kept the original order ID pending until the exact cancelled status bound
+the terminal `0.4`. The opening gate recovered with zero venue writes. The
+upgrade receipt SHA-256 was
+`6a727820b57039a3991410966ed34460d2f2a883adb1b5e855f574b160edbf51`.

@@ -49,6 +49,7 @@ from simple_ai_trading.polymarket_live_risk import (
     polymarket_live_risk_profile,
 )
 from simple_ai_trading.polymarket_live_stop import stop_owned_polymarket_exposure
+from simple_ai_trading.polymarket_stop_budget import stop_budget_scope
 from simple_ai_trading.polymarket_live_v2 import PolymarketLiveCredentials
 from simple_ai_trading.polymarket_runtime_control import (
     PolymarketRuntimeControl,
@@ -1953,11 +1954,14 @@ def test_authenticated_stream_can_close_while_cancel_response_is_in_flight(
     assert ledger.record(intent.intent_id).state == "cancelled"
 
 
-def test_reconciliation_never_associates_fill_by_token_only(tmp_path: Path) -> None:
+@pytest.mark.parametrize("order_type", ["FAK", "GTD"])
+def test_reconciliation_never_associates_fill_by_token_only(
+    tmp_path: Path, order_type: str
+) -> None:
     ledger = PolymarketLiveOrderLedger(tmp_path / "live.sqlite3")
     venue = FakeVenue()
-    first = _intent(1)
-    second = _intent(2)
+    first = replace(_intent(1), order_type=order_type)
+    second = replace(_intent(2), order_type=order_type)
     first_prepared = _seed_live_order(ledger, venue, first)
     _seed_live_order(ledger, venue, second)
     venue.fills = (_fill(first, first_prepared.expected_order_id),)
@@ -1977,6 +1981,146 @@ def test_reconciliation_never_associates_fill_by_token_only(tmp_path: Path) -> N
     assert ledger.record(first.intent_id).matched_quantity == Decimal("1")
     assert ledger.record(second.intent_id).state == "unknown"
     assert "unknown_order_state" in gate.errors
+
+
+@pytest.mark.parametrize("legacy_terminal", [False, True])
+def test_resting_partial_needs_terminal_evidence_before_new_exposure(
+    tmp_path: Path, legacy_terminal: bool
+) -> None:
+    path = tmp_path / "resting-order.sqlite3"
+    ledger = PolymarketLiveOrderLedger(path)
+    venue = FakeVenue()
+    intent = replace(_intent(), order_type="GTD")
+    prepared = _seed_live_order(ledger, venue, intent)
+    venue.fills = (_fill(intent, prepared.expected_order_id, quantity="0.4"),)
+    venue.remote_positions = (
+        PolymarketRemotePosition(
+            market_id=intent.market_id,
+            token_id=intent.token_id,
+            quantity=Decimal("0.4"),
+            redeemable=False,
+        ),
+    )
+    if legacy_terminal:
+        ledger.record_fill(venue.fills[0])
+        ledger.transition(
+            intent.intent_id,
+            expected_states=("live",),
+            state="filled",
+            observed_at_ms=NOW_MS + 2,
+            remote_status="CONFIRMED",
+            matched_quantity="0.4",
+        )
+    ledger = PolymarketLiveOrderLedger(path)
+    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
+    assert (
+        ledger.record(intent.intent_id).needs_terminal_order_evidence is legacy_terminal
+    )
+    assert ledger.open_owned_order_ids() == (prepared.expected_order_id,)
+    assert coordinator.preflight().can_open is False
+    with pytest.raises(PolymarketLiveBlocked, match="active or unknown order"):
+        ledger.realized_pnl_events()
+    with pytest.raises(PolymarketLiveBlocked, match="active or unknown order"):
+        ledger.condition_accounting(intent.market_id)
+    second = venue.prepare_order(_intent(2), tick_size=Decimal("0.01"), neg_risk=False)
+    with pytest.raises(PolymarketLiveBlocked, match="unresolved owned order"):
+        ledger.reserve_submission(
+            second, observed_at_ms=NOW_MS + 3, expected_revision=ledger.revision()
+        )
+
+    pending = coordinator.reconcile()
+
+    assert pending.can_open is False
+    assert ledger.record(intent.intent_id).state == "matched_pending"
+    assert ledger.record(intent.intent_id).matched_quantity == Decimal("0.4")
+    assert venue.exact_order_calls[-1] == (prepared.expected_order_id,)
+
+    venue.exact_orders = (
+        replace(
+            _remote_order(intent, prepared.expected_order_id, matched="0.4"),
+            status="CANCELED",
+        ),
+    )
+    assert coordinator.reconcile().can_open is True
+    assert ledger.record(intent.intent_id).state == "filled"
+    assert ledger.record(intent.intent_id).remote_status == "CANCELED"
+    assert ledger.open_owned_order_ids() == ()
+
+
+@pytest.mark.parametrize("settlement_path", ["reconcile", "stop"])
+def test_resting_order_retains_prior_terminal_quantity_during_missing_status(
+    tmp_path: Path, settlement_path: str
+) -> None:
+    ledger = PolymarketLiveOrderLedger(tmp_path / "resting-terminal.sqlite3")
+    venue = FakeVenue()
+    intent = replace(_intent(), order_type="GTD")
+    prepared = _seed_live_order(ledger, venue, intent)
+    venue.exact_orders = (
+        replace(
+            _remote_order(intent, prepared.expected_order_id, matched="0.4"),
+            status="CANCELED",
+        ),
+    )
+    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
+    assert coordinator.reconcile().can_open is False
+    terminal = ledger.record(intent.intent_id)
+    assert terminal.state == "matched_pending"
+
+    venue.exact_orders = ()
+    assert coordinator.reconcile().can_open is False
+    assert ledger.record(intent.intent_id) == terminal
+    venue.fills = (_fill(intent, prepared.expected_order_id, quantity="0.4"),)
+    venue.remote_positions = (
+        PolymarketRemotePosition(
+            market_id=intent.market_id,
+            token_id=intent.token_id,
+            quantity=Decimal("0.4"),
+            redeemable=False,
+        ),
+    )
+    if settlement_path == "stop":
+        with stop_budget_scope(time.monotonic() + 2, time.monotonic):
+            assert coordinator.cancel_owned_open_orders() == PolymarketCancelResult(
+                (), ()
+            )
+    else:
+        assert coordinator.reconcile().can_open is True
+    assert ledger.record(intent.intent_id).state == "filled"
+    assert ledger.record(intent.intent_id).remote_status == "CANCELED"
+    assert venue.cancel_calls == []
+
+
+def test_resting_cancel_reservation_preserves_concurrent_partial_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = PolymarketLiveOrderLedger(tmp_path / "resting-cancel-race.sqlite3")
+    venue = FakeVenue()
+    intent = replace(_intent(), order_type="GTD")
+    prepared = _seed_live_order(ledger, venue, intent)
+    venue.open = (_remote_order(intent, prepared.expected_order_id),)
+    transition = ledger.transition
+
+    def update_before_reservation(intent_id, **kwargs):
+        if kwargs["state"] == "cancel_pending":
+            transition(
+                intent_id,
+                expected_states=("live",),
+                state="partial",
+                observed_at_ms=NOW_MS + 2,
+                remote_status="LIVE",
+                matched_quantity="0.4",
+            )
+        transition(intent_id, **kwargs)
+
+    monkeypatch.setattr(ledger, "transition", update_before_reservation)
+    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
+
+    with pytest.raises(PolymarketLiveUnknownState, match="lack terminal"):
+        coordinator.cancel_owned_open_orders()
+
+    assert ledger.record(intent.intent_id).state == "partial"
+    assert ledger.record(intent.intent_id).matched_quantity == Decimal("0.4")
+    assert venue.cancel_calls == []
 
 
 @pytest.mark.parametrize(

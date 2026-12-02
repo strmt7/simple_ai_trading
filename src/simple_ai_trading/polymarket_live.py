@@ -59,6 +59,7 @@ _REMOTE_ORDER_TERMINAL_STATUSES = frozenset(
     {"INVALID", "CANCELED_MARKET_RESOLVED", "CANCELED", "MATCHED"}
 )
 _MISSING_TERMINAL_ORDER_EVIDENCE = "remote_order_absent_without_terminal_evidence"
+_TERMINAL_ORDER_AWAITING_FILLS = "terminal_order_awaiting_exact_fill_evidence"
 _REDEMPTION_TRANSITIONS = {
     "prepared": frozenset({"submitting", "failed"}),
     "submitting": frozenset({"submitted", "unknown", "failed"}),
@@ -913,8 +914,19 @@ class PolymarketLiveOrderRecord:
     updated_at_ms: int
 
     @property
+    def needs_terminal_order_evidence(self) -> bool:
+        # Older reconciliation could classify partial GTD fills as terminal
+        # using only trade confirmation and absent order views.
+        return (
+            self.intent.order_type == "GTD"
+            and self.state == "filled"
+            and self.remote_status == "CONFIRMED"
+            and self.matched_quantity < self.intent.quantity
+        )
+
+    @property
     def blocks_new_exposure(self) -> bool:
-        return self.state in _OPEN_STATES
+        return self.state in _OPEN_STATES or self.needs_terminal_order_evidence
 
 
 @dataclass(frozen=True, slots=True)
@@ -1938,14 +1950,14 @@ class PolymarketLiveOrderLedger:
                     )
             if admit_submission and not intent.closing_only:
                 if existing is None:
-                    pending = connection.execute(
+                    candidates = connection.execute(
                         "SELECT * FROM polymarket_live_orders WHERE state IN ("
                         + ",".join("?" for _ in _OPEN_STATES)
-                        + ") LIMIT 1",
+                        + ") OR (order_type = 'GTD' AND state = 'filled' "
+                        "AND remote_status = 'CONFIRMED' AND matched_quantity != quantity)",
                         sorted(_OPEN_STATES),
-                    ).fetchone()
-                    if pending is not None:
-                        self._verify_order_row(pending)
+                    )
+                    if any(self._record(row).blocks_new_exposure for row in candidates):
                         raise PolymarketLiveBlocked(
                             "opening reservation blocked by an unresolved owned order"
                         )
@@ -2495,7 +2507,7 @@ class PolymarketLiveOrderLedger:
         return tuple(
             record.expected_order_id
             for record in self.records()
-            if record.state in _OPEN_STATES
+            if record.blocks_new_exposure
         )
 
     def reconciliation_targets(
@@ -2524,7 +2536,7 @@ class PolymarketLiveOrderLedger:
         return tuple(
             record
             for record in self.records()
-            if record.state in _OPEN_STATES
+            if record.blocks_new_exposure
             or record.updated_at_ms >= cutoff
             or record.expected_order_id in provisional_order_ids
         )
@@ -3163,7 +3175,7 @@ class PolymarketLiveOrderLedger:
                 quantities[parent_id] = quantities.get(parent_id, Decimal("0")) - sold
                 if any(str(row["status"]) != "CONFIRMED" for row in fill_rows):
                     provisional[parent_id] = True
-            if record.state in _OPEN_STATES:
+            if record.blocks_new_exposure:
                 outstanding = record.intent.quantity - sold
                 if outstanding < 0:
                     raise PolymarketLiveError(
@@ -3251,7 +3263,7 @@ class PolymarketLiveOrderLedger:
             or parent.intent.token_id != intent.token_id
             or parent.intent.side != "BUY"
             or parent.intent.closing_only
-            or parent.state not in _TERMINAL_STATES
+            or parent.blocks_new_exposure
         ):
             raise PolymarketLiveBlocked(
                 "closing intent differs from its bot-owned parent"
@@ -3307,13 +3319,13 @@ class PolymarketLiveOrderLedger:
             orders_by_id: dict[str, sqlite3.Row] = {}
             orders_by_intent: dict[str, sqlite3.Row] = {}
             for row in order_rows:
-                self._verify_order_row(row)
-                if str(row["state"]) in _OPEN_STATES:
+                record = self._record(row)
+                if record.blocks_new_exposure:
                     raise PolymarketLiveBlocked(
                         "realized PnL accounting has an active or unknown order"
                     )
-                orders_by_id[str(row["expected_order_id"])] = row
-                orders_by_intent[str(row["intent_id"])] = row
+                orders_by_id[record.expected_order_id] = row
+                orders_by_intent[record.intent.intent_id] = row
 
             fill_rows = connection.execute(
                 """
@@ -3533,16 +3545,15 @@ class PolymarketLiveOrderLedger:
             by_intent_id: dict[str, sqlite3.Row] = {}
             token_outcomes: dict[str, str] = {}
             for row in order_rows:
-                self._verify_order_row(row)
-                if str(row["state"]) in _OPEN_STATES:
+                record = self._record(row)
+                if record.blocks_new_exposure:
                     raise PolymarketLiveBlocked(
                         "condition accounting has an active or unknown order"
                     )
-                order_id = str(row["expected_order_id"])
-                by_order_id[order_id] = row
-                by_intent_id[str(row["intent_id"])] = row
-                token = str(row["token_id"])
-                outcome = str(row["outcome"])
+                by_order_id[record.expected_order_id] = row
+                by_intent_id[record.intent.intent_id] = row
+                token = record.intent.token_id
+                outcome = record.intent.outcome
                 prior = token_outcomes.setdefault(token, outcome)
                 if prior != outcome:
                     raise PolymarketLiveError(
@@ -3953,7 +3964,7 @@ class PolymarketLiveCoordinator:
                 observed_at_ms=observed_at_ms,
                 remote_status=remote.status,
                 matched_quantity=remote.matched_quantity,
-                failure_code="terminal_order_awaiting_exact_fill_evidence",
+                failure_code=_TERMINAL_ORDER_AWAITING_FILLS,
             )
         return self._transition_reconciled(
             record,
@@ -3990,7 +4001,7 @@ class PolymarketLiveCoordinator:
         missing_active_ids = tuple(
             record.expected_order_id
             for record in records
-            if record.state in _OPEN_STATES
+            if record.blocks_new_exposure
             and record.expected_order_id not in remote_by_id
         )
         exact_orders = self.venue.orders_by_id(missing_active_ids)
@@ -4016,42 +4027,8 @@ class PolymarketLiveCoordinator:
                     observed_at_ms=now,
                 )
                 continue
-            fill_evidence = self.ledger.order_fill_evidence(record.expected_order_id)
-            if record.state in {
-                "submitting",
-                "unknown",
-                "live",
-                "partial",
-                "matched_pending",
-                "cancel_pending",
-                "cancel_unknown",
-            }:
-                if fill_evidence.has_active_fills:
-                    state = (
-                        "filled"
-                        if fill_evidence.all_active_fills_confirmed
-                        else "matched_pending"
-                    )
-                    self._transition_reconciled(
-                        record,
-                        state=state,
-                        observed_at_ms=now,
-                        remote_status=(
-                            "CONFIRMED"
-                            if fill_evidence.all_active_fills_confirmed
-                            else "MATCHED"
-                        ),
-                        matched_quantity=fill_evidence.quantity,
-                    )
-                else:
-                    self._transition_reconciled(
-                        record,
-                        state="unknown",
-                        observed_at_ms=now,
-                        remote_status="MISSING",
-                        matched_quantity=record.matched_quantity,
-                        failure_code=_MISSING_TERMINAL_ORDER_EVIDENCE,
-                    )
+            if record.blocks_new_exposure and record.state != "prepared":
+                self._apply_missing_order_evidence(record, observed_at_ms=now)
         result = self._reconcile_snapshot(
             open_orders=open_orders,
             positions=self.venue.positions(),
@@ -4060,6 +4037,52 @@ class PolymarketLiveCoordinator:
         if self.runtime_authority is not None:
             self.runtime_authority.note_reconciliation(result, checkpoint=checkpoint)
         return result
+
+    def _apply_missing_order_evidence(
+        self, record: PolymarketLiveOrderRecord, *, observed_at_ms: int
+    ) -> None:
+        evidence = self.ledger.order_fill_evidence(record.expected_order_id)
+        if record.failure_code == _TERMINAL_ORDER_AWAITING_FILLS:
+            if (
+                evidence.all_active_fills_confirmed
+                and evidence.quantity == record.matched_quantity
+            ):
+                self._transition_reconciled(
+                    record,
+                    state="filled",
+                    observed_at_ms=observed_at_ms,
+                    remote_status=record.remote_status,
+                    matched_quantity=record.matched_quantity,
+                )
+            return
+        if not evidence.has_active_fills:
+            self._transition_reconciled(
+                record,
+                state="unknown",
+                observed_at_ms=observed_at_ms,
+                remote_status="MISSING",
+                matched_quantity=record.matched_quantity,
+                failure_code=_MISSING_TERMINAL_ORDER_EVIDENCE,
+            )
+            return
+        resting = record.intent.order_type == "GTD"
+        filled = evidence.all_active_fills_confirmed and (
+            not resting or evidence.quantity == record.intent.quantity
+        )
+        self._transition_reconciled(
+            record,
+            state="filled" if filled else "matched_pending",
+            observed_at_ms=observed_at_ms,
+            remote_status="CONFIRMED" if filled else "MATCHED",
+            matched_quantity=(
+                max(record.matched_quantity, evidence.quantity)
+                if resting
+                else evidence.quantity
+            ),
+            failure_code=_MISSING_TERMINAL_ORDER_EVIDENCE
+            if resting and not filled
+            else "",
+        )
 
     def _reconcile_snapshot(
         self,
@@ -4111,6 +4134,7 @@ class PolymarketLiveCoordinator:
         )
         if any(
             record.state in {"submitting", "unknown", "cancel_unknown"}
+            or record.needs_terminal_order_evidence
             for record in records
         ):
             errors.append("unknown_order_state")
@@ -4681,7 +4705,7 @@ class PolymarketLiveCoordinator:
             parent is None
             or parent.intent.side != "BUY"
             or parent.intent.closing_only
-            or parent.state not in _TERMINAL_STATES
+            or parent.blocks_new_exposure
             or lot is None
             or lot.provisional
             or lot.reserved_close_quantity
@@ -4797,6 +4821,10 @@ class PolymarketLiveCoordinator:
         now = int(time.time() * 1_000)
         for record in records:
             current = self.ledger.record(record.intent.intent_id)
+            if current.failure_code == _TERMINAL_ORDER_AWAITING_FILLS:
+                check_stop()
+                self._apply_missing_order_evidence(current, observed_at_ms=now)
+                continue
             if (
                 current.state != "cancel_unknown"
                 or current.failure_code != _MISSING_TERMINAL_ORDER_EVIDENCE
@@ -4818,7 +4846,7 @@ class PolymarketLiveCoordinator:
 
     def cancel_owned_open_orders(self) -> PolymarketCancelResult:
         records = tuple(
-            record for record in self.ledger.records() if record.state in _OPEN_STATES
+            record for record in self.ledger.records() if record.blocks_new_exposure
         )
         if not records:
             return PolymarketCancelResult((), ())
@@ -4847,6 +4875,10 @@ class PolymarketLiveCoordinator:
             if remote is None:
                 remote = exact_by_id.get(record.expected_order_id)
             if remote is None:
+                if record.failure_code == _TERMINAL_ORDER_AWAITING_FILLS:
+                    missing_orders.append(record)
+                    missing_evidence = True
+                    continue
                 try:
                     self.ledger.transition(
                         record.intent.intent_id,
@@ -4861,7 +4893,7 @@ class PolymarketLiveCoordinator:
                     missing_evidence = True
                 except PolymarketStateConflict:
                     current = self.ledger.record(record.intent.intent_id)
-                    if current.state not in _TERMINAL_STATES:
+                    if current.blocks_new_exposure:
                         missing_evidence = True
                 continue
             if record.state == "cancel_pending":
@@ -4877,11 +4909,11 @@ class PolymarketLiveCoordinator:
             )
             if not evidence_applied:
                 current = self.ledger.record(record.intent.intent_id)
-                if current.state not in _TERMINAL_STATES:
+                if current.blocks_new_exposure:
                     missing_evidence = True
                 continue
             current = self.ledger.record(record.intent.intent_id)
-            if current.state in _TERMINAL_STATES:
+            if not current.blocks_new_exposure:
                 continue
             if current.state not in {"live", "partial"}:
                 missing_evidence = True
@@ -4898,7 +4930,7 @@ class PolymarketLiveCoordinator:
                 target_records.append(current)
             except PolymarketStateConflict:
                 current = self.ledger.record(record.intent.intent_id)
-                if current.state not in _TERMINAL_STATES:
+                if current.blocks_new_exposure:
                     missing_evidence = True
         targets = tuple(record.expected_order_id for record in target_records)
         by_order = {record.expected_order_id: record for record in target_records}
@@ -5010,7 +5042,7 @@ class PolymarketLiveCoordinator:
                     )
                 except PolymarketStateConflict:
                     missing_evidence = True
-            elif current.state not in _TERMINAL_STATES:
+            elif current.blocks_new_exposure:
                 missing_evidence = True
         for order_id in result.failed_order_ids:
             missing_evidence = True
@@ -5029,8 +5061,6 @@ class PolymarketLiveCoordinator:
                     )
                 except PolymarketStateConflict:
                     missing_evidence = True
-            elif current.state not in _TERMINAL_STATES:
-                missing_evidence = True
         if reported != set(targets):
             for order_id in set(targets) - reported:
                 record = by_order[order_id]

@@ -303,16 +303,7 @@ class PolymarketUserStreamConsumer:
                 "owned_order_stream_event_status_mismatch"
             )
             return
-        if record.state not in {
-            "prepared",
-            "submitting",
-            "unknown",
-            "live",
-            "partial",
-            "matched_pending",
-            "cancel_pending",
-            "cancel_unknown",
-        }:
+        if not record.blocks_new_exposure:
             return
         if event_type == "CANCELLATION":
             fill_evidence = self.ledger.order_fill_evidence(order_id)
