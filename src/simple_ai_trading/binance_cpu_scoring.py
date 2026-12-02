@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
+from dataclasses import asdict
 from hashlib import file_digest, sha256
 from itertools import count
 import json
@@ -15,10 +16,18 @@ import socket
 from struct import Struct
 import sys
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 from typing import TypeVar
 
-from .api import Candle
+import requests
+
+from .api import (
+    BinanceAPIError,
+    BinanceClient,
+    Candle,
+    _PublicDecisionTransport,
+    _bind_public_decision_transport,
+)
 from .binance_cpu_features import (
     FEATURE_REPLY_BYTES,
     FEATURE_REQUEST_BYTES,
@@ -27,11 +36,19 @@ from .binance_cpu_features import (
     feature_reply,
     feature_request,
 )
+from .binance_cpu_public_reads import (
+    PUBLIC_REPLY_BYTES,
+    PUBLIC_REQUEST_BYTES,
+    SPOT_DECISION_READS,
+    SpotReadSelection,
+    market_read_reply,
+    market_read_response,
+)
 from .model import TrainedModel, load_model, serialize_model
 from .owned_worker import owned_worker_command
 from .owned_worker_channel import read_bootstrap, receive_exact
 from .owned_worker_process import close_owned_socket_worker, start_owned_socket_worker
-from .types import StrategyConfig
+from .types import RuntimeConfig, StrategyConfig
 
 
 _FRAME = Struct("!I")
@@ -73,7 +90,7 @@ def _model_digest(path: Path) -> str:
 
 def _worker(descriptor: int) -> None:
     channel, bootstrap = read_bootstrap(descriptor, _BOOTSTRAP_BYTES)
-    with channel:
+    with channel, ExitStack() as resources:
         config = json.loads(bootstrap)
         path = Path(config["path"])
         if _model_digest(path) != config["sha256"]:
@@ -81,6 +98,17 @@ def _worker(descriptor: int) -> None:
         model = load_model(path, expected_feature_version=None)
         if _model_digest(path) != config["sha256"]:
             raise ValueError("CPU scoring model snapshot changed during loading")
+        market = (
+            SpotReadSelection(**config["spot_reads"])
+            if "spot_reads" in config
+            else None
+        )
+        http = (
+            resources.enter_context(requests.Session()) if market is not None else None
+        )
+        if http is not None:
+            http.trust_env = False
+            http.headers["User-Agent"] = "simple-ai-trading/0.1"
         channel.sendall(sha256(bootstrap).digest())
         for expected in count(1):
             header = receive_exact(channel, _FRAME.size)
@@ -94,6 +122,16 @@ def _worker(descriptor: int) -> None:
                 and request["sequence"] == expected
             ):
                 raise ValueError("CPU score request differs from the accepted sequence")
+            if set(request) == {"sequence", "public_read"}:
+                if market is None or http is None or size > PUBLIC_REQUEST_BYTES:
+                    raise ValueError(
+                        "Spot decision worker has no matching public read scope"
+                    )
+                result = market_read_reply(http, market, request["public_read"])
+                channel.sendall(
+                    _packet({"sequence": expected, **result}, PUBLIC_REPLY_BYTES)
+                )
+                continue
             if set(request) == {"sequence", "candles", "settings", "closed_before_ms"}:
                 result = feature_reply(model, request)
                 channel.sendall(
@@ -121,6 +159,7 @@ class _ScoreSession:
         self._resources = None
         self._snapshot: TemporaryDirectory | None = None
         self._model: TrainedModel | None = None
+        self._spot_reads: SpotReadSelection | None = None
         self._sequence = 0
 
     def close(self) -> None:
@@ -138,8 +177,7 @@ class _ScoreSession:
         self, channel: socket.socket, deadline: float, *, write: bool = False
     ) -> None:
         while True:
-            if self._stop_requested():
-                raise _ScoringStopped("CPU scoring interrupted by operator Stop")
+            self._raise_if_stopped()
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise TimeoutError("CPU score worker deadline expired")
@@ -151,6 +189,19 @@ class _ScoreSession:
             )
             if readers or writers:
                 return
+
+    def _raise_if_stopped(self) -> None:
+        if self._stop_requested():
+            raise _ScoringStopped("CPU decision interrupted by operator Stop")
+
+    def wait(self, delay: float) -> None:
+        deadline = monotonic() + delay
+        while True:
+            self._raise_if_stopped()
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return
+            sleep(min(remaining, _CONTROL_POLL_SECONDS))
 
     def _read(self, channel: socket.socket, size: int, deadline: float) -> bytes:
         body = bytearray()
@@ -181,16 +232,20 @@ class _ScoreSession:
         if self._model is model and self._resources is not None:
             return self._resources[0]
         self.close()
-        if self._stop_requested():
-            raise _ScoringStopped("CPU scoring interrupted by operator Stop")
+        self._raise_if_stopped()
         deadline = monotonic() + _START_SECONDS
         snapshot = TemporaryDirectory(prefix="sat cpu scoring ")
         self._snapshot = snapshot
         source = Path(snapshot.name) / "model.json"
         serialize_model(model, source)
-        bootstrap = _encode({"path": str(source), "sha256": _model_digest(source)})
-        if self._stop_requested():
-            raise _ScoringStopped("CPU scoring interrupted by operator Stop")
+        binding: dict[str, object] = {
+            "path": str(source),
+            "sha256": _model_digest(source),
+        }
+        if self._spot_reads is not None:
+            binding["spot_reads"] = asdict(self._spot_reads)
+        bootstrap = _encode(binding)
+        self._raise_if_stopped()
         if monotonic() >= deadline:
             raise TimeoutError("CPU score worker startup deadline expired")
         self._resources = start_owned_socket_worker(
@@ -240,8 +295,7 @@ class _ScoreSession:
                 raise ValueError("CPU score worker returned an invalid response")
             del result["sequence"]
             decoded = decode(result)
-            if self._stop_requested():
-                raise _ScoringStopped("CPU scoring interrupted by operator Stop")
+            self._raise_if_stopped()
             if monotonic() >= deadline:
                 raise TimeoutError("CPU score worker deadline expired")
             return decoded
@@ -286,6 +340,45 @@ class _ScoreSession:
             maximum_reply=FEATURE_REPLY_BYTES,
         )
 
+    def public_transport(
+        self, client: BinanceClient, model: TrainedModel, selection: SpotReadSelection
+    ) -> _PublicDecisionTransport:
+        if self._spot_reads is None:
+            self.close()
+            self._spot_reads = selection
+        elif self._spot_reads != selection:
+            raise BinanceAPIError("Spot decision read scope changed during the session")
+
+        def request(url: str, params: dict, timeout: float) -> requests.Response:
+            try:
+                selection.validate(url, params, timeout)
+            except ValueError as exc:
+                raise BinanceAPIError(str(exc)) from exc
+            try:
+                result = self._exchange(
+                    model,
+                    {"public_read": {"url": url, "params": params, "timeout": timeout}},
+                    market_read_response,
+                    timeout=timeout,
+                    maximum_request=PUBLIC_REQUEST_BYTES,
+                    maximum_reply=PUBLIC_REPLY_BYTES,
+                )
+            except (OSError, EOFError) as exc:
+                raise requests.RequestException(
+                    "Spot decision read worker unavailable"
+                ) from exc
+            if isinstance(result, requests.RequestException):
+                raise result
+            return result
+
+        return _PublicDecisionTransport(
+            client,
+            SPOT_DECISION_READS,
+            lambda: self._connect(model),
+            request,
+            self.wait,
+        )
+
 
 _active_session: ContextVar[_ScoreSession | None] = ContextVar(
     "binance_cpu_scoring", default=None
@@ -321,6 +414,46 @@ def prepare_autonomous_rows(
     if session is None or type(model) is not TrainedModel:
         return None
     return session.prepare(model, candles, strategy, closed_before_ms)
+
+
+@contextmanager
+def autonomous_spot_reads(
+    client: BinanceClient, runtime: RuntimeConfig, model: TrainedModel | None
+) -> Iterator[None]:
+    session = _active_session.get()
+    if (
+        session is None
+        or type(client) is not BinanceClient
+        or type(model) is not TrainedModel
+        or runtime.market_type != "spot"
+    ):
+        yield
+        return
+    native = client.session
+    if (
+        type(native) is not requests.Session
+        or "request" in vars(native)
+        or native.auth is not None
+        or native.cookies
+    ):
+        yield
+        return
+    settings = native.merge_environment_settings(client.base_url, {}, None, None, None)
+    if (
+        settings["cert"] is not None
+        or settings["verify"] is not True
+        or settings["proxies"]
+    ):
+        yield
+        return
+    scope = client.execution_scope()
+    selection = SpotReadSelection(
+        scope.origin, runtime.symbol.upper(), runtime.interval
+    )
+    with _bind_public_decision_transport(
+        session.public_transport(client, model, selection)
+    ):
+        yield
 
 
 if __name__ == "__main__":

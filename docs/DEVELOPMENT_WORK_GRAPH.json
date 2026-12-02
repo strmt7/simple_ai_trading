@@ -307,6 +307,7 @@
         "src/simple_ai_trading/owned_worker_process.py",
         "src/simple_ai_trading/binance_cpu_scoring.py",
         "src/simple_ai_trading/binance_cpu_features.py",
+        "src/simple_ai_trading/binance_cpu_public_reads.py",
         "src/simple_ai_trading/foundation_worker_client.py",
         "docs/review/2026-12-01/durable-pause-fence/review.md",
         "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
@@ -315,13 +316,14 @@
         "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json",
         "docs/review/2026-12-02/binance-owned-cpu-scoring/evidence.json",
         "docs/review/2026-12-02/binance-owned-cpu-features/evidence.json",
+        "docs/review/2026-12-02/binance-owned-spot-observations/evidence.json",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
         "docs/review/2026-12-01/foundation-response-boundary/review.md"
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-02/binance-owned-cpu-features/evidence.json",
-      "remaining": "Make candle and fallback-price transport interruptible with exact pacing and retries. Qualify the CPU feature and scoring path in an installed Windows build, then finish independent completed-work and reconciliation observation and cross-venue ownership acceptance."
+      "progress_evidence": "docs/review/2026-12-02/binance-owned-spot-observations/evidence.json",
+      "remaining": "Qualify the direct Spot observation worker on Windows, extend the scope to USD-M and configured transports, then finish optional input, independent reconciliation and cross-venue ownership acceptance."
     },
     {
       "depends_on": [

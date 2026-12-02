@@ -61,8 +61,48 @@ after completed fixture directories were removed. [Provider setup](https://githu
 | Binance Spot publisher commit | 200 | `26962370844fe6493f6001d6916dafa713dd9ea8a8c2c671f307082fccbef9fc` |
 | Requests advanced documentation | 200 | `878a537a935c47cc29fb3b2fd917125f1db59fbbda86c28d55c3c2acf1703906` |
 
-Continue with the USD-M contract, Polymarket order and fill lifecycles,
-Windows DPI and keyboard behavior, and
-time-series evaluation methodology. Compare product capabilities using their
-own published documentation before describing the repository's distinction.
-[Architecture review](review.md) · [Binance documentation attempt](https://developers.binance.com/en/docs/binance-spot-api-docs/rest-api/market-data-endpoints)
+## Native interface and comparison
+
+- Microsoft's Win32 guidance calls for reusing layout code when DPI changes,
+  refreshing DPI-dependent resources and applying the suggested window
+  rectangle. The app already enables Per-Monitor V2 and rebuilds its fonts.
+  Its DPI handler currently lays out the controls without applying the
+  suggested rectangle. Add an owned Windows test for the resulting window
+  bounds and test Tab and Shift+Tab separately from command activation.
+  Apply the `WM_DPICHANGED` rectangle in the window process. Route Tab
+  through the Win32 dialog manager for this control tree and skip a second
+  dispatch when it consumes the message.
+  [Microsoft high-DPI guidance](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows) · [DPI message](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged) · [Keyboard message routing](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isdialogmessagew)
+- Freqtrade 2026.7 documents a baseline backtest followed by sliced signal
+  backtests to detect data-dependent changes in indicators, entries and exits.
+  This project's source-clock holdout can use a corresponding replay check
+  for candidate selection. Bind each result to the original input interval
+  and compare the admitted observations when evaluation-only data changes.
+  [Freqtrade lookahead analysis](https://www.freqtrade.io/en/2026.7/lookahead-analysis/) · [Source window proof](../../2026-12-01/terminal-source-window/evidence.json)
+- Hummingbot V2 controllers consume market data and emit actions that create
+  or stop executors. The proposed product distinction here is an operator-owned
+  record that explains which observation, model and durable authorization led
+  to a native order and how its result can be recovered. Preserve the separate
+  venue contracts and prove that the explanations can be replayed after an
+  upgrade or interruption. [Hummingbot controllers](https://hummingbot.org/strategies/v2-strategies/controllers/) · [Architecture ledger](review.md)
+- Scikit-learn's `TimeSeriesSplit` supports a gap measured in samples before
+  each test set. For irregular exchange observations and forward labels, use
+  actual input and label timestamps as additional acceptance fields. This
+  also keeps the independent terminal source window explicit for replay.
+  [Chronological split reference](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)
+
+| Source | Native status | Retained result SHA-256 | Disposition |
+| --- | --- | --- | --- |
+| Microsoft Win32 DPI | 200 | `c41be55aeed7a9cf8a03dd18c6243b3550b09ecd2332708182f51a9f585ebde1` | Accepted for window sizing and display changes. |
+| Microsoft `WM_DPICHANGED` | 200 | `e52947da2d26e51a2bd0c5dfb3619cee6fcc2e6d2fe41ef8b599cf67a4e2ae64` | Accepted for the suggested rectangle and in-process layout handling. |
+| Microsoft `IsDialogMessageW` | 200 | `80b0eb193d67f10bfccdd47d2c5ec12b34e8cfc3a25848c80a395b091c67406b` | Accepted for keyboard navigation and message dispatch ownership. |
+| Freqtrade 2026.7 | 200 | `7914820c0ffef94cfda5ab82835c033e3240b8a2f76181043e568e21bf9d6028` | Accepted for lookahead workflow comparison. |
+| Hummingbot controllers | 200 | `d89536a0bd05855c11d9f2d37e4f792afa23302f81ebbee22e67d07d23feb050` | Accepted for controller and executor comparison. |
+| Scikit-learn TimeSeriesSplit | 200 | `8770f1d63ffab638259b2268f1f449b3947f7f66de06ebf56a5a18e47c100c84` | Accepted for chronological splitting and gap semantics. |
+| Binance USD-M candles | 302, then 200 | `586ce17ca24ff910df678c836057c98d0a8e7262fb5379a4866b9b602330307c` | Redirected and omitted required endpoint language. |
+| Polymarket create order | 308, then 200 | `8ed0e983bbe9229a3483dd59d1ef8abc32e672fba668d1b71d50c9be846817b0` | Redirect exceeded the frozen exact-document scope. |
+| Polymarket user channel | 308, then 200 | `c60b8e44348b63c0dfe0210594b31fff764ad10e13b929cb3d3d68e18234ec24` | Redirect exceeded the frozen exact-document scope. |
+
+Continue with an independently published USD-M contract and an immutable
+Polymarket connector source. Expand native keyboard and accessibility
+acceptance on a fixed installed build. [Architecture review](review.md)

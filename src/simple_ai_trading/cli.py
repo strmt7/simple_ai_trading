@@ -17812,7 +17812,11 @@ def _build_autonomous_decision_fn(
     minimum_model_taker_fee_bps: float | None = None,
 ):
     from .autonomous import Decision
-    from .binance_cpu_scoring import prepare_autonomous_rows, score_autonomous_model
+    from .binance_cpu_scoring import (
+        autonomous_spot_reads,
+        prepare_autonomous_rows,
+        score_autonomous_model,
+    )
     from .model_execution_admission import payoff_execution_version_error
 
     model, model_error, model_notice = _load_live_start_model(
@@ -17854,7 +17858,8 @@ def _build_autonomous_decision_fn(
         reason = payoff_execution_version_error(candidate)
         if reason is None:
             return None
-        price, observed_at_ms = client.get_symbol_price(runtime.symbol)
+        with autonomous_spot_reads(client, runtime, candidate):
+            price, observed_at_ms = client.get_symbol_price(runtime.symbol)
         return Decision(
             side="FLAT",
             confidence=0.0,
@@ -17873,11 +17878,12 @@ def _build_autonomous_decision_fn(
         if blocked is not None:
             return blocked
         closed_before_ms = int(time.time() * 1000)
-        candles = client.get_klines(
-            runtime.symbol,
-            runtime.interval,
-            limit=max(current_strategy.model_lookback, 300),
-        )
+        with autonomous_spot_reads(client, runtime, current_model):
+            candles = client.get_klines(
+                runtime.symbol,
+                runtime.interval,
+                limit=max(current_strategy.model_lookback, 300),
+            )
         prepared = prepare_autonomous_rows(
             current_model, candles, current_strategy, closed_before_ms
         )
@@ -17892,7 +17898,8 @@ def _build_autonomous_decision_fn(
         else:
             rows, latest = prepared.market, prepared.latest
         if latest is None:
-            price, observed_at_ms = client.get_symbol_price(runtime.symbol)
+            with autonomous_spot_reads(client, runtime, current_model):
+                price, observed_at_ms = client.get_symbol_price(runtime.symbol)
             return Decision(
                 side="FLAT",
                 confidence=0.0,

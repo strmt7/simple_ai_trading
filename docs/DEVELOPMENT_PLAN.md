@@ -343,9 +343,12 @@ parent retains the complete latest model row, prior market observations used by
 regime and liquidity, the lease and the pre-inference Pause epoch. A locked
 installed wheel preserved the decision inputs from 1,500 synthetic candles.
 The focused runtime tests exercised Stop while either computation was blocked.
-Extend the separation to public candle and fallback-price reads. Preserve
-request pacing, retry semantics and native observation scope. Repeat the
-installed and native platform checks for the full decision path.
+[Owned Spot observations](review/2026-12-02/binance-owned-spot-observations/evidence.json)
+bounds the public candle and price reads for a direct Spot connection. The
+parent retains native interpretation, pacing and retry handling. The
+interrupted-decision path reaches owned reduction before reaping the public
+reader. Verify the supported native build and extend independent supervision
+to USD-M, configured transports and optional external signals.
 
 The independent gateway and all-writer acceptance remain open.
 

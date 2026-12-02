@@ -106,8 +106,12 @@ With the CPU backend selected for a signed session, the normal strategy computes
 candle features and scores the model in an owned process. It only uses candles
 that closed by the start of the fetch. The parent checks Stop during both
 requests and can reach owned reduction while the child is blocked, then reap it.
-The candle fetch, fallback price reads and optional external inputs still need
-independent supervision.
+On a standard direct Spot connection, the worker also reads candles and the
+fallback price. The parent retains the Binance client's request pacing and
+retry handling. After Stop interrupts a decision, the provisional close can
+use the last known mark or the owned entry basis. The terminal fill determines
+the recorded exit price. USD-M, configured transports and optional external
+inputs still need independent acceptance.
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after

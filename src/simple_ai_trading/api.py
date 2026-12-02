@@ -14,6 +14,8 @@ from decimal import Decimal, ROUND_DOWN, InvalidOperation
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -45,6 +47,29 @@ JsonMap = dict[str, Any]
 
 if TYPE_CHECKING:
     from .binance_spot_commissions import SpotCommissionSchedule
+
+
+@dataclass(frozen=True)
+class _PublicDecisionTransport:
+    client: BinanceClient
+    endpoints: frozenset[str]
+    prepare: Callable[[], None]
+    request: Callable[[str, dict, float], requests.Response]
+    wait: Callable[[float], None]
+
+
+_public_decision_transport: ContextVar[_PublicDecisionTransport | None] = ContextVar(
+    "binance_public_decision_transport", default=None
+)
+
+
+@contextmanager
+def _bind_public_decision_transport(transport: _PublicDecisionTransport):
+    token = _public_decision_transport.set(transport)
+    try:
+        yield
+    finally:
+        _public_decision_transport.reset(token)
 
 
 def _scope_kwargs(
@@ -353,12 +378,12 @@ class BinanceClient:
             **_response_rate_limit_metadata(response_headers),
         }
 
-    def _throttle(self) -> None:
+    def _throttle(self, wait: Callable[[float], None] | None = None) -> None:
         now = datetime.now(timezone.utc)
         min_interval = timedelta(seconds=self._call_delay)
         delay = (self._rate_limit_at - now).total_seconds()
         if delay > 0:
-            time.sleep(delay)
+            (wait or time.sleep)(delay)
         self._rate_limit_at = datetime.now(timezone.utc) + min_interval
 
     @staticmethod
@@ -450,6 +475,16 @@ class BinanceClient:
         ):
             raise BinanceAPIError("write admission requires an exact signed scope")
 
+        public_transport = _public_decision_transport.get()
+        if public_transport is not None and (
+            public_transport.client is not self
+            or signed
+            or method.upper() != "GET"
+            or path not in public_transport.endpoints
+        ):
+            public_transport = None
+        retry_wait = time.sleep if public_transport is None else public_transport.wait
+
         # A failed response can follow an accepted write. The owning workflow
         # must reconcile the exact intent before deciding whether to resubmit.
         retry_budget = self.max_retries if method.upper() == "GET" else 0
@@ -459,7 +494,11 @@ class BinanceClient:
         last_url: str | None = None
 
         for attempt in range(max_attempts):
-            self._throttle()
+            if public_transport is None:
+                self._throttle()
+            else:
+                public_transport.prepare()
+                self._throttle(public_transport.wait)
             if before_dispatch is not None:
                 before_dispatch()
 
@@ -482,19 +521,22 @@ class BinanceClient:
             last_url = url
 
             try:
-                response = self.session.request(
-                    method,
-                    url,
-                    params=payload,
-                    timeout=self.timeout,
-                    # None explicitly removes any stale session-level key.
-                    headers={"X-MBX-APIKEY": api_key if signed else None},
-                )
+                if public_transport is None:
+                    response = self.session.request(
+                        method,
+                        url,
+                        params=payload,
+                        timeout=self.timeout,
+                        # None explicitly removes any stale session-level key.
+                        headers={"X-MBX-APIKEY": api_key if signed else None},
+                    )
+                else:
+                    response = public_transport.request(url, payload, self.timeout)
             except requests.RequestException as err:
                 last_error = _redact_sensitive_text(str(err), url)
                 if attempt < retry_budget:
                     delay = self._retry_delay(attempt, response_status=response_status)
-                    time.sleep(delay)
+                    retry_wait(delay)
                     continue
                 self._record_request(
                     attempt + 1, response_status, method, path, url, last_error
@@ -513,7 +555,7 @@ class BinanceClient:
                         response_status=response_status,
                         retry_after=retry_after,
                     )
-                    time.sleep(delay)
+                    retry_wait(delay)
                     continue
                 self._record_request(
                     attempt + 1,
@@ -534,7 +576,7 @@ class BinanceClient:
                 last_error = "Malformed response from Binance"
                 if attempt < retry_budget:
                     delay = self._retry_delay(attempt, response_status=response_status)
-                    time.sleep(delay)
+                    retry_wait(delay)
                     continue
                 self._record_request(
                     attempt + 1,
@@ -554,7 +596,7 @@ class BinanceClient:
                         f"Binance API error {code}: {data['msg']}", url
                     )
                     delay = self._retry_delay(attempt, response_status=response_status)
-                    time.sleep(delay)
+                    retry_wait(delay)
                     continue
                 api_error = _redact_sensitive_text(
                     f"Binance API error {data['code']}: {data['msg']}",

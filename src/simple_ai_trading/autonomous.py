@@ -1053,8 +1053,14 @@ def run_loop(
             iteration += 1
             state = control.state()
             if stop_observed or _operator_stop_requested(state, opening_authority):
-                mark_price = _stop_close_mark_price(
-                    client, runtime, store, last_mark_price, logger
+                # An interrupted decision can leave its market reader blocked.
+                # Owned native accounting uses the exact terminal fill price.
+                mark_price = (
+                    last_mark_price
+                    if stop_observed
+                    else _stop_close_mark_price(
+                        client, runtime, store, last_mark_price, logger
+                    )
                 )
                 if not cfg.dry_run:
                     try:

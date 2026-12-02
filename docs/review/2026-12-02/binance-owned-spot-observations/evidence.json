@@ -1,0 +1,86 @@
+{
+  "parent": "a74743e5447adfd6909572f4bddd06290d5fa733",
+  "verified_change_sha256": "4d6f0185ce1391320e4a0786066897d40f9b6290df14623c447d22121d33ed78",
+  "verified_change_paths": [".github", "tools", "src", "tests"],
+  "scope": "Built-in signed Binance Spot CPU decision reads on a standard direct connection, exercised with synthetic responses.",
+  "primary_sources": {
+    "binance_spot_contract": "https://github.com/binance/binance-spot-api-docs/blob/0c86c5173627c9ef3ee50d352605608d1a5c7453/rest-api.md#klinecandlestick-data",
+    "maximum_klines_per_request": 1000,
+    "native_kline_weight": 2,
+    "single_symbol_ticker_weight": 2,
+    "requests_deadline_semantics": "https://requests.readthedocs.io/en/stable/user/advanced/#timeouts"
+  },
+  "verification": {
+    "focused_linux_python_313": {
+      "passed": 522,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "9ecc2a804659a90df1d93a07460e490774be1e4d938adf9ac18c589a0f213518",
+      "additional_decoded_body_limit_passed": true,
+      "body_limit_junit_sha256": "b116a1b87bcbabdb5500be6feedf2c46863a006552cf2735340e7c9fa336e868",
+      "exact_application_coverage_reused": true,
+      "changed_application_lines_covered": 190,
+      "changed_application_lines": 190,
+      "changed_coverage_sha256": "73285b68fcc3ac10aeb55c44e2a2a96e5fc89684cc23de12da384472aeda257f"
+    },
+    "locked_linux_python_311": {
+      "passed": 283,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "junit_sha256": "6b3ffb8862a79dadc9df6724a75bdead41a37c61253783d3a8e13af6e024656a"
+    },
+    "full_local_linux_python_313": {
+      "passed": 11322,
+      "failed": 9,
+      "errors": 0,
+      "skipped": 91,
+      "matches_exact_baseline_failure_cases": true,
+      "failed_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+      "junit_sha256": "599d842bdfe93a46e87e13e06d6732592a9d2faafe9e0be18fd204c9809a62d7"
+    },
+    "installed_locked_linux_wheel": {
+      "distribution": "simple_ai_trading-0.1.0b1-py3-none-any.whl",
+      "wheel_sha256": "9ab6b2291b41e197791c6b5242f295fd4acb29a36190e926009c18867349cd8b",
+      "dependency_lock_sha256": "d36b2fe401955d82b9f09d4b45787c78e73d136e56e16e2068a5c3095606169f",
+      "requirements_body_sha256": "ebda09fa46eddef824894f8bde728fe3ffad1866975dfc001adf16dc48749f29",
+      "probe_receipt_sha256": "57b0db0c53a44e250f06de4624aab808fe2d47b908703514793a7177e3407abe",
+      "python": "managed 3.13.17",
+      "synthetic_candles": 1000,
+      "same_full_decision_as_in_process_reference": true,
+      "native_retry_attempts": 2,
+      "rate_limit_metadata_preserved": true,
+      "public_read_feature_and_score_requests_in_same_worker": 4,
+      "owned_child_reaped": true,
+      "venue_requests": 0
+    },
+    "normal_spot_session": {
+      "normal_cli_decision_uses_owned_candle_and_fallback_price_reads": true,
+      "session_uses_original_parent_rate_and_retry_policy": true,
+      "response_status_rate_headers_and_candle_rows_preserved": true,
+      "transport_malformed_json_and_binance_code_retries_exercised": true,
+      "stop_interrupts_pacing_retry_delay_and_blocked_response": true,
+      "owned_reduction_while_candle_reader_is_blocked": true,
+      "optional_stop_ticker_bypassed_after_interruption": true,
+      "native_terminal_fill_sets_owned_exit_price": true,
+      "worker_reaped_after_owned_reduction": true,
+      "scope_mismatch_and_oversized_streams_rejected": true,
+      "other_and_signed_endpoints_stay_in_original_client": true
+    }
+  },
+  "previous_hosted_windows_checkpoint": {
+    "source": "a74743e5447adfd6909572f4bddd06290d5fa733",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46859068366/job/143383374686",
+    "passed": 808,
+    "skipped": 0,
+    "both_managed_installations_sqlite": "3.53.1",
+    "held_reader_stop_passed": true,
+    "native_upgrade_and_retirement_passed": true
+  },
+  "remaining_acceptance": [
+    "Exercise the new Spot read tests on the hosted Windows candidate.",
+    "Qualify USD-M, configured proxies, custom trust and the optional external signals as separate input scopes.",
+    "Verify an actual supported direct transport and replay its complete source-observation and order lineage under the applicable venue and release authority."
+  ]
+}

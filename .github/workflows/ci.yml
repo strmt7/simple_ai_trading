@@ -203,6 +203,7 @@ jobs:
           $tests = @(
             "tests/test_binance_owned_runtime.py"
             "tests/test_binance_cpu_scoring.py"
+            "tests/test_binance_cpu_public_reads.py"
             "tests/test_owned_worker_process.py"
             "tests/test_binance_opening_inventory.py"
             "tests/test_binance_closing_inventory.py"

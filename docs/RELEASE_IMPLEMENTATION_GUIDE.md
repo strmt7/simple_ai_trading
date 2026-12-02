@@ -11,19 +11,19 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The CPU feature candidate passed 11,285 tests with 91 skips and the nine known failures. Disk exhaustion interrupted setup for four tests. All 13 tests in the affected module passed after workspace cleanup with identical source. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-cpu-features/evidence.json) |
+| Local Linux | The owned Spot observation candidate passed 11,322 tests with 91 skips, nine exact baseline failures and zero errors. All 190 changed application lines were covered. An isolated, hash-locked wheel produced the same full decision from 1,000 synthetic candles. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-spot-observations/evidence.json) |
 | Hosted Linux | `4d8a1e4f` passed 11,243 tests with 98 skips, nine known failures and zero errors. The exact failure-case digest matches the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347835445) |
-| Native Windows | `c4919188` passed 808 terminal, recovery and worker tests. The extracted candidates passed native UI, status deadline, enrolled-profile Stop, incomplete-archive rejection and removal of the older install. | Exercise the SQLite gate, intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46854607294/job/143367798461) |
+| Native Windows | `a74743e5` passed 808 terminal, recovery and worker tests. Both installed candidates reported SQLite 3.53.1. The held-reader Stop, native status deadline, incomplete-archive rejection and removal of the older install passed. | Exercise the Spot observation regressions, intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46859068366/job/143383374686) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
-| SQLite runtime | A base wheel on SQLite 3.53.1 kept a reader's original snapshot while an independent process latched Stop. Hosted candidate acceptance rejected the previous Windows interpreter's SQLite 3.50.4. The selected managed Windows archive contains SQLite 3.53.1. | Verify its installed identity and held-reader Stop on hosted Windows and each supported clean host. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
+| SQLite runtime | Installed Linux and managed Windows accepted SQLite 3.53.1. An independent process latched Stop while a reader held its original snapshot. The same candidate gate rejected the previous Windows interpreter's SQLite 3.50.4. | Verify the actual runtime on each supported clean host and during replacement. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
 | Native profile | The Windows candidates from `c5bb5682` and `fbe5c5b2` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Qualify the intended native package versions and dependency acceptance on a supported Windows host. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
-| Binance control | Stop latches the enrolled controller and reaches owned reduction while the CPU worker is blocked in feature preparation or scoring. The loop checks the captured Pause epoch through dispatch. | Make public candle and fallback-price reads interruptible. Finish native writer and account-identity acceptance. [Owned CPU features](review/2026-12-02/binance-owned-cpu-features/evidence.json) |
+| Binance control | Stop reaches owned reduction while the direct Spot candle reader, feature preparation or scoring worker is blocked. The loop checks the captured Pause epoch through dispatch. | Qualify USD-M, configured transports, optional external inputs and the remaining native writers and account scopes. [Owned Spot observations](review/2026-12-02/binance-owned-spot-observations/evidence.json) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The two mandatory handoffs total 8,861 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Development context | The two mandatory handoffs total 8,871 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
@@ -70,7 +70,12 @@ qualification step for the installed runtime control store.
 4. The provenance audit reports 370 tracked `data/` paths across 148 roots
    and one phrase in the archived GPU benchmark specification. Inventory
    each path by frozen contract, capture authority, SHA-256, size and
-   consuming tests. Prove published sidecars are admissible and byte-identical.
+   consuming tests. On `a74743e5`, 87 exact paths appeared in 45 source
+   and test files. The first-level census found references to 74 of the 148
+   roots across 68 files. The sorted path digest is
+   `11a73f9711a139cde7f62de695b01c518b46a496df8ce8610200aa9282df875e`.
+   Trace generated paths and indirect consumers through the actual loader.
+   Prove published sidecars are admissible and byte-identical.
    Redirect current consumers or materialize only hash-verified copies into
    ignored test paths before retiring tracked copies. Reproduce the audit on
    a clean clone and preserve the benchmark specification's original digest
@@ -146,13 +151,14 @@ qualification step for the installed runtime control store.
    candles whose close time comes after retrieval starts. The parent owns the
    selected profile, current lease, account reads and deterministic admission.
    [Owned feature preparation and score](review/2026-12-02/binance-owned-cpu-features/evidence.json)
-3. Make the public candle and fallback-price requests interruptible. Keep the
-   venue and symbol selection bound to the session. Preserve request pacing,
-   response status and retry metadata. Apply one bounded wait to each native
-   attempt and observe Stop during pacing, retry delay and response reading.
-   Exercise slow replies, rate-limit responses and partial reads on a synthetic
-   endpoint. Verify the parent reaches owned reduction before reaping a blocked
-   reader. Keep the captured Pause epoch through decision and dispatch.
+3. Use the direct Spot candle and fallback-price path as the bounded transport
+   reference. It binds the session's venue, symbol and interval. The parent
+   retains pacing, retry policy and status metadata. Stop interrupts pacing,
+   retries and response waits. After an interrupted decision, reduction can use
+   the last mark or the owned entry basis provisionally. The terminal fill
+   determines recorded exit price. Qualify USD-M and configured transports with
+   their own source contracts and exercise restart before extending the scope.
+   [Owned Spot observations](review/2026-12-02/binance-owned-spot-observations/evidence.json)
 4. Recheck authority after queueing and immediately before a native send.
    Cover Pause followed by Resume during inference, a revoked epoch after
    admission, competing scope selection, Stop, stale heartbeat and a worker

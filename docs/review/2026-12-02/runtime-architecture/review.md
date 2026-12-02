@@ -34,6 +34,27 @@ identity and held-reader probes at lines 43–89 and 403–450 in
 SQLite engine and tests concurrent reads and Stop on a private profile.
 [SQLite candidate acceptance](../sqlite-candidate-acceptance/evidence.json)
 
+## Spot observation review
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `api.py` | 52–73, 381–387, 430–626 | `effdc037afda99bd9c31138d449eaa8687278e89` | Decision delegation belongs to the selected client and public endpoints. The existing parser, throttle and retry policy interpret native results. Signed calls keep the native writer path. |
+| `binance_cpu_public_reads.py` | 1–148 | `7d6db905f6c46fb993e6adfe1d60d6c534ad0f9a` | Spot origin, symbol, interval and venue limit bind the request. Streaming responses retain bounded bytes and the status and headers read by the parent. |
+| `binance_cpu_scoring.py` | 1–460 | `d10de0f4ad427d72724d58bcecc34ab4221add02` | The current worker binds public observation, features and scoring to one model session and framed sequence. Pacing, reply and retry waits observe Stop. Configured transport and USD-M acceptance remain separate. |
+| `autonomous.py` | 1051–1118 | `cac8fbef8fdaa1efeb97dacf51d43398b08eb63c` | The owned Stop path can proceed without an optional additional quote after an interrupted decision. It retains reconciliation and uses the terminal fill for recorded closing values. |
+| `cli.py` | 17800–18172 | `827b61c308b551a20904013c490bee3eaf99fdb5` | Public candle and price reads through the normal direct Spot decision use the owned worker. The complete latest feature row and durable admission remain part of the controller's decision. |
+
+[Spot observation verification](../binance-owned-spot-observations/evidence.json)
+
+The native interface review checked lines 145–243, 388–410 and 572–595
+of `native/windows/src/main.cpp` blob `8fbe6844693861490c064683f32dddebeed652b9`.
+The app enables Per-Monitor V2 and refreshes the control fonts. The initial
+window frame uses the unqualified frame calculation, and the DPI handler
+currently leaves the recommended window rectangle unapplied. The message loop
+dispatches Tab through the same path as ordinary messages. Add direct keyboard
+and DPI regression checks with a simulated profile before claiming native
+accessibility acceptance. [Native source research](research.md#native-interface-and-comparison)
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer
@@ -41,10 +62,10 @@ SQLite engine and tests concurrent reads and Stop on a private profile.
    bounded workers. Verify a response after each work phase and recheck
    authority at dispatch. On interruption, preserve original order ownership
    and leave uncertain writes available to exact reconciliation.
-2. Make public decision reads interruptible next. Keep existing clients in
-   charge of retry policy, rate accounting and response interpretation. The
-   worker should carry only the selected public observations. Prove native
-   pacing and retry metadata alongside the blocked-reader Stop case.
+2. Extend the direct Spot reference to USD-M and configured transports after
+   qualifying their source and connection contracts. Keep existing clients in
+   charge of retry policy, rate accounting and response interpretation. Prove
+   native pacing and retry metadata alongside the blocked-reader Stop case.
 3. Give operators reproducible evidence for decisions, fills and recovery.
    The proposed product distinction is an operator-controlled profile that
    links a replay to the exact observation, model, admission decision and
