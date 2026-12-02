@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: Beta SemVer without v prefix; leave empty to use pyproject version
+        description: Beta release label without a v prefix. Leave empty to use the project version.
         required: false
         default: ""
         type: string

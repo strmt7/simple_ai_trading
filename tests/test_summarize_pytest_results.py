@@ -31,10 +31,10 @@ def test_summary_counts_outcomes_and_excludes_private_test_payloads(
         encoding="utf-8",
     )
 
-    assert summarize(report) == {
-        "counts": {"passed": 1, "failed": 1, "errors": 2, "skipped": 1},
-        "failures_by_module": {"tests.test_sample": 2, "unclassified": 1},
-    }
+    summary = summarize(report)
+    assert summary["counts"] == {"passed": 1, "failed": 1, "errors": 2, "skipped": 1}
+    assert summary["failures_by_module"] == {"tests.test_sample": 2, "unclassified": 1}
+    assert len(summary["failed_cases_sha256"]) == 64
 
     output = tmp_path / "summary.json"
     monkeypatch.setattr(
@@ -46,3 +46,28 @@ def test_summary_counts_outcomes_and_excludes_private_test_payloads(
     assert len(console.splitlines()) == 1
     assert len(console) < len(artifact)
     assert json.loads(console) == json.loads(artifact) == summarize(report)
+    assert "private" not in artifact and "synthetic-input" not in artifact
+
+
+def test_failure_digest_ignores_order_and_tracks_exact_parameter_cases(
+    tmp_path: Path,
+) -> None:
+    report = tmp_path / "junit.xml"
+
+    def summary(*cases):
+        body = "".join(
+            f'<testcase classname="tests.test_sample" name="{name}"><{outcome}/></testcase>'
+            for name, outcome in cases
+        )
+        report.write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+        return summarize(report)
+
+    first = ("test_sample[alpha]", "failure")
+    second = ("test_sample[beta]", "failure")
+    original = summary(first, second)
+    assert summary(second, first) == original
+    for changed in (
+        summary(first, ("test_sample[gamma]", "failure")),
+        summary(first, ("test_sample[beta]", "error")),
+    ):
+        assert changed["failed_cases_sha256"] != original["failed_cases_sha256"]

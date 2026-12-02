@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ def summarize(report: Path) -> dict[str, object]:
     cases = ET.parse(report).iter("testcase")  # nosec B314
     counts = dict(passed=0, failed=0, errors=0, skipped=0)
     failures: Counter[str] = Counter()
+    failed_cases: list[tuple[str, str, str]] = []
     for case in cases:
         if case.find("failure") is not None:
             outcome = "failed"
@@ -32,9 +34,14 @@ def summarize(report: Path) -> dict[str, object]:
             name = case.get("classname", "")
             module = name if _MODULE_NAME.fullmatch(name) else "unclassified"
             failures[module] += 1
+            failed_cases.append((outcome, name, case.get("name", "")))
+    # Parametrized names can contain private fixture values. Hash the sorted
+    # identities so callers can compare exact outcomes without printing them.
+    cases = json.dumps(sorted(failed_cases), separators=(",", ":"), ensure_ascii=True)
     return {
         "counts": counts,
         "failures_by_module": dict(sorted(failures.items())),
+        "failed_cases_sha256": sha256(cases.encode("ascii")).hexdigest(),
     }
 
 

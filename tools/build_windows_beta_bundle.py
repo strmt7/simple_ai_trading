@@ -31,7 +31,7 @@ SUPPORT_FILES = (
 
 def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path:
     dist = candidate / "python-dist"
-    wheel, sdist = python_distributions(dist)
+    wheel, sdist = python_distributions(dist, package_version=metadata.package_version)
     files = {path: root / path for path in SUPPORT_FILES}
     files.update(
         {

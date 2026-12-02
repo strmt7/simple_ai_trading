@@ -23,7 +23,9 @@ def candidate_assets(candidate: Path, metadata: ReleaseMetadata) -> list[Path]:
     )
     if actual != metadata.environment():
         raise ValueError("candidate metadata differs from the requested beta")
-    wheel, sdist = python_distributions(candidate / "python-dist")
+    wheel, sdist = python_distributions(
+        candidate / "python-dist", package_version=metadata.package_version
+    )
     assets = []
     for artifact in (
         candidate / f"{metadata.package_base}-portable.zip",

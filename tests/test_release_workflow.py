@@ -19,6 +19,7 @@ from tools.release_metadata import resolve_metadata, validate_beta_version
 
 
 REPO = Path(__file__).resolve().parents[1]
+PACKAGE_TOML = '[project]\nname = "simple-ai-trading"\nversion = "0.1.0b1"\n'
 
 
 def test_package_module_uses_the_installed_command_registry(monkeypatch, capsys):
@@ -40,6 +41,7 @@ def test_release_metadata_converts_pep440_beta_to_semver(tmp_path: Path) -> None
     )
 
     assert metadata.release_version == "0.1.0-beta.1"
+    assert metadata.package_version == "0.1.0-beta.1"
     assert metadata.release_tag == "v0.1.0-beta.1"
     assert metadata.package_base == "SimpleAITrading-0.1.0-beta.1-win64-beta"
 
@@ -51,6 +53,16 @@ def test_release_metadata_rejects_non_beta_versions() -> None:
         assert "only publishes beta" in str(exc)
     else:  # pragma: no cover - assertion guard
         raise AssertionError("stable release unexpectedly accepted")
+
+
+def test_custom_release_label_retains_the_built_package_version(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(PACKAGE_TOML, encoding="utf-8")
+    metadata = resolve_metadata(
+        requested_version="0.1.0-beta.2", repo_root=tmp_path, existing_tags=set()
+    )
+    assert metadata.release_tag == "v0.1.0-beta.2"
+    assert metadata.package_version == "0.1.0-beta.1"
+    assert metadata.environment()["PACKAGE_VERSION"] == "0.1.0-beta.1"
 
 
 def test_release_metadata_rejects_existing_tag_without_override(tmp_path: Path) -> None:
@@ -106,8 +118,9 @@ def test_beta_validation_is_read_only_and_publication_is_explicit() -> None:
 
 @pytest.fixture
 def candidate(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(PACKAGE_TOML, encoding="utf-8")
     metadata = resolve_metadata(
-        requested_version="0.1.0-beta.1", repo_root=REPO, existing_tags=set()
+        requested_version="0.1.0-beta.1", repo_root=tmp_path, existing_tags=set()
     )
     (tmp_path / "release-metadata.json").write_text(
         json.dumps(metadata.environment()), encoding="utf-8"
@@ -143,6 +156,7 @@ def bundle_inputs(candidate, tmp_path):
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(relative, encoding="utf-8")
+    (root / "pyproject.toml").write_text(PACKAGE_TOML, encoding="utf-8")
     (output / "python-dist/base-requirements.txt").write_text(
         "requests==1 --hash=sha256:example\n", encoding="utf-8"
     )
@@ -182,6 +196,21 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
     assert r"%APP_DIR%bin\SimpleAITrading.exe" in (REPO / "run-gui.cmd").read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize("pattern", ["*.whl", "*.tar.gz"])
+def test_packaging_rejects_artifacts_from_another_source_version(
+    bundle_inputs, pattern
+):
+    root, output, metadata = bundle_inputs
+    (original,) = (output / "python-dist").glob(pattern)
+    original.rename(original.with_name(original.name.replace("0.1.0b1", "0.1.0b2")))
+
+    with pytest.raises(ValueError, match="source package version"):
+        build_bundle(root, output, metadata)
+    with pytest.raises(ValueError, match="source package version"):
+        publish_windows_beta.candidate_assets(output, metadata)
+    assert list(output.glob("*.zip")) == []
 
 
 @pytest.mark.parametrize("missing", ["bin", "requirements", "write_failure"])
@@ -226,6 +255,7 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         invocations.append((arguments, settings))
         assert settings["cwd"].name == metadata.package_base
         assert (settings["cwd"] / "bin/SimpleAITrading.exe").is_file()
+        return subprocess.CompletedProcess(arguments, 0, stdout="0.1.0b1\n")
 
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
     monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_native", lambda *args: None)
@@ -237,22 +267,44 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         ["uv", "pip", "sync", "--require-hashes"],
         ["uv", "pip", "install", "--no-deps"],
     ]
-    assert invocations[3][0][-5:] == [
+    assert invocations[3][1]["label"] == "installed package version"
+    assert "importlib.metadata" in invocations[3][0][-1]
+    assert invocations[4][0][-5:] == [
         "-I",
         "-m",
         "simple_ai_trading",
         "polymarket-live",
         "--help",
     ]
-    assert "find_native_executable()" in invocations[4][0][-1]
-    assert invocations[5][1]["label"] == "installed owned worker bootstrap"
-    assert "owned_worker_command" in invocations[5][0][-1]
-    assert invocations[6][1]["label"] == "installed Binance recovery HTTP worker"
+    assert "find_native_executable()" in invocations[5][0][-1]
+    assert invocations[6][1]["label"] == "installed owned worker bootstrap"
+    assert "owned_worker_command" in invocations[6][0][-1]
+    assert invocations[7][1]["label"] == "installed Binance recovery HTTP worker"
     assert (
-        invocations[6][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
+        invocations[7][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
     )
-    assert "PYTHONPATH" not in invocations[3][1]["environment"]
+    assert "PYTHONPATH" not in invocations[4][1]["environment"]
     assert all(not settings["cwd"].exists() for _, settings in invocations)
+
+
+def test_candidate_rejects_an_installed_version_that_differs_from_its_wheel_filename(
+    candidate, monkeypatch
+):
+    root, metadata, _ = candidate
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle,
+        "_checked",
+        lambda arguments, **kwargs: subprocess.CompletedProcess(
+            arguments, 0, stdout="0.1.0b2\n"
+        ),
+    )
+    with pytest.raises(RuntimeError, match="installed wheel version differs"):
+        smoke_windows_beta_bundle._install_candidate(
+            root,
+            uv="uv",
+            interpreter=sys.executable,
+            package_version=metadata.package_version,
+        )
 
 
 def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
@@ -540,12 +592,20 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
         expected = [("synthetic installed paper profiles", tmp_path)]
         if enrolled:
             expected.append(("synthetic enrolled opening", tmp_path))
-        assert steps == expected + [
-            ("installed scoped native status", original),
-            ("installed scoped native status", replacement),
-            ("installed scoped Stop", tmp_path),
-            ("installed scoped native status", original),
-        ]
+            expected.append(("installed scoped native status", original))
+        expected.extend(
+            [
+                ("installed scoped native status", original),
+                ("installed scoped native status", replacement),
+                ("installed scoped Stop", tmp_path),
+                ("installed scoped native status", original),
+            ]
+        )
+        if enrolled:
+            expected.append(("installed scoped native status", replacement))
+            assert not original.exists()
+            assert not (tmp_path / "rejected replacement").exists()
+        assert steps == expected
 
 
 def test_installed_windows_launcher_uses_adjacent_bundle(tmp_path, monkeypatch):
@@ -605,8 +665,9 @@ def test_source_windows_launcher_keeps_checkout_pythonpath(tmp_path, monkeypatch
     assert launched == [([str(executable)], str(tmp_path / "src"))]
 
 
-def _publish(candidate, **overrides):
+def _publish(candidate, monkeypatch, **overrides):
     root, metadata, _ = candidate
+    monkeypatch.chdir(root)
     arguments = dict(
         repository="example/test-repo",
         target="a" * 40,
@@ -631,7 +692,7 @@ def test_candidate_failure_precedes_repository_access(monkeypatch, candidate, da
         publish_windows_beta, "_gh", lambda *a: pytest.fail("no GitHub access")
     )
     with pytest.raises(ValueError, match="candidate"):
-        _publish(candidate)
+        _publish(candidate, monkeypatch)
 
 
 @pytest.mark.parametrize(
@@ -650,7 +711,7 @@ def test_invalid_publication_input_precedes_repository_access(
         publish_windows_beta, "_gh", lambda *a: pytest.fail("no GitHub access")
     )
     with pytest.raises(ValueError, match="publication|replacement"):
-        _publish(candidate, **overrides)
+        _publish(candidate, monkeypatch, **overrides)
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -693,6 +754,7 @@ def test_publish_verifies_draft_assets_before_editing(monkeypatch, candidate, ex
     monkeypatch.setattr(publish_windows_beta, "_gh", gh)
     _publish(
         candidate,
+        monkeypatch,
         replace_existing=existing,
         replacement_acknowledgement=f"replace {metadata.release_version}"
         if existing
@@ -728,7 +790,7 @@ def test_bad_draft_receipt_does_not_publish(monkeypatch, candidate):
 
     monkeypatch.setattr(publish_windows_beta, "_gh", gh)
     with pytest.raises(ValueError, match="unexpected state or assets"):
-        _publish(candidate)
+        _publish(candidate, monkeypatch)
     assert calls == ["create", "view"]
 
 
@@ -753,6 +815,7 @@ def test_existing_release_checks_prevent_creation(monkeypatch, candidate, failur
     with pytest.raises((ValueError, subprocess.CalledProcessError)):
         _publish(
             candidate,
+            monkeypatch,
             replace_existing=failure == "retained",
             replacement_acknowledgement=f"replace {metadata.release_version}"
             if failure == "retained"

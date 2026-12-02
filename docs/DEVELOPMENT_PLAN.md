@@ -328,6 +328,11 @@ legacy status update cannot override the active lease's durable Stop.
 prioritizes the original owned exit when a decision returns or raises after
 Stop. The loop retains an observed Stop across its retry boundary and can
 reduce before the next polling delay or iteration cap.
+[The Linux CPU worker pilot](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
+matched the existing features and scores across six 300-candle batches with
+one process. The existing gateway also reduced a synthetic owned lot after an
+external Stop while the injected worker was frozen. Integrate the built-in CPU
+decision path, then verify the same lifetime and recovery behavior on Windows.
 
 The independent gateway and all-writer acceptance remain open.
 
@@ -595,9 +600,13 @@ opening. The replacement CLI latches durable Stop from a separate directory.
 The original installation still observes the opening and both default profiles
 retain their original bytes. The locked Linux wheel rehearsal passed with two
 source revisions. The [hosted cross-build run](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526)
-passed for `c5bb5682` and `59d4995e`. Repeat with the intended package versions
-and verify failed native upgrade and retired-program removal preserve the
-original profile. [Build and profile rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json)
+passed for `c5bb5682` and `59d4995e`. The next CI check also rejects an incomplete
+archive, removes the retired installation and reads the pending profile from the
+replacement. The locked Linux rehearsal exercised actual `0.1.0b1` and
+`0.1.0b2` package versions, using the latter only in scratch. Candidate package
+versions come from the source project and are checked against both distribution
+filenames and the installed wheel metadata. [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json)
+[Earlier build rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json)
 [Earlier installation proof](review/2026-12-01/installed-profile-continuity/evidence.json)
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
 [Candidate validation](review/2026-12-01/windows-candidate-validation/review.md)

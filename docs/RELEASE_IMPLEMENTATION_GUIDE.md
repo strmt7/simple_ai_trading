@@ -11,18 +11,18 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The full Python 3.13 suite on `b5dd1a46` passed 11,234 tests with 91 skips, nine known failures and zero errors. The two restored funding cases passed. | Recover original inputs for eight historical cases and resolve the provenance audit. [Failure reference](review/2026-12-01/mainline-verification/evidence.json) |
+| Local Linux | The full Python 3.13 suite passed 11,255 tests with 91 skips, nine known failures and zero errors on the recorded candidate changes. The failure IDs match the verified baseline. | Recover original inputs for eight historical cases and resolve the provenance audit. [Full local verification](review/2026-12-02/release-distribution-identity/evidence.json) |
 | Hosted Linux | `59d4995e` passed 11,213 tests with 98 skips, nine known failures and zero errors. The failure IDs match the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636084) |
-| Native Windows | `59d4995e` passed 770 terminal and recovery tests. The extracted candidates passed native UI, status deadline, shutdown and the independently built enrolled-profile Stop smoke. | Exercise the intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526) |
+| Native Windows | `6022e8b9` passed 774 terminal and recovery tests, including the four Stop outcomes. The extracted candidates passed native UI, status deadline, shutdown and the independently built enrolled-profile Stop smoke. | Exercise the intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46838892510/job/143314106964) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| Native profile | The Windows candidates from `c5bb5682` and `59d4995e` both read a pending opening on the same enrolled profile. The replacement latched Stop while the original journal, enrollments and both defaults retained their bytes. | Qualify the intended package versions, failed upgrade and removal. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Windows cross-build proof](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526) |
+| Native profile | The Windows candidates from `c5bb5682` and `59d4995e` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Verify the new hosted rejection and removal smoke and qualify the intended native package versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
 | Binance control | Stop latches the actual enrolled controller. The loop checks the captured Pause epoch through dispatch. An observed Stop now reaches the original owned exit before handling a returned decision, invalid mark or inference error. | Qualify independent supervision while strategy work is still blocked, then finish the native writer and account-identity acceptance. [Stop verification](review/2026-12-02/binance-stop-after-inference/evidence.json) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The two mandatory handoffs total 8,806 UTF-8 bytes, 46% below the beginning of this pass. CI emits compact test counts and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Development context | The two mandatory handoffs total 8,861 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
@@ -43,8 +43,9 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    prove the change through its normal entry point.
 2. Preserve full changeline coverage and the exact historical input checks.
    Keep the independent POSIX step and structured test summary when a
-   historical input fails. Compare failure IDs to the checkpoint before
-   classifying a broader failure as a regression.
+   historical input fails. The `failed_cases_sha256` field compares exact
+   JUnit case outcomes, including parameters, in one value. Inspect the JUnit
+   details when the comparison differs from the verified failure set.
 3. For a retained-input failure, identify the exact source locator, digest,
    original revision and completeness checks from its test and study contract.
    Run `uv run --no-sync python -m tools.prepare_test_history` in the source
@@ -100,10 +101,15 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    obligation with exit code 2. Confirm the original native launcher reports
    `stopping` and that the two default profiles, original journal and enrollment
    records retain their bytes. Use the intended version pair at release acceptance.
-5. Attempt an unavailable or damaged update in the fixture, then launch A and
-   revalidate the profile. Complete a successful replacement and remove only
-   program files. Compare the profile identity, pending records and bytes
-   across failure, success and removal.
+5. Reject an incomplete update archive, then launch A and revalidate the profile.
+   Check both bundle distribution names and the installed wheel version against
+   the source project. After Stop, remove A's isolated program directory and
+   confirm B still reads the original pending journal and enrollments. Exercise
+   unavailable dependencies on a supported clean Windows host. The locked Linux
+   rehearsal repaired the same candidate virtual environment from the reviewed cache
+   after a clean offline dependency failure. Record the actual installed versions.
+   A custom beta label changes the release identifier while the package identity
+   follows the source.
 6. Keep the native smoke isolated to synthetic profiles. Verify the extracted
    Python 3.13 environment and the Python 3.11 source checks independently.
    Launch the installed module and console through the same command registry
@@ -124,6 +130,10 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    Give the worker one request at a time and bind the result to source identity,
    generation, sequence, expiry and the captured Pause epoch. Keep the existing
    synchronous result path as a reference for numeric parity in fixtures.
+   The Linux pilot used the existing owned-worker bootstrap and bounded socket
+   frames. Startup took 2.4 seconds, then six synthetic 300-candle requests took
+   5 ms each on that runner. Reuse the process and measure the installed path.
+   [Pilot results and implementation steps](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
 3. Recheck authority after queueing and immediately before a native send.
    Cover Pause followed by Resume during inference, a revoked epoch after
    admission, competing scope selection, Stop, stale heartbeat and a worker

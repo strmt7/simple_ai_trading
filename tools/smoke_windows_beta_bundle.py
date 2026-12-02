@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path, PurePosixPath
+from shutil import rmtree
 from subprocess import CompletedProcess
 import sys
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from tools.build_windows_beta_bundle import build_bundle
 from tools.cocoindex_agent_search import (
@@ -17,6 +18,7 @@ from tools.cocoindex_agent_search import (
 )
 from tools.release_metadata import (
     ReleaseMetadata,
+    pep440_to_beta_semver,
     python_distributions,
     resolve_metadata,
 )
@@ -299,9 +301,11 @@ def _smoke_scoped_native_status(
         )
 
 
-def _install_candidate(bundle: Path, *, uv: str, interpreter: str) -> Path:
+def _install_candidate(
+    bundle: Path, *, uv: str, interpreter: str, package_version: str
+) -> Path:
     dist = bundle / "python-dist"
-    wheel, _ = python_distributions(dist)
+    wheel, _ = python_distributions(dist, package_version=package_version)
     venv = bundle / ".venv"
     python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     _checked(
@@ -330,6 +334,21 @@ def _install_candidate(bundle: Path, *, uv: str, interpreter: str) -> Path:
         label="candidate wheel installation",
         timeout=60,
     )
+    result = _checked(
+        [
+            str(python),
+            "-I",
+            "-c",
+            "from importlib.metadata import version; print(version('simple-ai-trading'))",
+        ],
+        cwd=bundle,
+        label="installed package version",
+        timeout=30,
+    )
+    if pep440_to_beta_semver(result.stdout) != package_version:
+        raise RuntimeError(
+            "installed wheel version differs from the source package version"
+        )
     return python
 
 
@@ -383,15 +402,31 @@ def _smoke_shared_profile(
     foreign_states = [default / "state.json" for default in defaults]
     original_bytes = profile_state.read_bytes()
     foreign_bytes = [state.read_bytes() for state in foreign_states]
-    for bundle in (original, replacement):
+
+    def observe(bundle: Path, state: str) -> None:
         _smoke_scoped_native_status(
             bundle,
             scratch,
             profile,
-            expected_state="paused",
+            expected_state=state,
             environment=environment,
             pending_opening=enrolled,
         )
+
+    observe(original, "paused")
+    if enrolled:
+        invalid_archive = scratch / "incomplete update.zip"
+        rejected_installation = scratch / "rejected replacement"
+        invalid_archive.write_bytes(b"incomplete candidate fixture")
+        try:
+            _extract(invalid_archive, rejected_installation, replacement.name)
+        except BadZipFile:
+            if rejected_installation.exists():
+                raise RuntimeError("rejected archive left an installation directory")
+        else:
+            raise RuntimeError("incomplete candidate archive was accepted")
+        observe(original, "paused")
+    observe(replacement, "paused")
     if profile_state.read_bytes() != original_bytes or (
         controller_before is not None
         and controller_path.read_bytes() != controller_before
@@ -422,22 +457,29 @@ def _smoke_shared_profile(
         raise RuntimeError(
             "replacement CLI did not latch Stop with the original opening pending"
         )
-    _smoke_scoped_native_status(
-        original,
-        scratch,
-        profile,
-        expected_state="stopping",
-        environment=environment,
-        pending_opening=enrolled,
-    )
+    observe(original, "stopping")
     if [state.read_bytes() for state in foreign_states] != foreign_bytes:
         raise RuntimeError("installed profile workflow changed a default profile")
+    if enrolled:
+        retired = original.resolve()
+        if not retired.is_relative_to(scratch.resolve()) or any(
+            path.is_relative_to(retired)
+            for path in (scratch.resolve(), profile, replacement.resolve())
+        ):
+            raise RuntimeError("retired installation must be private to this smoke run")
+        rmtree(retired)
+        observe(replacement, "stopping")
+        if foreign_states[1].read_bytes() != foreign_bytes[1]:
+            raise RuntimeError(
+                "retiring the old install changed the replacement default"
+            )
     if any(path.read_bytes() != body for path, body in retained.items()):
         raise RuntimeError(
             "installed profile workflow changed the original execution evidence"
         )
     if enrolled:
         print("Windows cross-build enrolled profile and pending opening smoke passed.")
+        print("Windows incomplete update and retired installation smoke passed.")
     print("Installed native profile continuity smoke passed.")
 
 
@@ -454,7 +496,12 @@ def smoke_bundle(
         scratch = Path(directory)
         bundle = _extract(archive, scratch, metadata.package_base)
         environment = _smoke_environment(scratch)
-        python = _install_candidate(bundle, uv=uv, interpreter=interpreter)
+        python = _install_candidate(
+            bundle,
+            uv=uv,
+            interpreter=interpreter,
+            package_version=metadata.package_version,
+        )
         _checked(
             [str(python), "-I", "-m", "simple_ai_trading", "polymarket-live", "--help"],
             cwd=bundle,
@@ -493,7 +540,12 @@ def smoke_bundle(
                 scratch / "second installation",
                 other_metadata.package_base,
             )
-            other_python = _install_candidate(other, uv=uv, interpreter=interpreter)
+            other_python = _install_candidate(
+                other,
+                uv=uv,
+                interpreter=interpreter,
+                package_version=other_metadata.package_version,
+            )
             if baseline is None:
                 _smoke_shared_profile(
                     bundle, python, other, other_python, scratch, environment

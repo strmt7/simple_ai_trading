@@ -52,12 +52,13 @@ evidence when those families are selected.
 - [Binance operator authority](review/2026-12-01/binance-operator-authority/review.md)
   binds control through inference and dispatch. The
   [scoped loss policy](BINANCE_CAPITAL_POLICY.md) governs ordinary and paired
-  opening authority. Continue independent supervision and remaining writer
-  integration. The [release reassessment](review/2026-12-01/release-reassessment/review.md)
+  opening authority. Continue independent supervision from the
+  [CPU worker pilot](review/2026-12-02/binance-cpu-worker-pilot/evidence.json).
+  The [release reassessment](review/2026-12-01/release-reassessment/review.md)
   sets cross-version profile and operator acceptance conditions.
 - The [operator recovery procedure](RUNTIME_CONTROL_STORAGE.md) covers local
   inspection, bounded exact reads, cached evidence and zero-fill application.
-  Filled openings and USD-M closes, legacy application, guided forms and
+  Filled USD-M openings and closes, legacy application, guided forms and
   explicit rearm still need their own proof. The
   [Spot roundtrip procedure](SPOT_ROUNDTRIP.md) binds leg revisions. Receipt-owned
   second SELL authority survives Stop. Actual testnet lifecycle and cash

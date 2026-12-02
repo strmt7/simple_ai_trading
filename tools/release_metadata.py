@@ -84,8 +84,11 @@ def resolve_metadata(
     existing_tags: set[str],
     allow_existing: bool = False,
 ) -> ReleaseMetadata:
+    package_version = read_project_version(repo_root)
     release_version = (
-        validate_beta_version(requested_version) if requested_version.strip() else read_project_version(repo_root)
+        validate_beta_version(requested_version)
+        if requested_version.strip()
+        else package_version
     )
     release_tag = f"v{release_version}"
     if not allow_existing and release_tag in existing_tags:
@@ -96,17 +99,30 @@ def resolve_metadata(
     return ReleaseMetadata(
         release_version=release_version,
         release_tag=release_tag,
-        package_version=release_version,
+        package_version=package_version,
         package_base=package_base,
     )
 
 
-def python_distributions(directory: Path) -> tuple[Path, Path]:
+def python_distributions(directory: Path, *, package_version: str) -> tuple[Path, Path]:
     wheels = list(directory.glob("*.whl"))
     sdists = list(directory.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
         raise ValueError("candidate must contain one wheel and one source distribution")
-    return wheels[0], sdists[0]
+    wheel, sdist = wheels[0], sdists[0]
+    wheel_fields = wheel.stem.split("-")
+    source_name, _, source_version = sdist.name.removesuffix(".tar.gz").partition("-")
+    if (
+        len(wheel_fields) not in {5, 6}
+        or wheel_fields[0] != "simple_ai_trading"
+        or source_name != "simple_ai_trading"
+        or pep440_to_beta_semver(wheel_fields[1]) != package_version
+        or pep440_to_beta_semver(source_version) != package_version
+    ):
+        raise ValueError(
+            "candidate distributions differ from the source package version"
+        )
+    return wheel, sdist
 
 
 def write_github_env(path: Path, values: dict[str, str]) -> None:

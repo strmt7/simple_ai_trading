@@ -1,0 +1,109 @@
+{
+  "parent": "6022e8b99f807698b5bedb77bac16beda0cd509c",
+  "captured_at_utc": "2026-12-02T08:24:19+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/release.yml": "04e3d414ac49336b4a23d5667ce7b756347b28b3608a21c0acf44e39b78e2ef1",
+    "docs/CONTINUATION.md": "d042fc4f0bbaf1f31ef5834377ef3e16193c7849c60758a4aaca5196b68efb39",
+    "docs/DEVELOPMENT_PLAN.md": "a5b004930e92fa6201c8c4c9b9783f6f6dd24d378c633f6c6afdcdd3439aefb3",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "8a584c134fa8ee6a59f05d2d818fe70ed01fdbc1f31193b0f40175af8eab80b0",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "085a5e840afe4c0beaa827bd5519dba0c41035e32d8773d8cf3abf48a58c9547",
+    "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json": "eca265da4490c674ac7a6c1851519756376f31b116b84fca10cf12b0f54ff3e6",
+    "tests/test_release_workflow.py": "74e66bcff4e0facf2a3cb9bc98f231fdbc1d838c27e8df893e96863545615b7e",
+    "tests/test_summarize_pytest_results.py": "48c62891473842a7c7f01d3d823123376f7c33d20757056f963dcb9093dfee26",
+    "tools/build_windows_beta_bundle.py": "8970254a7d00fad8fcfd5d1d973a17d2de630007a6a237e95a266eca0c641773",
+    "tools/publish_windows_beta.py": "ff042c9c5dbc018f9dcf64e407329a9ee460205c29b63c9d7b7feac2430ab4e7",
+    "tools/release_metadata.py": "e23420c5760b2ea2a789760dbafbe03ed669c292d5261fdc97a2795ab27dbdaf",
+    "tools/smoke_windows_beta_bundle.py": "e4371ee7c10ecb5a20ffc3353ac8b487a6d0f1ff59667f726d6528fead00cb20",
+    "tools/summarize_pytest_results.py": "ccf71a6766de18fbbf68e0245b0a0575d8d33d9945d0291200fed2356a267044"
+  },
+  "verified_change_sha256": "ea35617913225d105edac38239d1c560dd261551fdeedbf3c8b8ea56f5114bb7",
+  "verification": {
+    "python_313_focused": {
+      "passed": 298,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1,
+      "junit_sha256": "2e8d6cec81627b6a3d5a5b3e92da779faea900b00a1f8eaa1540a897d0523a80"
+    },
+    "locked_python_311": {
+      "passed": 94,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "junit_sha256": "53b8928b6eb85e5b2f2e089d9292e4b096e8a88c483b592a62694f8b0a038845"
+    },
+    "offline_distinct_installed_versions": {
+      "baseline_source": "c5bb5682f24efc62dceee99f7d6e67e5d646110d",
+      "replacement_source": "6022e8b99f807698b5bedb77bac16beda0cd509c",
+      "installed_versions": {
+        "b1": "0.1.0b1",
+        "b2": "0.1.0b2"
+      },
+      "wheel_sha256": {
+        "b1": "54de10c4abcdb77b522a37a72eb0138145f0200b08266169b8e68dd57801f87c",
+        "b2": "188823e4cfb819e3e45c466b7a02458dae8fcaccb274faf84395d1282f91183c"
+      },
+      "custom_release_label": "0.1.0-beta.9",
+      "reported_package_version": "0.1.0-beta.2",
+      "replacement_version_adjusted_only_in_scratch": true,
+      "incomplete_archive_and_wrong_version_rejected_before_profile_action": true,
+      "replacement_latched_stop_with_same_pending_opening": true,
+      "baseline_program_removed_before_replacement_status": true,
+      "original_pending_journal_and_enrollments_preserved": true,
+      "network_blocked_for_installed_cli": true
+    },
+    "offline_asset_and_launch_validation": {
+      "archive_alias": "0.1.0-beta.9",
+      "embedded_distribution_version": "0.1.0b2",
+      "assembled_asset_checksums_verified": true,
+      "installed_module_and_console_help_match": true,
+      "archive_uses_synthetic_native_binary": true
+    },
+    "version_profile_sha256": "12910cb9fd0de31e1fe57c5f331583011534ec9fe9113b89369cede40fd7d616",
+    "known_local_failure_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+    "extra_heartbeat_failure_changes_the_digest": true,
+    "offline_missing_dependency_repair": {
+      "empty_cache_lock_install_failed": true,
+      "package_install_absent_while_dependencies_missing": true,
+      "same_environment_repaired_from_reviewed_cached_lock": true,
+      "repaired_package_version": "0.1.0b2",
+      "original_profile_bytes_preserved": true,
+      "receipt_sha256": "f5867ab398e96f9a3e04c10539723b05335e98768c82b27526c43d1517963e60"
+    },
+    "full_linux_python_313": {
+      "counts": {
+        "passed": 11255,
+        "failed": 9,
+        "errors": 0,
+        "skipped": 91
+      },
+      "failures_by_module": {
+        "tests.test_binance_crypto_option_perpetual_lower_bound_retained": 1,
+        "tests.test_binance_euri_redemption_parity_artifact": 1,
+        "tests.test_binance_funding_estimate_lock": 1,
+        "tests.test_binance_options_perpetual_conversion_prefilter": 2,
+        "tests.test_binance_tsm_bstock_dividend_underdebit": 1,
+        "tests.test_binance_tusd_redemption_parity_candidate": 1,
+        "tests.test_data_provenance_policy": 1,
+        "tests.test_polymarket_future_cfb_monotone_catalog": 1
+      },
+      "failed_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+      "matches_known_failure_case_ids": true,
+      "junit_sha256": "afe223ad062b804c6c2cdbad038ba4b5e6d55b3cf312bd4774be11f56fb09d1b",
+      "suite_log_utf8_bytes": 33578,
+      "compact_summary_utf8_bytes": 606
+    }
+  },
+  "last_hosted_windows_checkpoint": {
+    "source": "6022e8b99f807698b5bedb77bac16beda0cd509c",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46838892510/job/143314106964",
+    "passed": 774,
+    "skipped": 0,
+    "enrolled_profile_smoke_passed": true,
+    "stop_priority_cases_passed": true
+  },
+  "native_gate": {
+    "required": "Reject an incomplete archive, latch Stop through the replacement and read the original pending profile after removing the isolated older program directory.",
+    "remaining": "Run the expanded hosted Windows smoke and repeat against the intended native package version pair. Exercise unavailable dependencies on a supported clean host."
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "source": "6022e8b99f807698b5bedb77bac16beda0cd509c",
+  "platform": "Linux CPU in a scratch directory with synthetic inputs and a local venue fixture",
+  "results": {
+    "linear_score": {
+      "scope": "scratch linear CPU predictor on Linux",
+      "exact_prediction_parity": true,
+      "all_owned_children_reaped": true,
+      "parent_fd_count_unchanged": true,
+      "score_milliseconds": [
+        327,
+        252,
+        252
+      ],
+      "freeze_reap_milliseconds": [
+        253,
+        253,
+        253
+      ],
+      "receipt_sha256": "0e785bd6258739290b87890907c81837d8eac983166b66a4a8a8c8b01f20186f"
+    },
+    "external_stop_and_owned_exit": {
+      "scope": "scratch injected CPU worker and synthetic Binance testnet venue on Linux",
+      "external_cli_latched_stop": true,
+      "held_position_reduced_while_owned_worker_still_frozen": true,
+      "owned_worker_reaped_after_exit": true,
+      "stop_observation_to_owned_sell_ms": 32,
+      "receipt_sha256": "ef4a58303c3eb379b2fde5f73ef35012be3b93a7a2a7c49129c833822e66bdd2"
+    },
+    "single_candle_batch": {
+      "candle_count": 300,
+      "request_bytes": 61653,
+      "response_bytes": 172,
+      "exact_existing_cpu_feature_and_model_parity": true,
+      "cold_start_and_score_milliseconds": 2643,
+      "receipt_sha256": "00a339e303cadd16f39f36931b14fb8fe3882564b1b28ffe8a79d1197395e1c2"
+    },
+    "reused_worker": {
+      "substrate": "existing owned-worker bootstrap and bounded socket frames on Linux",
+      "exact_closed_candle_feature_and_score_parity": true,
+      "candle_batches": 6,
+      "candles_per_batch": 300,
+      "cold_start_milliseconds": 2423,
+      "steady_request_milliseconds": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "owned_process_reaped": true,
+      "receipt_sha256": "4233a0764db6575ab11cd00ea69a8f2c9b5faa958edd5e56351e72c5261b4ce2"
+    }
+  },
+  "qualification": "These scratch pilots exercise exact feature and score parity, bounded owned process teardown and the Stop path with an injected frozen worker. Qualify the normal built-in decision path on Linux and Windows before release acceptance.",
+  "implementation_steps": [
+    "Reuse the existing owned socket bootstrap and Windows job lifecycle. Keep one pending request and close original handles on timeout, parent exit and enrollment failure.",
+    "Freeze the accepted model and feature configuration once. Bind each candle batch and result to a sequence, source observation, model digest, current generation and captured Pause epoch.",
+    "Wire the built-in CPU decision path with typed row and score results. Preserve regime and liquidity inputs and apply every policy through the existing gateway.",
+    "Observe durable Stop while either direction of the worker channel is blocked. Route Stop to owned reduction, fence late results and verify process teardown and native installation.",
+    "Qualify independent market observation, strategy restart and reconciliation alongside frozen CPU work before extending to another profile."
+  ]
+}

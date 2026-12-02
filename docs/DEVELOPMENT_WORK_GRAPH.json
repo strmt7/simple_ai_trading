@@ -309,6 +309,7 @@
         "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
         "docs/review/2026-12-01/binance-operator-authority/review.md",
         "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
+        "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
         "docs/review/2026-12-01/foundation-response-boundary/review.md"
       ],
@@ -550,12 +551,13 @@
         "docs/review/2026-12-01/windows-candidate-validation/review.md",
         "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
         "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
+        "docs/review/2026-12-02/release-distribution-identity/evidence.json",
         "docs/review/2026-12-01/release-reassessment/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "progress_evidence": "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
-      "remaining": "Repeat the successful hosted independent-build result against the intended package versions. Qualify failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
+      "progress_evidence": "docs/review/2026-12-02/release-distribution-identity/evidence.json",
+      "remaining": "Verify the hosted rejection and removal smoke, repeat with the intended native package versions and exercise unavailable dependencies in a supported clean installation."
     },
     {
       "depends_on": [
