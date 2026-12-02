@@ -11,6 +11,10 @@ BINANCE_SPOT_TESTNET = "https://testnet.binance.vision"
 BINANCE_SPOT_DEMO = "https://demo-api.binance.com"
 BINANCE_FUTURES_TESTNET = "https://testnet.binancefuture.com"
 BINANCE_FUTURES_DEMO = "https://demo-fapi.binance.com"
+BINANCE_TEST_ORIGINS = {
+    "spot": frozenset({BINANCE_SPOT_TESTNET, BINANCE_SPOT_DEMO}),
+    "futures": frozenset({BINANCE_FUTURES_TESTNET, BINANCE_FUTURES_DEMO}),
+}
 
 
 def parse_execution_id(value: object) -> str | None:
@@ -35,13 +39,8 @@ class BinanceExecutionScope:
         return hashlib.sha256(canonical).hexdigest()
 
     def __post_init__(self) -> None:
-        origins = {
-            "spot": {BINANCE_SPOT_TESTNET, BINANCE_SPOT_DEMO},
-            "futures": {BINANCE_FUTURES_TESTNET, BINANCE_FUTURES_DEMO},
-        }
         if (
-            self.market_type not in origins
-            or self.origin not in origins[self.market_type]
+            self.origin not in BINANCE_TEST_ORIGINS.get(self.market_type, ())
             or not isinstance(self.credential_fingerprint, str)
             or re.fullmatch(r"[0-9a-f]{64}", self.credential_fingerprint) is None
         ):

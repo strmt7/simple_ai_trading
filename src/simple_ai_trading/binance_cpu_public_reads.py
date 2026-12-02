@@ -1,4 +1,4 @@
-"""Bound the public observations used by the built-in Binance Spot decision."""
+"""Bound the public observations used by the built-in Binance decisions."""
 
 from __future__ import annotations
 
@@ -11,54 +11,63 @@ from math import isfinite
 import requests
 from requests.structures import CaseInsensitiveDict
 
-from .binance_execution_scope import BINANCE_SPOT_DEMO, BINANCE_SPOT_TESTNET
+from .api import _PUBLIC_CANDLE_ENDPOINT, _PUBLIC_PRICE_ENDPOINT
+from .binance_execution_scope import BINANCE_TEST_ORIGINS
+from .intervals import max_limit, validate_interval
 
-
-SPOT_CANDLES = "/api/v3/klines"
-SPOT_PRICE = "/api/v3/ticker/price"
-SPOT_DECISION_READS = frozenset({SPOT_CANDLES, SPOT_PRICE})
-SPOT_CANDLE_LIMIT = 1000
 PUBLIC_REQUEST_BYTES = 16 * 1024
 PUBLIC_REPLY_BYTES = 2 * 1024 * 1024
 _PUBLIC_BODY_BYTES = 1024 * 1024
 
 
 @dataclass(frozen=True)
-class SpotReadSelection:
+class PublicReadSelection:
     origin: str
+    market_type: str
     symbol: str
     interval: str
 
     def __post_init__(self) -> None:
-        if self.origin not in {BINANCE_SPOT_TESTNET, BINANCE_SPOT_DEMO}:
+        if self.origin not in BINANCE_TEST_ORIGINS.get(self.market_type, ()):
             raise ValueError(
-                "Spot decision reads require the selected testnet or demo origin"
+                "Market decision reads require the selected product's testnet or demo origin"
             )
+        validate_interval(self.interval, self.market_type)
+
+    @property
+    def endpoints(self) -> frozenset[str]:
+        return frozenset(
+            {
+                _PUBLIC_CANDLE_ENDPOINT[self.market_type],
+                _PUBLIC_PRICE_ENDPOINT[self.market_type],
+            }
+        )
 
     def validate(self, url: str, params: Mapping[str, object], timeout: float) -> None:
         if not (
             isinstance(url, str)
-            and url in {self.origin + endpoint for endpoint in SPOT_DECISION_READS}
+            and url in {self.origin + endpoint for endpoint in self.endpoints}
             and isinstance(params, dict)
             and params.get("symbol") == self.symbol
             and type(timeout) in {int, float}
             and isfinite(timeout)
             and timeout > 0
         ):
-            raise ValueError("Spot decision read differs from its session selection")
-        if url.endswith(SPOT_PRICE):
+            raise ValueError("Market decision read differs from its session selection")
+        if url == self.origin + _PUBLIC_PRICE_ENDPOINT[self.market_type]:
             if set(params) != {"symbol"}:
-                raise ValueError("Spot decision price requires one selected symbol")
+                raise ValueError("Market decision price requires one selected symbol")
             return
         limit = params.get("limit")
+        maximum = max_limit(self.market_type)
         if not (
             set(params) == {"symbol", "interval", "limit"}
             and params.get("interval") == self.interval
             and type(limit) is int
-            and 1 <= limit <= SPOT_CANDLE_LIMIT
+            and 1 <= limit <= maximum
         ):
             raise ValueError(
-                "Spot decision candles require the selected interval and a limit up to 1000"
+                f"Market decision candles require the selected interval and a limit up to {maximum}"
             )
 
 
@@ -74,7 +83,7 @@ def _capture_response(response: requests.Response) -> dict[str, object]:
     for block in response.iter_content(chunk_size=64 * 1024):
         if len(body) + len(block) > _PUBLIC_BODY_BYTES:
             raise requests.RequestException(
-                "Spot decision response exceeds the body limit"
+                "Market decision response exceeds the body limit"
             )
         body.extend(block)
     return {
@@ -90,10 +99,10 @@ def _capture_response(response: requests.Response) -> dict[str, object]:
 
 
 def market_read_reply(
-    session: requests.Session, selection: SpotReadSelection, attempt: dict
+    session: requests.Session, selection: PublicReadSelection, attempt: dict
 ) -> dict[str, object]:
     if not isinstance(attempt, dict) or set(attempt) != {"url", "params", "timeout"}:
-        raise ValueError("Spot decision read request fields differ")
+        raise ValueError("Market decision read request fields differ")
     url, params, timeout = attempt["url"], attempt["params"], attempt["timeout"]
     selection.validate(url, params, timeout)
     try:
@@ -114,10 +123,10 @@ def market_read_response(reply: dict) -> requests.Response | requests.RequestExc
         and reply["error"].isidentifier()
     ):
         return requests.RequestException(
-            f"Spot decision read failed ({reply['error']})"
+            f"Market decision read failed ({reply['error']})"
         )
     if set(reply) != {"status", "headers", "encoding", "body"}:
-        raise ValueError("Spot decision response fields differ")
+        raise ValueError("Market decision response fields differ")
     status, headers, encoding, payload = (
         reply["status"],
         reply["headers"],
@@ -136,10 +145,10 @@ def market_read_response(reply: dict) -> requests.Response | requests.RequestExc
         and isinstance(payload, str)
         and len(payload) <= 4 * ((_PUBLIC_BODY_BYTES + 2) // 3)
     ):
-        raise ValueError("Spot decision response binding differs")
+        raise ValueError("Market decision response binding differs")
     body = b64decode(payload, validate=True)
     if len(body) > _PUBLIC_BODY_BYTES:
-        raise ValueError("Spot decision response exceeds the body limit")
+        raise ValueError("Market decision response exceeds the body limit")
     response = requests.Response()
     response.status_code = status
     response.headers = CaseInsensitiveDict(headers)

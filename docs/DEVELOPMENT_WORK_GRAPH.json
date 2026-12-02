@@ -318,13 +318,14 @@
         "docs/review/2026-12-02/binance-owned-cpu-scoring/evidence.json",
         "docs/review/2026-12-02/binance-owned-cpu-features/evidence.json",
         "docs/review/2026-12-02/binance-owned-spot-observations/evidence.json",
+        "docs/review/2026-12-02/binance-owned-usdm-observations/evidence.json",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
         "docs/review/2026-12-01/foundation-response-boundary/review.md"
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-02/binance-owned-spot-observations/evidence.json",
-      "remaining": "Qualify the direct Spot observation worker on Windows, extend the scope to USD-M and configured transports, then finish optional input, independent reconciliation and cross-venue ownership acceptance."
+      "progress_evidence": "docs/review/2026-12-02/binance-owned-usdm-observations/evidence.json",
+      "remaining": "Exercise the direct USD-M worker on Windows. Complete configured transports, optional inputs, independent reconciliation and cross-venue ownership acceptance."
     },
     {
       "depends_on": [

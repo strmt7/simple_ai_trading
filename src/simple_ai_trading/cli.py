@@ -17813,7 +17813,7 @@ def _build_autonomous_decision_fn(
 ):
     from .autonomous import Decision
     from .binance_cpu_scoring import (
-        autonomous_spot_reads,
+        autonomous_public_reads,
         prepare_autonomous_rows,
         score_autonomous_model,
     )
@@ -17858,7 +17858,7 @@ def _build_autonomous_decision_fn(
         reason = payoff_execution_version_error(candidate)
         if reason is None:
             return None
-        with autonomous_spot_reads(client, runtime, candidate):
+        with autonomous_public_reads(client, runtime, candidate):
             price, observed_at_ms = client.get_symbol_price(runtime.symbol)
         return Decision(
             side="FLAT",
@@ -17878,7 +17878,7 @@ def _build_autonomous_decision_fn(
         if blocked is not None:
             return blocked
         closed_before_ms = int(time.time() * 1000)
-        with autonomous_spot_reads(client, runtime, current_model):
+        with autonomous_public_reads(client, runtime, current_model):
             candles = client.get_klines(
                 runtime.symbol,
                 runtime.interval,
@@ -17898,7 +17898,7 @@ def _build_autonomous_decision_fn(
         else:
             rows, latest = prepared.market, prepared.latest
         if latest is None:
-            with autonomous_spot_reads(client, runtime, current_model):
+            with autonomous_public_reads(client, runtime, current_model):
                 price, observed_at_ms = client.get_symbol_price(runtime.symbol)
             return Decision(
                 side="FLAT",

@@ -53,7 +53,7 @@ evidence when those families are selected.
   binds control through inference and dispatch. The
   [scoped loss policy](BINANCE_CAPITAL_POLICY.md) governs ordinary and paired
   opening authority. Continue independent supervision from
-  [owned Spot observations](review/2026-12-02/binance-owned-spot-observations/evidence.json).
+  [owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json).
   The [release reassessment](review/2026-12-01/release-reassessment/review.md)
   sets cross-version profile and operator acceptance conditions.
 - The [operator recovery procedure](RUNTIME_CONTROL_STORAGE.md) covers local

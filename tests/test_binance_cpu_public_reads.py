@@ -1,4 +1,4 @@
-"""Exercise the normal Spot decision read path without venue traffic."""
+"""Exercise the normal Binance decision read paths without venue traffic."""
 
 from __future__ import annotations
 
@@ -19,13 +19,14 @@ from simple_ai_trading import binance_cpu_scoring as scoring, cli
 from simple_ai_trading.api import BinanceAPIError, BinanceClient
 from simple_ai_trading.autonomous import run_loop
 from simple_ai_trading.binance_cpu_public_reads import (
-    SPOT_CANDLES,
-    SPOT_PRICE,
-    SpotReadSelection,
+    PublicReadSelection,
     market_read_reply,
     market_read_response,
 )
-from simple_ai_trading.binance_execution_scope import BINANCE_SPOT_TESTNET
+from simple_ai_trading.binance_execution_scope import (
+    BINANCE_FUTURES_TESTNET,
+    BINANCE_SPOT_TESTNET,
+)
 from simple_ai_trading.model import TrainedModel, serialize_model
 from simple_ai_trading.positions import PositionsStore, bot_client_order_id
 from simple_ai_trading.reconciliation import ReconciliationReport
@@ -33,6 +34,10 @@ from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 import test_autonomous as fixture
 
 
+SPOT_CANDLES = "/api/v3/klines"
+SPOT_PRICE = "/api/v3/ticker/price"
+USD_M_CANDLES = "/fapi/v1/klines"
+USD_M_PRICE = "/fapi/v1/ticker/price"
 _FIXTURE_WORKER = """
 from io import BytesIO
 from pathlib import Path
@@ -43,7 +48,7 @@ import requests
 from requests.structures import CaseInsensitiveDict
 from simple_ai_trading import binance_cpu_scoring as scoring
 
-mode = sys.argv[3]
+mode, origin, candles, price = sys.argv[3:7]
 calls = 0
 
 def fail(*args, **kwargs):
@@ -53,7 +58,7 @@ def get(self, url, *, params, timeout, allow_redirects, stream):
     global calls
     assert not self.trust_env and not self.auth and not allow_redirects and stream
     assert 'X-MBX-APIKEY' not in self.headers and timeout == 10
-    assert params['symbol'] == 'BTCUSDC'
+    assert url in {origin + candles, origin + price} and params['symbol'] == 'BTCUSDC'
     calls += 1
     marker = Path(sys.argv[2])
     update = marker.with_suffix('.next')
@@ -88,8 +93,13 @@ scoring._worker(int(sys.argv[1]))
 
 
 @pytest.fixture
-def market(monkeypatch, tmp_path):
-    for name in ("BINANCE_BASE_URL", "BINANCE_SPOT_BASE_URL"):
+def market(request, monkeypatch, tmp_path):
+    market_type = getattr(request, "param", "spot")
+    for name in (
+        "BINANCE_BASE_URL",
+        "BINANCE_SPOT_BASE_URL",
+        "BINANCE_FUTURES_BASE_URL",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(
         requests.Session,
@@ -97,15 +107,25 @@ def market(monkeypatch, tmp_path):
         lambda *a, **k: pytest.fail("unexpected venue call"),
     )
     client = BinanceClient(
-        "offline-placeholder", "synthetic", max_calls_per_minute=2000
+        "offline-placeholder",
+        "synthetic",
+        market_type=market_type,
+        max_calls_per_minute=2000,
     )
     client.session.trust_env = False
-    runtime = RuntimeConfig(symbol="BTCUSDC", interval="15m", compute_backend="cpu")
+    runtime = RuntimeConfig(
+        symbol="BTCUSDC", interval="15m", compute_backend="cpu", market_type=market_type
+    )
+    candles, price = (
+        (SPOT_CANDLES, SPOT_PRICE)
+        if market_type == "spot"
+        else (USD_M_CANDLES, USD_M_PRICE)
+    )
     model = TrainedModel([0.6], 0.1, 1, 1, [0.0], [1.0])
     marker = tmp_path / "attempts.txt"
 
     def launch(mode):
-        script = tmp_path / "synthetic_spot_reader.py"
+        script = tmp_path / "synthetic_public_reader.py"
         script.write_text(_FIXTURE_WORKER, encoding="utf-8")
         monkeypatch.setattr(
             scoring,
@@ -117,6 +137,9 @@ def market(monkeypatch, tmp_path):
                 fd,
                 str(marker),
                 mode,
+                client.base_url,
+                candles,
+                price,
             ],
         )
 
@@ -124,12 +147,13 @@ def market(monkeypatch, tmp_path):
     client.session.close()
 
 
-def test_spot_worker_keeps_native_retries_parser_and_rate_metadata(market):
+@pytest.mark.parametrize("market", ["spot", "futures"], indirect=True)
+def test_public_worker_keeps_native_retries_parser_and_rate_metadata(market):
     client, runtime, model, marker, launch = market
     launch("retry-and-price")
     with scoring.cpu_scoring_session(lambda: False):
         session = scoring._active_session.get()
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             candles = client.get_klines(runtime.symbol, runtime.interval, limit=300)
             assert len(candles) == 1 and candles[0].close == 102.0
             assert candles[0].trade_count == 9
@@ -138,7 +162,8 @@ def test_spot_worker_keeps_native_retries_parser_and_rate_metadata(market):
                 "X-MBX-USED-WEIGHT-1M": "2"
             }
             assert client.get_symbol_price(runtime.symbol)[0] == 127.2
-            assert client.last_request_info["path"] == SPOT_PRICE
+            expected = SPOT_PRICE if runtime.market_type == "spot" else USD_M_PRICE
+            assert client.last_request_info["path"] == expected
         process = session._resources[1]
         assert session._sequence == 3 and marker.read_text() == "3"
     assert process.poll() is not None
@@ -149,7 +174,7 @@ def test_spot_worker_keeps_transport_json_and_binance_code_retries(market, monke
     launch("errors")
     monkeypatch.setattr(scoring._ScoreSession, "wait", lambda *_: None)
     with scoring.cpu_scoring_session(lambda: False):
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             candles = client.get_klines(runtime.symbol, runtime.interval, limit=300)
     assert candles[0].close == 102.0 and marker.read_text() == "4"
     assert client.last_request_info["attempts"] == 4
@@ -170,7 +195,7 @@ def test_public_decision_scope_leaves_other_api_routes_on_the_original_session(
         return response
 
     with scoring.cpu_scoring_session(lambda: False):
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             monkeypatch.setattr(client.session, "request", request)
             assert client.ping() == {}
             assert (
@@ -186,6 +211,7 @@ def test_public_decision_scope_leaves_other_api_routes_on_the_original_session(
     assert paths[0][1].endswith("/api/v3/ping") and not marker.exists()
 
 
+@pytest.mark.parametrize("market", ["spot", "futures"], indirect=True)
 def test_normal_decision_reads_the_fallback_price_from_the_owned_worker(
     market, monkeypatch, tmp_path
 ):
@@ -205,15 +231,18 @@ def test_normal_decision_reads_the_fallback_price_from_the_owned_worker(
     assert marker.read_text() == "3"
 
 
+@pytest.mark.parametrize("market", ["spot", "futures"], indirect=True)
 @pytest.mark.parametrize("mode", ["blocked", "retry"])
-def test_stop_interrupts_spot_response_wait_and_retry_delay(market, monkeypatch, mode):
+def test_stop_interrupts_public_response_wait_and_retry_delay(
+    market, monkeypatch, mode
+):
     client, runtime, model, marker, launch = market
     launch(mode)
     retry_waits = []
     monkeypatch.setattr(scoring, "sleep", retry_waits.append)
     stop = marker.exists if mode == "blocked" else lambda: bool(retry_waits)
     with scoring.cpu_scoring_session(stop):
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             session = scoring._active_session.get()
             with pytest.raises(scoring._ScoringStopped, match="operator Stop"):
                 client.get_klines(runtime.symbol, runtime.interval, limit=300)
@@ -233,16 +262,17 @@ def test_stop_interrupts_pacing_before_the_worker_sends_a_public_request(
     pauses = []
     monkeypatch.setattr(scoring, "sleep", pauses.append)
     with scoring.cpu_scoring_session(lambda: bool(pauses)):
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             with pytest.raises(scoring._ScoringStopped, match="operator Stop"):
                 client.get_klines(runtime.symbol, runtime.interval, limit=300)
             assert not marker.exists() and pauses == [scoring._CONTROL_POLL_SECONDS]
 
 
-def test_spot_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocked(
+@pytest.mark.parametrize("market", ["spot", "futures"], indirect=True)
+def test_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocked(
     market, tmp_path, monkeypatch, enrolled_binance_runtime
 ):
-    client, _runtime, model, marker, launch = market
+    client, runtime, model, marker, launch = market
     launch("blocked")
     gateway = fixture.FakeClient(price=125.0)
     config = fixture._make_config(tmp_path, dry_run=False, stop_after_iterations=1)
@@ -251,11 +281,17 @@ def test_spot_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocke
     owned = replace(
         owned,
         dry_run=False,
+        market_type=runtime.market_type,
         exchange_status="FILLED",
         open_client_order_id=bot_client_order_id(owned.id, "open"),
     )
-    fixture._stage_scoped_live_position(store, owned)
-    authority = enrolled_binance_runtime(store, client.execution_scope())
+    scope = client.execution_scope()
+    requested = replace(owned, exchange_status="PENDING_OPEN")
+    owned = replace(owned, open_exchange_order_id="fixture-open")
+    store.opening_intents.prepare(requested, scope=scope)
+    store.record_open(owned)
+    store.opening_intents.record_complete(requested, owned, scope=scope)
+    authority = enrolled_binance_runtime(store, scope)
     started = []
     spawn = scoring.start_owned_socket_worker
 
@@ -266,7 +302,10 @@ def test_spot_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocke
 
     def place_order(*args, **kwargs):
         assert marker.read_text() == "1" and started[0].poll() is None
-        return gateway.place_order(*args, **kwargs)
+        response = gateway.place_order(*args, **kwargs)
+        if runtime.market_type == "futures":
+            response["positionSide"] = "BOTH"
+        return response
 
     monkeypatch.setattr(scoring, "start_owned_socket_worker", retain_child)
     monkeypatch.setattr(client, "get_exchange_info", lambda: {"rateLimits": []})
@@ -313,7 +352,11 @@ def test_spot_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocke
     try:
         result = run_loop(
             client,
-            replace(fixture._runtime(), compute_backend="cpu"),
+            replace(
+                fixture._runtime(),
+                compute_backend="cpu",
+                market_type=runtime.market_type,
+            ),
             strategy,
             config,
             decision_fn=decision,
@@ -328,6 +371,7 @@ def test_spot_stop_reaches_the_owned_reduction_while_the_candle_reader_is_blocke
     assert result.exit_reason == "operator-stop" and result.closed_trades == 1
     assert result.opened_trades == 0 and not store.load_open(strict=True)
     assert [order["side"] for order in gateway.orders] == ["SELL"]
+    assert gateway.orders[0]["reduceOnly"] == (runtime.market_type == "futures")
     assert store.load_ledger()[0].exit_price == 125.0
     assert len(started) == 1 and started[0].poll() is not None
 
@@ -336,17 +380,17 @@ def test_public_read_profile_keeps_custom_transport_and_venue_selection(market):
     client, runtime, model, _marker, _launch = market
     with scoring.cpu_scoring_session(lambda: False):
         session = scoring._active_session.get()
-        with scoring.autonomous_spot_reads(
+        with scoring.autonomous_public_reads(
             client, replace(runtime, market_type="futures"), model
         ):
-            assert session._spot_reads is None
+            assert session._public_reads is None
         client.session.proxies["https"] = "http://proxy.example.invalid:9999"
-        with scoring.autonomous_spot_reads(client, runtime, model):
-            assert session._spot_reads is None
+        with scoring.autonomous_public_reads(client, runtime, model):
+            assert session._public_reads is None
         client.session.proxies.clear()
         client.session.auth = ("off-scope", "synthetic")
-        with scoring.autonomous_spot_reads(client, runtime, model):
-            assert session._spot_reads is None
+        with scoring.autonomous_public_reads(client, runtime, model):
+            assert session._public_reads is None
 
 
 def test_active_spot_reader_rejects_changed_selection_and_reports_dead_peer(
@@ -354,14 +398,14 @@ def test_active_spot_reader_rejects_changed_selection_and_reports_dead_peer(
 ):
     client, runtime, model, _marker, _launch = market
     with scoring.cpu_scoring_session(lambda: False):
-        with scoring.autonomous_spot_reads(client, runtime, model):
+        with scoring.autonomous_public_reads(client, runtime, model):
             session = scoring._active_session.get()
         with pytest.raises(BinanceAPIError, match="scope changed"):
-            with scoring.autonomous_spot_reads(
+            with scoring.autonomous_public_reads(
                 client, replace(runtime, symbol="ETHUSDC"), model
             ):
                 pytest.fail("a changed Spot selection was admitted")
-        transport = session.public_transport(client, model, session._spot_reads)
+        transport = session.public_transport(client, model, session._public_reads)
         monkeypatch.setattr(session, "_exchange", Mock(side_effect=EOFError))
         with pytest.raises(requests.RequestException, match="worker unavailable"):
             transport.request(
@@ -369,20 +413,36 @@ def test_active_spot_reader_rejects_changed_selection_and_reports_dead_peer(
             )
 
 
-def test_invalid_spot_selection_preserves_the_public_endpoint_contract(market):
+@pytest.mark.parametrize("market", ["spot", "futures"], indirect=True)
+def test_invalid_selection_preserves_the_public_endpoint_contract(market):
     client, runtime, model, marker, launch = market
     launch("retry-and-price")
+    maximum = 1000 if runtime.market_type == "spot" else 1500
     with scoring.cpu_scoring_session(lambda: False):
-        with scoring.autonomous_spot_reads(client, runtime, model):
-            with pytest.raises(BinanceAPIError, match="limit up to 1000"):
-                client.get_klines(runtime.symbol, runtime.interval, limit=1001)
+        with scoring.autonomous_public_reads(client, runtime, model):
+            with pytest.raises(BinanceAPIError, match=f"limit up to {maximum}"):
+                client.get_klines(runtime.symbol, runtime.interval, limit=maximum + 1)
     assert not marker.exists()
+
+
+def test_usdm_observation_binds_native_cadence_market_and_origin():
+    with pytest.raises(ValueError, match="testnet or demo origin"):
+        PublicReadSelection(BINANCE_SPOT_TESTNET, "futures", "BTCUSDC", "15m")
+    with pytest.raises(ValueError, match="not supported on futures"):
+        PublicReadSelection(BINANCE_FUTURES_TESTNET, "futures", "BTCUSDC", "1s")
+    selection = PublicReadSelection(
+        BINANCE_FUTURES_TESTNET, "futures", "BTCUSDC", "15m"
+    )
+    parameters = {"symbol": "BTCUSDC", "interval": "15m", "limit": 1500}
+    selection.validate(BINANCE_FUTURES_TESTNET + USD_M_CANDLES, parameters, 10)
+    with pytest.raises(ValueError, match="session selection"):
+        selection.validate(BINANCE_FUTURES_TESTNET + SPOT_CANDLES, parameters, 10)
 
 
 def test_worker_response_retains_body_and_never_treats_redirect_as_observation(
     monkeypatch,
 ):
-    selection = SpotReadSelection(BINANCE_SPOT_TESTNET, "BTCUSDC", "15m")
+    selection = PublicReadSelection(BINANCE_SPOT_TESTNET, "spot", "BTCUSDC", "15m")
     request = {
         "url": BINANCE_SPOT_TESTNET + SPOT_PRICE,
         "params": {"symbol": "BTCUSDC"},
@@ -410,8 +470,8 @@ def test_worker_response_retains_body_and_never_treats_redirect_as_observation(
 
 def test_spot_worker_rejects_invalid_scope_and_stream_bound(monkeypatch):
     with pytest.raises(ValueError, match="testnet or demo"):
-        SpotReadSelection("https://example.invalid", "BTCUSDC", "15m")
-    selection = SpotReadSelection(BINANCE_SPOT_TESTNET, "BTCUSDC", "15m")
+        PublicReadSelection("https://example.invalid", "spot", "BTCUSDC", "15m")
+    selection = PublicReadSelection(BINANCE_SPOT_TESTNET, "spot", "BTCUSDC", "15m")
     with pytest.raises(ValueError, match="session selection"):
         selection.validate(BINANCE_SPOT_TESTNET + SPOT_PRICE, {"symbol": "ETHUSDC"}, 10)
     with pytest.raises(ValueError, match="one selected symbol"):
@@ -469,8 +529,9 @@ def test_worker_uses_the_bound_public_selection(
     serialize_model(model, source)
     binding = {"path": str(source), "sha256": scoring._model_digest(source)}
     if selected:
-        binding["spot_reads"] = {
+        binding["public_reads"] = {
             "origin": BINANCE_SPOT_TESTNET,
+            "market_type": "spot",
             "symbol": runtime.symbol,
             "interval": runtime.interval,
         }

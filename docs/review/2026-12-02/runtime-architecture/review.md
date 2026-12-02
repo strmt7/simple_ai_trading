@@ -76,6 +76,21 @@ The hosted Windows launcher and layout step passed the new Win32 probe.
 
 [Historical restoration and audit result](../historical-input-restoration/review.md)
 
+## USD-M observation and recovery review
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `binance_execution_scope.py` | 1–59 | `6b1fd582232cb17d8e82f9337537318349f3adac` | The two products share an explicit testnet and demo origin contract. The scope still binds the signed account key fingerprint. |
+| `binance_cpu_public_reads.py` | 1–157 | `4800df54267fe9ff2cf8425fe7af421a7d44165b` | Both products bind the existing candle and ticker routes, exact observed symbol and native interval. The worker applies each product's established limit and retains the preceding response bounds. |
+| `binance_cpu_scoring.py` | 90–150, 155–175, 227–263, 342–385, 421–460 | `f7e48aad2fe50de505640bea2e1d8c677e69e02c` | Bootstrap and requests bind the product alongside the accepted model. The same parent transport owns pacing, retry and Stop, with the original session used for unsupported transport settings. |
+| `api.py` | 38–46, 303–335, 1017–1040, 1277–1283 | `23655e6be6c48dd708a442508226ee24602adb93` | The worker and ordinary API methods share the exact public endpoints. The existing parser and signed dispatch are independent of that route selection. |
+| `cli.py` | 17812–17907 | `47028dc708a19fe19a756e8235af96075c9e2402` | Model admission and candle availability choose the same observation scopes through the normal entry point. Causal feature admission and the parent decision remain intact. |
+
+The next recovery ranges show that terminal order and trade evidence can be
+retained for USD-M, while filled application still requires native cash and
+lot evidence. Keep that qualification independent from public observations.
+[Owned USD-M verification](../binance-owned-usdm-observations/evidence.json) · [Cash evidence](../../2026-12-01/usdm-terminal-cash-evidence/review.md)
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer

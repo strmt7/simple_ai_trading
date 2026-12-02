@@ -39,8 +39,7 @@ from .binance_cpu_features import (
 from .binance_cpu_public_reads import (
     PUBLIC_REPLY_BYTES,
     PUBLIC_REQUEST_BYTES,
-    SPOT_DECISION_READS,
-    SpotReadSelection,
+    PublicReadSelection,
     market_read_reply,
     market_read_response,
 )
@@ -99,8 +98,8 @@ def _worker(descriptor: int) -> None:
         if _model_digest(path) != config["sha256"]:
             raise ValueError("CPU scoring model snapshot changed during loading")
         market = (
-            SpotReadSelection(**config["spot_reads"])
-            if "spot_reads" in config
+            PublicReadSelection(**config["public_reads"])
+            if "public_reads" in config
             else None
         )
         http = (
@@ -125,7 +124,7 @@ def _worker(descriptor: int) -> None:
             if set(request) == {"sequence", "public_read"}:
                 if market is None or http is None or size > PUBLIC_REQUEST_BYTES:
                     raise ValueError(
-                        "Spot decision worker has no matching public read scope"
+                        "Market decision worker has no matching public read scope"
                     )
                 result = market_read_reply(http, market, request["public_read"])
                 channel.sendall(
@@ -159,7 +158,7 @@ class _ScoreSession:
         self._resources = None
         self._snapshot: TemporaryDirectory | None = None
         self._model: TrainedModel | None = None
-        self._spot_reads: SpotReadSelection | None = None
+        self._public_reads: PublicReadSelection | None = None
         self._sequence = 0
 
     def close(self) -> None:
@@ -242,8 +241,8 @@ class _ScoreSession:
             "path": str(source),
             "sha256": _model_digest(source),
         }
-        if self._spot_reads is not None:
-            binding["spot_reads"] = asdict(self._spot_reads)
+        if self._public_reads is not None:
+            binding["public_reads"] = asdict(self._public_reads)
         bootstrap = _encode(binding)
         self._raise_if_stopped()
         if monotonic() >= deadline:
@@ -341,13 +340,15 @@ class _ScoreSession:
         )
 
     def public_transport(
-        self, client: BinanceClient, model: TrainedModel, selection: SpotReadSelection
+        self, client: BinanceClient, model: TrainedModel, selection: PublicReadSelection
     ) -> _PublicDecisionTransport:
-        if self._spot_reads is None:
+        if self._public_reads is None:
             self.close()
-            self._spot_reads = selection
-        elif self._spot_reads != selection:
-            raise BinanceAPIError("Spot decision read scope changed during the session")
+            self._public_reads = selection
+        elif self._public_reads != selection:
+            raise BinanceAPIError(
+                "Market decision read scope changed during the session"
+            )
 
         def request(url: str, params: dict, timeout: float) -> requests.Response:
             try:
@@ -365,7 +366,7 @@ class _ScoreSession:
                 )
             except (OSError, EOFError) as exc:
                 raise requests.RequestException(
-                    "Spot decision read worker unavailable"
+                    "Market decision read worker unavailable"
                 ) from exc
             if isinstance(result, requests.RequestException):
                 raise result
@@ -373,7 +374,7 @@ class _ScoreSession:
 
         return _PublicDecisionTransport(
             client,
-            SPOT_DECISION_READS,
+            selection.endpoints,
             lambda: self._connect(model),
             request,
             self.wait,
@@ -417,7 +418,7 @@ def prepare_autonomous_rows(
 
 
 @contextmanager
-def autonomous_spot_reads(
+def autonomous_public_reads(
     client: BinanceClient, runtime: RuntimeConfig, model: TrainedModel | None
 ) -> Iterator[None]:
     session = _active_session.get()
@@ -425,7 +426,7 @@ def autonomous_spot_reads(
         session is None
         or type(client) is not BinanceClient
         or type(model) is not TrainedModel
-        or runtime.market_type != "spot"
+        or client.market_type != runtime.market_type
     ):
         yield
         return
@@ -447,8 +448,8 @@ def autonomous_spot_reads(
         yield
         return
     scope = client.execution_scope()
-    selection = SpotReadSelection(
-        scope.origin, runtime.symbol.upper(), runtime.interval
+    selection = PublicReadSelection(
+        scope.origin, scope.market_type, runtime.symbol.upper(), runtime.interval
     )
     with _bind_public_decision_transport(
         session.public_transport(client, model, selection)

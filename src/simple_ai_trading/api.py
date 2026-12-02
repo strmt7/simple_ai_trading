@@ -38,6 +38,8 @@ from .binance_execution_scope import (
 
 BINANCE_SPOT_LIVE = "https://api.binance.com"
 BINANCE_FUTURES_LIVE = "https://fapi.binance.com"
+_PUBLIC_CANDLE_ENDPOINT = {"spot": "/api/v3/klines", "futures": "/fapi/v1/klines"}
+_PUBLIC_PRICE_ENDPOINT = {"spot": "/api/v3/ticker/price", "futures": "/fapi/v1/ticker/price"}
 _MAX_FUTURES_LEVERAGE = int(MAX_AUTONOMOUS_LEVERAGE)
 _RETRY_HTTP_STATUSES = {418, 429, 500, 502, 503, 504}
 _RETRY_BAPI_CODES = {-1003, -1007}
@@ -1034,7 +1036,7 @@ class BinanceClient:
         if end_time is not None:
             params["endTime"] = end_time
 
-        endpoint = "/api/v3/klines" if self.market_type == "spot" else "/fapi/v1/klines"
+        endpoint = _PUBLIC_CANDLE_ENDPOINT[self.market_type]
         payload = self._request_list("GET", endpoint, params=params, label="kline")
         return [self._parse_kline_row(row) for row in payload]
 
@@ -1273,11 +1275,7 @@ class BinanceClient:
             raise BinanceAPIError(str(exc)) from None
 
     def get_symbol_price(self, symbol: str) -> Tuple[float, int]:
-        endpoint = (
-            "/api/v3/ticker/price"
-            if self.market_type == "spot"
-            else "/fapi/v1/ticker/price"
-        )
+        endpoint = _PUBLIC_PRICE_ENDPOINT[self.market_type]
         data = self._request_dict(
             "GET", endpoint, {"symbol": symbol}, label="symbol price"
         )

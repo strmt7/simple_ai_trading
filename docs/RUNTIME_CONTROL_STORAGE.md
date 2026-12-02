@@ -106,12 +106,13 @@ With the CPU backend selected for a signed session, the normal strategy computes
 candle features and scores the model in an owned process. It only uses candles
 that closed by the start of the fetch. The parent checks Stop during both
 requests and can reach owned reduction while the child is blocked, then reap it.
-On a standard direct Spot connection, the worker also reads candles and the
-fallback price. The parent retains the Binance client's request pacing and
-retry handling. After Stop interrupts a decision, the provisional close can
-use the last known mark or the owned entry basis. The terminal fill determines
-the recorded exit price. USD-M, configured transports and optional external
-inputs still need independent acceptance.
+On standard direct Spot and USD-M connections, the worker also reads candle
+and fallback-price data within the selected product, origin, symbol and
+interval. The parent retains the Binance client's pacing and retry handling.
+After Stop interrupts a decision, the provisional close can use the last
+known mark or the owned entry basis. The terminal fill determines the recorded
+exit price. Configured transports and optional external inputs still need
+independent acceptance. [USD-M observation verification](review/2026-12-02/binance-owned-usdm-observations/evidence.json)
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after

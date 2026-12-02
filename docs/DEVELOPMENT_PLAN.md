@@ -354,7 +354,11 @@ bounds the public candle and price reads for a direct Spot connection. The
 parent retains native interpretation, pacing and retry handling. The
 interrupted-decision path reaches owned reduction before reaping the public
 reader. Verify the supported native build and extend independent supervision
-to USD-M, configured transports and optional external signals.
+to configured transports and optional external signals.
+[Owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json)
+reuse that worker for the direct futures candle and ticker routes. An offline
+Stop test reaches a reduce-only order while the original reader is blocked.
+Qualify configured input routes and supported native profiles independently.
 
 The independent gateway and all-writer acceptance remain open.
 

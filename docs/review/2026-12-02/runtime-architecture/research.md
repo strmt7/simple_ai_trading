@@ -110,9 +110,8 @@ after completed fixture directories were removed. [Provider setup](https://githu
 | Polymarket create order | 308, then 200 | `8ed0e983bbe9229a3483dd59d1ef8abc32e672fba668d1b71d50c9be846817b0` | Redirect exceeded the frozen exact-document scope. |
 | Polymarket user channel | 308, then 200 | `c60b8e44348b63c0dfe0210594b31fff764ad10e13b929cb3d3d68e18234ec24` | Redirect exceeded the frozen exact-document scope. |
 
-Continue with an independently published USD-M contract and an immutable
-Polymarket connector source. Expand native keyboard and accessibility
-acceptance on a fixed installed build. [Architecture review](review.md)
+Continue physical native keyboard and accessibility acceptance on the
+intended installed build. [Architecture review](review.md)
 
 ## Historical source reconstruction
 
@@ -126,3 +125,35 @@ the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/do
 | --- | --- | --- |
 | `git ls-tree` | 200 | `6296bb4222a81ff15fb331901740761b16a69403e874c2409ecb6029b0c4cd40` |
 | `git archive` | 200 | `666150a2f46f1235a0e84d137cd79d4c81bc6f4d62f38cb79e1f26defa3e2c5b` |
+
+## Native venue publishers
+
+- The December Binance CLI publisher documents the USD-M `GET /fapi/v1/klines`
+  and both price ticker versions. Keep the existing single-symbol
+  `GET /fapi/v1/ticker/price` call with its established parser and accounting.
+  The older connector describes a smaller candle limit, and the current
+  generated-client capture did not establish the numeric maximum. The worker
+  reuses this application's existing product-specific interval and limit
+  contract. Validate the applicable native limit on a qualified venue profile.
+  [Current Binance CLI publisher](https://github.com/binance/binance-cli/blob/f7c7e4ee5e36f27e7712cfa28c91b1bc2597ae87/examples/derivatives-trading-usds-futures.md) · [Earlier connector](https://github.com/binance/binance-futures-connector-python/blob/a6bfbbf10fe2c1b4eb76fc24ffb82eb94bf9df89/binance/um_futures/market.py)
+- The Binance SDK publisher binds native USD-M order and account trade reads
+  to distinct routes. Keep signed recovery and order ownership separately
+  bound when qualifying filled USD-M application. Verify the exact margin
+  asset, lot basis and attributable cash before applying inventory.
+  [Binance SDK trade client](https://github.com/binance/binance-connector-python/blob/da0538e188d5d367cbe947dc49aa23aa5781fef5/clients/derivatives_trading_usds_futures/src/binance_sdk_derivatives_trading_usds_futures/rest_api/api/trade_api.py)
+- The installed Polymarket connector pin is `v1.2.1` at
+  `1796826db2546e14f63e30626c8ce09d8d68cf29`. It exposes an exact order lookup
+  and a separate one-page trade method. Its general trade method follows
+  cursors until the venue terminates the list. A caller-owned fill budget can
+  use the one-page method and require terminal completion before applying
+  reconciliation. Verify duplicates, missing rows and completion status.
+  [Pinned client](https://github.com/Polymarket/py-clob-client-v2/blob/1796826db2546e14f63e30626c8ce09d8d68cf29/py_clob_client_v2/client.py) · [Pinned endpoints](https://github.com/Polymarket/py-clob-client-v2/blob/1796826db2546e14f63e30626c8ce09d8d68cf29/py_clob_client_v2/endpoints.py)
+
+| Source | Native status | Retained result SHA-256 | Disposition |
+| --- | --- | --- | --- |
+| Current Binance generated market client | 200 | `b2b413576d83537bd60156cca608faed54ea9ab8d530fbb4639b6d84c0d0a76e` | Frozen numeric maximum term was absent. |
+| Current Binance generated trade client | 200 | `888c404b59cc74b2735a18b173590d112d84fb557cb787208ca179200eb01073` | Accepted for endpoint and order binding. |
+| Binance CLI USD-M examples | 200 | `cdae8d649b383b595f9abb5a6c5b8c571d6422e21ff02e0e58030d1e80eae16b` | Accepted for both price routes and the candle route. |
+| Earlier Binance futures connector | 200 | `3e15517fb8a323cdb8c4e4fd9c61ee0c6db50cfdabcaa6287db1bcd78d1f1be1` | Accepted as the earlier connector contract. |
+| Pinned Polymarket client | 200 | `825a29c2313ee42fdce6965424c493895d405305a5dc88ce62e20eecb25c0bac` | Accepted for per-order and paginated trade semantics. |
+| Pinned Polymarket endpoints | 200 | `55ac61298cc32e5cf4bedbd331ec14c60e9bfed2269c2ff320b62f8bf3782541` | Accepted for distinct read and write endpoints. |

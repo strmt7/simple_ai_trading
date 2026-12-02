@@ -1,0 +1,70 @@
+{
+  "parent": "3545df1e234d7927d4ac01ec6fc20bff9ca496c1",
+  "verified_change_sha256": "c820eef5a917b8e4554fcd79fe5dc8aeedb9e4aed0e964a434a87286322d2016",
+  "verified_change_paths": [".github", "tools", "src", "tests"],
+  "scope": "Built-in signed Binance USD-M CPU decisions on a standard direct testnet or demo connection, exercised with synthetic responses.",
+  "native_routes": ["GET /fapi/v1/klines", "GET /fapi/v1/ticker/price"],
+  "limits": {
+    "usd_m_candles_per_request": 1500,
+    "spot_candles_per_request": 1000,
+    "source": "Existing product-specific intervals and limits in src/simple_ai_trading/intervals.py",
+    "usd_m_native_one_second_candles_admitted": false
+  },
+  "validation": {
+    "focused_linux_python_313": {
+      "passed": 334,
+      "skipped": 1,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "322e44d48da38113c25f2b5cabf3cedb61a0bd963011e575b68f061379195a67",
+      "additional_model_admission_passed": 42,
+      "admission_junit_sha256": "1bd68ba6c4ccdd11e065ebe719ea69bb94ea5decf157eadacd49ffa138ba0e84",
+      "changed_application_lines_covered": 35,
+      "changed_application_lines": 35,
+      "changed_line_report_sha256": "d582ad9a69a209a7e440cecb48d24565078922b0e7f33873e6dd832f4dad30bb"
+    },
+    "locked_linux_python_311": {
+      "passed": 135,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "ecbd5fc46eb5852b15d43d1ddcfe1df8221b3f255de75369712e4e473ee3926f"
+    },
+    "full_local_linux_python_313": {
+      "passed": 11338,
+      "skipped": 91,
+      "failed": 8,
+      "errors": 0,
+      "matches_remaining_original_input_cases": true,
+      "provenance_audit_passed": true,
+      "failed_cases_sha256": "5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7",
+      "junit_sha256": "5db32aa668880c88fe636ff7848c8433ef1f0ebde911a2e1ed208ca3b9c86858"
+    },
+    "installed_locked_linux_wheel": {
+      "wheel_sha256": "10f4db42f127477e469f3348e3763519e6099dd2bc6d12d2d0083c4a0faac525",
+      "probe_receipt_sha256": "4d7547badab172c829875a4f64df83e1adae54cba154da3213a5b3ffaff0f351",
+      "python": "managed 3.13.17",
+      "synthetic_candles": 1500,
+      "same_full_decision_as_in_process_reference": true,
+      "native_retry_attempts": 2,
+      "rate_limit_metadata_preserved": true,
+      "owned_child_reaped": true,
+      "venue_requests": 0
+    },
+    "normal_session_regressions": {
+      "native_candle_and_ticker_routes": true,
+      "bound_market_origin_symbol_interval_and_limit": true,
+      "stop_interrupts_blocked_response_and_retry_delay": true,
+      "durable_stop_reaches_reduce_only_order_while_worker_is_blocked": true,
+      "no_optional_quote_before_reduction_after_interruption": true,
+      "exit_price_from_terminal_native_fill": true,
+      "spot_regression_exercised": true,
+      "configured_and_injected_transports_stay_in_original_client": true
+    }
+  },
+  "remaining_acceptance": [
+    "Exercise the new USD-M cases on an extracted Windows candidate.",
+    "Qualify the native limit, freshness, configured input routes and account scope on an authorized supported profile.",
+    "Complete filled USD-M cash and lot application independently of public observation containment."
+  ]
+}
