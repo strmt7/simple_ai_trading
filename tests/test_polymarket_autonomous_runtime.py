@@ -1883,7 +1883,11 @@ def test_stalled_decision_does_not_delay_forced_exit(
             evaluation_released.set()
             await asyncio.wait_for(task, timeout=3)
             if pending is not None:
-                await asyncio.wait_for(asyncio.shield(pending), timeout=1)
+                # The retirement callback can still be queued when the
+                # provider task is already done.
+                finished, _ = await asyncio.wait({pending}, timeout=1)
+                assert finished == {pending}
+                pending.result()
 
         assert supervisor.snapshot().stop_completed
         assert supervisor.snapshot().decisions == 0

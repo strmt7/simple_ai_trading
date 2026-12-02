@@ -158,6 +158,7 @@ jobs:
             tests/test_polymarket_sdk_transport.py::test_owned_loopback_stop_budget_counts_startup_slot_wait \
             tests/test_polymarket_sdk_transport.py::test_owned_write_queue_finishes_at_stop_admission_cutoff \
             tests/test_polymarket_sdk_transport.py::test_owned_stop_dispatch_cold_start_uses_admission_cutoff \
+            tests/test_polymarket_live.py::test_stop_recovers_missing_order_only_from_timely_full_confirmed_fills \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"

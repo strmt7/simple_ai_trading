@@ -85,3 +85,61 @@ Continue with configured transport contention, replacement supervision and
 the intended account profile. Preserve verified outcomes and the original
 obligations through restart and requalify the exact installed implementation.
 [Supervisor Stop review](../polymarket-stop-supervisor/review.md) · [Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety)
+## Stop with a missing order view after process exit
+
+Two installed Python 3.14 processes shared one synthetic enrolled SQLite
+3.53.1 profile. The original process left a live order and exited without
+releasing its lease. The replacement latched Stop, retained the original
+lease and was refused a new opening. Both venue order views omitted the
+order. On `72966dc`, Stop ended at cancellation with the order in
+`cancel_unknown`. A separate reconciliation of the same synthetic venue
+read the exact confirmed fill and recovered the full owned quantity. The
+reproduction receipt SHA-256 was
+`e4e7d892120e5cb4c04e5258b1fc455b7e5d61064955949fe0c867bc131fb7ea`.
+
+When Stop finds missing order views and has no proven cancellation targets,
+it now checks fills for those exact local order identities and markets. The
+same Stop deadline bounds collection and evidence admission. The ledger
+validates identity and applies its existing fill accounting. This recovery
+requires confirmed fills for the full signed quantity before moving an
+unknown order to `filled`. Partial or provisional evidence retains the open
+obligation. The handler rejects an unrequested order and checks for an
+intervening ledger transition. An expired fill read yields pending Stop.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `polymarket_live.py` | 40–61, 3970–3989, 4782–4920 | `006e7a67a2f481f1128f64650c34e76265968194` | One scoped fill selector serves reconciliation and the Stop fallback. The fallback runs after the cancellation view, preserves the original deadline and applies only full confirmed evidence. |
+| `polymarket_live_stop.py` | 67–116, 149–192 | `253a18ec779ed1081f4c418dd4be511e721bb91f` | The original enrolled close guard and in-budget flatness checks continue through owned reduction and final reconciliation. |
+| `tests/test_polymarket_live.py` | 1778–1896 | `269e7962698cd23191212a22ab9b1462f58c6d50` | Six cases cover full fill, concurrent evidence application, partial fill, provisional fill, late response and unrequested identity. |
+
+The final installed rehearsal used a fresh synthetic profile. The owner
+exited without running lease cleanup. A second process recovered the fill,
+submitted one synthetic close, verified flatness and retained the original
+Stop epoch and lease. The fixture observed zero cancellation writes. The
+CLI applies its existing stale-lease completion after owned flatness. The
+receipt SHA-256 was
+`4fc0f95696db41bed4d3b60b97576d744d8a886963a9d509bd67a118311afe29`.
+
+A second installed rehearsal ran the ordinary `polymarket-live` Stop
+command against the synthetic venue. The first process's heartbeat was
+older than the accepted age. The replacement recovered the exact fill,
+closed the owned lot and completed the same durable SQLite record as
+`stopped`. The epoch advanced once and the stale lease cleared after
+flatness. The receipt SHA-256 was
+`2d83d0c56c729daa0f1dad5505da3c05983ec7e4e0bef0ca2908ccbfc8a7035c`.
+
+The exact Python 3.13 scope passed 610 tests with 33 of 33 changed
+executable lines covered. JUnit SHA-256 was
+`97cc17eabd341911130b6f3e135ebcc1e3ef229e8add8f004a92805776c75239`.
+The installed Python 3.14.10 scope passed 122 tests with 16 optional skips
+using SQLite 3.53.1. All 599 wheel modules matched the execution source.
+The offline wheel SHA-256 was
+`4f21be505c52698ff852ad085e4e958abd29e6720f8b636c93448c7c0ea59a20`.
+The installed JUnit SHA-256 was
+`405aa6f6b5ca50be1357b87282b22c7bdf0f67a6ce8851f38eb194de94c95483`.
+
+The forced-exit regression now waits for the task's completion notification
+to observe retirement. A completed provider task can return through `shield`
+while its already registered retirement callback is still queued. The test
+still requires the owned exit before the provider finishes, zero accepted
+decisions and retirement of the provider slot.

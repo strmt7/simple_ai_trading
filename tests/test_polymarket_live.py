@@ -48,6 +48,7 @@ from simple_ai_trading.polymarket_live_risk import (
     PolymarketLiveRiskService,
     polymarket_live_risk_profile,
 )
+from simple_ai_trading.polymarket_live_stop import stop_owned_polymarket_exposure
 from simple_ai_trading.polymarket_live_v2 import PolymarketLiveCredentials
 from simple_ai_trading.polymarket_runtime_control import (
     PolymarketRuntimeControl,
@@ -1772,6 +1773,126 @@ def test_missing_owned_order_during_cancel_is_recorded_as_unknown(
     assert venue.cancel_calls == [(first_prepared.expected_order_id,)]
     assert ledger.record(first.intent_id).state == "cancelled"
     assert ledger.record(second.intent_id).state == "cancel_unknown"
+
+
+@pytest.mark.parametrize(
+    "evidence", ["full", "stream", "partial", "provisional", "late", "unrequested"]
+)
+def test_stop_recovers_missing_order_only_from_timely_full_confirmed_fills(
+    tmp_path: Path, evidence: str
+) -> None:
+    path = tmp_path / "restart.sqlite3"
+    control = PolymarketRuntimeControl(path)
+    control.provision_storage()
+    assert control.complete_stale_stop(exposure_closed=True)
+    original_lease = control.acquire()
+    before_restart = PolymarketLiveOrderLedger(path)
+    venue = FakeVenue()
+    intent = _intent()
+    prepared = _seed_live_order(before_restart, venue, intent)
+    after_restart = PolymarketLiveOrderLedger(path)
+    replacement = PolymarketRuntimeControl(path)
+    requested = replacement.request_stop(reason="operator_stop")
+    assert requested.lease_id == original_lease
+    confirmed = evidence in {"full", "stream"}
+    matching_quantity = "0.4" if evidence == "partial" else "1"
+    venue.fills = (
+        _fill(
+            intent,
+            prepared.expected_order_id,
+            quantity=matching_quantity,
+            status="MATCHED" if evidence == "provisional" else "CONFIRMED",
+        ),
+    )
+    venue.remote_positions = (
+        PolymarketRemotePosition(
+            market_id=intent.market_id,
+            token_id=intent.token_id,
+            quantity=Decimal(matching_quantity),
+            redeemable=False,
+        ),
+    )
+    coordinator = PolymarketLiveCoordinator(
+        venue, after_restart, risk_limits=RISK_LIMITS
+    )
+    clock = [0.0]
+
+    def fetch_fills(order_ids, *, market_ids):
+        if evidence == "late":
+            clock[0] = 2.0
+        if evidence == "unrequested":
+            return (replace(venue.fills[0], order_id=_order_id(42)),)
+        if (
+            evidence == "stream"
+            and after_restart.record(intent.intent_id).state == "cancel_unknown"
+        ):
+            after_restart.record_fill(venue.fills[0])
+            after_restart.transition(
+                intent.intent_id,
+                expected_states=("cancel_unknown",),
+                state="filled",
+                observed_at_ms=NOW_MS + 2,
+                remote_status="CONFIRMED",
+                matched_quantity=intent.quantity,
+            )
+        return FakeVenue.fills_for_orders(venue, order_ids, market_ids=market_ids)
+
+    def simulate_matched_close(close):
+        assert close.intent.closing_only
+        assert close.intent.parent_intent_id == intent.intent_id
+        assert close.intent.quantity == intent.quantity
+        venue.fills += (
+            _fill(
+                close.intent,
+                close.expected_order_id,
+                seed=2,
+                price=str(close.intent.limit_price),
+            ),
+        )
+        venue.remote_positions = ()
+        return PolymarketSubmission(True, close.expected_order_id, "matched")
+
+    venue.submission_factory = simulate_matched_close
+    venue.fills_for_orders = fetch_fills
+    settings = {
+        "coordinator": coordinator,
+        "ledger": after_restart,
+        "runtime_control": replacement,
+        "timeout_seconds": 2,
+        "monotonic": lambda: clock[0],
+        "sleep": lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+    }
+    if evidence in {"partial", "provisional"}:
+        with pytest.raises(PolymarketLiveUnknownState, match="lack terminal"):
+            stop_owned_polymarket_exposure(**settings)
+        assert after_restart.record(intent.intent_id).state == "cancel_unknown"
+        assert after_restart.order_fill_evidence(
+            prepared.expected_order_id
+        ).quantity == Decimal(matching_quantity)
+    elif evidence == "unrequested":
+        with pytest.raises(PolymarketLiveBlocked, match="unrequested order"):
+            stop_owned_polymarket_exposure(**settings)
+        assert after_restart.record(intent.intent_id).state == "cancel_unknown"
+        assert not after_restart.order_fill_evidence(
+            prepared.expected_order_id
+        ).has_active_fills
+    else:
+        payload, status = stop_owned_polymarket_exposure(**settings)
+        if confirmed:
+            assert status == 0 and payload["completed"]
+            assert len(payload["submitted_close_intent_ids"]) == 1
+            assert after_restart.record(intent.intent_id).state == "filled"
+            assert after_restart.owned_inventory() == ()
+        else:
+            assert status == 2 and payload["reason"] == "stop_timeout"
+            assert after_restart.record(intent.intent_id).state == "cancel_unknown"
+            assert not after_restart.order_fill_evidence(
+                prepared.expected_order_id
+            ).has_active_fills
+    assert venue.cancel_calls == []
+    assert venue.submit_calls == int(confirmed)
+    assert replacement.snapshot().lease_id == original_lease
+    assert replacement.snapshot().state == "stop_requested"
 
 
 def test_authenticated_stream_can_close_before_cancel_compare_and_swap(

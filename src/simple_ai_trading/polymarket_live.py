@@ -58,6 +58,7 @@ _REMOTE_ORDER_ACTIVE_STATUSES = frozenset({"LIVE"})
 _REMOTE_ORDER_TERMINAL_STATUSES = frozenset(
     {"INVALID", "CANCELED_MARKET_RESOLVED", "CANCELED", "MATCHED"}
 )
+_MISSING_TERMINAL_ORDER_EVIDENCE = "remote_order_absent_without_terminal_evidence"
 _REDEMPTION_TRANSITIONS = {
     "prepared": frozenset({"submitting", "failed"}),
     "submitting": frozenset({"submitted", "unknown", "failed"}),
@@ -3966,6 +3967,13 @@ class PolymarketLiveCoordinator:
             matched_quantity=remote.matched_quantity,
         )
 
+    def _order_fills(
+        self, records: Sequence[PolymarketLiveOrderRecord]
+    ) -> tuple[PolymarketRemoteFill, ...]:
+        order_ids = tuple(record.expected_order_id for record in records)
+        market_ids = tuple(sorted({record.intent.market_id for record in records}))
+        return self.venue.fills_for_orders(order_ids, market_ids=market_ids)
+
     def reconcile(self) -> PolymarketReconciliation:
         checkpoint = (
             None
@@ -3974,9 +3982,7 @@ class PolymarketLiveCoordinator:
         )
         now = int(time.time() * 1_000)
         targets = self.ledger.reconciliation_targets(observed_at_ms=now)
-        owned_ids = tuple(record.expected_order_id for record in targets)
-        market_ids = tuple(sorted({record.intent.market_id for record in targets}))
-        for fill in self.venue.fills_for_orders(owned_ids, market_ids=market_ids):
+        for fill in self._order_fills(targets):
             self.ledger.record_fill(fill)
         open_orders = self.venue.open_orders()
         remote_by_id = {order.order_id: order for order in open_orders}
@@ -4044,7 +4050,7 @@ class PolymarketLiveCoordinator:
                         observed_at_ms=now,
                         remote_status="MISSING",
                         matched_quantity=record.matched_quantity,
-                        failure_code="remote_order_absent_without_terminal_evidence",
+                        failure_code=_MISSING_TERMINAL_ORDER_EVIDENCE,
                     )
         result = self._reconcile_snapshot(
             open_orders=open_orders,
@@ -4773,6 +4779,43 @@ class PolymarketLiveCoordinator:
                     ) from None
                 raise
 
+    def _recover_missing_stop_fills(
+        self,
+        records: Sequence[PolymarketLiveOrderRecord],
+        *,
+        check_stop: Callable[[], None],
+    ) -> None:
+        check_stop()
+        fills = self._order_fills(records)
+        check_stop()
+        order_ids = {record.expected_order_id for record in records}
+        if any(fill.order_id not in order_ids for fill in fills):
+            raise PolymarketLiveBlocked("Stop fill read returned an unrequested order")
+        for fill in fills:
+            check_stop()
+            self.ledger.record_fill(fill)
+        now = int(time.time() * 1_000)
+        for record in records:
+            current = self.ledger.record(record.intent.intent_id)
+            if (
+                current.state != "cancel_unknown"
+                or current.failure_code != _MISSING_TERMINAL_ORDER_EVIDENCE
+            ):
+                continue
+            evidence = self.ledger.order_fill_evidence(current.expected_order_id)
+            if (
+                evidence.all_active_fills_confirmed
+                and evidence.quantity == current.intent.quantity
+            ):
+                check_stop()
+                self._transition_reconciled(
+                    current,
+                    state="filled",
+                    observed_at_ms=now,
+                    remote_status="CONFIRMED",
+                    matched_quantity=evidence.quantity,
+                )
+
     def cancel_owned_open_orders(self) -> PolymarketCancelResult:
         records = tuple(
             record for record in self.ledger.records() if record.state in _OPEN_STATES
@@ -4797,6 +4840,7 @@ class PolymarketLiveCoordinator:
         exact_by_id = {order.order_id: order for order in exact_orders}
         now = int(time.time() * 1_000)
         missing_evidence = False
+        missing_orders: list[PolymarketLiveOrderRecord] = []
         target_records: list[PolymarketLiveOrderRecord] = []
         for record in records:
             remote = remote_by_id.get(record.expected_order_id)
@@ -4811,8 +4855,9 @@ class PolymarketLiveCoordinator:
                         observed_at_ms=now,
                         remote_status=record.remote_status or "MISSING",
                         matched_quantity=record.matched_quantity,
-                        failure_code="remote_order_absent_without_terminal_evidence",
+                        failure_code=_MISSING_TERMINAL_ORDER_EVIDENCE,
                     )
+                    missing_orders.append(record)
                     missing_evidence = True
                 except PolymarketStateConflict:
                     current = self.ledger.record(record.intent.intent_id)
@@ -4859,6 +4904,16 @@ class PolymarketLiveCoordinator:
         by_order = {record.expected_order_id: record for record in target_records}
         if not targets:
             if missing_evidence:
+                check_stop = current_stop_check()
+                if check_stop is not None and missing_orders:
+                    # No status can prove a cancellation here. Exact full fills
+                    # can account for the original order without a cancel write.
+                    self._recover_missing_stop_fills(
+                        missing_orders, check_stop=check_stop
+                    )
+                    check_stop()
+                    if not self.ledger.open_owned_order_ids():
+                        return PolymarketCancelResult((), ())
                 raise PolymarketLiveUnknownState(
                     "owned orders lack terminal cancellation evidence"
                 )
