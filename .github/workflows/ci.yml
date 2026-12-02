@@ -242,4 +242,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
           uv sync --locked --group test --group tools --group release --extra polymarket-live
           uv run --no-sync python -c "from importlib.metadata import version; from simple_ai_trading.polymarket_live_v2 import POLYMARKET_LIVE_SDK_VERSION; assert version('py-clob-client-v2') == POLYMARKET_LIVE_SDK_VERSION"
-          uv run --no-sync python -m pytest -q tests/test_polymarket_live_v2.py tests/test_polymarket_live_cli.py tests/test_polymarket_sdk_transport.py -p no:cacheprovider --basetemp .pytest-tmp/windows-polymarket
+          $tests = @(
+            "tests/test_polymarket_live.py"
+            "tests/test_polymarket_live_v2.py"
+            "tests/test_polymarket_live_cli.py"
+            "tests/test_polymarket_sdk_transport.py"
+          )
+          uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-polymarket

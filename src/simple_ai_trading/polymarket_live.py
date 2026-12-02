@@ -20,6 +20,7 @@ import time
 from typing import Callable, ContextManager, Mapping, Protocol, Sequence, cast
 
 from .polymarket_order_dispatch import PolymarketOrderNotSent, order_dispatch_scope
+from .polymarket_stop_budget import PolymarketStopTimedOut, current_stop_check
 
 
 POLYMARKET_LIVE_LEDGER_SCHEMA_VERSION = "polymarket-live-ledger-v3"
@@ -89,6 +90,10 @@ class PolymarketVenueTemporarilyUnavailable(PolymarketLiveBlocked):
 
 class PolymarketStateConflict(PolymarketLiveBlocked):
     """Raised when another reconciliation source advanced the order first."""
+
+
+class _PolymarketCancelNotSent(PolymarketStopTimedOut):
+    """The Stop cutoff revoked a cancellation before its first transmission."""
 
 
 def _canonical_json(value: object) -> str:
@@ -4378,6 +4383,10 @@ class PolymarketLiveCoordinator:
                             failure_code="admission_revoked_before_http_dispatch",
                         )
                         dispatch_started = False
+                        if intent.closing_only:
+                            stop_check = current_stop_check()
+                            if stop_check is not None:
+                                stop_check()
                         raise PolymarketLiveBlocked(
                             "Order admission was revoked before HTTP dispatch"
                         ) from None
@@ -4530,75 +4539,98 @@ class PolymarketLiveCoordinator:
         records = self.ledger.records()
         by_intent = {record.intent.intent_id: record for record in records}
         output: list[PolymarketLiveOrderRecord] = []
+        stop_check = current_stop_check()
         for lot in self.ledger.owned_lots():
-            if lot.provisional or lot.reserved_close_quantity:
-                raise PolymarketLiveBlocked(
-                    "owned close requires confirmed unreserved lots"
+            try:
+                if stop_check is not None:
+                    stop_check()
+                if lot.provisional or lot.reserved_close_quantity:
+                    raise PolymarketLiveBlocked(
+                        "owned close requires confirmed unreserved lots"
+                    )
+                output.append(
+                    self._submit_stop_close_lot(
+                        lot,
+                        parent=by_intent[lot.parent_intent_id],
+                        records=records,
+                        maximum_age=maximum_age,
+                        stop_check=stop_check,
+                    )
                 )
-            quantity = lot.available_quantity
-            parent = by_intent[lot.parent_intent_id]
-            quote = self.venue.close_quote(
-                market_id=lot.market_id,
-                token_id=lot.token_id,
-                quantity=quantity,
-                maximum_book_age_ms=maximum_age,
-            )
-            if (
-                quote.market_id != lot.market_id
-                or quote.token_id != lot.token_id
-                or quote.quantity != quantity
-                or quote.source_age_ms < -self.maximum_clock_skew_ms
-                or quote.source_age_ms > maximum_age
-            ):
-                raise PolymarketLiveBlocked(
-                    "owned close quote identity or freshness differs"
-                )
-            attempt = 1 + sum(
-                record.intent.closing_only
-                and record.intent.parent_intent_id == lot.parent_intent_id
-                for record in records
-            )
-            now = int(time.time() * 1_000)
-            identity = _canonical_sha256(
-                {
-                    "parent_intent_id": lot.parent_intent_id,
-                    "attempt": attempt,
-                    "quantity": format(quantity, "f"),
-                    "limit_price": format(quote.limit_price, "f"),
-                    "average_price": format(quote.average_price, "f"),
-                    "fee_quote": format(quote.fee_quote, "f"),
-                    "net_quote": format(quote.net_quote, "f"),
-                    "fee_rate": format(quote.fee_rate, "f"),
-                    "fee_exponent": quote.fee_exponent,
-                    "book_payload_sha256": quote.book_payload_sha256,
-                    "observed_at_ms": quote.observed_at_ms,
-                }
-            )
-            intent = PolymarketLiveOrderIntent(
-                intent_id=f"stop-close-{identity[:48]}",
-                bot_id=parent.intent.bot_id,
-                market_id=lot.market_id,
-                token_id=lot.token_id,
-                symbol="BTC",
-                outcome=parent.intent.outcome,
-                side="SELL",
-                order_type="FAK",
-                limit_price=quote.limit_price,
-                quantity=quantity,
-                fee_reserve_quote=quote.fee_quote,
-                created_at_ms=now,
-                expires_at_ms=now + 10_000,
-                parent_intent_id=lot.parent_intent_id,
-                closing_only=True,
-            )
-            output.append(
-                self.submit(
-                    intent,
-                    tick_size=quote.tick_size,
-                    neg_risk=quote.neg_risk,
-                )
-            )
+            except PolymarketStopTimedOut:
+                break
         return tuple(output)
+
+    def _submit_stop_close_lot(
+        self,
+        lot: PolymarketOwnedLot,
+        *,
+        parent: PolymarketLiveOrderRecord,
+        records: Sequence[PolymarketLiveOrderRecord],
+        maximum_age: int,
+        stop_check: Callable[[], None] | None,
+    ) -> PolymarketLiveOrderRecord:
+        quantity = lot.available_quantity
+        quote = self.venue.close_quote(
+            market_id=lot.market_id,
+            token_id=lot.token_id,
+            quantity=quantity,
+            maximum_book_age_ms=maximum_age,
+        )
+        if (
+            quote.market_id != lot.market_id
+            or quote.token_id != lot.token_id
+            or quote.quantity != quantity
+            or quote.source_age_ms < -self.maximum_clock_skew_ms
+            or quote.source_age_ms > maximum_age
+        ):
+            raise PolymarketLiveBlocked(
+                "owned close quote identity or freshness differs"
+            )
+        attempt = 1 + sum(
+            record.intent.closing_only
+            and record.intent.parent_intent_id == lot.parent_intent_id
+            for record in records
+        )
+        now = int(time.time() * 1_000)
+        identity = _canonical_sha256(
+            {
+                "parent_intent_id": lot.parent_intent_id,
+                "attempt": attempt,
+                "quantity": format(quantity, "f"),
+                "limit_price": format(quote.limit_price, "f"),
+                "average_price": format(quote.average_price, "f"),
+                "fee_quote": format(quote.fee_quote, "f"),
+                "net_quote": format(quote.net_quote, "f"),
+                "fee_rate": format(quote.fee_rate, "f"),
+                "fee_exponent": quote.fee_exponent,
+                "book_payload_sha256": quote.book_payload_sha256,
+                "observed_at_ms": quote.observed_at_ms,
+            }
+        )
+        intent = PolymarketLiveOrderIntent(
+            intent_id=f"stop-close-{identity[:48]}",
+            bot_id=parent.intent.bot_id,
+            market_id=lot.market_id,
+            token_id=lot.token_id,
+            symbol="BTC",
+            outcome=parent.intent.outcome,
+            side="SELL",
+            order_type="FAK",
+            limit_price=quote.limit_price,
+            quantity=quantity,
+            fee_reserve_quote=quote.fee_quote,
+            created_at_ms=now,
+            expires_at_ms=now + 10_000,
+            parent_intent_id=lot.parent_intent_id,
+            closing_only=True,
+        )
+        return self.submit(
+            intent,
+            tick_size=quote.tick_size,
+            neg_risk=quote.neg_risk,
+            source_admission_check=stop_check,
+        )
 
     def submit_owned_close_order(
         self,
@@ -4721,6 +4753,26 @@ class PolymarketLiveCoordinator:
             quote,
         )
 
+    def _dispatch_owned_cancellation(
+        self, order_ids: Sequence[str]
+    ) -> PolymarketCancelResult:
+        stop_check = current_stop_check()
+        if stop_check is None:
+            return self.venue.cancel_orders(order_ids)
+        try:
+            stop_check()
+        except PolymarketStopTimedOut as exc:
+            raise _PolymarketCancelNotSent(str(exc)) from exc
+        with order_dispatch_scope(stop_check, method="DELETE") as admission:
+            try:
+                return self.venue.cancel_orders(order_ids)
+            except PolymarketOrderNotSent:
+                if admission.rejected_before_transmission:
+                    raise _PolymarketCancelNotSent(
+                        "Polymarket Stop deadline expired before cancellation"
+                    ) from None
+                raise
+
     def cancel_owned_open_orders(self) -> PolymarketCancelResult:
         records = tuple(
             record for record in self.ledger.records() if record.state in _OPEN_STATES
@@ -4812,8 +4864,14 @@ class PolymarketLiveCoordinator:
                 )
             return PolymarketCancelResult((), ())
         try:
-            result = self.venue.cancel_orders(targets)
-        except PolymarketVenueTemporarilyUnavailable as exc:
+            result = self._dispatch_owned_cancellation(targets)
+        except (PolymarketVenueTemporarilyUnavailable, _PolymarketCancelNotSent) as exc:
+            stop_expired = isinstance(exc, _PolymarketCancelNotSent)
+            failure_code = (
+                "cancel_deferred_stop_timeout"
+                if stop_expired
+                else "cancel_deferred_venue_unavailable"
+            )
             for record in target_records:
                 current = self.ledger.record(record.intent.intent_id)
                 if current.state != "cancel_pending":
@@ -4827,10 +4885,12 @@ class PolymarketLiveCoordinator:
                         observed_at_ms=int(time.time() * 1_000),
                         remote_status=current.remote_status,
                         matched_quantity=current.matched_quantity,
-                        failure_code="cancel_deferred_venue_unavailable",
+                        failure_code=failure_code,
                     )
                 except PolymarketStateConflict:
                     pass
+            if stop_expired:
+                raise
             raise PolymarketLiveBlocked(
                 "Polymarket cancellation was deferred while the venue was "
                 "temporarily unavailable"

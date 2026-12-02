@@ -2916,6 +2916,128 @@ def test_owned_close_uses_fresh_polymarket_quote_for_exact_parent_lot(
     assert close.state == "live"
 
 
+@pytest.mark.parametrize(
+    "outcome", ["late-discovery", "late-quote", "late-wire", "late-ack"]
+)
+def test_stop_reduction_preserves_only_dispatches_started_before_cutoff(
+    tmp_path, monkeypatch, outcome
+):
+    from simple_ai_trading.polymarket_live_stop import stop_owned_polymarket_exposure
+    from simple_ai_trading.polymarket_order_dispatch import current_order_dispatch
+    from simple_ai_trading.polymarket_runtime_control import PolymarketRuntimeControl
+    from simple_ai_trading.polymarket_stop_budget import budgeted_stop_read
+
+    path = tmp_path / "owned-stop-reduction.sqlite3"
+    control = PolymarketRuntimeControl(path)
+    control.provision_storage()
+    ledger = PolymarketLiveOrderLedger(path)
+    venue = FakeVenue()
+    for seed in (1, 2):
+        parent = _intent(seed, quantity="5")
+        prepared = _seed_live_order(ledger, venue, parent)
+        ledger.record_fill(
+            _fill(parent, prepared.expected_order_id, seed=seed, quantity="5")
+        )
+        ledger.transition(
+            parent.intent_id,
+            expected_states=("live",),
+            state="filled",
+            observed_at_ms=NOW_MS + 10,
+            remote_status="MATCHED",
+            matched_quantity=Decimal("5"),
+        )
+    venue.remote_positions = (
+        PolymarketRemotePosition(MARKET_ID, TOKEN_ID, Decimal("10"), False),
+    )
+    observed = int(time.time() * 1_000)
+    venue.close_quotes = [
+        PolymarketCloseQuote(
+            market_id=MARKET_ID,
+            token_id=TOKEN_ID,
+            quantity=Decimal("5"),
+            limit_price=Decimal("0.47"),
+            average_price=Decimal("0.47"),
+            fee_quote=Decimal("0.08719"),
+            net_quote=Decimal("2.26281"),
+            fee_rate=Decimal("0.07"),
+            fee_exponent=1,
+            tick_size=Decimal("0.01"),
+            minimum_order_size=Decimal("5"),
+            neg_risk=True,
+            source_time_ms=observed - 20,
+            observed_at_ms=observed,
+            book_payload_sha256="b" * 64,
+        )
+    ]
+    tick = [100.0]
+    reads = []
+    sent = []
+
+    def clock():
+        return tick[0]
+
+    if outcome == "late-discovery":
+        open_orders = venue.open_orders
+
+        def delayed_open_orders():
+            with budgeted_stop_read(None) as deadline:
+                assert deadline == 101.0
+                reads.append("open-orders")
+                if len(reads) == 2:
+                    tick[0] += 1
+                return open_orders()
+
+        monkeypatch.setattr(venue, "open_orders", delayed_open_orders)
+
+    if outcome == "late-quote":
+        close_quote = venue.close_quote
+
+        def delayed_quote(**kwargs):
+            with budgeted_stop_read(None) as deadline:
+                assert deadline == 101.0
+                result = close_quote(**kwargs)
+                tick[0] += 1
+                return result
+
+        monkeypatch.setattr(venue, "close_quote", delayed_quote)
+
+    def dispatch(prepared):
+        admission = current_order_dispatch()
+        assert admission is not None
+        if outcome == "late-wire":
+            tick[0] += 1
+        admission.assert_current()
+        admission.begin_transmission()
+        sent.append(prepared.intent.intent_id)
+        assert outcome == "late-ack"
+        tick[0] += 1
+
+    venue.before_submit = dispatch
+    coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
+    payload, status = stop_owned_polymarket_exposure(
+        coordinator=coordinator,
+        ledger=ledger,
+        timeout_seconds=1,
+        monotonic=clock,
+        runtime_control=control,
+    )
+
+    assert status == 2 and payload["reason"] == "stop_timeout"
+    assert payload["submitted_close_intent_ids"] == sent
+    assert payload["remaining_owned_quantity"] == "10"
+    closes = [record for record in ledger.records() if record.intent.closing_only]
+    if outcome == "late-ack":
+        assert len(sent) == 1 and len(closes) == 1
+        assert closes[0].state == "live"
+    elif outcome == "late-wire":
+        assert sent == [] and len(closes) == 1
+        assert closes[0].state == "rejected"
+        assert closes[0].failure_code == "admission_revoked_before_http_dispatch"
+    else:
+        assert sent == [] and closes == []
+    assert len(venue.close_quote_calls) == (0 if outcome == "late-discovery" else 1)
+
+
 @pytest.mark.parametrize("source_revoked", [False, True])
 def test_targeted_close_binds_exact_parent_quantity_and_policy_hash(
     tmp_path: Path,

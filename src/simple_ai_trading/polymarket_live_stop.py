@@ -17,7 +17,7 @@ from .polymarket_live import (
     PolymarketReconciliation,
 )
 from .polymarket_runtime_control import PolymarketRuntimeControl
-from .polymarket_stop_budget import PolymarketStopTimedOut, stop_read_scope
+from .polymarket_stop_budget import PolymarketStopTimedOut, stop_budget_scope
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], None]
@@ -66,13 +66,13 @@ def _stop_owned_polymarket_exposure_unlocked(
     verified_flat = False
     if monotonic() < deadline:
         try:
-            with stop_read_scope(deadline, monotonic):
+            with stop_budget_scope(deadline, monotonic):
                 cancellation = coordinator.cancel_owned_open_orders()
         except PolymarketStopTimedOut:
             reason = "stop_timeout"
     while not reason and monotonic() < deadline:
         try:
-            with stop_read_scope(deadline, monotonic):
+            with stop_budget_scope(deadline, monotonic):
                 final = coordinator.reconcile()
         except PolymarketStopTimedOut:
             reason = "stop_timeout"
@@ -88,13 +88,19 @@ def _stop_owned_polymarket_exposure_unlocked(
             break
         if not open_order_ids:
             try:
-                closes = coordinator.submit_owned_close_orders(
-                    maximum_book_age_ms=1_500,
-                )
+                with stop_budget_scope(deadline, monotonic):
+                    closes = coordinator.submit_owned_close_orders(
+                        maximum_book_age_ms=1_500,
+                    )
+            except PolymarketStopTimedOut:
+                reason = "stop_timeout"
+                break
             except PolymarketLiveBlocked as exc:
                 reason = str(exc)
                 break
             submitted_intent_ids.extend(record.intent.intent_id for record in closes)
+            if monotonic() >= deadline:
+                break
             if not closes:
                 reason = "owned_inventory_has_no_executable_close"
                 break

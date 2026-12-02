@@ -1,4 +1,4 @@
-"""Transient admission for one synchronous coordinator submission."""
+"""Transient admission for one synchronous coordinator write."""
 
 from __future__ import annotations
 
@@ -34,21 +34,26 @@ class OrderDispatchAdmission:
         self.rejected_before_transmission = False
 
 
-_CURRENT: ContextVar[OrderDispatchAdmission | None] = ContextVar(
+_CURRENT: ContextVar[tuple[str, OrderDispatchAdmission] | None] = ContextVar(
     "polymarket_order_dispatch_admission", default=None
 )
 
 
-def current_order_dispatch() -> OrderDispatchAdmission | None:
-    return _CURRENT.get()
+def current_order_dispatch(method: str = "POST") -> OrderDispatchAdmission | None:
+    current = _CURRENT.get()
+    if current is None or current[0] != method:
+        return None
+    return current[1]
 
 
 @contextmanager
 def order_dispatch_scope(
     check: Callable[[], None],
+    *,
+    method: str = "POST",
 ) -> Iterator[OrderDispatchAdmission]:
     admission = OrderDispatchAdmission(check)
-    token = _CURRENT.set(admission)
+    token = _CURRENT.set((method, admission))
     try:
         yield admission
     finally:

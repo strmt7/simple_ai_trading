@@ -110,6 +110,13 @@ scope bounds the transport to the earliest applicable deadline. The review
 records malformed or incomplete populations and late evidence as unresolved.
 [Polymarket Stop read review](../polymarket-stop-read-budget/review.md)
 
+The dispatch review traced separate cancellation and reduction outcomes
+across the Stop cutoff, original owned identity, durable reservation, and
+first transmission. The same owned HTTP child admitted one timely loopback
+request and rejected an expired one before its request frame. The parent
+continues to retain acknowledgements and uncertain outcomes after the cutoff.
+[Polymarket Stop write review](../polymarket-stop-write-cutoff/review.md)
+
 ## CLI registration review
 
 The structural pass parsed 594 application, 555 tooling and 1,022 test Python

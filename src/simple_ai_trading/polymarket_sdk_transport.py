@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Mapping, Sequence
 
 import httpx
+from py_clob_client_v2.endpoints import CANCEL_ORDERS, POST_ORDER
 from py_clob_client_v2.exceptions import PolyApiException
 
 from .bounded_http import (
@@ -19,6 +20,7 @@ from .polymarket_order_dispatch import current_order_dispatch
 
 
 _SDK_USER_AGENT = "py_clob_client_v2"
+_BOUND_WRITE_PATHS = {"POST": POST_ORDER, "DELETE": CANCEL_ORDERS}
 
 
 def _sdk_http_error(error: HttpTransportError) -> PolyApiException:
@@ -107,8 +109,8 @@ class PolymarketSdkTransport:
     ) -> object:
         url = check_http_origin(self._origin, endpoint)
         admission = (
-            current_order_dispatch()
-            if method == "POST" and url.path == "/order"
+            current_order_dispatch(method)
+            if _BOUND_WRITE_PATHS.get(method) == url.path
             else None
         )
         options = {} if admission is None else {"admission": admission}

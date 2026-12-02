@@ -16,6 +16,7 @@ from simple_ai_trading.polymarket_live import (
     PolymarketLiveOrderIntent,
     PolymarketLiveOrderLedger,
     PolymarketLiveRiskLimits,
+    PolymarketLiveUnknownState,
     PolymarketPreparedOrder,
 )
 from simple_ai_trading.polymarket_live_stop import stop_owned_polymarket_exposure
@@ -501,6 +502,36 @@ def test_pinned_sdk_open_orders_require_complete_bounded_pages(
         venue.close()
 
 
+def _resting_stop_order(ledger, order_id):
+    now = int(time.time() * 1_000)
+    intent = PolymarketLiveOrderIntent(
+        intent_id="offline-stop-intent",
+        bot_id="offline-stop-bot",
+        market_id="0x" + "3" * 64,
+        token_id="4" * 40,
+        symbol="BTC",
+        outcome="Up",
+        side="BUY",
+        order_type="GTD",
+        limit_price=Decimal("0.5"),
+        quantity=Decimal("5"),
+        fee_reserve_quote=Decimal("0"),
+        created_at_ms=now,
+        expires_at_ms=now + 200_000,
+    )
+    prepared = PolymarketPreparedOrder(intent, order_id, intent.metadata, object())
+    ledger.reserve_submission(
+        prepared, observed_at_ms=now, expected_revision=ledger.revision()
+    )
+    ledger.transition(
+        intent.intent_id,
+        expected_states=("prepared",),
+        state="live",
+        observed_at_ms=now,
+    )
+    return intent
+
+
 @pytest.mark.parametrize(
     "outcome", ["flat", "late-public", "late-cancel", "late-exact", "sdk-error"]
 )
@@ -561,32 +592,7 @@ def test_stop_shares_one_cutoff_across_signed_and_public_reads(
     control.provision_storage()
     ledger = PolymarketLiveOrderLedger(ledger_path)
     if outcome in {"late-cancel", "late-exact"}:
-        now = int(time.time() * 1_000)
-        intent = PolymarketLiveOrderIntent(
-            intent_id="offline-stop-intent",
-            bot_id="offline-stop-bot",
-            market_id="0x" + "3" * 64,
-            token_id="4" * 40,
-            symbol="BTC",
-            outcome="Up",
-            side="BUY",
-            order_type="GTD",
-            limit_price=Decimal("0.5"),
-            quantity=Decimal("5"),
-            fee_reserve_quote=Decimal("0"),
-            created_at_ms=now,
-            expires_at_ms=now + 200_000,
-        )
-        prepared = PolymarketPreparedOrder(intent, order_id, intent.metadata, object())
-        ledger.reserve_submission(
-            prepared, observed_at_ms=now, expected_revision=ledger.revision()
-        )
-        ledger.transition(
-            intent.intent_id,
-            expected_states=("prepared",),
-            state="live",
-            observed_at_ms=now,
-        )
+        intent = _resting_stop_order(ledger, order_id)
     session = PublicSession()
     venue = OfficialPolymarketV2Venue(
         _credentials(), session=session, timeout_seconds=5
@@ -622,12 +628,152 @@ def test_stop_shares_one_cutoff_across_signed_and_public_reads(
         if outcome == "late-exact":
             expected.append((GET_ORDER + order_id, 0.75))
         if outcome in {"late-cancel", "late-exact"}:
-            assert ledger.record("offline-stop-intent").state == "live"
+            assert ledger.record(intent.intent_id).state == "live"
         assert venue._client._get(CLOB_BASE_URL + "/offline") == {}
         assert calls == [*expected, ("/offline", 5.0)]
     finally:
         venue.close()
     assert session.closed
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    ["late-reservation", "late-signature", "late-ack", "ambiguous", "unproved"],
+)
+def test_stop_cancel_checks_cutoff_before_transmission_and_retains_outcomes(
+    monkeypatch, tmp_path, outcome
+):
+    from py_clob_client_v2.constants import END_CURSOR
+    from py_clob_client_v2.endpoints import CANCEL_ORDERS, ORDERS
+
+    tick = [100.0]
+    calls = []
+    order_id = "0x" + "1" * 64
+    credentials = _credentials()
+    ledger_path = tmp_path / "stop.sqlite3"
+    control = PolymarketRuntimeControl(ledger_path)
+    control.provision_storage()
+    ledger = PolymarketLiveOrderLedger(ledger_path)
+    intent = _resting_stop_order(ledger, order_id)
+
+    def clock():
+        return tick[0]
+
+    monkeypatch.setattr(time, "monotonic", clock)
+    monkeypatch.setattr(bounded_http, "monotonic", clock)
+
+    def handle(request):
+        method, path = request.method, request.url.path
+        calls.append((method, path))
+        assert "POLY_SIGNATURE" in request.headers
+        if method == "GET":
+            assert path == ORDERS
+            tick[0] += 0.25
+            order = {
+                "id": order_id,
+                "market": intent.market_id,
+                "asset_id": intent.token_id,
+                "maker_address": credentials.funder_address,
+                "side": intent.side,
+                "order_type": intent.order_type,
+                "price": str(intent.limit_price),
+                "status": "LIVE",
+                "original_size": str(intent.quantity),
+            }
+            return httpx.Response(
+                200, json={"data": [order], "next_cursor": END_CURSOR}
+            )
+        assert method == "DELETE" and path == CANCEL_ORDERS
+        assert json.loads(request.content) == [order_id]
+        if outcome == "ambiguous":
+            raise httpx.ReadError("offline ambiguous cancellation", request=request)
+        assert outcome == "late-ack"
+        tick[0] += 1
+        return httpx.Response(200, json={"canceled": [order_id], "not_canceled": {}})
+
+    monkeypatch.setattr(
+        transport_module,
+        "PolymarketSdkTransport",
+        lambda **settings: PolymarketSdkTransport(
+            **settings, transport=httpx.MockTransport(handle)
+        ),
+    )
+
+    class PublicSession:
+        def get(self, *_args, **_kwargs):
+            raise AssertionError("Stop began a new public read")
+
+        def close(self):
+            pass
+
+    venue = OfficialPolymarketV2Venue(
+        credentials, session=PublicSession(), timeout_seconds=5
+    )
+    try:
+        if outcome == "late-reservation":
+            transition = ledger.transition
+
+            def slow_transition(*args, **kwargs):
+                transition(*args, **kwargs)
+                if kwargs["state"] == "cancel_pending":
+                    tick[0] += 1
+
+            monkeypatch.setattr(ledger, "transition", slow_transition)
+        if outcome == "late-signature":
+            make_headers = venue._client._l2_headers
+
+            def slow_headers(method, *args, **kwargs):
+                headers = make_headers(method, *args, **kwargs)
+                if method == "DELETE":
+                    tick[0] += 1
+                return headers
+
+            monkeypatch.setattr(venue._client, "_l2_headers", slow_headers)
+        if outcome == "unproved":
+
+            def without_proof(order_ids):
+                assert order_ids == (order_id,)
+                raise PolymarketOrderNotSent("fixture lacks transmission evidence")
+
+            monkeypatch.setattr(venue, "cancel_orders", without_proof)
+
+        coordinator = PolymarketLiveCoordinator(
+            venue,
+            ledger,
+            risk_limits=PolymarketLiveRiskLimits(
+                Decimal("10"), Decimal("20"), Decimal("50"), 2
+            ),
+        )
+        settings = {
+            "coordinator": coordinator,
+            "ledger": ledger,
+            "timeout_seconds": 1,
+            "monotonic": clock,
+            "runtime_control": control,
+        }
+        if outcome in {"ambiguous", "unproved"}:
+            with pytest.raises(PolymarketLiveUnknownState, match="outcome is unknown"):
+                stop_owned_polymarket_exposure(**settings)
+            assert ledger.record(intent.intent_id).state == "cancel_unknown"
+        else:
+            payload, status = stop_owned_polymarket_exposure(**settings)
+            assert status == 2 and payload["reason"] == "stop_timeout"
+            assert payload["submitted_close_intent_ids"] == []
+            record = ledger.record(intent.intent_id)
+            if outcome == "late-ack":
+                assert payload["cancelled_order_ids"] == [order_id]
+                assert record.state == "cancelled"
+            else:
+                assert payload["cancelled_order_ids"] == []
+                assert record.state == "live"
+                assert record.failure_code == "cancel_deferred_stop_timeout"
+        expected = [("GET", ORDERS)]
+        if outcome in {"late-ack", "ambiguous"}:
+            expected.append(("DELETE", CANCEL_ORDERS))
+        assert calls == expected
+        assert current_order_dispatch("DELETE") is None
+    finally:
+        venue.close()
 
 
 def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeout():
@@ -672,6 +818,55 @@ def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeou
         server.server_close()
         thread.join(timeout=3)
     assert finished.wait(timeout=3) and not thread.is_alive()
+
+
+def test_owned_loopback_cancel_respects_admission_before_sending():
+    from py_clob_client_v2.endpoints import CANCEL_ORDERS
+
+    order_id = "0x" + "1" * 64
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_DELETE(self):
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, request))
+            response = json.dumps({"canceled": request, "not_canceled": {}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    def deny():
+        raise TimeoutError("offline cancellation cutoff")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+    origin = f"http://127.0.0.1:{server.server_port}"
+    endpoint = origin + CANCEL_ORDERS
+    transport = PolymarketSdkTransport(
+        base_url=origin, timeout_seconds=2, maximum_response_bytes=1024
+    )
+    thread.start()
+    try:
+        transport._client.start(timeout_seconds=5)
+        with order_dispatch_scope(deny, method="DELETE") as admission:
+            with pytest.raises(PolymarketOrderNotSent):
+                transport.request("DELETE", endpoint, data=[order_id])
+            assert admission.rejected_before_transmission
+            assert not requests
+        response = transport.request("DELETE", endpoint, data=[order_id])
+        assert response == {"canceled": [order_id], "not_canceled": {}}
+        assert requests == [(CANCEL_ORDERS, [order_id])]
+    finally:
+        transport.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+    assert not thread.is_alive()
 
 
 def test_cancelled_sdk_construction_closes_both_owned_clients(monkeypatch):

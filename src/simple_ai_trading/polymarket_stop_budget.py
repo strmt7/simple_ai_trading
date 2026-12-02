@@ -1,4 +1,4 @@
-"""Share the Polymarket Stop deadline across synchronous venue reads."""
+"""Share the Polymarket Stop deadline through synchronous venue phases."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from dataclasses import dataclass
 
 
 class PolymarketStopTimedOut(TimeoutError):
-    """Stop ran out of time before a phase obtained its required evidence."""
+    """Stop ran out of time to obtain evidence or start a new action."""
 
 
 @dataclass(frozen=True, slots=True)
-class _StopReadBudget:
+class _StopBudget:
     deadline: float
     monotonic: Callable[[], float]
 
@@ -22,14 +22,21 @@ class _StopReadBudget:
             raise PolymarketStopTimedOut("Polymarket Stop deadline exceeded")
 
 
-_CURRENT: ContextVar[_StopReadBudget | None] = ContextVar(
+_CURRENT: ContextVar[_StopBudget | None] = ContextVar(
     "polymarket_stop_budget", default=None
 )
 
 
+def current_stop_check() -> Callable[[], None] | None:
+    budget = _CURRENT.get()
+    return None if budget is None else budget.assert_current
+
+
 @contextmanager
-def stop_read_scope(deadline: float, monotonic: Callable[[], float]) -> Iterator[None]:
-    token = _CURRENT.set(_StopReadBudget(deadline, monotonic))
+def stop_budget_scope(
+    deadline: float, monotonic: Callable[[], float]
+) -> Iterator[None]:
+    token = _CURRENT.set(_StopBudget(deadline, monotonic))
     try:
         yield
     finally:
