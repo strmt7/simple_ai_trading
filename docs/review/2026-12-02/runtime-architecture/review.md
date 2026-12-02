@@ -103,6 +103,34 @@ lot evidence. Keep that qualification independent from public observations.
 
 [Polymarket fill and Stop verification](../polymarket-fill-stop-deadlines/review.md)
 
+## CLI registration review
+
+The structural pass parsed 594 application, 555 tooling and 1,022 test Python
+files. It found 440 application functions spanning at least 150 source lines.
+The inventory SHA-256 is
+`f81bf64fdbeb05c87d5acfcb9eb790603c5598466d73e86b1886b0096d275b90`.
+The command parser was the largest entry at 3,184 lines. Its 13 contiguous
+Polymarket research and paper command definitions have no dependency on the
+venue adapter. Their registration now takes the existing callbacks, compute
+choices and segmented-gap help as inputs. `_build_parser` spans 2,667 lines
+after the extraction. The new module is imported when the parser is built.
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `cli.py` | 462–466, 873–892 | `2d5bae9ce6eaa1090053b65bc2f20828be818d19` | Registration remains in its original command sequence. The call site binds each previous callback and the existing shared configuration. |
+| `polymarket_cli_arguments.py` | 1–556 | `41bdb79a8e7760a54820458436d4b2ff072ac4ea` | All 159 registration statements matched the prior syntax tree after substituting the explicit bindings. The review covered groups, choices, defaults, help and callbacks. |
+
+447 focused tests passed with all 165 changed executable lines covered. The
+rehearsal compared root help and all 96 registered parser commands, their
+callbacks, and 111 Windows command specs on Python 3.11 and 3.13. The Windows
+contract digest is
+`c35660cdfac78a2c0d3da62ff7a4cb20dcb1a954fadf45d884ddeddf35426f38`.
+The generated Windows header matched byte-for-byte. The locked base wheel
+installed offline to a path containing spaces and a percent sign. Its 13
+`python -m simple_ai_trading … --help` commands matched the original parser.
+The wheel SHA-256 is
+`c7cce537df4302a2107e3f279c5900c9844c0f7976d70934daed0b7fdc3377fa`.
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer

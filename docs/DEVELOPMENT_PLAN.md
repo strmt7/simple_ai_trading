@@ -576,6 +576,13 @@ bounded HTTP execution and socket framing into shared modules. A clean base
 wheel can start exact-order Binance recovery. The Polymarket adapter retains
 SDK error handling and pre-dispatch admission.
 
+The Polymarket paper and research argument definitions live in their own
+module with explicit callback and configuration inputs. The locked base wheel
+reproduced the 13 CLI help paths. Use the complete parser and native contract
+comparison for the next command family and preserve registration order,
+choices, aliases, defaults and effective handlers.
+[CLI registration review](review/2026-12-02/runtime-architecture/review.md#cli-registration-review)
+
 Map lifecycle and ownership before extracting modules from the large CLI,
 recorder, training, publication and execution files. Separate product handlers,
 research protocols, reusable economic kernels and immutable evidence. Create
