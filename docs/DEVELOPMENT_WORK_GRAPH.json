@@ -548,12 +548,13 @@
         "docs/review/2026-12-01/windows-recovery-regressions/review.md",
         "docs/review/2026-12-01/windows-candidate-validation/review.md",
         "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
+        "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
         "docs/review/2026-12-01/release-reassessment/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "progress_evidence": "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
-      "remaining": "The hosted two-installation smoke passed for one archive. Prove a two-version native upgrade, failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
+      "progress_evidence": "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
+      "remaining": "Verify the hosted independent-build result, then repeat against the intended package versions. Qualify failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
     },
     {
       "depends_on": [

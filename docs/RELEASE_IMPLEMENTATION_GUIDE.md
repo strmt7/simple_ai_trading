@@ -17,7 +17,7 @@ GitHub connector. The user owns release approval.
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| Native profile | Two distinct source-revision wheels observed and stopped a shared synthetic profile offline while preserving each install's default state. The hosted Windows smoke exercised both native launches through `run-gui.cmd` using two installs of one archive. | Qualify an upgrade between two independently built native versions with pending recovery. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Cross-install proof](review/2026-12-01/installed-profile-continuity/evidence.json) |
+| Native profile | Two locked source-revision wheels read an enrolled synthetic profile with a pending Spot opening. The replacement latched Stop, and both installs kept the original enrollment and defaults. Windows CI now builds those two source roles independently. | Verify the new hosted native result and qualify the intended package versions, failed upgrade and removal. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Build and profile rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json) |
 | Binance control | Stop latches the actual enrolled controller. The live loop captures the Pause epoch before inference and verifies it through dispatch. An earlier lease's owned reduction stays available under Stop. | Qualify independent supervision when strategy work freezes, and close the remaining native writer and account-identity gaps. [Control evidence](review/2026-12-01/binance-operator-authority/review.md) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
@@ -90,13 +90,16 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    execution marker, journal and position pair before migration. Require a
    retained recovery point. Inject interruption before and after every
    publication boundary and verify that another attempt resumes safely.
-4. Run the candidate smoke in paths with spaces and a percent sign. It installs
-   one archive twice, reads the same paused paper profile through both native
-   launchers and sends Stop through the second installed CLI from a third
-   directory. The first native launcher must then report `stopping`, and both
-   defaults must retain their original bytes. Repeat across two independently
-   built native versions with an unresolved enrolled test intent. Verify the
-   same durable authority and pending state from both installs.
+4. Run the candidate smoke in paths with spaces and a percent sign. The Windows
+   CI job uses pinned source `c5bb5682` for the first native build and builds
+   the candidate from current source. For a separate local rehearsal, build the
+   prior Windows source with its own dependencies and pass its root using
+   `--baseline-source` to `python -m tools.smoke_windows_beta_bundle`. Both
+   launchers must report the same paused profile and pending opening. The
+   replacement CLI sends Stop from a third directory and returns the pending
+   obligation with exit code 2. Confirm the original native launcher reports
+   `stopping` and that the two default profiles, original journal and enrollment
+   records retain their bytes. Use the intended version pair at release acceptance.
 5. Attempt an unavailable or damaged update in the fixture, then launch A and
    revalidate the profile. Complete a successful replacement and remove only
    program files. Compare the profile identity, pending records and bytes

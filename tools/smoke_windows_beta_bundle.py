@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path, PurePosixPath
+from subprocess import CompletedProcess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -67,6 +68,32 @@ for path, state in zip(sys.argv[1:], (STATE_PAUSED, STATE_RUNNING, STATE_RUNNING
     control = AutonomousControl(Path(path) / "state.json")
     control.write(state, execution="paper")
 """
+_SEED_PENDING_OPENING = """
+from pathlib import Path
+import sys
+
+from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
+from simple_ai_trading.binance_execution_scope import BINANCE_SPOT_TESTNET, BinanceExecutionScope
+from simple_ai_trading.binance_execution_storage import BinanceExecutionStorage
+from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
+from simple_ai_trading.positions import OpenPosition, PositionsStore
+
+store = PositionsStore(Path(sys.argv[1]))
+controller = BinanceRuntimeControl.for_positions_root(store.root)
+controller.provision_storage()
+scope = BinanceExecutionScope(BINANCE_SPOT_TESTNET, "spot", "c" * 64)
+BinanceExecutionStorage(store.opening_intents, controller).provision(scope=scope)
+assert controller.complete_stale_stop(exposure_closed=True)
+controller.acquire()
+controller.set_paused(True, reason="synthetic profile upgrade")
+position = OpenPosition(
+    id="upgrade-pending-spot-buy", symbol="BTCUSDT", market_type="spot", side="LONG",
+    qty=0.001, entry_price=50000, leverage=1, opened_at_ms=1, notional=50,
+    dry_run=False, open_client_order_id="sait-o-upgrade-pending",
+)
+store.opening_intents.prepare(position, scope=scope, create=False)
+AutonomousControl(store.root / "state.json").write(STATE_RUNNING, execution="live")
+"""
 
 
 def _checked(
@@ -76,7 +103,8 @@ def _checked(
     label: str,
     timeout: int,
     environment: dict[str, str] | None = None,
-) -> None:
+    expected_exit: int = 0,
+) -> CompletedProcess[str]:
     result = run_captured_process(
         arguments,
         cwd=cwd,
@@ -85,8 +113,11 @@ def _checked(
         timeout=timeout,
         inherit_environment=environment is None,
     )
-    if result.returncode:
-        raise RuntimeError(f"{label} failed with exit code {result.returncode}")
+    if result.returncode != expected_exit:
+        raise RuntimeError(
+            f"{label} exited with code {result.returncode} (expected {expected_exit})"
+        )
+    return result
 
 
 def _extract(archive: Path, destination: Path, package_base: str) -> Path:
@@ -120,6 +151,11 @@ def _smoke_environment(scratch: Path) -> dict[str, str]:
             raise RuntimeError("Windows candidate smoke requires the system directory")
         environment["SYSTEMROOT"] = windows_root
         environment["PATH"] = str(Path(windows_root) / "System32")
+        settings = scratch / ".config/simple_ai_trading/runtime.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(
+            '{"ai_enabled": false, "compute_backend": "cpu"}\n', encoding="utf-8"
+        )
     environment.update(
         {
             "TMP": str(scratch),
@@ -223,6 +259,7 @@ def _smoke_scoped_native_status(
     *,
     expected_state: str,
     environment: dict[str, str],
+    pending_opening: bool = False,
 ) -> None:
     log = scratch / "SimpleAITradingGuiSmoke.log"
     log.unlink(missing_ok=True)
@@ -241,11 +278,25 @@ def _smoke_scoped_native_status(
         environment={**environment, "SIMPLE_AI_TRADING_GUI_SMOKE": "profile-status"},
     )
     header, output = _native_smoke_output(scratch, "status --compact")
-    states = [word for word in output.split() if word.startswith("bot_state=")]
+    fields = output.split()
+    states = [word for word in fields if word.startswith("bot_state=")]
     if f"Autonomous data directory {profile}" not in header.splitlines() or states != [
         f"bot_state={expected_state}"
     ]:
         raise RuntimeError("packaged native status did not read the selected profile")
+    if pending_opening and any(
+        fields.count(expected) != 1
+        for expected in (
+            "execution=live",
+            "obligations=pending_open",
+            "pending_openings=1",
+            "ai=disabled",
+            "compute=cpu",
+        )
+    ):
+        raise RuntimeError(
+            "packaged native status lost the enrolled opening obligation"
+        )
 
 
 def _install_candidate(bundle: Path, *, uv: str, interpreter: str) -> Path:
@@ -289,6 +340,8 @@ def _smoke_shared_profile(
     replacement_python: Path,
     scratch: Path,
     environment: dict[str, str],
+    *,
+    enrolled: bool = False,
 ) -> None:
     profile = (scratch / "shared autonomous profile").resolve()
     defaults = [bundle / "data/autonomous" for bundle in (original, replacement)]
@@ -306,17 +359,45 @@ def _smoke_shared_profile(
         timeout=45,
         environment=environment,
     )
+    retained: dict[Path, bytes] = {}
+    controller_path = profile / "binance_runtime_control.sqlite3"
+    controller_before = None
+    if enrolled:
+        _checked(
+            [str(original_python), "-I", "-c", _SEED_PENDING_OPENING, str(profile)],
+            cwd=scratch,
+            label="synthetic enrolled opening",
+            timeout=45,
+            environment=environment,
+        )
+        controller_before = controller_path.read_bytes()
+        retained = {
+            profile / name: (profile / name).read_bytes()
+            for name in (
+                "binance_open_intents.sqlite3",
+                "binance_open_intents.sqlite3.binance_execution.enrollment.json",
+                "binance_runtime_control.sqlite3.binance_runtime_control.enrollment.json",
+            )
+        }
     profile_state = profile / "state.json"
     foreign_states = [default / "state.json" for default in defaults]
     original_bytes = profile_state.read_bytes()
     foreign_bytes = [state.read_bytes() for state in foreign_states]
     for bundle in (original, replacement):
         _smoke_scoped_native_status(
-            bundle, scratch, profile, expected_state="paused", environment=environment
+            bundle,
+            scratch,
+            profile,
+            expected_state="paused",
+            environment=environment,
+            pending_opening=enrolled,
         )
-    if profile_state.read_bytes() != original_bytes:
-        raise RuntimeError("packaged native status changed the shared paper profile")
-    _checked(
+    if profile_state.read_bytes() != original_bytes or (
+        controller_before is not None
+        and controller_path.read_bytes() != controller_before
+    ):
+        raise RuntimeError("packaged native status changed the shared profile")
+    stop = _checked(
         [
             str(replacement_python),
             "-I",
@@ -328,15 +409,35 @@ def _smoke_shared_profile(
             str(profile),
         ],
         cwd=scratch,
-        label="installed scoped paper Stop",
+        label="installed scoped Stop",
         timeout=45,
         environment=environment,
+        expected_exit=2 if enrolled else 0,
     )
+    if controller_before is not None and (
+        controller_path.read_bytes() == controller_before
+        or "unresolved_opening_intents=1" not in stop.stderr
+        or "Binance Stop latched at epoch " not in stop.stderr
+    ):
+        raise RuntimeError(
+            "replacement CLI did not latch Stop with the original opening pending"
+        )
     _smoke_scoped_native_status(
-        original, scratch, profile, expected_state="stopping", environment=environment
+        original,
+        scratch,
+        profile,
+        expected_state="stopping",
+        environment=environment,
+        pending_opening=enrolled,
     )
     if [state.read_bytes() for state in foreign_states] != foreign_bytes:
         raise RuntimeError("installed profile workflow changed a default profile")
+    if any(path.read_bytes() != body for path, body in retained.items()):
+        raise RuntimeError(
+            "installed profile workflow changed the original execution evidence"
+        )
+    if enrolled:
+        print("Windows cross-build enrolled profile and pending opening smoke passed.")
     print("Installed native profile continuity smoke passed.")
 
 
@@ -346,6 +447,7 @@ def smoke_bundle(
     *,
     uv: str,
     python_request: str | None = None,
+    baseline: tuple[Path, ReleaseMetadata] | None = None,
 ) -> None:
     interpreter = sys.executable if python_request is None else python_request
     with TemporaryDirectory(prefix="sat candidate 100% ") as directory:
@@ -383,35 +485,34 @@ def smoke_bundle(
         )
         if os.name == "nt":
             _smoke_native(bundle, scratch, environment)
-            replacement = _extract(
-                archive, scratch / "replacement installation", metadata.package_base
+            other_archive, other_metadata = (
+                (archive, metadata) if baseline is None else baseline
             )
-            replacement_python = _install_candidate(
-                replacement, uv=uv, interpreter=interpreter
+            other = _extract(
+                other_archive,
+                scratch / "second installation",
+                other_metadata.package_base,
             )
-            _smoke_shared_profile(
-                bundle, python, replacement, replacement_python, scratch, environment
-            )
+            other_python = _install_candidate(other, uv=uv, interpreter=interpreter)
+            if baseline is None:
+                _smoke_shared_profile(
+                    bundle, python, other, other_python, scratch, environment
+                )
+            else:
+                _smoke_shared_profile(
+                    other,
+                    other_python,
+                    bundle,
+                    python,
+                    scratch,
+                    environment,
+                    enrolled=True,
+                )
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, default=Path("out"))
-    parser.add_argument("--requested-version", default="")
-    parser.add_argument(
-        "--python",
-        help=(
-            "Python version or absolute executable path for the candidate install "
-            "(defaults to the current interpreter)."
-        ),
-    )
-    args = parser.parse_args(argv)
-    root = Path.cwd()
-    candidate = args.candidate.resolve()
-    metadata = resolve_metadata(
-        requested_version=args.requested_version, repo_root=root, existing_tags=set()
-    )
-    uv = resolve_required_executable("uv")
+def _build_candidate(
+    root: Path, candidate: Path, metadata: ReleaseMetadata, *, uv: str
+) -> Path:
     dist = candidate / "python-dist"
     _checked(
         [
@@ -445,8 +546,48 @@ def main(argv: list[str] | None = None) -> None:
         label="locked package requirements export",
         timeout=60,
     )
-    archive = build_bundle(root, candidate, metadata)
-    smoke_bundle(archive, metadata, uv=uv, python_request=args.python)
+    return build_bundle(root, candidate, metadata)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=Path, default=Path("out"))
+    parser.add_argument("--requested-version", default="")
+    parser.add_argument(
+        "--python",
+        help=(
+            "Python version or absolute executable path for the candidate install "
+            "(defaults to the current interpreter)."
+        ),
+    )
+    parser.add_argument(
+        "--baseline-source",
+        type=Path,
+        help="Separately built Windows source directory for the profile upgrade smoke.",
+    )
+    args = parser.parse_args(argv)
+    root = Path.cwd()
+    candidate = args.candidate.resolve()
+    metadata = resolve_metadata(
+        requested_version=args.requested_version, repo_root=root, existing_tags=set()
+    )
+    uv = resolve_required_executable("uv")
+    baseline = None
+    if args.baseline_source is not None:
+        baseline_root = args.baseline_source.resolve()
+        if os.name != "nt" or baseline_root == root:
+            parser.error("--baseline-source requires a separate Windows build")
+        baseline_metadata = resolve_metadata(
+            requested_version="", repo_root=baseline_root, existing_tags=set()
+        )
+        baseline_archive = _build_candidate(
+            baseline_root, candidate / "profile-baseline", baseline_metadata, uv=uv
+        )
+        baseline = (baseline_archive, baseline_metadata)
+    archive = _build_candidate(root, candidate, metadata, uv=uv)
+    smoke_bundle(
+        archive, metadata, uv=uv, python_request=args.python, baseline=baseline
+    )
     print(f"Installed beta candidate smoke passed on {os.name}")
 
 

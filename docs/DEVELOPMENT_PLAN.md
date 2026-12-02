@@ -585,12 +585,15 @@ compute receipt at `b2556ace`. Source UI and regression checks run on Python
 3.11. The [explicit autonomous profile](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory)
 connects CLI operations to the original directory across working locations.
 Native launch uses the same selection for operator status, controls and
-recovery. The candidate smoke installs one archive in two directories and
-uses one explicit synthetic profile. The Linux wheel rehearsal also passed
-with two separately built source revisions. Complete the upgrade gate with
-two independently built native versions, an ongoing session and pending
-recovery. Verify failed upgrade and retired-program removal preserve the
-original profile. [Installed continuity](review/2026-12-01/installed-profile-continuity/evidence.json)
+recovery. The Windows CI smoke builds its pinned baseline and current source
+independently. Both installations read an enrolled profile with a pending Spot
+opening. The replacement CLI latches durable Stop from a separate directory.
+The original installation still observes the opening and both default profiles
+retain their original bytes. The locked Linux wheel rehearsal passed with two
+source revisions. Qualify the exact hosted run and repeat with the intended
+package versions. Verify failed native upgrade and retired-program removal
+preserve the original profile. [Build and profile rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json)
+[Earlier installation proof](review/2026-12-01/installed-profile-continuity/evidence.json)
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
 [Candidate validation](review/2026-12-01/windows-candidate-validation/review.md)
 [Cross-version acceptance](review/2026-12-01/release-reassessment/review.md)

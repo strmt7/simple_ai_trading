@@ -6,6 +6,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 from zipfile import ZipFile
 
@@ -288,7 +289,50 @@ def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
         metadata,
         uv="uv",
         python_request="3.13",
+        baseline=None,
     )
+
+
+def test_candidate_builds_the_baseline_in_a_separate_output_directory(
+    bundle_inputs, tmp_path, monkeypatch
+):
+    root, output, metadata = bundle_inputs
+    baseline = tmp_path / "baseline source"
+    baseline.mkdir()
+    (baseline / "pyproject.toml").write_text(
+        '[project]\nname = "simple-ai-trading"\nversion = "0.1.0b1"\n', encoding="utf-8"
+    )
+    build = Mock(
+        side_effect=lambda root, candidate, metadata, **_: candidate / "candidate.zip"
+    )
+    smoke = Mock()
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_build_candidate", build)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "smoke_bundle", smoke)
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
+    )
+
+    smoke_windows_beta_bundle.main(
+        [
+            "--candidate",
+            str(output),
+            "--requested-version",
+            metadata.release_version,
+            "--baseline-source",
+            str(baseline),
+        ]
+    )
+
+    assert [call.args[:2] for call in build.call_args_list] == [
+        (baseline, output / "profile-baseline"),
+        (root, output),
+    ]
+    baseline_archive, baseline_metadata = smoke.call_args.kwargs["baseline"]
+    assert baseline_archive == output / "profile-baseline/candidate.zip"
+    assert baseline_metadata.release_version == "0.1.0-beta.1"
+    assert smoke.call_args.args == (output / "candidate.zip", metadata)
 
 
 def test_smoke_rejects_bundle_members_outside_expected_root(tmp_path):
@@ -377,9 +421,20 @@ def test_native_status_smoke_requires_exact_backend_marker(tmp_path):
         )
 
 
-@pytest.mark.parametrize("wrong_profile", [False, True])
+@pytest.mark.parametrize(
+    ("case", "error"),
+    [
+        ("paper", None),
+        ("wrong_profile", "did not read the selected profile"),
+        ("enrolled", None),
+        ("missing_opening", "lost the enrolled opening"),
+        ("lost_stop", "did not latch Stop"),
+        ("uncommitted_stop", "did not latch Stop"),
+        ("changed_receipt", "changed the original execution"),
+    ],
+)
 def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
-    tmp_path, monkeypatch, wrong_profile
+    tmp_path, monkeypatch, case, error
 ):
     original = tmp_path / "first install"
     replacement = tmp_path / "replacement install"
@@ -388,8 +443,16 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
     profile = (tmp_path / "shared autonomous profile").resolve()
     environment = {"TMP": str(tmp_path)}
     steps = []
+    enrolled = case not in {"paper", "wrong_profile"}
+    controller_path = profile / "binance_runtime_control.sqlite3"
+    journals = [
+        profile / "binance_open_intents.sqlite3",
+        profile / "binance_open_intents.sqlite3.binance_execution.enrollment.json",
+        profile
+        / "binance_runtime_control.sqlite3.binance_runtime_control.enrollment.json",
+    ]
 
-    def checked(args, *, cwd, label, timeout, environment):
+    def checked(args, *, cwd, label, timeout, environment, expected_exit=0):
         steps.append((label, cwd))
         if label == "synthetic installed paper profiles":
             assert args[:3] == [str(original_python), "-I", "-c"]
@@ -399,7 +462,18 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
                 record = Path(path) / "state.json"
                 record.parent.mkdir(parents=True)
                 record.write_text(state, encoding="utf-8")
-        elif label == "installed scoped paper Stop":
+        elif label == "synthetic enrolled opening":
+            assert args == [
+                str(original_python),
+                "-I",
+                "-c",
+                smoke_windows_beta_bundle._SEED_PENDING_OPENING,
+                str(profile),
+            ]
+            for record in journals:
+                record.write_bytes(b"synthetic retained purchase")
+            controller_path.write_bytes(b"paused")
+        elif label == "installed scoped Stop":
             assert cwd == tmp_path
             assert args == [
                 str(replacement_python),
@@ -412,6 +486,17 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
                 str(profile),
             ]
             (profile / "state.json").write_text("stopping", encoding="utf-8")
+            if enrolled and case != "uncommitted_stop":
+                controller_path.write_bytes(b"stop requested")
+            if case == "changed_receipt":
+                journals[0].write_bytes(b"altered fixture")
+            assert expected_exit == (2 if enrolled else 0)
+            stderr = (
+                "unresolved_opening_intents=1\nBinance Stop latched at epoch 2."
+                if enrolled and case != "lost_stop"
+                else ""
+            )
+            return subprocess.CompletedProcess(args, expected_exit, stderr=stderr)
         else:
             assert label == "installed scoped native status"
             assert args == [
@@ -423,12 +508,15 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
                 str(profile),
             ]
             assert environment["SIMPLE_AI_TRADING_GUI_SMOKE"] == "profile-status"
-            selected = cwd / "data/autonomous" if wrong_profile else profile
+            selected = cwd / "data/autonomous" if case == "wrong_profile" else profile
             state = (selected / "state.json").read_text(encoding="utf-8")
+            result = f"environment=testnet bot_state={state}"
+            if enrolled and case != "missing_opening":
+                result += " execution=live obligations=pending_open pending_openings=1 ai=disabled compute=cpu"
             (tmp_path / "SimpleAITradingGuiSmoke.log").write_text(
                 f"Autonomous data directory {selected}\n"
                 f"\n> simple-ai-trading status --compact\n"
-                f"environment=paper bot_state={state}\n\n(exit 0)\n",
+                f"{result}\n\n(exit 0)\n",
                 encoding="utf-8",
             )
 
@@ -444,17 +532,18 @@ def test_installed_shared_profile_smoke_binds_both_native_launches_and_stop(
         tmp_path,
         environment,
     )
-    if wrong_profile:
-        with pytest.raises(RuntimeError, match="did not read the selected profile"):
-            smoke_windows_beta_bundle._smoke_shared_profile(*inputs)
-        assert steps[-1] == ("installed scoped native status", original)
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            smoke_windows_beta_bundle._smoke_shared_profile(*inputs, enrolled=enrolled)
     else:
-        smoke_windows_beta_bundle._smoke_shared_profile(*inputs)
-        assert steps == [
-            ("synthetic installed paper profiles", tmp_path),
+        smoke_windows_beta_bundle._smoke_shared_profile(*inputs, enrolled=enrolled)
+        expected = [("synthetic installed paper profiles", tmp_path)]
+        if enrolled:
+            expected.append(("synthetic enrolled opening", tmp_path))
+        assert steps == expected + [
             ("installed scoped native status", original),
             ("installed scoped native status", replacement),
-            ("installed scoped paper Stop", tmp_path),
+            ("installed scoped Stop", tmp_path),
             ("installed scoped native status", original),
         ]
 

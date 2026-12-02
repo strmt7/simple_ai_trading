@@ -151,11 +151,37 @@ jobs:
           python-version: "3.13"
           update-environment: false
 
-      - name: Build and smoke the portable Windows candidate
+      - name: Build portable Windows candidates and verify profile continuity
         env:
           SAT_CANDIDATE_PYTHON: ${{ steps.candidate-python.outputs.python-path }}
         shell: pwsh
-        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle --candidate out/windows-ci --python "$env:SAT_CANDIDATE_PYTHON"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $baseline = "c5bb5682f24efc62dceee99f7d6e67e5d646110d"
+          $baselineRoot = Join-Path $env:RUNNER_TEMP "sat-profile-baseline"
+          $baselineArchive = "$baselineRoot.zip"
+          $sources = @(
+            "LICENSE", "LIVE_TESTNET_RUNBOOK.md", "README.md", "SECURITY.md",
+            "pyproject.toml", "uv.lock", "run-gui.cmd", "run-shell.cmd",
+            "docs/BINANCE_CAPITAL_POLICY.md", "docs/DIRECTML_GPU.md",
+            "docs/RUNTIME_CONTROL_STORAGE.md", "docs/SPOT_ROUNDTRIP.md",
+            "src", "native/windows", "tools"
+          )
+          $current = git rev-parse HEAD
+          if ($current -eq $baseline) { throw "Profile continuity requires distinct source revisions." }
+          Write-Host "Windows profile continuity from $baseline to $current"
+          git fetch --no-tags --depth=1 origin $baseline
+          git archive --format=zip "--output=$baselineArchive" $baseline -- @sources
+          Expand-Archive -LiteralPath $baselineArchive -DestinationPath $baselineRoot
+          Push-Location $baselineRoot
+          try {
+            uv sync --locked --python 3.11 --group tools
+            powershell -ExecutionPolicy Bypass -File tools\build_native_windows.ps1 -PythonExecutable .venv\Scripts\python.exe -CMakeExecutable .venv\Scripts\cmake.exe -NinjaExecutable .venv\Scripts\ninja.exe -ParallelJobs 1
+          } finally {
+            Pop-Location
+          }
+          uv run --no-sync python -m tools.smoke_windows_beta_bundle --candidate out/windows-ci --python "$env:SAT_CANDIDATE_PYTHON" --baseline-source "$baselineRoot"
 
       - name: Run Windows terminal regression tests
         shell: pwsh

@@ -1,0 +1,64 @@
+{
+  "parent": "15929cc969bc59a56841b0c1dac8a79cf2623a3c",
+  "captured_at_utc": "2026-12-02T07:41:05+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "c5b80da1ec3155603ab24ad9ed4b77f9cd965707a3749156c3101baf8e897822",
+    "docs/DEVELOPMENT_PLAN.md": "d4bc2b60de48284d91a72aa41166c11304b0b5c9bfd39dd4afe0857d0836c5cb",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "df012b5b35077d6ecc0f89f3190211be77eaff113cb40446a38c2f46b05cd5f5",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "2854733316ecb948c37339a6c7ceb84a490c06f0576864a58fbd3165e9840686",
+    "tests/test_release_workflow.py": "16a5853da24d90df06136c989778351443cd7f9f2a563ce42d23d1e40e87114b",
+    "tools/smoke_windows_beta_bundle.py": "7941b7d6c4e3518c68b813386b13649146ad4a82761144db1377a1640c99d370"
+  },
+  "verification": {
+    "python_313_focused": {
+      "passed": 120,
+      "skipped": 5,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "6295b655ca1badadb16fcc4dcf83451da8e6bcb1433e3d6a08cfe379aa32c5fc"
+    },
+    "locked_python_311": {
+      "passed": 61,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "ca1e23d00be3c09e257b33984551a31e63d8716db862d082db36cc572ab6b2cb"
+    },
+    "offline_locked_linux_wheels": {
+      "baseline_source": "c5bb5682f24efc62dceee99f7d6e67e5d646110d",
+      "current_source": "15929cc969bc59a56841b0c1dac8a79cf2623a3c",
+      "wheel_sha256": {
+        "baseline": "54de10c4abcdb77b522a37a72eb0138145f0200b08266169b8e68dd57801f87c",
+        "current": "b3d912271c75c911081143c1bd0d57376febba4d15d3c4cf4300f134fe89a830"
+      },
+      "both_installed_python_versions_read_selected_pending_profile": {
+        "baseline_paused": true,
+        "current_paused": true,
+        "baseline_stopping": true,
+        "current_stopping": true
+      },
+      "stop_exit": 2,
+      "original_execution_and_default_profile_bytes_preserved": true,
+      "network_blocked_for_installed_cli": true
+    },
+    "offline_locked_linux_wheels_sha256": "ef877270be6965fb45d67e5d9267fd7bc7cf71ed01c8da9d0f754e8e9cc001de",
+    "prior_windows_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46833335612/job/143295576540",
+    "workflow_yaml_and_read_only_job_parsed": true
+  },
+  "native_workflow": {
+    "baseline_source": "c5bb5682f24efc62dceee99f7d6e67e5d646110d",
+    "nominal_test_package_version": "0.1.0b1",
+    "profile_fixture": "synthetic enrolled Spot testnet opening with an UNKNOWN intent",
+    "required_status": [
+      "paused with one pending opening on both native installs",
+      "durable Stop latched from the replacement CLI in a separate directory",
+      "stopping with the same pending opening on the original native install"
+    ],
+    "required_preserved_records": [
+      "original execution journal",
+      "original runtime and execution enrollment",
+      "both default profile states"
+    ],
+    "qualification": "Hosted independent-build native result pending at staging. Intended package version pair, failed native upgrade and removal remain separate acceptance steps."
+  }
+}
