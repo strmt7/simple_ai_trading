@@ -35,17 +35,22 @@ FORBIDDEN_DOC_PHRASES = (
 TEXT_AUDIT_SUFFIXES = (".md", ".py", ".json", ".svg")
 TEXT_AUDIT_PREFIXES = ("readme.md", "docs/", "tools/")
 TEXT_AUDIT_EXCLUDE = {"tools/audit_data_provenance.py"}
+# This frozen specification limits what its original measurement could qualify.
+_ARCHIVED_WORDING = {
+    ("docs/review/2026-09-04/gpu-benchmark-spec.json", "synthetic benchmark"):
+        "dab629cc402a1d06d0fc45140d9bd3eb1614b5037b34d5cda367349587ac52d4",
+}
 
 
 def _tracked_files() -> list[str]:
     result = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "-z"],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return result.stdout.split("\0")[:-1]
 
 
 def _optimization_report_for(path: str) -> Path | None:
@@ -299,10 +304,10 @@ def audit() -> list[str]:
         normalized = item.replace("\\", "/")
         lower = normalized.lower()
         path = REPO_ROOT / item
-        if not path.exists():
-            continue
         if lower.startswith(FORBIDDEN_REPO_DATA_PREFIXES):
             failures.append(f"tracked runtime data is forbidden: {item}")
+        if not path.exists():
+            continue
         if (
             lower.startswith("docs/optimization/")
             and lower.endswith(FORBIDDEN_OPTIMIZATION_ARTIFACT_SUFFIXES)
@@ -328,7 +333,9 @@ def audit() -> list[str]:
             text = path.read_text(encoding="utf-8", errors="ignore").lower()
             for phrase in FORBIDDEN_DOC_PHRASES:
                 if phrase in text:
-                    failures.append(f"repo-facing generated evidence phrase {phrase!r} in {item}")
+                    prior = _ARCHIVED_WORDING.get((normalized, phrase))
+                    if prior is None or _file_sha256(path) != prior:
+                        failures.append(f"repo-facing generated evidence phrase {phrase!r} in {item}")
     return failures
 
 

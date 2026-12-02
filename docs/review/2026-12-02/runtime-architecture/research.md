@@ -113,3 +113,16 @@ after completed fixture directories were removed. [Provider setup](https://githu
 Continue with an independently published USD-M contract and an immutable
 Polymarket connector source. Expand native keyboard and accessibility
 acceptance on a fixed installed build. [Architecture review](review.md)
+
+## Historical source reconstruction
+
+Git documents how `ls-tree` reports object identifiers, modes, sizes and
+verbatim paths. Git also documents archive attributes that can omit paths or
+substitute content. The restore compares all archived inputs with the original
+tree before publishing any missing file. An isolated reconstruction verified
+the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/docs/git-ls-tree) · [Git archive](https://git-scm.com/docs/git-archive) · [Restoration](../historical-input-restoration/review.md)
+
+| Source | Native status | Retained result SHA-256 |
+| --- | --- | --- |
+| `git ls-tree` | 200 | `6296bb4222a81ff15fb331901740761b16a69403e874c2409ecb6029b0c4cd40` |
+| `git archive` | 200 | `666150a2f46f1235a0e84d137cd79d4c81bc6f4d62f38cb79e1f26defa3e2c5b` |

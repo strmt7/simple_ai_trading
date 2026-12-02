@@ -185,6 +185,12 @@ when historical research inputs fail. The research and coverage gates still
 determine their reported CI status.
 [Release reassessment](review/2026-12-01/release-reassessment/review.md)
 
+[Historical input restoration](review/2026-12-02/historical-input-restoration/review.md)
+retires 370 tracked runtime data paths and restores the original Git blob bytes
+into their ignored test locations. The isolated audit passed with its existing
+policy assertions. Remaining acceptance covers hosted restoration and the
+eight tests whose original inputs are still unavailable.
+
 Use the retained exact-commit logs: four terminology findings, 13 Ruff import
 diagnostics, nine unused-parameter diagnostics, nine Markdown diagnostic instances
 and the low workflow advisory. Separate current authored claims/code from inert

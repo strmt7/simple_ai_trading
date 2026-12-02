@@ -211,6 +211,7 @@ uv run --locked ruff check .
 uv run --locked ruff format --check path\to\changed.py
 uv run --with vulture==2.16 python tools\vulture_check.py
 uv run --locked python tools\update_readme_badges.py --check
+uv run --locked python -m tools.prepare_test_history
 uv run --locked python -m pytest -q
 ```
 

@@ -32,46 +32,66 @@ def test_generic_research_control_path_excludes_raw_data(archived_source_checkou
         )
 
 
-@pytest.mark.parametrize("cached", [True, False])
+@pytest.mark.parametrize("missing", [(), ("history",), ("data",), ("history", "data")])
 def test_test_history_fetches_only_when_exact_object_is_unavailable(
-    monkeypatch, cached
+    monkeypatch, missing
 ):
+    originals = {
+        "history": prepare_test_history.HISTORICAL_TEST_TIP,
+        "data": prepare_test_history._RETAINED_DATA_SOURCE,
+    }
+    missing_objects = {originals[name] for name in missing}
     commands = []
     restored = []
 
     def run(args, **kwargs):
         commands.append(args)
         assert kwargs["cwd"] == prepare_test_history.REPO_ROOT
-        return CompletedProcess(args, 0 if len(commands) > 1 or cached else 1)
+        if args[1] == "fetch":
+            missing_objects.remove(args[-1])
+            return CompletedProcess(args, 0)
+        revision = args[-1].removesuffix("^{commit}")
+        return CompletedProcess(args, int(revision in missing_objects))
 
     monkeypatch.setattr(prepare_test_history.subprocess, "run", run)
     monkeypatch.setattr(
-        prepare_test_history, "restore_reviewed_funding_inputs", restored.append
+        prepare_test_history,
+        "restore_reviewed_funding_inputs",
+        lambda root: restored.append(("funding", root)),
+    )
+    monkeypatch.setattr(
+        prepare_test_history,
+        "restore_original_research_inputs",
+        lambda root: restored.append(("data", root)),
     )
     prepare_test_history.main()
 
-    assert commands[0] == [
-        "git",
-        "--no-replace-objects",
-        "--no-lazy-fetch",
-        "cat-file",
-        "-e",
-        f"{prepare_test_history.HISTORICAL_TEST_TIP}^{{commit}}",
-    ]
-    if cached:
-        assert len(commands) == 1
-    else:
-        assert commands[1] == [
+    expected = []
+    for name, revision in originals.items():
+        inspect = [
             "git",
-            "fetch",
-            "--no-tags",
-            "--no-write-fetch-head",
-            "--no-recurse-submodules",
-            prepare_test_history.PUBLIC_REPOSITORY,
-            prepare_test_history.HISTORICAL_TEST_TIP,
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "cat-file",
+            "-e",
+            f"{revision}^{{commit}}",
         ]
-        assert commands[2:] == commands[:1]
-    assert restored == [prepare_test_history.REPO_ROOT]
+        expected.append(inspect)
+        if name in missing:
+            expected.extend(([
+                "git",
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                prepare_test_history.PUBLIC_REPOSITORY,
+                revision,
+            ], inspect))
+    assert commands == expected
+    assert restored == [
+        ("funding", prepare_test_history.REPO_ROOT),
+        ("data", prepare_test_history.REPO_ROOT),
+    ]
 
 
 @pytest.mark.parametrize("conflict", [None, "sidecar", "destination", "concurrent"])

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from hashlib import sha256
+from hashlib import sha1, sha256
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
+import tarfile
 from tempfile import TemporaryDirectory
 
 
@@ -13,6 +14,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_REPOSITORY = "https://github.com/strmt7/simple_ai_trading.git"
 # Pre-attribution-rewrite tip containing the historical source revisions.
 HISTORICAL_TEST_TIP = "0d91f82533937ee986164bf98e66d16bf809e45f"
+# Original research inputs before retiring the tracked runtime directory.
+_RETAINED_DATA_SOURCE = "fbc536cfc5b7da8b20be7a6eaa21a3abd50cd07c"
+_RETAINED_DATA_TREE = "b5701fb7f24b9d2e68c018e7f4891e1ab32ed062"
+_GIT_OBJECTS = ("git", "--no-replace-objects", "--no-lazy-fetch")
 _REVIEWED_FUNDING_DIRECTORY = Path("docs/review/2026-09-04/spot-funding-sources")
 _ORIGINAL_FUNDING_DIRECTORY = Path(
     "data/binance-broad-crypto-funding-carry-preflight-v1/raw"
@@ -60,18 +65,11 @@ def restore_reviewed_funding_inputs(root: Path) -> None:
                     ) from None
 
 
-def main() -> None:
-    inspect = [
-        "git",
-        "--no-replace-objects",
-        "--no-lazy-fetch",
-        "cat-file",
-        "-e",
-        f"{HISTORICAL_TEST_TIP}^{{commit}}",
-    ]
+def _ensure_original_commit(root: Path, revision: str) -> None:
+    inspect = [*_GIT_OBJECTS, "cat-file", "-e", f"{revision}^{{commit}}"]
     available = subprocess.run(
         inspect,
-        cwd=REPO_ROOT,
+        cwd=root,
         stderr=subprocess.DEVNULL,
         check=False,
         timeout=10,
@@ -86,14 +84,139 @@ def main() -> None:
                 "--no-write-fetch-head",
                 "--no-recurse-submodules",
                 PUBLIC_REPOSITORY,
-                HISTORICAL_TEST_TIP,
+                revision,
             ],
-            cwd=REPO_ROOT,
+            cwd=root,
             check=True,
             timeout=300,
         )
-        subprocess.run(inspect, cwd=REPO_ROOT, check=True, timeout=10)
+        subprocess.run(inspect, cwd=root, check=True, timeout=10)
+
+
+def _original_data_path(root: Path, name: str) -> Path:
+    relative = PurePosixPath(name)
+    if (
+        relative.parts[:1] != ("data",)
+        or ".." in relative.parts
+        or relative.as_posix() != name
+    ):
+        raise ValueError(f"unexpected retained input path {name}")
+    path = root.joinpath(*relative.parts)
+    if path.resolve() != path or path.is_symlink():
+        raise ValueError(f"retained input location is redirected: {name}")
+    return path
+
+
+def _matches_blob(path: Path, oid: str, size: int) -> bool:
+    if not path.is_file() or path.stat().st_size != size:
+        return False
+    digest = sha1(f"blob {size}\0".encode(), usedforsecurity=False)
+    with path.open("rb") as payload:
+        for chunk in iter(lambda: payload.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest() == oid
+
+
+def restore_original_research_inputs(root: Path) -> None:
+    """Restore the frozen test inputs without overwriting local data."""
+    root = root.resolve()
+    tree = (
+        subprocess.check_output(
+            [*_GIT_OBJECTS, "rev-parse", "--verify", f"{_RETAINED_DATA_SOURCE}:data"],
+            cwd=root,
+            timeout=10,
+        )
+        .decode("ascii")
+        .strip()
+    )
+    if tree != _RETAINED_DATA_TREE:
+        raise ValueError("retained data tree differs from the original")
+    entries = subprocess.check_output(
+        [
+            *_GIT_OBJECTS,
+            "ls-tree",
+            "-r",
+            "-z",
+            "-l",
+            "--full-tree",
+            _RETAINED_DATA_SOURCE,
+            "--",
+            "data",
+        ],
+        cwd=root,
+        timeout=10,
+    )
+    pending: dict[str, tuple[str, int]] = {}
+    for entry in entries.decode("utf-8").split("\0")[:-1]:
+        metadata, name = entry.split("\t", 1)
+        mode, kind, oid, width = metadata.split()
+        if (mode, kind) != ("100644", "blob"):
+            raise ValueError(f"retained input is not a regular Git blob: {name}")
+        target = _original_data_path(root, name)
+        size = int(width)
+        if target.exists():
+            if not _matches_blob(target, oid, size):
+                raise ValueError(f"existing retained input conflicts: {name}")
+        else:
+            pending[name] = (oid, size)
+    if not pending:
+        return
+
+    data = root / "data"
+    data.mkdir(exist_ok=True)
+    with TemporaryDirectory(prefix=".restore-research-", dir=data) as temporary:
+        stage = Path(temporary)
+        packed = stage / "historical-data.tar"
+        subprocess.run(
+            [
+                *_GIT_OBJECTS,
+                "archive",
+                "--format=tar",
+                f"--output={packed}",
+                _RETAINED_DATA_SOURCE,
+                "--",
+                "data",
+            ],
+            cwd=root,
+            check=True,
+            timeout=60,
+        )
+        verified: dict[str, Path] = {}
+        with tarfile.open(packed, "r:") as archive:
+            for item in archive:
+                if item.name not in pending:
+                    continue
+                if not item.isfile() or item.name in verified:
+                    raise ValueError(f"unexpected archived input: {item.name}")
+                oid, size = pending[item.name]
+                staged = stage / str(len(verified))
+                with archive.extractfile(item) as payload, staged.open("xb") as output:
+                    while chunk := payload.read(1024 * 1024):
+                        output.write(chunk)
+                if not _matches_blob(staged, oid, size):
+                    raise ValueError(
+                        f"archived input differs from its Git blob: {item.name}"
+                    )
+                verified[item.name] = staged
+        if verified.keys() != pending.keys():
+            raise ValueError("retained input archive omitted original Git paths")
+        for name, staged in verified.items():
+            target = _original_data_path(root, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(staged, target)
+            except FileExistsError:
+                if target.is_symlink() or not _matches_blob(target, *pending[name]):
+                    raise ValueError(
+                        f"existing retained input conflicts: {name}"
+                    ) from None
+
+
+def main() -> None:
+    _ensure_original_commit(REPO_ROOT, HISTORICAL_TEST_TIP)
+    _ensure_original_commit(REPO_ROOT, _RETAINED_DATA_SOURCE)
     restore_reviewed_funding_inputs(REPO_ROOT)
+    restore_original_research_inputs(REPO_ROOT)
 
 
 if __name__ == "__main__":

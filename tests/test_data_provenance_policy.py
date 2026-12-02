@@ -31,6 +31,30 @@ def test_tracked_repo_does_not_publish_synthetic_financial_evidence() -> None:
     assert audit() == []
 
 
+def test_tracked_runtime_path_is_reported_even_when_its_worktree_file_is_missing(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(audit_data_provenance, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(audit_data_provenance, "_tracked_files", lambda: ["data/missing.raw"])
+
+    assert audit() == ["tracked runtime data is forbidden: data/missing.raw"]
+
+
+def test_original_archive_wording_is_only_admitted_at_its_bound_digest(tmp_path, monkeypatch):
+    root = audit_data_provenance.REPO_ROOT
+    name = "docs/review/2026-09-04/gpu-benchmark-spec.json"
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_bytes((root / name).read_bytes())
+    monkeypatch.setattr(audit_data_provenance, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(audit_data_provenance, "_tracked_files", lambda: [name])
+    assert audit() == []
+
+    target.write_bytes(target.read_bytes() + b"\n")
+
+    assert audit() == [f"repo-facing generated evidence phrase 'synthetic benchmark' in {name}"]
+
+
 def test_audit_allows_declared_exchange_sourced_optimization_artifacts(tmp_path, monkeypatch) -> None:
     report = tmp_path / "docs" / "optimization" / "round-001" / "data" / "report.json"
     metrics = tmp_path / "docs" / "optimization" / "round-001" / "data" / "backtest-metrics.csv"

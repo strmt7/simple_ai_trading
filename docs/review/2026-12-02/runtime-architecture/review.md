@@ -63,7 +63,18 @@ Python 3.13 and locked Python 3.11. Each run skipped 32 Windows-only cases.
 The platform-independent C++ presentation tests also compiled and passed.
 The native source and layout-script diff has SHA-256
 `aeff4db3c75786302d3dd4278806e7f9e2b731ec52a0ffaaa58623015166b6be`.
-Hosted execution of the new Win32 probe remains pending.
+The hosted Windows launcher and layout step passed the new Win32 probe.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/46870193706/job/143422025046)
+
+## Historical input and audit review
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `tools/prepare_test_history.py` | 1–223 | `642027e0edacbe5c06cdb2bc41c0858e89c21dec` | The Git fetch names the original revisions. The restore verifies immutable source identities and existing bytes, checks all staged files before linking, and keeps matching files in place. |
+| `tools/audit_data_provenance.py` | 1–51, 286–345 | `609d5dc9e53180494ecb33ed298730afdcb07df8` | The audited paths come directly from the index. The runtime rule catches missing tracked files. A frozen archival phrase has an exact content binding. |
+| `tests/test_original_research_inputs.py` | 1–96 | `b464eebeb236d2b2866ac3e8e34f3a00c5023671` | Offline Git objects exercise byte fidelity, idempotence, local conflicts, wrong tree identity and omitted archive entries. |
+
+[Historical restoration and audit result](../historical-input-restoration/review.md)
 
 ## Architecture decisions and acceptance
 

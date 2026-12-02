@@ -11,8 +11,9 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The owned Spot observation candidate passed 11,322 tests with 91 skips, nine exact baseline failures and zero errors. All 190 changed application lines were covered. An isolated, hash-locked wheel produced the same full decision from 1,000 synthetic candles. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-spot-observations/evidence.json) |
-| Hosted Linux | `a74743e5` passed 11,271 tests with 98 skips, nine known failures and zero errors. The exact failure cases match the baseline. Coverage export, the changed-line check, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46859068366/job/143383375118) |
+| Local Linux | The owned Spot observation candidate passed 11,322 tests with 91 skips, nine exact baseline failures and zero errors. All 190 changed application lines were covered. An isolated, hash-locked wheel produced the same full decision from 1,000 synthetic candles. | Recover original inputs for eight historical cases. [Exact verification](review/2026-12-02/binance-owned-spot-observations/evidence.json) |
+| Hosted Linux | `fbc536cf` passed 11,289 tests with 98 skips, nine known failures and zero errors. The exact failure cases match the baseline. Coverage export, the changed-line check, both POSIX launchers and artifact upload passed. | Validate the retired runtime data paths on the hosted lane and recover the original inputs for eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46865337119/job/143405096111) |
+| Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in an isolated checkout with no tracked `data/` entries. | Verify the restoration and exact remaining historical cases on hosted CI. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
 | Native Windows | `fbc536cf` passed all 826 terminal, recovery and worker tests, including the new Spot observation cases. Both installed candidates reported SQLite 3.53.1. The held-reader Stop, native status deadline, incomplete-archive rejection and removal of the older install passed. | Run the Win32 input and DPI probe, then qualify the intended package versions and physical DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46865337119/job/143405096420) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
@@ -29,8 +30,10 @@ The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
 the original receipt hashes. Test preparation now restores those three
 files to their original ignored paths. The funding prefilter and staking
-tests passed locally and on GitHub. Eight original-input cases remain.
-[Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Restoration evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json)
+tests passed locally and on GitHub. The provenance audit also passed after
+retiring the old tracked runtime paths and restoring their exact bytes in an
+isolated checkout. Eight original-input cases remain.
+[Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Funding evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json) · [Restoration](review/2026-12-02/historical-input-restoration/review.md)
 
 The financial registry still records zero qualified stable edges. Exercise
 software routes with offline fixtures until native data, account scope,
@@ -67,19 +70,14 @@ qualification step for the installed runtime control store.
    book directory with 60 expected original snapshots and zero available in
    the checked trees. Recover the original population together and verify
    its count, ordering and any receipt hashes before running both tests.
-4. The provenance audit reports 370 tracked `data/` paths across 148 roots
-   and one phrase in the archived GPU benchmark specification. Inventory
-   each path by frozen contract, capture authority, SHA-256, size and
-   consuming tests. On `a74743e5`, 87 exact paths appeared in 45 source
-   and test files. The first-level census found references to 74 of the 148
-   roots across 68 files. The sorted path digest is
-   `11a73f9711a139cde7f62de695b01c518b46a496df8ce8610200aa9282df875e`.
-   Trace generated paths and indirect consumers through the actual loader.
-   Prove published sidecars are admissible and byte-identical.
-   Redirect current consumers or materialize only hash-verified copies into
-   ignored test paths before retiring tracked copies. Reproduce the audit on
-   a clean clone and preserve the benchmark specification's original digest
-   while resolving the wording classifier. Keep existing audit assertions.
+4. The previous tracked `data/` population contains 370 paths across 148
+   study roots. Test preparation reconstructs the exact Git tree at the
+   original ignored paths. It validates existing and staged files before
+   publishing missing copies. The original archive wording is bound to its
+   exact digest, and the provenance audit retains the tracked-path rule.
+   Repeat the preparation and audit on hosted CI and a clean clone. Keep the
+   original research revisions reachable through repository history.
+   [Tree and verification](review/2026-12-02/historical-input-restoration/review.md)
 5. Run affected tests, generated-contract parity where relevant, Ruff,
    terminology and the staged portable-path check. For broad acceptance retain
    the exact JUnit counts, changed-line gate and the CI job for the published
