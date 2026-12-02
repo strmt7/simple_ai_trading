@@ -123,6 +123,8 @@ class PolymarketLiveRuntimeGuard:
         checkpoint: int | None = None,
     ) -> None:
         with self._lock:
+            if self._stopped:
+                return
             selected = self._stream_epoch if checkpoint is None else int(checkpoint)
             if selected != self._stream_epoch:
                 self._soft_fault = "reconciliation_superseded_by_stream_epoch"
@@ -144,7 +146,7 @@ class PolymarketLiveRuntimeGuard:
         code = str(failure_code or "").strip() or "unknown"
         with self._lock:
             selected = self._stream_epoch if checkpoint is None else int(checkpoint)
-            if selected != self._stream_epoch:
+            if self._stopped or selected != self._stream_epoch:
                 return
             self._last_reconciliation_ns = None
             self._reconciliation_can_open = False

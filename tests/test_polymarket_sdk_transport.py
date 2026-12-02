@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Event, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,10 @@ from simple_ai_trading.polymarket_order_dispatch import (
     order_dispatch_scope,
 )
 from simple_ai_trading.polymarket_runtime_control import PolymarketRuntimeControl
+from simple_ai_trading.polymarket_stop_budget import (
+    PolymarketStopTimedOut,
+    stop_budget_scope,
+)
 
 httpx = pytest.importorskip("httpx")
 PolyApiException = pytest.importorskip("py_clob_client_v2.exceptions").PolyApiException
@@ -333,12 +338,15 @@ def test_real_sdk_uses_isolated_transport_and_never_its_global_client(monkeypatc
         assert payload["owner"] == "offline-api-key"
         assert payload["orderType"] == "FAK" and payload["deferExec"] is False
         assert "POLY_SIGNATURE" in captured[0].headers
-        assert all(request.extensions["timeout"]["read"] == 1.5 for request in captured)
+        assert all(
+            request.extensions["timeout"]["read"] == pytest.approx(1.5)
+            for request in captured
+        )
         assert sdk_helpers._http_client is sdk_global
         first.close()
         assert owned[0]._client.is_closed and not owned[1]._client.is_closed
         second._client._get(CLOB_BASE_URL + "/offline")
-        assert captured[-1].extensions["timeout"]["read"] == 2.5
+        assert captured[-1].extensions["timeout"]["read"] == pytest.approx(2.5)
     finally:
         first.close()
         second.close()
@@ -818,6 +826,65 @@ def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeou
         server.server_close()
         thread.join(timeout=3)
     assert finished.wait(timeout=3) and not thread.is_alive()
+
+
+def test_owned_loopback_stop_budget_counts_startup_slot_wait(monkeypatch):
+    from py_clob_client_v2.constants import END_CURSOR
+    from py_clob_client_v2.endpoints import CLOSED_ONLY, ORDERS
+
+    entered, release = Event(), Event()
+    paths = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path = self.path.partition("?")[0]
+            paths.append(path)
+            if path == CLOSED_ONLY:
+                entered.set()
+                if not release.wait(5):
+                    return
+                response = b'{"closed_only":false}'
+            else:
+                assert path == ORDERS
+                response = json.dumps({"data": [], "next_cursor": END_CURSOR}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+    origin = f"http://127.0.0.1:{server.server_port}"
+    venue_module = import_module("simple_ai_trading.polymarket_live_v2")
+    monkeypatch.setattr(venue_module, "CLOB_BASE_URL", origin)
+    thread.start()
+    try:
+        venue = OfficialPolymarketV2Venue(_credentials(), timeout_seconds=5)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                startup = pool.submit(venue._client.get_closed_only_mode)
+                try:
+                    assert entered.wait(4)
+                    with stop_budget_scope(time.monotonic() + 0.25, time.monotonic):
+                        with pytest.raises(PolymarketStopTimedOut):
+                            venue.open_orders()
+                    assert paths == [CLOSED_ONLY]
+                finally:
+                    release.set()
+                assert startup.result(timeout=3) == {"closed_only": False}
+                assert venue.open_orders() == ()
+                assert paths == [CLOSED_ONLY, ORDERS]
+        finally:
+            venue.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+    assert not thread.is_alive()
 
 
 def test_owned_loopback_cancel_respects_admission_before_sending():

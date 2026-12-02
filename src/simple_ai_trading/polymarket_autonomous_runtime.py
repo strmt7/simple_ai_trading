@@ -1014,6 +1014,63 @@ class PolymarketAutonomousSupervisor:
             except TimeoutError:
                 continue
 
+    async def _load_startup_capital(self) -> None:
+        initial = await asyncio.to_thread(self.coordinator.preflight)
+        if self._shutdown_requested.is_set():
+            return
+        if not initial.can_close:
+            raise PolymarketLiveBlocked(
+                f"autonomous supervision preflight failed: {initial.errors}"
+            )
+        collateral_balance = await asyncio.to_thread(
+            self.coordinator.venue.collateral_balance
+        )
+        if self._shutdown_requested.is_set():
+            return
+        collateral = Decimal(str(collateral_balance))
+        if not collateral.is_finite() or collateral < 0:
+            raise PolymarketLiveBlocked(
+                "Polymarket venue returned an invalid collateral balance"
+            )
+        owned_cost_basis = Decimal("0")
+        if not self.ledger.open_owned_order_ids():
+            for market_id in self._owned_market_ids():
+                accounting = self.ledger.condition_accounting(market_id)
+                owned_cost_basis += (
+                    accounting.up_cost_basis_quote + accounting.down_cost_basis_quote
+                )
+        self._wallet_capital_support_quote = collateral + owned_cost_basis
+        self._wallet_capital_gate_passed = (
+            self.live_risk.risk_capital_quote <= self._wallet_capital_support_quote
+        )
+
+    async def _await_startup(self, control: asyncio.Task[None] | None) -> bool:
+        """Keep the Stop and lease watchers active through authenticated reads."""
+
+        startup = asyncio.create_task(self._load_startup_capital())
+        stopped = asyncio.create_task(self._shutdown_requested.wait())
+        watched = {startup, stopped}
+        if control is not None:
+            watched.add(control)
+        try:
+            done, _ = await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
+            if self._shutdown_requested.is_set():
+                return False
+            if control is not None and control in done:
+                failure = None if control.cancelled() else control.exception()
+                detail = "returned" if failure is None else type(failure).__name__
+                raise RuntimeError(
+                    f"critical_service_exit:durable_runtime_control:{detail}"
+                ) from failure
+            startup.result()
+            return True
+        finally:
+            # A synchronous reader can still be in flight. Its result has no
+            # startup authority after this task is cancelled.
+            startup.cancel()
+            stopped.cancel()
+            await asyncio.gather(startup, stopped, return_exceptions=True)
+
     async def run(self, *, duration_seconds: float = 0) -> None:
         """Run until Stop closes owned exposure or the optional duration elapses."""
 
@@ -1026,58 +1083,8 @@ class PolymarketAutonomousSupervisor:
             finally:
                 self.runtime_guard.mark_stopped()
             return
-        try:
-            initial = await asyncio.to_thread(self.coordinator.preflight)
-            if not initial.can_close:
-                raise PolymarketLiveBlocked(
-                    f"autonomous supervision preflight failed: {initial.errors}"
-                )
-            collateral_balance = await asyncio.to_thread(
-                self.coordinator.venue.collateral_balance
-            )
-            collateral = Decimal(str(collateral_balance))
-            if not collateral.is_finite() or collateral < 0:
-                raise PolymarketLiveBlocked(
-                    "Polymarket venue returned an invalid collateral balance"
-                )
-            owned_cost_basis = Decimal("0")
-            if not self.ledger.open_owned_order_ids():
-                for market_id in self._owned_market_ids():
-                    accounting = self.ledger.condition_accounting(market_id)
-                    owned_cost_basis += (
-                        accounting.up_cost_basis_quote
-                        + accounting.down_cost_basis_quote
-                    )
-            self._wallet_capital_support_quote = collateral + owned_cost_basis
-            self._wallet_capital_gate_passed = (
-                self.live_risk.risk_capital_quote <= self._wallet_capital_support_quote
-            )
-        except Exception as exc:
-            self._last_fault = f"startup_failure:{exc.__class__.__name__}"
-            try:
-                if self._close_verification_pending or self._owned_market_ids():
-                    self.request_stop()
-                    await self._drain_owned_exposure()
-            finally:
-                self.runtime_guard.mark_stopped()
-            raise
         services_stop = asyncio.Event()
-        tasks: dict[str, asyncio.Task[None]] = {
-            "authenticated_user_stream": asyncio.create_task(
-                self.user_stream.run(services_stop)
-            ),
-            "ownership_reconciliation": asyncio.create_task(
-                self.reconciliation.run(services_stop)
-            ),
-        }
-        if self.settlement is not None:
-            tasks["settlement"] = asyncio.create_task(
-                self.settlement.run(services_stop)
-            )
-        if self.decision_data_service is not None:
-            tasks["predictor_market_data"] = asyncio.create_task(
-                self.decision_data_service.run(services_stop)
-            )
+        tasks: dict[str, asyncio.Task[None]] = {}
         if self.durable_control_service is not None:
             tasks["durable_runtime_control"] = asyncio.create_task(
                 self.durable_control_service.run(
@@ -1086,6 +1093,44 @@ class PolymarketAutonomousSupervisor:
                     pause_runtime=self.pause,
                     resume_runtime=self.resume,
                 )
+            )
+        startup_complete = False
+        try:
+            startup_complete = await self._await_startup(
+                tasks.get("durable_runtime_control")
+            )
+        except Exception as exc:
+            self._last_fault = f"startup_failure:{exc.__class__.__name__}"
+            raise
+        finally:
+            if not startup_complete:
+                try:
+                    if (
+                        self._shutdown_requested.is_set()
+                        or self._close_verification_pending
+                        or self._owned_market_ids()
+                    ):
+                        self.request_stop()
+                        await self._drain_owned_exposure()
+                finally:
+                    services_stop.set()
+                    await asyncio.gather(*tasks.values(), return_exceptions=True)
+                    self.runtime_guard.mark_stopped()
+        if not startup_complete:
+            return
+        tasks["authenticated_user_stream"] = asyncio.create_task(
+            self.user_stream.run(services_stop)
+        )
+        tasks["ownership_reconciliation"] = asyncio.create_task(
+            self.reconciliation.run(services_stop)
+        )
+        if self.settlement is not None:
+            tasks["settlement"] = asyncio.create_task(
+                self.settlement.run(services_stop)
+            )
+        if self.decision_data_service is not None:
+            tasks["predictor_market_data"] = asyncio.create_task(
+                self.decision_data_service.run(services_stop)
             )
         if self.forecast_worker is not None:
             tasks["forecast_inference"] = asyncio.create_task(

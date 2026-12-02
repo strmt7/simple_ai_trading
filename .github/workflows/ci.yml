@@ -152,6 +152,9 @@ jobs:
             tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears \
             tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked \
             tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaps_active_round16_inference_before_recovery \
+            tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaches_owned_close_during_authenticated_startup \
+            tests/test_polymarket_live.py::test_stopped_runtime_ignores_late_reconciliation \
+            tests/test_polymarket_sdk_transport.py::test_owned_loopback_stop_budget_counts_startup_slot_wait \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:
@@ -300,5 +303,6 @@ jobs:
             "tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears"
             "tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked"
             "tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaps_active_round16_inference_before_recovery"
+            "tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaches_owned_close_during_authenticated_startup"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-polymarket

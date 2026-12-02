@@ -14,6 +14,13 @@ modules, 1,022 tests and 22 archived Python sources. The inventory SHA-256
 is `416911373cd5cb0b94c5ddb4611231f8788f793f9af3cfca10a84853256c74a2`.
 Semantic review continues by exact source range and contract.
 
+The staged `src/` tree `16dbac61172f1937d6fdc4fe84119c7dc75384a6` contained
+596 application files with 2,331 direct module-level local import edges. The
+AST inventory found zero cycles and zero unresolved direct local imports in
+that scope. Its source and edge receipt SHA-256 was
+`b64c0ddfc5aa1c623adab2ecbc73dc9c05f8dbaf971717c834b2d6469c4dd2c8`.
+Guarded and dynamic imports require their own caller and installed tests.
+
 ## First reviewed ranges
 
 These are exact working-source Git blobs for the CPU feature candidate. Each
@@ -181,6 +188,24 @@ installed offline to a path containing spaces and a percent sign. Its 13
 The wheel SHA-256 is
 `c7cce537df4302a2107e3f279c5900c9844c0f7976d70934daed0b7fdc3377fa`.
 
+A later installed Python 3.14 probe loaded 212 application modules plus
+NumPy, Numba and SciPy for root help. On that run, entry point imports
+took 2,068 ms and parser creation and rendering took 19 ms. The next CLI
+refactor should defer numerical handlers until dispatch while retaining the
+registered callbacks, exact help text and native command contract. Repeat
+the import and dispatch measurement in the same installed profile.
+The legacy parser at lines 462–3128 references 96 handler names and 14 other
+globals. The dependency inventory SHA-256 was
+`1bbf254586df592f60ececbaab9e6b156ad7c27d08e2ef527803e11885a495d8`.
+Bind each argument type, default and choice before extracting registration.
+Keep direct callback resolution for the legacy parser API and resolve
+installed command handlers only when their action runs. Verify the callback
+mapping, help output and native command digest before measuring startup.
+An isolated prototype replaced direct handler references with an explicit
+resolver. It preserved argument metadata, defaults and help for all 96
+legacy command paths. Its parity receipt SHA-256 was
+`2ca50a57c16c60e7c9d90ff72417ec5bdb22739c03fc6f116b86f7cb35771d2f`.
+
 ## Installed numerical dependency review
 
 The installed dependency review followed Python-version markers in project
@@ -224,7 +249,57 @@ the Windows Polymarket lane on Linux. The installed Python 3.14 rehearsal
 exercised the same Round 16 Stop on the built wheel. The Python 3.13 JUnit
 SHA-256 was
 `2dd68a17b2886244ec8c4ebd012396c7980819309516d52d48c47fd8f2ce6bd6`.
-[Installed CPU runtime review](../python-runtime-compatibility/review.md)
+
+Hosted Windows confirmed the child exited before recovery. The caller thread
+could resume after recovery began, and an exact decimal comparison rejected
+normal clock-subtraction rounding in an SDK timeout. The numerical tests
+now check child exit before recovery, bounded caller retirement and zero
+admitted predictions. The timeout check allows floating-point roundoff.
+[Installed CPU runtime review](../python-runtime-compatibility/review.md) · [Hosted Windows evidence](https://github.com/strmt7/simple_ai_trading/actions/runs/46901066745/job/143530482736)
+
+## Authenticated startup and Stop review
+
+Durable control used to start after the authenticated venue preflight and
+wallet collateral read. Two tests held those calls open independently. In
+both cases a persisted Stop failed to reach owned recovery before the test
+released the reader. The original JUnit SHA-256 was
+`617ed3342e80b9353d025d6e4163d578fbb4e5e16af5a163400ed016f829978f`.
+
+The supervisor starts durable control before authenticated startup and
+observes it alongside the startup task and Stop event. A Stop or lease
+watcher failure retires the startup coroutine and can start the existing
+owned recovery while a synchronous read remains in flight. Preflight and
+collateral results cannot publish wallet capital after Stop. The runtime
+guard also leaves the stopped snapshot intact when a late reconciliation
+succeeds or fails. Authenticated subscriptions, settlement and the model
+start after the startup gate passes.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `polymarket_autonomous_runtime.py` | 1017–1138 | `1847a348210f2a44ca16b5c9212029f47221e437` | Early durable control, bounded startup waiting on Stop, stale wallet result rejection and normal service admission. |
+| `polymarket_live_runtime.py` | 119–161 | `ba2cb82597bbdee2f322a1bdfb1b8625b988f214` | A stopped guard retains its terminal reconciliation status when in-flight results arrive. |
+
+The affected Python 3.11 and 3.13 tests passed 407 cases on each interpreter.
+All 60 changed executable lines were covered on Python 3.13. The tests cover
+both blocked startup reads, a read returning as Stop is latched, a failed
+durable watcher, late reconciliation
+and invalid capital evidence. The installed Python 3.14 smoke passed 108
+tests with 16 optional skips and exercised both blocked startup reads. Its
+wheel SHA-256 was
+`56190137349e8d8d7b38039aa68ff78ac1239db919d9d4a79896ebe161788b8e`,
+and the JUnit SHA-256 was
+`775e3bab6dde00e04b6bb9ddb14984745c1c4cf6779f871f2bf55561303c72da`.
+
+With SDK 1.2.1, a real owned HTTP worker held an authenticated startup read
+against a loopback fixture. The shared request slot consumed the remaining
+250 ms Stop read budget. The worker sent no expired order discovery request.
+A fresh discovery succeeded after the startup read returned. Closing can
+begin while the read is pending. The underlying executor call still has to
+return before the CLI can fully exit. Qualify capacity for the configured
+transport and a restart that preserves the original lease and obligations.
+The installed Python 3.14 loopback JUnit SHA-256 was
+`fd677eb7d6d47ecd985767bb949affd57ef0129b3d3efb65c187a46fbe7f19b7`.
+[Supervisor Stop review](../polymarket-stop-supervisor/review.md)
 
 ## Architecture decisions and acceptance
 

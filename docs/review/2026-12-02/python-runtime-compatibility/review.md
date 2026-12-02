@@ -78,3 +78,9 @@ The managed Windows candidate uses the separately tested Python 3.13.17
 runtime. Hardware acceleration and supported clean-host qualification still
 require their own evidence.
 [First hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46895722754/job/143511450655) · [CI workflow](../../../../.github/workflows/ci.yml)
+
+Hosted Linux confirmed the corrected lane on `0b3f8d4`. The binary-only
+sync, source comparison and offline local-wheel installation passed. The
+process reported NumPy 2.5.5 and SQLite 3.53.1 and loaded the package from
+site-packages. All 105 selected tests passed with 16 optional skips.
+[Verified hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46901066745/job/143530482308)

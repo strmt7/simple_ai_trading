@@ -1380,7 +1380,6 @@ module._worker(int(sys.argv[2]))
 
         async def close() -> bool:
             assert len(children) == 1 and children[0].poll() is not None
-            assert inference_finished.is_set()
             owned.clear()
             recovery_started.set()
             return True
@@ -1429,8 +1428,10 @@ module._worker(int(sys.argv[2]))
             supervisor.request_stop()
             await asyncio.wait_for(task, timeout=4)
 
+        assert await asyncio.to_thread(inference_finished.wait, 4)
         assert not finished.exists()
-        assert supervisor.snapshot().stop_completed is True
+        snapshot = supervisor.snapshot()
+        assert snapshot.stop_completed is True and snapshot.decisions == 0
 
     asyncio.run(run())
 
@@ -1543,6 +1544,170 @@ def test_stop_waits_for_in_flight_forced_close_before_recovery(tmp_path: Path) -
         assert supervisor.snapshot().stop_completed is True
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("phase", ["preflight", "collateral"])
+def test_persisted_stop_reaches_owned_close_during_authenticated_startup(
+    tmp_path: Path, phase: str
+) -> None:
+    supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=Mock()))
+    control = PolymarketRuntimeControl(supervisor.ledger.path)
+    control.provision_storage()
+    assert control.complete_stale_stop(exposure_closed=True)
+    lease = control.acquire()
+    supervisor.durable_control_service = PolymarketRuntimeControlService(
+        control, lease_id=lease, stop_poll_interval_seconds=0.1
+    )
+    entered = Event()
+    release = Event()
+    owned = {OWNED_MARKET_ID}
+    supervisor._owned_market_ids = lambda: set(owned)  # type: ignore[method-assign]
+    supervisor.user_stream.run = AsyncMock()  # type: ignore[method-assign]
+    supervisor.reconciliation.run = AsyncMock()  # type: ignore[method-assign]
+
+    def block(value: object) -> object:
+        entered.set()
+        assert release.wait(10), "test did not release its startup reader"
+        return value
+
+    preflight = SimpleNamespace(can_close=True, errors=())
+    collateral = Decimal("10000")
+    supervisor.coordinator.preflight = Mock(
+        side_effect=lambda: block(preflight) if phase == "preflight" else preflight,
+    )
+    supervisor.coordinator.venue.collateral_balance = Mock(
+        side_effect=lambda: block(collateral) if phase == "collateral" else collateral,
+    )
+
+    async def run() -> None:
+        recovery = asyncio.Event()
+
+        async def close() -> bool:
+            owned.clear()
+            recovery.set()
+            return True
+
+        supervisor._close_owned = close  # type: ignore[method-assign]
+        task = asyncio.create_task(supervisor.run())
+        try:
+            assert await asyncio.to_thread(entered.wait, 2)
+            control.request_stop(reason="synthetic_stop_during_startup_read")
+            assert control.snapshot().state == "stop_requested"
+            await asyncio.wait_for(recovery.wait(), timeout=2)
+            await asyncio.wait_for(asyncio.shield(task), timeout=2)
+            assert not release.is_set()
+        finally:
+            release.set()
+            supervisor.request_stop()
+            await asyncio.wait_for(task, timeout=2)
+
+    asyncio.run(run())
+    assert supervisor.snapshot().stop_completed is True
+    assert supervisor.snapshot().wallet_capital_gate_passed is False
+    supervisor.user_stream.run.assert_not_called()
+    supervisor.reconciliation.run.assert_not_called()
+    supervisor.decision_provider.decide.assert_not_called()
+    if phase == "preflight":
+        supervisor.coordinator.venue.collateral_balance.assert_not_called()
+
+
+@pytest.mark.parametrize("phase", ["preflight", "collateral"])
+def test_startup_read_returning_with_stop_cannot_publish_capital(
+    tmp_path: Path, phase: str
+) -> None:
+    supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=Mock()))
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+
+        def preflight() -> object:
+            if phase == "preflight":
+                loop.call_soon_threadsafe(supervisor.request_stop)
+            return SimpleNamespace(can_close=True, errors=())
+
+        def collateral() -> Decimal:
+            loop.call_soon_threadsafe(supervisor.request_stop)
+            return Decimal("10000")
+
+        supervisor.coordinator.preflight = preflight  # type: ignore[method-assign]
+        supervisor.coordinator.venue.collateral_balance = Mock(side_effect=collateral)
+        await supervisor._load_startup_capital()
+
+    asyncio.run(run())
+    snapshot = supervisor.snapshot()
+    assert snapshot.stop_requested is True
+    assert snapshot.wallet_capital_gate_passed is False
+    assert supervisor.coordinator.venue.collateral_balance.call_count == (
+        0 if phase == "preflight" else 1
+    )
+
+
+def test_durable_control_failure_during_startup_drains_owned_exposure(
+    tmp_path: Path,
+) -> None:
+    supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=Mock()))
+    entered = Event()
+    release = Event()
+    owned = {OWNED_MARKET_ID}
+
+    def preflight() -> object:
+        entered.set()
+        assert release.wait(10), "test did not release its startup reader"
+        return SimpleNamespace(can_close=True, errors=())
+
+    async def failed_control(_stop: asyncio.Event, **_callbacks: object) -> None:
+        assert await asyncio.to_thread(entered.wait, 2)
+        raise ConnectionError("synthetic durable control failure")
+
+    async def close() -> bool:
+        assert not release.is_set()
+        owned.clear()
+        return True
+
+    supervisor.coordinator.preflight = preflight  # type: ignore[method-assign]
+    supervisor.durable_control_service = SimpleNamespace(run=failed_control)
+    supervisor._owned_market_ids = lambda: set(owned)  # type: ignore[method-assign]
+    supervisor._close_owned = close  # type: ignore[method-assign]
+
+    async def run() -> None:
+        try:
+            with pytest.raises(
+                RuntimeError,
+                match="critical_service_exit:durable_runtime_control:ConnectionError",
+            ) as error:
+                await asyncio.wait_for(supervisor.run(), timeout=2)
+            assert isinstance(error.value.__cause__, ConnectionError)
+        finally:
+            release.set()
+
+    asyncio.run(run())
+    assert supervisor.snapshot().stop_completed is True
+    supervisor.decision_provider.decide.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("can_close", "balance", "message"),
+    [
+        (False, "10000", "supervision preflight failed"),
+        (True, "NaN", "invalid collateral balance"),
+        (True, "-1", "invalid collateral balance"),
+    ],
+)
+def test_invalid_authenticated_startup_never_admits_decisions(
+    tmp_path: Path, can_close: bool, balance: str, message: str
+) -> None:
+    supervisor = _supervisor(
+        tmp_path,
+        provider=SimpleNamespace(decide=Mock()),
+        wallet_balance=Decimal(balance),
+    )
+    supervisor.coordinator.preflight = Mock(
+        return_value=SimpleNamespace(can_close=can_close, errors=("synthetic",))
+    )
+    with pytest.raises(PolymarketLiveBlocked, match=message):
+        asyncio.run(supervisor.run())
+    assert supervisor.snapshot().wallet_capital_gate_passed is False
+    supervisor.decision_provider.decide.assert_not_called()
 
 
 def test_startup_network_failure_drains_owned_exposure_before_exit(

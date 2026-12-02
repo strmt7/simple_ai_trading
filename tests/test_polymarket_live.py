@@ -3406,6 +3406,29 @@ def test_coordinator_rejects_reconciliation_that_straddles_reconnect(
         guard.assert_submission_allowed(closing_only=True)
 
 
+def test_stopped_runtime_ignores_late_reconciliation() -> None:
+    guard = PolymarketLiveRuntimeGuard()
+    checkpoint = guard.reconciliation_checkpoint()
+    guard.mark_stopped()
+    terminal = guard.snapshot()
+    guard.note_reconciliation(
+        PolymarketReconciliation(
+            ok=True,
+            can_open=True,
+            can_close=True,
+            foreign_order_ids=(),
+            foreign_position_token_ids=(),
+            missing_position_token_ids=(),
+            blocking_intent_ids=(),
+            errors=(),
+        ),
+        checkpoint=checkpoint,
+    )
+    assert guard.snapshot() == terminal
+    guard.note_reconciliation_failure("synthetic_late_failure", checkpoint=checkpoint)
+    assert guard.snapshot() == terminal
+
+
 def test_runtime_hard_fault_blocks_open_and_close() -> None:
     guard = PolymarketLiveRuntimeGuard()
     guard.note_stream_liveness()

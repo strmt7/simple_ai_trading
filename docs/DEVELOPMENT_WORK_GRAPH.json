@@ -313,6 +313,7 @@
         "docs/review/2026-12-01/durable-pause-fence/review.md",
         "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
         "docs/review/2026-12-02/polymarket-fill-stop-deadlines/review.md",
+        "docs/review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review",
         "docs/review/2026-12-01/binance-operator-authority/review.md",
         "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
         "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json",
@@ -325,8 +326,8 @@
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-02/binance-owned-usdm-observations/evidence.json",
-      "remaining": "Exercise the direct USD-M worker on Windows. Complete configured transports, optional inputs, independent reconciliation and cross-venue ownership acceptance."
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review",
+      "remaining": "Exercise configured transport contention during Polymarket startup and Stop, independent restart and reconciliation, optional Binance inputs and cross-venue ownership acceptance."
     },
     {
       "depends_on": [
@@ -488,7 +489,8 @@
       ],
       "status": "active",
       "title": "Complete native/terminal/CLI workflows",
-      "remaining": "Exercise the dry-run keyboard and DPI candidate on hosted Windows, then qualify all pages and assistive technology on physical supported installations."
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review",
+      "remaining": "Qualify all pages and assistive technology on physical supported installations after the hosted keyboard and DPI probe."
     },
     {
       "depends_on": [
@@ -503,12 +505,14 @@
         "src/simple_ai_trading/polymarket_recorder.py",
         "src/simple_ai_trading/binance_recovery_reads.py",
         "src/simple_ai_trading/bounded_http.py",
-        "src/simple_ai_trading/polymarket_sdk_transport.py"
+        "src/simple_ai_trading/polymarket_sdk_transport.py",
+        "src/simple_ai_trading/owned_worker_process.py",
+        "docs/review/2026-12-02/runtime-architecture/review.md"
       ],
       "status": "partially_complete",
       "title": "Cohesive source and resource-ownership refactor",
-      "progress_evidence": "docs/review/2026-12-01/owned-http-boundary/evidence.json",
-      "remaining": "Separate product handlers, reusable research kernels and immutable evidence through verified seams, and qualify ownership and error contracts at their normal entry points."
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
+      "remaining": "Defer numerical handler imports on CLI help and status with exact parser and native parity. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
     },
     {
       "depends_on": [
@@ -662,16 +666,16 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-01T21:54:28Z",
+  "updated_at_utc": "2026-12-02T14:42:07Z",
   "current_checkpoint": {
-    "inspected_production_source": "acf192fabaf6cf229246b68a9600487cfcab4a7d",
+    "inspected_production_source": "0b3f8d449b110ffb79d0eb8f19570786172b006c",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
-    "planning_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
+    "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
-    "implementation_evidence": "docs/review/2026-12-01/release-reassessment/evidence.json",
-    "scope": "Installed validation, durable controls, exact CLI profile selection and common model holdout. The implementation guide records hosted evidence at its exact source revision."
+    "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
+    "scope": "Installed validation, shared numerical worker ownership, Stop during authenticated startup and source-bound architecture review. The implementation guide lists the exact hosted revisions and pending acceptance."
   },
   "next_actions": [
     {
@@ -694,8 +698,8 @@
       "task": "SAFE-01",
       "milestone": "M3",
       "priority": 1,
-      "action": "Prepare and integrate a contained strategy/gateway/supervisor slice using accepted Stop, enrollment, recovery and scoped-policy interfaces.",
-      "output": "Independent useful-progress observation, stale-generation denial, real hang/parent-exit teardown and retained owned recovery.",
+      "action": "Measure configured startup transport contention and extend the same Stop deadline through native queue admission. Exercise replacement controllers with the retained original lease and scoped recovery.",
+      "output": "Timed startup, queue and restart evidence with preserved ambiguity, exact caller authority and retained verified outcomes.",
       "stop": "Full package acceptance dependencies remain. No service, recurring task, automatic rearm or real account operation."
     },
     {

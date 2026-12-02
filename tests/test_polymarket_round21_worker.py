@@ -375,7 +375,6 @@ module._worker(int(sys.argv[2]))
 
         async def close_owned():
             assert len(children) == 1 and children[0].poll() is not None
-            assert returned.is_set() is (phase == "inference")
             assert not finished.exists()
             owned.clear()
             recovery.set()
@@ -405,6 +404,11 @@ module._worker(int(sys.argv[2]))
         finally:
             supervisor.request_stop()
             await asyncio.wait_for(task, timeout=4)
-        assert supervisor.snapshot().stop_completed
+        if phase == "inference":
+            assert await asyncio.to_thread(returned.wait, 4)
+        else:
+            assert not returned.is_set()
+        snapshot = supervisor.snapshot()
+        assert snapshot.stop_completed and snapshot.decisions == 0
 
     asyncio.run(exercise())
