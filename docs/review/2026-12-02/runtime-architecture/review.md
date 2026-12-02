@@ -24,6 +24,16 @@ callers and tests. [Feature verification](../binance-owned-cpu-features/evidence
 | `liquidity_session.py` | 1–163 | `552eb6bdc4dafb24d13e11dab9ead84a232df88e` | Trailing windows exclude the current bar from the comparison sample. The UTC bucket and volume interfaces work with both complete model rows and projected observations. |
 | `cli.py` | 17800–18165 | `d89107a7bf0ef86da430da1800730db9a95ab51f` | Startup model admission, market reads, telemetry and policy remain parent-owned. Candle reads, fallback prices and optional external inputs are the next blocking decision paths. |
 
+The installed storage review checked `runtime_control.py` blob
+`c99d76f6f152131cd950267ef2ec87cf4f1bb38a` at lines 538–574, 855–868 and
+1096–1155. It traced WAL setup, integrity checks, snapshot closure and the
+separate writer interlock through Stop and rollback. It also checked the new
+identity and held-reader probes at lines 43–89 and 403–450 in
+`tools/smoke_windows_beta_bundle.py` blob
+`2a55ca69a2245a6f692c5e7f63b5084590ea52f7`. The candidate uses the installed
+SQLite engine and tests concurrent reads and Stop on a private profile.
+[SQLite candidate acceptance](../sqlite-candidate-acceptance/evidence.json)
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer

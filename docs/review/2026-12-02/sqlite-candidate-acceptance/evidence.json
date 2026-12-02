@@ -1,0 +1,52 @@
+{
+  "parent": "c49191887261933461e2f7536bcb764d031fade8",
+  "verified_change_sha256": "c724231689aee1b1203e61d56d40aec807b391272e27f269b3fe96c69d3718f8",
+  "scope": "Release candidate smoke, installed SQLite identity, and durable Stop across independent connections to a synthetic enrolled profile.",
+  "primary_source": {
+    "url": "https://sqlite.org/wal.html#the_wal_reset_bug",
+    "retained_document_sha256": "020f4b62b96f0914ad7bd9f28c5b67035becd5ee2588e3bc2ea1026a93e3a1de",
+    "corrected_stable_release": "3.51.3",
+    "documented_backports": ["3.44.6", "3.50.7"],
+    "withdrawn_release": "3.52.0"
+  },
+  "verification": {
+    "linux_python_313_focused": {
+      "passed": 122,
+      "skipped": 27,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "6fa8bb68da4f47b84987d14c0954138a7a472b9f8c784ef5250d9b2b090175be"
+    },
+    "locked_linux_python_311": {
+      "passed": 122,
+      "skipped": 27,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "2bfc001a772d323f53efb2430df0037d07ff645971d5281cbad8eb1fcf27b9d7"
+    },
+    "installed_locked_base_wheel": {
+      "python": "3.13.17",
+      "wheel_sha256": "9405bb4bc3a550cf0a7cdd0df4381f5855118c1bb3797d52610c700ac1cd794e",
+      "linked_sqlite": "3.53.1",
+      "sqlite_source_id": "2026-05-05 10:34:17 c88b22011a54b4f6fbd149e9f8e4de77658ce58143a1af0e3785e4e6475127e9",
+      "system_sqlite_3461_rejected_by_candidate_gate": true,
+      "held_reader_keeps_original_snapshot_during_separate_process_stop": true,
+      "reopened_reader_sees_same_lease_and_next_stop_epoch": true,
+      "quick_check_passed": true,
+      "separate_working_directory": true,
+      "receipt_sha256": "8956fbd868e8dc2ab5612e9b3f93639320062b45e7ad811e0121f2f3dfa412f5"
+    }
+  },
+  "previous_hosted_windows_checkpoint": {
+    "source": "c49191887261933461e2f7536bcb764d031fade8",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46854607294/job/143367798461",
+    "passed": 808,
+    "skipped": 0,
+    "cpu_feature_regressions_and_native_upgrade_smoke_passed": true
+  },
+  "remaining_acceptance": [
+    "Run this candidate acceptance on hosted Windows and record each installed SQLite identity.",
+    "Verify the actual SQLite library chosen by each supported clean-host installation. Preserve Stop and owned recovery through any future live-start eligibility check.",
+    "Exercise restart, concurrent enrolled writers and explicit storage migration in the remaining platform profiles."
+  ]
+}

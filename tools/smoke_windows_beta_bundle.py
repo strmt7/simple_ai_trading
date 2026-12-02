@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path, PurePosixPath
 from shutil import rmtree
@@ -39,6 +40,53 @@ _OWNED_WORKER_PROBE = (
     "command = owned_worker_command('simple_ai_trading.entrypoint', '--help'); "
     "raise SystemExit(subprocess.run(command, timeout=30, check=False).returncode)"
 )
+_SQLITE_ENGINE_PROBE = """
+from contextlib import closing
+import json
+import sqlite3
+
+with closing(sqlite3.connect(":memory:")) as connection:
+    source_id = connection.execute("SELECT sqlite_source_id()").fetchone()[0]
+print(json.dumps({"version": sqlite3.sqlite_version_info, "source_id": source_id}))
+"""
+_HELD_READER_STOP_PROBE = """
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
+
+profile = Path(sys.argv[1])
+control = BinanceRuntimeControl.for_positions_root(profile)
+control.provision_storage()
+assert control.complete_stale_stop(exposure_closed=True)
+lease = control.acquire()
+selection = f"SELECT state, stop_epoch FROM {control.namespace.table_name} WHERE singleton=1"
+with closing(sqlite3.connect(control.ledger_path)) as reader:
+    assert reader.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+    reader.execute("BEGIN")
+    before = reader.execute(selection).fetchone()
+    assert before[0] == "running"
+    subprocess.run(
+        [
+            sys.executable, "-I", "-c",
+            "from pathlib import Path; import sys; "
+            "from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl; "
+            "BinanceRuntimeControl.for_positions_root(Path(sys.argv[1])).request_stop()",
+            str(profile),
+        ],
+        timeout=15,
+        check=True,
+    )
+    assert reader.execute(selection).fetchone() == before
+    reader.commit()
+    assert reader.execute("PRAGMA quick_check").fetchone() == ("ok",)
+after = control.snapshot()
+assert after.state == "stop_requested"
+assert after.lease_id == lease and after.stop_epoch == before[1] + 1
+"""
 _BINANCE_RECOVERY_HTTP_PROBE = """
 from importlib.util import find_spec
 from simple_ai_trading.binance_recovery_reads import _http_process
@@ -352,6 +400,54 @@ def _install_candidate(
     return python
 
 
+def _qualified_sqlite_engine(output: str) -> tuple[str, str]:
+    try:
+        report = json.loads(output)
+    except ValueError as exc:
+        raise RuntimeError("installed SQLite probe returned invalid JSON") from exc
+    if not isinstance(report, dict) or set(report) != {"version", "source_id"}:
+        raise RuntimeError("installed SQLite probe returned an invalid identity")
+    version, source_id = report["version"], report["source_id"]
+    if not (
+        isinstance(version, list)
+        and len(version) == 3
+        and all(type(value) is int and value >= 0 for value in version)
+        and isinstance(source_id, str)
+        and 0 < len(source_id) <= 256
+        and source_id == source_id.strip()
+        and source_id.isprintable()
+    ):
+        raise RuntimeError("installed SQLite probe returned an invalid identity")
+    version_text = ".".join(map(str, version))
+    numbers = tuple(version)
+    # SQLite's WAL documentation identifies these stable fixes and backports.
+    # The withdrawn 3.52 series preceded the WAL-reset fix.
+    if not (
+        (numbers[:2] == (3, 44) and numbers[2] >= 6)
+        or (numbers[:2] == (3, 50) and numbers[2] >= 7)
+        or (3, 51, 3) <= numbers < (3, 52, 0)
+        or numbers >= (3, 53, 0)
+    ):
+        raise RuntimeError(
+            f"installed SQLite {version_text} lacks the qualified WAL fix"
+        )
+    return version_text, source_id
+
+
+def _smoke_sqlite_engine(
+    python: Path, bundle: Path, environment: dict[str, str]
+) -> None:
+    probe = _checked(
+        [str(python), "-I", "-c", _SQLITE_ENGINE_PROBE],
+        cwd=bundle,
+        label="installed SQLite engine",
+        timeout=30,
+        environment=environment,
+    )
+    version, source_id = _qualified_sqlite_engine(probe.stdout)
+    print(f"Installed SQLite {version} source {source_id}")
+
+
 def _smoke_shared_profile(
     original: Path,
     original_python: Path,
@@ -530,6 +626,21 @@ def smoke_bundle(
             timeout=45,
             environment=environment,
         )
+        _smoke_sqlite_engine(python, bundle, environment)
+        _checked(
+            [
+                str(python),
+                "-I",
+                "-c",
+                _HELD_READER_STOP_PROBE,
+                str(scratch / "held reader profile"),
+            ],
+            cwd=scratch,
+            label="installed Stop with a held SQLite reader",
+            timeout=45,
+            environment=environment,
+        )
+        print("Installed held-reader Stop smoke passed.")
         if os.name == "nt":
             _smoke_native(bundle, scratch, environment)
             other_archive, other_metadata = (
@@ -546,6 +657,7 @@ def smoke_bundle(
                 interpreter=interpreter,
                 package_version=other_metadata.package_version,
             )
+            _smoke_sqlite_engine(other_python, other, environment)
             if baseline is None:
                 _smoke_shared_profile(
                     bundle, python, other, other_python, scratch, environment

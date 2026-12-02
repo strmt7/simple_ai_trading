@@ -253,8 +253,18 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
 
     def checked(arguments, **settings):
         invocations.append((arguments, settings))
+        if settings["label"] == "installed Stop with a held SQLite reader":
+            assert Path(arguments[-1]).parent == settings["cwd"]
+            assert arguments[-2] == smoke_windows_beta_bundle._HELD_READER_STOP_PROBE
+            return subprocess.CompletedProcess(arguments, 0, stdout="")
         assert settings["cwd"].name == metadata.package_base
         assert (settings["cwd"] / "bin/SimpleAITrading.exe").is_file()
+        if settings["label"] == "installed SQLite engine":
+            return subprocess.CompletedProcess(
+                arguments,
+                0,
+                stdout='{"version":[3,53,1],"source_id":"synthetic SQLite"}',
+            )
         return subprocess.CompletedProcess(arguments, 0, stdout="0.1.0b1\n")
 
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
@@ -283,8 +293,43 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
     assert (
         invocations[7][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
     )
+    assert invocations[8][1]["label"] == "installed SQLite engine"
+    assert invocations[8][0][-1] == smoke_windows_beta_bundle._SQLITE_ENGINE_PROBE
+    assert invocations[9][1]["label"] == "installed Stop with a held SQLite reader"
     assert "PYTHONPATH" not in invocations[4][1]["environment"]
     assert all(not settings["cwd"].exists() for _, settings in invocations)
+
+
+@pytest.mark.parametrize("version", [(3, 44, 6), (3, 50, 7), (3, 51, 3), (3, 53, 1)])
+def test_candidate_accepts_sqlite_engines_with_the_qualified_wal_fix(version):
+    report = json.dumps({"version": version, "source_id": "synthetic SQLite"})
+    assert smoke_windows_beta_bundle._qualified_sqlite_engine(report) == (
+        ".".join(map(str, version)),
+        "synthetic SQLite",
+    )
+
+
+@pytest.mark.parametrize(
+    "version", [(3, 44, 5), (3, 46, 1), (3, 50, 6), (3, 51, 2), (3, 52, 0)]
+)
+def test_candidate_rejects_sqlite_engines_without_the_qualified_wal_fix(version):
+    report = json.dumps({"version": version, "source_id": "synthetic SQLite"})
+    with pytest.raises(RuntimeError, match="lacks the qualified WAL fix"):
+        smoke_windows_beta_bundle._qualified_sqlite_engine(report)
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "invalid JSON",
+        "[3,53,1]",
+        '{"version":[3,53,true],"source_id":"synthetic"}',
+        '{"version":[3,53,1],"source_id":""}',
+    ],
+)
+def test_candidate_rejects_invalid_sqlite_reports(report):
+    with pytest.raises(RuntimeError, match="installed SQLite probe returned"):
+        smoke_windows_beta_bundle._qualified_sqlite_engine(report)
 
 
 def test_candidate_rejects_an_installed_version_that_differs_from_its_wheel_filename(
