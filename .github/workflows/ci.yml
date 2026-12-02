@@ -247,5 +247,7 @@ jobs:
             "tests/test_polymarket_live_v2.py"
             "tests/test_polymarket_live_cli.py"
             "tests/test_polymarket_sdk_transport.py"
+            "tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears"
+            "tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-polymarket

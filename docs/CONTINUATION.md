@@ -65,9 +65,8 @@ evidence when those families are selected.
   qualification remain open.
 - Polymarket binds [decision generations](review/2026-12-01/polymarket-decision-generation/review.md),
   [durable Pause](review/2026-12-01/durable-pause-fence/review.md) and
-  [fill and Stop deadlines](review/2026-12-02/polymarket-fill-stop-deadlines/review.md).
-  Owned reduction uses separate authority. Requalify changed runtime source
-  against its implementation manifest before any production grant.
+  [verified Stop](review/2026-12-02/polymarket-stop-supervisor/review.md).
+  Keep owned reduction and installed live qualification independently bound.
 
 ## Models and operator
 

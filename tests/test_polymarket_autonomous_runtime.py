@@ -1096,6 +1096,85 @@ def test_stop_retries_until_owned_exposure_is_closed(tmp_path: Path) -> None:
     assert supervisor.snapshot().stop_completed is True
 
 
+@pytest.mark.parametrize("before_stop", [False, True])
+def test_stop_requires_verified_close_after_local_inventory_clears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before_stop: bool
+) -> None:
+    supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=Mock()))
+    owned = {MARKET_ID}
+    calls = []
+    monkeypatch.setattr(supervisor, "_owned_market_ids", lambda: set(owned))
+
+    def close(**_kwargs: object) -> tuple[dict[str, object], int]:
+        calls.append(supervisor.snapshot().stop_completed)
+        if len(calls) == 1:
+            owned.clear()
+            return {"completed": False, "reason": "stop_timeout"}, 2
+        return {"completed": True}, 0
+
+    monkeypatch.setattr(runtime_module, "stop_owned_polymarket_exposure", close)
+
+    async def run() -> None:
+        if before_stop:
+            assert await supervisor._close_owned() is False
+        supervisor.request_stop()
+        await asyncio.wait_for(supervisor.run(), timeout=2)
+
+    asyncio.run(run())
+
+    assert calls == [False, False]
+    snapshot = supervisor.snapshot()
+    assert snapshot.requested_closes == 2
+    assert snapshot.completed_closes == 1
+    assert snapshot.stop_completed is True
+    assert snapshot.last_fault == ""
+    supervisor.decision_provider.decide.assert_not_called()
+
+
+def test_stop_reaches_owned_close_while_provider_is_blocked(tmp_path: Path) -> None:
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        decision_started = asyncio.Event()
+        recovery_started = asyncio.Event()
+        release_provider = Event()
+        provider_finished = Event()
+        owned = {MARKET_ID}
+        provider_state_during_recovery = []
+
+        def decide(**_kwargs: object) -> PolymarketAutonomousDecision:
+            loop.call_soon_threadsafe(decision_started.set)
+            try:
+                assert release_provider.wait(timeout=5)
+                return PolymarketAutonomousDecision()
+            finally:
+                provider_finished.set()
+
+        async def close() -> bool:
+            provider_state_during_recovery.append(provider_finished.is_set())
+            owned.clear()
+            recovery_started.set()
+            return True
+
+        supervisor = _supervisor(tmp_path, provider=SimpleNamespace(decide=decide))
+        supervisor.decision_timeout_seconds = 4
+        supervisor._owned_market_ids = lambda: set(owned)  # type: ignore[method-assign]
+        supervisor._close_owned = close  # type: ignore[method-assign]
+        runtime = asyncio.create_task(supervisor.run())
+        try:
+            await asyncio.wait_for(decision_started.wait(), timeout=2)
+            supervisor.request_stop()
+            await asyncio.wait_for(recovery_started.wait(), timeout=2)
+            assert provider_state_during_recovery == [False]
+        finally:
+            supervisor.request_stop()
+            release_provider.set()
+            await asyncio.wait_for(runtime, timeout=3)
+        assert supervisor.snapshot().stop_completed is True
+        assert supervisor.snapshot().decisions == 0
+
+    asyncio.run(run())
+
+
 def test_stop_closes_owned_exposure_when_public_discovery_fails(
     tmp_path: Path,
 ) -> None:

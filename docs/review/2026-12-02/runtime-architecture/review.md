@@ -117,6 +117,35 @@ request and rejected an expired one before its request frame. The parent
 continues to retain acknowledgements and uncertain outcomes after the cutoff.
 [Polymarket Stop write review](../polymarket-stop-write-cutoff/review.md)
 
+The supervisor review traced final acknowledgement through the underlying
+Stop result and durable CLI completion. It reproduced a timeout after local
+inventory cleared and verified that recovery retries until reconciliation
+acknowledges completion. The decision wait can return on operator Stop
+while the owned numerical worker follows its existing shutdown sequence.
+[Autonomous Stop verification](../polymarket-stop-supervisor/review.md)
+
+## Binance terminal application review
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `binance_terminal_fills.py` | 119–308 | `69dd774eb7a93a942b9ab70be0534d94fb2ff713` | Exact order/client, product and side bind every trade. A complete page must match cumulative quantity and quote totals. Margin-asset and fee projections retain native units. |
+| `binance_execution_scope.py` | 30–59 | `6b1fd582232cb17d8e82f9337537318349f3adac` | The scope binds the credential identity and supported product origin. This identifies the original execution scope locally. |
+| `binance_recovery_reads.py` | 82–528 | `b8ce7471b6f084a4cbea4cb6e4c20a04e00d99eb` | The reader binds one scoped order and one matching trade page to the same worker deadline. Enrollment and request digests are rechecked around native reads. Existing cached bytes can be reused locally. |
+| `binance_runtime_control.py` | 25–57 | `5fa240bf83d7db28ae255dc759128e4ce6effe39` | Recovery collection and application require the original paused, ownerless Stop and retain both interlocks through the operation. |
+| `binance_open_recovery.py` | 142–228, 288–432 | `43b6fdd789bb22be060d2b16c7af3fa014c748b7` | A retained Spot receipt binds native quantities, commissions and ownership. Only a permitted terminal projection or exact zero-fill application can resolve the original opening. |
+| `binance_close_application.py` | 266–309, 333–514 | `f120236538e757611dcf13a320857b2f69289497` | The application checks retained evidence against the original lot and current writer. Filled USD-M still needs attributable cash and an original lot basis. |
+
+For the next USD-M slice, carry an instrument identity and original
+position-and-cash checkpoint through the enrolled order receipt. The
+terminal trade values identify the execution and reported amounts. An
+account checkpoint must establish their ownership and currency before the
+application transaction can assign them to one lot. Qualify aggregation of
+multiple same-symbol lots, fee asset changes, unrelated funding, partial
+execution and replay after a lost acknowledgement.
+The focused Binance recovery and operator selection passed 166 tests and
+skipped two on the local CPU environment.
+[USD-M evidence contract](../../2026-12-01/usdm-terminal-cash-evidence/review.md) · [Application steps](../../../RELEASE_IMPLEMENTATION_GUIDE.md#4-complete-filled-and-legacy-recovery)
+
 ## CLI registration review
 
 The structural pass parsed 594 application, 555 tooling and 1,022 test Python

@@ -420,6 +420,7 @@ class PolymarketAutonomousSupervisor:
         self._shutdown_requested = asyncio.Event()
         self._paused = False
         self._stop_completed = False
+        self._close_verification_pending = False
         self._markets: tuple[PolymarketFiveMinuteMarket, ...] = ()
         self._discovered_active_condition_id = ""
         self._decisions = 0
@@ -740,9 +741,19 @@ class PolymarketAutonomousSupervisor:
             return None
         task = asyncio.create_task(asyncio.to_thread(evaluate))
         self._pending_decision = task
+        stop_waiter = asyncio.create_task(self._shutdown_requested.wait())
         try:
-            async with asyncio.timeout_at(deadline):
-                decision, pause_epoch = await asyncio.shield(task)
+            done, _ = await asyncio.wait(
+                (task, stop_waiter),
+                timeout=max(0.0, deadline - loop.time()),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if self._shutdown_requested.is_set():
+                self._last_fault = "decision_revoked_by_control"
+                return None
+            if task not in done:
+                raise TimeoutError
+            decision, pause_epoch = task.result()
         except TimeoutError:
             self._last_fault = "decision_timeout"
             return None
@@ -750,10 +761,12 @@ class PolymarketAutonomousSupervisor:
             self._last_fault = str(exc)
             return None
         finally:
+            stop_waiter.cancel()
             if task.done():
                 self._retire_decision(task)
             else:
                 task.add_done_callback(self._retire_decision)
+            await asyncio.gather(stop_waiter, return_exceptions=True)
         if loop.time() >= deadline or self._seconds_until_forced_exit(market) <= 0:
             self._last_fault = "decision_timeout"
             return None
@@ -794,6 +807,7 @@ class PolymarketAutonomousSupervisor:
 
     async def _close_owned(self) -> bool:
         self._requested_closes += 1
+        self._close_verification_pending = True
         try:
             payload, status = await asyncio.to_thread(
                 stop_owned_polymarket_exposure,
@@ -807,6 +821,7 @@ class PolymarketAutonomousSupervisor:
             self._last_fault = f"owned_exposure_close_failure:{exc.__class__.__name__}"
             return False
         completed = status == 0 and payload["completed"] is True
+        self._close_verification_pending = not completed
         if completed:
             self._completed_closes += 1
             self._last_fault = ""
@@ -817,12 +832,13 @@ class PolymarketAutonomousSupervisor:
         return completed
 
     async def _drain_owned_exposure(self) -> None:
-        """Stay alive in close-only recovery until the owned ledger is flat."""
+        """Stay in close-only recovery until the required close is verified."""
 
-        retry_delay = max(0.25, self.decision_interval_seconds)
-        while self._owned_market_ids():
-            await self._close_owned()
-            if self._owned_market_ids():
+        if self._close_verification_pending or self._owned_market_ids():
+            retry_delay = max(0.25, self.decision_interval_seconds)
+            while True:
+                if await self._close_owned() and not self._owned_market_ids():
+                    break
                 await asyncio.sleep(retry_delay)
         self._stop_completed = True
 
@@ -1039,7 +1055,7 @@ class PolymarketAutonomousSupervisor:
         except Exception as exc:
             self._last_fault = f"startup_failure:{exc.__class__.__name__}"
             try:
-                if self._owned_market_ids():
+                if self._close_verification_pending or self._owned_market_ids():
                     self.request_stop()
                     await self._drain_owned_exposure()
             finally:
@@ -1152,7 +1168,6 @@ class PolymarketAutonomousSupervisor:
                 self.runtime_guard.mark_stopped()
                 if critical_fault:
                     self._last_fault = critical_fault
-            self._stop_completed = not self._owned_market_ids()
         if critical_error is not None:
             raise critical_error
 

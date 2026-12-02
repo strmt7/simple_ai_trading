@@ -202,3 +202,22 @@ the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/do
 | --- | --- | --- |
 | Python `argparse` | 200 | `899fb33f6a25e6add71dea389b4f226b79dc1d890fba7d13593630bfea94a071` |
 | Polymarket multiple-order cancellation | 200 | `38a85ec21e2dac5e6c46f540940aa419dc097b7c0ed60c78af69dcb17ef70f4a` |
+
+## Decision waiting and worker lifetime
+
+- Python's task API can wait for the first of a decision and an operator
+  event. `asyncio.wait` leaves unfinished tasks available after a timeout.
+  Use the existing pending-decision slot to observe their completion and
+  discard any result the operator has revoked.
+  [Python task waiting](https://docs.python.org/3/library/asyncio-task.html#waiting-primitives)
+- Python executor futures lose cancellation ability once their call is
+  running. Keep the separately owned numerical child's bounded shutdown and
+  reap proof. Distinguish an abandoned wait for a read-only decision from the
+  lifetime of its thread or worker. Wait for any admitted writer to finish
+  before taking over owned recovery.
+  [Python future cancellation](https://docs.python.org/3/library/concurrent.futures.html#future-objects)
+
+| Source | Native status | Retained result SHA-256 |
+| --- | --- | --- |
+| Python asyncio tasks | 200 | `58809b5f8b3a5585a5fc3545566b70b659f3a04d6202c573d3942175b3e98020` |
+| Python concurrent futures | 200 | `bf29cec7b1d5477dc52d94dcbb9aec8323a3c57ad4c12e76fa2dcc0fb8534d56` |

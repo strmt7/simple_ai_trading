@@ -9,6 +9,12 @@ specified byte lengths and found no matching copy. The search receipt has
 SHA-256 `f7529b8159509756fe0d3daf6d3e5fa5a64a010723473b3ade181eb5993c8ab1`.
 [Hosted test summary](review.md) · [Full local verification](../binance-owned-usdm-observations/evidence.json)
 
+The December 2 GitHub artifact inventory contained 29 `coverage-html`
+artifacts. The active upload step records coverage and test summaries. The
+advertised repository refs contain `main` and dependency update branches.
+There was no additional data archive in those inventories.
+[GitHub artifact inventory](https://api.github.com/repos/strmt7/simple_ai_trading/actions/artifacts?per_page=100)
+
 | Original ignored path | Bytes | Required SHA-256 | Checks affected |
 | --- | ---: | --- | --- |
 | `data/binance-commodity-option-perpetual-lower-bound-v1/raw/options-all-tickers.raw` | 610,770 | `ae550eff1af3dce6738f410916f1ac07315a2ef2afa661af11eec4e56b756dbc` | Retained option lower bound and conversion prefilters v1 and v2. |
