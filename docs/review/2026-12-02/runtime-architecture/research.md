@@ -221,3 +221,17 @@ the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/do
 | --- | --- | --- |
 | Python asyncio tasks | 200 | `58809b5f8b3a5585a5fc3545566b70b659f3a04d6202c573d3942175b3e98020` |
 | Python concurrent futures | 200 | `bf29cec7b1d5477dc52d94dcbb9aec8323a3c57ad4c12e76fa2dcc0fb8534d56` |
+
+## Numerical runtime dependencies
+
+The current HftBacktest package is 2.4.4 and its published dependency metadata
+requires NumPy below 2.3. NumPy 2.2.6 could not satisfy a binary-only install
+on CPython 3.14.10. NumPy 2.5.5 published an exact wheel for that runtime and
+the pinned Numba and SciPy accept that version. The installed qualification
+covers CPU execution and the original HftBacktest profile on Python 3.12.
+[HftBacktest 2.4.4](https://pypi.org/project/hftbacktest/2.4.4/) · [NumPy 2.5.5](https://pypi.org/project/numpy/2.5.5/#files) · [Installed verification](../python-runtime-compatibility/review.md)
+
+The retained HftBacktest documentation result returned HTTP 200 with
+SHA-256 `d7f36326984d2e1890553c5dd24df796bfaff5768c3a140c62ebacc1e68dfebf`.
+The two selected NumPy release-note routes returned HTTP 404. The package
+decision uses the published wheel metadata and actual isolated installations.

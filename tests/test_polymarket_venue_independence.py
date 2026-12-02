@@ -14,8 +14,11 @@ LIVE_BOUNDARY_IMPORTS = {
     "owned_worker.py": frozenset(),
     "owned_worker_channel.py": frozenset(),
     "owned_worker_process.py": frozenset({"owned_worker_channel", "windows_owned_job"}),
-    "polymarket_live.py": frozenset({"polymarket_order_dispatch"}),
+    "polymarket_live.py": frozenset(
+        {"polymarket_order_dispatch", "polymarket_stop_budget"}
+    ),
     "polymarket_order_dispatch.py": frozenset(),
+    "polymarket_stop_budget.py": frozenset(),
     "polymarket_sdk_transport.py": frozenset(
         {"bounded_http", "owned_http_process", "polymarket_order_dispatch"}
     ),
@@ -30,11 +33,17 @@ LIVE_BOUNDARY_IMPORTS = {
     ),
     "polymarket_live_activation.py": frozenset({"polymarket_live"}),
     "polymarket_live_v2.py": frozenset(
-        {"polymarket", "polymarket_fees", "polymarket_live", "polymarket_sdk_transport"}
+        {
+            "polymarket",
+            "polymarket_fees",
+            "polymarket_live",
+            "polymarket_sdk_transport",
+            "polymarket_stop_budget",
+        }
     ),
     "polymarket_live_runtime.py": frozenset({"polymarket_live", "polymarket_live_v2"}),
     "polymarket_live_stop.py": frozenset(
-        {"polymarket_live", "polymarket_runtime_control"}
+        {"polymarket_live", "polymarket_runtime_control", "polymarket_stop_budget"}
     ),
     "polymarket_runtime_control.py": frozenset({"polymarket_live", "runtime_control"}),
     "polymarket_live_settlement.py": frozenset(

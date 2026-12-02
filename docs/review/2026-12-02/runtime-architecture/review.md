@@ -174,6 +174,24 @@ installed offline to a path containing spaces and a percent sign. Its 13
 The wheel SHA-256 is
 `c7cce537df4302a2107e3f279c5900c9844c0f7976d70934daed0b7fdc3377fa`.
 
+## Installed numerical dependency review
+
+The installed dependency review followed Python-version markers in project
+metadata and the lock through exact wheel installation and CLI dispatch.
+It retained the source artifacts for older interpreters and qualified the
+Python 3.14 base path with a compatible NumPy wheel. The optional conversion
+path retains the HftBacktest profile on Python 3.11 through 3.13, with native
+normalization qualified on Python 3.12. The two installed feature fixtures
+produced the same serialized data across the NumPy versions.
+[Installed CPU runtime review](../python-runtime-compatibility/review.md)
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `.github/workflows/release.yml` | 1–180 | `080eda080b5ba7f8bfd3628cb48913d3db3b84da` | The manual candidate workflow uses read access and packages the validated artifacts. A separate job requires the explicit publication input. |
+| `tools/install_environment.py` | 115–262 | `6abfdc80ad2bc62bd4856158a2052c79ca7a4737` | Lock and feature identity determine the private runtime. The installer preserves completed and incomplete installations and checks the entry point before marking a new profile ready. |
+| `tools/smoke_windows_beta_bundle.py` | 352–449, 677–712 | `b3ee9a1ffa7eef6ccbe983b429439b08b803f83f` | The candidate builds its wheel from the source distribution, syncs exported requirements with hashes, and checks distribution identity and linked SQLite. |
+| `tools/release_metadata.py` | 129–154 | `9ab96e17e0941730ed710caa2c89b6ca963244be` | The wheel's Python module set and bytes must match the checkout before portable bundling. |
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer

@@ -10,6 +10,7 @@ from tools.release_metadata import (
     ReleaseMetadata,
     python_distributions,
     resolve_metadata,
+    verify_wheel_sources,
 )
 
 
@@ -46,6 +47,7 @@ def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path
     for relative, source in files.items():
         if not source.is_file() or source.stat().st_size == 0:
             raise ValueError(f"required bundle file is missing or empty: {relative}")
+    verify_wheel_sources(root, wheel)
     notes = rf"""Simple AI Trading {metadata.release_version} Windows beta candidate
 
 From this directory, use uv 0.13.7 to install the locked base profile in PowerShell.

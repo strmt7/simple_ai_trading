@@ -26,6 +26,32 @@ from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 # shell
 # --------------------------------------------------------------------------- #
 
+@pytest.mark.parametrize(
+    ("python_version", "message"),
+    [
+        ((3, 13), "requires the microstructure extra"),
+        ((3, 14), "Use --no-convert"),
+    ],
+)
+def test_microstructure_capture_reports_compatible_conversion_profile(
+    monkeypatch, capsys, python_version, message
+):
+    def find_spec(name):
+        assert name == "hftbacktest"
+        return None
+
+    monkeypatch.setattr(
+        cli, "importlib", SimpleNamespace(util=SimpleNamespace(find_spec=find_spec))
+    )
+    monkeypatch.setattr(
+        cli, "sys", SimpleNamespace(version_info=python_version, stderr=cli.sys.stderr)
+    )
+    args = argparse.Namespace(symbols="BTCUSDT", convert=True)
+
+    assert cli.command_microstructure_capture(args) == 2
+    assert message in capsys.readouterr().err
+
+
 def test_command_shell_invokes_run_shell(monkeypatch):
     called = {"argv": None}
 

@@ -172,6 +172,16 @@ def bundle_inputs(candidate, tmp_path):
     (output / "python-dist/base-requirements.txt").write_text(
         "requests==1 --hash=sha256:example\n", encoding="utf-8"
     )
+    (wheel,) = (output / "python-dist").glob("*.whl")
+    with ZipFile(wheel, "w") as archive:
+        archive.write(
+            root / "src/simple_ai_trading/local-only.py",
+            "simple_ai_trading/local-only.py",
+        )
+    wheel.with_name(f"{wheel.name}.sha256").write_text(
+        f"{hashlib.sha256(wheel.read_bytes()).hexdigest()}  {wheel.name}\n",
+        encoding="utf-8",
+    )
     # The publication fixture supplies a placeholder at the final ZIP path.
     (output / f"{metadata.package_base}-portable.zip").unlink()
     return root, output, metadata
@@ -208,6 +218,34 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
     assert r"%APP_DIR%bin\SimpleAITrading.exe" in (REPO / "run-gui.cmd").read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        ("stale", "source set differs"),
+        ("missing", "source set differs"),
+        ("changed", "source content differs"),
+    ],
+)
+def test_portable_bundle_rejects_wheel_sources_that_differ_from_checkout(
+    bundle_inputs, damage, message
+):
+    root, output, metadata = bundle_inputs
+    name = "simple_ai_trading/local-only.py"
+    original = (root / "src" / name).read_bytes()
+    (wheel,) = (output / "python-dist").glob("*.whl")
+    with ZipFile(wheel, "w") as archive:
+        if damage != "missing":
+            archive.writestr(
+                name, b"x" * len(original) if damage == "changed" else original
+            )
+        if damage == "stale":
+            archive.writestr("simple_ai_trading/deleted.py", b"obsolete\n")
+
+    with pytest.raises(ValueError, match=message):
+        build_bundle(root, output, metadata)
+    assert list(output.glob("*.zip")) == []
 
 
 @pytest.mark.parametrize("pattern", ["*.whl", "*.tar.gz"])
@@ -388,11 +426,13 @@ def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
         ]
     )
 
-    assert checked.call_args_list[0].args[0][:3] == [
+    build_args = checked.call_args_list[0].args[0]
+    assert build_args[:3] == [
         smoke_windows_beta_bundle.sys.executable,
         "-m",
         "build",
     ]
+    assert "--sdist" not in build_args and "--wheel" not in build_args
     smoke.assert_called_once_with(
         output.resolve() / f"{metadata.package_base}-portable.zip",
         metadata,

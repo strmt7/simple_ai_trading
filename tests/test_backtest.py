@@ -660,6 +660,7 @@ def test_rule_alpha_gpu_batch_scoring_matches_cpu_when_available() -> None:
 
 
 def test_trade_tape_rule_alpha_gpu_batch_scoring_matches_cpu_when_available() -> None:
+    pytest.importorskip("torch")
     backend = backtest_module.resolve_backend("directml")
     if backend.kind != "directml":
         backend = backtest_module.resolve_backend("cpu")
@@ -942,6 +943,7 @@ def test_action_payoff_lightgbm_gpu_batch_scoring_matches_cpu_when_available() -
 
 
 def test_action_hurdle_lightgbm_gpu_batch_scoring_matches_cpu_when_available() -> None:
+    pytest.importorskip("torch")
     backend = backtest_module.resolve_backend("directml")
     if backend.kind != "directml":
         backend = backtest_module.resolve_backend("cpu")

@@ -10882,11 +10882,17 @@ def command_microstructure_capture(args: argparse.Namespace) -> int:
     convert = bool(getattr(args, "convert", True))
     json_mode = bool(getattr(args, "json", False))
     if convert and importlib.util.find_spec("hftbacktest") is None:
-        print(
-            "microstructure-capture requires the microstructure extra: "
-            "python -m pip install -e .[microstructure]",
-            file=sys.stderr,
-        )
+        if sys.version_info >= (3, 14):
+            message = (
+                "Locked HftBacktest conversion supports Python 3.11 through 3.13. "
+                "Use --no-convert to capture raw data on this interpreter."
+            )
+        else:
+            message = (
+                "microstructure-capture requires the microstructure extra: "
+                "python -m pip install -e .[microstructure]"
+            )
+        print(message, file=sys.stderr)
         return 2
     try:
 

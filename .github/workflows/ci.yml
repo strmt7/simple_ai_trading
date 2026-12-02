@@ -104,6 +104,44 @@ jobs:
             coverage.xml
             test-summary.json
 
+  python314-wheel-smoke:
+    name: Python 3.14 locked wheel smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Verify the installed Python 3.14 package and CPU paths
+        run: |
+          set -euo pipefail
+          uv python install --managed-python --no-bin 3.14.10
+          candidate_python="$(uv python find --managed-python 3.14.10)"
+          uv sync --locked --no-default-groups --no-install-project --no-build \
+            --extra polymarket-live --extra microstructure --group test --python "$candidate_python"
+          wheel_dir="$RUNNER_TEMP/sat-python314-wheel"
+          uv build --python "$candidate_python" --out-dir "$wheel_dir"
+          .venv/bin/python -c 'import sys; from pathlib import Path; from tools.release_metadata import verify_wheel_sources; verify_wheel_sources(Path.cwd(), Path(sys.argv[1]))' "$wheel_dir"/*.whl
+          uv pip install --no-deps --python .venv/bin/python "$wheel_dir"/*.whl
+          .venv/bin/python -I -c 'import importlib.util, numpy, sqlite3; assert importlib.util.find_spec("hftbacktest") is None; print(numpy.__version__, sqlite3.sqlite_version)'
+          .venv/bin/python -I -m simple_ai_trading --help
+          .venv/bin/python -I -m simple_ai_trading polymarket-live --help
+          .venv/bin/python -m pytest -q \
+            tests/test_backtest.py tests/test_features.py tests/test_model.py \
+            tests/test_cli_new_commands.py::test_microstructure_capture_reports_compatible_conversion_profile \
+            tests/test_binance_cpu_scoring.py::test_cpu_feature_worker_preserves_latest_row_and_policy_inputs \
+            tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears \
+            tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked \
+            --basetemp .pytest-tmp/python314-wheel
+
   windows-python311-smoke:
     name: Windows Python 3.11 and native UI smoke
     runs-on: windows-2025

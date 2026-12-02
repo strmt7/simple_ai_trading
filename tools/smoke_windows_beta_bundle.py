@@ -685,8 +685,6 @@ def _build_candidate(
             "build",
             "--installer",
             "uv",
-            "--sdist",
-            "--wheel",
             "--outdir",
             str(dist),
         ],

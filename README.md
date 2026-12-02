@@ -67,6 +67,11 @@ install [uv](https://docs.astral.sh/uv/) `0.13.7` (accepted range
 uv sync --locked --group test
 ```
 
+The base package supports CPython 3.11 through 3.14. The `microstructure`
+extra uses HftBacktest on Python 3.11 through 3.13. On Python 3.14,
+`microstructure-capture --no-convert` captures raw data without HftBacktest
+conversion.
+
 Add the current PyTorch accelerator stack when the host supports it:
 
 ```powershell

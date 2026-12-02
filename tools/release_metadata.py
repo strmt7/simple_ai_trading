@@ -12,6 +12,7 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from zipfile import ZipFile
 
 SEMVER_PATTERN = re.compile(
     r"^(0|[1-9][0-9]*)\."
@@ -123,6 +124,37 @@ def python_distributions(directory: Path, *, package_version: str) -> tuple[Path
             "candidate distributions differ from the source package version"
         )
     return wheel, sdist
+
+
+def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
+    """Bind the packaged Python modules to the candidate source tree."""
+    source = repo_root / "src"
+    expected = {
+        path.relative_to(source).as_posix(): path
+        for path in (source / "simple_ai_trading").rglob("*.py")
+        if path.is_file()
+    }
+    with ZipFile(wheel) as archive:
+        modules = [
+            member
+            for member in archive.infolist()
+            if member.filename.startswith("simple_ai_trading/")
+            and member.filename.endswith(".py")
+        ]
+        members = {member.filename: member for member in modules}
+        if (
+            not expected
+            or members.keys() != expected.keys()
+            or len(members) != len(modules)
+        ):
+            raise ValueError("wheel Python source set differs from the checkout")
+        for name, path in expected.items():
+            member = members[name]
+            if (
+                member.file_size != path.stat().st_size
+                or archive.read(member) != path.read_bytes()
+            ):
+                raise ValueError(f"wheel Python source content differs: {name}")
 
 
 def write_github_env(path: Path, values: dict[str, str]) -> None:
