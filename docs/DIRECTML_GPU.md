@@ -39,8 +39,16 @@ python -m pip install -e .
 
 ROCm and other driver-specific wheels come from the official PyTorch selector.
 The project deliberately does not encode a universal wheel URL, driver version,
-device index, or GPU architecture. Installation must end with a real capability
-probe:
+device index, or GPU architecture. Inspect the configured backend in the
+installed package:
+
+```powershell
+simple-ai-trading compute
+```
+
+Test automatic selection and AI preflight in an isolated candidate profile.
+The explicit backend option saves the selection. AI preflight can disable AI
+in that profile if the configured backend resolves to CPU.
 
 ```powershell
 simple-ai-trading compute --backend auto

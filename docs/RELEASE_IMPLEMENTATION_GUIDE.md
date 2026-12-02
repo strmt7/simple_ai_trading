@@ -11,22 +11,23 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The combined USD-M and Polymarket rehearsal passed 11,351 tests with 91 skips, eight exact original-input failures and zero errors. The final focused run passed 485 tests and all 95 changed Polymarket application lines were covered. | Recover original inputs for eight historical cases. [Polymarket verification](review/2026-12-02/polymarket-fill-stop-deadlines/review.md) · [USD-M wheel](review/2026-12-02/binance-owned-usdm-observations/evidence.json) |
-| Hosted Linux | `e9339c0` passed 11,360 tests with 98 skips, eight exact original-input failures and zero errors. All 60 changed executable lines were covered. The POSIX launchers and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46908737179/job/143558232500) |
+| Local Linux | `e7ec9d5` passed 11,414 tests with 91 skips, eight exact original-input failures and zero errors on Python 3.13. The resting-order batch passed 616 focused tests with all 46 changed executable lines covered. | Recover the four missing source objects and the original 60-snapshot `bookTicker` population. [Original inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) · [Resting-order verification](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) |
+| Hosted Linux | `e7ec9d5` passed 11,381 tests with 98 skips, eight exact original-input failures and zero errors. Coverage passed on all 46 changed executable lines. The POSIX launchers and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634854978) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `d3fa662` passed all 833 terminal, recovery and worker tests and 299 Polymarket tests. The native keyboard and DPI probe, two SQLite 3.53.1 installs, held-reader Stop and older-install retirement passed. The cold-worker fixture failed before the expected timeout and now reconstructs the actual socket before stalling readiness. | Confirm the corrected fixture on hosted Windows and qualify the intended package versions and physical accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46916103647/job/143584392457) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `e9339c0`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=e9339c08e2383499a8fe1b0de6b2133ebab1f9c2) |
+| Native Windows | `e7ec9d5` passed 833 terminal, recovery and worker tests and 312 Polymarket tests. The native keyboard and DPI probe, two SQLite 3.53.1 installs, held-reader Stop and older-install retirement passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855782) |
+| Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `e7ec9d5`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=e7ec9d50904ef95491d81c940dd47700d9f131c2) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
-| Python runtime | The base lock selects a published NumPy wheel on Python 3.14. The hosted wheel smoke passed 111 tests with 16 optional skips on `d3fa662`. Python 3.12 passed all 19 native HftBacktest normalization cases with the original NumPy pin. | Keep the binary-only install and wheel smoke in CI. Qualify accelerated features on their intended device profiles. [Runtime compatibility](review/2026-12-02/python-runtime-compatibility/review.md) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46916103647/job/143584392838) |
+| Python runtime | The base lock selects a published NumPy wheel on Python 3.14. The hosted and local installed scopes each passed 126 tests with 16 optional skips on `e7ec9d5`. Python 3.12 passed all 19 native HftBacktest normalization cases with the original NumPy pin. | Qualify accelerated features on their intended device profiles. [Runtime compatibility](review/2026-12-02/python-runtime-compatibility/review.md) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855656) |
 | SQLite runtime | Installed Linux and managed Windows accepted SQLite 3.53.1. An independent process latched Stop while a reader held its original snapshot. The same candidate gate rejected the previous Windows interpreter's SQLite 3.50.4. | Verify the actual runtime on each supported clean host and during replacement. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| CLI contracts | Legacy and Round 21 registration have their own modules. The comparison matched all 111 installed command routes and native specs on Python 3.11 and 3.14. Median installed root help dropped from 1.73 s to 0.29 s in five fresh launches per wheel. The generated header and help bytes matched. | Apply the same parity proof before deferring handler imports in read-only status commands. [CLI help and metadata review](review/2026-12-02/runtime-architecture/review.md#help-and-native-command-metadata-loading) |
+| CLI contracts | Legacy and Round 21 registration have their own modules. The comparison matched all 111 installed command routes and native specs on Python 3.11 and 3.14. In five resource-monitored launches per wheel, median installed root help went from 1.64 s to 0.33 s. The generated header and help bytes matched. | Apply the same parity proof before deferring handler imports in read-only status commands. [CLI help and metadata review](review/2026-12-02/runtime-architecture/review.md#help-and-native-command-metadata-loading) |
 | Native profile | The Windows candidates from `c5bb5682` and `fbe5c5b2` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Qualify the intended native package versions and dependency acceptance on a supported Windows host. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
 | Binance control | Stop reaches owned reduction while the direct Spot or USD-M candle reader, feature preparation or scoring worker is blocked. The loop checks the captured Pause epoch through dispatch. | Qualify configured transports, optional external inputs and the remaining native writers and account scopes. [Owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
-| Polymarket | Stop bounds reads, queue admission and worker startup for owned writes. It retains reliable acknowledgements and stays pending until close verification succeeds. The supervisor can reach recovery during blocked decision, preflight and collateral reads. | Qualify configured transport contention, restart, the supported account and installed live implementation. [Queue and write cutoff](review/2026-12-02/polymarket-stop-write-cutoff/review.md#owned-transport-capacity-and-startup) · [Startup review](review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review) |
+| Polymarket | An installed replacement recovered a confirmed full fill after the original owner exited and verified `stopped` through the CLI on the same enrolled profile. An installed upgrade preserved an older partial resting order and fenced opening until its exact terminal disposition. | Qualify configured transport contention and restart with the pinned SDK and intended account profile. [Replacement Stop proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit) · [Resting-order upgrade proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The two mandatory handoffs total under 9 KiB, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Local model budgets | The CPU test verified live shadow input and output limits and the combined context rejection. The frozen Round 28 research parser accepted injected counts above its generation limit. Its synthetic envelope measures reserved input headroom. | Bind per-case token admission to the next eligible contract and measure the pinned provider on the qualified host. [Budget review](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets) |
+| Development context | The two mandatory handoffs total 8,616 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Compact handoff](CONTINUATION.md) · [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
@@ -36,6 +37,15 @@ tests passed locally and on GitHub. The provenance audit also passed after
 retiring the old tracked runtime paths and restoring their exact bytes in an
 isolated checkout. Eight original-input cases remain.
 [Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Funding evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json) · [Restoration](review/2026-12-02/historical-input-restoration/review.md)
+
+The final local full-suite JUnit SHA-256 was
+`cb5e727697a61abcb09c8b66af5965d480c4ca31aa195c03c14c53e07a824f2f`.
+The eight-case failure identity digest stayed
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The hosted Linux suite reported the same digest and uploaded the full
+summary and coverage. The restoration plan lists the exact missing source
+objects and shared snapshot population.
+[Missing original inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) · [Hosted verification](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546)
 
 The financial registry still records zero qualified stable edges. Exercise
 software routes with offline fixtures until native data, account scope,
@@ -48,6 +58,12 @@ observable control, replay and distinct per-venue execution acceptance.
 Primary documentation identifies a linked SQLite version and checkpoint
 qualification step for the installed runtime control store.
 [Architecture review](review/2026-12-02/runtime-architecture/review.md) · [Primary-source research](review/2026-12-02/runtime-architecture/research.md)
+
+The restart candidate archive inventory recorded 605 wheel entries and
+1,627 source distribution files. Both passed archive path and entry checks.
+The wheel retained the license and the source distribution included the
+build metadata, license and README. The inventory receipt SHA-256 was
+`ebf755ab8ea39e1aa89d85b808dcc8e2e8f675c76b90f207d7a32c7dc82dcf7c`.
 
 ## 1. Maintain useful feedback
 
@@ -179,10 +195,20 @@ qualification step for the installed runtime control store.
    for capacity and startup. Verify recovery after a saturated slot with
    the configured transport and retain the original deadline and
    verified outcome. Exercise a replacement controller with its retained
-   lease and a provider that stalls beyond the decision wait.
+   lease and a provider that stalls beyond the decision wait. The installed
+   restart reference uses two processes, the original enrolled profile, a
+   missing order view and one exact full fill. Compare the configured
+   transport with the direct worker before repeating that sequence. Bind
+   the original profile, owner, Stop epoch, authenticated read scope and
+   terminal evidence in the resulting acceptance receipt.
+   Include a partially filled resting order with delayed terminal status.
+   Exercise the signed full-quantity and exact terminal-quantity cases,
+   retained prior evidence, cancellation races and upgrade from an older
+   ledger. Require the opening, accounting and Stop paths to agree about
+   the original unresolved order.
    Keep independent reconciliation active while earlier owned writes are
    uncertain. Verify both the completion signal and the original journal.
-   [Stop reads](review/2026-12-02/polymarket-stop-read-budget/review.md) · [Stop writes](review/2026-12-02/polymarket-stop-write-cutoff/review.md) · [Supervisor](review/2026-12-02/polymarket-stop-supervisor/review.md) · [Authenticated startup](review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review)
+   [Stop reads](review/2026-12-02/polymarket-stop-read-budget/review.md) · [Stop writes and restart](review/2026-12-02/polymarket-stop-write-cutoff/review.md) · [Configured transport](review/2026-12-02/runtime-architecture/review.md#owned-transport-configuration) · [Supervisor](review/2026-12-02/polymarket-stop-supervisor/review.md) · [Authenticated startup](review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review)
    Requalify exact implementation manifests and immutable control evidence
    for each tested profile. Keep live account activation subject to the
    existing scope, credential and user-approval requirements.
@@ -248,6 +274,14 @@ qualification step for the installed runtime control store.
    end-to-end throughput and decision latency under the intended load.
    Verify the CPU fallback, warmup, overload, worker termination and
    repeatability independently of any speed claim.
+   For an eligible local AI successor, record the provider, artifact and
+   runtime digest, prompt version, model template and structured schema.
+   Test the admitted combined context, reserved generation and positive
+   provider counts through fresh and persisted responses. Preserve exact
+   historical prompt and receipt identities. On the qualified host, compare
+   input and output token counts and latency on matched causal cases. Require
+   the same authority, abstention semantics and after-cost acceptance before
+   adopting prompt compression. [Local model budget checks](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets)
 6. Review shadow or paper operation with the same profile binds and
    source-clock evidence. Require independent finance approval and runtime
    admission before any movement from research toward native execution.
@@ -287,6 +321,14 @@ qualification step for the installed runtime control store.
    qualification after the core revamp. Record ranges and invariants for
    each package. Retain exact tests, native/CLI parity, dependency status,
    hardware scope, economic acceptance and verified remaining blockers.
+   Start with the installed command and its selected handler. Follow state
+   and external evidence through controller admission, dispatch, recovery and
+   operator reporting. For every reviewed range, record the Git blob, line
+   bounds, decision or state invariants, strongest available test and any
+   remaining failure path. Reopen changed ranges and affected call sites.
+   Cover tests and packaging assertions against the same implementation.
+   Record provenance checks for retained evidence and artifact inspection
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 
@@ -311,3 +353,34 @@ and verify its hosted checks. Keep the active plan and small handoff linked
 to the detailed evidence.
 
 [Development workflow](AGENT_WORKFLOWS.md) · [Commit identity](AI_COMMIT_IDENTITY.md)
+
+## First workstation qualification
+
+1. Select the intended installed package and retain its artifact, Python,
+   dependency and linked SQLite identities. Record the original selected
+   profile before any replacement. Use a disposable profile for fault and
+   accessibility rehearsals.
+2. Record the actual device, driver and supported isolated runtime profile.
+   Run `simple-ai-trading compute` to inspect the configured backend. Use
+   `--backend auto` when testing and saving automatic selection in the
+   isolated candidate profile. Bind each measured job to its model or
+   numerical workload, precision and source revision. Verify real device
+   execution and memory residency where the role requires it.
+   An installed Linux fixture preserved the configuration bytes on the bare
+   query and saved `auto` only on the explicit request. Its receipt SHA-256
+   was `2c7b68bb37e1a84688800bfb6de6c7404905dee5812e42228b2f1373a977904f`.
+3. Use a bounded CPU reference and compare the identical admitted workload
+   on the accelerator. Measure end-to-end cold and warm latency, throughput,
+   numerical or structured decision parity, and concurrent resource load.
+   Use the same chronology, capital and costs for eligible financial
+   comparisons. Retain failures, fallback behavior and model unload evidence.
+4. Repeat installed Stop and worker teardown during delayed admission, frozen
+   computation and replacement of the original owner. Verify gate status
+   through the CLI and native UI. On the physical desktop, cover all seven
+   pages with keyboard traversal, assistive technology, mixed scaling and
+   monitor moves.
+5. Link each acceptance receipt to its profile, exact source and artifact.
+   Track the historical inputs, native cash evidence and economic acceptance
+   independently when assessing the package for the user's release decision.
+
+[Compute portability](DIRECTML_GPU.md) · [Acceleration plan](DEVELOPMENT_PLAN.md#accel-01--useful-gpu-acceleration-and-throughput) · [Local model budget checks](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets)

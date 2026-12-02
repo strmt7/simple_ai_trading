@@ -315,6 +315,9 @@
         "docs/review/2026-12-02/polymarket-fill-stop-deadlines/review.md",
         "docs/review/2026-12-02/runtime-architecture/review.md#authenticated-startup-and-stop-review",
         "docs/review/2026-12-02/polymarket-stop-write-cutoff/review.md#owned-transport-capacity-and-startup",
+        "docs/review/2026-12-02/polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit",
+        "docs/review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders",
+        "docs/review/2026-12-02/runtime-architecture/review.md#owned-transport-configuration",
         "docs/review/2026-12-01/binance-operator-authority/review.md",
         "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
         "docs/review/2026-12-02/binance-cpu-worker-pilot/evidence.json",
@@ -327,8 +330,8 @@
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-02/polymarket-stop-write-cutoff/review.md#owned-transport-capacity-and-startup",
-      "remaining": "Exercise configured transport contention during Polymarket startup and Stop, independent restart and reconciliation, optional Binance inputs and cross-venue ownership acceptance."
+      "progress_evidence": "docs/review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders",
+      "remaining": "Bind the intended transport and account profile. Rehearse startup and Stop contention, replacement after a lost acknowledgement and retained ownership on that profile. Continue optional Binance input isolation and qualify each venue."
     },
     {
       "depends_on": [
@@ -404,12 +407,13 @@
         "docs/review/2026-11-10/selection-risk-integrity/review.md",
         "docs/review/2026-11-11/model-utility/review.md",
         "docs/review/2026-12-01/common-terminal-holdout/review.md",
-        "docs/review/2026-12-01/terminal-source-window/evidence.json"
+        "docs/review/2026-12-01/terminal-source-window/evidence.json",
+        "docs/review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets"
       ],
       "status": "partially_complete",
       "title": "Economic targets and independent evaluation",
       "progress_evidence": "docs/review/2026-12-01/terminal-source-window/evidence.json",
-      "remaining": "Qualify economic labels and independent after-cost utility. Use a shared ledger for competing runs and separately substantiate any historical raw interval wider than its V1 scored bounds."
+      "remaining": "Qualify economic labels and independent after-cost utility. Use a shared ledger for competing runs and substantiate any historical raw interval wider than its V1 scored bounds. Bind per-case token admission and measure the pinned model and provider for an eligible successor."
     },
     {
       "depends_on": [
@@ -669,16 +673,16 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-02T15:47:44Z",
+  "updated_at_utc": "2026-12-02T17:30:14Z",
   "current_checkpoint": {
-    "inspected_production_source": "d3fa662c60a2dbe908bfe423412ec67550adeb28",
+    "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "scope": "Installed validation, shared worker ownership, bounded Stop startup and SDK admission, and deferred CLI help and native metadata. The implementation guide lists the exact hosted revisions and pending acceptance."
+    "scope": "Installed validation, shared worker ownership, durable Stop restart and resting-order recovery, deferred CLI help and native metadata, and the source-bound local model budget review. The implementation guide links exact verification and pending acceptance."
   },
   "next_actions": [
     {
@@ -693,7 +697,7 @@
       "task": "SAFE-02",
       "milestone": "M2",
       "priority": 1,
-      "action": "Extend the now integrated ordinary owned policy path to paired/alternate callers after a source-bound writer map; preserve native cash, generation and recovery limits.",
+      "action": "Replay paired Spot leg cash and fee movements against the original revision and policy. Integrate the accepted cash state under the same reservation and terminal application. Map alternate writers and preserve their generation, owned reduction and recovery contracts.",
       "output": "Source-bound caller map and a fully integrated path preserving owned reduction and UNKNOWN obligations.",
       "stop": "Reject unsupported new exposure; do not claim universal writer or complete capital protection from this slice."
     },
@@ -701,7 +705,7 @@
       "task": "SAFE-01",
       "milestone": "M3",
       "priority": 1,
-      "action": "Rehearse the bounded SDK queue and startup against the configured transport. Exercise replacement controllers with the retained original lease and scoped recovery.",
+      "action": "Identify the installed transport owner and operator configuration. Reuse the two-process Stop proof with the exact pinned SDK, a blocked read, a retained original lease and a lost acknowledgement. Verify the original scope through final reconciliation.",
       "output": "Timed startup, queue and restart evidence with preserved ambiguity, exact caller authority and retained verified outcomes.",
       "stop": "Full package acceptance dependencies remain. No service, recurring task, automatic rearm or real account operation."
     },

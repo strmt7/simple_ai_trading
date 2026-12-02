@@ -7,7 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The final ledger covers 42
+distinct attempted pages, with 34 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 ## Accepted sources and implementation consequences
 
@@ -253,3 +254,37 @@ use the original handler names and the installed package as their anchor.
 The exact document returned HTTP 200. Its retained result SHA-256 was
 `b872791bb887bf62ea0646097de6a09e7ad90fad220d51ea46f7587c5e5d8a70`.
 [Python importlib documentation](https://docs.python.org/3.14/library/importlib.html#importlib.import_module)
+
+## Local provider token measurement
+
+Ollama's chat response documents `prompt_eval_count` as the prompt token
+count and `eval_count` as the generated token count. It separately describes
+`prompt_eval_cached_count` as the prompt tokens read from cache. Retain the
+input and output counts separately and record cache telemetry when the
+qualified provider returns it. The exact page returned HTTP 200. Its
+retained result SHA-256 was
+`c838fbf27437bb7fd95876ab98d2265f3ed6fe3254d659ea1055f289a7ae9656`.
+[Ollama chat response](https://docs.ollama.com/api/chat#response-prompt-eval-count)
+
+The generate response documents the same counters for input and output.
+These are provider response measurements. Measure the approved model's
+actual serialized request under its bound template and record the
+returned counters, completion status and latency for matched cases. Keep
+transport byte bounds and configured context limits as their own recorded
+inputs. The exact page returned HTTP 200. Its retained result SHA-256 was
+`4442ea413889f4db9bebde15f36097191423079efa3a477d8cc5fdc8188aaeb6`.
+[Ollama generate response](https://docs.ollama.com/api/generate#response-prompt-eval-count) · [Source and synthetic verification](review.md#local-model-token-budgets)
+
+## Configured HTTP connections
+
+HTTPX documents the parent client's proxy environment and certificate path
+settings. Its client can disable environment loading with `trust_env=False`.
+The repository's owned worker starts with a restricted environment. In a
+loopback rehearsal with HTTPX `0.28.1`, the parent client used its configured
+proxy and the owned child reached the original origin. The exact
+environment document returned HTTP 200. Its result SHA-256 was
+`c932cd7a41bd13ea38214ade1bf8fc2044eaf85b9fc4a91147fc352f35d5b6f6`.
+The timeouts page returned HTTP 200 and failed the selected text checks.
+The acceptance conclusions here use the admitted environment document and
+the observed application source and loopback behavior.
+[HTTPX environment variables](https://www.python-httpx.org/environment_variables/) · [Owned transport review](review.md#owned-transport-configuration)

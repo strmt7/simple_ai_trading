@@ -63,10 +63,9 @@ evidence when those families are selected.
   [Spot roundtrip procedure](SPOT_ROUNDTRIP.md) binds leg revisions. Receipt-owned
   second SELL authority survives Stop. Actual testnet lifecycle and cash
   qualification remain open.
-- Polymarket binds [decision generations](review/2026-12-01/polymarket-decision-generation/review.md),
-  [durable Pause](review/2026-12-01/durable-pause-fence/review.md) and
-  [verified Stop](review/2026-12-02/polymarket-stop-supervisor/review.md).
-  Keep owned reduction and installed live qualification independently bound.
+- Polymarket's [Stop recovery](review/2026-12-02/polymarket-stop-write-cutoff/review.md)
+  covers restart and terminal order evidence. Continue installed transport
+  and account qualification in the [execution plan](RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety).
 
 ## Models and operator
 

@@ -7,9 +7,10 @@ CI scopes contain 2,196 UTF-8 paths and 1,056,090 lines. The manifest digest is
 Root configuration, other file types, documentation, retained data and binary
 artifacts have separate review needs. The inventory establishes scope.
 
-With staged `src/` tree `a196cc72fdfc95517deb13a1aa656ef1e6e260bc`,
-CPython 3.11.18 compiled all 2,198 tracked Python files and 1,057,049 physical
-lines with zero syntax failures. The inventory SHA-256 was
+At `72966dc485c2039e6f3da8d5376b51eb39dc54c3` with `src/` tree
+`a196cc72fdfc95517deb13a1aa656ef1e6e260bc`, CPython 3.11.18 compiled all
+2,198 tracked Python files and 1,057,049 physical lines with zero syntax
+failures. The inventory SHA-256 was
 `c99df7c9bd49c56ed2cff202318706af4bf65b019246c03f6f962c098d0e1671`.
 Semantic review continues by exact source range and contract.
 
@@ -18,6 +19,28 @@ edges. The AST inventory found zero cycles and zero unresolved direct local
 imports in that scope. Its source and edge receipt SHA-256 was
 `3eebebc7110b82ab6fac6c1f391da35924a744e39657071df84d445fca34278a`.
 Guarded and dynamic imports require their own caller and installed tests.
+
+The restart recovery revision `178c7d4e509e6fbb518a3e8e2990bf584da54912`
+has `src/` tree `039623b6d705fcccd3818c37597176edaf18b0cf`. The locked
+compiler passed 2,198 tracked Python files and 1,057,229 physical lines with
+zero syntax failures. The changed application module retained the same
+module-level imports. The inventory SHA-256 was
+`61bda380bc376b4ed16a2536c1907413e7970faef32f83c7ce7b57cc8a0450aa`.
+[Reviewed restart ranges](../polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit)
+
+At `e7ec9d50904ef95491d81c940dd47700d9f131c2`, app tree
+`814331e357426708ea5ade59f1b3d34daa09769e`, the locked compiler passed 2,198
+tracked Python files and 1,057,394 physical lines with zero syntax failures.
+The change retained the direct module-level imports of both
+affected application modules. The inventory SHA-256 was
+`62afa9c1f49ae1bf32b078cde07a44357f6dcfb718d2822e6b998b5fded165bf`.
+[Reviewed terminal evidence ranges](../polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders)
+
+Both tracked POSIX launchers passed `sh -n`. Both TOML files and all six
+GitHub workflow YAML files parsed. The portable syntax inventory SHA-256
+was `2ca6a25547882e35a538dc09999f8603db70a8af3720e1082b4f03ecc2145167`.
+The hosted Windows job exercises the normal native launcher and candidate
+workflow. Physical desktop acceptance remains a deployment check.
 
 ## First reviewed ranges
 
@@ -157,6 +180,22 @@ execution and replay after a lost acknowledgement.
 The focused Binance recovery and operator selection passed 166 tests and
 skipped two on the local CPU environment.
 [USD-M evidence contract](../../2026-12-01/usdm-terminal-cash-evidence/review.md) · [Application steps](../../../RELEASE_IMPLEMENTATION_GUIDE.md#4-complete-filled-and-legacy-recovery)
+
+## Binance dispatch and paired authority
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `binance_owned_execution.py` | 338–397 | `f72b1887469548f245e2c14c9d0844ac24a23950` | Ordinary opening binds enrolled storage and the applicable policy in the fenced reservation. The native send callback rechecks scope, policy and the captured Pause epoch after waiting. |
+| `binance_spot_roundtrip_execution.py` | 154–263, 273–330 | `af5860f47eecb6704680d7939d86f7dcdb3abeac` | The paired writer binds the original phase and leg revision before the native call. Acquiring legs use the opening interlock. A receipt-owned second SELL uses the independent close guard and checks its original request and preflight scope. |
+| `cli.py` | 4083–4092 | `13b44be0e7e44f26281f325d22d146ba3f553e03` | Status and storage inspection can route without loading runtime account configuration. The selected noninspection command uses the existing runtime and client factory. |
+
+Use the paired journal's existing scoped policy for the next cash and loss
+integration. Start with one side-effect-free replay of an exact original
+leg. Project its native base and quote movements, fee asset and owned units.
+Apply the accepted cash state with the same leg and prior revision, then
+exercise an acknowledged partial execution, lost acknowledgement and replay.
+Map alternate writers before sharing that admission or application code.
+[Paired policy evidence](../../2026-12-01/roundtrip-policy-admission/review.md) · [Operator roundtrip procedure](../../../SPOT_ROUNDTRIP.md)
 
 ## CLI registration review
 
@@ -338,6 +377,15 @@ native specs and help tests passed with NumPy, Numba, SciPy, PyTorch and both
 numerical handler modules blocked. The installed timing receipt SHA-256 was
 `4036ecd50a7b9191496e3878386a8dbc1ab48a95b527e6646acf864c0f32a90b`.
 
+A resource-monitored repeat launched the `d3fa662` and `72966dc` wheels five
+times each in alternating order on CPython 3.14.10. Median startup was
+1,644.71 ms and 332.72 ms with identical output hashes. The four-core
+container had one numerical thread configured for each launch. Passive
+baseline activity was 0.001 cores and the maximum observed use was 1.003
+cores. The samples recorded zero cgroup CPU throttling. Its receipt
+SHA-256 was
+`0d7315583751103ffe818db9da1073e50dcfb60aed1c536a1bcaebc862266939`.
+
 The independently built wheel matched all 599 application source files. It
 passed 116 installed CPU tests with 16 optional skips and exercised the
 ordinary `objectives` command from the alternate working directory. Its
@@ -351,6 +399,62 @@ Reuse this argument and callback comparison when reducing startup work for
 read-only status commands.
 [Primary-source findings](research.md#module-loading-for-command-metadata)
 
+## Local model token budgets
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `live_ai_assist.py` | 36–50, 795–817, 923–1011 | `0845dfb43d7c7073d6a7eee56cfcfef635c8c11c` | The shadow entry reviewer bounds UTF-8 message contents to 3,584 bytes before dispatch. It requests a 4,096-token context and up to 128 generated tokens. Valid responses require positive input and output counts, the output cap, combined context fit and the approved fully GPU-resident model digest. |
+| `polymarket_round28_ai_cases.py` | 323–352 | `18669817d9fa6c9f64d51806769a4e9deef9305a` | The canonical JSON contains the causal feature values, clocks and proposal economics, with the frozen risk-only instructions. The synthetic 278-feature case serialized to 18,672 ASCII bytes. |
+| `polymarket_round28_ai_inference.py` | 85–109, 179–244, 250–332, 430–465, 473–564 | `9804b12287ce3c7aef14780974a29b8b0630f2c3` | The frozen inference sends an 8,192-token context and 96-token generation limit. The raw per-case parser requires positive integer counts and natural completion. Its upper limit depends on the provider honoring the request. Eligibility also binds the candidate, qualified residency, clean unload and the matched case population. |
+| `polymarket_round28_ai_prompt_envelope.py` | 34–38, 155–206, 209–277 | `aaf6a8cce873ca73dfeb143a6b5c3c0027716033` | The synthetic envelope requires the observed input count plus the reserved 96 output tokens to fit within 8,192. Its receipt binds the host and prompt bytes. The envelope inherits the per-case parser's generated-token validation. |
+
+A CPU-only probe supplied responses through injected providers. Live shadow
+review accepted 3,968 input and 128 generated tokens. It rejected 3,969 plus
+128, an output count of 129 even within the combined context, and an empty
+input count. Round 28 recorded a case with 8,097 input and 96 output as valid
+while its synthetic envelope rejected the reserved headroom. It accepted an
+injected 8,096 input and 97 output in both checks. A zero input count was
+invalid. These counters were supplied by the fixture. The 2,290-byte shadow
+case and 18,672-byte Round 28 case describe serialized input size. The single
+synthetic case remains ineligible for matched evaluation. The probe receipt
+SHA-256 was
+`cf1f254b8d77d19db7844f209a79f0a5d6f8c801deb9d26a166f62ebc55f32f6`.
+The focused provider, cases, host and envelope suite passed 55 tests on
+locked Python 3.11.18 against the reviewed source.
+[Ollama source review](research.md#local-provider-token-measurement)
+
+The Round 28 cases, inference and envelope files still match the exact
+source SHA-256 values in their implementation amendments. Carry the
+per-case budget correction in a separately versioned contract and reader
+when this study has an eligible successor. Bind the input, output and
+reserved context rules into the new validator and test the exact boundary,
+one-token overflows, missing counts, malformed and length-limited replies.
+Exercise both fresh response admission and persisted receipt validation.
+Then measure provider token counts on the qualified host using the pinned
+model, template and runtime identity. Compare identical role populations
+and structured decisions before changing prompt text or feature encoding.
+[Frozen inference amendment](../../../model-research/polymarket/round-028-ai-risk-veto-implementation-amendment-v1.json) · [Frozen envelope amendment](../../../model-research/polymarket/round-028-ai-sealed-evaluation-implementation-amendment-v2.json) · [Implementation steps](../../../RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
+
+## Owned transport configuration
+
+`owned_worker_process.py` blob `68457537cbecac61be96a8b04f8005b2db174529`
+at lines 18–29 and 48–56 builds the OS and numerical worker environment.
+`polymarket_sdk_transport.py` blob `64b898e33674243ed848b6e0d6307e18d11e358a`
+at lines 76–102 and 114–132 selects the owned child by default and admits
+explicit injected HTTP transports. The local HTTPX client construction is
+at `bounded_http.py` lines 79–91. With HTTPX `0.28.1`, a scoped synthetic
+`HTTP_PROXY` reached the loopback proxy from an ordinary parent client. The
+owned child reached only the separately observed loopback origin. Both
+servers saw one GET and the owned child closed. The receipt SHA-256 was
+`aedeaf5b4a6e1d1659a8e1ace47079c8a503d4e5f39a4cdf03b19ffe7e1b490e`.
+
+Qualification of a configured connection starts with the installed client
+role, operator configuration and transport ownership. Keep the profile's
+origin, certificate and proxy selection explicit. Exercise read deadlines,
+write admission, original lease and verified acknowledgements under the
+chosen transport and through a replacement controller.
+[HTTPX source review](research.md#configured-http-connections) · [Restart rehearsal](../polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit)
+
 ## Architecture decisions and acceptance
 
 1. Keep the durable operator lease, Pause epoch, admission and native writer
@@ -358,10 +462,11 @@ read-only status commands.
    bounded workers. Verify a response after each work phase and recheck
    authority at dispatch. On interruption, preserve original order ownership
    and leave uncertain writes available to exact reconciliation.
-2. Extend the direct Spot reference to USD-M and configured transports after
-   qualifying their source and connection contracts. Keep existing clients in
-   charge of retry policy, rate accounting and response interpretation. Prove
-   native pacing and retry metadata alongside the blocked-reader Stop case.
+2. Extend the qualified direct Spot and USD-M paths to configured transports
+   after qualifying their source and connection contracts. Keep existing
+   clients in charge of retry policy, rate accounting and response
+   interpretation. Prove native pacing and retry metadata alongside the
+   blocked-reader Stop case.
 3. Give operators reproducible evidence for decisions, fills and recovery.
    The proposed product distinction is an operator-controlled profile that
    links a replay to the exact observation, model, admission decision and
