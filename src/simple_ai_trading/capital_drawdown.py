@@ -21,15 +21,25 @@ def _cash(value: object) -> Fraction:
 
 
 @dataclass(frozen=True)
+class QuoteCashSettlement:
+    symbol: str
+    opened_at_ms: int
+    closed_at_ms: int
+    realized_pnl: Fraction
+
+
+@dataclass(frozen=True)
 class SettledCashDrawdown:
     settled_peak_pnl_quote: Fraction
     current_pnl_quote: Fraction
     drawdown_quote: Fraction
     reference_fraction: Fraction
+    current_day_pnl_quote: Fraction
+    maximum_trailing_losses: int
 
 
 def settled_cash_drawdown(
-    closed: Sequence[ClosedTrade],
+    closed: Sequence[ClosedTrade | QuoteCashSettlement],
     *,
     unrealized_pnl_quote: object,
     reference_cash_quote: object,
@@ -46,6 +56,8 @@ def settled_cash_drawdown(
     if reference <= 0 or type(observed_at_ms) is not int or observed_at_ms < 0:
         raise ValueError("drawdown reference or observation time is invalid")
     grouped: dict[int, Fraction] = {}
+    losing_times = []
+    latest_nonloss = -1
     for trade in closed:
         stamp = trade.closed_at_ms
         if (
@@ -54,11 +66,23 @@ def settled_cash_drawdown(
             or not 0 <= trade.opened_at_ms <= stamp <= observed_at_ms
         ):
             raise ValueError("settled cash chronology is invalid")
-        grouped[stamp] = grouped.get(stamp, Fraction(0)) + _cash(trade.realized_pnl)
+        amount = _cash(trade.realized_pnl)
+        grouped[stamp] = grouped.get(stamp, Fraction(0)) + amount
+        if amount < 0:
+            losing_times.append(stamp)
+        else:
+            latest_nonloss = max(latest_nonloss, stamp)
     cumulative = peak = Fraction(0)
     for stamp in sorted(grouped):
         cumulative += grouped[stamp]
         peak = max(peak, cumulative)
-    current = cumulative + _cash(unrealized_pnl_quote)
+    marking = _cash(unrealized_pnl_quote)
+    current = cumulative + marking
     drawdown = max(Fraction(0), peak - current)
-    return SettledCashDrawdown(peak, current, drawdown, drawdown / reference)
+    day_start = observed_at_ms - observed_at_ms % 86_400_000
+    today = marking + sum(cash for stamp, cash in grouped.items() if stamp >= day_start)
+    # Across journals a shared timestamp establishes no order within that group.
+    trailing = sum(stamp >= latest_nonloss for stamp in losing_times)
+    return SettledCashDrawdown(
+        peak, current, drawdown, drawdown / reference, today, trailing
+    )

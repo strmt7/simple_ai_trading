@@ -1,0 +1,238 @@
+"""Replay original paired receipts through the enrolled journal without a venue."""
+
+from dataclasses import asdict, replace
+from fractions import Fraction
+
+import pytest
+
+from simple_ai_trading import binance_spot_roundtrip_intents as intents
+from simple_ai_trading.binance_open_intents import OpenIntentError
+from simple_ai_trading.binance_spot_roundtrip_cash import (
+    matched_cash_settlement,
+    paired_cash_history,
+)
+from simple_ai_trading.binance_capital_state import (
+    CapitalLossLimits,
+    evaluate_capital_snapshot,
+)
+from simple_ai_trading.binance_spot_roundtrip_cli import _describe
+from simple_ai_trading.capital_drawdown import QuoteCashSettlement
+from simple_ai_trading.position_transactions import position_transaction
+from test_spot_roundtrip_intents import (
+    SCOPE,
+    journal,
+    position,
+    receipt,
+    record,
+    request,
+    second,
+)
+
+
+def settle(
+    rounds,
+    req,
+    *,
+    orders=(42, 43),
+    times=(1000, 1001),
+    anonymous=False,
+    first_fee_asset="BTC",
+):
+    rounds.prepare(req, scope=SCOPE)
+    buy = receipt(req, fee="0.01", fee_asset=first_fee_asset, order_id=orders[0])
+    if times[0] is not None:
+        buy["transactTime"] = times[0]
+    if anonymous:
+        del buy["fills"][0]["tradeId"]
+    record(rounds, req, buy)
+    quantity = "0.99" if first_fee_asset == "BTC" else "1"
+    second(rounds, req, quantity)
+    sell = receipt(
+        req,
+        first=False,
+        amount=quantity,
+        quantity=quantity,
+        fee="0.5",
+        fee_asset="USDC",
+        order_id=orders[1],
+    )
+    if times[1] is not None:
+        sell.update(time=times[1], updateTime=times[1])
+    record(rounds, req, sell, first=False)
+    revision, _ = rounds.pending(scope=SCOPE)
+    rounds.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
+    return rounds.operation(req.operation_id, scope=SCOPE)
+
+
+def history(rounds, snapshot=None):
+    with position_transaction(rounds.journal, create=False) as transaction:
+        return paired_cash_history(
+            rounds.journal, transaction, ([], []) if snapshot is None else snapshot
+        )
+
+
+def test_matched_receipts_project_exact_cash_once_without_creating_a_position(tmp_path):
+    rounds, req = journal(tmp_path), request()
+    assert history(rounds) == () and not rounds.journal.path.exists()
+    stored = settle(rounds, req)
+    assert stored["format"] == 4 and stored["first"]["transactTime"] == 1000
+    expected = (QuoteCashSettlement("BTCUSDC", 1000, 1001, Fraction(-3, 2)),)
+    assert history(journal(tmp_path)) == history(rounds) == expected
+    assert rounds.operation(req.operation_id, scope=SCOPE) == stored
+    assert not (tmp_path / "ledger.json").exists()
+
+
+def test_observed_partial_movements_do_not_settle_a_pending_pair(tmp_path):
+    rounds, req = journal(tmp_path), request()
+    rounds.prepare(req, scope=SCOPE)
+    record(rounds, req, receipt(req, quantity="0.5", status="PARTIALLY_FILLED"))
+    _, pending = rounds.pending(scope=SCOPE)
+    changes = intents.roundtrip_movements(req, pending)
+    assert changes == {"BTC": Fraction(1, 2), "USDC": -50}
+    with pytest.raises(OpenIntentError, match="completed operation"):
+        matched_cash_settlement(req, pending, changes)
+    assert history(rounds) == ()
+
+
+def test_settlement_time_ties_preserve_loss_streak_and_net_the_cash_peak():
+    limits = CapitalLossLimits(1, 1, 1, 2, 1000)
+    events = tuple(
+        QuoteCashSettlement("BTCUSDC", 1, stamp, Fraction(amount))
+        for stamp, amount in ((3, -1), (2, -1), (2, 10), (1, -3))
+    )
+    for settlements in (events, tuple(reversed(events))):
+        guard = evaluate_capital_snapshot(
+            ([], []),
+            None,
+            limits,
+            now_ms_value=3,
+            mark_symbol="BTCUSDC",
+            mark_market_type="spot",
+            paired_settlements=settlements,
+        )
+        assert guard.reason == "loss-streak-lockout:2"
+        assert guard.session_loss == 0
+        assert guard.realized_peak_drawdown == pytest.approx(0.001)
+    guard = evaluate_capital_snapshot(
+        ([], []),
+        None,
+        limits,
+        now_ms_value=3,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+        paired_settlements=(replace(events[0], realized_pnl=Fraction(10**400)),),
+    )
+    assert guard.reason == "cash-valuation-nonfinite"
+
+
+@pytest.mark.parametrize(
+    "changes,reason",
+    [
+        ({"times": (None, None)}, "chronological"),
+        ({"times": (1000, 999)}, "chronological"),
+        ({"anonymous": True}, "identified native fills"),
+        ({"first_fee_asset": "BNB"}, "residual nonquote"),
+    ],
+)
+def test_unqualified_cash_leaves_original_completed_record_available(
+    tmp_path, changes, reason
+):
+    rounds = journal(tmp_path)
+    req = request(fee_asset_allocations=(("BNB", "1"),))
+    stored = settle(rounds, req, **changes)
+    with pytest.raises(OpenIntentError, match=reason):
+        history(journal(tmp_path))
+    assert rounds.operation(req.operation_id, scope=SCOPE) == stored
+    reported = _describe(stored)
+    assert reported["matched_cash_settlement"] is None
+    assert reason in reported["cash_settlement_status"]
+
+
+@pytest.mark.parametrize("collision", ["order", "fill"])
+def test_paired_cash_cannot_reuse_another_recorded_native_leg(tmp_path, collision):
+    rounds = journal(tmp_path)
+    settle(rounds, request())
+    req = request(operation_id="b" * 29)
+    if collision == "order":
+        settle(rounds, req, orders=(44, 42))
+    else:
+        # A distinct native order can still repeat a trade ID from the old leg.
+        rounds.prepare(req, scope=SCOPE)
+        buy = {**receipt(req, order_id=44), "transactTime": 1100}
+        buy["fills"][0]["tradeId"] = "43"
+        record(rounds, req, buy)
+        second(rounds, req, "1")
+        sale = {
+            **receipt(req, first=False, amount="1", order_id=45),
+            "transactTime": 1101,
+        }
+        record(rounds, req, sale, first=False)
+        revision, _ = rounds.pending(scope=SCOPE)
+        rounds.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
+    with pytest.raises(OpenIntentError, match="reuses a recorded native identity"):
+        history(rounds)
+
+
+def test_ordinary_native_legs_share_id_scope_with_paired_cash(tmp_path):
+    rounds = journal(tmp_path)
+    settle(rounds, request())
+    lot = position(open_exchange_order_id="42", exchange_status="FILLED", dry_run=False)
+    assert history(
+        rounds, ([replace(lot, symbol="ETHUSDC"), replace(lot, dry_run=True)], [])
+    )
+    with pytest.raises(OpenIntentError, match="reuses a recorded native identity"):
+        history(rounds, ([lot], []))
+
+
+def test_cash_replay_checks_original_scope_and_budgets(tmp_path, monkeypatch):
+    rounds = journal(tmp_path)
+    stored = settle(rounds, request())
+    with position_transaction(rounds.journal, create=False) as transaction:
+        db = transaction.connection
+        with monkeypatch.context() as patched:
+            patched.setattr(intents, "_MAX_CASH_RECORDS", 0)
+            with pytest.raises(OpenIntentError, match="budget"):
+                tuple(intents.completed_roundtrips(db))
+        with monkeypatch.context() as patched:
+            patched.setattr(intents, "_MAX_CASH_HISTORY_BYTES", 1)
+            with pytest.raises(OpenIntentError, match="budget"):
+                tuple(intents.completed_roundtrips(db))
+        for expected in (0, 2):
+            db.execute(
+                "UPDATE spot_roundtrip_control SET completed_count=?", (expected,)
+            )
+            with pytest.raises(OpenIntentError, match="count differs"):
+                tuple(intents.completed_roundtrips(db))
+        db.rollback()
+        with pytest.raises(OpenIntentError, match="original transaction"):
+            tuple(intents.completed_roundtrips(db))
+    foreign = replace(SCOPE, credential_fingerprint="e" * 64)
+    assert stored["scope"] != asdict(foreign)
+    monkeypatch.setattr(type(rounds.journal), "_original_scope", lambda *_: foreign)
+    with pytest.raises(OpenIntentError, match="another execution scope"):
+        history(rounds)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"time": 1001, "updateTime": 1002},
+        {"time": 1000, "updateTime": 1000},
+        {"transactTime": 1004},
+        {"time": 1000, "updateTime": False},
+        {"time": 1005, "updateTime": 1002},
+    ],
+)
+def test_changed_native_chronology_cannot_replace_the_original_partial(
+    tmp_path, changed
+):
+    rounds, req = journal(tmp_path), request()
+    rounds.prepare(req, scope=SCOPE)
+    partial = receipt(req, quantity="0.5", status="PARTIALLY_FILLED")
+    record(rounds, req, {**partial, "time": 1000, "updateTime": 1001})
+    before = rounds.pending(scope=SCOPE)
+    with pytest.raises(OpenIntentError):
+        record(rounds, req, {**partial, **changed})
+    assert rounds.pending(scope=SCOPE) == before
+    with pytest.raises(OpenIntentError, match="timestamp evidence"):
+        intents._validate_record({**before[1], "format": 1})

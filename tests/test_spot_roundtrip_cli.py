@@ -164,6 +164,8 @@ class Venue:
                 result = deepcopy(venue.orders[orig_client_order_id])
                 expected_order_binding.validate(result)
                 result.pop("fills")
+                stamp = result.pop("transactTime")
+                result.update(time=stamp, updateTime=stamp)
                 return result
 
             def get_order_trades(self, symbol, *, order_id, expected_scope):
@@ -195,7 +197,11 @@ class Venue:
             quantity = principal / 100 if side == "BUY" else principal
             executed = quantity / 2 if self.partial else quantity
             cash = executed * 100
-            fee = executed / 1000 if side == "BUY" else cash / 1000
+            rate = self.schedule.equivalent_rate(
+                side=side, role="taker", apply_discount=False
+            ).total
+            received = executed if side == "BUY" else cash
+            fee = received * rate.numerator / rate.denominator
             if side == "BUY":
                 self.quote -= cash
                 self.base += executed - fee
@@ -208,7 +214,7 @@ class Venue:
             "qty": str(executed),
             "price": "100",
             "quoteQty": str(cash),
-            "commission": str(fee),
+            "commission": format(fee, "f"),
             "commissionAsset": "BTC" if side == "BUY" else "USDC",
         }
         if self.missing_fee:
@@ -219,6 +225,7 @@ class Venue:
             "type": "MARKET",
             "status": "PARTIALLY_FILLED" if self.partial else "FILLED",
             "orderId": native_id,
+            "transactTime": 1_700_000_000_000 + native_id,
             "clientOrderId": client_id,
             "origQty": str(quantity),
             "executedQty": str(executed),
@@ -286,13 +293,106 @@ def test_both_directions_use_exact_principals_preserve_foreign_inventory_and_clo
         else {"BTC": "-1999/1000000", "USDC": "0"}
     )
     if mode == "buy-sell":
+        assert payload["matched_cash_settlement"] == {
+            "quote_asset": "USDC",
+            "amount": "-1999/10000",
+            "opened_at_ms": 1_700_000_000_001,
+            "closed_at_ms": 1_700_000_000_002,
+        }
         assert venue.base == 10 and venue.writes[1][1] == "0.99900000"
     else:
+        assert "residual nonquote" in payload["cash_settlement_status"]
+        assert payload["matched_cash_settlement"] is None
         assert venue.writes[1][1] == "99.9" and venue.quote == 10000
     assert all(client.session.closed for client in venue.clients)
     snapshot = control.snapshot()
     assert snapshot.state == "running" and snapshot.lease_id == lease
     assert lease not in json.dumps(payload)
+
+
+@pytest.mark.parametrize("lost_leg", [1, 2])
+def test_original_paired_losses_reach_signed_policy_once_after_recovery(
+    context, lost_leg, monkeypatch
+):
+    from simple_ai_trading.autonomous import AutonomousConfig, _loss_budget_guard
+    from simple_ai_trading.binance_open_intents import OpenIntentError
+    from simple_ai_trading.binance_owned_execution import submit_durable_open
+    from simple_ai_trading.binance_runtime_control import RuntimeLeaseInterlock
+    from simple_ai_trading.types import StrategyConfig
+    from test_binance_opening_capital_admission import NativeClient, requested
+
+    root, control, lease, _, venue = context
+    venue.raise_leg = lost_leg
+    assert command(context)[0] == 2
+    assert command(context, "recover")[0] == 0
+    assert command(context, "continue")[0] == 0
+    assert command(context, "complete")[0] == 0
+    assert command(context, operation_id="b" * 29)[0] == 0
+    code, _ = command(context, operation_id="c" * 29)
+    assert code == 2 and len(venue.writes) == 4
+    store = PositionsStore(root)
+    ordinary = NativeClient()
+    monkeypatch.setattr(ordinary, "execution_scope", lambda: SCOPE)
+    with pytest.raises(OpenIntentError, match="loss-streak-lockout:2"):
+        submit_durable_open(
+            ordinary,
+            requested(),
+            store,
+            interlock=RuntimeLeaseInterlock(control, lease),
+        )
+    assert ordinary.orders == []
+    assert store.opening_intents.pending_position(scope=SCOPE) is None
+    assert store.load_snapshot(strict=True) == ([], [])
+    for now, expected_daily in (
+        (1_700_000_000_005, 0.0003998),
+        (1_700_000_000_005 + 86_400_000, 0),
+    ):
+        guard = _loss_budget_guard(
+            store,
+            100,
+            StrategyConfig(),
+            AutonomousConfig(dry_run=False),
+            now_ms_value=now,
+            mark_symbol="BTCUSDC",
+            mark_market_type="spot",
+        )
+        assert guard.reason == "loss-streak-lockout:2"
+        assert guard.daily_loss == pytest.approx(expected_daily)
+        assert guard.session_loss == pytest.approx(0.0003998)
+        assert guard.realized_peak_drawdown == pytest.approx(0.0003998)
+
+
+def test_unvalued_paired_inventory_blocks_signed_opening_and_preserves_owned_management(
+    context,
+):
+    from simple_ai_trading.autonomous import (
+        AutonomousConfig,
+        _capital_blocks_owned_management,
+        _loss_budget_guard,
+    )
+    from simple_ai_trading.types import StrategyConfig
+    from test_spot_roundtrip_intents import position
+
+    root, _, _, _, venue = context
+    assert command(context, quantity="1", quote_budget=None)[0] == 0
+    assert command(context, operation_id="b" * 29)[0] == 2
+    assert len(venue.writes) == 2
+    store = PositionsStore(root)
+    cfg = AutonomousConfig(dry_run=False)
+    guard = _loss_budget_guard(
+        store,
+        100,
+        StrategyConfig(),
+        cfg,
+        now_ms_value=1_700_000_000_005,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+    )
+    assert guard.allowed is guard.force_close is False
+    assert guard.reason == "cash-valuation-paired-unqualified"
+    assert _capital_blocks_owned_management(guard, store)
+    store.record_open(position(dry_run=True))
+    assert not _capital_blocks_owned_management(guard, store)
 
 
 @pytest.mark.parametrize("leg", [1, 2])
@@ -794,8 +894,10 @@ def test_repeated_commands_close_every_owned_session_and_preserve_external_lease
     context,
 ):
     _, control, lease, _, venue = context
+    venue.schedule = replace(venue.schedule, standard=ZERO)
     for index in range(10):
-        assert command(context, operation_id=f"{index + 1:029x}")[0] == 0
+        code, result = command(context, operation_id=f"{index + 1:029x}")
+        assert code == 0, (index, result)
     assert len(venue.clients) == 10
     assert all(client.session.closed for client in venue.clients)
     assert control.snapshot().lease_id == lease

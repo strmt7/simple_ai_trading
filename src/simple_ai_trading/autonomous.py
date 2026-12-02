@@ -766,8 +766,25 @@ def _loss_budget_guard(
             RuntimeControlError,
         ):
             policy_blocked = True
+    paired = ()
     try:
-        snapshot = store.load_snapshot(strict=True)
+        if dry_run:
+            snapshot = store.load_snapshot(strict=True)
+        else:
+            from .binance_open_intents import OpenIntentError
+            from .binance_spot_roundtrip_cash import paired_cash_history
+            from .position_transactions import position_transaction
+
+            with position_transaction(store.opening_intents) as transaction:
+                snapshot = store.snapshot_from_transaction(transaction, strict=True)
+                try:
+                    paired = paired_cash_history(
+                        store.opening_intents, transaction, snapshot
+                    )
+                except OpenIntentError:
+                    return CapitalGuard(
+                        False, "cash-valuation-paired-unqualified", 0.0, 0.0, 0
+                    )
     except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError):
         return CapitalGuard(False, "cash-valuation-ledger-unqualified", 0.0, 0.0, 0)
     return evaluate_capital_snapshot(
@@ -779,6 +796,7 @@ def _loss_budget_guard(
         mark_market_type=mark_market_type,
         policy_digest=policy_digest,
         policy_blocked=policy_blocked,
+        paired_settlements=paired,
     )
 
 
@@ -790,9 +808,10 @@ def _capital_blocks_owned_management(
         return False
     if guard.force_close:
         return True
-    return guard.reason != "risk-policy-activation-unqualified" or not store.load_open(
-        strict=True
-    )
+    return guard.reason not in {
+        "risk-policy-activation-unqualified",
+        "cash-valuation-paired-unqualified",
+    } or not store.load_open(strict=True)
 
 
 def _last_activity_ms(store: PositionsStore) -> int:

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
+from fractions import Fraction
 from numbers import Real
 
 from .binance_open_intents import OpenIntentError
+from .capital_drawdown import QuoteCashSettlement, settled_cash_drawdown
 from .positions import ClosedTrade, OpenPosition, compute_snapshot_stats
 
 
@@ -73,6 +76,7 @@ def evaluate_capital_snapshot(
     mark_market_type: str = "",
     policy_digest: str | None = None,
     policy_blocked: bool = False,
+    paired_settlements: tuple[QuoteCashSettlement, ...] = (),
 ) -> CapitalGuard:
     """Evaluate a strictly decoded ledger snapshot, without loading or mutating storage.
 
@@ -85,6 +89,7 @@ def evaluate_capital_snapshot(
     if mark is not None and mark <= 0:
         mark = None
     opens, closed = snapshot
+    settlements = [*closed, *paired_settlements] if paired_settlements else closed
     consecutive_losses = 0
     for trade in reversed(closed):
         if trade.realized_pnl >= 0.0:
@@ -104,7 +109,7 @@ def evaluate_capital_snapshot(
         )
     # A scalar mark can value only its exact instrument. Closing inventory does
     # not erase the denomination of realized cash, including legacy records.
-    if opens or closed:
+    if opens or settlements:
         if (
             not mark_symbol
             or mark_market_type not in {"spot", "futures"}
@@ -129,7 +134,7 @@ def evaluate_capital_snapshot(
 
         base = symbol_base_for_supported_quote(mark_symbol)
         quote = mark_symbol[len(base) :] if base else ""
-        if not quote or any(not trade.symbol.endswith(quote) for trade in closed):
+        if not quote or any(not trade.symbol.endswith(quote) for trade in settlements):
             return CapitalGuard(
                 False, "cash-valuation-quote-unqualified", 0.0, 0.0, consecutive_losses
             )
@@ -144,46 +149,34 @@ def evaluate_capital_snapshot(
         return CapitalGuard(
             False, "cash-valuation-fees-unqualified", 0.0, 0.0, consecutive_losses
         )
-    day = utc_day_index(now_ms_value)
-    realized_today = sum(
-        trade.realized_pnl
-        for trade in closed
-        if utc_day_index(trade.closed_at_ms) == day
-    )
     unrealized = float(stats.unrealized_pnl) if mark is not None else 0.0
-    daily_cash = realized_today + unrealized
-    session_cash = float(stats.realized_pnl) + unrealized
-    # Finite records can overflow when aggregated. NaN must never become zero
-    # loss through max(), nor can infinite profit offset real losses.
-    if not all(math.isfinite(value) for value in (daily_cash, session_cash)):
+    if not all(math.isfinite(value) for value in (unrealized, stats.realized_pnl)):
         return CapitalGuard(
             False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
         )
-    daily_loss = max(0.0, -daily_cash / reference)
-    session_loss = max(0.0, -session_cash / reference)
-    if not math.isfinite(daily_loss) or not math.isfinite(session_loss):
-        return CapitalGuard(
-            False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
-        )
-    from .capital_drawdown import settled_cash_drawdown
-
     try:
         cash_peak = settled_cash_drawdown(
-            closed,
+            settlements,
             unrealized_pnl_quote=unrealized,
             reference_cash_quote=reference,
             observed_at_ms=now_ms_value,
         )
+        reference_units = Fraction(str(reference))
+        if (
+            max(abs(cash_peak.current_day_pnl_quote), abs(cash_peak.current_pnl_quote))
+            > sys.float_info.max
+        ):
+            raise OverflowError("settled cash exceeds runtime numeric bounds")
+        daily_loss = float(max(0, -cash_peak.current_day_pnl_quote) / reference_units)
+        session_loss = float(max(0, -cash_peak.current_pnl_quote) / reference_units)
         drawdown = float(cash_peak.reference_fraction)
+        if paired_settlements:
+            consecutive_losses = cash_peak.maximum_trailing_losses
     except (ValueError, TypeError):
         return CapitalGuard(
             False, "cash-valuation-history-unqualified", 0.0, 0.0, consecutive_losses
         )
     except OverflowError:
-        return CapitalGuard(
-            False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
-        )
-    if not math.isfinite(drawdown):
         return CapitalGuard(
             False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
         )

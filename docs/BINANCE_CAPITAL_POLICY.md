@@ -113,14 +113,31 @@ They do not establish independently fresh native NAV, available account funds or
 margin. Qualified owned closes and exact recovery reads carry no opening-policy
 callback; their separate ownership, quantity and reconciliation guards still apply.
 
-## Scope limits
-
 Ordinary Binance openings, the first Spot roundtrip leg and a second-leg BUY
-bind the active policy through the SDK send boundary. Roundtrip admission checks
-the retained ordinary cash ledger with empty ordinary inventory. The receipt-owned
-second SELL retains its closing authority. Roundtrip cash and residual inventory
-need their own valuation and accounting before entering the shared loss budget.
-[Roundtrip policy verification](review/2026-12-01/roundtrip-policy-admission/review.md)
+bind the active policy through the SDK send boundary. The receipt-owned second
+SELL uses its closing guard. [Roundtrip policy verification](review/2026-12-01/roundtrip-policy-admission/review.md)
+
+## Completed paired Spot cash
+
+Signed evaluation and opening admission replay completed pairs from the same
+execution-journal snapshot as the ordinary position ledger. A pair contributes
+its exact net quote movement when both identified, dated orders have filled
+and every other allocated asset has returned to its starting quantity. Fees
+are debited in their actual assets. The final native order event determines
+the UTC settlement day. Daily loss, lifetime loss, settled-peak drawdown
+and the loss streak include each qualified pair once. Equally timed settlements
+share a single cash peak. Where ordering across journals is ambiguous, the
+loss-streak limit uses the largest possible trailing streak for that timestamp.
+
+A residual base or fee-asset movement, missing native terminal time, missing
+fill ID, or conflicting recorded native identity leaves paired cash unqualified.
+The operator can inspect the original operation and its exact asset movements.
+New risk requires qualified history. Owned exits and exact recovery preserve
+their separate authority. Synchronous replay accepts up to 4,096 completed
+pairs and 16 MiB of canonical records. Larger histories require a qualified
+checkpoint of their original receipts. [Installed replay and limitations](review/2026-12-02/paired-spot-cash/review.md#settled-quote-cash-in-opening-policy)
+
+## Scope limits
 
 Universal direct-writer fencing, Polymarket policy, complete
 intent/source/model/gateway-generation binding, account UID,

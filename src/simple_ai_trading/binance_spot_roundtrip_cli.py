@@ -32,6 +32,7 @@ from .binance_spot_roundtrip_intents import (
     _movements,
     _valid_operation_id,
     _validate_record,
+    roundtrip_movements,
 )
 from .binance_terminal_fills import _decimal
 from .positions import PositionsStore
@@ -188,16 +189,10 @@ def _request(
 
 
 def _describe(record: dict) -> dict:
+    from .binance_spot_roundtrip_cash import matched_cash_settlement
+
     request = _validate_record(record)
-    movements = dict.fromkeys(request.allocations, Fraction(0))
-    for first, field in ((True, "first"), (False, "second")):
-        if record[field] is not None:
-            delta = _movements(
-                request, record[field], first=first, amount=record["second_amount"]
-            )
-            movements = {
-                asset: value + delta[asset] for asset, value in movements.items()
-            }
+    movements = roundtrip_movements(request, record)
     complete = record["phase"] in {"SECOND_TERMINAL", "COMPLETE"}
     observed = (
         {asset: str(value) for asset, value in movements.items()}
@@ -220,6 +215,20 @@ def _describe(record: dict) -> dict:
         )
     else:
         next_action = None
+    settlement = None
+    settlement_status = "pending"
+    if record["phase"] == "COMPLETE":
+        try:
+            cash = matched_cash_settlement(request, record, movements)
+            settlement = {
+                "quote_asset": request.quote,
+                "amount": str(cash.realized_pnl),
+                "opened_at_ms": cash.opened_at_ms,
+                "closed_at_ms": cash.closed_at_ms,
+            }
+            settlement_status = "available"
+        except OpenIntentError as failure:
+            settlement_status = str(failure)
     return {
         "operation_id": request.operation_id,
         "symbol": request.symbol,
@@ -229,6 +238,8 @@ def _describe(record: dict) -> dict:
         "asset_movements_complete": complete,
         "observed_asset_movements": observed,
         "net_asset_movements": observed if complete else None,
+        "matched_cash_settlement": settlement,
+        "cash_settlement_status": settlement_status,
         "asset_movement_units": "exact rational asset units",
         "flat_exposure_qualified": False,
         "profit_qualified": False,

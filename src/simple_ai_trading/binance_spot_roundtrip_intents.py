@@ -8,7 +8,7 @@ Both exact request units and complete observed asset movements remain durable.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from fractions import Fraction
@@ -24,7 +24,7 @@ from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
 from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
 from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
 from .binance_spot_receipts import exact_spot_wire_quantity
-from .binance_terminal_fills import _decimal, execution_id
+from .binance_terminal_fills import _decimal, _time, execution_id
 from .position_transactions import position_transaction
 
 
@@ -53,6 +53,7 @@ _CONTROL_COLUMNS = (
     "active_operation_id",
     "active_sha256",
 )
+_TIME_FIELDS = ("time", "transactTime", "updateTime")
 _FIELDS = (
     "symbol",
     "side",
@@ -66,15 +67,19 @@ _FIELDS = (
     "executedQty",
     "cummulativeQuoteQty",
     "fills",
+    *_TIME_FIELDS,
 )
 _FILL_FIELDS = ("qty", "price", "quoteQty", "commission", "commissionAsset", "tradeId")
-_RECORD_SELECT = (
-    "SELECT CASE WHEN length(phase)<=32 THEN phase END, "
+_MAX_CASH_RECORDS = 4096
+_MAX_CASH_HISTORY_BYTES = 16 * 1024 * 1024
+_RECORD_COLUMNS = (
+    "CASE WHEN length(phase)<=32 THEN phase END, "
     "CASE WHEN typeof(record_json)='text' AND length(record_json)<=2100000 "
     "THEN record_json END, "
     "CASE WHEN typeof(record_sha256)='text' AND length(record_sha256)=64 "
-    "THEN record_sha256 END FROM spot_roundtrip WHERE operation_id=?"
+    "THEN record_sha256 END"
 )
+_RECORD_SELECT = f"SELECT {_RECORD_COLUMNS} FROM spot_roundtrip WHERE operation_id=?"
 
 
 def _json(value: object) -> str:
@@ -196,6 +201,12 @@ def _selected(order: Mapping[str, object]) -> dict:
     if "cumQuote" in order or "cumBase" in order:
         raise OpenIntentError("roundtrip observation contains non-Spot cash units")
     value = {key: order[key] for key in _FIELDS if key in order}
+    for key in _TIME_FIELDS:
+        if key in value:
+            _time(value[key])
+    times = [value[key] for key in _TIME_FIELDS if key in value]
+    if times != sorted(times):
+        raise OpenIntentError("roundtrip native order chronology is inconsistent")
     rows = value.get("fills")
     if (
         not isinstance(rows, list)
@@ -249,7 +260,7 @@ def _policy_digest(value: object) -> bool:
 def _bind_opening_policy(record: dict, leg: str, digest: str) -> None:
     if not _policy_digest(digest):
         raise OpenIntentError("roundtrip opening policy digest is invalid")
-    record["format"] = 3
+    record["format"] = max(record["format"], 3)
     policies = record.setdefault("opening_policy", {"first": None, "second": None})
     policies[leg] = digest
 
@@ -310,12 +321,14 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
     if (
         not isinstance(record, dict)
         or type(record.get("format")) is not int
-        or record["format"] not in {1, 2, 3}
+        or record["format"] not in {1, 2, 3, 4}
         or not isinstance(record.get("phase"), str)
         or record["phase"] not in _PHASES
     ):
         raise OpenIntentError("roundtrip record schema is invalid")
-    policy_bound = record["format"] == 3
+    policy_bound = record["format"] == 3 or (
+        record["format"] == 4 and "opening_policy" in record
+    )
     if set(record) != (
         _RECORD_FIELDS | {"opening_policy"} if policy_bound else _RECORD_FIELDS
     ):
@@ -330,7 +343,7 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
         "initial_quote_allocation",
     }
     has_fee_allocations = record["format"] == 2 or (
-        policy_bound
+        record["format"] >= 3
         and isinstance(request_fields, dict)
         and "fee_asset_allocations" in request_fields
     )
@@ -354,6 +367,14 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
     if scope.market_type != "spot":
         raise OpenIntentError("roundtrip scope must be Spot")
     phase = record["phase"]
+    timed = any(
+        isinstance(order, dict) and any(key in order for key in _TIME_FIELDS)
+        for order in (record["first"], record["second"])
+    )
+    if timed != (record["format"] == 4):
+        raise OpenIntentError(
+            "roundtrip timestamp evidence differs from its record format"
+        )
     if policy_bound:
         policies = record["opening_policy"]
         if (
@@ -425,7 +446,26 @@ def _validate_record(record: dict) -> SpotRoundtripRequest:
     return request
 
 
-def _decode_record(row: tuple, operation_id: str) -> dict:
+def roundtrip_movements(
+    request: SpotRoundtripRequest, record: dict
+) -> dict[str, Fraction]:
+    """Sum observed changes in each allocated asset through this journal revision."""
+    movements = dict.fromkeys(request.allocations, Fraction(0))
+    for leg in ("first", "second"):
+        if (order := record[leg]) is not None:
+            delta = _movements(
+                request, order, first=leg == "first", amount=record["second_amount"]
+            )
+            for asset, change in delta.items():
+                movements[asset] += change
+    return movements
+
+
+def _order_event_ms(order: dict) -> int | None:
+    return order.get("updateTime", order.get("transactTime"))
+
+
+def _decode_record(row: tuple, operation_id: str) -> tuple[SpotRoundtripRequest, dict]:
     if (
         not isinstance(row[1], str)
         or not isinstance(row[2], str)
@@ -443,14 +483,49 @@ def _decode_record(row: tuple, operation_id: str) -> dict:
             raise OpenIntentError("roundtrip identity or phase differs")
     except (KeyError, TypeError, ValueError, RecursionError):
         raise OpenIntentError("roundtrip record is unreadable") from None
-    return record
+    return request, record
 
 
 def _read_operation(connection: sqlite3.Connection, operation_id: str) -> dict | None:
     if connection.execute("PRAGMA user_version").fetchone()[0] != 4:
         return None
     row = connection.execute(_RECORD_SELECT, (operation_id,)).fetchone()
-    return None if row is None else _decode_record(row, operation_id)
+    return None if row is None else _decode_record(row, operation_id)[1]
+
+
+def completed_roundtrips(
+    connection: sqlite3.Connection,
+) -> Iterator[tuple[SpotRoundtripRequest, dict]]:
+    """Stream checksum-verified completed pairs inside the caller's snapshot."""
+    if not connection.in_transaction:
+        raise OpenIntentError("roundtrip cash requires the original transaction")
+    if connection.execute("PRAGMA user_version").fetchone()[0] != 4:
+        return
+    expected = connection.execute(
+        "SELECT completed_count FROM spot_roundtrip_control WHERE id=1"
+    ).fetchone()[0]
+    if expected > _MAX_CASH_RECORDS:
+        raise OpenIntentError(
+            "roundtrip cash history exceeds the synchronous valuation budget"
+        )
+    rows = connection.execute(
+        f"SELECT operation_id, {_RECORD_COLUMNS} FROM spot_roundtrip WHERE phase='COMPLETE'"
+    )
+    count = size = 0
+    for operation_id, phase, encoded, digest in rows:
+        count += 1
+        if count > expected:
+            raise OpenIntentError(
+                "roundtrip completed cash count differs from its control"
+            )
+        size += len(encoded) if isinstance(encoded, str) else 0
+        if size > _MAX_CASH_HISTORY_BYTES:
+            raise OpenIntentError(
+                "roundtrip cash history exceeds the synchronous valuation budget"
+            )
+        yield _decode_record((phase, encoded, digest), operation_id)
+    if count != expected:
+        raise OpenIntentError("roundtrip completed cash count differs from its control")
 
 
 def roundtrip_pending(connection: sqlite3.Connection) -> dict | None:
@@ -493,7 +568,7 @@ def roundtrip_pending(connection: sqlite3.Connection) -> dict | None:
     row = connection.execute(_RECORD_SELECT, (operation_id,)).fetchone()
     if row is None or row[2] != checksum:
         raise OpenIntentError("active roundtrip record is missing or changed")
-    record = _decode_record(row, operation_id)
+    _, record = _decode_record(row, operation_id)
     if record["phase"] == "COMPLETE":
         raise OpenIntentError("completed roundtrip retains an active obligation")
     minimum = {
@@ -800,6 +875,15 @@ class SpotRoundtripJournal:
                 _require_distinct_legs(record["first"], selected)
             old = record[field]
             if old is not None:
+                previous_time = _order_event_ms(old)
+                current_time = _order_event_ms(selected)
+                if (
+                    previous_time is not None
+                    and (current_time is None or current_time < previous_time)
+                    or "time" in old
+                    and old["time"] != selected.get("time")
+                ):
+                    raise OpenIntentError("roundtrip native order chronology changed")
                 if parse_execution_id(selected.get("orderId")) != parse_execution_id(
                     old.get("orderId")
                 ):
@@ -817,6 +901,8 @@ class SpotRoundtripJournal:
                 ):
                     raise OpenIntentError("roundtrip previously observed fill changed")
             record[field] = selected
+            if any(key in selected for key in _TIME_FIELDS):
+                record["format"] = 4
             if selected.get("status") in _TERMINAL:
                 record["phase"] = "FIRST_TERMINAL" if first else "SECOND_TERMINAL"
             return False

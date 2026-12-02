@@ -52,7 +52,8 @@ evidence when those families are selected.
 - [Binance operator authority](review/2026-12-01/binance-operator-authority/review.md)
   binds control through inference and dispatch. The
   [scoped loss policy](BINANCE_CAPITAL_POLICY.md) governs ordinary and paired
-  opening authority. Continue independent supervision from
+  opening authority. [Matched Spot cash](review/2026-12-02/paired-spot-cash/review.md)
+  now reaches opening limits. Continue independent supervision from
   [owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json).
   The [release reassessment](review/2026-12-01/release-reassessment/review.md)
   sets cross-version profile and operator acceptance conditions.

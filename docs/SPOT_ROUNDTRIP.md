@@ -153,6 +153,13 @@ missing namespace or contradictory evidence never authorize a replacement
 write or automatic rearm. Unsupported partial resolution remains blocked.
 
 Output distinguishes observed movements from complete net asset movements.
+For a completed pair, `matched_cash_settlement` reports the exact quote
+movement and native terminal times when all nonquote changes sum to zero.
+`cash_settlement_status` explains missing evidence or residual units. A
+completed older pair without retained terminal times remains inspectable.
+Its movements alone cannot establish the date of settlement for new risk.
+[Cash policy](BINANCE_CAPITAL_POLICY.md#completed-paired-spot-cash)
+
 UNKNOWN output leaves total movements missing; it does not report zero cash or
 zero PnL. `COMPLETE` means the two orders reconciled, not restored initial assets,
 flat risk or profit. Execution-store loss/replacement now blocks paired opening;

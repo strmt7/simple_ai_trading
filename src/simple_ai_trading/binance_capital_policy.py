@@ -480,6 +480,7 @@ class BinanceCapitalPolicyStore:
             evaluate_capital_snapshot,
             finite_real_number,
         )
+        from .binance_spot_roundtrip_cash import paired_cash_history
 
         if (
             transaction.connection is None
@@ -520,6 +521,7 @@ class BinanceCapitalPolicyStore:
         if expected_head_sha256 and (expected_head_sha256 != current["head_sha256"]):
             raise OpenIntentError("opening capital policy revision changed")
         snapshot = self.store.snapshot_from_transaction(transaction, strict=True)
+        paired = paired_cash_history(self.storage.journal, transaction, snapshot)
         decision = evaluate_capital_snapshot(
             snapshot,
             mark,
@@ -528,6 +530,7 @@ class BinanceCapitalPolicyStore:
             mark_symbol=symbol,
             mark_market_type=market_type,
             policy_digest=current["head_sha256"],
+            paired_settlements=paired,
         )
         if not decision.allowed:
             raise OpenIntentError(

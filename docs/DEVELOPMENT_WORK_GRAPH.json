@@ -274,7 +274,7 @@
         "src/simple_ai_trading/binance_capital_policy.py",
         "src/simple_ai_trading/binance_capital_policy_cli.py",
         "src/simple_ai_trading/binance_capital_state.py",
-        "src/simple_ai_trading/binance_spot_roundtrip_execution.py",
+        "src/simple_ai_trading/binance_spot_roundtrip_cash.py",
         "docs/review/2026-12-01/roundtrip-policy-admission/review.md",
         "src/simple_ai_trading/binance_owned_execution.py",
         "src/simple_ai_trading/binance_spot_roundtrip_execution.py",
@@ -283,8 +283,8 @@
       ],
       "status": "partially_complete",
       "title": "Durable policy, loss and recovery authority",
-      "progress_evidence": "docs/review/2026-12-01/roundtrip-policy-admission/evidence.json",
-      "remaining": "Roundtrip cash-loss accounting and alternate writer admission, Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision.",
+      "progress_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md",
+      "remaining": "First-leg expenses and residual Spot inventory, original-source recovery for undated paired cash, larger-history checkpoints and alternate writer admission. Polymarket policy, complete intent/source/model/gateway-generation binding, native valuation/day/external-flow state, reservations, quarantine, explicit rearm and independent supervision remain open.",
       "entry_boundary_validation": {
         "path": "docs/review/2026-11-11/opening-numerics/evidence.json",
         "classification": "Reproduced malformed-decision admission repaired; explicit model/AI approvals and finite numerical construction. Final policy/generation and universal writer integration remain open.",
@@ -697,7 +697,7 @@
       "task": "SAFE-02",
       "milestone": "M2",
       "priority": 1,
-      "action": "Replay paired Spot leg cash and fee movements against the original revision and policy. Integrate the accepted cash state under the same reservation and terminal application. Map alternate writers and preserve their generation, owned reduction and recovery contracts.",
+      "action": "Charge attributable quote fees during the active paired operation before a second acquisition. Prove partial and lost acknowledgements, preserve the closing guard, and replace the interim expense with the exact completed cash once. Qualify residual marks, older source recovery and larger-history checkpoints separately.",
       "output": "Source-bound caller map and a fully integrated path preserving owned reduction and UNKNOWN obligations.",
       "stop": "Reject unsupported new exposure; do not claim universal writer or complete capital protection from this slice."
     },
