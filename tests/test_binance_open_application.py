@@ -428,6 +428,7 @@ def test_terminal_spot_application_replay_preserves_a_later_owned_close(
         ("unrepresentable_fee", "represented on the wire"),
         ("wrong_fill_identity", "inventory conflicts"),
         ("reused_trade", "trade identity belongs to another"),
+        ("reused_close_order", "order identity belongs to another"),
     ],
 )
 def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
@@ -451,7 +452,7 @@ def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
         store.record_open(
             _prior_spot_projection(position, order, trades[0] | {"id": 1})
         )
-    if obstacle == "reused_trade":
+    if obstacle in {"reused_trade", "reused_close_order"}:
         foreign = replace(
             prior_request, id="another-spot", open_client_order_id="sait-o-another-spot"
         )
@@ -459,8 +460,43 @@ def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
             "orderId": 124,
             "clientOrderId": foreign.open_client_order_id,
         }
-        store.record_open(_prior_spot_projection(foreign, foreign_order, trades[0]))
+        foreign_fill = (
+            trades[0] if obstacle == "reused_trade" else trades[0] | {"id": 1}
+        )
+        opened = store.record_open(
+            _prior_spot_projection(foreign, foreign_order, foreign_fill)
+        )
+        if obstacle == "reused_close_order":
+            closing_id = "sait-c-another-spot"
+            store.record_close(
+                _apply_close_order(
+                    close_trade_template(opened, 50_000, "offline fixture"),
+                    {
+                        "symbol": opened.symbol,
+                        "orderId": order["orderId"],
+                        "clientOrderId": closing_id,
+                        "side": "SELL",
+                        "type": "MARKET",
+                        "status": "FILLED",
+                        "executedQty": "0.001998",
+                        "cummulativeQuoteQty": "99.90",
+                        "fills": [
+                            {
+                                "tradeId": 2,
+                                "qty": "0.001998",
+                                "price": "50000",
+                                "commission": "0",
+                                "commissionAsset": "USDT",
+                            }
+                        ],
+                    },
+                    closing_id,
+                )
+            )
     before = store.open_path.read_bytes() if store.open_path.exists() else None
+    before_closed = (
+        store.ledger_path.read_bytes() if store.ledger_path.exists() else None
+    )
     journal = store.opening_intents
     journal_before = journal.path.read_bytes()
     stopped = control.snapshot()
@@ -470,6 +506,9 @@ def test_spot_application_preserves_unknown_when_native_lineage_is_incomplete(
     assert (
         store.open_path.read_bytes() if store.open_path.exists() else None
     ) == before
+    assert (
+        store.ledger_path.read_bytes() if store.ledger_path.exists() else None
+    ) == before_closed
     assert journal.path.read_bytes() == journal_before
     assert journal.pending_position(scope=scope) == position
     assert control.snapshot() == stopped

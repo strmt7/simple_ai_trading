@@ -161,7 +161,7 @@ def test_ledger_write_failure_preserves_obligation(
     def fail_write(*args, **kwargs):
         raise OSError("simulated disk failure")
 
-    monkeypatch.setattr(store, "record_open", fail_write)
+    monkeypatch.setattr(store, "record_acknowledged_open", fail_write)
     with pytest.raises(OSError):
         _submit_durable_open_position(client, _position(), store)
     assert store.opening_intents.entry_block_reason() == "unresolved_opening_intents=1"

@@ -395,7 +395,7 @@ def submit_durable_open(
             )
             recorded = _apply_open_order(position, response)
             journal.validate_result(position, recorded)
-            store.record_open(recorded, create=False)
+            store.record_acknowledged_open(recorded)
             journal.record_complete(position, recorded, scope=scope)
     except RuntimeControlError as exc:
         raise OpenIntentError(

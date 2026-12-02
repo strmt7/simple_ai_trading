@@ -239,6 +239,9 @@ keep conflicting exchange orders or fills pending when an entry or another close
 already records them for the same Spot symbol.
 [Native close accounting](review/2026-12-02/spot-close-writer/evidence.json)
 uses the same check in the ordinary paired ledger transaction after an acknowledgement.
+[Native opening accounting](review/2026-12-02/spot-open-writer/evidence.json)
+shares the entry and exit identity checks between dispatch and filled Spot
+recovery. A conflicting acknowledgement leaves both ledgers unchanged.
 The [Spot roundtrip recovery command](review/2026-12-01/roundtrip-bounded-recovery/review.md)
 now shares the owned exact-read deadline and retains the original leg revision
 when venue evidence is incomplete.

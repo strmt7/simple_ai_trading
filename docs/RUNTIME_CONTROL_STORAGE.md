@@ -101,13 +101,13 @@ helpers are rejected; paper uses keep their existing behavior.
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after
-dispatch must not bootstrap an empty replacement journal. The Spot close writer
-checks the acknowledgement's order and trade IDs against recorded legs of the
-same symbol while it holds the ledger transaction. A conflict preserves the
-open lot and leaves the close pending for reconciliation. The generic position
-and journal APIs retain creation for setup/paper callers; the native gateway
-explicitly passes `create=False`. If accounting already committed before
-completion fails, its receipt can remain in the JSON pair. Preserve available
+dispatch must not bootstrap an empty replacement journal. Ordinary Spot opening
+and closing writers check the acknowledgement's order and trade IDs against
+recorded legs of the same symbol in the ledger transaction. A conflict preserves
+the position pair and leaves the intent pending for reconciliation. The generic
+position and journal APIs retain creation for setup and paper callers. If
+accounting already committed before completion fails, its receipt can remain
+in the JSON pair. Preserve available
 original obligations and reconcile the actual venue state; failure is not proof
 that an order was absent. Never re-enroll simply to make the next order proceed.
 
@@ -266,8 +266,9 @@ journal. An active `PARTIALLY_FILLED` order stays pending.
 The lot keeps its original client ID and risk template, gross fill, native
 fees and exact quote cash. If the same lot was already published before the
 original acknowledgement failed, its complete trade IDs and cash must match,
-and its bytes are preserved. The execution-ID check normalizes symbol and
-product for older inventory rows. Filled USD-M openings, unrepresentable net
+and its bytes are preserved. The same check as the ordinary Spot opening writer
+rejects an exchange order or fill ID already recorded on another entry or exit
+leg of that symbol. Filled USD-M openings, unrepresentable net
 amounts, conflicting local lots and unvalued third-asset fees require
 separate reconciliation.
 

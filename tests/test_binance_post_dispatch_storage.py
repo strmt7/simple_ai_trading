@@ -48,7 +48,7 @@ def test_storage_loss_after_fill_never_creates_a_replacement(
 
         monkeypatch.setattr(venue, "place_order", dispatch)
     elif point == "inside_accounting":
-        name = "record_open" if phase == "opening" else "record_close_result"
+        name = "_record_open" if phase == "opening" else "record_close_result"
         original = getattr(store, name)
 
         def account(*args, **kwargs):

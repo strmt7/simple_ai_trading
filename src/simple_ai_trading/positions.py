@@ -473,8 +473,20 @@ class PositionsStore:
     def record_open(
         self, position: OpenPosition, *, create: bool = True
     ) -> OpenPosition:
-        """Record inventory; native dispatch must use noncreating persistence."""
-        from .binance_spot_cash import validate_spot_cash_record
+        """Record inventory or update an existing local position."""
+        return self._record_open(position, create=create, verify_new_spot=False)
+
+    def record_acknowledged_open(self, position: OpenPosition) -> OpenPosition:
+        """Publish a native acknowledgement into an already enrolled store."""
+        return self._record_open(position, create=False, verify_new_spot=True)
+
+    def _record_open(
+        self, position: OpenPosition, *, create: bool, verify_new_spot: bool
+    ) -> OpenPosition:
+        from .binance_spot_cash import (
+            validate_spot_cash_record,
+            verify_spot_open_identities,
+        )
         from .binance_spot_receipts import native_spot_entry_net
 
         native_spot_entry_net(position)
@@ -482,13 +494,15 @@ class PositionsStore:
         with position_transaction(
             self.opening_intents, write=True, create=create
         ) as transaction:
-            self._closed_entries(
+            closed = self._closed_entries(
                 self._decode(transaction.read(self.ledger_path), strict=True),
                 strict=True,
             )
             existing = self._open_entries(
                 self._decode(transaction.read(self.open_path), strict=True), strict=True
             )
+            if verify_new_spot and position.market_type == "spot":
+                verify_spot_open_identities(chain(existing, closed), position)
             existing = [p for p in existing if p.id != position.id]
             existing.append(position)
             transaction.replace(

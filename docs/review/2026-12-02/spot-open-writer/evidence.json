@@ -1,0 +1,54 @@
+{
+  "parent": "b5dd1a4615fde8b54c1c8f29aae293f49ef912d8",
+  "captured_at_utc": "2026-12-02T07:30:14+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "46b3aacb54ae003439b917bfdc5b7a295d250fc7d4607e8b815fa7167dfd7283",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "4d30bfb896682480d24a06ec9dc59be6cad8a3bafafec10c4380226e70ece170",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "d4f4dddc0685e53a0779f64c2d38c34f1b0cc17cdc60aeb22767307289ccff24",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "bf89c9beb12138dcfcf440a43d358004224f85125aa81da94db6f8ca39025595",
+    "src/simple_ai_trading/binance_open_recovery.py": "98b883c3d38a17fe9f47d3ce1afbef0218282c62dc0f0fc9e2ebf3a4b5f9714f",
+    "src/simple_ai_trading/binance_owned_execution.py": "6ad505b3927f746832ed0dea429368b07473d9c81c365ca71e4dd7460d3eb261",
+    "src/simple_ai_trading/binance_spot_cash.py": "f633bcf7a8dca4b6f6ebd0d4fe372e7c78f3d65d4aaa20e61abb4e781701e685",
+    "src/simple_ai_trading/positions.py": "0739a9d3fd05c92bfccecce95b1e1b84f0fe989c30a894c0055a4b73acd483bf",
+    "tests/test_binance_open_application.py": "189dfb5158a0d45a75eda0cbe5059570e35733744e49d9dfd8ae0791ff1fa32f",
+    "tests/test_binance_open_intents.py": "ea45e3a638fb2ed0a0d726c604f22a68894ef454106790f4bb020e0cbbad1481",
+    "tests/test_binance_owned_runtime.py": "cac3dc97c2dc35d48ad5c3b03dd898ea8bd7814e2259741edfc57824705ff28f",
+    "tests/test_binance_post_dispatch_storage.py": "810ea7965f910f55b8ad7e0c614805a09387c8bbb1b6b5b1385b7becd22f545e"
+  },
+  "source_and_test_patch_sha256": "8d77ad04d0982816d9d2363d6d0dfe0394200fc8e821681c73a3ab66f9369a32",
+  "verification": {
+    "python_313_focused": {
+      "passed": 442,
+      "skipped": 3,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "c616d3a43f9f1f1bfb54b9bf724f2e02aa3fe9ed7dc19f81ed2ddeab781ea9f6"
+    },
+    "locked_python_311": {
+      "passed": 111,
+      "skipped": 1,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "1cff56686f038bdfdcacae80a945264e506391f391b8f6aca2b596ee393cc5ea"
+    },
+    "covered_changed_lines": 31,
+    "changed_lines": 31,
+    "diff_coverage_sha256": "481663236ec9e0da58b2cf56ee1bb22a201e0733f28b6c39ff381fb4e6da0211",
+    "parent_windows_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46828823407/job/143280644211",
+    "parent_linux_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46828823407/job/143280644513",
+    "parent_linux_hosted_counts": {
+      "passed": 11201,
+      "failed": 9,
+      "errors": 0,
+      "skipped": 98
+    }
+  },
+  "behavior": {
+    "ordinary_and_recovered_native_spot_opens_share_inventory_identity_checks": true,
+    "same_symbol_entry_or_close_order_and_fill_conflict_leaves_both_ledgers_unchanged": true,
+    "same_numeric_ids_remain_eligible_for_a_different_spot_symbol": true,
+    "matching_prior_projection_remains_byte_preserving_for_recovery": true,
+    "lost_journal_during_opening_accounting_keeps_the_original_obligation": true,
+    "venue_scope": "synthetic local fixtures"
+  }
+}

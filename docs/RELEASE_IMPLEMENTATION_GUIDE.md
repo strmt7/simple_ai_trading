@@ -11,9 +11,9 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The full Python 3.13 suite on `a887df74` passed 11,225 tests with 91 skips, nine known failures and zero errors. The two restored funding cases passed. | Recover original inputs for eight historical cases and resolve the provenance audit. [Verification record](review/2026-12-01/mainline-verification/evidence.json) |
-| Hosted Linux | `a887df74` passed 11,192 tests with 98 skips, nine known failures and zero errors. The failure IDs match the local run. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112539) |
-| Native Windows | `a887df74` passed 760 tests covering terminal and recovery behavior. The extracted candidate also passed native UI, status deadline, shutdown and the two-installation shared-profile Stop smoke. | Prove two independently built installed versions address an enrolled profile. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46766916728/job/143070112949) |
+| Local Linux | The full Python 3.13 suite on `b5dd1a46` passed 11,234 tests with 91 skips, nine known failures and zero errors. The two restored funding cases passed. | Recover original inputs for eight historical cases and resolve the provenance audit. [Failure reference](review/2026-12-01/mainline-verification/evidence.json) |
+| Hosted Linux | `b5dd1a46` passed 11,201 tests with 98 skips, nine known failures and zero errors. The failure IDs match the local run. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46828823407/job/143280644513) |
+| Native Windows | `b5dd1a46` passed 767 terminal and recovery tests. The extracted candidate passed native UI, status deadline, shutdown and the two-installation shared-profile Stop smoke. | Prove two independently built installed versions address an enrolled profile. Exercise the intended DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46828823407/job/143280644211) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
@@ -158,9 +158,9 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    and keeps unrelated balances, lots and policy bytes.
 4. Exercise zero/partial/full fills, wrong market or account, reused trade
    IDs, incomplete pages, fee mismatches, invalid numbers, intervening roots,
-   failure after journal commit and repeat invocation. Spot close application
-   and ordinary Spot close accounting share a check for reused order and trade
-   IDs on recorded legs of the same symbol.
+   failure after journal commit and repeat invocation. Ordinary Spot writers
+   and filled Spot recovery check for reused order and trade IDs on recorded
+   legs of the same symbol. [Opening writer evidence](review/2026-12-02/spot-open-writer/evidence.json)
    Include simulated loss of local state and explicit stopped adoption of an original store.
 5. Feed retained outcomes through CLI and native recovery. Distinguish
    pending local IDs, exact read attempts, cached evidence, verified terminal

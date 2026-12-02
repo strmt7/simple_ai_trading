@@ -165,6 +165,78 @@ def test_default_session_authority_and_explicit_authority_publish_owned_inventor
     assert venue.writes == ["BUY", "BUY"]
 
 
+@pytest.mark.parametrize(
+    ("leg", "identity", "symbol", "error"),
+    [
+        ("entry", "order", "BTCUSDT", "order identity belongs"),
+        ("entry", "trade", "BTCUSDT", "trade identity belongs"),
+        ("close", "order", "BTCUSDT", "order identity belongs"),
+        ("close", "trade", "BTCUSDT", "trade identity belongs"),
+        ("close", "both", "ETHUSDT", None),
+    ],
+)
+def test_native_open_accounts_for_identities_from_both_position_ledgers(
+    tmp_path, enrolled_binance_runtime, leg, identity, symbol, error
+):
+    store = PositionsStore(tmp_path)
+    authority = enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    requested = position(
+        id="runtime-two",
+        symbol=symbol,
+        open_client_order_id="sait-o-runtimetwo",
+    )
+    reused = 1 if leg == "entry" else 2
+
+    class ConflictingVenue(Venue):
+        def place_order(self, symbol, side, quantity, **options):
+            response = super().place_order(symbol, side, quantity, **options)
+            if options["client_order_id"] == requested.open_client_order_id:
+                if identity in {"order", "both"}:
+                    response["orderId"] = reused
+                if identity in {"trade", "both"}:
+                    response["fills"][0]["tradeId"] = reused
+            return response
+
+    venue = ConflictingVenue(store)
+    opened = submit_durable_open(venue, position(), store, interlock=authority).position
+    if leg == "close":
+        submit_durable_close(
+            venue,
+            opened,
+            close_trade_template(opened, 50000, "fixture"),
+            store,
+            reduce_only=False,
+            interlock=authority,
+        )
+    before_open = store.open_path.read_bytes()
+    before_closed = (
+        store.ledger_path.read_bytes() if store.ledger_path.exists() else None
+    )
+    if error is None:
+        recorded = submit_durable_open(
+            venue, requested, store, interlock=authority
+        ).position
+        assert store.load_open(strict=True) == [recorded]
+        (closed,) = store.load_ledger(strict=True)
+        assert recorded.open_exchange_order_id == closed.close_exchange_order_id
+        assert store.opening_intents.entry_block_reason() is None
+    else:
+        with pytest.raises(OpenIntentError, match=error):
+            submit_durable_open(venue, requested, store, interlock=authority)
+        assert store.open_path.read_bytes() == before_open
+        assert (
+            store.ledger_path.read_bytes() if store.ledger_path.exists() else None
+        ) == before_closed
+        pending = store.opening_intents.pending_position(scope=SCOPE)
+        assert (
+            pending is not None
+            and pending.open_client_order_id == requested.open_client_order_id
+        )
+    assert venue.writes == (
+        ["BUY", "SELL", "BUY"] if leg == "close" else ["BUY", "BUY"]
+    )
+
+
 def test_owned_open_pause_resume_revokes_admission_before_reservation(
     tmp_path, monkeypatch, enrolled_binance_runtime
 ):

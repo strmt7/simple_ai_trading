@@ -22,7 +22,11 @@ from .binance_open_intents import (
 )
 from .binance_owned_execution import _apply_open_order
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .binance_spot_cash import entry_cash_receipt, spot_trade_facts
+from .binance_spot_cash import (
+    entry_cash_receipt,
+    spot_trade_facts,
+    verify_spot_open_identities,
+)
 from .binance_spot_receipts import SPOT_TERMINAL_FILL_STATUSES
 from .binance_terminal_fills import (
     TerminalFillEvidence,
@@ -164,13 +168,10 @@ def _spot_terminal_position(source: _OpeningSource) -> OpenPosition:
     return position
 
 
-def _same_spot_lot(existing: object, projection: OpenPosition) -> bool:
+def _same_spot_lot(existing: OpenPosition, projection: OpenPosition) -> bool:
     """Compare full fill lineage while accepting different decimal encodings."""
     return (
-        isinstance(existing, OpenPosition)
-        and replace(
-            existing, spot_entry_cash_receipt=projection.spot_entry_cash_receipt
-        )
+        replace(existing, spot_entry_cash_receipt=projection.spot_entry_cash_receipt)
         == projection
         and entry_cash_receipt(existing) == entry_cash_receipt(projection)
         and spot_trade_facts(existing.spot_entry_cash_receipt)
@@ -345,21 +346,16 @@ def apply_opening_recovery(
                 symbol = source.position.symbol.strip().upper()
                 if recorded == _SPOT_APPLICATION:
                     return projected
-                matches = [
-                    lot
-                    for lot in chain(opens, closed)
-                    if (
-                        lot.id == source.position.id
-                        or lot.open_client_order_id == client_id
-                        or (
-                            lot.open_exchange_order_id == order_id
-                            and str(lot.symbol).strip().upper() == symbol
-                            and str(lot.market_type).strip().lower()
-                            == scope.market_type
-                        )
+                if projected is None and any(
+                    lot.id == source.position.id
+                    or lot.open_client_order_id == client_id
+                    or (
+                        lot.open_exchange_order_id == order_id
+                        and str(lot.symbol).strip().upper() == symbol
+                        and str(lot.market_type).strip().lower() == scope.market_type
                     )
-                ]
-                if projected is None and matches:
+                    for lot in chain(opens, closed)
+                ):
                     raise OpenIntentError(
                         "local inventory conflicts with the zero-fill opening"
                     )
@@ -369,31 +365,19 @@ def apply_opening_recovery(
                     raise OpenIntentError(
                         "recorded opening has no matching application receipt"
                     )
+                prior = None
                 if projected is not None:
-                    if matches and (
-                        len(matches) != 1 or not _same_spot_lot(matches[0], projected)
-                    ):
-                        raise OpenIntentError(
-                            "local inventory conflicts with the retained Spot opening"
-                        )
-                    trades = spot_trade_facts(projected.spot_entry_cash_receipt).keys()
-                    for lot in chain(opens, closed):
-                        if (
-                            lot in matches
-                            or lot.symbol.strip().upper() != symbol
-                            or lot.market_type.strip().lower() != "spot"
-                        ):
-                            continue
-                        if any(
-                            trades & spot_trade_facts(receipt).keys()
-                            for receipt in (
-                                lot.spot_entry_cash_receipt,
-                                getattr(lot, "spot_close_cash_receipt", ""),
-                            )
-                        ):
-                            raise OpenIntentError(
-                                "Spot opening trade identity belongs to another local lot"
-                            )
+                    prior = next(
+                        (
+                            lot
+                            for lot in opens
+                            if lot.id == projected.id and _same_spot_lot(lot, projected)
+                        ),
+                        None,
+                    )
+                    verify_spot_open_identities(
+                        chain(opens, closed), projected, prior=prior
+                    )
                 missing_projection = transaction.read(store.open_path) is None
                 if missing_projection and (
                     any(trade.dry_run is not True for trade in closed)
@@ -430,7 +414,7 @@ def apply_opening_recovery(
                 )
                 if changed.rowcount != 1:
                     raise OpenIntentError("opening changed before application commit")
-                if projected is not None and not matches:
+                if projected is not None and prior is None:
                     rows = store._decode(transaction.read(store.open_path), strict=True)
                     transaction.replace(
                         {

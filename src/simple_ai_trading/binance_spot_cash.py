@@ -60,6 +60,48 @@ def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Dec
     }
 
 
+def verify_spot_open_identities(
+    inventory: Iterable[OpenPosition | ClosedTrade],
+    opening: OpenPosition,
+    *,
+    prior: OpenPosition | None = None,
+) -> None:
+    """Reserve one native Spot BUY for one local lot across both ledgers."""
+    symbol = opening.symbol.strip().upper()
+    order_id = opening.open_exchange_order_id
+    trade_ids = spot_trade_facts(opening.spot_entry_cash_receipt).keys()
+    for lot in inventory:
+        if lot is prior:
+            continue
+        if (
+            lot.id == opening.id
+            or lot.open_client_order_id == opening.open_client_order_id
+        ):
+            raise OpenIntentError("local inventory conflicts with the Spot opening")
+        if (
+            str(lot.symbol).strip().upper() != symbol
+            or str(lot.market_type).strip().lower() != "spot"
+        ):
+            continue
+        if order_id in (
+            lot.open_exchange_order_id,
+            getattr(lot, "close_exchange_order_id", ""),
+        ):
+            raise OpenIntentError(
+                "Spot opening order identity belongs to another local leg"
+            )
+        if trade_ids and any(
+            not trade_ids.isdisjoint(spot_trade_facts(receipt))
+            for receipt in (
+                lot.spot_entry_cash_receipt,
+                getattr(lot, "spot_close_cash_receipt", ""),
+            )
+        ):
+            raise OpenIntentError(
+                "Spot opening trade identity belongs to another local leg"
+            )
+
+
 def verify_spot_close_identities(
     inventory: Iterable[OpenPosition | ClosedTrade],
     *,
