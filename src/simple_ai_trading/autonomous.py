@@ -23,6 +23,7 @@ Safety design principles:
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import json
 import logging
 import math
@@ -1038,7 +1039,16 @@ def run_loop(
     network_errors = 0
     recovery_pending = False
     stop_observed = False
+    score_scope = ExitStack()
     try:
+        if not cfg.dry_run and runtime.compute_backend == "cpu":
+            from .binance_cpu_scoring import cpu_scoring_session
+
+            score_scope.enter_context(
+                cpu_scoring_session(
+                    lambda: _operator_stop_requested(control.state(), opening_authority)
+                )
+            )
         while True:
             iteration += 1
             state = control.state()
@@ -1713,6 +1723,12 @@ def run_loop(
             sleep(poll)
     finally:
         terminal_reasons: list[str] = []
+        try:
+            score_scope.close()
+        except Exception as exc:  # noqa: BLE001 - record incomplete worker cleanup
+            terminal_reasons.append(
+                f"cpu-score-worker-shutdown={exc.__class__.__name__}"
+            )
         close_decision_fn = getattr(decision_fn, "close", None)
         if callable(close_decision_fn):
             try:

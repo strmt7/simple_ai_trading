@@ -1,0 +1,142 @@
+{
+  "parent": "fbe5c5b2616b87ac6ba1688c2f331c940ddadde1",
+  "verified_change_sha256": "75d9ed941ec092e3ae747a59ad45926386d25f3bd6cd7127353b2af48bcaf03c",
+  "verified_change_paths": [".github", "tools", "src", "tests"],
+  "application_and_workflow_change_sha256": "879409514489ba7006c88f1612a1ac278e7622845762c91c113f541c9f5bd827",
+  "scope": "Built-in signed Binance autonomous execution with the selected CPU backend, verified with offline fixtures and an installed base wheel.",
+  "verification": {
+    "focused_linux_python_313": {
+      "passed": 672,
+      "skipped": 7,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "dd72d4e3284612fe852b50ea3d567eea975c26de0d06f83185d7e38df1dc3a30",
+      "changed_application_lines_in_parent_coverage": 252,
+      "changed_application_lines": 253,
+      "additional_child_entry_exercised_by_subprocess_tests": true
+    },
+    "full_linux_python_313_before_import_graph_update": {
+      "tested_change_sha256": "4c4229ca09d1ed3d3dfc9e96099d3b4302820222227a4d7407915e7c62156839",
+      "passed": 11275,
+      "skipped": 91,
+      "failed": 10,
+      "errors": 0,
+      "failed_cases_sha256": "d21848396266bd3315ea66ba37764a6a5f69c359cd6dee909b8295fa4e2cf87d",
+      "baseline_failure_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+      "extra_failure_case": "tests/test_polymarket_venue_independence.py::test_live_polymarket_local_import_graph_is_explicitly_isolated",
+      "junit_sha256": "1ad1dc674ab18de0fe1045fcbbab43af5242ce8d9f6fc280540d8e9d962bedaa"
+    },
+    "updated_import_graph_and_worker_follow_up": {
+      "passed": 49,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "application_and_workflow_unchanged_after_full_run": true,
+      "polymarket_boundary_checks_exact_transitive_shared_imports": true,
+      "junit_sha256": "3786cd4c7e784cd0fa02a87866718e2b80ad8e6d1ac9768bf9e1cb1cad30b8b2"
+    },
+    "locked_linux_python_311": {
+      "passed": 96,
+      "skipped": 1,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "0b60b1609039e0bb446923940aaee651974bd4e5117f82410317f471f1a22599"
+    },
+    "built_in_stop_and_owned_exit": {
+      "normal_cli_decision_builder_and_signed_cpu_loop": true,
+      "independent_operator_control_writer_latched_stop": true,
+      "owned_reduction_while_cpu_worker_blocked": true,
+      "worker_reaped_after_owned_reduction": true,
+      "cleanup_error_preserves_stopping_state": true
+    },
+    "installed_locked_base_wheel": {
+      "wheel_sha256": "59931db5f85fce215165e4e103f6ad75ef51351b8bd754bfaaed1496a973b8cb",
+      "exact_scores_from_separate_working_directory": 2,
+      "same_worker_reused": true,
+      "startup_snapshot_removed_after_loading": true,
+      "worker_reaped": true,
+      "receipt_sha256": "5da6fa99499d78e298bf5100e48b96766c3aa066888e77487278266fca55a4e6"
+    },
+    "installed_score_transport": {
+      "scope": "Single Linux CPU measurement of installed worker transport without the control-file callback.",
+      "exact_warm_request_count": 128,
+      "cold_score_ms": 404.245,
+      "warm_score_median_ms": 0.06,
+      "warm_score_max_ms": 0.262,
+      "parent_descriptor_count_preserved": true,
+      "owned_child_reaped": true,
+      "receipt_sha256": "9e82b0519e892363c9c385f9d972a466a419fefa7b427b3b7437c4c95541ffd8"
+    },
+    "installed_controller_exit": {
+      "scope": "Abrupt exit of the synthetic Linux controller after worker readiness.",
+      "ready_cpu_child_reaped_after_controller_exit": true,
+      "startup_model_snapshot_already_removed": true,
+      "controller_exit_to_reap_ms": 3,
+      "receipt_sha256": "c6174539eb4c45e42e790a48aa1263264973d01a23a7208ec1962db656d47623"
+    },
+    "installed_frozen_worker_controller_exit": {
+      "actual_cpu_worker_frozen_before_parent_exit": true,
+      "worker_reaped_by_subreaper_after_owned_controller_exit": true,
+      "worker_exit_signal": "SIGKILL",
+      "controller_kill_to_child_reap_ms": 34.478,
+      "receipt_sha256": "e8db9fd2800e6ec9dfe0c94d3e2bdc9f63eb1eb8d880667ff6d23a963f4f0b1a"
+    },
+    "synthetic_next_stage_framing": {
+      "scope": "UTF-8 byte sizing for lossless candle and feature-row transports using the existing computations.",
+      "samples": [
+        {
+          "candles": 300,
+          "rows": 280,
+          "field_named_candles_bytes": 83319,
+          "ordered_candles_bytes": 41319,
+          "field_named_rows_bytes": 166987,
+          "ordered_rows_bytes": 112387,
+          "exact_roundtrip": true
+        },
+        {
+          "candles": 1500,
+          "rows": 1480,
+          "field_named_candles_bytes": 417300,
+          "ordered_candles_bytes": 207300,
+          "field_named_rows_bytes": 885872,
+          "ordered_rows_bytes": 597272,
+          "exact_roundtrip": true
+        }
+      ],
+      "receipt_sha256": "28fdc712310a25748bdf4d39069504c6450f6a7b8e21ec1bd8b6bfa59ad6f445"
+    },
+    "synthetic_row_projection": {
+      "scope": "Retain the full latest model row and timestamp, close and volume on prior rows for the current regime and liquidity policies.",
+      "candles": 1500,
+      "model_features": 195,
+      "all_ordered_advanced_rows_bytes": 5541882,
+      "projected_advanced_rows_and_exact_latest_bytes": 75160,
+      "latest_row_exact": true,
+      "regime_and_liquidity_exact_at_lookbacks": [8, 96, 512, 10000],
+      "receipt_sha256": "72c50cf180fc2d73f3842fd301d66eb3e455e7f55d5abdcc87b0339395ac1bd8"
+    }
+  },
+  "previous_hosted_windows_checkpoint": {
+    "source": "fbe5c5b2616b87ac6ba1688c2f331c940ddadde1",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455978",
+    "passed": 774,
+    "incomplete_candidate_and_retired_installation_smoke_passed": true
+  },
+  "previous_hosted_linux_checkpoint": {
+    "source": "fbe5c5b2616b87ac6ba1688c2f331c940ddadde1",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455425",
+    "passed": 11222,
+    "skipped": 98,
+    "failed": 9,
+    "errors": 0,
+    "failed_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+    "matches_known_failure_case_ids": true,
+    "coverage_and_posix_launcher_steps_passed": true
+  },
+  "remaining_acceptance": [
+    "Qualify the new worker on hosted Windows and in the supported native distribution.",
+    "Bound normal candle transport and feature preparation under the same controller, preserving all observation, regime and liquidity inputs.",
+    "Exercise restart and terminal reconciliation with delayed market reads. Verify snapshot disposal after controller exit during bootstrap.",
+    "Complete native writer, account-scope and venue acceptance in the expressly authorized environments."
+  ]
+}

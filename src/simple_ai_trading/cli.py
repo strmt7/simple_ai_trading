@@ -17812,6 +17812,7 @@ def _build_autonomous_decision_fn(
     minimum_model_taker_fee_bps: float | None = None,
 ):
     from .autonomous import Decision
+    from .binance_cpu_scoring import score_autonomous_model
     from .model_execution_admission import payoff_execution_version_error
 
     model, model_error, model_notice = _load_live_start_model(
@@ -17922,7 +17923,7 @@ def _build_autonomous_decision_fn(
         if blocked is not None:
             return blocked
         latest = rows[-1]
-        raw_score = current_model.predict_proba(latest.features)
+        raw_score = score_autonomous_model(current_model, latest.features)
         threshold = model_decision_threshold(
             current_model, current_strategy.signal_threshold
         )

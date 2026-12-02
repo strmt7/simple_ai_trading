@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
-import signal
 import socket
 import struct
 import subprocess  # nosec B404 - fixed isolated interpreter/module
 import sys
-from tempfile import TemporaryFile
 from threading import Lock, TIMEOUT_MAX
 from time import monotonic
 from typing import Mapping
@@ -26,12 +23,9 @@ from .bounded_http import (
     validate_http_limits,
 )
 from .owned_worker import owned_worker_command
-from .owned_worker_channel import (
-    BOOTSTRAP_HEADER as _BOOTSTRAP_HEADER,
-    read_bootstrap,
-    receive_exact,
-)
-from .windows_owned_job import CREATE_SUSPENDED, WindowsOwnedJob
+from .owned_worker_channel import read_bootstrap, receive_exact
+from .owned_worker_process import close_owned_socket_worker, start_owned_socket_worker
+from .windows_owned_job import WindowsOwnedJob
 
 
 _HEADER = struct.Struct("!QI")
@@ -177,24 +171,7 @@ class OwnedHttpProcess:
         with self._state:
             connection, process, job = self._connection, self._process, self._job
             self._connection = self._process = self._job = None
-        if connection is not None:
-            with suppress(OSError):
-                connection.shutdown(socket.SHUT_RDWR)
-            connection.close()
-        try:
-            if job is not None:
-                job.close()
-        finally:
-            if process is not None:
-                try:
-                    if job is None and os.name != "nt" and process.poll() is None:
-                        if os.getpgid(process.pid) != process.pid:
-                            raise RuntimeError("HTTP worker process group differs")
-                        os.killpg(process.pid, signal.SIGKILL)
-                finally:
-                    if process.poll() is None:
-                        process.kill()
-                    process.wait(timeout=2)
+        close_owned_socket_worker(connection, process, job)
 
     def _connect(self, deadline):
         if monotonic() >= deadline:
@@ -205,67 +182,21 @@ class OwnedHttpProcess:
             if self._process is not None and self._process.poll() is None:
                 return self._connection
         self._drop_child()
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if key.upper() in {"SYSTEMROOT", "WINDIR"}
-        }
-        env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
-        connection, child = socket.socketpair()
         try:
             with self._state:
                 if self._closed:
                     raise RuntimeError("HTTP transport is closed")
-                self._connection = connection
-                with TemporaryFile() as bootstrap:
-                    if os.name == "nt":
-                        self._job = WindowsOwnedJob()
-                        descriptor = -1
-                        options = {
-                            "creationflags": subprocess.CREATE_NO_WINDOW
-                            | CREATE_SUSPENDED,
-                        }
-                    else:
-                        descriptor = child.fileno()
-                        options = {"pass_fds": (descriptor,), "start_new_session": True}
-                        bootstrap.write(_BOOTSTRAP_HEADER.pack(0, len(self._bootstrap)))
-                        bootstrap.write(self._bootstrap)
-                        bootstrap.flush()
-                        bootstrap.seek(0)
-                    process = subprocess.Popen(  # nosec B603
-                        self._command(descriptor),
-                        stdin=bootstrap,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        env=env,
-                        cwd=_PACKAGE_ROOT,
-                        close_fds=True,
-                        **options,
-                    )
-                    self._process = process
-                    if self._job is not None:
-                        share = child.share(process.pid)
-                        if not 0 < len(share) <= 4096:
-                            raise RuntimeError("HTTP socket bootstrap size differs")
-                        bootstrap.write(
-                            _BOOTSTRAP_HEADER.pack(len(share), len(self._bootstrap))
-                        )
-                        bootstrap.write(share)
-                        bootstrap.write(self._bootstrap)
-                        bootstrap.flush()
-                        bootstrap.seek(0)
-                        self._job.enroll_and_resume(process)
-            child.close()
+                connection, process, job = start_owned_socket_worker(
+                    self._command, self._bootstrap, cwd=_PACKAGE_ROOT
+                )
+                self._connection, self._process, self._job = connection, process, job
             ready = receive_exact(connection, 32, deadline=deadline)
             if ready != hashlib.sha256(self._bootstrap).digest():
                 raise ValueError("HTTP bootstrap binding differs")
             return connection
         except BaseException:
             self._drop_child()
-            connection.close()
             raise
-        finally:
-            child.close()
 
     def start(self, *, timeout_seconds=None):
         """Optionally initialize an explicit session before its first request."""

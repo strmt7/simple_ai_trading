@@ -331,8 +331,14 @@ reduce before the next polling delay or iteration cap.
 [The Linux CPU worker pilot](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
 matched the existing features and scores across six 300-candle batches with
 one process. The existing gateway also reduced a synthetic owned lot after an
-external Stop while the injected worker was frozen. Integrate the built-in CPU
-decision path, then verify the same lifetime and recovery behavior on Windows.
+external Stop while the injected worker was frozen.
+[Owned CPU scoring](review/2026-12-02/binance-owned-cpu-scoring/evidence.json)
+connects the built-in score to a persistent session child when the signed
+Binance loop runs with the CPU backend selected. It shares socket startup and
+handle cleanup with owned HTTP. The parent checks Stop during startup and frame
+I/O, reaches owned reduction while a score is blocked and reaps the child.
+Extend the separation to candle transport and feature preparation, then repeat
+the exact installed and native platform checks.
 
 The independent gateway and all-writer acceptance remain open.
 
@@ -600,9 +606,9 @@ opening. The replacement CLI latches durable Stop from a separate directory.
 The original installation still observes the opening and both default profiles
 retain their original bytes. The locked Linux wheel rehearsal passed with two
 source revisions. The [hosted cross-build run](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526)
-passed for `c5bb5682` and `59d4995e`. The next CI check also rejects an incomplete
-archive, removes the retired installation and reads the pending profile from the
-replacement. The locked Linux rehearsal exercised actual `0.1.0b1` and
+passed for `c5bb5682` and `59d4995e`. The [expanded Windows check](https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455978)
+rejected an incomplete archive and read the pending profile from the replacement
+after removing the retired installation. The locked Linux rehearsal exercised actual `0.1.0b1` and
 `0.1.0b2` package versions, using the latter only in scratch. Candidate package
 versions come from the source project and are checked against both distribution
 filenames and the installed wheel metadata. [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json)

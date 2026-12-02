@@ -102,8 +102,10 @@ helpers are rejected; paper uses keep their existing behavior.
 When inference returns or raises, the loop checks for Stop before processing
 the decision or scheduling a retry. An observed Stop goes directly to the
 original owned reduction and bypasses the running heartbeat for that decision.
-Independent supervision of an in-progress inference call remains an acceptance
-gate.
+With the CPU backend selected for a signed session, the normal strategy's built-in
+model score runs in an owned process. The parent checks Stop while waiting on its
+channel. It can reach owned reduction while the score is blocked and then reap the
+child. Independent candle transport and feature preparation remain acceptance gates.
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after

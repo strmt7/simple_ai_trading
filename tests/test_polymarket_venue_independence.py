@@ -13,6 +13,7 @@ LIVE_BOUNDARY_IMPORTS = {
     "bounded_http.py": frozenset(),
     "owned_worker.py": frozenset(),
     "owned_worker_channel.py": frozenset(),
+    "owned_worker_process.py": frozenset({"owned_worker_channel", "windows_owned_job"}),
     "polymarket_live.py": frozenset({"polymarket_order_dispatch"}),
     "polymarket_order_dispatch.py": frozenset(),
     "polymarket_sdk_transport.py": frozenset(
@@ -23,6 +24,7 @@ LIVE_BOUNDARY_IMPORTS = {
             "bounded_http",
             "owned_worker",
             "owned_worker_channel",
+            "owned_worker_process",
             "windows_owned_job",
         }
     ),

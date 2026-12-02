@@ -11,18 +11,18 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The full Python 3.13 suite passed 11,255 tests with 91 skips, nine known failures and zero errors on the recorded candidate changes. The failure IDs match the verified baseline. | Recover original inputs for eight historical cases and resolve the provenance audit. [Full local verification](review/2026-12-02/release-distribution-identity/evidence.json) |
-| Hosted Linux | `59d4995e` passed 11,213 tests with 98 skips, nine known failures and zero errors. The failure IDs match the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636084) |
-| Native Windows | `6022e8b9` passed 774 terminal and recovery tests, including the four Stop outcomes. The extracted candidates passed native UI, status deadline, shutdown and the independently built enrolled-profile Stop smoke. | Exercise the intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46838892510/job/143314106964) |
+| Local Linux | The CPU scoring candidate passed 11,275 tests with 91 skips and zero errors. The full run found the nine known failures and one outdated import-graph assertion. The updated exact graph and 48 related tests passed in a focused rerun on unchanged application code. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) |
+| Hosted Linux | `fbe5c5b2` passed 11,222 tests with 98 skips, nine known failures and zero errors. The exact failure-case digest matches the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455425) |
+| Native Windows | `fbe5c5b2` passed 774 terminal and recovery tests. The extracted candidates passed native UI, status deadline, enrolled-profile Stop, incomplete-archive rejection and removal of the older install. | Exercise intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455978) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| Native profile | The Windows candidates from `c5bb5682` and `59d4995e` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Verify the new hosted rejection and removal smoke and qualify the intended native package versions. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
-| Binance control | Stop latches the actual enrolled controller. The loop checks the captured Pause epoch through dispatch. An observed Stop now reaches the original owned exit before handling a returned decision, invalid mark or inference error. | Qualify independent supervision while strategy work is still blocked, then finish the native writer and account-identity acceptance. [Stop verification](review/2026-12-02/binance-stop-after-inference/evidence.json) |
+| Native profile | The Windows candidates from `c5bb5682` and `fbe5c5b2` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Qualify the intended native package versions and dependency acceptance on a supported Windows host. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
+| Binance control | Stop latches the enrolled controller and reaches owned reduction while the built-in CPU score process is blocked. The loop checks the captured Pause epoch through dispatch. | Extend independent supervision to candle transport and feature work. Finish native writer and account-identity acceptance. [Owned CPU scoring](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The two mandatory handoffs total 8,861 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Development context | The two mandatory handoffs total 8,859 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
@@ -123,17 +123,19 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    roundtrip and redemption caller. For each, record scope, intent, policy,
    current controller or lease, existing dispatch guard and terminal evidence.
    Locate alternate SDK and transport routes by source-bound search.
-2. Choose one normal Binance loop slice for independent supervision. The
-   first CPU worker can score one bounded candle batch against the validated
-   model digest and feature configuration. The parent owns the selected
-   profile, current lease, account reads and deterministic order admission.
-   Give the worker one request at a time and bind the result to source identity,
-   generation, sequence, expiry and the captured Pause epoch. Keep the existing
-   synchronous result path as a reference for numeric parity in fixtures.
-   The Linux pilot used the existing owned-worker bootstrap and bounded socket
-   frames. Startup took 2.4 seconds, then six synthetic 300-candle requests took
-   5 ms each on that runner. Reuse the process and measure the installed path.
-   [Pilot results and implementation steps](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
+2. Extend the normal signed Binance CPU path from owned scoring to candle
+   transport and feature preparation. The parent owns the selected profile,
+   current lease, account reads and deterministic order admission. Use one
+   bounded batch per worker request. Bind source identity, generation,
+   sequence, expiry and the captured Pause epoch. Preserve the existing
+   synchronous result as a numeric reference, including features used by
+   regime and liquidity checks. Size request and result frames separately.
+   A synthetic 1,500-candle request used 207,300 ordered bytes. The base result
+   used 597,272 bytes. For an advanced feature set, projecting prior rows to
+   market observations reduced 5,541,882 bytes to 75,160 while preserving the
+   complete latest row and the existing regime and liquidity results. Measure
+   the installed path and carry those inputs as explicit typed fields.
+   [Owned scoring and frame sizing](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) · [Pilot results and implementation steps](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
 3. Recheck authority after queueing and immediately before a native send.
    Cover Pause followed by Resume during inference, a revoked epoch after
    admission, competing scope selection, Stop, stale heartbeat and a worker
