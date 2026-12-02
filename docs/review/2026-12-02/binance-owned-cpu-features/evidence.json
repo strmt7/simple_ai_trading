@@ -1,0 +1,117 @@
+{
+  "parent": "4d8a1e4fb3258f9305293388c12c750bc23bdb29",
+  "verified_change_sha256": "660eec396133e20f43ac6ab3468702d772c63efc4638dd8f8cd9f8dc2639854c",
+  "verified_change_paths": [".github", "tools", "src", "tests"],
+  "scope": "Built-in signed Binance session with explicit CPU selection and synthetic public candle inputs.",
+  "verification": {
+    "focused_linux_python_313": {
+      "passed": 520,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "changed_application_lines_covered": 111,
+      "changed_application_lines": 111,
+      "junit_sha256": "876fbc96ea8f2b891173c16afa9654f7f146f3319229792ee80cc9dd8bd90513",
+      "changed_coverage_sha256": "018cf3446b88747e347f2ad735eaadd91946d494542bb64c46ccedbe25a6ba51"
+    },
+    "locked_linux_python_311": {
+      "passed": 79,
+      "skipped": 1,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "8fb6f1e37441fe51572b505e381467cbacff72b19f70e924ed7b16e306275243"
+    },
+    "full_linux_python_313": {
+      "passed": 11285,
+      "skipped": 91,
+      "failed": 9,
+      "errors": 4,
+      "junit_sha256": "84f1c5b761e0bc5122bc3afd35e96f74600e9a0cb9d0896ad6976f92860c9426",
+      "failed_cases_sha256": "ae30da0f01db2add600300508d78a86ffcd64290ececf35102c74d6fdc9cffbb",
+      "baseline_failures_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+      "all_failures_match_known_failure_case_ids": true,
+      "all_errors_are_enospc_during_tape_depth_fixture_setup": true
+    },
+    "tape_depth_rerun_after_reclaiming_disk_space": {
+      "passed": 13,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "all_four_previously_errored_cases_passed": true,
+      "same_application_workflow_and_test_change": true,
+      "junit_sha256": "6c9d6ee6f0088ca8b55541b046133b6a75e77ae5fa2a20cf19707d1a078570b2"
+    },
+    "normal_signed_cpu_loop": {
+      "cli_decision_matches_reference_with_identical_closed_inputs": true,
+      "candle_that_closes_during_retrieval_excluded": true,
+      "exact_latest_features_and_probability": true,
+      "exact_regime_and_liquidity_at_lookbacks": [8, 96, 512, 10000],
+      "owned_reduction_while_feature_calculation_blocked": true,
+      "owned_reduction_while_scoring_blocked": true,
+      "worker_reaped_after_owned_reduction": true,
+      "stop_and_deadline_recheck_after_result_decode": true
+    },
+    "installed_locked_base_wheel": {
+      "wheel_sha256": "9405bb4bc3a550cf0a7cdd0df4381f5855118c1bb3797d52610c700ac1cd794e",
+      "candles": 1500,
+      "completed_rows": 1459,
+      "feature_dimension": 195,
+      "request_utf8_bytes": 211337,
+      "reply_utf8_bytes": 75159,
+      "last_incomplete_candle_excluded": true,
+      "exact_latest_features_probability_regime_and_liquidity": true,
+      "cold_pipeline_milliseconds": 1340.039,
+      "warm_pipeline_median_milliseconds": 225.4035,
+      "warm_pipeline_max_milliseconds": 276.25,
+      "warm_runs": 8,
+      "same_worker_reused": true,
+      "owned_child_reaped": true,
+      "parent_descriptor_count_preserved": true,
+      "separate_working_directory": true,
+      "timing_scope": "Linux CPU feature preparation and score transport from the installed wheel with a constant Stop predicate. Market retrieval and policy processing are outside the timing.",
+      "receipt_sha256": "003f3ba650f3523f6fdff47b0119bd674b940655eaa4319e004f496502e6a003"
+    },
+    "public_read_transport_pilot": {
+      "scope": "Scratch owned process returns synthetic HTTP status, headers and bytes through a socket. The existing Binance client handles pacing, retry and parsing. No HTTP connection is opened.",
+      "existing_binance_kline_parser_exact": true,
+      "rate_limit_retry_attempts": 2,
+      "rate_limit_header_exact": true,
+      "blocked_public_price_interrupted_ms": 80.124,
+      "child_still_blocked_at_stop": true,
+      "child_reaped": true,
+      "receipt_sha256": "d3d26969481eeca2b3e2edf920ea652f5dc1cf3441ba95d25c2ca46999e18324",
+      "response_adapter": {
+        "maximum_response_bytes": 1048576,
+        "exact_utf8_utf16_and_latin1_response_decoding": true,
+        "malformed_json_still_rejected": true,
+        "oversized_responses_rejected": true,
+        "native_futures_price_retry_and_rate_headers_exact": true,
+        "receipt_sha256": "1e61f9687f96872a59202b2740dbbd969b1b9a2bf6dfc2cf0fc571bb519ea3a1"
+      }
+    }
+  },
+  "previous_hosted_windows_checkpoint": {
+    "source": "4d8a1e4fb3258f9305293388c12c750bc23bdb29",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347836012",
+    "passed": 795,
+    "skipped": 0,
+    "owned_cpu_score_and_shared_process_tests_included": true,
+    "incomplete_candidate_and_retired_installation_smoke_passed": true
+  },
+  "previous_hosted_linux_checkpoint": {
+    "source": "4d8a1e4fb3258f9305293388c12c750bc23bdb29",
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347835445",
+    "passed": 11243,
+    "skipped": 98,
+    "failed": 9,
+    "errors": 0,
+    "failed_cases_sha256": "e9687a28f2bf25e5a35bb5803c8999d5a435a92abbbff21ec7b6313177539982",
+    "matches_known_failure_case_ids": true,
+    "coverage_and_posix_launcher_steps_passed": true
+  },
+  "remaining_acceptance": [
+    "Qualify the feature calculation through the hosted Windows tests and an installed candidate.",
+    "Keep candle and fallback price reads interruptible through native transport, throttling and retries. Preserve the existing endpoint and request budget association.",
+    "Qualify the remaining optional external signals and account observation, then test strategy restart and reconciliation alongside frozen workers."
+  ]
+}

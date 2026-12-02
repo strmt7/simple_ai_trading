@@ -337,8 +337,15 @@ connects the built-in score to a persistent session child when the signed
 Binance loop runs with the CPU backend selected. It shares socket startup and
 handle cleanup with owned HTTP. The parent checks Stop during startup and frame
 I/O, reaches owned reduction while a score is blocked and reaps the child.
-Extend the separation to candle transport and feature preparation, then repeat
-the exact installed and native platform checks.
+[Owned CPU features](review/2026-12-02/binance-owned-cpu-features/evidence.json)
+extends that process to the existing closed-candle feature calculation. The
+parent retains the complete latest model row, prior market observations used by
+regime and liquidity, the lease and the pre-inference Pause epoch. A locked
+installed wheel preserved the decision inputs from 1,500 synthetic candles.
+The focused runtime tests exercised Stop while either computation was blocked.
+Extend the separation to public candle and fallback-price reads. Preserve
+request pacing, retry semantics and native observation scope. Repeat the
+installed and native platform checks for the full decision path.
 
 The independent gateway and all-writer acceptance remain open.
 

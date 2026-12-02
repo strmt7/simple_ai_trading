@@ -17812,7 +17812,7 @@ def _build_autonomous_decision_fn(
     minimum_model_taker_fee_bps: float | None = None,
 ):
     from .autonomous import Decision
-    from .binance_cpu_scoring import score_autonomous_model
+    from .binance_cpu_scoring import prepare_autonomous_rows, score_autonomous_model
     from .model_execution_admission import payoff_execution_version_error
 
     model, model_error, model_notice = _load_live_start_model(
@@ -17872,18 +17872,26 @@ def _build_autonomous_decision_fn(
         blocked = blocked_model_decision(client, runtime, current_model)
         if blocked is not None:
             return blocked
+        closed_before_ms = int(time.time() * 1000)
         candles = client.get_klines(
             runtime.symbol,
             runtime.interval,
             limit=max(current_strategy.model_lookback, 300),
         )
-        rows = _live_rows_for_model(
-            candles,
-            current_strategy,
-            current_model,
-            compute_backend=runtime.compute_backend,
+        prepared = prepare_autonomous_rows(
+            current_model, candles, current_strategy, closed_before_ms
         )
-        if not rows:
+        if prepared is None:
+            rows = _live_rows_for_model(
+                candles,
+                current_strategy,
+                current_model,
+                compute_backend=runtime.compute_backend,
+            )
+            latest = rows[-1] if rows else None
+        else:
+            rows, latest = prepared.market, prepared.latest
+        if latest is None:
             price, observed_at_ms = client.get_symbol_price(runtime.symbol)
             return Decision(
                 side="FLAT",
@@ -17922,7 +17930,6 @@ def _build_autonomous_decision_fn(
         blocked = blocked_model_decision(client, runtime, current_model)
         if blocked is not None:
             return blocked
-        latest = rows[-1]
         raw_score = score_autonomous_model(current_model, latest.features)
         threshold = model_decision_threshold(
             current_model, current_strategy.signal_threshold

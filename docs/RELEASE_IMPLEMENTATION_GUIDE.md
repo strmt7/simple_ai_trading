@@ -11,18 +11,18 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The CPU scoring candidate passed 11,275 tests with 91 skips and zero errors. The full run found the nine known failures and one outdated import-graph assertion. The updated exact graph and 48 related tests passed in a focused rerun on unchanged application code. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) |
-| Hosted Linux | `fbe5c5b2` passed 11,222 tests with 98 skips, nine known failures and zero errors. The exact failure-case digest matches the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455425) |
-| Native Windows | `fbe5c5b2` passed 774 terminal and recovery tests. The extracted candidates passed native UI, status deadline, enrolled-profile Stop, incomplete-archive rejection and removal of the older install. | Exercise intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46842817378/job/143327455978) |
+| Local Linux | The CPU feature candidate passed 11,285 tests with 91 skips and the nine known failures. Disk exhaustion interrupted setup for four tests. All 13 tests in the affected module passed after workspace cleanup with identical source. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-cpu-features/evidence.json) |
+| Hosted Linux | `4d8a1e4f` passed 11,243 tests with 98 skips, nine known failures and zero errors. The exact failure-case digest matches the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347835445) |
+| Native Windows | `4d8a1e4f` passed 795 terminal, recovery and worker tests. The extracted candidates passed native UI, status deadline, enrolled-profile Stop, incomplete-archive rejection and removal of the older install. | Exercise intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347836012) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
 | Native profile | The Windows candidates from `c5bb5682` and `fbe5c5b2` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Qualify the intended native package versions and dependency acceptance on a supported Windows host. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
-| Binance control | Stop latches the enrolled controller and reaches owned reduction while the built-in CPU score process is blocked. The loop checks the captured Pause epoch through dispatch. | Extend independent supervision to candle transport and feature work. Finish native writer and account-identity acceptance. [Owned CPU scoring](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) |
+| Binance control | Stop latches the enrolled controller and reaches owned reduction while the CPU worker is blocked in feature preparation or scoring. The loop checks the captured Pause epoch through dispatch. | Make public candle and fallback-price reads interruptible. Finish native writer and account-identity acceptance. [Owned CPU features](review/2026-12-02/binance-owned-cpu-features/evidence.json) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Compact status preserves pending obligations. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) |
 | Polymarket | The forced-exit cutoff bounds decision waiting and revokes late acquisition through owned dispatch. The supervisor preserves an in-flight owned sale. | Requalify the changed source against the live implementation manifest before any production grant. Complete independent supervision and real account acceptance. [Runtime evidence](review/2026-12-01/polymarket-forced-exit-cutoff/review.md) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
-| Development context | The two mandatory handoffs total 8,859 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
+| Development context | The two mandatory handoffs total 8,861 UTF-8 bytes, about 46% below the beginning of this pass. CI emits compact test counts, a failure-case digest and a coverage total. Full coverage artifacts and the immutable earlier handoff remain available. | Continue retrieving exact work-package and source excerpts as needed. [Efficiency evidence](review/2026-12-01/release-reassessment/review.md) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
 provenance audit failure. Reviewed BTC, ETH and SOL funding sidecars match
@@ -35,6 +35,13 @@ The financial registry still records zero qualified stable edges. Exercise
 software routes with offline fixtures until native data, account scope,
 capital and model acceptance are independently available for the specific
 profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#financial-decision-protocol)
+
+The source review has an exact tracked-path inventory and its first
+line-bound runtime audit. Its architecture targets cover independent
+observable control, replay and distinct per-venue execution acceptance.
+Primary documentation identifies a linked SQLite version and checkpoint
+qualification step for the installed runtime control store.
+[Architecture review](review/2026-12-02/runtime-architecture/review.md) · [Primary-source research](review/2026-12-02/runtime-architecture/research.md)
 
 ## 1. Maintain useful feedback
 
@@ -123,33 +130,35 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    roundtrip and redemption caller. For each, record scope, intent, policy,
    current controller or lease, existing dispatch guard and terminal evidence.
    Locate alternate SDK and transport routes by source-bound search.
-2. Extend the normal signed Binance CPU path from owned scoring to candle
-   transport and feature preparation. The parent owns the selected profile,
-   current lease, account reads and deterministic order admission. Use one
-   bounded batch per worker request. Bind source identity, generation,
-   sequence, expiry and the captured Pause epoch. Preserve the existing
-   synchronous result as a numeric reference, including features used by
-   regime and liquidity checks. Size request and result frames separately.
-   A synthetic 1,500-candle request used 207,300 ordered bytes. The base result
-   used 597,272 bytes. For an advanced feature set, projecting prior rows to
-   market observations reduced 5,541,882 bytes to 75,160 while preserving the
-   complete latest row and the existing regime and liquidity results. Measure
-   the installed path and carry those inputs as explicit typed fields.
-   [Owned scoring and frame sizing](review/2026-12-02/binance-owned-cpu-scoring/evidence.json) · [Pilot results and implementation steps](review/2026-12-02/binance-cpu-worker-pilot/evidence.json)
-3. Recheck authority after queueing and immediately before a native send.
+2. Keep the CPU feature and scoring worker credential-free and use the
+   synchronous result as the numeric reference. An installed advanced batch
+   with 1,500 candles used about 211 KB for the request and 75 KB for the
+   result. Prior rows retain timestamp, close and volume for regime and
+   liquidity. The latest row retains all values. The controller excludes
+   candles whose close time comes after retrieval starts. The parent owns the
+   selected profile, current lease, account reads and deterministic admission.
+   [Owned feature preparation and score](review/2026-12-02/binance-owned-cpu-features/evidence.json)
+3. Make the public candle and fallback-price requests interruptible. Keep the
+   venue and symbol selection bound to the session. Preserve request pacing,
+   response status and retry metadata. Apply one bounded wait to each native
+   attempt and observe Stop during pacing, retry delay and response reading.
+   Exercise slow replies, rate-limit responses and partial reads on a synthetic
+   endpoint. Verify the parent reaches owned reduction before reaping a blocked
+   reader. Keep the captured Pause epoch through decision and dispatch.
+4. Recheck authority after queueing and immediately before a native send.
    Cover Pause followed by Resume during inference, a revoked epoch after
    admission, competing scope selection, Stop, stale heartbeat and a worker
    restart. Test order acknowledgements lost at the transport boundary.
-4. Freeze a contained strategy worker. Verify the operator can observe Stop,
+5. Freeze a contained strategy worker. Verify the operator can observe Stop,
    the gateway rejects late acquisitions and the original owned reduction and
    recovery remain usable. Preserve all unresolved records. Prove parent
    exit, process tree cleanup and bounded memory and connection lifetimes on
    Linux and Windows.
-5. Extend the accepted slice to the other writer roles and to Polymarket.
+6. Extend the accepted slice to the other writer roles and to Polymarket.
    Requalify exact implementation manifests and immutable control evidence
    for each tested profile. Keep live account activation subject to the
    existing scope, credential and user-approval requirements.
-6. Complete durable cash and policy state under enrolled storage. Include
+7. Complete durable cash and policy state under enrolled storage. Include
    scope, units, fees, marked valuation, cash peak, external flows, day
    boundary, reservations, quarantine and explicit rearm. Test simultaneous
    reduction and entry and prove missing or replaced inputs prevent new risk.

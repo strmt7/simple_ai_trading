@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Sequence
+from typing import Protocol, Sequence
 
-from .features import ModelRow
 from .meta_label import MetaLabelDecision
 from .types import StrategyConfig
 
@@ -60,8 +59,16 @@ def _utc_liquidity_bucket(timestamp_ms: int, bucket_minutes: int) -> tuple[int, 
     return instant.weekday(), instant.hour, minute_bucket
 
 
+class _LiquidityObservation(Protocol):
+    @property
+    def timestamp(self) -> int: ...
+
+    @property
+    def volume(self) -> float: ...
+
+
 def liquidity_session_adjustment(
-    rows: Sequence[ModelRow],
+    rows: Sequence[_LiquidityObservation],
     index: int,
     cfg: StrategyConfig,
     base_threshold: float,

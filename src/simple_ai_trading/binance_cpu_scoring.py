@@ -1,8 +1,8 @@
-"""Bound the built-in Binance CPU score call without sharing trading authority."""
+"""Bound Binance CPU features and scoring without sharing trading authority."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from hashlib import file_digest, sha256
@@ -16,11 +16,22 @@ from struct import Struct
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
+from typing import TypeVar
 
+from .api import Candle
+from .binance_cpu_features import (
+    FEATURE_REPLY_BYTES,
+    FEATURE_REQUEST_BYTES,
+    PreparedRows,
+    decode_prepared_rows,
+    feature_reply,
+    feature_request,
+)
 from .model import TrainedModel, load_model, serialize_model
 from .owned_worker import owned_worker_command
 from .owned_worker_channel import read_bootstrap, receive_exact
 from .owned_worker_process import close_owned_socket_worker, start_owned_socket_worker
+from .types import StrategyConfig
 
 
 _FRAME = Struct("!I")
@@ -28,7 +39,9 @@ _FRAME_BYTES = 64 * 1024
 _BOOTSTRAP_BYTES = 16 * 1024
 _START_SECONDS = 15.0
 _SCORE_SECONDS = 3.0
+_FEATURE_SECONDS = 8.0
 _CONTROL_POLL_SECONDS = 0.05
+_Reply = TypeVar("_Reply")
 
 
 class _ScoringStopped(RuntimeError):
@@ -39,16 +52,16 @@ def _encode(payload: object) -> bytes:
     return json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
 
 
-def _packet(payload: object) -> bytes:
+def _packet(payload: object, maximum_bytes: int = _FRAME_BYTES) -> bytes:
     body = _encode(payload)
-    if not 0 < len(body) <= _FRAME_BYTES:
+    if not 0 < len(body) <= maximum_bytes:
         raise ValueError("CPU score frame exceeds its byte limit")
     return _FRAME.pack(len(body)) + body
 
 
-def _length(header: bytes) -> int:
+def _length(header: bytes, maximum_bytes: int = _FRAME_BYTES) -> int:
     (size,) = _FRAME.unpack(header)
-    if not 0 < size <= _FRAME_BYTES:
+    if not 0 < size <= maximum_bytes:
         raise ValueError("CPU score frame length is invalid")
     return size
 
@@ -73,11 +86,23 @@ def _worker(descriptor: int) -> None:
             header = receive_exact(channel, _FRAME.size)
             if not header:
                 return
-            request = json.loads(receive_exact(channel, _length(header)))
+            size = _length(header, FEATURE_REQUEST_BYTES)
+            request = json.loads(receive_exact(channel, size))
             if not (
                 isinstance(request, dict)
                 and type(request.get("sequence")) is int
                 and request["sequence"] == expected
+            ):
+                raise ValueError("CPU score request differs from the accepted sequence")
+            if set(request) == {"sequence", "candles", "settings", "closed_before_ms"}:
+                result = feature_reply(model, request)
+                channel.sendall(
+                    _packet({"sequence": expected, **result}, FEATURE_REPLY_BYTES)
+                )
+                continue
+            if not (
+                size <= _FRAME_BYTES
+                and set(request) == {"sequence", "features"}
                 and isinstance(request.get("features"), list)
                 and len(request["features"]) == model.feature_dim
                 and all(
@@ -184,33 +209,82 @@ class _ScoreSession:
         self._sequence = 0
         return channel
 
-    def score(self, model: TrainedModel, features: tuple[float, ...]) -> float:
+    def _exchange(
+        self,
+        model: TrainedModel,
+        request: dict[str, object],
+        decode: Callable[[dict], _Reply],
+        *,
+        timeout: float = _SCORE_SECONDS,
+        maximum_request: int = _FRAME_BYTES,
+        maximum_reply: int = _FRAME_BYTES,
+    ) -> _Reply:
         try:
             channel = self._connect(model)
             self._sequence += 1
-            deadline = monotonic() + _SCORE_SECONDS
+            deadline = monotonic() + timeout
             self._send(
                 channel,
-                _packet({"sequence": self._sequence, "features": features}),
+                _packet({"sequence": self._sequence, **request}, maximum_request),
                 deadline,
             )
             header = self._read(channel, _FRAME.size, deadline)
-            result = json.loads(self._read(channel, _length(header), deadline))
+            result = json.loads(
+                self._read(channel, _length(header, maximum_reply), deadline)
+            )
             if not (
                 isinstance(result, dict)
                 and type(result.get("sequence")) is int
                 and result["sequence"] == self._sequence
-                and type(result.get("probability")) in {int, float}
-                and 0 <= result["probability"] <= 1
             ):
                 raise ValueError("CPU score worker returned an invalid response")
-            return float(result["probability"])
+            del result["sequence"]
+            decoded = decode(result)
+            if self._stop_requested():
+                raise _ScoringStopped("CPU scoring interrupted by operator Stop")
+            if monotonic() >= deadline:
+                raise TimeoutError("CPU score worker deadline expired")
+            return decoded
         except _ScoringStopped:
             # The loop handles owned reduction before closing this session.
             raise
         except BaseException:
             self.close()
             raise
+
+    def score(self, model: TrainedModel, features: tuple[float, ...]) -> float:
+        def probability(result: dict) -> float:
+            value = result.get("probability")
+            if (
+                set(result) != {"probability"}
+                or type(value) not in {int, float}
+                or not 0 <= value <= 1
+            ):
+                raise ValueError("CPU score worker returned an invalid response")
+            return float(value)
+
+        return self._exchange(model, {"features": features}, probability)
+
+    def prepare(
+        self,
+        model: TrainedModel,
+        candles: Sequence[Candle],
+        strategy: StrategyConfig,
+        closed_before_ms: int,
+    ) -> PreparedRows:
+        return self._exchange(
+            model,
+            feature_request(candles, strategy, closed_before_ms),
+            lambda result: decode_prepared_rows(
+                result,
+                maximum_rows=len(candles),
+                closed_before_ms=closed_before_ms,
+                feature_dim=model.feature_dim,
+            ),
+            timeout=_FEATURE_SECONDS,
+            maximum_request=FEATURE_REQUEST_BYTES,
+            maximum_reply=FEATURE_REPLY_BYTES,
+        )
 
 
 _active_session: ContextVar[_ScoreSession | None] = ContextVar(
@@ -235,6 +309,18 @@ def score_autonomous_model(model: TrainedModel, features: tuple[float, ...]) -> 
     if session is None or type(model) is not TrainedModel:
         return model.predict_proba(features)
     return session.score(model, features)
+
+
+def prepare_autonomous_rows(
+    model: TrainedModel | None,
+    candles: Sequence[Candle],
+    strategy: StrategyConfig,
+    closed_before_ms: int,
+) -> PreparedRows | None:
+    session = _active_session.get()
+    if session is None or type(model) is not TrainedModel:
+        return None
+    return session.prepare(model, candles, strategy, closed_before_ms)
 
 
 if __name__ == "__main__":

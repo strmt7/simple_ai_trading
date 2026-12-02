@@ -102,10 +102,12 @@ helpers are rejected; paper uses keep their existing behavior.
 When inference returns or raises, the loop checks for Stop before processing
 the decision or scheduling a retry. An observed Stop goes directly to the
 original owned reduction and bypasses the running heartbeat for that decision.
-With the CPU backend selected for a signed session, the normal strategy's built-in
-model score runs in an owned process. The parent checks Stop while waiting on its
-channel. It can reach owned reduction while the score is blocked and then reap the
-child. Independent candle transport and feature preparation remain acceptance gates.
+With the CPU backend selected for a signed session, the normal strategy computes
+candle features and scores the model in an owned process. It only uses candles
+that closed by the start of the fetch. The parent checks Stop during both
+requests and can reach owned reduction while the child is blocked, then reap it.
+The candle fetch, fallback price reads and optional external inputs still need
+independent supervision.
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after
