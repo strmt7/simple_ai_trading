@@ -144,16 +144,19 @@ jobs:
           .\run-shell.cmd --help
           .\run-gui.cmd --help
 
-      - name: Setup Python 3.13 for the portable candidate
-        id: candidate-python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-          update-environment: false
+      - name: Provision the managed Windows candidate interpreter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv python install --managed-python --no-bin 3.13.17
+          $candidatePython = (uv python find --managed-python 3.13.17).Trim()
+          if (-not (Test-Path -LiteralPath $candidatePython -PathType Leaf)) {
+            throw "Managed candidate Python is unavailable."
+          }
+          "SAT_CANDIDATE_PYTHON=$candidatePython" >> $env:GITHUB_ENV
 
       - name: Build portable Windows candidates and verify profile continuity
-        env:
-          SAT_CANDIDATE_PYTHON: ${{ steps.candidate-python.outputs.python-path }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"

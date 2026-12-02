@@ -1,0 +1,32 @@
+{
+  "parent": "168a1129d118722bfe4e6ba1696a39f5e4e76885",
+  "verified_change_sha256": "45bbd03bb6692f7a3d65de428cf73741e62d10684e0c9a563bb388126ef7853f",
+  "scope": "Select the same qualified managed interpreter for CI and release candidate smoke.",
+  "hosted_gate_result": {
+    "job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46856512766/job/143374538320",
+    "interpreter_version": "3.13.17",
+    "interpreter_distribution": "actions/setup-python Windows CPython",
+    "linked_sqlite": "3.50.4",
+    "rejected_before_profile_acceptance": true
+  },
+  "managed_runtime_artifact": {
+    "uv_version": "0.13.7",
+    "request": "3.13.17",
+    "source": "https://releases.astral.sh/github/python-build-standalone/releases/download/20261021/cpython-3.13.17%2B20261021-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+    "archive_sha256": "56cde3b1a1dcc36576753cb408ee0c3568d211baafa0eee40423adc147c480f2",
+    "dll_sha256": "37abe34028f019372fd10635f914970c6ee1399d11e9b419d83a9fc968a7d5db",
+    "dll_file_and_product_version": "3.53.1.0",
+    "sqlite_source_id": "2026-05-05 10:34:17 c88b22011a54b4f6fbd149e9f8e4de77658ce58143a1af0e3785e4e6475127e9",
+    "method": "Read-only inspection of the selected Windows x64 archive and DLL version resource. Installed execution remains a separate hosted check."
+  },
+  "local_verification": {
+    "passed": 65,
+    "skipped": 0,
+    "failed": 0,
+    "errors": 0,
+    "junit_sha256": "9931d45085323b124477eeb7c929c1b177a1ee3fbdd281d6dc5de7e62de5b38f",
+    "pinned_uv_managed_interpreter_lookup_exercised": true,
+    "ci_and_release_have_same_managed_version_and_explicit_selector": true
+  },
+  "remaining_acceptance": "Verify both installed SQLite identities, the held-reader Stop and the native upgrade smoke on the managed Windows candidate. Qualify runtime selection on supported clean hosts."
+}

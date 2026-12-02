@@ -102,11 +102,23 @@ jobs:
           powershell -ExecutionPolicy Bypass -File tools\smoke_native_windows_ui.ps1
           powershell -ExecutionPolicy Bypass -File tools\validate_native_windows_layout.ps1
 
+      - name: Provision the managed Windows candidate interpreter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv python install --managed-python --no-bin 3.13.17
+          $candidatePython = (uv python find --managed-python 3.13.17).Trim()
+          if (-not (Test-Path -LiteralPath $candidatePython -PathType Leaf)) {
+            throw "Managed candidate Python is unavailable."
+          }
+          "SAT_CANDIDATE_PYTHON=$candidatePython" >> $env:GITHUB_ENV
+
       - name: Build and smoke the portable Windows candidate
         shell: pwsh
         env:
           RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
-        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle "--requested-version=$env:RELEASE_VERSION_INPUT"
+        run: uv run --no-sync python -m tools.smoke_windows_beta_bundle "--requested-version=$env:RELEASE_VERSION_INPUT" --python "$env:SAT_CANDIDATE_PYTHON"
 
       - name: Generate checksums
         shell: pwsh

@@ -116,6 +116,18 @@ def test_beta_validation_is_read_only_and_publication_is_explicit() -> None:
     assert "uv run --no-sync python -m tools.smoke_windows_beta_bundle" in validation
 
 
+@pytest.mark.parametrize("name", ["ci.yml", "release.yml"])
+def test_windows_candidate_workflows_select_the_qualified_managed_python(name):
+    workflow = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    setup = workflow.index("Provision the managed Windows candidate interpreter")
+    smoke = workflow.index("python -m tools.smoke_windows_beta_bundle", setup)
+    intervening = workflow[setup:smoke]
+    assert "uv python install --managed-python --no-bin 3.13.17" in intervening
+    assert "uv python find --managed-python 3.13.17" in intervening
+    assert '"SAT_CANDIDATE_PYTHON=$candidatePython" >> $env:GITHUB_ENV' in intervening
+    assert '--python "$env:SAT_CANDIDATE_PYTHON"' in workflow[smoke:].splitlines()[0]
+
+
 @pytest.fixture
 def candidate(tmp_path):
     (tmp_path / "pyproject.toml").write_text(PACKAGE_TOML, encoding="utf-8")
