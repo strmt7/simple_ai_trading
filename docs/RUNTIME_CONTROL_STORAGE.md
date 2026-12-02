@@ -99,6 +99,12 @@ a missing execution journal. Interrupted or ambiguous execution retains the
 existing reconciliation barrier. Signed uses of the legacy nondurable position
 helpers are rejected; paper uses keep their existing behavior.
 
+When inference returns or raises, the loop checks for Stop before processing
+the decision or scheduling a retry. An observed Stop goes directly to the
+original owned reduction and bypasses the running heartbeat for that decision.
+Independent supervision of an in-progress inference call remains an acceptance
+gate.
+
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after
 dispatch must not bootstrap an empty replacement journal. Ordinary Spot opening

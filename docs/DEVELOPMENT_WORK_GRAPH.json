@@ -308,12 +308,13 @@
         "docs/review/2026-12-01/durable-pause-fence/review.md",
         "docs/review/2026-12-01/polymarket-forced-exit-cutoff/review.md",
         "docs/review/2026-12-01/binance-operator-authority/review.md",
+        "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
         "docs/review/2026-12-01/linux-worker-parent-exit/review.md",
         "docs/review/2026-12-01/foundation-response-boundary/review.md"
       ],
       "status": "partially_complete",
       "title": "Independent session supervisor and execution gateway",
-      "progress_evidence": "docs/review/2026-12-01/binance-operator-authority/evidence.json",
+      "progress_evidence": "docs/review/2026-12-02/binance-stop-after-inference/evidence.json",
       "remaining": "Independent completed-work and reconciliation observation, separate credential-bearing execution, parent-exit teardown, and cross-venue generation and ownership acceptance."
     },
     {
@@ -554,7 +555,7 @@
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
       "progress_evidence": "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
-      "remaining": "Verify the hosted independent-build result, then repeat against the intended package versions. Qualify failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
+      "remaining": "Repeat the successful hosted independent-build result against the intended package versions. Qualify failed native upgrade and retired-program removal while an original enrolled profile retains pending state."
     },
     {
       "depends_on": [

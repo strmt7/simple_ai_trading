@@ -324,6 +324,10 @@ releases the request lock. Faulty workers are reaped within that request.
 routes Stop, Pause and Resume to the enrolled controller used by order
 admission and binds the pre-inference Pause epoch through dispatch. A delayed
 legacy status update cannot override the active lease's durable Stop.
+[Stop after inference](review/2026-12-02/binance-stop-after-inference/evidence.json)
+prioritizes the original owned exit when a decision returns or raises after
+Stop. The loop retains an observed Stop across its retry boundary and can
+reduce before the next polling delay or iteration cap.
 
 The independent gateway and all-writer acceptance remain open.
 
@@ -590,9 +594,10 @@ independently. Both installations read an enrolled profile with a pending Spot
 opening. The replacement CLI latches durable Stop from a separate directory.
 The original installation still observes the opening and both default profiles
 retain their original bytes. The locked Linux wheel rehearsal passed with two
-source revisions. Qualify the exact hosted run and repeat with the intended
-package versions. Verify failed native upgrade and retired-program removal
-preserve the original profile. [Build and profile rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json)
+source revisions. The [hosted cross-build run](https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526)
+passed for `c5bb5682` and `59d4995e`. Repeat with the intended package versions
+and verify failed native upgrade and retired-program removal preserve the
+original profile. [Build and profile rehearsal](review/2026-12-02/windows-profile-upgrade/evidence.json)
 [Earlier installation proof](review/2026-12-01/installed-profile-continuity/evidence.json)
 [Windows workflow verification](review/2026-12-01/windows-recovery-regressions/review.md)
 [Candidate validation](review/2026-12-01/windows-candidate-validation/review.md)

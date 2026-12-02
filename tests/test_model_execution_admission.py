@@ -252,12 +252,18 @@ def test_rejected_payoff_model_preserves_owned_closing(monkeypatch, tmp_path, mo
         sleep=lambda _seconds: None,
         clock=loop_fixture._tick_clock(),
     )
-    assert seen and all(item.model_entry_ready is False for item in seen)
+    rejection = "model-execution-cost-version-mismatch"
+    assert seen and all(
+        item.model_entry_ready is False and item.model_entry_reason == rejection
+        for item in seen
+    )
     assert result.opened_trades == 0 and result.closed_trades == 1
     assert PositionsStore(root=cfg.positions_root).load_open() == []
-    assert (STATE_RUNNING, "model-execution-cost-version-mismatch") in heartbeats
     if mode == "operator_stop":
         assert result.exit_reason == "operator-stop"
+        assert all(state != STATE_RUNNING for state, _ in heartbeats)
+    else:
+        assert (STATE_RUNNING, rejection) in heartbeats
 
 
 @pytest.mark.parametrize("phase", ["loaded_model", "paper_fallback_fit"])

@@ -438,6 +438,10 @@ def test_captured_command_reaps_original_child_even_if_job_close_fails(tmp_path)
 def test_incremental_refresh_preserves_prior_snapshot_and_cache_identity(
     tmp_path, monkeypatch
 ):
+    # This fixture writes only small synthetic files. Separate tests exercise
+    # admission when the reported filesystem capacity or reserve is too small.
+    disk = mock.Mock(total=64 * 1024**3, free=32 * 1024**3)
+    monkeypatch.setattr(adapter.shutil, "disk_usage", lambda _path: disk)
     repo = tmp_path / "repo"
     (repo / "src").mkdir(parents=True)
     (repo / "src" / "cash.py").write_text("cash = 1\n", encoding="utf-8")

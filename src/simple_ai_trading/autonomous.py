@@ -928,8 +928,12 @@ def _opening_pause_epoch(authority: RuntimeLeaseInterlock) -> int | None:
         return None
 
 
-def _durable_stop_requested(authority: RuntimeLeaseInterlock) -> bool:
-    if not authority.lease_id:
+def _operator_stop_requested(
+    state: str, authority: RuntimeLeaseInterlock | None
+) -> bool:
+    if state == STATE_STOPPING:
+        return True
+    if authority is None or not authority.lease_id:
         return False
     try:
         snapshot = authority.control.snapshot()
@@ -1033,14 +1037,12 @@ def run_loop(
     last_mark_price: float | None = None
     network_errors = 0
     recovery_pending = False
+    stop_observed = False
     try:
         while True:
             iteration += 1
             state = control.state()
-            if state == STATE_STOPPING or (
-                opening_authority is not None
-                and _durable_stop_requested(opening_authority)
-            ):
+            if stop_observed or _operator_stop_requested(state, opening_authority):
                 mark_price = _stop_close_mark_price(
                     client, runtime, store, last_mark_price, logger
                 )
@@ -1129,7 +1131,17 @@ def run_loop(
                     else _opening_pause_epoch(opening_authority)
                 )
                 decision = decision_fn(client, runtime, strategy, objective)
-            except BinanceAPIError as err:
+                decision_mark = _decision_number(decision.mark_price)
+            except Exception as err:  # noqa: BLE001 - loop-wide guard
+                stop_observed = _operator_stop_requested(
+                    control.state(), opening_authority
+                )
+                if stop_observed:
+                    continue
+                if not isinstance(err, BinanceAPIError):
+                    logger.error("autonomous iter=%d decision-error=%s", iteration, err)
+                    exit_reason = "decision-exception"
+                    break
                 network_errors += 1
                 recovery_pending = True
                 logger.warning(
@@ -1164,12 +1176,12 @@ def run_loop(
                     heartbeats += 1
                 sleep(poll)
                 continue
-            except Exception as err:  # noqa: BLE001 - loop-wide guard
-                logger.error("autonomous iter=%d decision-error=%s", iteration, err)
-                exit_reason = "decision-exception"
-                break
 
-            decision_mark = _decision_number(decision.mark_price)
+            if decision_mark is not None and decision_mark > 0.0:
+                last_mark_price = decision_mark
+            stop_observed = _operator_stop_requested(control.state(), opening_authority)
+            if stop_observed:
+                continue
             if decision_mark is None or decision_mark <= 0.0:
                 logger.error("autonomous iter=%d decision-mark-unqualified", iteration)
                 exit_reason = "decision-mark-unqualified"
@@ -1185,11 +1197,6 @@ def run_loop(
                 else "unqualified",
                 decision.mark_price,
                 decision.ai_assist_status or "inactive",
-            )
-            last_mark_price = (
-                float(decision.mark_price)
-                if decision.mark_price > 0
-                else last_mark_price
             )
             if recovery_pending:
                 if not cfg.dry_run:

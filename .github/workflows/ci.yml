@@ -214,6 +214,7 @@ jobs:
             "tests/test_operator_reconciliation_status.py"
             "tests/test_portable_paths.py"
             "tests/test_autonomous.py::test_cli_stop_during_inference_revokes_native_opening"
+            "tests/test_autonomous.py::test_durable_stop_takes_owned_exit_before_handling_inference_outcome"
             "tests/test_autonomous.py::test_native_opening_requires_fresh_inference_after_authority_returns"
             "tests/test_cli_new_commands.py::test_command_autonomous_resume_preserves_unavailable_enrolled_authority"
             "tests/test_cli_new_commands.py::test_paper_pause_resume_with_inactive_enrolled_control"

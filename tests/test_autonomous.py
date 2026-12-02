@@ -1888,6 +1888,84 @@ def test_cli_stop_during_inference_revokes_native_opening(
     assert str(store.root.absolute()) in output[1]
 
 
+@pytest.mark.parametrize(
+    "outcome", ["signal", "invalid-mark", "network-error", "worker-error"]
+)
+def test_durable_stop_takes_owned_exit_before_handling_inference_outcome(
+    tmp_path, monkeypatch, enrolled_binance_runtime, outcome
+):
+    from simple_ai_trading.entrypoint import main
+
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    control = AutonomousControl()
+    cfg = _make_config(
+        tmp_path,
+        dry_run=False,
+        stop_after_iterations=1,
+        positions_root=store.root,
+        control_path=control.path,
+    )
+    client = FakeClient(price=125.0)
+    owned = _make_position()
+    owned = replace(
+        owned,
+        dry_run=False,
+        exchange_status="FILLED",
+        open_client_order_id=bot_client_order_id(owned.id, "open"),
+    )
+    _stage_scoped_live_position(store, owned)
+    authority = enrolled_binance_runtime(store, client.execution_scope())
+    decisions = []
+
+    def decide(_client, _runtime, _strategy, _objective):
+        decisions.append(outcome)
+        assert (
+            main(["autonomous", "stop", "--data-dir", str(store.root.absolute())]) == 0
+        )
+        control.write(STATE_RUNNING, note="delayed legacy state update")
+        if outcome == "network-error":
+            raise BinanceAPIError("synthetic late market read failure")
+        if outcome == "worker-error":
+            raise RuntimeError("synthetic late strategy failure")
+        mark = float("nan") if outcome == "invalid-mark" else 125.0
+        return Decision(side="LONG", confidence=0.9, mark_price=mark)
+
+    def reconcile(_client, runtime, selected_store):
+        count = len(selected_store.load_open(strict=True))
+        return ReconciliationReport(
+            ok=True,
+            market_type=runtime.market_type,
+            symbols_checked=[runtime.symbol],
+            local_open_count=count,
+            local_live_open_count=count,
+            local_paper_open_count=0,
+            exchange_exposure_count=count,
+        )
+
+    def no_poll(_delay):
+        pytest.fail("observed Stop must reach owned reduction before another poll")
+
+    result = run_loop(
+        client,
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        reconcile_fn=reconcile,
+        sleep=no_poll,
+        clock=_tick_clock(),
+    )
+
+    assert authority.control.snapshot().state == "stop_requested"
+    assert decisions == [outcome]
+    assert [order["side"] for order in client.orders] == ["SELL"]
+    assert result.opened_trades == 0 and result.closed_trades == 1
+    assert result.exit_reason == "operator-stop" and store.load_open(strict=True) == []
+    (closed,) = store.load_ledger(strict=True)
+    assert closed.id == owned.id and closed.reason == "operator-stop"
+
+
 @pytest.mark.parametrize("interruption", ["pause-resume", "missing-control"])
 def test_native_opening_requires_fresh_inference_after_authority_returns(
     tmp_path, monkeypatch, enrolled_binance_runtime, interruption

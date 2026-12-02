@@ -1,0 +1,87 @@
+{
+  "parent": "59d4995eb885dd8784f7160847c696b4266238f2",
+  "captured_at_utc": "2026-12-02T07:51:50+00:00",
+  "checked_files_sha256": {
+    ".github/workflows/ci.yml": "bd5d11856d30d190dbc298e63355c0644127d771a550bc95711b0e6fb75d66f4",
+    "docs/DEVELOPMENT_PLAN.md": "66b16c282273c4befcb8f86a85bfbd99c94f7535e7c243f69e697170d1923f6e",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "aeaafe17b47c0c9f481bcb8ddb02aca192d9b3aaa7f88d624e42540eff72bc62",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "7ffd266551e02dfd74124c8b4ff4bf112b66edf6a2a917bf8674739f548edcb7",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "8292826b40b43e951622e05610ed40ad1790bfe503e9c2ba68f89bb364f139ca",
+    "src/simple_ai_trading/autonomous.py": "d01a1485630d7f2c550726d45606794061dd61e214e3f40d138fd4f89463826c",
+    "tests/test_autonomous.py": "f259067de592e8bdbf641f7ae20c279b9999eaca49b24caf575d2d26223309e4",
+    "tests/test_cocoindex_windows_source_scope.py": "7955a9ae7d38902bca3965be4e5b327ea2e62c176b804e565738a61c34b029c5",
+    "tests/test_model_execution_admission.py": "36b267e5d49f258980ceef4e218301bf4dfa6b689e526b34bc50864b57ad1b7a"
+  },
+  "source_and_test_patch_sha256": "ea0476e6c921dcaf67d3d71a639d70d9f674f726cbf82f94d30165df12fd7304",
+  "verification": {
+    "python_313_affected": {
+      "passed": 808,
+      "skipped": 9,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "d4e233196f09190d8d4270ad5bb0f84057bac91ad653a6b12dbb4785084f6260"
+    },
+    "locked_python_311": {
+      "passed": 340,
+      "skipped": 7,
+      "failed": 0,
+      "errors": 0,
+      "junit_sha256": "3d3ed3b67bcee6ac8ec98a9ff3989261996775ddc091b66029f17ef6261465da"
+    },
+    "covered_changed_lines": 20,
+    "changed_lines": 20,
+    "diff_coverage_sha256": "aff88cd08ced22c1a017c0141522970e1e2771c85c7671ed0daf58dc8fc330fb",
+    "preceding_autonomous_file_with_new_regressions": {
+      "failed": 4,
+      "errors": 0,
+      "junit_sha256": "6326a0844f40623c4e52ba26ec5202d7a4f6b53caf7ca40b602d8f01a69ede8b"
+    },
+    "simulated_one_gib_free": {
+      "passed": 3,
+      "errors": 0,
+      "junit_sha256": "a3f6264c3bc619b256c0bbc252312975cbefdbcd5c847f8438e76d34a84b47a3"
+    },
+    "initial_full_linux_before_heartbeat_contract_update": {
+      "passed": 11249,
+      "failed": 10,
+      "errors": 0,
+      "skipped": 91,
+      "junit_sha256": "eebe63744d7dfe7313bdedc5992c0b43a51b5d9325ebc38394683086c9ca126f",
+      "known_failure_ids": "All nine from 2026-12-01 mainline verification",
+      "additional_id": "tests/test_model_execution_admission.py::test_rejected_payoff_model_preserves_owned_closing[operator_stop]"
+    },
+    "heartbeat_contract_after_update": {
+      "passed": 292,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 7,
+      "junit_sha256": "8068053e3f08aa83cecd60dda4e455649d5850c7b266b0fa68d7805ebfb5faa1"
+    }
+  },
+  "prior_hosted_windows_cross_build": {
+    "source": "59d4995eb885dd8784f7160847c696b4266238f2",
+    "baseline": "c5bb5682f24efc62dceee99f7d6e67e5d646110d",
+    "workflow_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636526",
+    "passed_regressions": 770,
+    "skipped": 0,
+    "enrolled_profile_and_pending_opening_smoke_passed": true
+  },
+  "behavior": {
+    "stop_overrides_late_signal_invalid_mark_and_inference_failures": true,
+    "stale_legacy_running_state_cannot_cancel_durable_stop": true,
+    "existing_owned_reduction_precedes_poll_retry_or_iteration_cap": true,
+    "disk_report_in_synthetic_index_test_is_fixture_controlled": true,
+    "runtime_disk_reserve_verification": "Existing dedicated low-space tests retained.",
+    "scope": "Synthetic local venue and externally written local Stop.",
+    "remaining": "Move CPU strategy work outside the gateway process to handle an inference call that remains blocked."
+  },
+  "prior_hosted_linux": {
+    "source": "59d4995eb885dd8784f7160847c696b4266238f2",
+    "workflow_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46834803489/job/143300636084",
+    "passed": 11213,
+    "failed": 9,
+    "errors": 0,
+    "skipped": 98,
+    "matches_known_failure_ids": true
+  }
+}
