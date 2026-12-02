@@ -543,14 +543,14 @@ def test_trade_pager_rejects_an_incomplete_population(kind, monkeypatch):
     client.trade_pages = {
         constants.INITIAL_CURSOR: {"trades": [], "next_cursor": following}
     }
-    monkeypatch.setattr(adapter, "_MAX_TRADE_PAGES", 1)
+    monkeypatch.setattr(adapter, "_MAX_AUTHENTICATED_READ_PAGES", 1)
     venue = OfficialPolymarketV2Venue(_credentials(), client=client)
     with pytest.raises(
         (ValueError, PolymarketLiveBlocked), match="invalid|repeated|bound"
     ):
         venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(MARKET_ID,))
     assert client.trade_cursors == [constants.INITIAL_CURSOR]
-    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
+    assert adapter._SDK_READ_DEADLINE.get() is None
 
 
 def test_trade_pager_charges_all_pages_against_one_deadline(monkeypatch):
@@ -563,9 +563,7 @@ def test_trade_pager_charges_all_pages_against_one_deadline(monkeypatch):
     calls = []
 
     def get_page(params, *, next_cursor):
-        calls.append(
-            (params.market, next_cursor, adapter._SDK_FILL_READ_DEADLINE.get())
-        )
+        calls.append((params.market, next_cursor, adapter._SDK_READ_DEADLINE.get()))
         now[0] += 0.6
         following = "page-two" if len(calls) == 1 else constants.END_CURSOR
         return {"trades": [], "next_cursor": following}
@@ -578,7 +576,7 @@ def test_trade_pager_charges_all_pages_against_one_deadline(monkeypatch):
         (MARKET_ID, constants.INITIAL_CURSOR, 101),
         (MARKET_ID, "page-two", 101),
     ]
-    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
+    assert adapter._SDK_READ_DEADLINE.get() is None
 
 
 def test_missing_polymarket_extra_clears_the_fill_deadline(monkeypatch):
@@ -597,7 +595,7 @@ def test_missing_polymarket_extra_clears_the_fill_deadline(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", without_sdk)
     with pytest.raises(RuntimeError, match="polymarket-live.*extra"):
         venue.fills_for_orders(("0x" + "2" * 64,), market_ids=(MARKET_ID,))
-    assert adapter._SDK_FILL_READ_DEADLINE.get() is None
+    assert adapter._SDK_READ_DEADLINE.get() is None
 
 
 def test_submission_transport_error_is_propagated_after_one_attempt() -> None:
@@ -1432,6 +1430,33 @@ def test_position_pagination_has_a_hard_bound() -> None:
 
     with pytest.raises(PolymarketLiveBlocked, match="pagination exceeded"):
         venue.positions()
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_open_order_reader_rejects_late_or_invalid_aggregate(monkeypatch, late):
+    from simple_ai_trading import polymarket_live_v2 as adapter
+
+    now = [100.0]
+    monkeypatch.setattr(adapter.time, "monotonic", lambda: now[0])
+    client = FakeClient()
+
+    def get_open_orders():
+        if late:
+            now[0] += 1
+            return []
+        return {"data": []}
+
+    client.get_open_orders = get_open_orders
+    venue = OfficialPolymarketV2Venue(_credentials(), client=client, timeout_seconds=1)
+    try:
+        error = TimeoutError if late else ValueError
+        message = "open-order read deadline exceeded" if late else "response is invalid"
+        with pytest.raises(error, match=message):
+            venue.open_orders()
+    finally:
+        venue.close()
+    assert adapter._SDK_OPEN_ORDER_CURSORS.get() is None
+    assert adapter._SDK_READ_DEADLINE.get() is None
 
 
 def test_public_preflight_parser_requires_v2_and_retains_geoblock_result() -> None:

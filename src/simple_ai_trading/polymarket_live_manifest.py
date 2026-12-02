@@ -43,6 +43,7 @@ _REQUIRED_RUNTIME_FILES = frozenset(
         "polymarket_live_stop.py",
         "polymarket_live_v2.py",
         "polymarket_runtime_control.py",
+        "polymarket_stop_budget.py",
     }
 )
 

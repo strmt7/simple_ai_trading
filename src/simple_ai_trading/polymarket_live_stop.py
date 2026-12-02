@@ -17,6 +17,7 @@ from .polymarket_live import (
     PolymarketReconciliation,
 )
 from .polymarket_runtime_control import PolymarketRuntimeControl
+from .polymarket_stop_budget import PolymarketStopTimedOut, stop_read_scope
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], None]
@@ -64,9 +65,18 @@ def _stop_owned_polymarket_exposure_unlocked(
     reason = ""
     verified_flat = False
     if monotonic() < deadline:
-        cancellation = coordinator.cancel_owned_open_orders()
-    while monotonic() < deadline:
-        final = coordinator.reconcile()
+        try:
+            with stop_read_scope(deadline, monotonic):
+                cancellation = coordinator.cancel_owned_open_orders()
+        except PolymarketStopTimedOut:
+            reason = "stop_timeout"
+    while not reason and monotonic() < deadline:
+        try:
+            with stop_read_scope(deadline, monotonic):
+                final = coordinator.reconcile()
+        except PolymarketStopTimedOut:
+            reason = "stop_timeout"
+            break
         if monotonic() >= deadline:
             break
         inventory = ledger.owned_inventory()

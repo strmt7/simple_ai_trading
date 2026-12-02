@@ -10,9 +10,18 @@ import time
 import pytest
 
 from simple_ai_trading.polymarket import CLOB_BASE_URL
-from simple_ai_trading.polymarket_live import PolymarketLiveOrderIntent
+from simple_ai_trading.polymarket_live import (
+    PolymarketLiveBlocked,
+    PolymarketLiveCoordinator,
+    PolymarketLiveOrderIntent,
+    PolymarketLiveOrderLedger,
+    PolymarketLiveRiskLimits,
+    PolymarketPreparedOrder,
+)
+from simple_ai_trading.polymarket_live_stop import stop_owned_polymarket_exposure
 from simple_ai_trading.polymarket_live_v2 import (
     OfficialPolymarketV2Venue,
+    POLYMARKET_DATA_POSITIONS_URL,
     PolymarketLiveCredentials,
 )
 from simple_ai_trading.polymarket_order_dispatch import (
@@ -20,6 +29,7 @@ from simple_ai_trading.polymarket_order_dispatch import (
     current_order_dispatch,
     order_dispatch_scope,
 )
+from simple_ai_trading.polymarket_runtime_control import PolymarketRuntimeControl
 
 httpx = pytest.importorskip("httpx")
 PolyApiException = pytest.importorskip("py_clob_client_v2.exceptions").PolyApiException
@@ -403,6 +413,221 @@ def test_pinned_sdk_uses_the_same_budget_across_market_metadata_and_trade_pages(
         ]
     finally:
         venue.close()
+
+
+@pytest.mark.parametrize(
+    ("scenario", "error", "message"),
+    [
+        ("complete", None, ""),
+        ("repeated", PolymarketLiveBlocked, "repeated a cursor"),
+        ("bounded", PolymarketLiveBlocked, "exceeded its bound"),
+        ("invalid-cursor", ValueError, "open-order page is invalid"),
+        ("invalid-rows", ValueError, "open-order page is invalid"),
+        ("duplicate", ValueError, "contains duplicates"),
+    ],
+)
+def test_pinned_sdk_open_orders_require_complete_bounded_pages(
+    monkeypatch, scenario, error, message
+):
+    from py_clob_client_v2.constants import END_CURSOR, INITIAL_CURSOR
+    from py_clob_client_v2.endpoints import ORDERS
+    from simple_ai_trading import bounded_http, polymarket_live_v2 as adapter
+
+    credentials = _credentials()
+    tick = [100.0]
+    calls = []
+    first, second = ("0x" + digit * 64 for digit in ("1", "2"))
+    row = {
+        "id": first,
+        "market": "0x" + "3" * 64,
+        "asset_id": "4" * 40,
+        "maker_address": credentials.funder_address,
+        "side": "BUY",
+        "order_type": "GTC",
+        "price": "0.5",
+        "status": "LIVE",
+        "original_size": "5",
+    }
+    monkeypatch.setattr(adapter.time, "monotonic", lambda: tick[0])
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: tick[0])
+    monkeypatch.setattr(adapter, "_MAX_AUTHENTICATED_READ_PAGES", 2)
+
+    def handle(request):
+        assert request.method == "GET"
+        path = request.url.path
+        cursor = request.url.params.get("next_cursor")
+        calls.append((path, cursor, request.extensions["timeout"]["read"]))
+        if path == "/offline":
+            return httpx.Response(200, json={})
+        assert path == ORDERS and "POLY_SIGNATURE" in request.headers
+        tick[0] += 0.25
+        if cursor == INITIAL_CURSOR:
+            return httpx.Response(200, json={"data": [row], "next_cursor": "page-two"})
+        assert cursor == "page-two" and len(calls) == 2
+        following = {
+            "repeated": INITIAL_CURSOR,
+            "bounded": "page-three",
+            "invalid-cursor": " ",
+        }.get(scenario, END_CURSOR)
+        page = {"next_cursor": following}
+        if scenario != "invalid-rows":
+            page["data"] = [{**row, "id": first if scenario == "duplicate" else second}]
+        return httpx.Response(200, json=page)
+
+    monkeypatch.setattr(
+        transport_module,
+        "PolymarketSdkTransport",
+        lambda **settings: PolymarketSdkTransport(
+            **settings, transport=httpx.MockTransport(handle)
+        ),
+    )
+    venue = OfficialPolymarketV2Venue(credentials, timeout_seconds=1)
+    try:
+        if error is None:
+            assert tuple(order.order_id for order in venue.open_orders()) == (
+                first,
+                second,
+            )
+        else:
+            with pytest.raises(error, match=message):
+                venue.open_orders()
+        assert venue._client._get(CLOB_BASE_URL + "/offline") == {}
+        assert calls == [
+            (ORDERS, INITIAL_CURSOR, 1.0),
+            (ORDERS, "page-two", 0.75),
+            ("/offline", None, 1.0),
+        ]
+    finally:
+        venue.close()
+
+
+@pytest.mark.parametrize(
+    "outcome", ["flat", "late-public", "late-cancel", "late-exact", "sdk-error"]
+)
+def test_stop_shares_one_cutoff_across_signed_and_public_reads(
+    monkeypatch, tmp_path, outcome
+):
+    from py_clob_client_v2.constants import END_CURSOR
+    from py_clob_client_v2.endpoints import GET_ORDER, ORDERS
+
+    tick = [100.0]
+    calls = []
+    order_id = "0x" + "1" * 64
+
+    def clock():
+        return tick[0]
+
+    monkeypatch.setattr(time, "monotonic", clock)
+    monkeypatch.setattr(bounded_http, "monotonic", clock)
+
+    def handle(request):
+        assert request.method == "GET"
+        path = request.url.path
+        calls.append((path, request.extensions["timeout"]["read"]))
+        if path == "/offline":
+            return httpx.Response(200, json={})
+        if path == GET_ORDER + order_id:
+            assert outcome == "late-exact" and "POLY_SIGNATURE" in request.headers
+            tick[0] += 0.75
+            return httpx.Response(200, json={})
+        assert path == ORDERS and "POLY_SIGNATURE" in request.headers
+        tick[0] += 1 if outcome == "late-cancel" else 0.25
+        if outcome == "sdk-error":
+            return httpx.Response(429, json={"error": "offline limit"})
+        return httpx.Response(200, json={"data": [], "next_cursor": END_CURSOR})
+
+    class PublicSession:
+        closed = False
+
+        def get(self, url, *, params, timeout):
+            assert url == POLYMARKET_DATA_POSITIONS_URL
+            assert params["offset"] == 0
+            calls.append(("positions", timeout))
+            tick[0] += 0.75 if outcome == "late-public" else 0.25
+            return httpx.Response(200, json=[], request=httpx.Request("GET", url))
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(
+        transport_module,
+        "PolymarketSdkTransport",
+        lambda **settings: PolymarketSdkTransport(
+            **settings, transport=httpx.MockTransport(handle)
+        ),
+    )
+    ledger_path = tmp_path / "stop.sqlite3"
+    control = PolymarketRuntimeControl(ledger_path)
+    control.provision_storage()
+    ledger = PolymarketLiveOrderLedger(ledger_path)
+    if outcome in {"late-cancel", "late-exact"}:
+        now = int(time.time() * 1_000)
+        intent = PolymarketLiveOrderIntent(
+            intent_id="offline-stop-intent",
+            bot_id="offline-stop-bot",
+            market_id="0x" + "3" * 64,
+            token_id="4" * 40,
+            symbol="BTC",
+            outcome="Up",
+            side="BUY",
+            order_type="GTD",
+            limit_price=Decimal("0.5"),
+            quantity=Decimal("5"),
+            fee_reserve_quote=Decimal("0"),
+            created_at_ms=now,
+            expires_at_ms=now + 200_000,
+        )
+        prepared = PolymarketPreparedOrder(intent, order_id, intent.metadata, object())
+        ledger.reserve_submission(
+            prepared, observed_at_ms=now, expected_revision=ledger.revision()
+        )
+        ledger.transition(
+            intent.intent_id,
+            expected_states=("prepared",),
+            state="live",
+            observed_at_ms=now,
+        )
+    session = PublicSession()
+    venue = OfficialPolymarketV2Venue(
+        _credentials(), session=session, timeout_seconds=5
+    )
+    coordinator = PolymarketLiveCoordinator(
+        venue,
+        ledger,
+        risk_limits=PolymarketLiveRiskLimits(
+            Decimal("10"), Decimal("20"), Decimal("50"), 2
+        ),
+    )
+    try:
+        settings = {
+            "coordinator": coordinator,
+            "ledger": ledger,
+            "timeout_seconds": 1,
+            "monotonic": clock,
+            "runtime_control": control,
+        }
+        if outcome == "sdk-error":
+            with pytest.raises(PolyApiException, match="offline limit"):
+                stop_owned_polymarket_exposure(**settings)
+        else:
+            payload, status = stop_owned_polymarket_exposure(**settings)
+            assert status == (0 if outcome == "flat" else 2)
+            assert payload["completed"] is (outcome == "flat")
+            assert payload["reason"] == ("" if outcome == "flat" else "stop_timeout")
+            assert payload["cancelled_order_ids"] == []
+            assert payload["submitted_close_intent_ids"] == []
+        expected = [(ORDERS, 1.0)]
+        if outcome in {"flat", "late-public"}:
+            expected.append(("positions", 0.75))
+        if outcome == "late-exact":
+            expected.append((GET_ORDER + order_id, 0.75))
+        if outcome in {"late-cancel", "late-exact"}:
+            assert ledger.record("offline-stop-intent").state == "live"
+        assert venue._client._get(CLOB_BASE_URL + "/offline") == {}
+        assert calls == [*expected, ("/offline", 5.0)]
+    finally:
+        venue.close()
+    assert session.closed
 
 
 def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeout():

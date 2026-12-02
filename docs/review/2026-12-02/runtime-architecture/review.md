@@ -103,6 +103,13 @@ lot evidence. Keep that qualification independent from public observations.
 
 [Polymarket fill and Stop verification](../polymarket-fill-stop-deadlines/review.md)
 
+The next review followed the pinned SDK's aggregated signed open-order reader
+and the Stop cutoff through cancellation discovery, exact status and inventory
+queries. The adapter checks original pages before SDK aggregation. One Stop
+scope bounds the transport to the earliest applicable deadline. The review
+records malformed or incomplete populations and late evidence as unresolved.
+[Polymarket Stop read review](../polymarket-stop-read-budget/review.md)
+
 ## CLI registration review
 
 The structural pass parsed 594 application, 555 tooling and 1,022 test Python

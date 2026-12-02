@@ -184,3 +184,21 @@ the independent SHA-256 for each path. [Git tree entries](https://git-scm.com/do
 | Azure event sourcing | 200 | `0e7561da2a6da147095fd8de7a8a7060b5440398e466eeac16cbfb550074e3e7` |
 | AWS idempotent request retries | 200 | `b0a525f21368a4b8cc1c6ea5997083e07242d89697eb89fa7395e1600e2f663e` |
 | Pytest temporary storage | 200 | `bc41df19f54935b1207c0203089c269ddb13e77c9d5a12347c32e4fe26c53698` |
+
+## Command registration and exact cancellation
+
+- The current Python argument parser reference documents creating ordered
+  subcommands through `add_subparsers` and binding each handler through
+  `set_defaults`. Keep the existing registration sequence and callbacks during
+  extraction. Compare evaluated help and the generated native contract from an
+  installed base profile. [Python `argparse`](https://docs.python.org/3/library/argparse.html)
+- Polymarket documents the explicit order-ID vector for `DELETE /orders` and
+  distinct response fields for canceled and unresolved IDs. Use those IDs and
+  proof of transmission when qualifying Stop. Test deadline expiry before
+  transport separately from an already dispatched cancellation whose response
+  arrives late. [Polymarket multiple-order cancellation](https://docs.polymarket.com/api-reference/trade/cancel-multiple-orders)
+
+| Source | Native status | Retained result SHA-256 |
+| --- | --- | --- |
+| Python `argparse` | 200 | `899fb33f6a25e6add71dea389b4f226b79dc1d890fba7d13593630bfea94a071` |
+| Polymarket multiple-order cancellation | 200 | `38a85ec21e2dac5e6c46f540940aa419dc097b7c0ed60c78af69dcb17ef70f4a` |

@@ -36,6 +36,7 @@ from .polymarket_live import (
     PolymarketVenueTemporarilyUnavailable,
 )
 from .polymarket_fees import PolymarketFeeModel
+from .polymarket_stop_budget import budgeted_stop_read
 
 if TYPE_CHECKING:
     from .polymarket_sdk_transport import PolymarketPublicReadTransport
@@ -61,9 +62,12 @@ _MAXIMUM_RESTART_BACKOFF_SECONDS = 30.0
 _CANCEL_ONLY_COOLDOWN_SECONDS = 30.0
 _RATE_LIMIT_COOLDOWN_SECONDS = 30.0
 _MAXIMUM_POST_ONLY_COOLDOWN_SECONDS = 120
-_MAX_TRADE_PAGES = 21
-_SDK_FILL_READ_DEADLINE: ContextVar[float | None] = ContextVar(
-    "polymarket_sdk_fill_read_deadline", default=None
+_MAX_AUTHENTICATED_READ_PAGES = 21
+_SDK_READ_DEADLINE: ContextVar[float | None] = ContextVar(
+    "polymarket_sdk_read_deadline", default=None
+)
+_SDK_OPEN_ORDER_CURSORS: ContextVar[set[str] | None] = ContextVar(
+    "polymarket_sdk_open_order_cursors", default=None
 )
 _TOKEN_SCALE = Decimal("1000000")
 
@@ -186,10 +190,33 @@ def _observed_time_ms(value: object) -> int:
     return numeric if numeric >= 10_000_000_000 else numeric * 1_000
 
 
-
-def _check_fill_read_deadline(deadline: float) -> None:
+def _check_read_deadline(deadline: float, *, operation: str) -> None:
     if time.monotonic() >= deadline:
-        raise TimeoutError("Polymarket fill read deadline exceeded")
+        raise TimeoutError(f"Polymarket {operation} read deadline exceeded")
+
+
+def _validate_open_order_page(
+    value: object, *, seen: set[str], end_cursor: str
+) -> None:
+    page = _mapping(value, name="open-order page")
+    following = page.get("next_cursor")
+    if (
+        not isinstance(page.get("data"), list)
+        or not isinstance(following, str)
+        or not following.strip()
+    ):
+        raise ValueError("Polymarket open-order page is invalid")
+    if following == end_cursor:
+        return
+    if following in seen:
+        raise PolymarketLiveBlocked(
+            "Polymarket open-order pagination repeated a cursor"
+        )
+    if len(seen) >= _MAX_AUTHENTICATED_READ_PAGES:
+        raise PolymarketLiveBlocked(
+            "Polymarket open-order pagination exceeded its bound"
+        )
+    seen.add(following)
 
 
 class OfficialPolymarketV2Venue:
@@ -235,7 +262,8 @@ class OfficialPolymarketV2Venue:
     def _build_client(self) -> object:
         try:
             from py_clob_client_v2 import ApiCreds, ClobClient
-            from py_clob_client_v2.endpoints import TRADES
+            from py_clob_client_v2.constants import END_CURSOR, INITIAL_CURSOR
+            from py_clob_client_v2.endpoints import ORDERS, TRADES
         except ImportError as exc:
             raise RuntimeError(
                 "Polymarket live execution requires the 'polymarket-live' extra"
@@ -270,14 +298,27 @@ class OfficialPolymarketV2Venue:
                 headers: Mapping[str, str] | None = None,
                 params: Mapping[str, object] | None = None,
             ) -> object:
-                deadline = _SDK_FILL_READ_DEADLINE.get()
-                payload = transport.request(
-                    "GET", endpoint, headers=headers, params=params, deadline=deadline
-                )
+                deadline = _SDK_READ_DEADLINE.get()
+                with budgeted_stop_read(deadline) as effective_deadline:
+                    payload = transport.request(
+                        "GET",
+                        endpoint,
+                        headers=headers,
+                        params=params,
+                        deadline=effective_deadline,
+                    )
                 if deadline is not None and endpoint == CLOB_BASE_URL + TRADES:
                     page = _mapping(payload, name="trade page")
                     if not isinstance(page.get("data"), list):
                         raise ValueError("Polymarket trade page data is invalid")
+                cursors = _SDK_OPEN_ORDER_CURSORS.get()
+                if cursors is not None and endpoint == CLOB_BASE_URL + ORDERS:
+                    # The pinned SDK aggregates orders internally and discards
+                    # the cursors. Check the original page before it can continue.
+                    cursors.add(INITIAL_CURSOR)
+                    _validate_open_order_page(
+                        payload, seen=cursors, end_cursor=END_CURSOR
+                    )
                 return payload
 
             def _post(
@@ -342,6 +383,15 @@ class OfficialPolymarketV2Venue:
         *,
         params: Mapping[str, object] | None = None,
         deadline: float | None = None,
+    ) -> object:
+        with budgeted_stop_read(deadline) as effective_deadline:
+            return self._get_public_json(url, params, effective_deadline)
+
+    def _get_public_json(
+        self,
+        url: str,
+        params: Mapping[str, object] | None,
+        deadline: float | None,
     ) -> object:
         if self._uses_owned_public_reader:
             return self.session.get_json(url, params=params, deadline=deadline)
@@ -468,13 +518,22 @@ class OfficialPolymarketV2Venue:
         return order
 
     def open_orders(self) -> tuple[PolymarketRemoteOrder, ...]:
-        rows = self._client.get_open_orders()
-        if not isinstance(rows, list):
-            raise ValueError("Polymarket open-order response is invalid")
-        orders = tuple(self._remote_order(row) for row in rows)
-        if len({order.order_id for order in orders}) != len(orders):
-            raise ValueError("Polymarket open-order response contains duplicates")
-        return orders
+        deadline = time.monotonic() + self.timeout_seconds
+        budget = _SDK_READ_DEADLINE.set(deadline)
+        page_cursors = _SDK_OPEN_ORDER_CURSORS.set(set())
+        try:
+            rows = self._client.get_open_orders()
+            _check_read_deadline(deadline, operation="open-order")
+            if not isinstance(rows, list):
+                raise ValueError("Polymarket open-order response is invalid")
+            orders = tuple(self._remote_order(row) for row in rows)
+            if len({order.order_id for order in orders}) != len(orders):
+                raise ValueError("Polymarket open-order response contains duplicates")
+            _check_read_deadline(deadline, operation="open-order")
+            return orders
+        finally:
+            _SDK_OPEN_ORDER_CURSORS.reset(page_cursors)
+            _SDK_READ_DEADLINE.reset(budget)
 
     def orders_by_id(
         self,
@@ -1298,11 +1357,11 @@ class OfficialPolymarketV2Venue:
         if not owned:
             return ()
         deadline = time.monotonic() + self.timeout_seconds
-        token = _SDK_FILL_READ_DEADLINE.set(deadline)
+        token = _SDK_READ_DEADLINE.set(deadline)
         try:
             return self._fills_for_owned_orders(owned, market_ids, deadline)
         finally:
-            _SDK_FILL_READ_DEADLINE.reset(token)
+            _SDK_READ_DEADLINE.reset(token)
 
     def _fills_for_owned_orders(
         self, owned: set[str], market_ids: Sequence[str], deadline: float
@@ -1319,7 +1378,7 @@ class OfficialPolymarketV2Venue:
                 raise PolymarketLiveBlocked("owned trade has conflicting fill evidence")
 
         for market_id in sorted(set(market_ids)):
-            _check_fill_read_deadline(deadline)
+            _check_read_deadline(deadline, operation="fill")
             market_info = _mapping(
                 self._client.get_clob_market_info(market_id),
                 name="fill market info",
@@ -1384,7 +1443,7 @@ class OfficialPolymarketV2Venue:
                     )
                     retain(fill, market_id)
         result = tuple(output[key] for key in sorted(output))
-        _check_fill_read_deadline(deadline)
+        _check_read_deadline(deadline, operation="fill")
         return result
 
     def _trade_rows(self, market_id: str, deadline: float) -> Iterator[object]:
@@ -1398,13 +1457,13 @@ class OfficialPolymarketV2Venue:
         params = TradeParams(market=market_id)
         cursor = INITIAL_CURSOR
         seen = {cursor}
-        for _ in range(_MAX_TRADE_PAGES):
-            _check_fill_read_deadline(deadline)
+        for _ in range(_MAX_AUTHENTICATED_READ_PAGES):
+            _check_read_deadline(deadline, operation="fill")
             page = _mapping(
                 self._client.get_trades_paginated(params, next_cursor=cursor),
                 name="trade page",
             )
-            _check_fill_read_deadline(deadline)
+            _check_read_deadline(deadline, operation="fill")
             rows, following = page.get("trades"), page.get("next_cursor")
             if (
                 not isinstance(rows, list)
