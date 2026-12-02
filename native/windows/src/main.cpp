@@ -144,10 +144,12 @@ class MainWindow {
         : profile_directory_(std::move(profile_directory)) {}
 
     int run(HINSTANCE instance, int show) {
-        if (env_present(L"SIMPLE_AI_TRADING_GUI_PREVIEW_BMP") && !env_present(L"SIMPLE_AI_TRADING_GUI_DRY_RUN")) {
-            return 2;
-        }
-        if (env_present(L"SIMPLE_AI_TRADING_GUI_PREVIEW_BMP")) {
+        const auto smoke_mode = env_string(L"SIMPLE_AI_TRADING_GUI_SMOKE");
+        input_dpi_smoke_ = smoke_mode == L"input-dpi";
+        const bool preview = env_present(L"SIMPLE_AI_TRADING_GUI_PREVIEW_BMP");
+        if ((preview || input_dpi_smoke_) && !env_present(L"SIMPLE_AI_TRADING_GUI_DRY_RUN")) return 2;
+        if (preview && input_dpi_smoke_) return 2;
+        if (preview) {
             show = SW_HIDE;
             const auto requested_page = env_string(L"SIMPLE_AI_TRADING_GUI_PREVIEW_PAGE");
             bool found = requested_page.empty();
@@ -199,7 +201,7 @@ class MainWindow {
             height = MulDiv(static_cast<int>(requested_height), system_dpi, 96);
         }
         RECT frame{0, 0, width, height};
-        AdjustWindowRectEx(&frame, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0);
+        AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0, system_dpi);
         hwnd_ = CreateWindowExW(
             0,
             wc.lpszClassName,
@@ -227,15 +229,20 @@ class MainWindow {
         DwmSetWindowAttribute(hwnd_, DWMWA_TEXT_COLOR, &caption_text, sizeof(caption_text));
         DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border));
 
-        ShowWindow(hwnd_, smoke_ ? SW_HIDE : show);
+        ShowWindow(hwnd_, smoke_ && !input_dpi_smoke_ ? SW_HIDE : show);
         UpdateWindow(hwnd_);
+        if (input_dpi_smoke_) {
+            const int result = exercise_input_and_dpi();
+            DestroyWindow(hwnd_);
+            return result;
+        }
         if (smoke_) {
-            const bool scoped_status =
-                env_string(L"SIMPLE_AI_TRADING_GUI_SMOKE") == L"profile-status";
+            const bool scoped_status = smoke_mode == L"profile-status";
             run_sequence({scoped_status ? L"status --compact" : L"compute"});
         }
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (route_tab_message(msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -341,6 +348,7 @@ class MainWindow {
     bool ai_enabled_ = true;
     bool reinvest_enabled_ = false;
     bool smoke_ = false;
+    bool input_dpi_smoke_ = false;
     bool dry_run_ = false;
     int preview_exit_code_ = 0;
     std::wstring preview_path_;
@@ -387,10 +395,61 @@ class MainWindow {
         return self ? self->handle(message, wparam, lparam) : DefWindowProcW(hwnd, message, wparam, lparam);
     }
 
+    bool route_tab_message(MSG& message) const {
+        return message.message == WM_KEYDOWN && message.wParam == VK_TAB &&
+               (message.hwnd == hwnd_ || IsChild(hwnd_, message.hwnd)) &&
+               IsDialogMessageW(hwnd_, &message);
+    }
+
+    int exercise_input_and_dpi() {
+        const auto initial_output = output_;
+        const HWND first = page_list_;
+        const HWND second = GetNextDlgTabItem(hwnd_, first, FALSE);
+        if (!first || !second || first == second) return 3;
+        SetFocus(hwnd_);
+        if (GetFocus() != first) return 3;
+        MSG tab{};
+        tab.hwnd = first;
+        tab.message = WM_KEYDOWN;
+        tab.wParam = VK_TAB;
+        if (!route_tab_message(tab) || GetFocus() != second) return 3;
+
+        std::array<BYTE, 256> saved_keys{};
+        if (!GetKeyboardState(saved_keys.data())) return 4;
+        auto shifted_keys = saved_keys;
+        shifted_keys[VK_SHIFT] |= 0x80;
+        if (!SetKeyboardState(shifted_keys.data())) return 4;
+        tab.hwnd = second;
+        const bool reverse = route_tab_message(tab) && GetFocus() == first;
+        const bool restored = SetKeyboardState(saved_keys.data());
+        if (!reverse || !restored || output_ != initial_output) return 4;
+
+        RECT suggested{};
+        if (!GetWindowRect(hwnd_, &suggested)) return 5;
+        const UINT changed_dpi = dpi_ == 96 ? 120 : 96;
+        const RECT minimum = minimum_window_frame(changed_dpi);
+        OffsetRect(&suggested, 8, 8);
+        suggested.right = std::max(suggested.right + 48, suggested.left + minimum.right - minimum.left);
+        suggested.bottom = std::max(suggested.bottom + 32, suggested.top + minimum.bottom - minimum.top);
+        SendMessageW(hwnd_, WM_DPICHANGED, MAKELONG(changed_dpi, changed_dpi),
+                     reinterpret_cast<LPARAM>(&suggested));
+        RECT actual{};
+        return GetWindowRect(hwnd_, &actual) && EqualRect(&actual, &suggested) && dpi_ == changed_dpi ? 0 : 5;
+    }
+
+    static RECT minimum_window_frame(UINT dpi) {
+        RECT frame{0, 0, MulDiv(kMinWidth, dpi, 96), MulDiv(kMinHeight, dpi, 96)};
+        AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0, dpi);
+        return frame;
+    }
+
     LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam) {
         switch (message) {
         case WM_CREATE:
             on_create();
+            return 0;
+        case WM_SETFOCUS:
+            if (page_list_) SetFocus(page_list_);
             return 0;
         case WM_SIZE:
             layout();
@@ -398,17 +457,23 @@ class MainWindow {
             return 0;
         case WM_GETMINMAXINFO: {
             auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-            RECT frame{0, 0, scale(kMinWidth), scale(kMinHeight)};
-            AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, FALSE, 0, dpi_);
+            const RECT frame = minimum_window_frame(dpi_);
             info->ptMinTrackSize.x = frame.right - frame.left;
             info->ptMinTrackSize.y = frame.bottom - frame.top;
             return 0;
         }
-        case WM_DPICHANGED:
+        case WM_DPICHANGED: {
             dpi_ = HIWORD(wparam);
             rebuild_fonts();
+            if (const auto* suggested = reinterpret_cast<const RECT*>(lparam)) {
+                SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
+                             suggested->right - suggested->left, suggested->bottom - suggested->top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             layout();
+            InvalidateRect(hwnd_, nullptr, FALSE);
             return 0;
+        }
         case WM_COMMAND:
             on_command(LOWORD(wparam), HIWORD(wparam));
             return 0;
@@ -492,9 +557,11 @@ class MainWindow {
         }
         sync_output();
         layout();
-        SetTimer(hwnd_, kApiBudgetTimerId, kApiBudgetRefreshMs, nullptr);
-        refresh_api_budget_async(false);
-        refresh_operator_status_async();
+        if (!input_dpi_smoke_) {
+            SetTimer(hwnd_, kApiBudgetTimerId, kApiBudgetRefreshMs, nullptr);
+            refresh_api_budget_async(false);
+            refresh_operator_status_async();
+        }
     }
 
     void cleanup() {
@@ -1379,6 +1446,9 @@ class MainWindow {
 
         RECT label{rect.left + scale(42), rect.top, rect.right - scale(8), rect.bottom};
         draw_text(item->hDC, kPages[item->itemID], label, body_font_, selected ? kText : RGB(218, 226, 230), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if ((item->itemState & (ODS_FOCUS | ODS_NOFOCUSRECT)) == ODS_FOCUS) {
+            DrawFocusRect(item->hDC, &rect);
+        }
         return TRUE;
     }
 

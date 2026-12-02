@@ -65,14 +65,18 @@ after completed fixture directories were removed. [Provider setup](https://githu
 
 - Microsoft's Win32 guidance calls for reusing layout code when DPI changes,
   refreshing DPI-dependent resources and applying the suggested window
-  rectangle. The app already enables Per-Monitor V2 and rebuilds its fonts.
-  Its DPI handler currently lays out the controls without applying the
-  suggested rectangle. Add an owned Windows test for the resulting window
-  bounds and test Tab and Shift+Tab separately from command activation.
-  Apply the `WM_DPICHANGED` rectangle in the window process. Route Tab
-  through the Win32 dialog manager for this control tree and skip a second
-  dispatch when it consumes the message.
+  rectangle. The candidate uses the requested window frame DPI at startup
+  and applies the suggested rectangle on `WM_DPICHANGED`. It routes Tab
+  through the Win32 dialog manager for this control tree and skips a second
+  dispatch when the dialog manager consumes the message. The dry-run probe
+  checks the resulting window bounds, Tab and Shift+Tab separately from
+  command activation.
   [Microsoft high-DPI guidance](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows) · [DPI message](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged) · [Keyboard message routing](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isdialogmessagew)
+- Microsoft documents the visible, enabled `WS_TABSTOP` traversal order and
+  the control-level `WM_GETDLGCODE` response. The keyboard probe compares
+  actual focus with the native next-tab control. Frame calculation uses the
+  same DPI-dependent Win32 operation at startup and for the minimum window.
+  [Tab order](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getnextdlgtabitem) · [Control key handling](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-getdlgcode) · [DPI-qualified frame](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-adjustwindowrectexfordpi)
 - Freqtrade 2026.7 documents a baseline backtest followed by sliced signal
   backtests to detect data-dependent changes in indicators, entries and exits.
   This project's source-clock holdout can use a corresponding replay check
@@ -96,6 +100,9 @@ after completed fixture directories were removed. [Provider setup](https://githu
 | Microsoft Win32 DPI | 200 | `c41be55aeed7a9cf8a03dd18c6243b3550b09ecd2332708182f51a9f585ebde1` | Accepted for window sizing and display changes. |
 | Microsoft `WM_DPICHANGED` | 200 | `e52947da2d26e51a2bd0c5dfb3619cee6fcc2e6d2fe41ef8b599cf67a4e2ae64` | Accepted for the suggested rectangle and in-process layout handling. |
 | Microsoft `IsDialogMessageW` | 200 | `80b0eb193d67f10bfccdd47d2c5ec12b34e8cfc3a25848c80a395b091c67406b` | Accepted for keyboard navigation and message dispatch ownership. |
+| Microsoft `GetNextDlgTabItem` | 200 | `f7e08042b9b08edb7c38f6a98dbe73810517c969f85ec6ccdc31ca9cf86df53b` | Accepted for focus order and visible, enabled controls. |
+| Microsoft `WM_GETDLGCODE` | 200 | `fee014686c0fef06ce9ab6264c38e44c8a14bba2ac760cf87412eca43d6b158d` | Accepted for control requests to retain keyboard messages. |
+| Microsoft `AdjustWindowRectExForDpi` | 200 | `2e1a21e987dd202f9babd91d377c2ff2dcf7ef304b4e5b0e371b9038192c50e4` | Accepted for mapping client bounds to the native frame. |
 | Freqtrade 2026.7 | 200 | `7914820c0ffef94cfda5ab82835c033e3240b8a2f76181043e568e21bf9d6028` | Accepted for lookahead workflow comparison. |
 | Hummingbot controllers | 200 | `d89536a0bd05855c11d9f2d37e4f792afa23302f81ebbee22e67d07d23feb050` | Accepted for controller and executor comparison. |
 | Scikit-learn TimeSeriesSplit | 200 | `8770f1d63ffab638259b2268f1f449b3947f7f66de06ebf56a5a18e47c100c84` | Accepted for chronological splitting and gap semantics. |

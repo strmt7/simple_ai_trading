@@ -537,6 +537,10 @@ uses that same validated view during paper reconciliation and keeps terminal
 status pending while the local intent journal has unresolved work.
 [Read-only position status](review/2026-12-01/read-only-position-status/review.md)
 preserves a prepared ledger replacement through status and failed adoption.
+[Native input and scaling](review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review)
+uses native keyboard traversal and the DPI change's recommended window bounds.
+The layout audit exercises both in a separate dry-run process. Physical
+monitor, keyboard and accessibility acceptance remains open.
 
 Build a coherent source-bound status/diagnostic contract across CLI, terminal
 and native UI: venue/product/account scope, paper/simulated/observed evidence,

@@ -12,8 +12,8 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | The owned Spot observation candidate passed 11,322 tests with 91 skips, nine exact baseline failures and zero errors. All 190 changed application lines were covered. An isolated, hash-locked wheel produced the same full decision from 1,000 synthetic candles. | Recover original inputs for eight historical cases and resolve the provenance audit. [Exact verification](review/2026-12-02/binance-owned-spot-observations/evidence.json) |
-| Hosted Linux | `4d8a1e4f` passed 11,243 tests with 98 skips, nine known failures and zero errors. The exact failure-case digest matches the verified baseline. Coverage export, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46848800288/job/143347835445) |
-| Native Windows | `a74743e5` passed 808 terminal, recovery and worker tests. Both installed candidates reported SQLite 3.53.1. The held-reader Stop, native status deadline, incomplete-archive rejection and removal of the older install passed. | Exercise the Spot observation regressions, intended package versions, DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46859068366/job/143383374686) |
+| Hosted Linux | `a74743e5` passed 11,271 tests with 98 skips, nine known failures and zero errors. The exact failure cases match the baseline. Coverage export, the changed-line check, both POSIX launchers and artifact upload passed. | Repeat the same gate after the original inputs and provenance audit are resolved. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46859068366/job/143383375118) |
+| Native Windows | `fbc536cf` passed all 826 terminal, recovery and worker tests, including the new Spot observation cases. Both installed candidates reported SQLite 3.53.1. The held-reader Stop, native status deadline, incomplete-archive rejection and removal of the older install passed. | Run the Win32 input and DPI probe, then qualify the intended package versions and physical DPI, keyboard and accessibility profiles. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46865337119/job/143405096420) |
 | Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `a887df74`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=a887df74d79da2c0a567f5863208a171b7de3e4a) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | SQLite runtime | Installed Linux and managed Windows accepted SQLite 3.53.1. An independent process latched Stop while a reader held its original snapshot. The same candidate gate rejected the previous Windows interpreter's SQLite 3.50.4. | Verify the actual runtime on each supported clean host and during replacement. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
@@ -249,7 +249,10 @@ qualification step for the installed runtime control store.
 2. Exercise all operator pages with intended configuration and profile
    bindings. Check clear states for stale or unavailable telemetry, pending
    recovery and logging. Verify tab order, screen reader labels, keyboard
-   operation, DPI, resizing and clean shutdown.
+   operation, DPI, resizing and clean shutdown. The native layout audit now
+   includes a dry-run process that checks Tab, Shift+Tab and the window
+   bounds from a synthetic DPI change. Repeat with physical monitors and
+   assistive technology on the intended package.
 3. Recheck supported Python and OS combinations, lock integrity, package
    dependencies and scanner coverage. Record quotas or disabled analyzers as
    evidence limits. Address findings with the smallest source-bound change

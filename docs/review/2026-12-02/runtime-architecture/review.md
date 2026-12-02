@@ -46,14 +46,24 @@ SQLite engine and tests concurrent reads and Stop on a private profile.
 
 [Spot observation verification](../binance-owned-spot-observations/evidence.json)
 
-The native interface review checked lines 145–243, 388–410 and 572–595
-of `native/windows/src/main.cpp` blob `8fbe6844693861490c064683f32dddebeed652b9`.
-The app enables Per-Monitor V2 and refreshes the control fonts. The initial
-window frame uses the unqualified frame calculation, and the DPI handler
-currently leaves the recommended window rectangle unapplied. The message loop
-dispatches Tab through the same path as ordinary messages. Add direct keyboard
-and DPI regression checks with a simulated profile before claiming native
-accessibility acceptance. [Native source research](research.md#native-interface-and-comparison)
+## Native input and scaling review
+
+| Source | Lines | Git blob | Review result |
+| --- | ---: | --- | --- |
+| `native/windows/src/main.cpp` | 145–250, 398–480, 535–565, 1429–1454 | `ac3e443f9c89fdcc61b0d3c703d65d3ee7f11acd` | Startup and minimum sizing use DPI-qualified frames. A DPI change applies the suggested bounds, rebuilds fonts and refreshes layout. Initial focus reaches navigation, Tab uses standard focus traversal and navigation shows a focus cue. The dry-run probe suppresses status workers and leaves the activity log unchanged. |
+| `tools/validate_native_windows_layout.ps1` | 81–102, 206–213 | `2e8a208eb4ae7df1029fc90d6a20c58c97898715` | The layout audit owns a separate bounded probe process. It restores the caller's smoke setting, reaps a timed-out probe and releases its process handle. |
+
+The probe uses a synthetic Win32 DPI message on the actual native window.
+Exercise physical multi-monitor moves, desktop scaling, assistive technology
+and all seven pages on the intended installed package before accessibility
+acceptance. [Native source research](research.md#native-interface-and-comparison)
+
+The focused Linux source and packaging checks passed 132 tests on each of
+Python 3.13 and locked Python 3.11. Each run skipped 32 Windows-only cases.
+The platform-independent C++ presentation tests also compiled and passed.
+The native source and layout-script diff has SHA-256
+`aeff4db3c75786302d3dd4278806e7f9e2b731ec52a0ffaaa58623015166b6be`.
+Hosted execution of the new Win32 probe remains pending.
 
 ## Architecture decisions and acceptance
 

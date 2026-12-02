@@ -480,10 +480,12 @@
       "scope_refs": [
         "native/windows/src/main.cpp",
         "src/simple_ai_trading/cli.py",
-        "docs/review/2026-11-11/operator-workspace/review.md"
+        "docs/review/2026-11-11/operator-workspace/review.md",
+        "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review"
       ],
-      "status": "planned",
-      "title": "Complete native/terminal/CLI workflows"
+      "status": "active",
+      "title": "Complete native/terminal/CLI workflows",
+      "remaining": "Exercise the dry-run keyboard and DPI candidate on hosted Windows, then qualify all pages and assistive technology on physical supported installations."
     },
     {
       "depends_on": [

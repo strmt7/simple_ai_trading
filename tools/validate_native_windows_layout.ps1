@@ -78,6 +78,29 @@ function Wait-Until([scriptblock]$Predicate, [string]$Description, [int]$Timeout
     throw "Timed out waiting for $Description"
 }
 
+function Test-NativeInputDpiSmoke {
+    $previous = $env:SIMPLE_AI_TRADING_GUI_SMOKE
+    $probe = $null
+    try {
+        $env:SIMPLE_AI_TRADING_GUI_SMOKE = "input-dpi"
+        $probe = Start-Process -FilePath $Exe -PassThru -WindowStyle Normal
+        Assert-True ($probe.WaitForExit(10000)) "native input and DPI smoke timed out"
+        Assert-True ($probe.ExitCode -eq 0) "native input and DPI smoke failed with exit $($probe.ExitCode)"
+        Write-Output "native Windows Tab, Shift+Tab and DPI smoke passed"
+    } finally {
+        try {
+            if ($probe -ne $null -and -not $probe.HasExited) {
+                $probe.Kill()
+                [void]$probe.WaitForExit(2000)
+            }
+        } finally {
+            if ($probe -ne $null) { $probe.Dispose() }
+            if ($null -eq $previous) { Remove-Item Env:SIMPLE_AI_TRADING_GUI_SMOKE -ErrorAction SilentlyContinue }
+            else { $env:SIMPLE_AI_TRADING_GUI_SMOKE = $previous }
+        }
+    }
+}
+
 function Get-Control([IntPtr]$Window, [int]$Id, [string]$Name) {
     $control = [SatNativeLayoutAudit]::GetDlgItem($Window, $Id)
     Assert-True ($control -ne [IntPtr]::Zero) "$Name control id $Id was not found"
@@ -186,6 +209,7 @@ $process = $null
 try {
     $env:SIMPLE_AI_TRADING_REPO_ROOT = $Repo
     $env:SIMPLE_AI_TRADING_GUI_DRY_RUN = "1"
+    Test-NativeInputDpiSmoke
     $process = Start-Process -FilePath $Exe -PassThru -WindowStyle Normal
     Wait-Until { $process.Refresh(); $process.MainWindowHandle -ne [IntPtr]::Zero } "native app window handle" 10000
     $window = $process.MainWindowHandle
