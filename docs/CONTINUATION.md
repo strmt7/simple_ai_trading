@@ -70,11 +70,9 @@ evidence when those families are selected.
 
 ## Models and operator
 
-- The [fifteen-minute](review/2026-11-11/round16-worker/review.md) and
-  [five-minute](review/2026-11-11/round21-worker/review.md) workers have bounded
-  fault and teardown checks. [Linux parent exit](review/2026-12-01/linux-worker-parent-exit/review.md)
-  is covered. The full independent gateway, GPU and installed-profile proof
-  remain open. Model signals have no authority to override Stop or ownership.
+- The [Polymarket numerical workers](review/2026-12-02/runtime-architecture/review.md#numerical-worker-lifecycle-review)
+  share bounded startup and teardown. Continue independent gateway and
+  installed-profile qualification, including the intended accelerator.
 - The [native operator controls](review/2026-11-11/operator-control/review.md)
   preserve Stop priority. [Background status](review/2026-12-01/native-status-shutdown/review.md)
   owns its deadline and process tree. Continue freshness, accessibility,

@@ -30,6 +30,7 @@ from test_polymarket_round21_model import _accepted_basis_ablation, _panel
 
 @pytest.fixture(scope="module")
 def model_artifact():
+    pytest.importorskip("torch")
     train = _panel("train", first_condition=0, condition_count=100)
     calibration = _panel("tune_calibration", first_condition=106, condition_count=120)
     selection = _panel("tune_selection", first_condition=226, condition_count=80)

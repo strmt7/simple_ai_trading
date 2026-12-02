@@ -51,11 +51,30 @@ changed modules. All 122 targeted source checks passed, including the
 updated Polymarket test that fixes the exact local dependency graph. Its
 JUnit SHA-256 was
 `2d9ca6dec7a3976835034cceaba29c25198d7be201c5eeb4fe31267113086af0`.
+The verified source distribution had 1,624 regular files and excluded local
+data, build, temporary and installed runtime directories.
 
-The Python 3.14 smoke job exercises a binary-only dependency sync, an
-installed wheel and focused CPU regressions. Its local rehearsal passed 104
-tests with 16 optional skips and zero failures or errors. The managed Windows
-candidate uses the separately tested Python 3.13.17 runtime. Hardware
-accelerator and supported clean-host qualification still require their own
-evidence.
-[CI workflow](../../../../.github/workflows/ci.yml)
+Hosted Linux exposed three packaging assertions that still reflected the
+previous two-job CI workflow and unmarked dependencies. The revised tests
+check the third pinned uv setup, binary-only locked sync and exact offline
+installation of the verified wheel. They also check that Tornado and Pillow
+remain constrained for HftBacktest and that reporting retains its Pillow floor
+across the supported interpreters.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46895722754/job/143511450714)
+
+The first hosted Python 3.14 job validated and installed the wheel. The
+test phase stopped during setup because the relative temporary parent was
+absent on a clean runner. The workflow now uses the runner-owned temporary
+directory. It imports the installed package in isolated mode and verifies
+its location before pytest loads the checkout's test fixtures. Synthetic
+worker commands use that same package location. The fresh-parent rehearsal
+passed 105 tests with 16 optional skips and zero failures or errors. The
+rehearsal includes persisted Stop while the installed Round 16 worker is
+actively blocked. The verified wheel SHA-256 was
+`c049fd222e526e7fb30cb937d42d5c366010f37c829477d6a9fb110a44ea007a`.
+The Python 3.14 JUnit SHA-256 was
+`9bbac69a75153c7d6e9a270c495b7d63a1daecae1bf72ec66758ad400328e24d`.
+The managed Windows candidate uses the separately tested Python 3.13.17
+runtime. Hardware acceleration and supported clean-host qualification still
+require their own evidence.
+[First hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46895722754/job/143511450655) · [CI workflow](../../../../.github/workflows/ci.yml)

@@ -6,6 +6,7 @@ from dataclasses import replace
 from decimal import Decimal
 import inspect
 import json
+import os
 from pathlib import Path
 import sys
 from threading import Event
@@ -1419,6 +1420,8 @@ module._worker(int(sys.argv[2]))
                         pytest.fail("supervisor returned before inference started")
                     await asyncio.sleep(0.02)
             assert len(children) == 1 and children[0].poll() is None
+            if os.name == "posix":
+                assert os.getpgid(children[0].pid) == children[0].pid
             control.request_stop(reason="synthetic_external_forecast_stop")
             assert control.snapshot().state == "stop_requested"
             await asyncio.wait_for(recovery_started.wait(), timeout=2)

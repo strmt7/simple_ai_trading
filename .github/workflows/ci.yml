@@ -130,17 +130,29 @@ jobs:
           wheel_dir="$RUNNER_TEMP/sat-python314-wheel"
           uv build --python "$candidate_python" --out-dir "$wheel_dir"
           .venv/bin/python -c 'import sys; from pathlib import Path; from tools.release_metadata import verify_wheel_sources; verify_wheel_sources(Path.cwd(), Path(sys.argv[1]))' "$wheel_dir"/*.whl
-          uv pip install --no-deps --python .venv/bin/python "$wheel_dir"/*.whl
+          uv pip install --offline --no-deps --python .venv/bin/python "$wheel_dir"/*.whl
           .venv/bin/python -I -c 'import importlib.util, numpy, sqlite3; assert importlib.util.find_spec("hftbacktest") is None; print(numpy.__version__, sqlite3.sqlite_version)'
           .venv/bin/python -I -m simple_ai_trading --help
           .venv/bin/python -I -m simple_ai_trading polymarket-live --help
-          .venv/bin/python -m pytest -q \
+          .venv/bin/python -I -c '
+          import sys
+          from pathlib import Path
+          import pytest
+          import simple_ai_trading
+
+          package = Path(simple_ai_trading.__file__).resolve()
+          if not package.is_relative_to(Path(sys.prefix).resolve()):
+              raise SystemExit(f"Expected a wheel installation, got {package}")
+          print(f"Testing installed package {package}", flush=True)
+          raise SystemExit(pytest.main(sys.argv[1:]))
+          ' -q \
             tests/test_backtest.py tests/test_features.py tests/test_model.py \
             tests/test_cli_new_commands.py::test_microstructure_capture_reports_compatible_conversion_profile \
             tests/test_binance_cpu_scoring.py::test_cpu_feature_worker_preserves_latest_row_and_policy_inputs \
             tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears \
             tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked \
-            --basetemp .pytest-tmp/python314-wheel
+            tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaps_active_round16_inference_before_recovery \
+            --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:
     name: Windows Python 3.11 and native UI smoke
@@ -287,5 +299,6 @@ jobs:
             "tests/test_polymarket_sdk_transport.py"
             "tests/test_polymarket_autonomous_runtime.py::test_stop_requires_verified_close_after_local_inventory_clears"
             "tests/test_polymarket_autonomous_runtime.py::test_stop_reaches_owned_close_while_provider_is_blocked"
+            "tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaps_active_round16_inference_before_recovery"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-polymarket

@@ -15,12 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_tornado_optional_security_pin_matches_lock() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     requirements = project["project"]["optional-dependencies"]["microstructure"]
-    version = next(
+    version, marker = next(
         item.removeprefix("tornado==")
         for item in requirements
         if item.startswith("tornado==")
-    )
+    ).split("; ", 1)
     assert tuple(int(part) for part in version.split(".")) >= (6, 6, 1)
+    assert marker == "python_version < '3.14'"
+    assert f"hftbacktest==2.4.4; {marker}" in requirements
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     assert [
         item["version"] for item in lock["package"] if item["name"] == "tornado"
@@ -48,10 +50,9 @@ def test_settlement_dependency_matches_the_audited_adapter() -> None:
 def test_image_and_tls_security_floors_cover_every_installation_route() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert "certifi>=2026.10.19" in project["project"]["dependencies"]
-    for extra in ("reporting", "microstructure"):
-        assert (
-            "pillow>=13.0.0,<14" in project["project"]["optional-dependencies"][extra]
-        )
+    extras = project["project"]["optional-dependencies"]
+    assert "pillow>=13.0.0,<14" in extras["reporting"]
+    assert "pillow>=13.0.0,<14; python_version < '3.14'" in extras["microstructure"]
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     for name, minimum, maximum in (
         ("certifi", (2026, 10, 19), None),

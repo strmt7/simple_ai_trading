@@ -14,6 +14,9 @@ LIVE_BOUNDARY_IMPORTS = {
     "owned_worker.py": frozenset(),
     "owned_worker_channel.py": frozenset(),
     "owned_worker_process.py": frozenset({"owned_worker_channel", "windows_owned_job"}),
+    "polymarket_inference_process.py": frozenset(
+        {"owned_worker_channel", "owned_worker_process"}
+    ),
     "polymarket_live.py": frozenset(
         {"polymarket_order_dispatch", "polymarket_stop_budget"}
     ),

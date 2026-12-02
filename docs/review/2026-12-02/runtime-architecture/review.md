@@ -7,6 +7,13 @@ CI scopes contain 2,196 UTF-8 paths and 1,056,090 lines. The manifest digest is
 Root configuration, other file types, documentation, retained data and binary
 artifacts have separate review needs. The inventory establishes scope.
 
+At `35c520281273a0b72c67447a768fbb21ba486683`, CPython 3.11.18 compiled
+all 2,195 tracked Python files with zero syntax failures. These files span
+1,056,396 physical lines, including 596 application modules, 555 tooling
+modules, 1,022 tests and 22 archived Python sources. The inventory SHA-256
+is `416911373cd5cb0b94c5ddb4611231f8788f793f9af3cfca10a84853256c74a2`.
+Semantic review continues by exact source range and contract.
+
 ## First reviewed ranges
 
 These are exact working-source Git blobs for the CPU feature candidate. Each
@@ -191,6 +198,33 @@ produced the same serialized data across the NumPy versions.
 | `tools/install_environment.py` | 115–262 | `6abfdc80ad2bc62bd4856158a2052c79ca7a4737` | Lock and feature identity determine the private runtime. The installer preserves completed and incomplete installations and checks the entry point before marking a new profile ready. |
 | `tools/smoke_windows_beta_bundle.py` | 352–449, 677–712 | `b3ee9a1ffa7eef6ccbe983b429439b08b803f83f` | The candidate builds its wheel from the source distribution, syncs exported requirements with hashes, and checks distribution identity and linked SQLite. |
 | `tools/release_metadata.py` | 129–154 | `9ab96e17e0941730ed710caa2c89b6ca963244be` | The wheel's Python module set and bytes must match the checkout before portable bundling. |
+
+## Numerical worker lifecycle review
+
+Polymarket Rounds 16 and 21 use the same owned socket setup and cleanup as
+the Binance CPU and owned HTTP workers. The shared path releases resources
+after a failed start. Windows enrolls the suspended child before it resumes.
+POSIX starts a private process group and verifies the live child's group
+before interrupting it. Each Polymarket protocol still admits readiness only
+after the candidate digest matches and permits one request in flight. A
+persisted Stop interrupts blocked inference, reaps the child and then allows
+owned recovery to proceed.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `polymarket_inference_process.py` | 1–127 | `58e93a92d291566f6dc2afaee4439e898209e340` | The supervisor binds readiness to the numerical candidate and clears its state before reaping the child. |
+| `polymarket_round16_worker.py` | 1–101 | `23dc6f28741b4d4727fc3cc0a7c47d17110a418c` | A fixed finite vector and request ID bind the scalar probability response. |
+| `polymarket_round21_worker.py` | 1–353 | `e77e36dabe7fddac90c08209d0e726e9d53b0859` | A target-free bounded batch, candidate provenance, eligible indices and backend identity bind the prediction. |
+
+The refactor removed 63 application source lines. The focused suite passed
+all 112 tests with PyTorch on CPU and covered all 16 changed executable lines.
+The locked Python 3.11 run passed 105 tests and explicitly skipped seven
+cases requiring PyTorch. The same lock passed all 293 cases selected for
+the Windows Polymarket lane on Linux. The installed Python 3.14 rehearsal
+exercised the same Round 16 Stop on the built wheel. The Python 3.13 JUnit
+SHA-256 was
+`2dd68a17b2886244ec8c4ebd012396c7980819309516d52d48c47fd8f2ce6bd6`.
+[Installed CPU runtime review](../python-runtime-compatibility/review.md)
 
 ## Architecture decisions and acceptance
 

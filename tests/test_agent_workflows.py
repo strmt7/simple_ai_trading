@@ -311,9 +311,9 @@ def test_full_test_workflows_use_locked_uv_environments() -> None:
     ci = _read(".github/workflows/ci.yml")
     release = _read(".github/workflows/release.yml")
     setup_uv = "astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2"
-    assert ci.count(setup_uv) == 2
+    assert ci.count(setup_uv) == 3
     assert setup_uv in release
-    assert ci.count('version: "0.13.7"') == 2
+    assert ci.count('version: "0.13.7"') == 3
     assert 'version: "0.13.7"' in release
     assert (
         "uv sync --locked --extra foundation-ai --extra gpu --extra polymarket-live "
@@ -323,7 +323,10 @@ def test_full_test_workflows_use_locked_uv_environments() -> None:
         "uv sync --locked --extra foundation-ai --extra gpu --extra polymarket-live "
         "--extra reporting --group test --group release" in release
     )
-    assert "pip install" not in ci
+    assert "uv sync --locked --no-default-groups --no-install-project --no-build" in ci
+    wheel_install = 'uv pip install --offline --no-deps --python .venv/bin/python "$wheel_dir"/*.whl'
+    assert ci.count(wheel_install) == 1
+    assert "pip install" not in ci.replace(wheel_install, "")
     assert "pip install" not in release
     assert "python -m tools.smoke_windows_beta_bundle" in ci
     assert "python -m tools.smoke_windows_beta_bundle" in release

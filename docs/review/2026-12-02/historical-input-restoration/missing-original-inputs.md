@@ -15,6 +15,17 @@ advertised repository refs contain `main` and dependency update branches.
 There was no additional data archive in those inventories.
 [GitHub artifact inventory](https://api.github.com/repos/strmt7/simple_ai_trading/actions/artifacts?per_page=100)
 
+The follow-up checked all 40,500 Git objects available locally, including
+unreachable objects. One blob had a matching length and its hash differed.
+The object inventory receipt has SHA-256
+`1ab122ef27de2dfc1e60416f0d129d50bf9ecd6ec488f1d71883945f80ed4f74`.
+GitHub returned zero commits for the four file paths and the book snapshot
+directory at `35c5202`. The five path queries returned HTTP 200. Their
+receipt has SHA-256
+`f93e8b9a541a2800b7fdeb9faf3fa1498fd9c5e5c79fc92785c663157674a42c`.
+A scan of 2,669 files under `data` and `docs/model-research` found zero
+files with a matching length and zero `bookTicker-*.json` snapshots.
+
 | Original ignored path | Bytes | Required SHA-256 | Checks affected |
 | --- | ---: | --- | --- |
 | `data/binance-commodity-option-perpetual-lower-bound-v1/raw/options-all-tickers.raw` | 610,770 | `ae550eff1af3dce6738f410916f1ac07315a2ef2afa661af11eec4e56b756dbc` | Retained option lower bound and conversion prefilters v1 and v2. |
