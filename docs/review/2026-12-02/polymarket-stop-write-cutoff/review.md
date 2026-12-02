@@ -40,8 +40,39 @@ wheel SHA-256 was
 The focused JUnit SHA-256 was
 `d157c05c7755d8b20c710b8fba802344f16aa4a22f1c333231def278b01b803e`.
 
-Qualify the outer autonomous supervisor's completion signal after a late
-flatness observation. Then exercise the independently installed control and
-supervision paths and the intended account profile. Requalify the exact
-installed implementation before using a new live grant.
-[Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety)
+## Owned transport capacity and startup
+
+A pinned SDK loopback held the authenticated read slot during a cancellation.
+The original write remained queued past a 250 ms Stop cutoff and failed to
+return within one second. Its JUnit SHA-256 was
+`6cf3d1dca6bfaa3f2629a1454bb2ff34f49507ce79d7c2e0b0da63dd45c26255`.
+The revised path caps capacity acquisition and
+the worker readiness handshake with the same cutoff. It recomputes the
+remaining time after frame serialization. The admission callback can then
+certify expiry before any order frame. An admitted write keeps the original
+HTTP response deadline and its reliable acknowledgement.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `owned_http_process.py` | 214–279 | `e4e9c59289e70b76724f0115b4503ea7949bc546` | Capacity and readiness use the earlier deadline. An unused warm worker survives rejection before a request is bound. |
+| `polymarket_sdk_transport.py` | 45–70, 104–133 | `64b898e33674243ed848b6e0d6307e18d11e358a` | The scoped SDK write inherits the earlier cutoff only when its exact method and path have an admission callback. |
+| `polymarket_stop_budget.py` | 30–38 | `cf0537e0001682544534b71b39a5f6a074e230b8` | The transport reads the absolute deadline from the existing Stop scope. |
+
+The real loopback observed zero cancellation calls while the read owned the
+slot. Once the slot cleared, exactly one admitted cancellation arrived and
+its acknowledgement remained usable after the Stop cutoff. Another test held
+the child before its readiness handshake and verified it was reaped without
+a request. The serialization case exhausted the budget before acquiring
+capacity. The affected suite passed 495 cases with one Windows-only skip
+on both locked Python 3.11 and Python 3.13. It covered all 12 changed
+executable lines on Python 3.13. The Python 3.13 JUnit SHA-256
+was `5e8af89c0d49460d28780f675a809ff2535cc0193538721904048f9095397cd4`.
+The source-verified Python 3.14 wheel passed 111 cases with 16 optional
+skips, including the cold-worker case and the late acknowledgement. The
+wheel SHA-256 was
+`a9c0c74374b8b927cbf9de23645f4e3513cf351dfc8956a914b8e66444e2177d`.
+
+Continue with configured transport contention, replacement supervision and
+the intended account profile. Preserve verified outcomes and the original
+obligations through restart and requalify the exact installed implementation.
+[Supervisor Stop review](../polymarket-stop-supervisor/review.md) · [Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety)

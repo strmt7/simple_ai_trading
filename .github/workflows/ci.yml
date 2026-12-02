@@ -155,6 +155,8 @@ jobs:
             tests/test_polymarket_autonomous_runtime.py::test_persisted_stop_reaches_owned_close_during_authenticated_startup \
             tests/test_polymarket_live.py::test_stopped_runtime_ignores_late_reconciliation \
             tests/test_polymarket_sdk_transport.py::test_owned_loopback_stop_budget_counts_startup_slot_wait \
+            tests/test_polymarket_sdk_transport.py::test_owned_write_queue_finishes_at_stop_admission_cutoff \
+            tests/test_polymarket_sdk_transport.py::test_owned_stop_dispatch_cold_start_uses_admission_cutoff \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:

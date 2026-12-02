@@ -221,12 +221,17 @@ class OwnedHttpProcess:
         params: Mapping[str, object] | None = None,
         deadline: float | None = None,
         admission: HttpDispatchAdmission | None = None,
+        dispatch_deadline: float | None = None,
     ) -> object:
         now = monotonic()
         deadline = resolve_http_deadline(
             deadline, now=now, timeout_seconds=self._timeout
         )
-        budget = deadline - now
+        # Capacity and startup can use a narrower admission window. The
+        # already-admitted request keeps its original response deadline.
+        queue_deadline = (
+            deadline if dispatch_deadline is None else min(deadline, dispatch_deadline)
+        )
         # Use the pinned native query encoder before JSON IPC. Decimal, bool,
         # null and repeated values must retain HTTPX's exact wire semantics.
         query = httpx.QueryParams(params) if params is not None else None
@@ -245,13 +250,17 @@ class OwnedHttpProcess:
             },
             _MAX_REQUEST_BYTES,
         )
-        if not self._exchange.acquire(timeout=min(budget, TIMEOUT_MAX)):
+        budget = queue_deadline - monotonic()
+        if budget <= 0 or not self._exchange.acquire(timeout=min(budget, TIMEOUT_MAX)):
+            if dispatch_deadline is not None and admission is not None:
+                admission.assert_current()
             raise HttpTransportError("HTTP transport capacity deadline exceeded")
         try:
             try:
-                connection = self._connect(deadline)
+                connection = self._connect(queue_deadline)
             except Exception:
-                self._drop_child()
+                if dispatch_deadline is not None and admission is not None:
+                    admission.assert_current()
                 raise HttpTransportError(
                     "HTTP response deadline exceeded or worker unavailable"
                 ) from None

@@ -23,7 +23,12 @@ LIVE_BOUNDARY_IMPORTS = {
     "polymarket_order_dispatch.py": frozenset(),
     "polymarket_stop_budget.py": frozenset(),
     "polymarket_sdk_transport.py": frozenset(
-        {"bounded_http", "owned_http_process", "polymarket_order_dispatch"}
+        {
+            "bounded_http",
+            "owned_http_process",
+            "polymarket_order_dispatch",
+            "polymarket_stop_budget",
+        }
     ),
     "owned_http_process.py": frozenset(
         {

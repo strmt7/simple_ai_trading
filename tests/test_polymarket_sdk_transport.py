@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from decimal import Decimal
 from threading import Event, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 import json
+import sys
 import time
 
 import pytest
@@ -34,6 +37,7 @@ from simple_ai_trading.polymarket_order_dispatch import (
 from simple_ai_trading.polymarket_runtime_control import PolymarketRuntimeControl
 from simple_ai_trading.polymarket_stop_budget import (
     PolymarketStopTimedOut,
+    current_stop_check,
     stop_budget_scope,
 )
 
@@ -784,6 +788,20 @@ def test_stop_cancel_checks_cutoff_before_transmission_and_retains_outcomes(
         venue.close()
 
 
+@contextmanager
+def _loopback_server(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        server.daemon_threads = True
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+            assert not thread.is_alive()
+
+
 def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeout():
     stopped, finished = Event(), Event()
 
@@ -806,26 +824,18 @@ def test_owned_loopback_drip_exceeds_total_observed_deadline_without_idle_timeou
             finally:
                 finished.set()
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
-    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
-    transport = PolymarketSdkTransport(
-        base_url=f"http://127.0.0.1:{server.server_port}",
-        timeout_seconds=0.2,
-        maximum_response_bytes=1024,
-    )
-    thread.start()
-    try:
-        transport._client.start(timeout_seconds=5)
-        with pytest.raises(PolyApiException, match="response deadline exceeded"):
-            transport.request("GET", f"http://127.0.0.1:{server.server_port}/drip")
-    finally:
-        stopped.set()
-        transport.close()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
-    assert finished.wait(timeout=3) and not thread.is_alive()
+    with _loopback_server(Handler) as origin:
+        transport = PolymarketSdkTransport(
+            base_url=origin, timeout_seconds=0.2, maximum_response_bytes=1024
+        )
+        try:
+            transport._client.start(timeout_seconds=5)
+            with pytest.raises(PolyApiException, match="response deadline exceeded"):
+                transport.request("GET", origin + "/drip")
+        finally:
+            stopped.set()
+            transport.close()
+    assert finished.wait(timeout=3)
 
 
 def test_owned_loopback_stop_budget_counts_startup_slot_wait(monkeypatch):
@@ -855,14 +865,9 @@ def test_owned_loopback_stop_budget_counts_startup_slot_wait(monkeypatch):
             self.end_headers()
             self.wfile.write(response)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
-    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
-    origin = f"http://127.0.0.1:{server.server_port}"
-    venue_module = import_module("simple_ai_trading.polymarket_live_v2")
-    monkeypatch.setattr(venue_module, "CLOB_BASE_URL", origin)
-    thread.start()
-    try:
+    with _loopback_server(Handler) as origin:
+        venue_module = import_module("simple_ai_trading.polymarket_live_v2")
+        monkeypatch.setattr(venue_module, "CLOB_BASE_URL", origin)
         venue = OfficialPolymarketV2Venue(_credentials(), timeout_seconds=5)
         try:
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -880,11 +885,6 @@ def test_owned_loopback_stop_budget_counts_startup_slot_wait(monkeypatch):
                 assert paths == [CLOSED_ONLY, ORDERS]
         finally:
             venue.close()
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
-    assert not thread.is_alive()
 
 
 def test_owned_loopback_cancel_respects_admission_before_sending():
@@ -909,31 +909,156 @@ def test_owned_loopback_cancel_respects_admission_before_sending():
     def deny():
         raise TimeoutError("offline cancellation cutoff")
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
-    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
-    origin = f"http://127.0.0.1:{server.server_port}"
-    endpoint = origin + CANCEL_ORDERS
-    transport = PolymarketSdkTransport(
-        base_url=origin, timeout_seconds=2, maximum_response_bytes=1024
+    with _loopback_server(Handler) as origin:
+        endpoint = origin + CANCEL_ORDERS
+        transport = PolymarketSdkTransport(
+            base_url=origin, timeout_seconds=2, maximum_response_bytes=1024
+        )
+        try:
+            transport._client.start(timeout_seconds=5)
+            with order_dispatch_scope(deny, method="DELETE") as admission:
+                with pytest.raises(PolymarketOrderNotSent):
+                    transport.request("DELETE", endpoint, data=[order_id])
+                assert admission.rejected_before_transmission
+                assert not requests
+            response = transport.request("DELETE", endpoint, data=[order_id])
+            assert response == {"canceled": [order_id], "not_canceled": {}}
+            assert requests == [(CANCEL_ORDERS, [order_id])]
+        finally:
+            transport.close()
+
+
+def test_owned_write_queue_finishes_at_stop_admission_cutoff(monkeypatch):
+    from py_clob_client_v2.endpoints import CANCEL_ORDERS, CLOSED_ONLY
+
+    entered, release = Event(), Event()
+    writes = []
+    admitted_deadline = []
+    order_id = "0x" + "1" * 64
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, body):
+            payload = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            assert self.path == CLOSED_ONLY
+            entered.set()
+            if release.wait(5):
+                self.reply({"closed_only": False})
+
+        def do_DELETE(self):
+            assert self.path == CANCEL_ORDERS
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            received_at = time.monotonic()
+            writes.append((request, received_at))
+            time.sleep(max(0.0, admitted_deadline[0] - received_at) + 0.05)
+            self.reply({"canceled": request, "not_canceled": {}})
+
+    with _loopback_server(Handler) as origin:
+        venue_module = import_module("simple_ai_trading.polymarket_live_v2")
+        monkeypatch.setattr(venue_module, "CLOB_BASE_URL", origin)
+        venue = OfficialPolymarketV2Venue(_credentials(), timeout_seconds=5)
+        try:
+
+            def cancel_with_stop_cutoff():
+                with stop_budget_scope(time.monotonic() + 0.25, time.monotonic):
+                    check = current_stop_check()
+                    assert check is not None
+                    with order_dispatch_scope(check, method="DELETE") as admission:
+                        with pytest.raises(PolymarketOrderNotSent):
+                            venue.cancel_orders([order_id])
+                    return admission.rejected_before_transmission
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                startup = pool.submit(venue._client.get_closed_only_mode)
+                try:
+                    assert entered.wait(4)
+                    queued = pool.submit(cancel_with_stop_cutoff)
+                    assert queued.result(timeout=1)
+                    assert writes == []
+                finally:
+                    release.set()
+                assert startup.result(timeout=3) == {"closed_only": False}
+                deadline = time.monotonic() + 1
+                admitted_deadline.append(deadline)
+                with stop_budget_scope(deadline, time.monotonic):
+                    check = current_stop_check()
+                    assert check is not None
+                    with order_dispatch_scope(check, method="DELETE") as admission:
+                        receipt = venue.cancel_orders([order_id])
+                    assert time.monotonic() >= deadline
+                assert receipt.cancelled_order_ids == (order_id,)
+                assert not admission.rejected_before_transmission
+                assert len(writes) == 1
+                assert writes[0][0] == [order_id] and writes[0][1] < deadline
+        finally:
+            venue.close()
+
+
+def test_owned_stop_dispatch_cold_start_uses_admission_cutoff(monkeypatch):
+    from py_clob_client_v2.endpoints import CANCEL_ORDERS
+
+    monkeypatch.setattr(
+        transport_module.PolymarketHttpProcess,
+        "_command",
+        lambda _self, _descriptor: [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            "import time; time.sleep(60)",
+        ],
     )
-    thread.start()
+    origin = "http://127.0.0.1:1"
+    transport = PolymarketSdkTransport(
+        base_url=origin, timeout_seconds=5, maximum_response_bytes=1024
+    )
     try:
-        transport._client.start(timeout_seconds=5)
-        with order_dispatch_scope(deny, method="DELETE") as admission:
-            with pytest.raises(PolymarketOrderNotSent):
-                transport.request("DELETE", endpoint, data=[order_id])
+        with stop_budget_scope(time.monotonic() + 0.3, time.monotonic):
+            check = current_stop_check()
+            assert check is not None
+            with order_dispatch_scope(check, method="DELETE") as admission:
+                with pytest.raises(PolymarketOrderNotSent):
+                    transport.request(
+                        "DELETE", origin + CANCEL_ORDERS, data=["synthetic"]
+                    )
             assert admission.rejected_before_transmission
-            assert not requests
-        response = transport.request("DELETE", endpoint, data=[order_id])
-        assert response == {"canceled": [order_id], "not_canceled": {}}
-        assert requests == [(CANCEL_ORDERS, [order_id])]
+        assert transport._client._process is None
     finally:
         transport.close()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
-    assert not thread.is_alive()
+
+
+def test_owned_http_counts_serialization_before_waiting_for_capacity(monkeypatch):
+    worker = import_module("simple_ai_trading.owned_http_process")
+    origin = "http://127.0.0.1:1"
+    transport = worker.OwnedHttpProcess(
+        base_url=origin, timeout_seconds=1, maximum_response_bytes=1024
+    )
+    tick = [100.0]
+    encode = worker._encode
+
+    def slow_encode(*args):
+        result = encode(*args)
+        tick[0] += 1
+        return result
+
+    monkeypatch.setattr(worker, "monotonic", lambda: tick[0])
+    monkeypatch.setattr(worker, "_encode", slow_encode)
+    transport._exchange = object()
+    try:
+        with pytest.raises(bounded_http.HttpTransportError) as error:
+            transport.request("GET", origin + "/synthetic")
+        assert error.value.detail == "HTTP transport capacity deadline exceeded"
+        assert transport._process is None
+    finally:
+        transport.close()
 
 
 def test_cancelled_sdk_construction_closes_both_owned_clients(monkeypatch):

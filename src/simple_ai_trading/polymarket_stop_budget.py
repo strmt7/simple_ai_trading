@@ -32,6 +32,11 @@ def current_stop_check() -> Callable[[], None] | None:
     return None if budget is None else budget.assert_current
 
 
+def current_stop_deadline() -> float | None:
+    budget = _CURRENT.get()
+    return None if budget is None else budget.deadline
+
+
 @contextmanager
 def stop_budget_scope(
     deadline: float, monotonic: Callable[[], float]

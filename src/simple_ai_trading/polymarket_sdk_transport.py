@@ -17,6 +17,7 @@ from .bounded_http import (
 )
 from .owned_http_process import OwnedHttpProcess, _origin_key
 from .polymarket_order_dispatch import current_order_dispatch
+from .polymarket_stop_budget import current_stop_deadline
 
 
 _SDK_USER_AGENT = "py_clob_client_v2"
@@ -61,6 +62,9 @@ class PolymarketHttpProcess(OwnedHttpProcess):
                 params=params,
                 deadline=deadline,
                 admission=admission,
+                dispatch_deadline=(
+                    current_stop_deadline() if admission is not None else None
+                ),
             )
         except HttpTransportError as error:
             raise _sdk_http_error(error) from None
