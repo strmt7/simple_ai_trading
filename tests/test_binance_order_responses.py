@@ -506,7 +506,10 @@ def test_exact_response_loss_recovery_still_completes_normally(
                 reduce_only=params.get("reduceOnly") == "true",
             )
             raise BinanceAPIError("injected response loss")
-        return _response(queried)
+        response = _response(queried)
+        if phase == "closing":
+            response["orderId"] = 13
+        return response
 
     monkeypatch.setattr(client, "_request_dict", transport)
     if phase == "opening":

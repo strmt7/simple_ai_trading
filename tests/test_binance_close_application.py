@@ -337,7 +337,9 @@ def test_close_identity_cannot_reuse_an_entry_identity(
 def test_close_identity_is_unique_within_its_spot_symbol(
     tmp_path, enrolled_binance_runtime, symbol, order_id, trade_id, conflicts
 ):
-    store, control, original = stage(tmp_path, enrolled_binance_runtime, prefix=True)
+    store, control, original = stage(
+        tmp_path, enrolled_binance_runtime, prefix=not conflicts
+    )
     other = replace(
         original, id="other", symbol=symbol, open_client_order_id="sait-o-other"
     )

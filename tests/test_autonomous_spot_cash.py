@@ -365,10 +365,12 @@ def test_partial_cash_allocations_survive_restart_and_ignore_decimal_context(tmp
     remaining = reopened.load_open(strict=True)[0]
     assert remaining.qty == 0.899
     assert remaining.spot_entry_cash_receipt == opened.spot_entry_cash_receipt
+    second_order = receipt("SELL", "0.899", fee="0.02")
+    second_order.update(orderId="125", clientOrderId="sait-c-cash-2")
     second = _apply_close_order(
         _close_to_trade(remaining, 100, "rest"),
-        receipt("SELL", "0.899", fee="0.02"),
-        "sait-c-cash",
+        second_order,
+        "sait-c-cash-2",
     )
     reopened.record_close_result(remaining, second)
     ledger = PositionsStore(tmp_path).load_ledger(strict=True)

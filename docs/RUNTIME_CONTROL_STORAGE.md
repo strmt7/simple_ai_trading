@@ -101,7 +101,10 @@ helpers are rejected; paper uses keep their existing behavior.
 
 Noncreating access continues through native position accounting and close
 completion, including after a valid acknowledgement. Loss during or after
-dispatch must not bootstrap an empty replacement journal. The generic position
+dispatch must not bootstrap an empty replacement journal. The Spot close writer
+checks the acknowledgement's order and trade IDs against recorded legs of the
+same symbol while it holds the ledger transaction. A conflict preserves the
+open lot and leaves the close pending for reconciliation. The generic position
 and journal APIs retain creation for setup/paper callers; the native gateway
 explicitly passes `create=False`. If accounting already committed before
 completion fails, its receipt can remain in the JSON pair. Preserve available

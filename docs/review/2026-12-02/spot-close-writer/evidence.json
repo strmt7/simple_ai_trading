@@ -1,0 +1,79 @@
+{
+  "parent": "99552ff942561bf4e59849fc13924119e001f1e9",
+  "captured_at_utc": "2026-12-02T06:57:19+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "57c9ae11bdf3948dbc631cc0746b8c2c5fcdddb7b31be4797228200d00c687a5",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "0f66934de8e6d76df67e77e861ded55e02addf03b54d1086c7475545bc59d739",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "c0d77bae70d621bde0b35c2aacae3464d99f2d002951e83ea7f4976a47c42ff8",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "ca6a6d25c8f9a4a63e50e791d59ad32eaae11f25661146aff41fffd524f025d1",
+    "src/simple_ai_trading/binance_close_application.py": "3753524fdb0bca365f28eeef5a74e5dfe675dd82501990f9fb8a055f08de6028",
+    "src/simple_ai_trading/binance_spot_cash.py": "7aea36aeb71855877db8052b3d5ec5544da62a9d27a55d0532da291888c718dc",
+    "src/simple_ai_trading/positions.py": "8bbb80fbf67c342bee1376f3ad10aaeff48611ab0a5e12a51c1e11b006e97420",
+    "tests/test_autonomous_spot_cash.py": "5ac4044b2b7d15b00b0de1ffb11fde6553ddad5d0155fe4cede3b42ead5848d1",
+    "tests/test_binance_close_application.py": "ce81b648744803d6453ad9b2d469e5953ba666512c94d2799b1549b407b00632",
+    "tests/test_binance_order_responses.py": "7e640e7fd828ca232a6996e5698e0164924c8e7db6f9df082c8ff8d03260136b",
+    "tests/test_binance_owned_runtime.py": "6715ab2ad039cd7b8410ff8403fb27a97055106857e097197f321f4472d521af"
+  },
+  "source_and_test_patch_sha256": "ab149039707a220278773785e01420636f91a80530ecdef88a3e2ed26d699032",
+  "verification": {
+    "python_313_affected_domain": {
+      "passed": 1165,
+      "skipped": 3,
+      "junit_sha256": "0948e71863cf5eae882219a92edd7312687cb08933a813a2784ea6926131de2e"
+    },
+    "locked_python_311": {
+      "passed": 68,
+      "skipped": 2,
+      "junit_sha256": "94d4c1172c05a2eb4e77c4c485e769c157f88d8ac8e525916d2d9079aa2277f4"
+    },
+    "initial_full_linux_python_313": {
+      "counts": {
+        "passed": 11233,
+        "failed": 10,
+        "errors": 0,
+        "skipped": 91
+      },
+      "failures_by_module": {
+        "tests.test_binance_crypto_option_perpetual_lower_bound_retained": 1,
+        "tests.test_binance_euri_redemption_parity_artifact": 1,
+        "tests.test_binance_funding_estimate_lock": 1,
+        "tests.test_binance_options_perpetual_conversion_prefilter": 2,
+        "tests.test_binance_order_responses": 1,
+        "tests.test_binance_tsm_bstock_dividend_underdebit": 1,
+        "tests.test_binance_tusd_redemption_parity_candidate": 1,
+        "tests.test_data_provenance_policy": 1,
+        "tests.test_polymarket_future_cfb_monotone_catalog": 1
+      },
+      "failure_case_ids": [
+        "tests/test_binance_crypto_option_perpetual_lower_bound_retained.py::test_contract_binds_complete_retained_population_and_frozen_costs",
+        "tests/test_binance_euri_redemption_parity_artifact.py::test_euri_source_and_retained_population_are_hash_bound",
+        "tests/test_binance_funding_estimate_lock.py::test_contract_and_retained_sources_reconstruct",
+        "tests/test_binance_options_perpetual_conversion_prefilter.py::test_v1_frozen_contract_sources_and_implementation_reconstruct",
+        "tests/test_binance_options_perpetual_conversion_prefilter.py::test_v2_repairs_only_timestamp_semantics_and_reconstructs",
+        "tests/test_binance_order_responses.py::test_exact_response_loss_recovery_still_completes_normally[closing-spot]",
+        "tests/test_binance_tsm_bstock_dividend_underdebit.py::test_contract_result_and_retained_lineage_reconstruct",
+        "tests/test_binance_tusd_redemption_parity_candidate.py::test_tusd_source_and_retained_population_are_hash_bound",
+        "tests/test_data_provenance_policy.py::test_tracked_repo_does_not_publish_synthetic_financial_evidence",
+        "tests/test_polymarket_future_cfb_monotone_catalog.py::test_retained_multi_event_parity_rejects_every_exact_relation"
+      ],
+      "corrected_synthetic_fixture": "tests/test_binance_order_responses.py::test_exact_response_loss_recovery_still_completes_normally[closing-spot]",
+      "junit_sha256": "aa79de2261ab3b2736e4e541ed3a5ef9aa31a2a2aca101ecbb310c9040a12c66"
+    },
+    "python_313_response_binding_after_fixture_correction": {
+      "passed": 105,
+      "skipped": 0,
+      "junit_sha256": "d8712bc6e4b435e4948513be2a01b3e987f32447fc8f9653e10b91eec117ab72"
+    },
+    "covered_changed_lines": 17,
+    "changed_lines": 17,
+    "diff_coverage_sha256": "53c045d844e30e5359c7caa384b54a36602d287c52becd5222ead55d9cac2b4c",
+    "offline_installed_wheel_sha256": "1976d470547a9c889ea153a95e386bf90faae99784b65fbd4a145b1c7cb92f96",
+    "offline_installed_wheel_rejected_reused_order_identity": true,
+    "parent_windows_job": "https://github.com/strmt7/simple_ai_trading/actions/runs/46825764925/job/143270315242"
+  },
+  "behavior": {
+    "ordinary_and_recovered_native_spot_closes_share_identity_checks": true,
+    "conflicting_native_acknowledgement_preserves_pending_intent_and_inventory": true,
+    "synthetic_separate_partial_allocations_use_distinct_order_identities": true
+  }
+}

@@ -29,6 +29,7 @@ import time
 import uuid
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field, fields, replace
+from itertools import chain
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -508,7 +509,11 @@ class PositionsStore:
         expected: OpenPosition | None = None,
         create: bool = True,
     ) -> None:
-        from .binance_spot_cash import validate_spot_cash_record
+        from .binance_spot_cash import (
+            spot_trade_facts,
+            validate_spot_cash_record,
+            verify_spot_close_identities,
+        )
         from .binance_spot_receipts import native_spot_entry_net
 
         native_spot_entry_net(trade)
@@ -530,6 +535,17 @@ class PositionsStore:
                 expected
             ]:
                 raise ValueError("close position changed before recording")
+            if (
+                trade.dry_run is False
+                and trade.market_type == "spot"
+                and trade.close_exchange_order_id
+            ):
+                verify_spot_close_identities(
+                    chain(opens, existing),
+                    symbol=trade.symbol,
+                    order_id=trade.close_exchange_order_id,
+                    trade_ids=set(spot_trade_facts(trade.spot_close_cash_receipt)),
+                )
             opens = [p for p in opens if p.id != trade.id]
             if remaining is not None:
                 opens.append(remaining)

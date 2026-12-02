@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -58,6 +58,50 @@ def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Dec
         for row in json.loads(encoded)["fills"]
         if "tradeId" in row
     }
+
+
+def verify_spot_close_identities(
+    inventory: Iterable[OpenPosition | ClosedTrade],
+    *,
+    symbol: str,
+    order_id: str,
+    trade_ids: set[str],
+    prior: ClosedTrade | None = None,
+) -> None:
+    """Keep one exchange order and its fills attached to one local leg."""
+    from .positions import ClosedTrade
+
+    symbol = symbol.strip().upper()
+    for lot in inventory:
+        if (
+            lot.dry_run is not False
+            or lot.market_type.strip().lower() != "spot"
+            or lot.symbol.strip().upper() != symbol
+        ):
+            continue
+        if lot.open_exchange_order_id == order_id or (
+            trade_ids
+            and not trade_ids.isdisjoint(spot_trade_facts(lot.spot_entry_cash_receipt))
+        ):
+            raise OpenIntentError(
+                "Spot closing identity is already recorded on an opening leg"
+            )
+        if (
+            isinstance(lot, ClosedTrade)
+            and lot is not prior
+            and (
+                lot.close_exchange_order_id == order_id
+                or (
+                    trade_ids
+                    and not trade_ids.isdisjoint(
+                        spot_trade_facts(lot.spot_close_cash_receipt)
+                    )
+                )
+            )
+        ):
+            raise OpenIntentError(
+                "Spot closing identity is already recorded on another closing leg"
+            )
 
 
 @dataclass(frozen=True)

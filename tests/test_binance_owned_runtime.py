@@ -258,6 +258,40 @@ def test_owned_close_survives_opening_authority_loss(
     assert venue.writes == ["BUY", "SELL"]
 
 
+@pytest.mark.parametrize("collision", ["order", "trade"])
+def test_native_close_keeps_its_intent_pending_when_acknowledgement_reuses_identity(
+    tmp_path, enrolled_binance_runtime, collision
+):
+    store = PositionsStore(tmp_path)
+    authority = enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+
+    class ConflictingVenue(Venue):
+        def place_order(self, symbol, side, quantity, **options):
+            response = super().place_order(symbol, side, quantity, **options)
+            if side == "SELL":
+                if collision == "order":
+                    response["orderId"] = 1
+                else:
+                    response["fills"][0]["tradeId"] = 1
+            return response
+
+    venue = ConflictingVenue(store)
+    opened = submit_durable_open(venue, position(), store, interlock=authority).position
+    before = store.load_snapshot(strict=True)
+    with pytest.raises(OpenIntentError, match="already recorded on an opening leg"):
+        submit_durable_close(
+            venue,
+            opened,
+            close_trade_template(opened, 50000, "conflicting acknowledgement"),
+            store,
+            reduce_only=False,
+            interlock=authority,
+        )
+    assert store.load_snapshot(strict=True) == before
+    assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+    assert venue.writes == ["BUY", "SELL"]
+
+
 def test_owned_close_is_available_after_cli_stop_retains_the_lease(
     tmp_path, monkeypatch, enrolled_binance_runtime
 ):
