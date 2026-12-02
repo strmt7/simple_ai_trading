@@ -6,6 +6,7 @@ from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from fractions import Fraction
 import hashlib
+from itertools import chain
 import json
 from pathlib import Path
 import re
@@ -28,7 +29,11 @@ from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
 from .binance_owned_execution import _apply_close_order, close_trade_template
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .binance_spot_cash import entry_cash_receipt, validate_spot_cash_record
+from .binance_spot_cash import (
+    entry_cash_receipt,
+    spot_trade_facts,
+    validate_spot_cash_record,
+)
 from .binance_terminal_fills import terminal_spot_fill_rows
 from .position_transactions import position_transaction
 from .positions import (
@@ -303,6 +308,43 @@ def _projection(
     return cumulative, remaining, result
 
 
+def _verify_spot_close_identities(
+    source: _Source,
+    opens: list[OpenPosition],
+    closed: list[ClosedTrade],
+    prior: ClosedTrade | None,
+) -> None:
+    """Keep one exchange order and its fills attached to one local leg."""
+    execution = source.evidence.execution
+    order_id = execution.order.order_id
+    trades = {fill.trade_id for fill in execution.fills}
+    symbol = source.position.symbol.strip().upper()
+    for lot in chain(opens, closed):
+        if (
+            lot.dry_run is not False
+            or lot.market_type.strip().lower() != "spot"
+            or lot.symbol.strip().upper() != symbol
+        ):
+            continue
+        if lot.open_exchange_order_id == order_id or trades.intersection(
+            spot_trade_facts(lot.spot_entry_cash_receipt)
+        ):
+            raise OpenIntentError(
+                "Spot closing identity is already recorded on an opening leg"
+            )
+        if (
+            isinstance(lot, ClosedTrade)
+            and lot is not prior
+            and (
+                lot.close_exchange_order_id == order_id
+                or trades.intersection(spot_trade_facts(lot.spot_close_cash_receipt))
+            )
+        ):
+            raise OpenIntentError(
+                "Spot closing identity is already recorded on another closing leg"
+            )
+
+
 def _application_record(connection, client_id):
     columns = tuple(
         row[1] for row in connection.execute("PRAGMA table_info(closing_application)")
@@ -426,6 +468,8 @@ def apply_closing_recovery(
                         raise OpenIntentError(
                             "owned inventory changed before closing application"
                         )
+                    if source.position.market_type == "spot":
+                        _verify_spot_close_identities(source, opens, closed, prior)
                     connection.execute(
                         "CREATE TABLE IF NOT EXISTS closing_application (client_id TEXT PRIMARY KEY, request_json TEXT NOT NULL, source_sha256 TEXT NOT NULL, before_trade_json TEXT NOT NULL, result_json TEXT NOT NULL, application_sha256 TEXT NOT NULL)"
                     )

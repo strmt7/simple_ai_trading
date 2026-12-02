@@ -189,7 +189,10 @@ cumulative terminal projection and atomically records its application and resolv
 intent through the existing paired redo. Zero execution leaves the owned lot
 unchanged. Prior fill IDs and native cash/fee evidence must reconcile. Unsupported
 fees, products, missing lineage, changed inventory and unrepresentable residuals
-reject. Both ordinary dispatch and owned-close serialization remain held during
+reject. Before applying a Spot close, the writer checks order and trade IDs
+against recorded entry and close legs for the same Spot symbol. Only the matching
+partial close can contribute prior fills. A conflict leaves the intent UNKNOWN.
+Both ordinary dispatch and owned-close serialization remain held during
 application. No Stop completion, lease acquisition, account mutation or new order
 occurs. Later owned closes use unconsumed journal identities, including after a
 zero-fill cancellation.

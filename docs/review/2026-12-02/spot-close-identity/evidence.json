@@ -1,0 +1,40 @@
+{
+  "parent": "e82563d5f21ee73beee2fb4d8a489047b8940abb",
+  "captured_at_utc": "2026-12-02T06:34:08+00:00",
+  "checked_files_sha256": {
+    "docs/DEVELOPMENT_PLAN.md": "835e9157b20587d8b2f34bfab25cda62bc4389f24e713d4d2de66e7ad8537860",
+    "docs/DEVELOPMENT_WORK_GRAPH.json": "601f75e9db30d366f195b098528c01a303fb88675e1d1a7163dd3ee7945686b7",
+    "docs/RELEASE_IMPLEMENTATION_GUIDE.md": "63d6120643c86f52b3405abe782ea8ede95045d9c33736bdb7cb6628dc663ce2",
+    "docs/RUNTIME_CONTROL_STORAGE.md": "642626583ba4b1fe9725e09cb40c9a1cab7586384aeb39c7bf2cbffd0c11cfdf",
+    "src/simple_ai_trading/binance_close_application.py": "49f926a64230bc4bf7279b400987cf010ade716ff05fdd4618fe705a045fd120",
+    "src/simple_ai_trading/binance_open_recovery.py": "6b26067a2510bed2dcbec8fed3dafe5c5bef717a0e9f322494cbba0ff2d4cde5",
+    "src/simple_ai_trading/binance_spot_cash.py": "efb6dc6aad7ef79706fc4d66a303463468d1660028acf9003332a11320083239",
+    "tests/test_binance_close_application.py": "ea59d03a4e23406bfa6e7d37879224c393eb1b33e28a9a85f3bebf609ebdbba4"
+  },
+  "verification": {
+    "python_313_recovery_domain": {
+      "passed": 534,
+      "skipped": 2,
+      "junit_sha256": "64da67e8568bedfc0b1a7cc42c3f103aaad7c31aba16775b04e9a822b090f2e9"
+    },
+    "locked_python_311": {
+      "passed": 14,
+      "skipped": 0,
+      "junit_sha256": "1dff68942300e77cde05e8ce2e370b7bb69a2622f5f496393056b83c4747c74d"
+    },
+    "changed_lines": 22,
+    "covered_changed_lines": 22,
+    "diff_coverage_sha256": "a284abdd8aac59c94107a04e161fde642ac4f11013a2e5f9d2150b4f16647683"
+  },
+  "behavior": [
+    "Existing Spot opening and closing legs fence reuse within the same symbol.",
+    "A validated partial prefix remains an eligible input to cumulative close application.",
+    "Order identities may repeat across different symbols.",
+    "The synthetic conflict cases preserve Stop, unresolved intent and inventory."
+  ],
+  "qualification": {
+    "account_requests": 0,
+    "venue_orders": 0,
+    "production_rearmed": false
+  }
+}

@@ -245,12 +245,13 @@
         "docs/review/2026-12-01/zero-fill-opening-application/review.md",
         "docs/review/2026-12-01/full-spot-opening-application/evidence.json",
         "docs/review/2026-12-01/terminal-spot-opening-application/evidence.json",
+        "docs/review/2026-12-02/spot-close-identity/evidence.json",
         "docs/review/2026-12-01/inventory-receipt-compatibility/review.md",
         "docs/review/2026-12-01/roundtrip-bounded-recovery/review.md"
       ],
       "status": "partially_complete",
       "title": "Complete explicit operator opening and close recovery",
-      "progress_evidence": "docs/review/2026-12-01/terminal-spot-opening-application/evidence.json",
+      "progress_evidence": "docs/review/2026-12-02/spot-close-identity/evidence.json",
       "remaining": "Filled USD-M opening application, guided native forms, filled USD-M close application with original lot basis and attributable cash/income, legacy application, account qualification, controlled lost-owner migration and explicit rearm."
     },
     {

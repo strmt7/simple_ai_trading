@@ -7,7 +7,6 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
-from decimal import Decimal
 from hashlib import sha256
 from itertools import chain
 from pathlib import Path
@@ -23,11 +22,10 @@ from .binance_open_intents import (
 )
 from .binance_owned_execution import _apply_open_order
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .binance_spot_cash import entry_cash_receipt
+from .binance_spot_cash import entry_cash_receipt, spot_trade_facts
 from .binance_spot_receipts import SPOT_TERMINAL_FILL_STATUSES
 from .binance_terminal_fills import (
     TerminalFillEvidence,
-    execution_id,
     terminal_fill_evidence_payload,
     terminal_spot_fill_rows,
     validate_terminal_fills,
@@ -166,21 +164,6 @@ def _spot_terminal_position(source: _OpeningSource) -> OpenPosition:
     return position
 
 
-def _spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Decimal]]:
-    if not encoded:
-        return {}
-    return {
-        execution_id(row["tradeId"]): (
-            Decimal(row["qty"]),
-            Decimal(row["price"]),
-            row["commissionAsset"],
-            Decimal(row["commission"]),
-        )
-        for row in json.loads(encoded)["fills"]
-        if "tradeId" in row
-    }
-
-
 def _same_spot_lot(existing: object, projection: OpenPosition) -> bool:
     """Compare full fill lineage while accepting different decimal encodings."""
     return (
@@ -190,8 +173,8 @@ def _same_spot_lot(existing: object, projection: OpenPosition) -> bool:
         )
         == projection
         and entry_cash_receipt(existing) == entry_cash_receipt(projection)
-        and _spot_trade_facts(existing.spot_entry_cash_receipt)
-        == _spot_trade_facts(projection.spot_entry_cash_receipt)
+        and spot_trade_facts(existing.spot_entry_cash_receipt)
+        == spot_trade_facts(projection.spot_entry_cash_receipt)
     )
 
 
@@ -393,7 +376,7 @@ def apply_opening_recovery(
                         raise OpenIntentError(
                             "local inventory conflicts with the retained Spot opening"
                         )
-                    trades = _spot_trade_facts(projected.spot_entry_cash_receipt).keys()
+                    trades = spot_trade_facts(projected.spot_entry_cash_receipt).keys()
                     for lot in chain(opens, closed):
                         if (
                             lot in matches
@@ -402,7 +385,7 @@ def apply_opening_recovery(
                         ):
                             continue
                         if any(
-                            trades & _spot_trade_facts(receipt).keys()
+                            trades & spot_trade_facts(receipt).keys()
                             for receipt in (
                                 lot.spot_entry_cash_receipt,
                                 getattr(lot, "spot_close_cash_receipt", ""),

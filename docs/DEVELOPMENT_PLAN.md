@@ -234,6 +234,9 @@ reconstructs exact net base inventory and quote cash for full or partial
 fills under the same authority. A terminal partial lot is eligible for later
 owned closing when its native receipt agrees with its stored status and
 inventory. Filled USD-M openings need asset-qualified application rules.
+[Spot close identity checks](review/2026-12-02/spot-close-identity/evidence.json)
+keep conflicting exchange orders or fills pending when an entry or another close
+already records them for the same Spot symbol.
 The [Spot roundtrip recovery command](review/2026-12-01/roundtrip-bounded-recovery/review.md)
 now shares the owned exact-read deadline and retains the original leg revision
 when venue evidence is incomplete.

@@ -44,6 +44,22 @@ _FILL_FIELDS = ("qty", "price", "commission", "commissionAsset", "tradeId", "quo
 _SELL_RECEIPT_STATUSES = SPOT_TERMINAL_FILL_STATUSES | {"PARTIALLY_FILLED"}
 
 
+def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Decimal]]:
+    """Return the identified fills of a validated native Spot cash receipt."""
+    if not encoded:
+        return {}
+    return {
+        execution_id(row["tradeId"]): (
+            Decimal(row["qty"]),
+            Decimal(row["price"]),
+            row["commissionAsset"],
+            Decimal(row["commission"]),
+        )
+        for row in json.loads(encoded)["fills"]
+        if "tradeId" in row
+    }
+
+
 @dataclass(frozen=True)
 class SpotCashReceipt:
     status: str

@@ -158,8 +158,9 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
    and keeps unrelated balances, lots and policy bytes.
 4. Exercise zero/partial/full fills, wrong market or account, reused trade
    IDs, incomplete pages, fee mismatches, invalid numbers, intervening roots,
-   failure after journal commit and repeat invocation. Include simulated
-   loss of local state and explicit stopped adoption of an original store.
+   failure after journal commit and repeat invocation. Spot close application
+   now checks for reused order and trade IDs on recorded legs of the same symbol.
+   Include simulated loss of local state and explicit stopped adoption of an original store.
 5. Feed retained outcomes through CLI and native recovery. Distinguish
    pending local IDs, exact read attempts, cached evidence, verified terminal
    evidence and applied inventory. Require verified flatness and independent

@@ -45,6 +45,8 @@ def stage(
     fee_asset="USDT",
     legacy=False,
     prefix_id=10,
+    entry_order_id=1,
+    entry_trade_id=1,
 ):
     store = PositionsStore(tmp_path)
     authority = enroll(store, SCOPE, start=False)
@@ -69,14 +71,14 @@ def stage(
             "type": "MARKET",
             "side": "BUY",
             "status": "FILLED",
-            "orderId": 1,
+            "orderId": entry_order_id,
             "clientOrderId": requested.open_client_order_id,
             "executedQty": "1",
             "origQty": "1",
             "cummulativeQuoteQty": "100",
             "fills": [
                 {
-                    "tradeId": 1,
+                    "tradeId": entry_trade_id,
                     "qty": "1",
                     "price": "100",
                     "commission": "0.1",
@@ -304,6 +306,89 @@ def test_unsupported_or_changed_inputs_leave_unknown_and_projection_unchanged(
         apply(store, control, **changes)
     assert store.load_snapshot(strict=True) == before
     assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+
+
+@pytest.mark.parametrize(
+    "entry_order_id,entry_trade_id,quantity", [(2, 1, "0"), (1, 10, "0.6")]
+)
+def test_close_identity_cannot_reuse_an_entry_identity(
+    tmp_path, enrolled_binance_runtime, entry_order_id, entry_trade_id, quantity
+):
+    store, control, _ = stage(
+        tmp_path,
+        enrolled_binance_runtime,
+        quantity=quantity,
+        entry_order_id=entry_order_id,
+        entry_trade_id=entry_trade_id,
+    )
+    before = store.load_snapshot(strict=True)
+    stopped = control.snapshot()
+    with pytest.raises(OpenIntentError, match="already recorded on an opening leg"):
+        apply(store, control)
+    assert store.load_snapshot(strict=True) == before
+    assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+    assert control.snapshot() == stopped
+
+
+@pytest.mark.parametrize(
+    "symbol,order_id,trade_id,conflicts",
+    [("BTCUSDT", 2, 90, True), ("BTCUSDT", 9, 10, True), ("ETHUSDT", 2, 10, False)],
+)
+def test_close_identity_is_unique_within_its_spot_symbol(
+    tmp_path, enrolled_binance_runtime, symbol, order_id, trade_id, conflicts
+):
+    store, control, original = stage(tmp_path, enrolled_binance_runtime, prefix=True)
+    other = replace(
+        original, id="other", symbol=symbol, open_client_order_id="sait-o-other"
+    )
+    order = {
+        "symbol": symbol,
+        "type": "MARKET",
+        "status": "FILLED",
+        "origQty": "1",
+        "executedQty": "1",
+        "cummulativeQuoteQty": "100",
+    }
+    fill = {"qty": "1", "price": "100", "commission": "0.1", "commissionAsset": "USDT"}
+    other = _apply_open_order(
+        other,
+        dict(
+            order,
+            side="BUY",
+            orderId=8,
+            clientOrderId=other.open_client_order_id,
+            fills=[dict(fill, tradeId=80)],
+        ),
+    )
+    other_close_id = "sait-c-other"
+    other_trade = _apply_close_order(
+        close_trade_template(other, 100, "previous close"),
+        dict(
+            order,
+            side="SELL",
+            orderId=order_id,
+            clientOrderId=other_close_id,
+            fills=[dict(fill, tradeId=trade_id)],
+        ),
+        other_close_id,
+    )
+    store.record_open(other, create=False)
+    store.record_close_result(other, other_trade, create=False)
+    before = store.load_snapshot(strict=True)
+    if conflicts:
+        with pytest.raises(
+            OpenIntentError, match="already recorded on another closing leg"
+        ):
+            apply(store, control)
+        assert store.load_snapshot(strict=True) == before
+        assert (
+            store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+        )
+    else:
+        result = apply(store, control)
+        assert result.executed_quantity == "0.6"
+        assert other_trade in store.load_snapshot(strict=True)[1]
+        assert apply(store, control) == result
 
 
 def test_concurrent_application_is_idempotent(tmp_path, enrolled_binance_runtime):
