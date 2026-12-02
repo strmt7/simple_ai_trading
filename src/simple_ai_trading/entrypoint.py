@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from importlib import import_module
 import os
 from pathlib import Path
 import sys
+from types import ModuleType
 
-from . import cli
 from .binance_capital_policy_cli import register_binance_capital_policy_command
 from .polymarket_live_cli import register_polymarket_live_command
-from .polymarket_round21_cli import register_polymarket_round21_commands
 from .round74_segmented_development_cli import (
     register_round74_segmented_development_command,
 )
@@ -36,10 +37,22 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
 )
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    """Extend the established CLI parser without duplicating legacy commands."""
+def _load_cli() -> ModuleType:
+    return import_module(".cli", __package__)
 
-    parser = cli._build_parser()  # noqa: SLF001 - compatibility boundary
+
+def __getattr__(name: str):
+    if name == "cli":
+        return _load_cli()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _extend_parser(
+    parser: argparse.ArgumentParser,
+    register_round21: Callable[[argparse._SubParsersAction], None],
+) -> argparse.ArgumentParser:
+    """Add the installed command families in their established order."""
+
     subparsers = next(
         (
             action
@@ -52,21 +65,56 @@ def _build_parser() -> argparse.ArgumentParser:
         raise RuntimeError("CLI parser has no command registry")
     register_polymarket_live_command(subparsers)
     register_binance_capital_policy_command(subparsers)
-    register_polymarket_round21_commands(subparsers)
+    register_round21(subparsers)
     register_round74_segmented_development_command(subparsers)
     register_round74_segmented_terminal_commands(subparsers)
     return parser
 
 
+def _build_parser() -> argparse.ArgumentParser:
+    from .polymarket_round21_cli import register_polymarket_round21_commands
+
+    return _extend_parser(
+        _load_cli()._build_parser(),  # noqa: SLF001 - compatibility boundary
+        register_polymarket_round21_commands,
+    )
+
+
+def _deferred_handler(module: str, name: str) -> Callable[[argparse.Namespace], object]:
+    def run(args: argparse.Namespace):
+        return getattr(import_module(f".{module}", __package__), name)(args)
+
+    return run
+
+
+def _build_deferred_parser() -> argparse.ArgumentParser:
+    from .cli_parser import build_legacy_parser
+    from .polymarket_round21_cli_arguments import register_round21_parsers
+
+    def register_round21(subparsers: argparse._SubParsersAction) -> None:
+        register_round21_parsers(
+            lambda name: _deferred_handler("polymarket_round21_cli", name),
+            subparsers,
+        )
+
+    return _extend_parser(
+        build_legacy_parser(lambda name: _deferred_handler("cli", name)),
+        register_round21,
+    )
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    return _build_parser().parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments and arguments[-1] in {"-h", "--help"}:
+        return _build_deferred_parser().parse_args(arguments)
+    return _build_parser().parse_args(arguments)
 
 
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
     if not argv:
-        return cli.command_menu(argparse.Namespace())
+        return _load_cli().command_menu(argparse.Namespace())
     profile = os.environ.get(_NATIVE_PROFILE_ENV)
     selected = None
     field = "positions_root" if argv[0] == "coordinator" else "data_dir"

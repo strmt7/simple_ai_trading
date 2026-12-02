@@ -42,10 +42,10 @@ from .impact_absorption_target_store_v3 import (
     seal_round73_test_targets,
 )
 from .impact_absorption_targets import ROUND73_TARGET_MAX_STATE_LATENESS_NS
+from .runtime_defaults import ROUND73_MODEL_SLICE_DEFAULT_MEMORY_BUDGET_BYTES
 
 
 ROUND73_MODEL_SLICE_SCHEMA_VERSION = "round-073-symbol-model-slice-v1"
-ROUND73_MODEL_SLICE_DEFAULT_MEMORY_BUDGET_BYTES = 3 * 1024**3
 ROUND73_MODEL_SLICE_FETCH_ROWS = 4_096
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")

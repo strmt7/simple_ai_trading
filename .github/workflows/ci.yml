@@ -143,6 +143,7 @@ jobs:
           package = Path(simple_ai_trading.__file__).resolve()
           if not package.is_relative_to(Path(sys.prefix).resolve()):
               raise SystemExit(f"Expected a wheel installation, got {package}")
+          sys.path.insert(0, str(Path.cwd()))
           print(f"Testing installed package {package}", flush=True)
           raise SystemExit(pytest.main(sys.argv[1:]))
           ' -q \
@@ -157,6 +158,8 @@ jobs:
             tests/test_polymarket_sdk_transport.py::test_owned_loopback_stop_budget_counts_startup_slot_wait \
             tests/test_polymarket_sdk_transport.py::test_owned_write_queue_finishes_at_stop_admission_cutoff \
             tests/test_polymarket_sdk_transport.py::test_owned_stop_dispatch_cold_start_uses_admission_cutoff \
+            tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:

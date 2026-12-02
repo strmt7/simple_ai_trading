@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from simple_ai_trading import entrypoint
+from simple_ai_trading import command_contract, entrypoint
 from simple_ai_trading import polymarket_live_cli as live_cli
 from simple_ai_trading.polymarket_autonomous_runtime import (
     PolymarketAutonomousRuntimeSnapshot,
@@ -93,9 +93,6 @@ def test_installed_cli_native_app_and_contract_share_entrypoint() -> None:
     native = (root / "native" / "windows" / "src" / "main.cpp").read_text(
         encoding="utf-8"
     )
-    contract = (root / "src" / "simple_ai_trading" / "command_contract.py").read_text(
-        encoding="utf-8"
-    )
 
     assert (
         project["project"]["scripts"]["simple-ai-trading"]
@@ -108,7 +105,7 @@ def test_installed_cli_native_app_and_contract_share_entrypoint() -> None:
     assert 'L"data/polymarket/live-activation.json"' in native
     assert 'L"Start Polymarket"' in native
     assert 'L"Pause Polymarket"' in native
-    assert "from .entrypoint import _build_parser" in contract
+    assert command_contract._build_parser is entrypoint._build_deferred_parser
 
 
 def test_entrypoint_fails_closed_without_command_registry(

@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Any
 
-from .entrypoint import _build_parser
+from .entrypoint import _build_deferred_parser as _build_parser
 
 
 @dataclass(frozen=True)

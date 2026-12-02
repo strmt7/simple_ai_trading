@@ -7,18 +7,16 @@ CI scopes contain 2,196 UTF-8 paths and 1,056,090 lines. The manifest digest is
 Root configuration, other file types, documentation, retained data and binary
 artifacts have separate review needs. The inventory establishes scope.
 
-At `35c520281273a0b72c67447a768fbb21ba486683`, CPython 3.11.18 compiled
-all 2,195 tracked Python files with zero syntax failures. These files span
-1,056,396 physical lines, including 596 application modules, 555 tooling
-modules, 1,022 tests and 22 archived Python sources. The inventory SHA-256
-is `416911373cd5cb0b94c5ddb4611231f8788f793f9af3cfca10a84853256c74a2`.
+With staged `src/` tree `a196cc72fdfc95517deb13a1aa656ef1e6e260bc`,
+CPython 3.11.18 compiled all 2,198 tracked Python files and 1,057,049 physical
+lines with zero syntax failures. The inventory SHA-256 was
+`c99df7c9bd49c56ed2cff202318706af4bf65b019246c03f6f962c098d0e1671`.
 Semantic review continues by exact source range and contract.
 
-The staged `src/` tree `16dbac61172f1937d6fdc4fe84119c7dc75384a6` contained
-596 application files with 2,331 direct module-level local import edges. The
-AST inventory found zero cycles and zero unresolved direct local imports in
-that scope. Its source and edge receipt SHA-256 was
-`b64c0ddfc5aa1c623adab2ecbc73dc9c05f8dbaf971717c834b2d6469c4dd2c8`.
+The 599 application modules had 2,339 direct module-level local import
+edges. The AST inventory found zero cycles and zero unresolved direct local
+imports in that scope. Its source and edge receipt SHA-256 was
+`3eebebc7110b82ab6fac6c1f391da35924a744e39657071df84d445fca34278a`.
 Guarded and dynamic imports require their own caller and installed tests.
 
 ## First reviewed ranges
@@ -300,6 +298,58 @@ transport and a restart that preserves the original lease and obligations.
 The installed Python 3.14 loopback JUnit SHA-256 was
 `fd677eb7d6d47ecd985767bb949affd57ef0129b3d3efb65c187a46fbe7f19b7`.
 [Supervisor Stop review](../polymarket-stop-supervisor/review.md)
+
+## Help and native command metadata loading
+
+Legacy and Round 21 registration now live in dedicated modules. Each builder
+accepts a resolver for its existing command handlers. Ordinary execution and
+the established parser API resolve the original callable. Help and native
+metadata use deferred resolution with the same argument definitions. Four
+runtime defaults have one shared definition and remain available from their
+original modules. The CLI handler modules fell from 18,190 to 15,386 lines and
+from 1,331 to 821 lines respectively.
+
+| Source | Lines | Git blob | Reviewed contract |
+| --- | ---: | --- | --- |
+| `cli_parser.py` | 1–2898 | `c6c268a0ac2af2900017324ecdc86da0f496bbf9` | The shared parser retains profile choices, arguments and all legacy handler names. |
+| `polymarket_round21_cli_arguments.py` | 1–537 | `58b811fb4837f90cb891d8786f6c0dc7e0798614` | The ten Round 21 registrations resolve their original handlers at the selected boundary. |
+| `entrypoint.py` | 39–141 | `ceac10660c1e281f4226bc378058321eb599accd` | The installed CLI builds help with deferred handlers and preserves the existing source parser and native profile binding. |
+| `runtime_defaults.py` | 1–6 | `299c406bca88e5bbb637e869315eb93bae5e4d95` | The memory, payload, database and warmup defaults keep their exact previous values. |
+| `command_contract.py` | 12, 295–327 | `0e54de94b50c740786cc49a16e597ff7ea43919f` | The native command specs use the same lightweight argument registry. |
+
+The full parser comparison matched all 111 installed command routes and
+native specs on both Python 3.11 and 3.14. It compared help, argument fields,
+choices, defaults and direct callback identities. The generated Windows
+header matched the checked-in bytes. Its SHA-256 was
+`b8e7fa249d1b67fa4c9d2925411ab83f4acd4910e8e894a74de6b7dc1b36635c`.
+The command contract digest remained
+`c35660cdfac78a2c0d3da62ff7a4cb20dcb1a954fadf45d884ddeddf35426f38`.
+An AST comparison preserved 255 other function and class definitions across
+the two handler modules and all other statements in the four default owners.
+Its receipt SHA-256 was
+`2b971dd6ada89497fdabcd4a48f9dcd76d204b5c6b89833c75d4931f65866981`.
+
+On the same Python 3.14 environment, five fresh installed launches from a
+path containing spaces and a percent sign gave median root help times of
+1,729.6 ms and 294.2 ms. The output was byte-identical. A separate source
+probe loaded 41 application modules for help, down from 212. Root, training,
+Polymarket Live and Round 21 fit help all matched the original output. The
+native specs and help tests passed with NumPy, Numba, SciPy, PyTorch and both
+numerical handler modules blocked. The installed timing receipt SHA-256 was
+`4036ecd50a7b9191496e3878386a8dbc1ab48a95b527e6646acf864c0f32a90b`.
+
+The independently built wheel matched all 599 application source files. It
+passed 116 installed CPU tests with 16 optional skips and exercised the
+ordinary `objectives` command from the alternate working directory. Its
+SHA-256 was `e13ef14c7ba228c1585c5ce2169da408059dd2f28c35dbb3f2f584b6abcebacd`.
+The final installed JUnit SHA-256 was
+`9b240eff680db4ed641b863610138f93f39f4c436076981fd3365e3a60c15`.
+The final source suite passed 601 tests and exercised every one of the 1,137
+changed executable lines. The JUnit SHA-256 was
+`06aacfc679015fa284bee00314f992863dd0bae9b88bed9e7057f121f8d1a86c`.
+Reuse this argument and callback comparison when reducing startup work for
+read-only status commands.
+[Primary-source findings](research.md#module-loading-for-command-metadata)
 
 ## Architecture decisions and acceptance
 

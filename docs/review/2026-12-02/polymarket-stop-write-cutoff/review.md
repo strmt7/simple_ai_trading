@@ -72,6 +72,15 @@ skips, including the cold-worker case and the late acknowledgement. The
 wheel SHA-256 was
 `a9c0c74374b8b927cbf9de23645f4e3513cf351dfc8956a914b8e66444e2177d`.
 
+Hosted Windows passed the occupied-slot and late-acknowledgement case. The
+cold-worker fixture returned an earlier transport failure. Its synthetic
+child now consumes the original bootstrap and holds the reconstructed
+socket open before delaying readiness. The test verifies the bootstrap
+marker, the unsent deadline outcome and the reaped process. The revised SDK
+suite passed all 51 tests locally. Its JUnit SHA-256 was
+`82e1c3368d2cab39d2f95d5c06e9f17220bd95037e45708b5ef154d8fe10e686`.
+[Hosted Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46916103647/job/143584392457)
+
 Continue with configured transport contention, replacement supervision and
 the intended account profile. Preserve verified outcomes and the original
 obligations through restart and requalify the exact installed implementation.

@@ -503,6 +503,8 @@
       "priority": 2,
       "scope_refs": [
         "src/simple_ai_trading/cli.py",
+        "src/simple_ai_trading/cli_parser.py",
+        "src/simple_ai_trading/polymarket_round21_cli_arguments.py",
         "src/simple_ai_trading/polymarket_recorder.py",
         "src/simple_ai_trading/binance_recovery_reads.py",
         "src/simple_ai_trading/bounded_http.py",
@@ -512,8 +514,8 @@
       ],
       "status": "partially_complete",
       "title": "Cohesive source and resource-ownership refactor",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-      "remaining": "Defer numerical handler imports on CLI help and status with exact parser and native parity. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#help-and-native-command-metadata-loading",
+      "remaining": "Defer numerical handler imports in read-only status commands with exact parser and native parity. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
     },
     {
       "depends_on": [
@@ -667,16 +669,16 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-02T15:32:46Z",
+  "updated_at_utc": "2026-12-02T15:47:44Z",
   "current_checkpoint": {
-    "inspected_production_source": "e9339c08e2383499a8fe1b0de6b2133ebab1f9c2",
+    "inspected_production_source": "d3fa662c60a2dbe908bfe423412ec67550adeb28",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "scope": "Installed validation, shared worker ownership, Stop during authenticated startup and the SDK write queue and readiness cutoff. The implementation guide lists the exact hosted revisions and pending acceptance."
+    "scope": "Installed validation, shared worker ownership, bounded Stop startup and SDK admission, and deferred CLI help and native metadata. The implementation guide lists the exact hosted revisions and pending acceptance."
   },
   "next_actions": [
     {

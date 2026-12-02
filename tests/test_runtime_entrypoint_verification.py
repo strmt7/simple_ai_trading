@@ -53,6 +53,72 @@ assert "polymarket-live" in choices
     assert result.returncode == 0, result.stderr
 
 
+def _run_without_numerical_handlers(
+    code: str, arguments: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess[str]:
+    package_root = Path(entrypoint.__file__).resolve().parents[1]
+    bootstrap = """
+import sys
+
+sys.path.insert(0, sys.argv[1])
+for name in (
+    "numpy", "numba", "scipy", "torch", "py_clob_client_v2",
+    "polymarket_client", "simple_ai_trading.cli",
+    "simple_ai_trading.polymarket_round21_cli",
+):
+    sys.modules[name] = None
+"""
+    return subprocess.run(
+        [sys.executable, "-I", "-c", bootstrap + code, str(package_root), *arguments],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (("--help",), "polymarket-live"),
+        (("train", "--help"), "--epochs"),
+        (("polymarket-live", "--help"), "--json"),
+        (("polymarket-round21-fit-core", "-h"), "--compute-backend"),
+    ],
+)
+def test_cli_help_skips_numerical_handlers(
+    arguments: tuple[str, ...], expected: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        arguments,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("usage:")
+    assert expected in result.stdout
+
+
+def test_native_command_metadata_skips_numerical_handlers() -> None:
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.command_contract import command_names\n"
+        "assert 'polymarket-live' in command_names()\n"
+        "assert 'polymarket-round21-fit-core' in command_names()\n"
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_deferred_parser_resolves_handlers_at_execution(monkeypatch) -> None:
+    args = entrypoint._build_deferred_parser().parse_args(["objectives"])
+
+    def objective_handler(selected):
+        assert selected is args
+        return 7
+
+    monkeypatch.setattr(entrypoint.cli, "command_objectives", objective_handler)
+    assert args.func(args) == 7
+
+
 def test_runtime_entrypoint_rejects_stale_installed_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

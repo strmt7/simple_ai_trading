@@ -235,3 +235,21 @@ The retained HftBacktest documentation result returned HTTP 200 with
 SHA-256 `d7f36326984d2e1890553c5dd24df796bfaff5768c3a140c62ebacc1e68dfebf`.
 The two selected NumPy release-note routes returned HTTP 404. The package
 decision uses the published wheel metadata and actual isolated installations.
+
+## Module loading for command metadata
+
+Python 3.14 specifies that a module-level `__getattr__` resolves missing
+attributes during ordinary attribute access. Direct access to the module's
+global dictionary follows the established lookup. The entry point preserves
+access to its CLI module through that hook and uses the explicit loader on
+its normal execution path. The exact document returned HTTP 200. Its
+retained result SHA-256 was
+`bfa7226763a7f866048469480cd0f1d1f19df1a9c15fcfd10d476fa6f052f83e`.
+[Python data model](https://docs.python.org/3.14/reference/datamodel.html#customizing-module-attribute-access)
+
+The Python 3.14 `importlib` documentation specifies that a relative module
+name resolves against its supplied package anchor. The deferred callbacks
+use the original handler names and the installed package as their anchor.
+The exact document returned HTTP 200. Its retained result SHA-256 was
+`b872791bb887bf62ea0646097de6a09e7ad90fad220d51ea46f7587c5e5d8a70`.
+[Python importlib documentation](https://docs.python.org/3.14/library/importlib.html#importlib.import_module)

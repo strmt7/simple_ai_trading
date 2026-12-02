@@ -39,6 +39,7 @@ from .impact_capture_frame import (
     decode_impact_capture_frame,
     encode_impact_capture_frame,
 )
+from .runtime_defaults import IMPACT_CAPTURE_DEFAULT_PAYLOAD_CAP_BYTES
 
 
 IMPACT_CAPTURE_SCHEMA_VERSION = "round-073-prospective-evidence-v8"
@@ -135,7 +136,6 @@ IMPACT_CAPTURE_V10_MAX_CROSS_FRAME_REORDER_LAG_NS = (
 )
 IMPACT_CAPTURE_INITIAL_COOLDOWN_NS = 60_000_000_000
 IMPACT_CAPTURE_SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
-IMPACT_CAPTURE_DEFAULT_PAYLOAD_CAP_BYTES = 2_147_483_648
 _AUDIT_FRAME_BATCH_SIZE = 64
 
 _RUN_ID = re.compile(r"[0-9a-f]{32}")

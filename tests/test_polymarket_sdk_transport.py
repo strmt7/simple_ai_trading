@@ -8,11 +8,11 @@ from threading import Event, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 import json
-import sys
 import time
 
 import pytest
 
+from polymarket_worker_support import isolated_worker_script
 from simple_ai_trading.polymarket import CLOB_BASE_URL
 from simple_ai_trading.polymarket_live import (
     PolymarketLiveBlocked,
@@ -1002,26 +1002,36 @@ def test_owned_write_queue_finishes_at_stop_admission_cutoff(monkeypatch):
             venue.close()
 
 
-def test_owned_stop_dispatch_cold_start_uses_admission_cutoff(monkeypatch):
+def test_owned_stop_dispatch_cold_start_uses_admission_cutoff(monkeypatch, tmp_path):
     from py_clob_client_v2.endpoints import CANCEL_ORDERS
 
+    socket_open = tmp_path / "socket-open"
+    script = """
+from pathlib import Path
+import sys
+import time
+
+sys.path.insert(0, sys.argv[1])
+from simple_ai_trading.owned_worker_channel import read_bootstrap
+
+connection, _ = read_bootstrap(int(sys.argv[2]), 16 * 1024)
+with connection:
+    Path(sys.argv[3]).touch()
+    time.sleep(60)
+"""
     monkeypatch.setattr(
         transport_module.PolymarketHttpProcess,
         "_command",
-        lambda _self, _descriptor: [
-            sys.executable,
-            "-I",
-            "-B",
-            "-c",
-            "import time; time.sleep(60)",
-        ],
+        lambda _self, descriptor: isolated_worker_script(
+            script, str(descriptor), str(socket_open)
+        ),
     )
     origin = "http://127.0.0.1:1"
     transport = PolymarketSdkTransport(
         base_url=origin, timeout_seconds=5, maximum_response_bytes=1024
     )
     try:
-        with stop_budget_scope(time.monotonic() + 0.3, time.monotonic):
+        with stop_budget_scope(time.monotonic() + 2, time.monotonic):
             check = current_stop_check()
             assert check is not None
             with order_dispatch_scope(check, method="DELETE") as admission:
@@ -1030,6 +1040,7 @@ def test_owned_stop_dispatch_cold_start_uses_admission_cutoff(monkeypatch):
                         "DELETE", origin + CANCEL_ORDERS, data=["synthetic"]
                     )
             assert admission.rejected_before_transmission
+        assert socket_open.exists()
         assert transport._client._process is None
     finally:
         transport.close()
