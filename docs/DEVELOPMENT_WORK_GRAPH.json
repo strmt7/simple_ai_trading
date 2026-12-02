@@ -567,6 +567,7 @@
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
         "tools/build_windows_beta_bundle.py",
+        "tools/release_metadata.py",
         "tools/publish_windows_beta.py",
         "tools/smoke_windows_beta_bundle.py",
         "pyproject.toml",
@@ -575,11 +576,12 @@
         "docs/review/2026-12-01/installed-profile-continuity/evidence.json",
         "docs/review/2026-12-02/windows-profile-upgrade/evidence.json",
         "docs/review/2026-12-02/release-distribution-identity/evidence.json",
+        "docs/review/2026-12-02/release-distribution-identity/source-parity.md",
         "docs/review/2026-12-01/release-reassessment/review.md"
       ],
       "status": "partially_complete",
       "title": "Mutation-free validation and portable clean-host installation",
-      "progress_evidence": "docs/review/2026-12-02/release-distribution-identity/evidence.json",
+      "progress_evidence": "docs/review/2026-12-02/release-distribution-identity/source-parity.md",
       "remaining": "Repeat the successful hosted rejection and removal smoke with the intended native package versions and exercise unavailable dependencies in a supported clean Windows installation."
     },
     {
@@ -673,7 +675,7 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-02T17:30:14Z",
+  "updated_at_utc": "2026-12-02T19:20:00Z",
   "current_checkpoint": {
     "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",

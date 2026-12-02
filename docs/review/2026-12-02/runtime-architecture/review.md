@@ -36,6 +36,25 @@ affected application modules. The inventory SHA-256 was
 `62afa9c1f49ae1bf32b078cde07a44357f6dcfb718d2822e6b998b5fded165bf`.
 [Reviewed terminal evidence ranges](../polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders)
 
+At `5f05782dea148f291a0b5b2846750641b2868eed`, app tree
+`2d033a5550e25ec018883d71cef6ac5fb9ba2fd7`, locked CPython 3.11.18
+compiled 2,200 tracked Python files and 1,058,273 physical lines with zero
+syntax failures. Git supplied every input blob. The ordered path and content
+digest was `b15595e1c09cda84b1842e5ca3a2933a2dec86dbb869d5671a3a6b6a253337c5`.
+Semantic review traced the new cash and packaging paths through their
+callers and failure behavior. The remaining source ranges still need review.
+[Cash and recovery review](../paired-spot-cash/review.md) · [Packaging review](../release-distribution-identity/source-parity.md)
+
+A private copy of the developer index refreshed in temporary storage after
+the primary disk reached its space limit. The checked intermediate worktree
+digest was `6c61b073645ec94698ffcbd3ef5ed663`. The index reported 2,319
+files and 58,731 chunks. A five-result query for earlier Spot order and
+trade ownership returned the ordinary cash implementation and its original
+close-projection test. Both source ranges were inspected directly. The query
+receipt SHA-256 is `9823a7682636df67a25f45d7ddaaee17746823ff2311737aba94334e53b0013d`.
+The verified index used a Python 3.11 wrapper with its pinned 3.11 client.
+The 3.13 wrapper failed to load the client's compiled message codec.
+
 Both tracked POSIX launchers passed `sh -n`. Both TOML files and all six
 GitHub workflow YAML files parsed. The portable syntax inventory SHA-256
 was `2ca6a25547882e35a538dc09999f8603db70a8af3720e1082b4f03ecc2145167`.

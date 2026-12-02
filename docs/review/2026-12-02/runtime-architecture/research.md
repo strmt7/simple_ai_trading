@@ -7,8 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 44
-distinct attempted pages, with 36 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 48
+distinct attempted pages, with 40 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -295,3 +295,26 @@ The timeouts page returned HTTP 200 and failed the selected text checks.
 The acceptance conclusions here use the admitted environment document and
 the observed application source and loopback behavior.
 [HTTPX environment variables](https://www.python-httpx.org/environment_variables/) · [Owned transport review](review.md#owned-transport-configuration)
+
+## Building a wheel from its source archive
+
+The Python Packaging Authority documents the default two-stage build. It
+creates a source distribution and builds the wheel from that archive.
+Wheel-only mode can build directly from the checkout. Setuptools documents
+that cached build products and egg metadata may survive a source layout
+change. A local wheel-only build retained an obsolete module in this
+checkout. The normal two-stage build omitted it. The candidate builder now
+verifies both artifacts against the selected checkout. [PyPA build guide](https://build.pypa.io/en/stable/how-to/basic-usage.html) · [Setuptools file selection and caches](https://setuptools.pypa.io/en/stable/userguide/miscellaneous.html) · [Packaging reproduction](../release-distribution-identity/source-parity.md)
+
+| Source | Native status on December 2 | Retained result SHA-256 |
+| --- | ---: | --- |
+| PyPA build guide | 200 | `c3b203bdae46d797a0a3c9a12256bb64dc8214158db04398b96ba640a34fe22c` |
+| Setuptools file selection | 200 | `2358572e8f8a6814bc9dd3f2bc51116d8e41e55fe2dbdcc64ae475278cef43e5` |
+| Pytest collection conventions | 200 | `be73efdfa5d61740b5e7c8605a105107c25489b1876bf486ff403740cfddafca` |
+| PyPA source distribution format | 200 | `24970351bec250cd3ec627365d49d8bd6cc818c9494690097ed4347ae96a22d5` |
+
+Pytest documents that an argument-free run starts from configured
+`testpaths`. Explicit arguments select their requested paths. The current
+source distribution specification names a single package-version root and
+requires `pyproject.toml` and `PKG-INFO`. The shipped archive and independently
+rebuilt wheel retain their package metadata. [Pytest discovery](https://docs.pytest.org/en/stable/explanation/goodpractices.html) · [PyPA source distribution format](https://packaging.python.org/en/latest/specifications/source-distribution-format/)

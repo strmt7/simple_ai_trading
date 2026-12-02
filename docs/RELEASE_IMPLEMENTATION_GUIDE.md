@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `e7ec9d5` passed 11,414 tests with 91 skips, eight exact original-input failures and zero errors on Python 3.13. The resting-order batch passed 616 focused tests with all 46 changed executable lines covered. | Recover the four missing source objects and the original 60-snapshot `bookTicker` population. [Original inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) · [Resting-order verification](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) |
-| Hosted Linux | `e7ec9d5` passed 11,381 tests with 98 skips, eight exact original-input failures and zero errors. Coverage passed on all 46 changed executable lines. The POSIX launchers and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634854978) |
+| Local Linux | The packaging candidate passed 11,459 tests with 91 skips and zero errors. Eight failures match the missing original inputs. One current-commit provenance test detected the staged manifest. | Verify that test on clean published source and recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/release-distribution-identity/source-parity.md) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Hosted Linux | `ebbd0a4ef` passed 11,408 tests with 98 skips, eight exact original-input failures and zero errors. Coverage passed on all 179 changed executable lines. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/46939661142/job/143670482035) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `e7ec9d5` passed 833 terminal, recovery and worker tests and 312 Polymarket tests. The native keyboard and DPI probe, two SQLite 3.53.1 installs, held-reader Stop and older-install retirement passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855782) |
+| Native Windows | `5f05782de` passed 840 terminal, recovery and worker tests and 312 Polymarket tests. The 24-cycle interrupted-order resource test, installed profile continuity and native UI steps passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/46944957095/job/143690424144) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `e7ec9d5`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=e7ec9d50904ef95491d81c940dd47700d9f131c2) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | Python runtime | The base lock selects a published NumPy wheel on Python 3.14. The hosted and local installed scopes each passed 126 tests with 16 optional skips on `e7ec9d5`. Python 3.12 passed all 19 native HftBacktest normalization cases with the original NumPy pin. | Qualify accelerated features on their intended device profiles. [Runtime compatibility](review/2026-12-02/python-runtime-compatibility/review.md) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855656) |
@@ -39,7 +39,7 @@ retiring the old tracked runtime paths and restoring their exact bytes in an
 isolated checkout. Eight original-input cases remain.
 [Linux baseline](https://github.com/strmt7/simple_ai_trading/actions/runs/46745166368/job/142992756840) · [Funding evidence](review/2026-12-01/retained-funding-test-inputs/evidence.json) · [Restoration](review/2026-12-02/historical-input-restoration/review.md)
 
-The final local full-suite JUnit SHA-256 was
+The earlier clean local full-suite JUnit SHA-256 was
 `cb5e727697a61abcb09c8b66af5965d480c4ca31aa195c03c14c53e07a824f2f`.
 The eight-case failure identity digest stayed
 `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
@@ -53,9 +53,11 @@ software routes with offline fixtures until native data, account scope,
 capital and model acceptance are independently available for the specific
 profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#financial-decision-protocol)
 
-The source review has an exact tracked-path inventory and its first
-line-bound runtime audit. Its architecture targets cover independent
-observable control, replay and distinct per-venue execution acceptance.
+The source review has an exact tracked-path inventory and caller-level
+audits of control, reconciliation, capital, packaging and model budgets.
+At `5f05782de` the locked 3.11 compiler accepted all 2,200 tracked Python
+files. Its architecture targets cover independent observable control,
+replay and distinct per-venue execution acceptance.
 Primary documentation identifies a linked SQLite version and checkpoint
 qualification step for the installed runtime control store.
 [Architecture review](review/2026-12-02/runtime-architecture/review.md) · [Primary-source research](review/2026-12-02/runtime-architecture/research.md)
@@ -134,8 +136,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    records retain their bytes. Use the intended version pair at release acceptance.
 5. Reject an incomplete update archive, then launch A and revalidate the profile.
    Check both bundle distribution names and the installed wheel version against
-   the source project. Build the wheel from its source distribution and verify
-   each packaged Python module against the checkout. After Stop, remove A's
+   the source project. Build the wheel from its source distribution. Verify
+   all application modules in both archives and the source archive's build
+   manifest against the checkout. Rebuild the supplied archive and compare
+   wheel member contents. [Artifact parity rehearsal](review/2026-12-02/release-distribution-identity/source-parity.md)
+   After Stop, remove A's
    isolated program directory and confirm B still reads the original pending
    journal and enrollments. Exercise
    unavailable dependencies on a supported clean Windows host. The locked Linux
@@ -234,8 +239,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    intent pending when a required unit or attribution is unavailable.
    Completed Spot pairs with identified, dated fills and restored nonquote
    units now enter the shared cash policy. Preserve native receipts and the
-   prior revision through any extension. Next, bind first-leg expenses before
-   a second acquisition, qualify residual lot basis and marks, and provide
+   prior revision through any extension. Active quote commissions now enter
+   the signed policy before a second acquisition. Check previously used native
+   identities before a follow-up order, qualify residual lot basis and marks, and provide
    explicit original-source recovery for older undated settlements. Exercise
    accounting after a lost response at each stage. [Receipt and cash review](review/2026-12-02/paired-spot-cash/review.md)
 3. Extend the existing application transaction with retryable, versioned

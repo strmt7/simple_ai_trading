@@ -104,6 +104,7 @@ python = "3.13"
 
 [tool.pytest.ini_options]
 addopts = ["-q"]
+testpaths = ["tests"]
 
 [tool.ruff]
 # Retained third-party evidence is data, never an authored formatting target.

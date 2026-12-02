@@ -150,6 +150,11 @@ unchanged Windows resource limits still exercise all 24 interrupted pairs.
 The portable run completed 48 submissions and 48 recovery reads with zero
 net quote movement. [Original Windows result](https://github.com/strmt7/simple_ai_trading/actions/runs/46939661142/job/143670482519)
 
+Hosted Windows passed the 24-cycle resource check on `5f05782de`, with
+840 terminal and recovery cases and 312 Polymarket cases passing. The
+installed Python 3.14 job passed 126 cases with 16 optional skips.
+[Windows run](https://github.com/strmt7/simple_ai_trading/actions/runs/46944957095/job/143690424144) · [Installed run](https://github.com/strmt7/simple_ai_trading/actions/runs/46944957095/job/143690424827)
+
 | Reviewed path | Original boundary examined | Candidate Git blob |
 | --- | --- | --- |
 | `binance_spot_roundtrip_intents.py` | Commission extraction, fill validation and signed movements | `309b493fe7280dad1a6f6450f9e4c40bb6d48a87` |

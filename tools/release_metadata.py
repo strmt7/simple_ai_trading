@@ -8,10 +8,11 @@ import json
 import os
 import re
 import sys
+import tarfile
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 SEMVER_PATTERN = re.compile(
@@ -126,14 +127,21 @@ def python_distributions(directory: Path, *, package_version: str) -> tuple[Path
     return wheel, sdist
 
 
-def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
-    """Bind the packaged Python modules to the candidate source tree."""
+def _checkout_modules(repo_root: Path) -> dict[str, Path]:
     source = repo_root / "src"
-    expected = {
+    modules = {
         path.relative_to(source).as_posix(): path
         for path in (source / "simple_ai_trading").rglob("*.py")
         if path.is_file()
     }
+    if not modules:
+        raise ValueError("checkout contains no application Python sources")
+    return modules
+
+
+def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
+    """Bind the packaged Python modules to the candidate source tree."""
+    expected = _checkout_modules(repo_root)
     with ZipFile(wheel) as archive:
         modules = [
             member
@@ -142,11 +150,7 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
             and member.filename.endswith(".py")
         ]
         members = {member.filename: member for member in modules}
-        if (
-            not expected
-            or members.keys() != expected.keys()
-            or len(members) != len(modules)
-        ):
+        if members.keys() != expected.keys() or len(members) != len(modules):
             raise ValueError("wheel Python source set differs from the checkout")
         for name, path in expected.items():
             member = members[name]
@@ -155,6 +159,40 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
                 or archive.read(member) != path.read_bytes()
             ):
                 raise ValueError(f"wheel Python source content differs: {name}")
+
+
+def verify_sdist_sources(repo_root: Path, sdist: Path) -> None:
+    """Check the build manifest and each application module in the source archive."""
+    remaining = {
+        f"src/{name}": path for name, path in _checkout_modules(repo_root).items()
+    }
+    remaining["pyproject.toml"] = repo_root / "pyproject.toml"
+    root_name = sdist.name.removesuffix(".tar.gz")
+    try:
+        with tarfile.open(sdist, "r|gz") as archive:
+            for member in archive:
+                path = PurePosixPath(member.name)
+                if path.parts[:1] != (root_name,) or ".." in path.parts:
+                    raise ValueError("source distribution has an unexpected root")
+                name = path.relative_to(root_name).as_posix()
+                if name != "pyproject.toml" and not (
+                    name.startswith("src/simple_ai_trading/") and name.endswith(".py")
+                ):
+                    continue
+                source = remaining.pop(name, None)
+                if source is None or not member.isfile():
+                    raise ValueError(
+                        f"source distribution has an unexpected or repeated file: {name}"
+                    )
+                if member.size == source.stat().st_size:
+                    with archive.extractfile(member) as reader:
+                        if reader.read() == source.read_bytes():
+                            continue
+                raise ValueError(f"source distribution content differs: {name}")
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise ValueError("unreadable source distribution") from exc
+    if remaining:
+        raise ValueError(f"source distribution is missing {min(remaining)}")
 
 
 def write_github_env(path: Path, values: dict[str, str]) -> None:

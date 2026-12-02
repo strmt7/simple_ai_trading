@@ -1,0 +1,72 @@
+# Candidate wheel and source archive parity
+
+The portable builder accepted a current wheel with the earlier source archive
+`d0c24ca80e80c3b660c187a69ccbdf5053a7e201fb1fc11d3b39ff0e18aff0a0`.
+Both carried package version `0.1.0b1`. The archive omitted the wheel's
+`binance_spot_roundtrip_cash.py` module. Its filename, size and version all
+passed the original checks.
+
+The builder and the installed Python 3.14 CI job now check each archive's
+complete application module names and bytes against the checkout. The
+source archive must also carry the checkout's exact `pyproject.toml` in
+its expected distribution directory. Verification streams the compressed
+archive once. Repeated entries, absent modules, changed content and
+unreadable archives reject the candidate before a ZIP is created.
+Additional test and documentation files in the distribution are valid.
+
+The normal builder rejected the original mixed candidate at the changed
+`autonomous.py` when the two manifests still matched. It subsequently
+rejected a source archive with all 600 current module bodies and the
+previous manifest. The valid inputs produced an 18-member portable archive.
+The packaged Python artifacts matched the originals byte for byte. The
+earlier archive and wheel also passed against their own original Git tree
+`e7ec9d50904ef95491d81c940dd47700d9f131c2` with 599 modules.
+The native fixture was a previously cross-compiled x86-64 Windows GUI executable.
+This exercise covered bundle assembly on Linux. Native execution has its
+own hosted and target-desktop gates.
+
+| Final rehearsal artifact | SHA-256 |
+| --- | --- |
+| Current wheel | `0fb7960bc3529c9e71dea63aae07b2243e47f743450fd27bd478a6b9b5c9efde` |
+| Current source archive | `7ee145cc67f4d0f38cf3b7d6a5bbf1c29cb1e02ca7f33231edcca3a35b60aa2e` |
+| Local portable validation archive | `995cad8f1b0b628e24685f0687a19af98e5feceaaa4d3b273f6131fe8aad6a08` |
+| Independently rebuilt wheel | `ebefd7bc946646e35fa318eb50b39b3a7cf6da6df2915b41f4d9ac47d1ade121` |
+
+The wheel rebuilt directly from the supplied source archive had the same
+606 member names and identical uncompressed contents, including its
+metadata and RECORD. The separate ZIP digests above retain the actual
+build results. The source archive's top-level `PKG-INFO` matched the wheel's
+`METADATA` byte for byte, including its Python range and 37 dependency
+entries. Metadata SHA-256
+`622f1aa605beb50b74840fa1243305570ae722c422f224b7527e0ec44f9a22e6`.
+Locked Python 3.11.18, Python 3.13.5 and installed Python
+3.14.10 each passed all 103 packaging and development-contract cases.
+All 36 changed executable tooling lines were covered.
+
+During a simultaneous sdist build and default pytest invocation, discovery
+entered setuptools' temporary copy of the test suite. It reported 1,019
+collection errors. Every tracked Python test belongs to `tests/`. Default
+discovery now starts there. A controlled duplicate-tree rehearsal selected
+the checkout test once and preserved explicit-path selection of either tree.
+The native C++ presentation tests retain their separate build and runner.
+
+The full local Python 3.13 suite reported 11,459 passes, 91 skips, nine
+failures and zero errors. Eight cases require the previously identified
+original study inputs. The ninth explicitly checks that the current
+commit, index and working copy agree on `pyproject.toml`. It detected the
+staged discovery setting. The JUnit SHA-256 is
+`fa887fff8e8c973ca8e635c72d7e13f772a4c2dc2ef3b8fb9ddc86cdeae3de7a`.
+
+A separate omission rehearsal removed only the top-level `PKG-INFO` from
+the valid sdist. The builder still accepted it. Require and compare core
+package identity in the normal bundle and installed-wheel checks.
+
+| Reviewed path | Code examined | Git blob |
+| --- | --- | --- |
+| `tools/release_metadata.py` | Distribution names, module map, wheel member and streamed source comparisons | `b4a578cebe30ec14f8448793411f81bf8ea614ff` |
+| `tools/build_windows_beta_bundle.py` | Complete support list, validation order, archive creation and cleanup | `c9b25efbd7cb3c7bbf468f98de80bd22bf0dd107` |
+| `tests/test_release_workflow.py` | Actual archive fixtures, package mismatch and normal builder tests | `da01e44ef9f1981fc767cdbae5939e94930dffd7` |
+| `.github/workflows/ci.yml` | Locked installed-wheel build, both archive checks and runtime import path | `8c241423c423ace4c416ee66d319075fddc0d04e` |
+| `pyproject.toml` | Test discovery, installed package and build configuration | `43d62d44742d8850873c209cc499c31062792980` |
+
+[Publisher research](../runtime-architecture/research.md#building-a-wheel-from-its-source-archive) · [Installed version and retirement evidence](evidence.json)

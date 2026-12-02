@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tarfile
 from types import SimpleNamespace
 from unittest.mock import Mock
 from zipfile import ZipFile
@@ -153,6 +155,19 @@ def candidate(tmp_path):
     return tmp_path, metadata, files
 
 
+def write_source_archive(path, members, *, root_name=None):
+    root = root_name or path.name.removesuffix(".tar.gz")
+    with tarfile.open(path, "w:gz") as archive:
+        for name, body in [("", None), *members]:
+            member = tarfile.TarInfo(f"{root}/{name}".rstrip("/"))
+            if body is None:
+                member.type = tarfile.DIRTYPE
+                archive.addfile(member)
+            else:
+                member.size = len(body)
+                archive.addfile(member, io.BytesIO(body))
+
+
 @pytest.fixture
 def bundle_inputs(candidate, tmp_path):
     output, metadata, _ = candidate
@@ -178,10 +193,23 @@ def bundle_inputs(candidate, tmp_path):
             root / "src/simple_ai_trading/local-only.py",
             "simple_ai_trading/local-only.py",
         )
-    wheel.with_name(f"{wheel.name}.sha256").write_text(
-        f"{hashlib.sha256(wheel.read_bytes()).hexdigest()}  {wheel.name}\n",
-        encoding="utf-8",
+    (sdist,) = (output / "python-dist").glob("*.tar.gz")
+    write_source_archive(
+        sdist,
+        [
+            ("pyproject.toml", (root / "pyproject.toml").read_bytes()),
+            (
+                "src/simple_ai_trading/local-only.py",
+                (root / "src/simple_ai_trading/local-only.py").read_bytes(),
+            ),
+            ("tests/test_unshipped.py", b""),
+        ],
     )
+    for artifact in (wheel, sdist):
+        artifact.with_name(f"{artifact.name}.sha256").write_text(
+            f"{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n",
+            encoding="utf-8",
+        )
     # The publication fixture supplies a placeholder at the final ZIP path.
     (output / f"{metadata.package_base}-portable.zip").unlink()
     return root, output, metadata
@@ -244,6 +272,62 @@ def test_portable_bundle_rejects_wheel_sources_that_differ_from_checkout(
             archive.writestr("simple_ai_trading/deleted.py", b"obsolete\n")
 
     with pytest.raises(ValueError, match=message):
+        build_bundle(root, output, metadata)
+    assert list(output.glob("*.zip")) == []
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "extra",
+        "missing",
+        "content",
+        "metadata",
+        "missing_metadata",
+        "duplicate",
+        "root",
+        "directory",
+        "unreadable",
+    ],
+)
+def test_portable_bundle_rejects_mismatched_source_archive_before_output(
+    bundle_inputs, damage
+):
+    root, output, metadata = bundle_inputs
+    (sdist,) = (output / "python-dist").glob("*.tar.gz")
+    name = "src/simple_ai_trading/local-only.py"
+    original = (root / name).read_bytes()
+    members = []
+    if damage != "missing_metadata":
+        manifest = (
+            b"older manifest"
+            if damage == "metadata"
+            else (root / "pyproject.toml").read_bytes()
+        )
+        members.append(("pyproject.toml", manifest))
+    if damage != "missing":
+        body = b"x" * len(original) if damage == "content" else original
+        members.append((name, None if damage == "directory" else body))
+    if damage == "extra":
+        members.append(("src/simple_ai_trading/retired.py", b"old"))
+    if damage == "duplicate":
+        members.append((name, original))
+    if damage == "unreadable":
+        sdist.write_bytes(b"unfinished source archive")
+    else:
+        write_source_archive(
+            sdist, members, root_name="other-0.1.0b1" if damage == "root" else None
+        )
+
+    with pytest.raises(ValueError, match="source distribution"):
+        build_bundle(root, output, metadata)
+    assert list(output.glob("*.zip")) == []
+
+
+def test_portable_bundle_requires_the_original_package_checkout(bundle_inputs):
+    root, output, metadata = bundle_inputs
+    (root / "src/simple_ai_trading/local-only.py").unlink()
+    with pytest.raises(ValueError, match="checkout contains no application"):
         build_bundle(root, output, metadata)
     assert list(output.glob("*.zip")) == []
 
