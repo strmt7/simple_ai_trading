@@ -414,6 +414,40 @@ def test_worker_session_timeout_includes_queue_time() -> None:
         assert session._process is None
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("model_name", None),
+        ("endpoint", None),
+        ("timeout_seconds", "1"),
+        ("minimum_free_ram_gb", 10**400),
+        ("minimum_free_vram_gb", True),
+    ],
+    ids=[
+        "model-type",
+        "endpoint-type",
+        "text-timeout",
+        "oversized-ram",
+        "boolean-vram",
+    ],
+)
+def test_runtime_config_rejects_unrepresentable_fields(field, value):
+    values = {"model_name": _session_envelope().model_name, field: value}
+
+    with pytest.raises(ValueError, match="runtime configuration differs"):
+        Round74AIRuntimeConfig(**values).validate()
+
+
+@pytest.mark.parametrize("timeout", [10**400, 1e100], ids=["huge-int", "huge-float"])
+def test_worker_session_rejects_unrepresentable_wait_before_starting(
+    monkeypatch, timeout
+):
+    with Round74AIWorkerSession() as session:
+        monkeypatch.setattr(session, "_start", lambda: pytest.fail("worker started"))
+        with pytest.raises(ValueError, match="worker session timeout differs"):
+            session.request(_session_envelope(), timeout_seconds=timeout)
+
+
 def test_worker_session_timeout_includes_startup_before_send(monkeypatch) -> None:
     sender, reader = socket.socketpair()
     with sender, reader, Round74AIWorkerSession() as session:
@@ -962,7 +996,8 @@ def test_runtime_rejects_non_loopback_or_relaxed_resource_policy() -> None:
         ).validate()
 
 
-def test_declared_model_batch_unload_is_digest_bound_and_verified() -> None:
+@pytest.mark.parametrize("suffix", ["", "/"], ids=["canonical", "trailing-slash"])
+def test_declared_model_batch_unload_is_digest_bound_and_verified(suffix) -> None:
     loaded = OllamaResidencyReport(
         requested_model="fino1:8b",
         status="gpu_resident",
@@ -985,7 +1020,9 @@ def test_declared_model_batch_unload_is_digest_bound_and_verified() -> None:
         return {"done": True}
 
     unloaded = unload_round74_ai_model(
-        Round74AIRuntimeConfig(model_name="fino1:8b"),
+        Round74AIRuntimeConfig(
+            model_name="fino1:8b", endpoint=f"http://127.0.0.1:11434{suffix}"
+        ),
         _manifest(),
         residency_inspector=lambda *_args, **_kwargs: next(reports),
         provider_poster=post,
@@ -1004,7 +1041,10 @@ def test_declared_model_batch_unload_is_digest_bound_and_verified() -> None:
     assert sleeps == [0.25]
 
 
-def test_declared_model_batch_preload_is_provenance_bound_and_gpu_verified() -> None:
+@pytest.mark.parametrize("suffix", ["", "/"], ids=["canonical", "trailing-slash"])
+def test_declared_model_batch_preload_is_provenance_bound_and_gpu_verified(
+    suffix,
+) -> None:
     unloaded = _unloaded_residency("", "fino1:8b", 1.0)
     loaded = OllamaResidencyReport(
         requested_model="fino1:8b",
@@ -1031,7 +1071,9 @@ def test_declared_model_batch_preload_is_provenance_bound_and_gpu_verified() -> 
         }
 
     result = preload_round74_ai_model(
-        Round74AIRuntimeConfig(model_name="fino1:8b"),
+        Round74AIRuntimeConfig(
+            model_name="fino1:8b", endpoint=f"http://127.0.0.1:11434{suffix}"
+        ),
         _manifest(),
         capability_detector=lambda _config: _capability(),
         provenance_resolver=lambda *_args: (MODEL_DIGEST, METADATA_DIGEST),

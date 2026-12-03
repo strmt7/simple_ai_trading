@@ -161,6 +161,30 @@ def test_terminal_collection_retains_without_applying_or_rearming(
     assert len(children) == 1  # Cached evidence never refreshes an account.
 
 
+@pytest.mark.parametrize(
+    "timeout",
+    [True, float("nan"), float("inf"), 10**400],
+    ids=["boolean", "nan", "infinite", "outside-float-range"],
+)
+def test_invalid_recovery_timeout_is_rejected_before_startup(
+    tmp_path, monkeypatch, timeout
+):
+    _, position, client_id, _, _ = _stage(tmp_path)
+    monkeypatch.setattr(
+        module, "_http_process", lambda **kwargs: pytest.fail("worker started")
+    )
+
+    with pytest.raises(OpenIntentError, match="between 1 and 60 seconds"):
+        module.BinanceRecoveryReadClient(
+            scope=_scope(),
+            symbol=position.symbol,
+            client_id=client_id,
+            api_key="offline-placeholder",
+            api_secret="offline-secret",
+            timeout_seconds=timeout,
+        )
+
+
 def test_zero_fill_uses_only_order_read(
     tmp_path, enrolled_binance_runtime, native_reads
 ):

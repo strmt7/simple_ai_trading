@@ -338,6 +338,12 @@ feedback and recover the original closed ledger before rebuilding statistics
 or learning feedback.
 [Retained local evidence](review/2026-12-02/runtime-architecture/review.md#retained-profile-evidence-and-close-quantities)
 
+An ordinary recorded close can complete when its derived learning file
+cannot be written. Use the retained position pair and resolved intent to
+verify the close. A later learning read can rebuild the file from the
+original closed ledger.
+[Recorded close and feedback behavior](review/2026-12-02/runtime-architecture/review.md#bounded-local-recovery-and-model-provider-exchanges)
+
 Position storage validates the numeric type and finite range of required
 cash values before publishing a change. A Boolean cash entry makes the
 selected monetary projection unavailable. If individually valid amounts

@@ -1265,3 +1265,43 @@ The source distribution SHA-256 was
 The full local suite recorded 11,679 passes, 91 skips, the same eight exact
 original-input failures and zero errors. The raw JUnit SHA-256 was
 `bf75f0600e3d8aa4d22509688fdf5e652deec68348430dbde3d5d478dc1b5c3f`.
+
+## Bounded local recovery and model provider exchanges
+
+The injected HTTP transport now charges admission time to the same response
+window. It recomputes the connect, read, write and pool timeouts before
+transmission. An exhausted window produces zero recorded transmissions.
+Invalid native recovery durations produce the existing validation result
+before the owned reader is started. Explicit Binance recovery still uses one
+deadline for its exact order and trade-page reads.
+
+Ordinary owned closes can finish updating the original intent after a
+learning file write failure. The trade and its inventory were already
+committed as a pair. The close reports a bounded cache warning and the reader
+can rebuild learning feedback from the retained ledger. The explicit stopped
+application keeps its existing digest-bound retry behavior. Paper closes
+reject excess quantity outside their tolerance. Close mode must match for
+positions or fills with a recorded exchange order identity.
+
+Round 74 parent and worker provider requests use a direct loopback
+connection and accept the response to the selected API operation.
+Provenance and residency use the same path. A redirect or an incomplete
+body fails before the response can qualify a model. Provider responses
+retain the existing JSON and byte checks. Noncanonical worker durations
+and waits the platform cannot represent fail before worker or provider
+access. Integer durations retain their exact envelope digest.
+
+The focused Python 3.13 scope passed 1,048 cases with three skips. The
+direct residency fixture brought changed executable line coverage to
+63 of 63. Locked Python 3.11 passed 130 cases. The installed Python 3.14
+wheel passed 90 cases with byte parity against the reviewed source.
+The wheel SHA-256 was
+`8cf3a4dfe659dc5bf2cb088f0951df723e58912bafec434b3653dc6afee3d38a`.
+The source distribution SHA-256 was
+`f26b964dda3552470624b524e33a300f4735857f0753b3c71455f5b2431c86b5`.
+
+The full local suite recorded 11,722 passes, 91 skips, the same eight exact
+original-input failures and zero errors. Its raw JUnit SHA-256 was
+`1bf151b8740c55b2b13abb1e0b53108ebb3fe9f283a018e463d9d85594f087a8`.
+The direct fixture used for changed-line coverage also passed in the
+rebuilt wheel after the full suite had started.

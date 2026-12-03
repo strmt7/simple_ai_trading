@@ -235,7 +235,8 @@ def test_worker_session_rejects_model_identity_drift_and_terminates() -> None:
     assert completed == [2]
 
 
-def test_worker_accepts_only_pinned_fully_gpu_resident_result() -> None:
+@pytest.mark.parametrize("suffix", ["", "/"], ids=["canonical", "trailing-slash"])
+def test_worker_accepts_only_pinned_fully_gpu_resident_result(suffix) -> None:
     posted: list[tuple[str, dict[str, object]]] = []
 
     def post(
@@ -247,7 +248,7 @@ def test_worker_accepts_only_pinned_fully_gpu_resident_result() -> None:
         return _response()
 
     result = execute_round74_ai_worker(
-        _envelope(),
+        replace(_envelope(), endpoint=f"{ROUND74_AI_WORKER_ENDPOINT}{suffix}"),
         post_json=post,
         provenance_resolver=lambda *_: (
             MODEL_DIGEST,
@@ -411,3 +412,177 @@ def test_worker_rejects_incomplete_or_wrong_model_response() -> None:
             ),
             residency_inspector=_residency,
         )
+
+
+@pytest.mark.parametrize(
+    "timeout", [True, "2", 10**400], ids=["boolean", "text", "outside-float-range"]
+)
+def test_worker_rejects_noncanonical_timeout_before_provider_access(timeout):
+    envelope = replace(_envelope(), timeout_seconds=timeout)
+
+    with pytest.raises(ValueError, match="worker timeout differs"):
+        execute_round74_ai_worker(
+            envelope,
+            provenance_resolver=lambda *_args: pytest.fail("provider reached"),
+        )
+
+
+def test_worker_preserves_an_integer_timeout_in_the_envelope_digest():
+    envelope = replace(_envelope(), timeout_seconds=2)
+
+    restored = Round74AIWorkerEnvelope.from_dict(envelope.as_dict())
+
+    assert restored.envelope_sha256 == envelope.envelope_sha256
+
+
+@pytest.mark.parametrize("role", ["parent", "worker", "provenance", "residency"])
+@pytest.mark.parametrize("response", ["complete", "redirect", "truncated"])
+def test_round74_provider_admits_only_the_direct_local_response(
+    monkeypatch, role, response
+):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from simple_ai_trading import impact_absorption_ai_runtime as runtime
+    from simple_ai_trading import impact_absorption_ai_worker as worker
+
+    requests_seen = []
+    model_name = _envelope().model_name
+    metadata = {
+        "model_info": {"general.parameter_count": 2_000_000_000},
+        "details": {"parameter_size": "2B"},
+    }
+    replies = {
+        "/api/chat": {"done": True},
+        "/api/ps": {"models": []},
+        "/api/tags": {"models": [{"name": model_name, "digest": MODEL_DIGEST}]},
+        "/api/show": metadata,
+        "/different-route": {"done": True},
+    }
+
+    class LocalProvider(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.reply()
+
+        def do_GET(self):
+            self.reply()
+
+        def reply(self):
+            requests_seen.append((self.command, self.path))
+            self.send_response(302 if response == "redirect" else 200)
+            if response == "redirect":
+                self.send_header("Location", "/different-route")
+                content = b""
+            else:
+                content = json.dumps(replies[self.path]).encode("utf-8")
+            announced_length = len(content) + int(response == "truncated")
+            self.send_header("Content-Length", str(announced_length))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, *_args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), LocalProvider) as server:
+        server_thread = Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.01}
+        )
+        server_thread.start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        monkeypatch.setattr(runtime, "ROUND74_AI_WORKER_ENDPOINT", origin)
+        monkeypatch.setattr(worker, "ROUND74_AI_WORKER_ENDPOINT", origin)
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+        monkeypatch.setenv("no_proxy", "")
+        if role == "provenance":
+
+            def call():
+                return worker._real_provenance(origin, model_name, 1.0)
+
+            expected_result = (MODEL_DIGEST, worker._canonical_sha256(metadata))
+            expected_requests = [("GET", "/api/tags"), ("POST", "/api/show")]
+        elif role == "residency":
+
+            def call():
+                return worker._real_residency(
+                    origin, model_name, 1.0, MODEL_DIGEST
+                ).status
+
+            expected_result = "unloaded"
+            expected_requests = [("GET", "/api/ps")]
+        else:
+            post = (
+                runtime._post_provider_json if role == "parent" else worker._post_json
+            )
+
+            def call():
+                return post(origin + "/api/chat", {"model": model_name}, 1.0)
+
+            expected_result = {"done": True}
+            expected_requests = [("POST", "/api/chat")]
+        try:
+            if response == "complete":
+                assert call() == expected_result
+            else:
+                error = (
+                    "provider request failed"
+                    if response == "redirect"
+                    else "provider response is incomplete"
+                )
+                with pytest.raises(ValueError, match=error):
+                    call()
+                expected_requests = expected_requests[:1]
+            assert requests_seen == expected_requests
+        finally:
+            server.shutdown()
+            server_thread.join()
+
+
+@pytest.mark.parametrize(
+    ("response_bytes", "maximum_bytes", "error"),
+    [
+        (b'{"done":true}', 8, "response is too large"),
+        (b'{"broken":', 64, "response is invalid"),
+    ],
+    ids=["oversized", "invalid-json"],
+)
+def test_round74_provider_validates_complete_body(
+    monkeypatch, response_bytes, maximum_bytes, error
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from simple_ai_trading import impact_absorption_ai_worker as worker
+
+    response = SimpleNamespace(
+        status=200, length=0, read=lambda limit: response_bytes[:limit]
+    )
+    connection = SimpleNamespace(
+        request=lambda *_args: None,
+        getresponse=lambda: nullcontext(response),
+        close=lambda: None,
+    )
+    monkeypatch.setattr(worker, "HTTPConnection", lambda *_args, **_kwargs: connection)
+    monkeypatch.setattr(
+        worker, "ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES", maximum_bytes
+    )
+
+    with pytest.raises(ValueError, match=error):
+        worker._post_json(worker.ROUND74_AI_WORKER_ENDPOINT + "/api/chat", {}, 1.0)
+
+
+def test_round74_provider_rejects_an_unknown_route_and_unavailable_connection(
+    monkeypatch,
+):
+    from simple_ai_trading import impact_absorption_ai_worker as worker
+
+    def connection_unavailable(*_args, **_kwargs):
+        raise ConnectionRefusedError("synthetic connection failure")
+
+    monkeypatch.setattr(worker, "HTTPConnection", connection_unavailable)
+    with pytest.raises(ValueError, match="provider route differs"):
+        worker._provider_json(
+            worker.ROUND74_AI_WORKER_ENDPOINT + "/different-route", 1.0
+        )
+    with pytest.raises(ValueError, match="provider request failed"):
+        worker._provider_json(worker.ROUND74_AI_WORKER_ENDPOINT + "/api/tags", 1.0)

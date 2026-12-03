@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import math
+from sys import float_info
 from time import monotonic
 from typing import Mapping, Protocol
 
@@ -25,8 +25,11 @@ class HttpDispatchAdmission(Protocol):
 
 
 def validate_http_limits(timeout_seconds: float, maximum_response_bytes: int) -> float:
-    timeout = float(timeout_seconds)
-    if not math.isfinite(timeout) or timeout <= 0:
+    try:
+        timeout = float(timeout_seconds)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("HTTP timeout must be finite and positive") from None
+    if isinstance(timeout_seconds, bool) or not 0 < timeout <= float_info.max:
         raise ValueError("HTTP timeout must be finite and positive")
     if (
         isinstance(maximum_response_bytes, bool)
@@ -54,7 +57,7 @@ def resolve_http_deadline(
     if caller_deadline is not None and (
         isinstance(caller_deadline, bool)
         or not isinstance(caller_deadline, (int, float))
-        or not math.isfinite(caller_deadline)
+        or not -float_info.max <= caller_deadline <= float_info.max
     ):
         raise ValueError("HTTP caller deadline is invalid")
     deadline = now + timeout_seconds
@@ -121,6 +124,11 @@ class BoundedHttpTransport:
         )
         if admission is not None:
             admission.assert_current()
+            now = monotonic()
+            if now >= deadline:
+                raise HttpTransportError(
+                    "HTTP response deadline exceeded before dispatch"
+                )
         try:
             if admission is not None:
                 admission.begin_transmission()

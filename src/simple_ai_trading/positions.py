@@ -23,6 +23,7 @@ when read. The files remain readable with ``python -m json.tool``.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sqlite3
 import time
@@ -590,7 +591,7 @@ class PositionsStore:
 
     def record_close(self, trade: ClosedTrade) -> ClosedTrade:
         self._record_close_pair(trade)
-        write_learning_feedback(self)
+        _refresh_learning_after_close(self)
         return trade
 
     def _record_close_pair(
@@ -681,7 +682,11 @@ class PositionsStore:
             or trade.side != position.side
             or (
                 trade.dry_run != position.dry_run
-                and (trade.close_client_order_id or trade.close_exchange_order_id)
+                and (
+                    position.open_exchange_order_id
+                    or trade.close_client_order_id
+                    or trade.close_exchange_order_id
+                )
             )
         ):
             raise ValueError("close fill does not match the selected position")
@@ -709,21 +714,19 @@ class PositionsStore:
             native_remainder = Fraction(str(position.qty)) - Fraction(str(trade.qty))
             if native_remainder < 0:
                 raise ValueError("native close exceeds remaining owned inventory")
-            native_remaining_qty = float(native_remainder)
-            if Fraction(str(native_remaining_qty)) != native_remainder:
+            if native_remainder == 0:
+                return None
+            remaining_qty = float(native_remainder)
+            if Fraction(str(remaining_qty)) != native_remainder:
                 raise ValueError("signed close remainder cannot be represented exactly")
-        tolerance = max(1e-12, open_qty * 1e-8)
-        fully_closed = (
-            native_remainder == 0
-            if native_quantity
-            else close_qty >= open_qty - tolerance
-        )
-        if fully_closed:
-            return None
+        else:
+            tolerance = max(1e-12, open_qty * 1e-8)
+            if close_qty - open_qty > tolerance:
+                raise ValueError("paper close exceeds remaining inventory")
+            if close_qty >= open_qty - tolerance:
+                return None
+            remaining_qty = open_qty - close_qty
 
-        remaining_qty = (
-            native_remaining_qty if native_quantity else max(0.0, open_qty - close_qty)
-        )
         return replace(
             position,
             qty=remaining_qty,
@@ -752,7 +755,7 @@ class PositionsStore:
             create=create,
             observed_spot_trades=observed_spot_trades,
         )
-        write_learning_feedback(self)
+        _refresh_learning_after_close(self)
         return trade
 
     def remove_open(self, position_id: str) -> bool:
@@ -1253,6 +1256,15 @@ def write_learning_feedback(
         )
         _persist_learning_feedback(store, report)
         return report
+
+
+def _refresh_learning_after_close(store: PositionsStore) -> None:
+    try:
+        write_learning_feedback(store)
+    except (OSError, ValueError):
+        logging.getLogger(__name__).warning(
+            "Learning feedback could not be refreshed after the close was recorded."
+        )
 
 
 def _learning_source_digest(body: bytes | None) -> str:

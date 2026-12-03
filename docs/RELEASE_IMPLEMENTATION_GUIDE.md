@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The retained profile evidence candidate passed 11,679 tests with 91 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#retained-profile-evidence-and-close-quantities) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
-| Hosted Linux | `be31a1af` passed 11,564 tests with 98 skips, eight exact original-input failures and zero errors. All 76 changed lines ran. Launcher smoke and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47110952208/job/144282030364) |
+| Local Linux | The recovery and provider exchange candidate passed 11,722 tests with 91 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#bounded-local-recovery-and-model-provider-exchanges) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Hosted Linux | `4eabf883` passed 11,599 tests with 98 skips, eight exact original-input failures and zero errors. The changed-line check and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305199205) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `be31a1af` passed the native smoke and both recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47110952208/job/144282029647) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47110952208/job/144282030520) |
+| Native Windows | `4eabf883` passed the native smoke and recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305198560) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305199053) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. Both reject the reproduced malformed candidates before ZIP assembly or wheel installation. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#embedded-package-identity-and-dependencies) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -35,7 +35,7 @@ GitHub connector. The user owns release approval.
 | Polymarket | An installed replacement recovered a confirmed full fill after the original owner exited. An installed upgrade preserved an older partial resting order and fenced opening until its exact terminal disposition. Risk reconstruction now builds accounting and approval from one verified ledger revision. | Qualify configured transport contention and restart with the pinned SDK and intended account profile. [Replacement Stop proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit) · [Resting-order upgrade proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) · [Risk snapshot](review/2026-12-02/runtime-architecture/review.md#polymarket-risk-evidence-from-one-verified-ledger-revision) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
 | Local model budgets | Fresh Round 74 review admits complete provider counts within the context and generation limits. Worker and parent tests passed on Python 3.11, 3.13 and the installed 3.14 base runtime. The live shadow budget also passed CPU fixtures. | Qualify actual provider counts and template behavior on the intended device. Bind per-case token admission to the next eligible Round 28 successor. [Round 74 budget review](review/2026-12-02/runtime-architecture/review.md#base-runtime-for-fresh-round-74-review-and-token-evidence) · [Shadow and Round 28 evidence](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets) |
-| Owned model review | Round 74 review counts queue and startup against the exchange budget, bounds the complete framed send and receive, and reaps a failed worker. Focused Python 3.13 and installed base checks passed. | Exercise child ownership and cleanup on the intended Windows host. Record actual provider latency and residency separately. [Owned Round 74 worker evidence](review/2026-12-02/runtime-architecture/review.md#owned-round-74-review-workers-and-complete-exchange-deadlines) |
+| Owned model review | Round 74 bounds startup and framed exchanges. Provenance, residency and generation require a complete direct loopback response. | Exercise child ownership and cleanup on the intended Windows host. Record actual provider latency and residency separately. [Worker and provider checks](review/2026-12-02/runtime-architecture/review.md#bounded-local-recovery-and-model-provider-exchanges) |
 | Development context | The two mandatory handoffs total 8,616 bytes. The root instructions are 4,631 bytes smaller, with full public capture and funding guidance in the required scoped documents. The local semantic search accepts the same results across the supported launcher versions with one pinned provider and bounded daemon ownership. | Use source-bound excerpts for remaining exact-range review and qualify daemon lifecycle on managed Windows. [Compact handoff](CONTINUATION.md) · [Runtime proof](review/2026-12-02/runtime-architecture/review.md#semantic-search-across-python-versions) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
@@ -308,6 +308,26 @@ build metadata, license and README. The inventory receipt SHA-256 was
    the observed open inventory, retained obligations and authority epoch
    before any separate rearm decision.
    [Terminal operator procedures](RUNTIME_CONTROL_STORAGE.md)
+
+### Paper close projection recovery
+
+1. Retain the broker journal and current position pair when a paper fill
+   exists and its position update is unavailable. Use the original opening
+   intent, the child close intent and the committed event hash to identify
+   the exact fill.
+2. Compare the journal's remaining inventory to the original lot and
+   previously recorded close quantities. Require the child intent's
+   original venue, symbol, side, quantity and native fee unit before
+   reconstructing the aggregate. Keep the report unresolved when more than
+   one retained fill could explain the discrepancy.
+3. Apply an explicit recovery under Stop. Reuse the paired position writer,
+   bind publication to the reviewed original bytes and record the applied
+   child intent so an interrupted retry leaves one accounting result.
+4. Exercise zero, partial and full paper fills, lost local projection,
+   concurrent inventory changes and interruption after durable application.
+   Confirm that reapplication uses the retained receipt and adds zero new
+   broker requests. Keep the paper and signed recovery authorities distinct.
+   [Paper execution journal](../src/simple_ai_trading/paper_execution.py) · [Position transactions](../src/simple_ai_trading/position_transactions.py)
 
 ## 5. Qualify evidence and models
 

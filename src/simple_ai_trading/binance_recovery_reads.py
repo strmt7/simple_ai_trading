@@ -6,7 +6,6 @@ from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 import hmac
-import math
 from pathlib import Path
 import re
 import sqlite3
@@ -66,7 +65,6 @@ def _validated_timeout(value):
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not math.isfinite(value)
         or not 1 <= value <= 60
     ):
         raise OpenIntentError("recovery deadline must be between 1 and 60 seconds")

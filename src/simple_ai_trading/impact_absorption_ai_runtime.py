@@ -14,16 +14,12 @@ import subprocess  # nosec B404
 import sys
 import threading
 import time
-from urllib import error as urllib_error
-from urllib import request as urllib_request
 
-from .ai_review import resolve_ollama_model_provenance
 from .ai_runtime import (
     AICapabilityReport,
     AIRuntimeConfig,
     OllamaResidencyReport,
     detect_ai_capabilities,
-    inspect_ollama_model_residency,
 )
 from .impact_absorption_ai_protocol import (
     Round74AIModelManifest,
@@ -40,6 +36,9 @@ from .impact_absorption_ai_worker import (
     ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
     Round74AIWorkerEnvelope,
     Round74AIWorkerResult,
+    _post_json as _post_provider_json,
+    _real_provenance as _local_provenance,
+    inspect_round74_ollama_residency,
     validate_round74_ai_worker_token_usage,
 )
 from .owned_worker import owned_worker_command
@@ -119,14 +118,16 @@ class Round74AIRuntimeConfig:
             self.minimum_free_vram_gb,
         )
         if (
-            not self.model_name.strip()
+            not isinstance(self.model_name, str)
+            or not self.model_name.strip()
             or len(self.model_name) > 160
             or any(character.isspace() for character in self.model_name)
+            or not isinstance(self.endpoint, str)
             or self.endpoint.rstrip("/") != ROUND74_AI_WORKER_ENDPOINT
             or any(
                 isinstance(value, bool)
-                or not math.isfinite(float(value))
-                or float(value) <= 0.0
+                or not isinstance(value, (int, float))
+                or not 0 < value <= sys.float_info.max
                 for value in values
             )
             or self.timeout_seconds > ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS
@@ -479,8 +480,7 @@ class Round74AIWorkerSession:
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))
-            or not math.isfinite(float(timeout_seconds))
-            or timeout_seconds <= 0.0
+            or not 0 < timeout_seconds <= threading.TIMEOUT_MAX
         ):
             raise ValueError("Round 74 AI worker session timeout differs")
         raw = _canonical_json(envelope.as_dict()).encode("ascii")
@@ -569,63 +569,11 @@ class Round74AIWorkerSession:
         self.close()
 
 
-def _post_provider_json(
-    url: str,
-    payload: Mapping[str, object],
-    timeout_seconds: float,
-) -> object:
-    if not url.startswith(f"{ROUND74_AI_WORKER_ENDPOINT}/"):
-        raise ValueError("Round 74 AI runtime refused a non-loopback request")
-    request = urllib_request.Request(
-        url,
-        data=_canonical_json(payload).encode("ascii"),
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": "simple-ai-trading-round74-ai/0.1",
-        },
-        method="POST",
-    )
-    try:
-        with urllib_request.urlopen(  # nosec B310 - exact loopback endpoint
-            request,
-            timeout=timeout_seconds,
-        ) as response:
-            raw = response.read(ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES + 1)
-    except (OSError, urllib_error.URLError) as exc:
-        raise ValueError("Round 74 AI runtime provider request failed") from exc
-    if len(raw) > ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES:
-        raise ValueError("Round 74 AI runtime provider response is too large")
-    try:
-
-        def reject_duplicates(
-            pairs: list[tuple[str, object]],
-        ) -> dict[str, object]:
-            output: dict[str, object] = {}
-            for key, item in pairs:
-                if key in output:
-                    raise ValueError(
-                        "Round 74 AI runtime provider response has duplicate keys"
-                    )
-                output[key] = item
-            return output
-
-        value = json.loads(
-            raw.decode("utf-8"),
-            object_pairs_hook=reject_duplicates,
-            parse_constant=lambda item: (_ for _ in ()).throw(
-                ValueError(f"Round 74 AI runtime provider response contains {item}")
-            ),
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Round 74 AI runtime provider response is invalid") from exc
-    return value
-
-
 def unload_round74_ai_model(
     config: Round74AIRuntimeConfig,
     manifest: Round74AIModelManifest,
     *,
-    residency_inspector: ResidencyInspector = inspect_ollama_model_residency,
+    residency_inspector: ResidencyInspector = inspect_round74_ollama_residency,
     provider_poster: ProviderPoster = _post_provider_json,
     monotonic: Callable[[], float] = time.monotonic,
     sleeper: Callable[[float], None] = time.sleep,
@@ -652,7 +600,7 @@ def unload_round74_ai_model(
     ) != _normalized_model_reference(config.model_name):
         raise ValueError("Round 74 AI unload model identity differs")
     response = provider_poster(
-        f"{config.endpoint}/api/generate",
+        f"{config.endpoint.rstrip('/')}/api/generate",
         {
             "model": config.model_name,
             "keep_alive": 0,
@@ -688,8 +636,8 @@ def preload_round74_ai_model(
     manifest: Round74AIModelManifest,
     *,
     capability_detector: CapabilityDetector = detect_ai_capabilities,
-    provenance_resolver: ProvenanceResolver = resolve_ollama_model_provenance,
-    residency_inspector: ResidencyInspector = inspect_ollama_model_residency,
+    provenance_resolver: ProvenanceResolver = _local_provenance,
+    residency_inspector: ResidencyInspector = inspect_round74_ollama_residency,
     provider_poster: ProviderPoster = _post_provider_json,
     timeout_seconds: float = ROUND74_AI_RUNTIME_PRELOAD_TIMEOUT_SECONDS,
 ) -> OllamaResidencyReport:
@@ -739,7 +687,7 @@ def preload_round74_ai_model(
         detail = "; ".join(capability_messages) or "unspecified capability failure"
         raise ValueError(f"Round 74 AI preload capability gate failed: {detail}")
     response = provider_poster(
-        f"{config.endpoint}/api/generate",
+        f"{config.endpoint.rstrip('/')}/api/generate",
         {
             "model": config.model_name,
             "keep_alive": "30m",
@@ -782,8 +730,8 @@ def review_round74_ai_candidate(
     deterministic_risk_gate_passed: bool,
     observed_wall_ns: int,
     capability_detector: CapabilityDetector = detect_ai_capabilities,
-    provenance_resolver: ProvenanceResolver = (resolve_ollama_model_provenance),
-    residency_inspector: ResidencyInspector = inspect_ollama_model_residency,
+    provenance_resolver: ProvenanceResolver = _local_provenance,
+    residency_inspector: ResidencyInspector = inspect_round74_ollama_residency,
     popen_factory: PopenFactory = subprocess.Popen,
     worker_command: Sequence[str] | None = None,
     worker_session: Round74AIWorkerSession | None = None,

@@ -172,6 +172,37 @@ def test_invalid_paper_close_quantity_cannot_mutate_inventory(tmp_path, quantity
     assert not store.ledger_path.exists()
 
 
+@pytest.mark.parametrize("paper", [False, True])
+def test_bound_position_rejects_cross_mode_close_without_close_ids(tmp_path, paper):
+    store, position, trade = stage(tmp_path, paper=paper)
+    before = store.open_path.read_bytes()
+    cross_mode = replace(
+        trade,
+        dry_run=not paper,
+        close_client_order_id="",
+        close_exchange_order_id="",
+    )
+
+    with pytest.raises(
+        ValueError, match="close fill does not match the selected position"
+    ):
+        store.record_close_result(position, cross_mode)
+
+    assert store.open_path.read_bytes() == before
+    assert not store.ledger_path.exists()
+
+
+def test_paper_oversell_outside_its_tolerance_preserves_inventory(tmp_path):
+    store, position, trade = stage(tmp_path, paper=True)
+    before = store.open_path.read_bytes()
+
+    with pytest.raises(ValueError, match="paper close exceeds remaining inventory"):
+        store.record_close_result(position, replace(trade, qty=1.5))
+
+    assert store.open_path.read_bytes() == before
+    assert not store.ledger_path.exists()
+
+
 def test_paper_quantity_tolerance_remains_compatible(tmp_path):
     store, position, trade = stage(tmp_path, paper=True)
     store.record_close_result(position, replace(trade, qty=0.999999999))

@@ -168,6 +168,7 @@ jobs:
             tests/test_polymarket_sdk_transport.py::test_owned_loopback_stop_budget_counts_startup_slot_wait \
             tests/test_polymarket_sdk_transport.py::test_owned_write_queue_finishes_at_stop_admission_cutoff \
             tests/test_polymarket_sdk_transport.py::test_owned_stop_dispatch_cold_start_uses_admission_cutoff \
+            tests/test_polymarket_sdk_transport.py::test_injected_http_charges_admission_against_dispatch_deadline \
             tests/test_polymarket_live.py::test_stop_recovers_missing_order_only_from_timely_full_confirmed_fills \
             tests/test_polymarket_live.py::test_resting_partial_needs_terminal_evidence_before_new_exposure \
             tests/test_polymarket_live.py::test_resting_order_retains_prior_terminal_quantity_during_missing_status \
@@ -175,6 +176,8 @@ jobs:
             tests/test_impact_absorption_ai_runtime.py::test_owned_session_reuses_or_reaps_actual_socket_worker \
             tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_queue_time \
             tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send \
+            tests/test_impact_absorption_ai_worker.py::test_round74_provider_admits_only_the_direct_local_response \
+            tests/test_impact_absorption_ai_runtime.py::test_worker_session_rejects_unrepresentable_wait_before_starting \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_configuration_status_is_local_and_redacts_credentials \
             tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules \
@@ -192,6 +195,8 @@ jobs:
             tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost \
             tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable \
             tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position \
+            tests/test_signed_close_quantities.py::test_bound_position_rejects_cross_mode_close_without_close_ids \
+            tests/test_signed_close_quantities.py::test_paper_oversell_outside_its_tolerance_preserves_inventory \
             tests/test_positions.py::test_learning_feedback_rederives_cash_attached_to_the_correct_ledger_digest \
             tests/test_positions.py::test_learning_preserves_saved_evidence_when_its_ledger_is_missing \
             tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection \
@@ -311,6 +316,8 @@ jobs:
             "tests/test_impact_absorption_ai_runtime.py::test_owned_session_reuses_or_reaps_actual_socket_worker"
             "tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_queue_time"
             "tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send"
+            "tests/test_impact_absorption_ai_worker.py::test_round74_provider_admits_only_the_direct_local_response"
+            "tests/test_impact_absorption_ai_runtime.py::test_worker_session_rejects_unrepresentable_wait_before_starting"
             "tests/test_binance_opening_inventory.py"
             "tests/test_binance_closing_inventory.py"
             "tests/test_binance_recovery_reads.py"
@@ -350,6 +357,8 @@ jobs:
             "tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost"
             "tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable"
             "tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position"
+            "tests/test_signed_close_quantities.py::test_bound_position_rejects_cross_mode_close_without_close_ids"
+            "tests/test_signed_close_quantities.py::test_paper_oversell_outside_its_tolerance_preserves_inventory"
             "tests/test_positions.py::test_learning_feedback_rederives_cash_attached_to_the_correct_ledger_digest"
             "tests/test_positions.py::test_learning_preserves_saved_evidence_when_its_ledger_is_missing"
             "tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection"

@@ -330,6 +330,37 @@ def test_owned_close_survives_opening_authority_loss(
     assert venue.writes == ["BUY", "SELL"]
 
 
+def test_native_close_completes_when_learning_feedback_cannot_be_written(
+    tmp_path, enrolled_binance_runtime, monkeypatch, caplog
+):
+    from simple_ai_trading import positions
+
+    store = PositionsStore(tmp_path)
+    enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    venue = Venue(store)
+    opened = submit_durable_open(venue, position(), store).position
+
+    def denied_feedback(*_args):
+        raise PermissionError("synthetic learning feedback write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(positions, "_persist_learning_feedback", denied_feedback)
+        closed = submit_durable_close(
+            venue,
+            opened,
+            close_trade_template(opened, 50000, "test"),
+            store,
+            reduce_only=False,
+        )
+
+    assert store.load_snapshot(strict=True) == ([], [closed.trade])
+    assert store.opening_intents.entry_block_reason() is None
+    assert venue.writes == ["BUY", "SELL"]
+    assert "Learning feedback could not be refreshed" in caplog.text
+    assert not store.learning_feedback_path.exists()
+    assert positions.load_learning_feedback(store).closed_trades == 1
+
+
 @pytest.mark.parametrize("collision", ["order", "trade"])
 def test_native_close_keeps_its_intent_pending_when_acknowledgement_reuses_identity(
     tmp_path, enrolled_binance_runtime, collision

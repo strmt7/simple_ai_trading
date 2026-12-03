@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import closing
 from dataclasses import dataclass
 import hashlib
+from http.client import HTTPConnection, HTTPException
 import json
-import math
 from multiprocessing.connection import Connection
 import sys
-from urllib import error as urllib_error
-from urllib import request as urllib_request
+from urllib.parse import urlsplit
 
 from .ai_review import resolve_ollama_model_provenance
 from .ai_runtime import (
@@ -99,14 +99,13 @@ def _strict_json_object(raw_text: str, *, label: str) -> dict[str, object]:
 
 
 def _positive_timeout(value: object) -> float:
-    selected = float(value)
     if (
-        not math.isfinite(selected)
-        or selected <= 0.0
-        or selected > ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 0 < value <= ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS
     ):
         raise ValueError("Round 74 AI worker timeout differs")
-    return selected
+    return value
 
 
 def _validate_model_name(value: object) -> str:
@@ -185,7 +184,7 @@ class Round74AIWorkerEnvelope:
             selected = cls(
                 model_name=str(payload["model_name"]),
                 endpoint=str(payload["endpoint"]),
-                timeout_seconds=float(payload["timeout_seconds"]),
+                timeout_seconds=_positive_timeout(payload["timeout_seconds"]),
                 model_manifest=Round74AIModelManifest.from_dict(
                     _mapping(payload["model_manifest"], "model manifest")
                 ),
@@ -399,40 +398,63 @@ def _decision_from_mapping(value: object) -> Round74AIReviewDecision:
     return selected
 
 
-def _post_json(
-    url: str,
-    payload: Mapping[str, object],
-    timeout_seconds: float,
-) -> object:
-    if not url.startswith(f"{ROUND74_AI_WORKER_ENDPOINT}/"):
-        raise ValueError("Round 74 AI worker refused a non-loopback request")
-    body = _canonical_json(payload).encode("ascii")
-    request = urllib_request.Request(
-        url,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": "simple-ai-trading-round74-ai/0.1",
-        },
-        method="POST",
+def _provider_json(
+    url: str, timeout_seconds: float, payload: Mapping[str, object] | None = None
+) -> dict[str, object]:
+    endpoint = ROUND74_AI_WORKER_ENDPOINT
+    path = url.removeprefix(endpoint)
+    paths = (
+        {"/api/tags", "/api/ps"}
+        if payload is None
+        else {"/api/chat", "/api/generate", "/api/show"}
     )
+    if path == url or path not in paths:
+        raise ValueError("Round 74 AI worker provider route differs")
+    provider = urlsplit(endpoint)
+    maximum_bytes = (
+        ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES
+        if path in {"/api/chat", "/api/generate"}
+        else 2_000_000
+    )
+    headers = {"User-Agent": "simple-ai-trading-round74-ai/0.1"}
+    body = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        body = _canonical_json(payload).encode("ascii")
     try:
-        with urllib_request.urlopen(  # nosec B310 - exact loopback endpoint
-            request,
-            timeout=timeout_seconds,
-        ) as response:
-            raw = response.read(ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES + 1)
-    except (OSError, urllib_error.URLError) as exc:
-        raise ValueError("Round 74 AI worker provider request failed") from exc
-    if len(raw) > ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES:
-        raise ValueError("Round 74 AI worker provider response is too large")
+        # A direct socket binds the configured provider without redirect or proxy behavior.
+        with closing(
+            HTTPConnection("127.0.0.1", provider.port, timeout=timeout_seconds)
+        ) as connection:
+            connection.request(
+                "GET" if payload is None else "POST", path, body, headers
+            )
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError("Round 74 AI worker provider request failed")
+                raw = response.read(maximum_bytes + 1)
+                if len(raw) > maximum_bytes:
+                    raise ValueError(
+                        "Round 74 AI worker provider response is too large"
+                    )
+                if response.length not in (None, 0):
+                    raise ValueError(
+                        "Round 74 AI worker provider response is incomplete"
+                    )
+    except (OSError, HTTPException):
+        raise ValueError("Round 74 AI worker provider request failed") from None
     try:
         return _strict_json_object(
-            raw.decode("utf-8"),
-            label="Round 74 AI provider response",
+            raw.decode("utf-8"), label="Round 74 AI provider response"
         )
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Round 74 AI worker provider response is invalid") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("Round 74 AI worker provider response is invalid") from None
+
+
+def _post_json(
+    url: str, payload: Mapping[str, object], timeout_seconds: float
+) -> object:
+    return _provider_json(url, timeout_seconds, payload)
 
 
 def _real_provenance(
@@ -444,6 +466,24 @@ def _real_provenance(
         endpoint,
         model_name,
         timeout_seconds,
+        get_json=_provider_json,
+        post_json=_post_json,
+    )
+
+
+def inspect_round74_ollama_residency(
+    endpoint: str,
+    model_name: str,
+    timeout_seconds: float,
+    *,
+    expected_digest: str | None = None,
+) -> OllamaResidencyReport:
+    return inspect_ollama_model_residency(
+        endpoint,
+        model_name,
+        timeout_seconds,
+        expected_digest=expected_digest,
+        get_json=_provider_json,
     )
 
 
@@ -453,7 +493,7 @@ def _real_residency(
     timeout_seconds: float,
     expected_digest: str,
 ) -> OllamaResidencyReport:
-    return inspect_ollama_model_residency(
+    return inspect_round74_ollama_residency(
         endpoint,
         model_name,
         timeout_seconds,
@@ -597,7 +637,7 @@ def execute_round74_ai_worker(
         raise ValueError("Round 74 AI worker model artifact differs")
     system_prompt, user_prompt = build_round74_ai_review_prompt(envelope.review_request)
     response = post_json(
-        f"{envelope.endpoint}/api/chat",
+        f"{envelope.endpoint.rstrip('/')}/api/chat",
         _ollama_payload(envelope, system_prompt, user_prompt),
         envelope.timeout_seconds,
     )

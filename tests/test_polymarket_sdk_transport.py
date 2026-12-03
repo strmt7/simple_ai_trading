@@ -141,6 +141,19 @@ def test_transport_preserves_signed_bytes_headers_and_phase_budgets(method):
         transport.close()
 
 
+@pytest.mark.parametrize(
+    "timeout",
+    [True, None, float("inf"), 10**400],
+    ids=["boolean", "null", "infinite", "outside-float-range"],
+)
+def test_sdk_timeout_is_validated_before_the_transport_is_created(timeout):
+    with pytest.raises(ValueError, match="timeout must be finite and positive"):
+        _transport(
+            lambda request: pytest.fail("HTTP request reached fixture"),
+            timeout_seconds=timeout,
+        )
+
+
 def test_read_deadline_caps_network_timeout_and_rejects_expired_dispatch(monkeypatch):
     from simple_ai_trading import bounded_http
 
@@ -160,10 +173,54 @@ def test_read_deadline_caps_network_timeout_and_rejects_expired_dispatch(monkeyp
         }
         with pytest.raises(PolyApiException, match="deadline exceeded"):
             transport.request("GET", url, deadline=100.0)
-        for invalid in [True, float("nan")]:
+        for invalid in [True, float("nan"), 10**400]:
             with pytest.raises(ValueError, match="caller deadline is invalid"):
                 transport.request("GET", url, deadline=invalid)
         assert len(captured) == 1
+    finally:
+        transport.close()
+
+
+@pytest.mark.parametrize(
+    ("admission_duration", "native_budget"),
+    [(0.75, 0.25), (1.0, None)],
+    ids=["reduced-budget", "expired-before-dispatch"],
+)
+def test_injected_http_charges_admission_against_dispatch_deadline(
+    monkeypatch, admission_duration, native_budget
+):
+    clock = [100.0]
+    timeouts = []
+    transmissions = []
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: clock[0])
+
+    class Admission:
+        def assert_current(self):
+            clock[0] += admission_duration
+
+        def begin_transmission(self):
+            transmissions.append(clock[0])
+
+    def handle(request):
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"result": "synthetic"})
+
+    transport = _transport(handle, timeout_seconds=1)
+    url = CLOB_BASE_URL + "/synthetic"
+    try:
+        if native_budget is None:
+            with pytest.raises(bounded_http.HttpTransportError) as exc:
+                transport._client.request("GET", url, admission=Admission())
+            assert "deadline exceeded before dispatch" in exc.value.detail
+            assert transmissions == timeouts == []
+        else:
+            assert transport._client.request("GET", url, admission=Admission()) == {
+                "result": "synthetic"
+            }
+            assert transmissions == [100.75]
+            assert timeouts == [
+                {name: native_budget for name in ("connect", "read", "write", "pool")}
+            ]
     finally:
         transport.close()
 
@@ -288,6 +345,8 @@ def _credentials():
 def test_real_sdk_uses_isolated_transport_and_never_its_global_client(monkeypatch):
     native_transport = PolymarketSdkTransport
     captured, owned = [], []
+    clock = [100.0]
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: clock[0])
     sdk_global = sdk_helpers._http_client
 
     def factory(**kwargs):
@@ -332,7 +391,12 @@ def test_real_sdk_uses_isolated_transport_and_never_its_global_client(monkeypatc
             intent, tick_size=Decimal("0.01"), neg_risk=False
         )
         checks = []
-        with order_dispatch_scope(lambda: checks.append("current")) as admission:
+
+        def check_admission():
+            checks.append("current")
+            clock[0] += 0.125
+
+        with order_dispatch_scope(check_admission) as admission:
             assert first.submit_order(prepared).accepted
             assert checks == ["current"] and not admission.rejected_before_transmission
         first._client._get(CLOB_BASE_URL + "/offline")
@@ -342,10 +406,11 @@ def test_real_sdk_uses_isolated_transport_and_never_its_global_client(monkeypatc
         assert payload["owner"] == "offline-api-key"
         assert payload["orderType"] == "FAK" and payload["deferExec"] is False
         assert "POLY_SIGNATURE" in captured[0].headers
-        assert all(
-            request.extensions["timeout"]["read"] == pytest.approx(1.5)
-            for request in captured
-        )
+        assert [request.extensions["timeout"]["read"] for request in captured] == [
+            1.375,
+            1.5,
+            1.5,
+        ]
         assert sdk_helpers._http_client is sdk_global
         first.close()
         assert owned[0]._client.is_closed and not owned[1]._client.is_closed
