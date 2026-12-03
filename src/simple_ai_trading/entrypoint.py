@@ -37,6 +37,7 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
 )
 _LEGACY_HANDLER_MODULES = {
     "command_autonomous": "autonomous_operator_cli",
+    "command_close": "autonomous_operator_cli",
     "command_positions": "autonomous_operator_cli",
     "command_status": "operator_status_cli",
     "command_recover_open": "binance_open_recovery_cli",

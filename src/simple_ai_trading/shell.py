@@ -37,9 +37,8 @@ from .backtest_panel import describe_supported_intervals, list_reports
 from .objective import describe_objectives, get_objective
 from .positions import (
     PositionsStore,
-    compute_stats,
     render_positions_table,
-    render_stats_lines,
+    render_operator_stats,
 )
 from .style import (
     Palette,
@@ -357,10 +356,21 @@ def _cmd_objectives(shell: Shell, _args: list[str]) -> int:
 
 def _cmd_positions(shell: Shell, _args: list[str]) -> int:
     store = shell.positions_factory()
-    opens = store.load_open()
+    try:
+        opens = store.load_open(strict=True)
+    except (ValueError, OSError):
+        shell.println(
+            "Position report unavailable. The local ledger could not be read."
+        )
+        return 2
     if not opens:
-        shell.println(muted("(no open positions)",
-                            enabled=shell.state.color_enabled, palette=shell.palette))
+        shell.println(
+            muted(
+                "(no open positions)",
+                enabled=shell.state.color_enabled,
+                palette=shell.palette,
+            )
+        )
         return 0
     rows = render_positions_table(opens, mark_price=None)
     shell.println("\n".join(rows))
@@ -369,45 +379,70 @@ def _cmd_positions(shell: Shell, _args: list[str]) -> int:
 
 def _cmd_stats(shell: Shell, _args: list[str]) -> int:
     store = shell.positions_factory()
-    stats = compute_stats(store, mark_price=None)
-    shell.println("\n".join(render_stats_lines(stats)))
+    try:
+        snapshot = store.load_snapshot(strict=True)
+    except (ValueError, OSError):
+        shell.println(
+            "Position report unavailable. The local ledger could not be read."
+        )
+        return 2
+    shell.println("\n".join(render_operator_stats(snapshot)))
     return 0
 
 
 def _cmd_close(shell: Shell, args: list[str]) -> int:
     if not args:
-        shell.println(bad("usage: /close <id|all>",
-                          enabled=shell.state.color_enabled, palette=shell.palette))
-        return 2
-    store = shell.positions_factory()
-    target = args[0]
-    if target.lower() == "all":
-        opens = store.load_open()
-        if not opens:
-            shell.println(muted(
-                "(no open positions)",
+        shell.println(
+            bad(
+                "usage: /close <id|all>",
                 enabled=shell.state.color_enabled,
                 palette=shell.palette,
-            ))
+            )
+        )
+        return 2
+    store = shell.positions_factory()
+    try:
+        opens = store.load_open(strict=True)
+    except (ValueError, OSError):
+        shell.println("Position check unavailable. The local ledger could not be read.")
+        return 2
+    target = args[0]
+    if target.lower() == "all":
+        if not opens:
+            shell.println(
+                muted(
+                    "(no open positions)",
+                    enabled=shell.state.color_enabled,
+                    palette=shell.palette,
+                )
+            )
             return 0
-        shell.println(bad(
-            "refusing local-ledger erasure; use /auto stop or CLI autonomous "
-            "stop so venue closure and reconciliation remain atomic",
+        shell.println(
+            bad(
+                "refusing local-ledger erasure; use /auto stop or CLI autonomous "
+                "stop so venue closure and reconciliation remain atomic",
+                enabled=shell.state.color_enabled,
+                palette=shell.palette,
+            )
+        )
+        return 2
+    if all(position.id != target for position in opens):
+        shell.println(
+            warn(
+                f"no open position with id {target!r}",
+                enabled=shell.state.color_enabled,
+                palette=shell.palette,
+            )
+        )
+        return 1
+    shell.println(
+        bad(
+            f"refusing local-ledger erasure for position {target}; use /auto stop "
+            "or CLI autonomous stop",
             enabled=shell.state.color_enabled,
             palette=shell.palette,
-        ))
-        return 2
-    position = store.find_open(target)
-    if position is None:
-        shell.println(warn(f"no open position with id {target!r}",
-                           enabled=shell.state.color_enabled, palette=shell.palette))
-        return 1
-    shell.println(bad(
-        f"refusing local-ledger erasure for position {target}; use /auto stop "
-        "or CLI autonomous stop",
-        enabled=shell.state.color_enabled,
-        palette=shell.palette,
-    ))
+        )
+    )
     return 2
 
 

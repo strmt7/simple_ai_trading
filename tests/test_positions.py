@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -21,6 +22,7 @@ from simple_ai_trading.positions import (
     new_position_id,
     now_ms,
     render_learning_feedback,
+    render_operator_stats,
     render_positions_table,
     render_stats_lines,
     unrealized_pnl_pct,
@@ -336,3 +338,44 @@ def test_render_stats_lines_format():
     assert any("Realized P&L" in line for line in lines)
     payload = stats.asdict()
     assert payload["closed_trades"] == 2
+
+
+def test_operator_stats_use_each_recorded_quote_and_preserve_unqualified_counts():
+    usdc = ClosedTrade(
+        id="usdc",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=120,
+        leverage=1,
+        opened_at_ms=1,
+        closed_at_ms=2,
+        realized_pnl=20,
+        realized_pnl_pct=0.2,
+        fees=1,
+    )
+    usdt = replace(usdc, id="usdt", symbol="ETHUSDT", realized_pnl=-20, fees=2)
+    unknown = replace(usdc, id="unknown", symbol="SOLBUSD", realized_pnl=90, fees=3)
+    single = render_operator_stats(([], [usdt]))
+    assert "Realized P&L   : -20.00 USDT  (-2.00%)" in single
+    assert "Total fees     : 2.00 USDT" in single
+
+    unrelated = replace(_long(), symbol="SOLBUSD")
+    mixed = render_operator_stats(([unrelated], [usdc, usdt, unknown]))
+    assert "USDC statistics" in mixed and "USDT statistics" in mixed
+    assert [row for row in mixed if row.startswith("Realized P&L")] == [
+        "Realized P&L   : +20.00 USDC  (+2.00%)",
+        "Realized P&L   : -20.00 USDT  (-2.00%)",
+    ]
+    assert mixed[-4:] == [
+        "Unqualified quote asset",
+        "Closed trades  : 1",
+        "Open positions : 1",
+        "Monetary totals unavailable",
+    ]
+
+    empty = render_operator_stats(([], []))
+    assert "Closed trades  : 0  (wins 0, losses 0)" in empty
+    assert "Realized P&L   : +0.00 USDC  (+0.00%)" in empty

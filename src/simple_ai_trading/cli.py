@@ -14951,33 +14951,9 @@ def command_positions(args: argparse.Namespace) -> int:
 
 
 def command_close(args: argparse.Namespace) -> int:
-    try:
-        store = _autonomous_profile_store(getattr(args, "data_dir", None))
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    target = args.position_id
-    if target.lower() == "all":
-        opens = store.load_open()
-        if not opens:
-            print("no open positions")
-            return 0
-        print(
-            "refusing local-ledger erasure; use autonomous stop so every "
-            "bot-owned position is closed and reconciled through its venue",
-            file=sys.stderr,
-        )
-        return 2
-    position = store.find_open(target)
-    if position is None:
-        print(f"no open position with id {target!r}", file=sys.stderr)
-        return 1
-    print(
-        f"refusing local-ledger erasure for position {target}; use autonomous "
-        "stop so the venue close and ownership reconciliation remain atomic",
-        file=sys.stderr,
-    )
-    return 2
+    from .autonomous_operator_cli import command_close as check_close
+
+    return check_close(args)
 
 
 def main(argv: list[str] | None = None) -> int:

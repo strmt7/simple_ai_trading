@@ -20,11 +20,10 @@ from .binance_execution_storage import BinanceExecutionStorage
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .positions import (
     PositionsStore,
-    compute_snapshot_stats,
     load_learning_feedback,
     render_learning_feedback,
     render_positions_table,
-    render_stats_lines,
+    render_operator_stats,
 )
 
 
@@ -214,10 +213,17 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
 def command_positions(args: argparse.Namespace) -> int:
     try:
         store = autonomous_profile_store(getattr(args, "data_dir", None))
-        snapshot = store.load_snapshot() if args.stats else None
-        opens = store.load_open() if snapshot is None else snapshot[0]
-    except (ValueError, OSError) as exc:
+    except ValueError as exc:
         print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        snapshot = store.load_snapshot(strict=True) if args.stats else None
+        opens = store.load_open(strict=True) if snapshot is None else snapshot[0]
+    except (ValueError, OSError):
+        print(
+            "Position report unavailable. The local ledger could not be read.",
+            file=sys.stderr,
+        )
         return 2
     if not opens:
         print("(no open positions)")
@@ -225,9 +231,8 @@ def command_positions(args: argparse.Namespace) -> int:
         for row in render_positions_table(opens, mark_price=None):
             print(row)
     if snapshot is not None:
-        stats = compute_snapshot_stats(snapshot, mark_price=None)
         print("")
-        for line in render_stats_lines(stats):
+        for line in render_operator_stats(snapshot):
             print(line)
     if getattr(args, "learning", False):
         report = load_learning_feedback(store)
@@ -235,3 +240,39 @@ def command_positions(args: argparse.Namespace) -> int:
         for line in render_learning_feedback(report):
             print(line)
     return 0
+
+
+def command_close(args: argparse.Namespace) -> int:
+    try:
+        store = autonomous_profile_store(getattr(args, "data_dir", None))
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        opens = store.load_open(strict=True)
+    except (ValueError, OSError):
+        print(
+            "Position check unavailable. The local ledger could not be read.",
+            file=sys.stderr,
+        )
+        return 2
+    target = args.position_id
+    if target.lower() == "all":
+        if not opens:
+            print("no open positions")
+            return 0
+        print(
+            "refusing local-ledger erasure; use autonomous stop so every "
+            "bot-owned position is closed and reconciled through its venue",
+            file=sys.stderr,
+        )
+        return 2
+    if all(position.id != target for position in opens):
+        print(f"no open position with id {target!r}", file=sys.stderr)
+        return 1
+    print(
+        f"refusing local-ledger erasure for position {target}; use autonomous "
+        "stop so the venue close and ownership reconciliation remain atomic",
+        file=sys.stderr,
+    )
+    return 2

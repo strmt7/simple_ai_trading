@@ -862,3 +862,48 @@ The installed dispatch cases cover the relevant deferred imports.
 | `autonomous_operator_cli.py` | Position table and statistics from one stored snapshot | `c66cf452162cfb36b8baad30f26091aaef5a5e8f` |
 | `binance_spot_roundtrip_cli.py` | Original paired operation, local diagnostics and configured execution | `78015941d8106ed1be3967660f59fbce5d371824` |
 | `api.py` | Shared Binance client construction and request-window settings | `f29d403039d8b1dfddeaa3d0a89a7142e8661b88` |
+
+## Qualified quote units and unreadable position reports
+
+The installed predecessor rendered a 20 USDC realized gain and a 20 USDT
+realized loss as 0 USDC. The candidate reports each amount in its recorded
+quote. The CLI and shell use the same presentation. Positions and closed
+trades with unqualified quote assets retain their counts and report that
+monetary totals are unavailable. Verified runtime cash and risk admission
+retain their existing instrument and quote checks.
+[Binance instrument metadata](https://github.com/binance/binance-spot-api-docs/blob/0c86c5173627c9ef3ee50d352605608d1a5c7453/rest-api.md#exchange-information)
+
+The predecessor also turned incomplete position rows into an empty report
+and could return a successful empty close check. The candidate validates
+the projection before listing it, reporting statistics or checking a
+local close target. An unreadable projection returns an unavailable result.
+The four reporting cases and four local close cases reproduced the old
+failure modes. The candidate preserved the damaged bytes in each fixture.
+Local close still refuses ledger erasure for an owned position and uses
+the independent operator handler when strategy imports are unavailable.
+
+Python 3.13 passed 194 focused cases. Four supplementary checks exercised
+empty close behavior, learning output and configured paired admission.
+Together they covered all 85 changed executable lines. The installed
+Python 3.14 scope passed 13 tests and reproduced the corrected quote
+report in the original profile. The verified wheel SHA-256 was
+`74ca70dcccf22034922e668a68593c458050c4f6a75bef085dcf5725e5af6b91`.
+The source distribution SHA-256 was
+`7150b81bdd756ded18b8724ecdafd23696fa6bc6389066f6f21270053f06d25d`.
+
+The full Python 3.13 suite passed 11,558 cases with 91 skips, eight
+original-input failures and zero errors. The eight case identities matched
+the retained failure digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit manifest SHA-256 was
+`927d93659f26eba0c4b1e70571f3d8238dfb29c1b2ab4249fc1cac3e99187323`.
+The final package source matched the test logic. The test declaration's
+formatting pass preserved its Python syntax tree.
+[Original input restoration](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `positions.py` | Recorded quote grouping and strict projection readers | `77826d897b7a91f599e9bf0329d405383bce8d20` |
+| `autonomous_operator_cli.py` | Truthful reporting and local close refusals | `ec2196b311771e08059d738c5d680ecfb1747539` |
+| `shell.py` | Shared totals and unavailable profile states | `3a3de665d97be8674d54d9077f20336965b3b0eb` |
+| `entrypoint.py` | Local close dispatch without strategy imports | `43e7c1dcccd4af5a0223def59328c4b188cbe374` |

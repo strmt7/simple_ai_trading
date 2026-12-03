@@ -1644,6 +1644,27 @@ def test_command_positions_empty_and_populated(tmp_path, monkeypatch, capsys):
     assert store.learning_feedback_path.is_file()
 
 
+@pytest.mark.parametrize("with_stats", [False, True])
+def test_positions_report_refuses_an_unreadable_projection(
+    tmp_path, capsys, with_stats
+):
+    from simple_ai_trading import entrypoint
+
+    store = PositionsStore(tmp_path)
+    target = store.ledger_path if with_stats else store.open_path
+    damaged = b'["incomplete ledger row"]'
+    target.write_bytes(damaged)
+    args = ["positions", "--data-dir", str(store.root)]
+    if with_stats:
+        args.append("--stats")
+    assert entrypoint.main(args) == 2
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert "Position report unavailable" in report.err
+    assert target.read_bytes() == damaged
+    assert not store.opening_intents.path.exists()
+
+
 def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys):
     from simple_ai_trading import entrypoint
     from simple_ai_trading.positions import ClosedTrade
@@ -1713,9 +1734,27 @@ def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys
     assert "Closed trades  : 1" in second and "Open positions : 0" in second
 
 
+@pytest.mark.parametrize("target", ["all", "selected"])
+def test_local_close_surfaces_an_unreadable_projection(tmp_path, capsys, target):
+    from simple_ai_trading import entrypoint
+
+    store = PositionsStore(tmp_path)
+    damaged = b'["incomplete ledger row"]'
+    store.open_path.write_bytes(damaged)
+    argv = ["close", target, "--data-dir", str(store.root)]
+    assert entrypoint.main(argv) == 2
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert "Position check unavailable" in out.err
+    assert store.open_path.read_bytes() == damaged
+    assert not store.opening_intents.path.exists()
+
+
 def test_command_close_all_and_hit_and_miss(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     store = PositionsStore()
+    assert cli.command_close(argparse.Namespace(position_id="all")) == 0
+    assert "no open positions" in capsys.readouterr().out
     store.record_open(OpenPosition(
         id="c1", symbol="BTCUSDC", market_type="spot", side="LONG",
         qty=1.0, entry_price=10.0, leverage=1.0, opened_at_ms=0, notional=10.0,

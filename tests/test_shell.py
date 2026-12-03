@@ -253,10 +253,31 @@ def test_stats_renders_even_when_empty(tmp_path):
     assert any("Realized P&L" in line for line in recorder.lines)
 
 
+@pytest.mark.parametrize(
+    ("command", "filename"),
+    [
+        ("/positions", "open_positions.json"),
+        ("/stats", "ledger.json"),
+        ("/close all", "open_positions.json"),
+    ],
+)
+def test_position_reports_surface_an_unreadable_projection(tmp_path, command, filename):
+    shell, recorder, _ctrl, positions_root = _make_shell(tmp_path)
+    projection = positions_root / filename
+    damaged = b'["incomplete ledger row"]'
+    projection.write_bytes(damaged)
+    assert shell.dispatch(command) == 2
+    assert any("The local ledger could not be read" in line for line in recorder.lines)
+    assert all("no open positions" not in line for line in recorder.lines)
+    assert projection.read_bytes() == damaged
+
+
 def test_close_usage_and_hit_and_miss_and_all(tmp_path):
     shell, recorder, _ctrl, positions_root = _make_shell(tmp_path)
     assert shell.dispatch("/close") == 2
     assert any("usage" in line for line in recorder.lines)
+    assert shell.dispatch("/close all") == 0
+    assert any("no open positions" in line for line in recorder.lines)
 
     store = PositionsStore(root=positions_root)
     store.record_open(OpenPosition(

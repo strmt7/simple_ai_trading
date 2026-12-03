@@ -33,6 +33,11 @@ from itertools import chain
 from pathlib import Path
 from typing import Any, Mapping
 
+from .assets import (
+    DEFAULT_QUOTE_ASSET,
+    normalize_symbol,
+    symbol_base_for_supported_quote,
+)
 from .binance_open_intents import (
     BinanceOpenIntentJournal,
     LocalExecutionObligations,
@@ -1285,17 +1290,66 @@ def render_positions_table(
     return rows
 
 
-def render_stats_lines(stats: LedgerStats) -> list[str]:
+def render_stats_lines(
+    stats: LedgerStats, *, quote_asset: str = DEFAULT_QUOTE_ASSET
+) -> list[str]:
     """Human-friendly rendering of ``LedgerStats`` suitable for the shell."""
 
     lines = [
         f"Closed trades  : {stats.closed_trades}  (wins {stats.wins}, losses {stats.losses})",
-        f"Realized P&L   : {stats.realized_pnl:+.2f} USDC  ({stats.realized_pnl_pct:+.2%})",
+        f"Realized P&L   : {stats.realized_pnl:+.2f} {quote_asset}  ({stats.realized_pnl_pct:+.2%})",
         f"Win rate       : {stats.win_rate:.0%}",
-        f"Total fees     : {stats.total_fees:.2f} USDC",
-        f"Largest win    : {stats.largest_win:+.2f} USDC",
-        f"Largest loss   : {stats.largest_loss:+.2f} USDC",
+        f"Total fees     : {stats.total_fees:.2f} {quote_asset}",
+        f"Largest win    : {stats.largest_win:+.2f} {quote_asset}",
+        f"Largest loss   : {stats.largest_loss:+.2f} {quote_asset}",
         f"Open positions : {stats.open_positions}",
-        f"Unrealized P&L : {stats.unrealized_pnl:+.2f} USDC  ({stats.unrealized_pnl_pct:+.2%})",
+        f"Unrealized P&L : {stats.unrealized_pnl:+.2f} {quote_asset}  ({stats.unrealized_pnl_pct:+.2%})",
     ]
+    return lines
+
+
+def render_operator_stats(
+    snapshot: tuple[list[OpenPosition], list[ClosedTrade]],
+) -> list[str]:
+    """Render recorded cash amounts in their recognized quote units."""
+
+    def quote_for(symbol: str) -> str:
+        normalized = normalize_symbol(symbol, default="")
+        base = symbol_base_for_supported_quote(normalized)
+        return normalized[len(base) :] if base else ""
+
+    opens, closed = snapshot
+    groups: dict[str, tuple[list[OpenPosition], list[ClosedTrade]]] = defaultdict(
+        lambda: ([], [])
+    )
+    for position in opens:
+        groups[quote_for(position.symbol)][0].append(position)
+    for trade in closed:
+        groups[quote_for(trade.symbol)][1].append(trade)
+    unknown = groups.pop("", None)
+    if not groups and unknown is None:
+        return render_stats_lines(compute_snapshot_stats(snapshot, mark_price=None))
+
+    lines: list[str] = []
+    for quote, records in sorted(groups.items()):
+        if len(groups) > 1 or unknown is not None:
+            if lines:
+                lines.append("")
+            lines.append(f"{quote} statistics")
+        lines.extend(
+            render_stats_lines(
+                compute_snapshot_stats(records, mark_price=None), quote_asset=quote
+            )
+        )
+    if unknown is not None:
+        if lines:
+            lines.append("")
+        lines.extend(
+            [
+                "Unqualified quote asset",
+                f"Closed trades  : {len(unknown[1])}",
+                f"Open positions : {len(unknown[0])}",
+                "Monetary totals unavailable",
+            ]
+        )
     return lines

@@ -312,9 +312,12 @@ adoption also leaves that replacement to normal position recovery and requires
 the resulting applied snapshot. [Verification](review/2026-12-01/read-only-position-status/review.md)
 
 `positions --stats` takes the position table and totals from one fenced
-generation of the selected profile. The installed command can display
-positions, statistics and learning feedback independently of strategy
-startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports)
+generation of the selected profile. The CLI and shell show realized amounts
+in their recorded USDC or USDT units. Records with an unqualified quote
+contribute counts while their monetary totals remain unavailable. Unreadable
+position projections produce an unavailable response in reports and local
+close checks. The installed reporting and local close routes run independently
+of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
 
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or

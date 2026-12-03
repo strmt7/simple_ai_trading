@@ -318,6 +318,35 @@ def test_positions_report_does_not_load_strategy_handlers(tmp_path):
     assert store.open_path.read_bytes() == before
 
 
+def test_local_close_guard_does_not_load_strategy_handlers(tmp_path):
+    from simple_ai_trading.positions import OpenPosition, PositionsStore
+
+    profile = tmp_path / "original profile 100%"
+    store = PositionsStore(profile)
+    store.record_open(
+        OpenPosition(
+            id="paper-target",
+            symbol="ETHUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            leverage=1,
+            opened_at_ms=1,
+            notional=100,
+        )
+    )
+    before = store.open_path.read_bytes()
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        ("close", "paper-target", "--data-dir", str(profile)),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "refusing local-ledger erasure for position paper-target" in result.stderr
+    assert store.open_path.read_bytes() == before
+
+
 @pytest.mark.parametrize("action", ["status", "inspect-storage"])
 def test_paired_spot_local_commands_do_not_load_strategy_handlers(
     tmp_path, enrolled_binance_runtime, action
