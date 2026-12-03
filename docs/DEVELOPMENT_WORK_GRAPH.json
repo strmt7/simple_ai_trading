@@ -518,8 +518,8 @@
       ],
       "status": "partially_complete",
       "title": "Cohesive source and resource-ownership refactor",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#help-and-native-command-metadata-loading",
-      "remaining": "Defer numerical handler imports in read-only status commands with exact parser and native parity. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#autonomous-status-and-stop-without-the-model-worker",
+      "remaining": "The autonomous operator route now loads independently. Defer unrelated research handler imports in compact status and verify its installed native profile output. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
     },
     {
       "depends_on": [
@@ -678,7 +678,7 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-03T08:43:00Z",
+  "updated_at_utc": "2026-12-03T08:50:00Z",
   "current_checkpoint": {
     "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",

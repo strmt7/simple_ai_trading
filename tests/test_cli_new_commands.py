@@ -929,6 +929,7 @@ def test_native_profile_supplies_required_scopes_to_recovery_parsers(
 
 
 def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys):
+    from simple_ai_trading import autonomous_operator_cli
     from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
     from simple_ai_trading.entrypoint import main
 
@@ -939,6 +940,9 @@ def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys)
         raise PermissionError("profile access denied")
 
     monkeypatch.setattr(cli, "_autonomous_binance_control_required", unavailable)
+    monkeypatch.setattr(
+        autonomous_operator_cli, "binance_control_required", unavailable
+    )
     assert main(["autonomous", "stop", *option]) == 2
     assert "Autonomous profile is unreadable" in capsys.readouterr().err
     assert not selected.exists()
@@ -951,6 +955,116 @@ def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys)
     assert main(["status", "--compact", *option]) == 2
     assert "Binance runtime status unavailable" in capsys.readouterr().err
     assert state.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        (b'{"state":"RUNNING","execution":"live","ts_ms":123}', "RUNNING"),
+        (b'{"state":[],"execution":"live","ts_ms":123}', "UNAVAILABLE"),
+        (b'{"state":"RUNNING","execution":{},"ts_ms":123}', "UNAVAILABLE"),
+        (b'{"state":"RUNNING","note":"\xff"}', "UNAVAILABLE"),
+    ],
+)
+def test_installed_operator_controls_survive_invalid_state_and_missing_model(
+    tmp_path, enrolled_binance_runtime, payload, expected
+):
+    import sys
+
+    from simple_ai_trading import entrypoint
+    from tools.cocoindex_agent_search import run_captured_process
+
+    store = PositionsStore(tmp_path / "original profile 100%")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope)
+    state = store.root / "state.json"
+    state.write_bytes(payload)
+    before = state.read_bytes()
+    script = """
+import importlib.abc
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+class UnavailableModel(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'numpy', 'scipy', 'torch'} or fullname in {
+            'simple_ai_trading.advanced_model', 'simple_ai_trading.autonomous',
+            'simple_ai_trading.cli', 'simple_ai_trading.live_ai_assist',
+        }:
+            raise ImportError('offline model capability unavailable: ' + fullname)
+
+sys.meta_path.insert(0, UnavailableModel())
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(['autonomous', sys.argv[2]]))
+"""
+    environment = {"SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR": str(store.root)}
+    package_root = str(Path(entrypoint.__file__).resolve().parents[1])
+    cmd = [sys.executable, "-I", "-c", script, package_root]
+    status = run_captured_process(
+        [*cmd, "status"], cwd=tmp_path, env=environment, input_text="", timeout=30
+    )
+    assert status.returncode == 0, status.stderr
+    assert f"state={expected}" in status.stdout
+    assert "Binance runtime state=running" in status.stdout
+    assert state.read_bytes() == before
+    stopped = run_captured_process(
+        [*cmd, "stop"], cwd=tmp_path, env=environment, input_text="", timeout=30
+    )
+    assert stopped.returncode == 0, stopped.stderr
+    assert "Binance Stop latched at epoch" in stopped.stdout
+    assert authority.control.snapshot().state == "stop_requested"
+    assert not (tmp_path / "data").exists()
+
+
+def test_autonomous_start_dispatches_to_the_existing_worker(monkeypatch, tmp_path):
+    from simple_ai_trading import entrypoint
+
+    calls = []
+
+    def start(args):
+        calls.append((args.action, args.data_dir, args.model))
+        return 7
+
+    monkeypatch.setattr(cli, "command_autonomous", start)
+    model = "model file.json"
+    assert (
+        entrypoint.main(
+            ["autonomous", "start", "--data-dir", str(tmp_path), "--model", model]
+        )
+        == 7
+    )
+    assert calls == [("start", str(tmp_path), model)]
+
+
+def test_autonomous_start_rejects_an_empty_explicit_profile(
+    monkeypatch, tmp_path, capsys
+):
+    from simple_ai_trading import entrypoint
+
+    monkeypatch.chdir(tmp_path)
+    assert entrypoint.main(["autonomous", "start", "--data-dir", " "]) == 2
+    assert "Autonomous data directory must be nonempty" in capsys.readouterr().err
+    assert not (tmp_path / "data").exists()
+
+
+def test_autonomous_stop_latches_before_reporting_an_unreadable_open_ledger(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    store = PositionsStore(tmp_path)
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope)
+    AutonomousControl(store.root / "state.json").write(STATE_RUNNING, execution="live")
+    damaged = b'{"wrong":"shape"}'
+    store.open_path.write_bytes(damaged)
+
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
+    assert "close_incomplete ledger_errors=1" in capsys.readouterr().err
+    assert authority.control.snapshot().state == "stop_requested"
+    assert store.open_path.read_bytes() == damaged
 
 
 def test_command_autonomous_stop_signals_single_worker_without_second_order(

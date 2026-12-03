@@ -24,7 +24,6 @@ Safety design principles:
 from __future__ import annotations
 
 from contextlib import ExitStack
-import json
 import logging
 import math
 import sqlite3
@@ -64,6 +63,15 @@ from .binance_capital_state import (
     finite_real_number as _decision_number,
     utc_day_index as _safe_day_ms,
 )
+from .autonomous_control import (
+    DEFAULT_AUTONOMOUS_DIR,
+    STATE_PAUSED,
+    STATE_RUNNING,
+    STATE_STOPPED,
+    STATE_STOPPING,
+    AutonomousControl,
+    default_paper_journal_path,
+)
 from .binance_paper import BinancePaperBroker
 from .binance_runtime_control import RuntimeControlError, RuntimeLeaseInterlock
 from .execution_lifecycle import ExecutionLifecyclePlan, build_execution_lifecycle_plan
@@ -78,7 +86,6 @@ from .positions import (
     bot_ownership_rejection_reason,
     compute_stats,
     new_position_id,
-    now_ms,
 )
 from .position_lifecycle import evaluate_position_exit
 from .reconciliation import ReconciliationReport, reconcile_account_positions
@@ -86,74 +93,8 @@ from .risk_controls import market_regime_unpredictability, stop_loss_sized_notio
 from .storage import write_json_atomic
 from .types import RuntimeConfig, StrategyConfig
 
-STATE_RUNNING = "RUNNING"
-STATE_PAUSED = "PAUSED"
-STATE_STOPPING = "STOPPING"
-STATE_STOPPED = "STOPPED"
-_VALID_STATES = {STATE_RUNNING, STATE_PAUSED, STATE_STOPPING, STATE_STOPPED}
-_VALID_EXECUTION_MODES = {"paper", "live"}
 _MIN_INTERVAL_SECONDS = 1.0
-_DEFAULT_AUTONOMOUS_DIR = Path("data/autonomous")
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
-
-
-def default_paper_journal_path(
-    positions_root: Path = _DEFAULT_AUTONOMOUS_DIR,
-) -> Path:
-    """Return the one journal path shared by worker and operator controls."""
-
-    return Path(positions_root) / "paper_execution.duckdb"
-
-
-@dataclass
-class AutonomousControl:
-    """Thin filesystem-backed state machine used to pause / resume / stop."""
-
-    path: Path = field(default_factory=lambda: _DEFAULT_AUTONOMOUS_DIR / "state.json")
-
-    def __post_init__(self) -> None:
-        self.path = Path(self.path)
-
-    def write(
-        self,
-        state: str,
-        *,
-        note: str = "",
-        execution: str | None = None,
-    ) -> None:
-        if state not in _VALID_STATES:
-            raise ValueError(f"Invalid state {state!r}")
-        mode = execution
-        if mode is None:
-            current_mode = self.read().get("execution")
-            mode = str(current_mode) if current_mode in _VALID_EXECUTION_MODES else None
-        if mode is not None and mode not in _VALID_EXECUTION_MODES:
-            raise ValueError(f"Invalid execution mode {mode!r}")
-        payload = {"state": state, "note": note, "ts_ms": now_ms()}
-        if mode is not None:
-            payload["execution"] = mode
-        write_json_atomic(self.path, payload, indent=2, sort_keys=True)
-
-    def read(self) -> dict[str, object]:
-        if not self.path.exists():
-            return {"state": STATE_STOPPED, "note": "", "ts_ms": 0}
-        try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            return {"state": STATE_STOPPED, "note": "read-error", "ts_ms": 0}
-        if (
-            not isinstance(payload, dict)
-            or payload.get("state") not in _VALID_STATES
-            or (
-                payload.get("execution") is not None
-                and payload.get("execution") not in _VALID_EXECUTION_MODES
-            )
-        ):
-            return {"state": STATE_STOPPED, "note": "malformed", "ts_ms": 0}
-        return payload
-
-    def state(self) -> str:
-        return str(self.read().get("state") or STATE_STOPPED)
 
 
 @dataclass
@@ -195,14 +136,14 @@ class AutonomousConfig:
     heartbeat_every: int = 1  # write heartbeat every N iterations
     dry_run: bool = True  # paper by default — operator must explicitly live
     control_path: Path = field(
-        default_factory=lambda: _DEFAULT_AUTONOMOUS_DIR / "state.json"
+        default_factory=lambda: DEFAULT_AUTONOMOUS_DIR / "state.json"
     )
     heartbeat_path: Path = field(
-        default_factory=lambda: _DEFAULT_AUTONOMOUS_DIR / "heartbeat.json"
+        default_factory=lambda: DEFAULT_AUTONOMOUS_DIR / "heartbeat.json"
     )
-    positions_root: Path = field(default_factory=lambda: _DEFAULT_AUTONOMOUS_DIR)
+    positions_root: Path = field(default_factory=lambda: DEFAULT_AUTONOMOUS_DIR)
     log_path: Path = field(
-        default_factory=lambda: _DEFAULT_AUTONOMOUS_DIR / "autonomous.log"
+        default_factory=lambda: DEFAULT_AUTONOMOUS_DIR / "autonomous.log"
     )
     paper_journal_path: Path | None = None
     starting_reference_cash: float = 1000.0

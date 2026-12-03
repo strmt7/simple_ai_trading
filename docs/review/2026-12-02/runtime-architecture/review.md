@@ -543,3 +543,54 @@ inventory.
 | `tools/cocoindex_agent_search.py` | Provider process launch, settings, readiness and original child cleanup | `b0f73d5a2db6ffde283d24edc258137415bed325` |
 | `tools/_cocoindex_runtime.py` | Pinned interpreter settings and daemon protocol | `b5c76248977e2bf9b52a25de20f7758f2fe516f9` |
 | `tests/test_cocoindex_agent_search.py` | Matched and failed responses, process identity and timeout propagation | `fa4603719efaf1bd45011473fe659708db6e799a` |
+
+## Autonomous status and Stop without the model worker
+
+The installed predecessor loaded the advanced model, NumPy and the
+autonomous worker to display local autonomous status. An injected model
+import failure stopped that command before it could inspect the profile.
+Separately, a JSON array in the state field or an object in the execution
+field raised before the operator could request Stop.
+
+The installed autonomous route now uses the deferred parser and delegates
+local operator actions to the shared state and controller modules. The start
+action still reaches the existing worker with the original options. The
+state reader handles malformed values and damaged text. An explicit-profile
+status can report `UNAVAILABLE` while still reading the original enrolled
+controller. Stop uses that controller even when the local state file is
+invalid. A damaged open ledger leaves Stop latched, reports incomplete
+reconciliation and preserves the ledger bytes.
+
+Fresh-process tests blocked the numerical and model worker imports and
+exercised status and Stop on original enrolled test profiles. They covered
+valid state, an invalid state field, an invalid execution field and invalid
+UTF-8. Locked Python 3.11.18 and installed 3.14.10 each passed 88 cases
+with one platform skip. The two Python 3.13 selections passed 630 cases
+with one skip and covered all 182 changed executable lines.
+
+| Installed offline status on Linux | Predecessor | Candidate |
+| --- | ---: | ---: |
+| Median elapsed time from five alternating launches | 1.455 s | 0.280 s |
+| Median peak RSS | 199.4 MiB | 53.2 MiB |
+| Entries reported by Python import timing | 1,427 | 404 |
+
+Status and root and autonomous help matched byte for byte, and status
+left the original file intact. The generated Windows command contract
+header matched the tracked header. The candidate wheel SHA-256 was
+`ed38aaa703dfd55546753a24f5edd7e12b91ec6c0d4110c13e588d1efc146f5c`.
+The installed comparison used a synthetic paper profile and CPU processes.
+The general compact dashboard status still has a separate startup path.
+[Primary sources](research.md#independent-local-control-and-malformed-state)
+
+The full Python 3.13 candidate suite passed 11,525 tests with 91 skips,
+eight original-input failures and zero errors. The test formatting cleanup
+preserved the parsed syntax tree. Full JUnit SHA-256
+`ffedff72a932c17a9bb4d1631ae1b38bdf045d3ea7fee55500b90adbb6610579`.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `autonomous_control.py` | Shared local state and paper journal location | `80a40eef649259d4aa5fd6cf4669ae76605dd8ff` |
+| `autonomous_operator_cli.py` | Explicit profile, Pause, Resume, Stop and status | `1337955cc064dd3ce3ded43807467f0ea9516e34` |
+| `autonomous.py` | Shared state use and legacy import compatibility | `d08e18b159bb8625b55c806bc205e1d0c5228a43` |
+| `cli.py` | Original worker start and operator delegation | `90bc765de290953f95e86c668105575545599943` |
+| `entrypoint.py` | Deferred parsing and installed native profile selection | `0f64fc02de3db7b852f13af2191b1aac92594eab` |

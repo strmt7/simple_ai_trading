@@ -1,0 +1,204 @@
+"""Operator controls can read local state and latch Stop without the worker."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sqlite3
+import sys
+from typing import cast
+
+from .autonomous_control import (
+    STATE_PAUSED,
+    STATE_RUNNING,
+    STATE_STOPPED,
+    STATE_STOPPING,
+    AutonomousControl,
+    default_paper_journal_path,
+)
+from .binance_execution_storage import BinanceExecutionStorage
+from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
+from .positions import PositionsStore
+
+
+def binance_control_required(
+    controller: BinanceRuntimeControl, store: PositionsStore, *, execution: object
+) -> bool:
+    """Recognize native authority even if part of its enrollment is missing."""
+    if execution == "live":
+        return True
+    storage = BinanceExecutionStorage(store.opening_intents, controller)
+    for path in (
+        controller.ledger_path,
+        controller.enrollment_path,
+        controller.lock_path,
+        controller.close_lock_path,
+        cast(Path, storage.enrollment_path),
+    ):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
+def autonomous_profile_store(
+    data_dir: str | Path | None, *, require_existing: bool = True
+) -> PositionsStore:
+    if data_dir is None:
+        return PositionsStore()
+    if not str(data_dir).strip():
+        raise ValueError("Autonomous data directory must be nonempty.")
+    store = PositionsStore(root=Path(data_dir).absolute())
+    if require_existing:
+        try:
+            observed = any(
+                path.exists()
+                for path in (
+                    store.root / "state.json",
+                    store.open_path,
+                    store.ledger_path,
+                    store.opening_intents.path,
+                    default_paper_journal_path(store.root),
+                )
+            ) or binance_control_required(
+                BinanceRuntimeControl.for_positions_root(store.root),
+                store,
+                execution=None,
+            )
+        except OSError as exc:
+            raise ValueError(
+                f"Autonomous profile is unreadable ({exc})\nAutonomous data directory {store.root}"
+            ) from exc
+        if not observed:
+            raise ValueError(
+                f"No autonomous state in the selected profile.\nAutonomous data directory {store.root}"
+            )
+    return store
+
+
+def command_autonomous(args: argparse.Namespace) -> int:
+    if args.action == "start":
+        from .cli import command_autonomous as start_autonomous
+
+        return start_autonomous(args)
+    return command_autonomous_control(args)
+
+
+def command_autonomous_control(args: argparse.Namespace) -> int:
+    action = args.action
+    data_dir = getattr(args, "data_dir", None)
+    try:
+        store = autonomous_profile_store(data_dir)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    control = AutonomousControl(store.root / "state.json")
+    controller = BinanceRuntimeControl.for_positions_root(store.root)
+    receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
+    if action in {"pause", "resume"}:
+        paused = action == "pause"
+        execution = control.read().get("execution")
+        try:
+            if binance_control_required(controller, store, execution=execution) and (
+                execution != "paper" or controller.snapshot().state == "running"
+            ):
+                controller.set_paused(paused, reason=f"operator_{action}")
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                f"autonomous: {action} blocked by Binance runtime control ({exc}){receipt}",
+                file=sys.stderr,
+            )
+            return 2
+        state = STATE_PAUSED if paused else STATE_RUNNING
+        control.write(state, note=f"CLI {action}")
+        print(f"autonomous: {state}{receipt if data_dir is not None else ''}")
+        return 0
+    if action == "stop":
+        previous = control.read()
+        previous_state = str(previous.get("state") or STATE_STOPPED)
+        stop_epoch = None
+        try:
+            if binance_control_required(
+                controller, store, execution=previous.get("execution")
+            ):
+                stop_epoch = controller.request_stop().stop_epoch
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                "autonomous: STOPPING; close_incomplete durable Binance Stop "
+                f"unavailable ({exc}){receipt}",
+                file=sys.stderr,
+            )
+            control.write(STATE_STOPPING, note="CLI stop")
+            return 2
+        if stop_epoch is not None:
+            receipt += f"\nBinance Stop latched at epoch {stop_epoch}."
+        positions, ledger_errors = store.load_validated_open()
+        control.write(STATE_STOPPING, note="CLI stop")
+        if ledger_errors:
+            print(
+                "autonomous: STOPPING; close_incomplete "
+                f"ledger_errors={len(ledger_errors)} {', '.join(ledger_errors[:5])}{receipt}",
+                file=sys.stderr,
+            )
+            return 2
+        if not positions:
+            intent_reason = store.opening_intents.entry_block_reason(
+                positions_present=store.open_path.is_file()
+            )
+            if intent_reason:
+                print(
+                    f"autonomous: STOPPING; close_incomplete {intent_reason}{receipt}",
+                    file=sys.stderr,
+                )
+                return 2
+        if previous_state == STATE_STOPPED:
+            if positions:
+                print(
+                    "autonomous: STOPPING; close_incomplete "
+                    f"tracked_positions={len(positions)} no active worker acknowledged the request; "
+                    f"positions remain open and require reconciliation{receipt}",
+                    file=sys.stderr,
+                )
+                return 2
+            if stop_epoch is not None:
+                print(
+                    "autonomous: STOPPING; durable Stop latched, reconciliation pending "
+                    f"tracked_positions=0{receipt}"
+                )
+                return 0
+            control.write(STATE_STOPPED, note="CLI stop; already flat")
+            print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
+            return 0
+        print(
+            "autonomous: STOPPING; request accepted by the single execution worker "
+            f"tracked_positions={len(positions)}{receipt}"
+        )
+        return 0
+    # status
+    payload = control.read()
+    state = payload.get("state")
+    if data_dir is not None:
+        if not payload.get("ts_ms"):
+            state = "UNAVAILABLE"
+        try:
+            if binance_control_required(
+                controller, store, execution=payload.get("execution")
+            ):
+                snapshot = controller.snapshot()
+                receipt += (
+                    f"\nBinance runtime state={snapshot.state} "
+                    f"paused={str(snapshot.paused).lower()} stop_epoch={snapshot.stop_epoch}"
+                )
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(
+                f"Binance runtime status unavailable ({exc}){receipt}", file=sys.stderr
+            )
+            return 2
+    print(
+        f"state={state} note={payload.get('note') or ''} "
+        f"execution={payload.get('execution') or 'unknown'} "
+        f"ts_ms={payload.get('ts_ms')}{receipt if data_dir is not None else ''}"
+    )
+    return 0

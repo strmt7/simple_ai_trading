@@ -163,8 +163,11 @@ simple-ai-trading autonomous stop --data-dir "<original-autonomous-directory>"
 Status reports the selected directory and any enrolled Binance controller it
 can verify, even when the legacy state is missing. An unobserved explicit
 profile returns an error without creating state. Stop uses the original
-enrolled authority and leaves unresolved work visible. Commands without an
-explicit selection use the installation-relative `data/autonomous` default.
+enrolled authority and leaves unresolved work visible. These operator commands
+can run while model imports are unavailable. A malformed legacy state reports
+an unavailable local status while the enrolled controller remains readable
+and can latch Stop. Commands without an explicit selection use the
+installation-relative `data/autonomous` default.
 
 On Windows, the native app can bind an existing directory at launch.
 

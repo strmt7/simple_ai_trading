@@ -243,6 +243,11 @@ skip. The final wheel and source archive passed complete module, build
 manifest and core package checks. The wheel SHA-256 was
 `a8f6e3f3bca1046e7e896177e22cab9ccefccd87bb242e683f29951b19ac8c2c`.
 
+Hosted Windows at `a1516c53c` passed 854 terminal and recovery cases,
+312 Polymarket cases and the native package smoke. Hosted installed
+Python 3.14 passed 126 cases with 16 optional skips.
+[Hosted verification](https://github.com/strmt7/simple_ai_trading/actions/runs/47069001779)
+
 A close with incomplete historical entry evidence keeps its current
 accounting representation. Extend the durable identity projection to carry
 independently verified fills from those older lots, and qualify a bounded
