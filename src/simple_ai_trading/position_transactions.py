@@ -33,6 +33,9 @@ _COLUMNS = (
 )
 
 
+POSITION_RECOVERY_PENDING_MESSAGE = "Position recovery is pending."
+
+
 class PositionRecoveryPending(ValueError):
     """A committed position replacement still needs publication."""
 
@@ -182,6 +185,7 @@ def position_transaction(
     write: bool = False,
     create: bool = True,
     recover_prepared: bool = True,
+    reserve_writer: bool = False,
     before_recovery: Callable[[sqlite3.Connection], None] | None = None,
 ) -> Iterator[PositionTransaction]:
     """Fence position readers and writers for one verified projection pair.
@@ -191,7 +195,10 @@ def position_transaction(
         write: Admit an exclusive paired writer.
         create: Permit an absent journal to be created for a writer.
         recover_prepared: Replay a valid committed replacement before
-            exposing the pair. A read-only inspector supplies False.
+            exposing the pair. An inspector supplies False.
+        reserve_writer: Reserve an existing journal's writer slot while
+            deriving and saving feedback. This preserves the selected generation
+            without permitting pending position publication or journal creation.
         before_recovery: Optional check over the exact SQLite connection
             before an existing replacement can be replayed.
 
@@ -211,7 +218,7 @@ def position_transaction(
             yield PositionTransaction(root, None, before)
             return
     try:
-        needs_writer = write or recover_prepared
+        needs_writer = write or recover_prepared or reserve_writer
         with closing(
             journal._connect(create=write and create, write=needs_writer)
         ) as connection:

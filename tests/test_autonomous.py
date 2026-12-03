@@ -2928,3 +2928,40 @@ def test_paper_worker_keeps_pending_zero_fill_intent_in_stopping_state(
     assert not client.orders
     assert "blocking:1" in AutonomousControl(cfg.control_path).read()["note"]
     assert PositionsStore(cfg.positions_root).load_snapshot() == ([], [])
+
+
+def test_paper_start_cleans_up_if_stop_arrives_during_preflight(tmp_path, monkeypatch):
+    from simple_ai_trading import autonomous as worker
+    from simple_ai_trading.autonomous_control import AutonomousStopPending
+
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+    marker = AutonomousControl(cfg.control_path)
+    objective = worker.get_objective
+    stopped = []
+    closed = []
+    close = BinancePaperBroker.close
+
+    def stop_after_startup_check(name):
+        marker.write(STATE_STOPPING, note="operator requested Stop", execution="paper")
+        stopped.append(marker.path.read_bytes())
+        return objective(name)
+
+    def record_close(broker):
+        close(broker)
+        closed.append(broker)
+
+    monkeypatch.setattr(worker, "get_objective", stop_after_startup_check)
+    monkeypatch.setattr(BinancePaperBroker, "close", record_close)
+
+    with pytest.raises(AutonomousStopPending, match="Stop is unresolved"):
+        run_loop(
+            FakeClient(),
+            _runtime(),
+            _strategy(),
+            cfg,
+            decision_fn=lambda *_: pytest.fail("Decision ran after Stop was recorded"),
+        )
+
+    assert len(closed) == 1
+    assert len(stopped) == 1 and marker.path.read_bytes() == stopped[0]
+    assert not PositionsStore(cfg.positions_root).open_path.exists()

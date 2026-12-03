@@ -162,8 +162,13 @@ Paper Stop saves the local request before reading the position pair.
 When the Binance controller has latched Stop, the command includes the
 durable epoch even if the local state file could not be saved. If the
 local state file is the only Stop authority, a failed write returns
-an unavailable response.
-[Stop authority and marker verification](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting)
+an unavailable response. A pending local Stop blocks Pause, Resume and
+new worker startup. Upgraded local writers serialize their state checks and
+replacements with the same profile interlock beside `state.json`. Keep that
+interlock with the selected profile. If a command reports that it could not
+write the marker, read its result and check status before retrying. An enrolled
+native Stop remains independently authoritative.
+[Local Stop ordering](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Stop authority and marker verification](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting)
 
 An ownerless paper Stop also verifies the original journal before reporting
 `STOPPED`. Pending journal intents, positive inventory and unavailable journal
@@ -388,8 +393,12 @@ generation of the selected profile. The CLI and shell show realized amounts
 in their recorded USDC or USDT units. Records with an unqualified quote
 contribute counts while their monetary totals remain unavailable. Unreadable
 position projections produce an unavailable response in reports and local
-close checks. The installed reporting and local close routes run independently
-of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
+close checks. When the journal has a committed pair awaiting publication,
+`positions`, `positions --stats`, `positions --learning`, the shell reports
+and local `close` checks return `Position recovery is pending` and retain the
+original transaction and projections. Follow the selected profile's recovery
+procedure before interpreting its inventory. The installed reporting and local
+close routes run independently of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
 
 When the closed ledger is missing and retained learning feedback indicates a
 previous ledger or cannot establish an empty history, `positions --stats`
@@ -401,8 +410,9 @@ or learning feedback.
 
 An ordinary recorded close can complete when its derived learning file
 cannot be written. Use the retained position pair and resolved intent to
-verify the close. A later learning read can rebuild the file from the
-original closed ledger.
+verify the close. `positions --learning` can rebuild derived feedback from the
+verified closed ledger. It reserves the inspected journal generation during
+that update and leaves any pending position replacement untouched.
 [Recorded close and feedback behavior](review/2026-12-02/runtime-architecture/review.md#bounded-local-recovery-and-model-provider-exchanges)
 
 Position storage validates the numeric type and finite range of required

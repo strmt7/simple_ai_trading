@@ -25,6 +25,10 @@ from .autonomous_control import (
 )
 from .backtest_catalog import list_reports
 from .intervals import describe_supported_intervals
+from .position_transactions import (
+    POSITION_RECOVERY_PENDING_MESSAGE,
+    PositionRecoveryPending,
+)
 from .positions import (
     PositionsStore,
     render_positions_table,
@@ -439,7 +443,10 @@ def _cmd_objectives(shell: Shell, _args: list[str]) -> int:
 def _cmd_positions(shell: Shell, _args: list[str]) -> int:
     store = shell.positions_factory()
     try:
-        opens = store.load_open(strict=True)
+        opens = store.load_open(strict=True, recover_prepared=False)
+    except PositionRecoveryPending:
+        shell.println(POSITION_RECOVERY_PENDING_MESSAGE)
+        return 2
     except (ValueError, OSError):
         shell.println(
             "Position report unavailable. The local ledger could not be read."
@@ -463,6 +470,9 @@ def _cmd_stats(shell: Shell, _args: list[str]) -> int:
     store = shell.positions_factory()
     try:
         snapshot = store.load_reporting_snapshot()
+    except PositionRecoveryPending:
+        shell.println(POSITION_RECOVERY_PENDING_MESSAGE)
+        return 2
     except (ValueError, OSError):
         shell.println(
             "Position report unavailable. The local ledger could not be read."
@@ -484,7 +494,10 @@ def _cmd_close(shell: Shell, args: list[str]) -> int:
         return 2
     store = shell.positions_factory()
     try:
-        opens = store.load_open(strict=True)
+        opens = store.load_open(strict=True, recover_prepared=False)
+    except PositionRecoveryPending:
+        shell.println(POSITION_RECOVERY_PENDING_MESSAGE)
+        return 2
     except (ValueError, OSError):
         shell.println("Position check unavailable. The local ledger could not be read.")
         return 2

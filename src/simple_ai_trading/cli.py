@@ -21,7 +21,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence, TypeVar, cast
 
-from .autonomous_control import AutonomousControl
+from .autonomous_control import (
+    STATE_STOPPING,
+    AutonomousControl,
+    AutonomousStopPending,
+)
 from .autonomous_operator_cli import (
     autonomous_profile_store as _autonomous_profile_store,
     command_autonomous_control,
@@ -14632,6 +14636,12 @@ def command_autonomous(args: argparse.Namespace) -> int:
         control = AutonomousControl(store.root / "state.json")
         controller = BinanceRuntimeControl.for_positions_root(store.root)
         receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
+        if control.state() == STATE_STOPPING:
+            print(
+                f"Autonomous startup blocked: Stop is unresolved.{receipt}",
+                file=sys.stderr,
+            )
+            return 2
         try:
             objective = get_objective(args.objective)
         except ValueError as exc:
@@ -14877,13 +14887,17 @@ def command_autonomous(args: argparse.Namespace) -> int:
             f"{commission_assumption.modeled_taker_fee_bps:.4f} bps "
             f"source={commission_assumption.source} verified={str(commission_assumption.verified).lower()}"
         )
-        result = run_loop(
-            client,
-            runtime,
-            strategy,
-            cfg,
-            decision_fn=decision_fn,
-        )
+        try:
+            result = run_loop(
+                client,
+                runtime,
+                strategy,
+                cfg,
+                decision_fn=decision_fn,
+            )
+        except AutonomousStopPending as exc:
+            print(f"Autonomous startup blocked: {exc}{receipt}", file=sys.stderr)
+            return 2
         print(
             "autonomous: "
             f"{result.exit_reason} iterations={result.iterations} "

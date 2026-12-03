@@ -530,3 +530,27 @@ verified replay rejects a completion that precedes its observation.
 | --- | ---: | --- |
 | Python 3.14 text I/O | 200 | `511f26edeb3f8359982877daa5fef0c6f2a083de0a0b281243a7b5010cf12ab0` |
 | Python 3.14 time functions | 200 | `a1f37e6fa51e5d27211e6a4f20114765263fdb6ce11f190ea3ea73b31d9cffd2` |
+
+## Cross-process ordering for local Stop
+
+The Python 3.14 Unix manual defines `fcntl.flock` over an open file descriptor
+and reports `OSError` on failure. On Windows, `msvcrt.locking` applies from the
+current offset for the requested byte count. `LK_NBLCK` reports immediate
+contention and `LK_UNLCK` releases the region. The existing bounded interlock
+uses both platform interfaces and releases the handle on failure. Reusing its
+same-path lock ties the legacy state read and atomic replacement together for
+cooperating writers. Qualification still needs a physical Windows process
+exit and upgrade rehearsal. [Python `fcntl`](https://docs.python.org/3.14/library/fcntl.html#fcntl.flock) · [Python `msvcrt`](https://docs.python.org/3.14/library/msvcrt.html#msvcrt.locking)
+
+| Primary source captured December 3 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Python 3.14 Unix file locking | 200 | `499f814cd919023aad59b51ed3c96e55f7e40e9541d282281baff987398d3498` |
+| Python 3.14 Windows byte-range locking | 200 | `de798a17ac08f9d55d99d91beaf9020a687fb7ba8122f32d18d748650b43ce44` |
+
+Read-only reporting uses the existing SQLite snapshot mode and rejects the
+journal's committed `PREPARED` generation without publication. A normal writer
+can still recover the pair under its existing checks. When a learning report
+refreshes derived feedback, it reserves the existing journal generation
+through the sidecar write. SQLite serializes that update against competing
+ledger writers without applying a pending pair.
+[SQLite isolation and transaction semantics](#consistent-status-reads-during-a-writer-commit)

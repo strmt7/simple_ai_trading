@@ -387,3 +387,85 @@ def test_rejected_first_mutation_does_not_poison_empty_database(tmp_path, failur
         store.ledger_path.write_bytes(b"[]")
     store.record_open(_position())
     assert store.load_snapshot(strict=True) == ([_position()], [])
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "positions",
+        "positions --stats",
+        "positions --learning",
+        "close all",
+        "/positions",
+        "/stats",
+        "/close all",
+    ],
+)
+def test_operator_reports_preserve_a_pending_position_replacement(
+    tmp_path, monkeypatch, capsys, command
+):
+    from simple_ai_trading.entrypoint import main
+    from simple_ai_trading.shell import Shell
+
+    store = PositionsStore(tmp_path)
+    store.record_open(_position())
+    write = transactions.write_bytes_atomic
+
+    def interrupted(path, body):
+        if path == store.ledger_path:
+            raise OSError("interrupted before publishing the closed projection")
+        return write(path, body)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transactions, "write_bytes_atomic", interrupted)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            store.record_close(_trade())
+    paths = (store.open_path, store.ledger_path, store.opening_intents.path)
+    before = tuple(path.read_bytes() if path.exists() else None for path in paths)
+    output = []
+
+    if command.startswith("/"):
+        status = Shell(data_dir=store.root, writer=output.append).dispatch(command)
+    else:
+        status = main([*command.split(), "--data-dir", str(store.root)])
+        output.append(capsys.readouterr().err)
+
+    assert status == 2
+    assert "position recovery is pending" in "\n".join(output).lower()
+    assert (
+        tuple(path.read_bytes() if path.exists() else None for path in paths) == before
+    )
+    assert store.load_snapshot(strict=True) == ([], [_trade()])
+
+
+def test_learning_report_reserves_its_pair_while_saving_derived_feedback(
+    tmp_path, capsys, monkeypatch
+):
+    from simple_ai_trading import positions
+    from simple_ai_trading.entrypoint import main
+
+    store = PositionsStore(tmp_path)
+    store.record_open(_position())
+    store.record_close(_trade())
+    store.learning_feedback_path.unlink()
+    before = store.ledger_path.read_bytes()
+    original_save = positions._persist_learning_feedback
+    writes = []
+
+    def verify_writer_reservation(store, report):
+        with closing(
+            sqlite3.connect(store.opening_intents.path, timeout=0)
+        ) as competing:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                competing.execute("BEGIN IMMEDIATE")
+        original_save(store, report)
+        writes.append(report)
+
+    monkeypatch.setattr(
+        positions, "_persist_learning_feedback", verify_writer_reservation
+    )
+    assert main(["positions", "--learning", "--data-dir", str(store.root)]) == 0
+    assert "Learning feedback" in capsys.readouterr().out
+    assert len(writes) == 1
+    assert store.ledger_path.read_bytes() == before
+    assert store.learning_feedback_path.is_file()

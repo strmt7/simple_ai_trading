@@ -404,8 +404,12 @@ class PositionsStore:
             return []
         return [entry for entry in payload if isinstance(entry, dict)]
 
-    def _load(self, path: Path, *, strict: bool = False) -> list[dict[str, Any]]:
-        with position_transaction(self.opening_intents) as transaction:
+    def _load(
+        self, path: Path, *, strict: bool = False, recover_prepared: bool = True
+    ) -> list[dict[str, Any]]:
+        with position_transaction(
+            self.opening_intents, recover_prepared=recover_prepared
+        ) as transaction:
             return self._decode(transaction.read(path), strict=strict)
 
     @staticmethod
@@ -416,8 +420,27 @@ class PositionsStore:
 
     # ---- public API ---------------------------------------------------------
 
-    def load_open(self, *, strict: bool = False) -> list[OpenPosition]:
-        entries = self._load(self.open_path, strict=strict)
+    def load_open(
+        self, *, strict: bool = False, recover_prepared: bool = True
+    ) -> list[OpenPosition]:
+        """Read positions from the profile's fenced open projection.
+
+        Args:
+            strict: Require every stored open record to satisfy the position schema.
+            recover_prepared: Allow recovery to publish a committed position
+                pair. Operator inspections supply False.
+
+        Returns:
+            The decoded open positions for one verified storage generation.
+
+        Raises:
+            PositionRecoveryPending: A committed pair awaits publication and
+                recovery is disabled.
+            ValueError: The transaction or strict projection validation failed.
+        """
+        entries = self._load(
+            self.open_path, strict=strict, recover_prepared=recover_prepared
+        )
         return self._open_entries(entries, strict=strict)
 
     def inspect_open_ledger(self) -> tuple[int, bool]:
@@ -515,8 +538,19 @@ class PositionsStore:
             return self.snapshot_from_transaction(transaction, strict=strict)
 
     def load_reporting_snapshot(self) -> tuple[list[OpenPosition], list[ClosedTrade]]:
-        """Read a fenced portfolio report with a check for missing closed evidence."""
-        with position_transaction(self.opening_intents) as transaction:
+        """Read a portfolio report without publishing a pending replacement.
+
+        Returns:
+            Open positions and closed trades from the same verified pair.
+
+        Raises:
+            PositionRecoveryPending: A committed pair awaits publication.
+            ValueError: An enrolled projection is missing, invalid or incomplete
+                for previously saved learning evidence.
+        """
+        with position_transaction(
+            self.opening_intents, recover_prepared=False
+        ) as transaction:
             if transaction.read(self.ledger_path) is None:
                 _saved_learning_feedback(self.learning_feedback_path, has_ledger=False)
             return self.snapshot_from_transaction(transaction)
@@ -524,8 +558,20 @@ class PositionsStore:
     def load_snapshot_with_learning(
         self,
     ) -> tuple[tuple[list[OpenPosition], list[ClosedTrade]], LearningFeedbackReport]:
-        """Read portfolio rows and learning evidence from one fenced generation."""
-        with position_transaction(self.opening_intents) as transaction:
+        """Read portfolio rows and learning evidence without publishing a pending pair.
+
+        Returns:
+            The verified open and closed projections with learning feedback
+            evaluated against the same closed trades. Derived feedback can be
+            saved only while the inspected journal generation is reserved.
+
+        Raises:
+            PositionRecoveryPending: A committed pair awaits publication.
+            ValueError: The ledger or retained learning evidence is invalid.
+        """
+        with position_transaction(
+            self.opening_intents, recover_prepared=False, reserve_writer=True
+        ) as transaction:
             snapshot = self.snapshot_from_transaction(transaction)
             feedback = _load_learning_feedback_snapshot(
                 self, transaction.read(self.ledger_path), trades=snapshot[1]

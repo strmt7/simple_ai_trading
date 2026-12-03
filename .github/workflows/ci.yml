@@ -211,6 +211,10 @@ jobs:
             tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost \
             tests/test_cli_new_commands.py::test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_stop \
             tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions \
+            tests/test_autonomous_control_stop_fence.py \
+            tests/test_autonomous.py::test_paper_start_cleans_up_if_stop_arrives_during_preflight \
+            tests/test_position_transactions.py::test_operator_reports_preserve_a_pending_position_replacement \
+            tests/test_position_transactions.py::test_learning_report_reserves_its_pair_while_saving_derived_feedback \
             tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable \
             tests/test_positions.py::test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names \
             tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable \
@@ -392,6 +396,10 @@ jobs:
             "tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost"
             "tests/test_cli_new_commands.py::test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_stop"
             "tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions"
+            "tests/test_autonomous_control_stop_fence.py"
+            "tests/test_autonomous.py::test_paper_start_cleans_up_if_stop_arrives_during_preflight"
+            "tests/test_position_transactions.py::test_operator_reports_preserve_a_pending_position_replacement"
+            "tests/test_position_transactions.py::test_learning_report_reserves_its_pair_while_saving_derived_feedback"
             "tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable"
             "tests/test_positions.py::test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names"
             "tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable"

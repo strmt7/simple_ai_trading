@@ -1769,3 +1769,65 @@ The tested wheel SHA-256 was
 The tested source archive SHA-256 was
 `499f58387e07b332e902b209f6ec446b88070ecd6731c882af7e62079b267d1f`.
 [Installed shell procedures](../../../RUNTIME_CONTROL_STORAGE.md#use-the-same-profile-in-the-plain-shell) · [Coverage workflow](../../../../.github/workflows/ci.yml)
+
+## Local Stop ordering and position inspection
+
+A paper Pause or Resume previously replaced an existing Stop marker. It also
+overrode a Stop recorded by another process after the command's initial read.
+Local state writers now reserve the same marker interlock through the state
+check and atomic replacement. Pause, Resume and startup preserve an unresolved
+Stop. The startup path checks for a known pending Stop before broker work and
+closes a paper broker if a Stop arrives during preflight. A competing writer
+receives a bounded failure while the interlock is held. A subsequent Stop can
+retry against the original profile. The signed Binance controller retains its
+separate enrolled authority and receipt.
+
+A local position report previously could publish a pending paired replacement.
+All seven exercised CLI and shell report or close-check paths now return
+`Position recovery is pending` and retain the original SQLite journal and both
+projections. A normal recovery-capable operation can still publish the exact
+admitted pair. `positions --learning` keeps its existing derived feedback
+behavior for a verified pair. It reserves the inspected journal generation
+while saving feedback, and a competing writer cannot publish a newer pair in
+that interval. A pending pair blocks the report before it can save feedback.
+
+The Python 3.13 focused scope passed 487 tests. Its two supplemental controls
+completed coverage of all 72 changed executable lines. The locked Python 3.11
+scope passed 420 tests and the exact installed Python 3.14 wheel passed 71.
+These checks include the original Model Lab recovery diagnostic. The internal
+pending-recovery error keeps its existing text. CLI and shell inspection use
+the shorter operator message.
+The archived tests matched the source, the wheel description matched the README
+and all 112 generated native command routes retained their prior contract.
+
+Locked Python 3.11 compiled 2,213 tracked Python files. The top-level runtime
+import graph resolved all internal targets across 610 modules and found no
+cycle. The public-callable census identified 1,574 documented callables out of
+4,939. The review resolved 349 local links and parsed 28 installed command
+examples across ten guides.
+
+The corrected full local suite passed 11,850 tests and skipped 91. It reported
+zero errors and matched the original eight missing-input failure identities.
+The raw JUnit SHA-256 was
+`f4a74cf71fd39a3ab79598af8a11acce2f94846652741dc1ec2248ae28c19335`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The tested wheel SHA-256 was
+`3ac1e71746cfdb3976f1701d5963b87bd2ccae56915d9faeb1659b2bb3b4c9a6`.
+The tested source archive SHA-256 was
+`73170184982c9fc0e32c5bee4f6d168f6eafab8bcb01d5edc7d01604bc62237d`.
+
+| Reviewed source | Boundary exercised | Git blob |
+| --- | --- | --- |
+| `autonomous_control.py` | Legacy state lock, atomic marker and pending Stop | `decd4952f40495d4b9d76c39d607df413cdcec46` |
+| `autonomous_operator_cli.py` | Early and late operator checks and read-only reports | `57f4921076c28708f3858b3403a7d9d30dbfcf0f` |
+| `autonomous.py` | Worker startup rejection and paper broker cleanup | `7dc28287896bc7b1cf32fc27657c5ef0693ea597` |
+| `position_transactions.py` | Read-only snapshots, deferred publication and writer reservation | `eabe1682757cb089ac775c7a2b850dafca1f8e92` |
+| `positions.py` | One pair for reports and qualified learning feedback | `9b43a75d68a824a5ac62582ca10619bca7a5e7fa` |
+| `shell.py` | Pending-recovery diagnostics for local inspection | `df544187d6b73e038fd75b13259fbc9bbfdc1173` |
+
+Repeat competing Pause, Resume, Start and Stop from installed processes on the
+supported Windows host. Close the prior version's writer before switching the
+profile to the new interlock. Independent supervision, final paper-entry
+admission and physical storage qualification remain open.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Platform research](research.md#cross-process-ordering-for-local-stop)

@@ -70,6 +70,7 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousStopPending,
     default_paper_journal_path,
 )
 from .binance_paper import BinancePaperBroker
@@ -946,8 +947,31 @@ def run_loop(
     logger: logging.Logger | None = None,
     reconcile_fn: ReconcileFn | None = None,
 ) -> LoopResult:
-    """Run the autonomous loop until the control file requests a stop."""
+    """Run one autonomous worker under the selected profile and venue scope.
 
+    Args:
+        client: Market reads and the transport for independently admitted orders.
+        runtime: Venue scope, instrument, interval and execution configuration.
+        strategy: Sizing, exposure and entry or exit policy.
+        cfg: Profile paths, objective, execution mode and iteration limits.
+        decision_fn: Proposal callable using the current client and policy.
+        sleep: Delay callable taking seconds.
+        clock: Wall-clock source in Unix seconds.
+        logger: Optional logger for this worker.
+        reconcile_fn: Optional venue reconciliation for the selected position store.
+
+    Returns:
+        Observed terminal state and reason with iteration and trade counts.
+
+    Raises:
+        AutonomousStopPending: The selected profile already has an unresolved Stop.
+        RuntimeError: Startup cannot establish safe execution or reconciliation.
+        OSError: A required local control or evidence write failed.
+    """
+
+    control = AutonomousControl(path=cfg.control_path)
+    if control.state() == STATE_STOPPING:
+        raise AutonomousStopPending()
     ensure_testnet(runtime)
     ensure_credentials(runtime, cfg)
     objective = get_objective(cfg.objective)
@@ -990,7 +1014,6 @@ def run_loop(
                 "Autonomous paper mode refuses to start with unsafe execution lifecycle: "
                 f"{paper_startup.diagnostic_summary()}"
             )
-    control = AutonomousControl(path=cfg.control_path)
     reconcile = reconcile_fn or _default_reconcile
     if not cfg.dry_run:
         startup_lifecycle = _loop_lifecycle_plan(

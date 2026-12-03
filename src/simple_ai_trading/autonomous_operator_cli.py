@@ -16,11 +16,16 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousStopPending,
     default_paper_journal_path,
 )
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .position_transactions import position_transaction
+from .position_transactions import (
+    POSITION_RECOVERY_PENDING_MESSAGE,
+    PositionRecoveryPending,
+    position_transaction,
+)
 from .positions import (
     PositionsStore,
     render_learning_feedback,
@@ -32,7 +37,19 @@ from .positions import (
 def binance_control_required(
     controller: BinanceRuntimeControl, store: PositionsStore, *, execution: object
 ) -> bool:
-    """Recognize native authority even if part of its enrollment is missing."""
+    """Determine whether the profile requires enrolled Binance authority.
+
+    Args:
+        controller: Runtime controller for the selected positions directory.
+        store: Position and execution storage for that same profile.
+        execution: Observed mode. Live mode requires authority immediately.
+
+    Returns:
+        True when live mode or any retained enrollment or interlock is observed.
+
+    Raises:
+        OSError: An existing path cannot be inspected.
+    """
     if execution == "live":
         return True
     storage = BinanceExecutionStorage(store.opening_intents, controller)
@@ -178,30 +195,37 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
     receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
     if action in {"pause", "resume"}:
         paused = action == "pause"
-        execution = control.read().get("execution")
+        state = STATE_PAUSED if paused else STATE_RUNNING
         durable_applied = False
         try:
+            previous = control.read()
+            if previous.get("state") == STATE_STOPPING:
+                raise AutonomousStopPending()
+            execution = previous.get("execution")
             if binance_control_required(controller, store, execution=execution) and (
                 execution != "paper" or controller.snapshot().state == "running"
             ):
                 controller.set_paused(paused, reason=f"operator_{action}")
                 durable_applied = True
+            saved = _write_local_control(control, state, note=f"CLI {action}")
+            detail = _LOCAL_CONTROL_WRITE_FAILED
+        except AutonomousStopPending as exc:
+            saved = False
+            detail = str(exc)
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
             print(
                 f"autonomous: {action} blocked by Binance runtime control ({exc}){receipt}",
                 file=sys.stderr,
             )
             return 2
-        state = STATE_PAUSED if paused else STATE_RUNNING
-        if not _write_local_control(control, state, note=f"CLI {action}"):
+        if not saved:
             durable_note = (
                 f" Binance runtime control recorded {action}."
                 if durable_applied
                 else ""
             )
             print(
-                f"autonomous: {action} incomplete. {_LOCAL_CONTROL_WRITE_FAILED}"
-                f"{durable_note}{receipt}",
+                f"autonomous: {action} incomplete. {detail}{durable_note}{receipt}",
                 file=sys.stderr,
             )
             return 2
@@ -389,6 +413,15 @@ def command_recover_paper_close(args: argparse.Namespace) -> int:
 
 
 def command_positions(args: argparse.Namespace) -> int:
+    """Report one selected position generation or its recovery evidence.
+
+    Args:
+        args: Parsed profile, statistics, learning or paper recovery options.
+
+    Returns:
+        0 for an available report. 2 indicates unavailable storage, pending
+        position publication or incompatible options.
+    """
     try:
         store = autonomous_profile_store(getattr(args, "data_dir", None))
     except ValueError as exc:
@@ -406,7 +439,14 @@ def command_positions(args: argparse.Namespace) -> int:
             snapshot, feedback = store.load_snapshot_with_learning()
         elif args.stats:
             snapshot = store.load_reporting_snapshot()
-        opens = store.load_open(strict=True) if snapshot is None else snapshot[0]
+        opens = (
+            store.load_open(strict=True, recover_prepared=False)
+            if snapshot is None
+            else snapshot[0]
+        )
+    except PositionRecoveryPending:
+        print(POSITION_RECOVERY_PENDING_MESSAGE, file=sys.stderr)
+        return 2
     except (ValueError, OSError):
         print(
             "Position report unavailable. The local ledger could not be read.",
@@ -430,13 +470,25 @@ def command_positions(args: argparse.Namespace) -> int:
 
 
 def command_close(args: argparse.Namespace) -> int:
+    """Check a local close request without changing venue or ledger state.
+
+    Args:
+        args: Parsed scope and the requested position ID or all positions.
+
+    Returns:
+        0 when an all-positions request finds none. 1 indicates an unknown ID.
+        2 reports unavailable evidence or refusal to erase an owned position.
+    """
     try:
         store = autonomous_profile_store(getattr(args, "data_dir", None))
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
     try:
-        opens = store.load_open(strict=True)
+        opens = store.load_open(strict=True, recover_prepared=False)
+    except PositionRecoveryPending:
+        print(POSITION_RECOVERY_PENDING_MESSAGE, file=sys.stderr)
+        return 2
     except (ValueError, OSError):
         print(
             "Position check unavailable. The local ledger could not be read.",
