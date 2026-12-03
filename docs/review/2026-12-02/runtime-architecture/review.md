@@ -1483,6 +1483,20 @@ release validation tests passed.
 | Offline wheel | `f28df53ee3dd860e8e33f194af5abb0bb7158cbb43ccc47c1d57ab5970059ac2` |
 | Offline source archive | `e26d11c776be1412b0708b50ff3c1127499581df381de83aaf1fd20324b2aad8` |
 
+## Document the recovery and position API contracts
+
+The function descriptions distinguish report reads from reads that can
+publish a committed replacement. They also specify validation, owned
+inventory and cash units, the result of a zero-fill retry, and how an
+optional interlock error reaches a caller. An AST comparison confirmed
+the same executable structure across the five revised modules while
+checking the ordered arguments and return descriptions of 18 callables.
+The revision passed 114 recovery, position and control tests. The
+installed CLI parsed all nine standalone commands in the operator
+guide, and the generated Windows command metadata reproduced its
+prior bytes.
+[Operator reports](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
 ## Explicit application of retained paper closes
 
 The operator supplies the reviewed closing intent and both position and

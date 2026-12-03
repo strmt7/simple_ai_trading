@@ -363,7 +363,20 @@ class SpotCashMark:
 def native_spot_cash_mark(
     position: OpenPosition, mark_price: float
 ) -> SpotCashMark | None:
-    """Allocate actual entry cash to remaining inventory, without guessed fee FX."""
+    """Allocate verified native entry cash to the remaining marked inventory.
+
+    Args:
+        position: Open lot with its original native Spot entry receipt.
+        mark_price: Finite positive mark in the receipt's quote asset.
+
+    Returns:
+        Allocated entry cost and marked value in the native quote asset,
+        or None when the position lacks a native entry receipt.
+
+    Raises:
+        OpenIntentError: The receipt, mark or commission denomination is invalid
+            for quote-cash valuation.
+    """
     entry = entry_cash_receipt(position)
     if entry is None:
         return None
@@ -389,7 +402,19 @@ def native_spot_cash_mark(
 
 
 def native_spot_cash_projection(record: ClosedTrade) -> tuple[float, float, float]:
-    """Return PnL, allocated native fees and return on allocated quote cash."""
+    """Reconstruct one verified Spot close's quote cash projection.
+
+    Args:
+        record: Closed portion with its native entry and closing receipts.
+
+    Returns:
+        Realized quote PnL, allocated fees in quote units and PnL divided by
+        allocated entry cash.
+
+    Raises:
+        OpenIntentError: A receipt or reported fill conflicts, the close exceeds
+            the received inventory, or its fees require separate reconciliation.
+    """
     entry = entry_cash_receipt(record)
     if entry is None:
         raise OpenIntentError("native cash projection requires entry evidence")
@@ -429,7 +454,17 @@ def native_spot_cash_projection(record: ClosedTrade) -> tuple[float, float, floa
 
 
 def validate_spot_cash_record(record: OpenPosition | ClosedTrade) -> None:
-    """Reconstruct persisted projections on load and before paired publication."""
+    """Verify a persisted native Spot receipt and any closed cash projection.
+
+    Args:
+        record: Open position or closed trade carrying optional native cash evidence.
+
+    Returns:
+        None after checking the receipt and any realized values.
+
+    Raises:
+        OpenIntentError: The retained receipts or persisted accounting disagree.
+    """
     if entry_cash_receipt(record) is None or not hasattr(record, "realized_pnl"):
         return
     pnl, fees, pct = native_spot_cash_projection(record)

@@ -117,7 +117,11 @@ class PositionTransaction:
 
     @property
     def snapshot_sha256(self) -> str:
-        """Bind the exact open and closed projection visible in this transaction."""
+        """Identify the exact open and closed projection in this transaction.
+
+        Returns:
+            SHA-256 of the paired file bytes and their presence in the snapshot.
+        """
         return _digest(self.before)
 
     def read(self, path: Path) -> bytes | None:

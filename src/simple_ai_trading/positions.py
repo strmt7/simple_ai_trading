@@ -527,13 +527,36 @@ class PositionsStore:
         ]
 
     def load_ledger(self, *, strict: bool = False) -> list[ClosedTrade]:
+        """Read closed trades from the profile's fenced projection.
+
+        Args:
+            strict: Require every stored row to satisfy the closed-trade schema.
+
+        Returns:
+            Closed trades from one generation, after replaying a committed
+            replacement when required.
+
+        Raises:
+            ValueError: Paired storage or strict projection validation failed.
+        """
         entries = self._load(self.ledger_path, strict=strict)
         return self._closed_entries(entries, strict=strict)
 
     def load_snapshot(
         self, *, strict: bool = False
     ) -> tuple[list[OpenPosition], list[ClosedTrade]]:
-        """Read open and closed state from the same fenced generation."""
+        """Read open and closed state from the same fenced generation.
+
+        Args:
+            strict: Require compatible record shapes and values in both projections.
+
+        Returns:
+            Open positions and closed trades from the verified paired snapshot.
+            The writer may finish a previously committed replacement on entry.
+
+        Raises:
+            ValueError: The pair cannot be read, recovered or validated.
+        """
         with position_transaction(self.opening_intents) as transaction:
             return self.snapshot_from_transaction(transaction, strict=strict)
 
@@ -581,7 +604,19 @@ class PositionsStore:
     def snapshot_from_transaction(
         self, transaction: PositionTransaction, *, strict: bool = True
     ) -> tuple[list[OpenPosition], list[ClosedTrade]]:
-        """Decode the caller's already fenced pair without a second connection."""
+        """Decode the caller's already fenced position pair.
+
+        Args:
+            transaction: Existing position transaction belonging to this profile.
+            strict: Require compatible record shapes and values in both files.
+
+        Returns:
+            The open positions and closed trades from the caller's snapshot.
+
+        Raises:
+            ValueError: The transaction belongs to another profile or the pair
+                fails decoding or strict validation.
+        """
         if (
             not isinstance(transaction, PositionTransaction)
             or transaction.root.resolve() != self.root.resolve()
@@ -614,11 +649,33 @@ class PositionsStore:
     def record_open(
         self, position: OpenPosition, *, create: bool = True
     ) -> OpenPosition:
-        """Record inventory or update an existing local position."""
+        """Record inventory or replace the local record with the same position ID.
+
+        Args:
+            position: Position to publish in the open projection.
+            create: Allow initialization of the paired writer if needed.
+
+        Returns:
+            The position as written to the open projection.
+
+        Raises:
+            ValueError: The position, paired storage or native entry facts are invalid.
+        """
         return self._record_open(position, create=create, verify_new_spot=False)
 
     def record_acknowledged_open(self, position: OpenPosition) -> OpenPosition:
-        """Publish a native acknowledgement into an already enrolled store."""
+        """Publish a native acknowledgement into an already enrolled store.
+
+        Args:
+            position: Confirmed position carrying native opening evidence.
+
+        Returns:
+            The recorded position after the paired projection is published.
+
+        Raises:
+            ValueError: The position, original storage or Spot entry identities
+                cannot be verified.
+        """
         return self._record_open(position, create=False, verify_new_spot=True)
 
     def _record_open(
@@ -657,6 +714,17 @@ class PositionsStore:
         return position
 
     def record_close(self, trade: ClosedTrade) -> ClosedTrade:
+        """Append a complete close and remove the corresponding open position.
+
+        Args:
+            trade: Closed trade with any required native or paper intent evidence.
+
+        Returns:
+            The trade as written. Learning feedback is refreshed after publication.
+
+        Raises:
+            ValueError: The trade, execution identities or paired storage are invalid.
+        """
         self._record_close_pair(trade)
         _refresh_learning_after_close(self)
         return trade
@@ -759,7 +827,20 @@ class PositionsStore:
     def close_result_remainder(
         position: OpenPosition, trade: ClosedTrade
     ) -> OpenPosition | None:
-        """Project the remaining lot without persistence or caller decimal rounding."""
+        """Project a close's remaining position using the lot's original basis.
+
+        Args:
+            position: Open lot immediately before the fill.
+            trade: Matching closed portion with its executed quantity.
+
+        Returns:
+            A copy with the remaining quantity, notional and entry fees,
+            or None when execution fully consumes the lot.
+
+        Raises:
+            ValueError: The fill identity or quantity conflicts with the lot, or a
+                signed residual cannot be represented exactly in the ledger.
+        """
 
         from fractions import Fraction
 
@@ -873,6 +954,7 @@ class PositionsStore:
         Raises:
             ValueError: The lot, ownership, quantities, reviewed snapshot
                 or paired storage cannot be verified.
+            OSError: The caller's publication interlock is unavailable.
         """
         remaining = self.close_result_remainder(position, trade)
         with publication_guard if publication_guard is not None else nullcontext():
@@ -1207,13 +1289,22 @@ def compute_stats(
     starting_reference_cash: float = 1000.0,
     include_native_entry_costs: bool = False,
 ) -> LedgerStats:
-    """Compute aggregate statistics from the ledger + open positions.
+    """Compute realized and unrealized statistics from one fenced position pair.
 
-    ``mark_price`` is the current symbol mark used to value open positions;
-    pass ``None`` if the mark is unavailable — unrealized fields will be zero
-    rather than raising.
-    Native entry-cost valuation is opt-in, rejects unvalued commissions, and
-    does not include future exit costs or qualify mixed-instrument marks.
+    Args:
+        store: Original profile containing the position and closed ledgers.
+        mark_price: Compatible quote price for open inventory, or None to
+            report zero unrealized PnL pending a mark.
+        starting_reference_cash: Cash denominator for realized return. A
+            nonpositive value produces zero realized percentage.
+        include_native_entry_costs: Use verified Spot entry cash and commissions
+            when valuing remaining native inventory.
+
+    Returns:
+        Trade counts, closed cash totals and the requested inventory valuation.
+
+    Raises:
+        ValueError: Paired storage or the requested native cash valuation is invalid.
     """
 
     return compute_snapshot_stats(
@@ -1231,7 +1322,23 @@ def compute_snapshot_stats(
     starting_reference_cash: float = 1000.0,
     include_native_entry_costs: bool = False,
 ) -> LedgerStats:
-    """Value one coherent snapshot; callers must bind the mark's instrument/quote."""
+    """Value one already decoded position pair.
+
+    Args:
+        snapshot: Open positions and closed trades from one storage generation.
+        mark_price: Price in the instrument and quote unit of the open positions,
+            or None to leave the unrealized totals at zero.
+        starting_reference_cash: Cash denominator for realized return. A
+            nonpositive value produces zero realized percentage.
+        include_native_entry_costs: Value available Spot cash receipts with their
+            recorded entry commissions.
+
+    Returns:
+        Realized trading statistics and unrealized PnL at the supplied mark.
+
+    Raises:
+        ValueError: A required native cash receipt, fee asset or mark is invalid.
+    """
     opens, closed = snapshot
     wins = sum(1 for t in closed if t.realized_pnl > 0)
     losses = sum(1 for t in closed if t.realized_pnl < 0)

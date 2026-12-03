@@ -88,6 +88,9 @@ class AutonomousControl:
             note: Operator or worker explanation stored with the state.
             execution: Paper or live. None preserves the existing mode.
 
+        Returns:
+            None after publishing the new marker.
+
         Raises:
             AutonomousStopPending: The request would replace a pending Stop
                 with an active state.
@@ -242,6 +245,9 @@ class AutonomousControl:
 
         The worker checks the marker again under its write interlock before
         publishing a running state.
+
+        Returns:
+            None when the original marker permits startup.
 
         Raises:
             AutonomousStopPending: The marker contains an unresolved Stop.

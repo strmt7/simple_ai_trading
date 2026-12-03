@@ -79,7 +79,12 @@ class FuturesOpeningReceipt:
     order_updated_at_ms: int | None = None
 
     def observation(self) -> dict[str, str | None]:
-        """Describe the original opening identity and native quantities."""
+        """Describe the original opening identity and native quantities.
+
+        Returns:
+            Public receipt fields with native IDs, request and recovery digests,
+            exact fill quantities, and any retained margin asset or side.
+        """
         return {
             "client_order_id": self.client_order_id,
             "exchange_order_id": self.exchange_order_id,
@@ -409,6 +414,9 @@ def apply_zero_fill_opening_recovery(
         expected_recovery_sha256: Digest of the retained terminal receipt.
         control: Controller for the same profile with ownerless Stop latched.
         execution_enrollment_path: Existing execution enrollment override, if used.
+
+    Returns:
+        None after resolving the zero-fill intent or verifying its recorded result.
 
     Raises:
         OpenIntentError: The selected receipt, original ownership, or Stop conflicts.

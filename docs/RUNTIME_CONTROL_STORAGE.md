@@ -435,6 +435,12 @@ original transaction and projections. Follow the selected profile's recovery
 procedure before interpreting its inventory. The installed reporting and local
 close routes run independently of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
 
+Programmatic reports use `load_reporting_snapshot` or
+`load_snapshot_with_learning` to preserve a pending position replacement.
+`load_snapshot` and `load_ledger` can finish a committed replacement.
+`snapshot_from_transaction` decodes the caller's already selected pair.
+[Position storage contracts](../src/simple_ai_trading/positions.py)
+
 When the closed ledger is missing and retained learning feedback indicates a
 previous ledger or cannot establish an empty history, `positions --stats`
 and shell `/stats` report that the ledger is unavailable. The open-position
