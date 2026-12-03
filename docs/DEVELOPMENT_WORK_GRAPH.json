@@ -477,11 +477,12 @@
         "docs/review/2026-12-01/validated-opening-snapshot/review.md",
         "docs/review/2026-12-01/legacy-stop-obligations/review.md",
         "docs/review/2026-12-02/runtime-architecture/review.md#base-operator-diagnostics-and-configuration-writes",
-        "docs/review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection"
+        "docs/review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection",
+        "docs/review/2026-12-02/runtime-architecture/review.md#binance-paper-admission-and-bounded-local-markers"
       ],
       "status": "partially_complete",
       "title": "Operational status, diagnostics and observability",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection",
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#binance-paper-admission-and-bounded-local-markers",
       "remaining": "Shared scope, freshness, generations, guided recovery selection and supported surfaces still need acceptance."
     },
     {

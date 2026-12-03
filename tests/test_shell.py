@@ -527,33 +527,57 @@ def test_println_uses_writer(tmp_path):
     assert "bye" in recorder.lines
 
 
-def test_install_readline_completion_registers_tab_binding(tmp_path, monkeypatch):
+def test_readline_completion_registers_tab_binding_for_the_session(
+    tmp_path, monkeypatch
+):
     shell, _recorder, _ctrl, _pos = _make_shell(tmp_path)
-    calls: dict[str, object] = {}
+    changes: list[object] = []
 
-    class _Readline:
+    class Readline:
+        def get_completer(self):
+            return None
+
         def set_completer(self, completer):
-            calls["completer"] = completer
+            changes.append(completer)
 
         def parse_and_bind(self, binding):
-            calls["binding"] = binding
+            changes.append(binding)
 
-    monkeypatch.setattr(shell_mod.importlib, "import_module", lambda name: _Readline())
-    assert shell_mod._install_readline_completion(shell) is True
-    assert calls == {"completer": shell.complete, "binding": "tab: complete"}
+    monkeypatch.setattr(shell_mod.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(shell_mod.importlib, "import_module", lambda _name: Readline())
+    with shell_mod._readline_completion(shell):
+        assert changes == ["tab: complete", shell.complete]
+    assert changes == ["tab: complete", shell.complete, None]
 
 
-def test_install_readline_completion_handles_missing_or_incomplete_readline(tmp_path, monkeypatch):
+def test_readline_completion_skips_missing_or_incomplete_readline(
+    tmp_path, monkeypatch
+):
     shell, _recorder, _ctrl, _pos = _make_shell(tmp_path)
 
     def missing(_name):
         raise ImportError("missing")
 
+    monkeypatch.setattr(shell_mod.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr(shell_mod.importlib, "import_module", missing)
-    assert shell_mod._install_readline_completion(shell) is False
+    with shell_mod._readline_completion(shell):
+        assert shell.dispatch("/help") == 0
 
     monkeypatch.setattr(shell_mod.importlib, "import_module", lambda _name: object())
-    assert shell_mod._install_readline_completion(shell) is False
+    with shell_mod._readline_completion(shell):
+        assert shell.dispatch("/help") == 0
+
+
+def test_readline_completion_skips_a_noninteractive_session(tmp_path, monkeypatch):
+    shell, _recorder, _ctrl, _pos = _make_shell(tmp_path)
+
+    def unexpected(_name):
+        pytest.fail("Noninteractive sessions do not need terminal completion")
+
+    monkeypatch.setattr(shell_mod.sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(shell_mod.importlib, "import_module", unexpected)
+    with shell_mod._readline_completion(shell):
+        assert shell.dispatch("/help") == 0
 
 
 def test_run_shell_entrypoint_constructs_shell(monkeypatch):
@@ -748,3 +772,40 @@ def test_shell_start_preserves_pending_paper_stop(tmp_path, monkeypatch):
     assert shell.dispatch("/auto start --objective conservative") == 2
     assert "autonomous start --help" in recorded.text
     assert marker.path.read_bytes() == before
+
+
+def test_readline_releases_shell_completion_after_failed_session(monkeypatch):
+    import gc
+    import weakref
+
+    def previous_completer(_text, _index):
+        return None
+
+    class Readline:
+        completer = staticmethod(previous_completer)
+
+        def get_completer(self):
+            return self.completer
+
+        def set_completer(self, action):
+            self.completer = action
+
+        def parse_and_bind(self, _binding):
+            pytest.fail("An existing completion setup should keep its binding")
+
+    readline = Readline()
+    sessions = []
+
+    def fail_session(self):
+        sessions.append(weakref.ref(self))
+        assert readline.get_completer() == self.complete
+        raise RuntimeError("synthetic terminal failure")
+
+    monkeypatch.setattr(shell_mod.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(shell_mod.importlib, "import_module", lambda _name: readline)
+    monkeypatch.setattr(shell_mod.Shell, "run", fail_session)
+    with pytest.raises(RuntimeError, match="synthetic terminal failure"):
+        shell_mod.run_shell()
+    gc.collect()
+    assert readline.get_completer() is previous_completer
+    assert len(sessions) == 1 and sessions[0]() is None

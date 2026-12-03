@@ -867,90 +867,35 @@ def test_run_loop_suspends_ai_entry_review_for_an_open_instrument(
 
 def test_run_loop_paused_and_resumed_and_stopped(tmp_path: Path) -> None:
     cfg = _make_config(tmp_path, stop_after_iterations=None)
-    control_path = tmp_path / "state.json"
-    client = FakeClient()
+    marker = AutonomousControl(cfg.control_path)
+    decisions = []
+    pauses = []
 
-    # A sleep fake that flips the control state over time.
-    sleep_calls = {"count": 0}
-
-    def sleep_fake(_d):
-        sleep_calls["count"] += 1
-        if sleep_calls["count"] == 1:
-            # After first sleep, flip to RUNNING so iteration 2 proceeds.
-            AutonomousControl(path=control_path).write(STATE_RUNNING)
-        elif sleep_calls["count"] == 2:
-            # After the normal run iteration's sleep, request a stop.
-            AutonomousControl(path=control_path).write(STATE_STOPPING)
-
-    # Before the loop starts we'll let run_loop write RUNNING itself; but we want
-    # the first iter to observe PAUSED. Our trick: wrap the control file write
-    # by installing a fake that overrides after the initial write.
-    def decision_fn(_c, _r, _s, _o):
-        return Decision(side="FLAT", confidence=0.1, mark_price=100.0)
-
-    # To force a paused iteration first, override the state after the loop's
-    # own initial write. We achieve that by monkey-patching sleep to only fire
-    # the transitions, and by pre-writing PAUSED AFTER run_loop's initial
-    # write. That is done by a decision_fn that mutates state â€” but the state
-    # is checked before decision_fn. So instead: monkeypatch AutonomousControl
-    # inside run_loop via a wrapper sleep? Simpler: we flip to PAUSED in the
-    # first iteration by overwriting before the first iteration's check.
-    # The cleanest approach: write PAUSED *before* starting run_loop, and then
-    # rely on run_loop's own first write to override. It WILL override, so we
-    # have to intercept. Use a sentinel decision_fn to switch state.
-    # Easiest solution: wrap sleep to flip; but the first state check happens
-    # before the first sleep. Use a probe in the initial state: monkeypatch
-    # AutonomousControl.write to skip the initial write.
-    # --> Use a subclass via monkeypatching the control_path fixture.
-
-    # Simpler scheme: set PAUSED directly in state.json and make loop skip the
-    # initial write by patching control.write to a no-op before first iter.
-
-    # We'll take the practical route: override decision_fn to swap states across
-    # iterations, since it runs AFTER the state check on each iter.
-    iters = {"n": 0}
-
-    def dec(_c, _r, _s, _o):
-        iters["n"] += 1
-        ctl = AutonomousControl(path=control_path)
-        if iters["n"] == 1:
-            # flip to PAUSED so next iter hits paused branch
-            ctl.write(STATE_PAUSED)
-        elif iters["n"] == 2:
-            # this won't actually execute because state=PAUSED short-circuits
-            ctl.write(STATE_RUNNING)
+    def decide(*_args):
+        decisions.append(marker.state())
+        if len(decisions) == 1:
+            marker.write(STATE_PAUSED)
+        else:
+            marker.write(STATE_STOPPING)
         return Decision(side="FLAT", confidence=0.0, mark_price=100.0)
 
-    # A simple sleep that, when called during paused iteration, flips to RUNNING
-    # and later to STOPPING.
-    phase = {"n": 0}
-
-    def sleep_and_flip(_d):
-        phase["n"] += 1
-        ctl = AutonomousControl(path=control_path)
-        if phase["n"] == 1:
-            # first sleep was after iter 1 (normal flow) â€” state already PAUSED
-            # so next iteration hits the paused branch. Next time sleep fires
-            # it's the paused branch's sleep; transition to RUNNING.
-            pass
-        elif phase["n"] == 2:
-            # after paused iter's sleep: flip to RUNNING so next iter is normal
-            ctl.write(STATE_RUNNING)
-        elif phase["n"] == 3:
-            # after normal iter 3's sleep: request stop
-            ctl.write(STATE_STOPPING)
+    def resume_paused_worker(_seconds):
+        pauses.append(marker.state())
+        marker.write(STATE_RUNNING)
 
     result = run_loop(
-        client,
-        runtime=_runtime(),
-        strategy=_strategy(),
-        cfg=cfg,
-        decision_fn=dec,
-        sleep=sleep_and_flip,
+        FakeClient(),
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        sleep=resume_paused_worker,
         clock=_tick_clock(),
     )
+
+    assert decisions == [STATE_RUNNING, STATE_RUNNING]
+    assert pauses == [STATE_PAUSED]
     assert result.exit_reason == "operator-stop"
-    assert result.iterations >= 3
 
 
 @pytest.mark.parametrize("pending_opening", [False, True])
@@ -2965,3 +2910,127 @@ def test_paper_start_cleans_up_if_stop_arrives_during_preflight(tmp_path, monkey
     assert len(closed) == 1
     assert len(stopped) == 1 and marker.path.read_bytes() == stopped[0]
     assert not PositionsStore(cfg.positions_root).open_path.exists()
+
+
+@pytest.mark.parametrize(
+    "transition", ["pause", "pause-resume", "stop", "lost", "legacy"]
+)
+def test_paper_open_rechecks_control_after_book_observation(tmp_path, transition):
+    from simple_ai_trading.binance_paper import read_binance_paper_journal
+
+    cfg = _make_config(tmp_path, stop_after_iterations=2)
+    marker = AutonomousControl(cfg.control_path)
+    decisions = []
+    book_reads = []
+    legacy_marker = '{"state":"RUNNING","execution":"paper","ts_ms":10}'
+
+    class ControlledBook(FakeClient):
+        def get_book_ticker(self, symbol):
+            if not book_reads:
+                if transition == "stop":
+                    marker.write(STATE_STOPPING, note="Stop while reading the book")
+                elif transition == "lost":
+                    marker.path.unlink()
+                elif transition == "legacy":
+                    marker.path.write_text(legacy_marker, encoding="utf-8")
+                else:
+                    marker.write(STATE_PAUSED, note="Pause while reading the book")
+                    if transition == "pause-resume":
+                        marker.write(STATE_RUNNING, note="Resume after the Pause")
+            book_reads.append(symbol)
+            return super().get_book_ticker(symbol)
+
+    def decide(*_args):
+        decisions.append(marker.state())
+        side = "LONG" if len(decisions) == 1 else "FLAT"
+        return Decision(side=side, confidence=0.8, mark_price=100.0)
+
+    def stop_after_observing_pause(_delay):
+        if transition == "pause" and marker.state() == STATE_PAUSED:
+            marker.write(STATE_STOPPING, note="Stop after confirmed Pause")
+
+    client = ControlledBook()
+    runtime = _runtime()
+    result = run_loop(
+        client,
+        runtime,
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        sleep=stop_after_observing_pause,
+        clock=_tick_clock(),
+    )
+
+    assert result.opened_trades == 0
+    assert book_reads == [runtime.symbol]
+    assert len(decisions) == (2 if transition == "pause-resume" else 1)
+    store = PositionsStore(cfg.positions_root)
+    assert store.load_snapshot(strict=True) == ([], [])
+    with read_binance_paper_journal(store.root / "paper_execution.duckdb") as journal:
+        assert journal.connection.execute(
+            "SELECT count(*) FROM paper_order_intent"
+        ).fetchone() == (0,)
+    if transition in {"lost", "legacy"}:
+        assert result.exit_reason == "local-control-unavailable"
+        if transition == "lost":
+            assert not marker.path.exists()
+        else:
+            assert marker.path.read_text(encoding="utf-8") == legacy_marker
+
+
+def test_paper_control_revision_changes_when_wall_clock_values_match(
+    tmp_path, monkeypatch
+):
+    from simple_ai_trading import autonomous_control
+    from simple_ai_trading.autonomous_control import PaperOpeningControlChanged
+
+    monkeypatch.setattr(autonomous_control, "now_ms", lambda: 10)
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_RUNNING, note="operator resume", execution="paper")
+    previous = marker.read()
+    marker.write(STATE_PAUSED, note="operator pause")
+    marker.write(STATE_RUNNING, note="operator resume")
+    current = marker.read()
+    previous_revision = previous.pop("revision")
+    current_revision = current.pop("revision")
+    assert current == previous
+    assert current_revision != previous_revision
+    with (
+        pytest.raises(PaperOpeningControlChanged),
+        marker.admit_paper_open(previous_revision),
+    ):
+        pytest.fail("A stale generation entered the paper opening interlock")
+    with marker.admit_paper_open(current_revision):
+        assert marker.state() == STATE_RUNNING
+
+
+def test_paper_rechecks_order_authority_before_requesting_a_book(tmp_path):
+    cfg = _make_config(tmp_path, stop_after_iterations=2)
+    marker = AutonomousControl(cfg.control_path)
+    decisions = []
+
+    class UnneededBook(FakeClient):
+        def get_book_ticker(self, _symbol):
+            pytest.fail("A revoked paper proposal requested an order book")
+
+    def decide(*_args):
+        decisions.append(marker.state())
+        if len(decisions) == 1:
+            marker.write(STATE_PAUSED)
+            marker.write(STATE_RUNNING)
+            return Decision(side="LONG", confidence=0.8, mark_price=100.0)
+        return Decision(side="FLAT", confidence=0, mark_price=100.0)
+
+    result = run_loop(
+        UnneededBook(),
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+    )
+
+    assert len(decisions) == 2
+    assert result.opened_trades == 0
+    assert result.skipped_entries == 1

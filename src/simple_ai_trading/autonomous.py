@@ -24,6 +24,7 @@ Safety design principles:
 from __future__ import annotations
 
 from contextlib import ExitStack
+from functools import partial
 import logging
 import math
 import sqlite3
@@ -70,7 +71,7 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
-    AutonomousStopPending,
+    PaperOpeningControlChanged,
     default_paper_journal_path,
 )
 from .binance_paper import BinancePaperBroker
@@ -97,6 +98,7 @@ from .types import RuntimeConfig, StrategyConfig
 
 _MIN_INTERVAL_SECONDS = 1.0
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
+LOCAL_CONTROL_UNAVAILABLE = "local-control-unavailable"
 
 
 @dataclass
@@ -965,13 +967,13 @@ def run_loop(
 
     Raises:
         AutonomousStopPending: The selected profile already has an unresolved Stop.
+        AutonomousControlUnavailable: An original local marker cannot be verified.
         RuntimeError: Startup cannot establish safe execution or reconciliation.
         OSError: A required local control or evidence write failed.
     """
 
     control = AutonomousControl(path=cfg.control_path)
-    if control.state() == STATE_STOPPING:
-        raise AutonomousStopPending()
+    control.require_startable()
     ensure_testnet(runtime)
     ensure_credentials(runtime, cfg)
     objective = get_objective(cfg.objective)
@@ -1069,7 +1071,16 @@ def run_loop(
             )
         while True:
             iteration += 1
-            state = control.state()
+            if cfg.dry_run:
+                paper_marker = control.read()
+                state = str(paper_marker.get("state") or STATE_STOPPED)
+                candidate_revision = paper_marker.get("revision")
+                paper_revision = (
+                    candidate_revision if isinstance(candidate_revision, str) else None
+                )
+            else:
+                state = control.state()
+                paper_revision = None
             if stop_observed or _operator_stop_requested(state, opening_authority):
                 # An interrupted decision can leave its market reader blocked.
                 # Owned native accounting uses the exact terminal fill price.
@@ -1141,6 +1152,12 @@ def run_loop(
                 logger.info("autonomous iter=%d paused", iteration)
                 sleep(poll)
                 continue
+            if cfg.dry_run and (state != STATE_RUNNING or not paper_revision):
+                logger.error(
+                    "autonomous iter=%d local paper control is unavailable", iteration
+                )
+                exit_reason = LOCAL_CONTROL_UNAVAILABLE
+                break
             try:
                 set_entry_review_required = getattr(
                     decision_fn,
@@ -1213,8 +1230,20 @@ def run_loop(
 
             if decision_mark is not None and decision_mark > 0.0:
                 last_mark_price = decision_mark
-            stop_observed = _operator_stop_requested(control.state(), opening_authority)
+            current_paper_marker = control.read() if cfg.dry_run else None
+            current_state = (
+                control.state()
+                if current_paper_marker is None
+                else str(current_paper_marker.get("state") or STATE_STOPPED)
+            )
+            stop_observed = _operator_stop_requested(current_state, opening_authority)
             if stop_observed:
+                continue
+            if current_paper_marker is not None and (
+                current_state != STATE_RUNNING
+                or current_paper_marker.get("revision") != paper_revision
+            ):
+                skipped += 1
                 continue
             if decision_mark is None or decision_mark <= 0.0:
                 logger.error("autonomous iter=%d decision-mark-unqualified", iteration)
@@ -1637,11 +1666,14 @@ def run_loop(
                 try:
                     paper_result = None
                     if position.dry_run:
-                        if paper_broker is None:
+                        if paper_broker is None or paper_revision is None:
                             raise ValueError(
-                                "paper open requires shared execution broker"
+                                "paper open requires the broker and an observed control revision"
                             )
-                        position, paper_result = paper_broker.open_position(position)
+                        position, paper_result = paper_broker.open_position(
+                            position,
+                            admit=partial(control.admit_paper_open, paper_revision),
+                        )
                     else:
                         if opening_authority is None or pause_epoch is None:
                             raise ValueError(
@@ -1654,6 +1686,13 @@ def run_loop(
                             interlock=opening_authority,
                             expected_pause_epoch=pause_epoch,
                         )
+                except PaperOpeningControlChanged:
+                    skipped += 1
+                    logger.info(
+                        "autonomous iter=%d paper opening discarded after control changed",
+                        iteration,
+                    )
+                    continue
                 except (BinanceAPIError, ValueError, OSError) as exc:
                     logger.error(
                         "autonomous iter=%d open-order-failed id=%s error=%s",
@@ -1830,7 +1869,8 @@ def run_loop(
                 "; ".join(terminal_reasons),
             )
         try:
-            control.write(final_state, note=note)
+            if exit_reason != LOCAL_CONTROL_UNAVAILABLE:
+                control.write(final_state, note=note)
         finally:
             if paper_broker is not None:
                 paper_broker.close()

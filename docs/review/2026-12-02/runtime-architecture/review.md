@@ -1831,3 +1831,70 @@ supported Windows host. Close the prior version's writer before switching the
 profile to the new interlock. Independent supervision, final paper-entry
 admission and physical storage qualification remain open.
 [Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Platform research](research.md#cross-process-ordering-for-local-stop)
+
+## Binance paper admission and bounded local markers
+
+The Binance autonomous paper worker captures the active marker revision before
+inference and checks it before obtaining a book. A final interlock validates
+the same revision after the book read and before the paper journal receives
+an order intent. The protected region covers only local journal work. A
+Pause and Resume at the same timestamp use distinct marker revisions.
+Offline tests changed control during a synthetic book read and found zero
+new journal intents or positions. A Pause and Resume during inference also
+skipped the book request. An unqualified marker ends the paper worker with
+`local-control-unavailable` and the installed command reports exit code 2.
+The worker preserves the original marker observation and its position state.
+
+The local marker reader checks an encoded 64 KiB limit before JSON parsing.
+It accepts older supported fields and handles invalid notes or timestamps as
+unavailable evidence. Writers validate encoded size before atomically
+replacing the marker. Active requests preserve an unreadable original marker
+under the same interlock. In a synthetic 8,388,649-byte fixture, peak traced
+allocations fell from 16,783,454 to 71,315 bytes. A pending Stop also blocks
+worker imports through the installed entry point. The matching failure
+process imports fell from 1,774 modules to 247, with the same diagnostic and
+exit code 2. These measurements cover the Linux CPU fixture and installed
+route behavior still needs physical Windows qualification.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Bounded I/O research](research.md#bounded-shadow-audit-inputs)
+
+### Shell completion scope
+
+An interactive shell installs completion only for its session and restores
+the previous process callback when the session exits. The failure test
+verified that the old callback is restored and the shell instance can be
+collected. A separate Linux pseudo-terminal run verified the active callback,
+then quit and checked restoration through the real readline module. A
+noninteractive shell never imports the optional completion module.
+[Readline interface](research.md#terminal-completion-lifecycle)
+
+### Candidate verification
+
+Python 3.13 passed 521 focused tests. Supplemental preflight and marker probes
+covered the remaining lines, for coverage of all 141 changed executable lines.
+The locked Python 3.11 source scope passed 382 tests and the exact installed
+Python 3.14 wheel passed 87. The Python archives retained the tested sources,
+metadata and regression tests. All 112 generated native routes kept the same
+contract. The documentation pass resolved 356 local links and parsed
+28 installed command examples across 10 guides. The locked Python 3.11
+compiler checked all 2,213 tracked Python files. The static application import
+graph has 610 modules and 2,393 direct local edges, with all local imports
+resolved and no cycle among those edges. Its edge digest is
+`7dab0c52de306144f5f6dcb893fca0741fdde09f34e34c68371d2cddbb6bbd0a`.
+
+The local full run stopped at 99 percent during the Cloud environment
+transition and produced no JUnit result. The scoped, locked and installed
+runs above completed on the exact candidate sources.
+
+The tested wheel SHA-256 was
+`2f89255f5abda4518f0e10b1d151facfa77c3eb4f535a98e2bbda3db1abcd65c`.
+The tested source archive SHA-256 was
+`8c715b9e61297b1fa025506d98d465791ed0ebac879d8699fa584606b567d07e`.
+
+| Reviewed source | Boundary exercised | Git blob |
+| --- | --- | --- |
+| `autonomous.py` | Paper proposal revision, last admission and controlled exit | `e34c719c7dfe291e3a527e4f73312154e1dc518b` |
+| `autonomous_control.py` | Bounded marker fields, legacy authority and local interlock | `dbc0a89f5869d581648032326d66f850b30b4961` |
+| `autonomous_operator_cli.py` | Startup check ahead of general strategy imports | `3714d49d3006075bb0bea9e4a0f5df7ffa7c6055` |
+| `binance_paper.py` | Local journal admission after the book read | `3ca73ec0f7974af48890ef62f3b3ce0761e6205f` |
+| `cli.py` | Direct startup compatibility and unavailable exit reporting | `76aaf4ea8f245b65e76fe5ad05c4af87f0bd4352` |
+| `shell.py` | TTY completion setup and callback restoration | `f68b099050c996a38c5cd1437c6c3733fce75f96` |

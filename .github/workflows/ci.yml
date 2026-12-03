@@ -213,6 +213,9 @@ jobs:
             tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions \
             tests/test_autonomous_control_stop_fence.py \
             tests/test_autonomous.py::test_paper_start_cleans_up_if_stop_arrives_during_preflight \
+            tests/test_autonomous.py::test_paper_open_rechecks_control_after_book_observation \
+            tests/test_autonomous.py::test_paper_control_revision_changes_when_wall_clock_values_match \
+            tests/test_autonomous.py::test_paper_rechecks_order_authority_before_requesting_a_book \
             tests/test_position_transactions.py::test_operator_reports_preserve_a_pending_position_replacement \
             tests/test_position_transactions.py::test_learning_report_reserves_its_pair_while_saving_derived_feedback \
             tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable \
@@ -398,6 +401,9 @@ jobs:
             "tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions"
             "tests/test_autonomous_control_stop_fence.py"
             "tests/test_autonomous.py::test_paper_start_cleans_up_if_stop_arrives_during_preflight"
+            "tests/test_autonomous.py::test_paper_open_rechecks_control_after_book_observation"
+            "tests/test_autonomous.py::test_paper_control_revision_changes_when_wall_clock_values_match"
+            "tests/test_autonomous.py::test_paper_rechecks_order_authority_before_requesting_a_book"
             "tests/test_position_transactions.py::test_operator_reports_preserve_a_pending_position_replacement"
             "tests/test_position_transactions.py::test_learning_report_reserves_its_pair_while_saving_derived_feedback"
             "tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable"

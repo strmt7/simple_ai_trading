@@ -554,3 +554,15 @@ refreshes derived feedback, it reserves the existing journal generation
 through the sidecar write. SQLite serializes that update against competing
 ledger writers without applying a pending pair.
 [SQLite isolation and transaction semantics](#consistent-status-reads-during-a-writer-commit)
+
+## Terminal completion lifecycle
+
+Python 3.14 documents readline as an optional Unix module. Its getter and
+setter expose the current completion callback. The plain shell saves that
+callback before installing its own and restores the original on exit or
+failure. The terminal input still works on platforms without readline.
+[Python readline completion](https://docs.python.org/3.14/library/readline.html#readline.get_completer)
+
+| Primary source captured December 3 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Python 3.14 terminal completion | 200 | `c06d3b62659bf73bdda4952f8945601fdea0799011d44cf7d6ca059720322b0f` |

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+from typing import Iterator
+from uuid import uuid4
 
 from .positions import now_ms
 from .runtime_control import RuntimeControlBlocked, _CrossProcessFileLock
-from .storage import write_json_atomic
+from .storage import write_bytes_atomic
 
 
 STATE_RUNNING = "RUNNING"
@@ -20,6 +23,7 @@ _VALID_STATES = (STATE_RUNNING, STATE_PAUSED, STATE_STOPPING, STATE_STOPPED)
 _VALID_EXECUTION_MODES = ("paper", "live")
 DEFAULT_AUTONOMOUS_DIR = Path("data/autonomous")
 _CONTROL_WRITE_TIMEOUT_SECONDS = 2.0
+_CONTROL_MARKER_MAX_BYTES = 64 * 1024
 
 
 class AutonomousStopPending(ValueError):
@@ -27,6 +31,21 @@ class AutonomousStopPending(ValueError):
 
     def __init__(self) -> None:
         super().__init__("Stop is unresolved.")
+
+
+class PaperOpeningControlChanged(ValueError):
+    """The observed paper opening authority changed before admission."""
+
+
+class AutonomousControlUnavailable(OSError):
+    """An active request would replace an unreadable original marker."""
+
+    def __init__(self) -> None:
+        super().__init__("Local autonomous control marker is unavailable.")
+
+
+class _MalformedControlMarker(ValueError):
+    """The local marker fields have an invalid shape."""
 
 
 def default_paper_journal_path(
@@ -72,55 +91,140 @@ class AutonomousControl:
         Raises:
             AutonomousStopPending: The request would replace a pending Stop
                 with an active state.
-            ValueError: The requested state or execution mode is invalid.
+            ValueError: The state, note or mode is invalid, or the encoded
+                marker exceeds its byte limit.
+            AutonomousControlUnavailable: An existing marker cannot be verified
+                before writing an active state.
             OSError: The marker or its interlock could not be written.
         """
         if state not in _VALID_STATES:
             raise ValueError(f"Invalid state {state!r}")
         if execution is not None and execution not in _VALID_EXECUTION_MODES:
             raise ValueError(f"Invalid execution mode {execution!r}")
+        if not isinstance(note, str):
+            raise ValueError("Local autonomous control note must be text")
+        if len(note) > _CONTROL_MARKER_MAX_BYTES:
+            raise ValueError("Local autonomous control marker exceeds its byte limit")
+        with self._interlock():
+            previous = (
+                self._active_marker()
+                if state in (STATE_RUNNING, STATE_PAUSED)
+                else self.read()
+            )
+            mode = execution if execution is not None else previous.get("execution")
+            payload = {"state": state, "note": note, "ts_ms": now_ms()}
+            if isinstance(mode, str) and mode in _VALID_EXECUTION_MODES:
+                payload["execution"] = mode
+                if mode == "paper":
+                    payload["revision"] = uuid4().hex
+            body = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode(
+                "utf-8"
+            )
+            if len(body) > _CONTROL_MARKER_MAX_BYTES:
+                raise ValueError(
+                    "Local autonomous control marker exceeds its byte limit"
+                )
+            write_bytes_atomic(self.path, body)
+
+    @contextmanager
+    def _interlock(self) -> Iterator[None]:
         lock_path = self.path.with_name(f"{self.path.name}.lock")
         try:
             with _CrossProcessFileLock(
                 lock_path, timeout_seconds=_CONTROL_WRITE_TIMEOUT_SECONDS
             ):
-                previous = self.read()
-                if previous.get("state") == STATE_STOPPING and state in (
-                    STATE_RUNNING,
-                    STATE_PAUSED,
-                ):
-                    raise AutonomousStopPending()
-                mode = execution if execution is not None else previous.get("execution")
-                payload = {"state": state, "note": note, "ts_ms": now_ms()}
-                if isinstance(mode, str) and mode in _VALID_EXECUTION_MODES:
-                    payload["execution"] = mode
-                write_json_atomic(self.path, payload, indent=2, sort_keys=True)
+                yield
         except RuntimeControlBlocked as exc:
             raise OSError("Local autonomous state interlock is unavailable") from exc
 
+    @contextmanager
+    def admit_paper_open(self, revision: str) -> Iterator[None]:
+        """Fence local paper admission using a previously observed active state.
+
+        Args:
+            revision: Revision observed before building the opening proposal.
+
+        Yields:
+            Permission for the local paper journal operation. Complete any
+            market input requests before entering this context.
+
+        Raises:
+            PaperOpeningControlChanged: The original running paper marker is
+                unavailable or has been replaced.
+            OSError: The local interlock could not be acquired.
+        """
+        with self._interlock():
+            current = self.read()
+            if (
+                not revision
+                or current.get("state") != STATE_RUNNING
+                or current.get("execution") != "paper"
+                or current.get("revision") != revision
+            ):
+                raise PaperOpeningControlChanged("Paper opening control changed.")
+            yield
+
+    def _read_marker(self) -> dict[str, object] | None:
+        try:
+            with self.path.open("rb") as stream:
+                body = stream.read(_CONTROL_MARKER_MAX_BYTES + 1)
+        except FileNotFoundError:
+            return None
+        if len(body) > _CONTROL_MARKER_MAX_BYTES:
+            raise ValueError("Local autonomous control marker exceeds its byte limit")
+        payload = json.loads(body.decode("utf-8"))
+        if isinstance(payload, dict):
+            timestamp = payload.get("ts_ms", 0)
+            mode = payload.get("execution")
+            if (
+                payload.get("state") in _VALID_STATES
+                and (mode is None or mode in _VALID_EXECUTION_MODES)
+                and isinstance(payload.get("note", ""), str)
+                and type(timestamp) is int
+                and timestamp >= 0
+            ):
+                return payload
+        raise _MalformedControlMarker()
+
+    def _active_marker(self) -> dict[str, object]:
+        try:
+            previous = self._read_marker() or {}
+        except (OSError, ValueError, RecursionError) as exc:
+            raise AutonomousControlUnavailable() from exc
+        if previous.get("state") == STATE_STOPPING:
+            raise AutonomousStopPending()
+        return previous
+
+    def require_startable(self) -> None:
+        """Check the original local marker before acquiring worker resources.
+
+        The worker checks the marker again under its write interlock before
+        publishing a running state.
+
+        Raises:
+            AutonomousStopPending: The marker contains an unresolved Stop.
+            AutonomousControlUnavailable: An original marker could not be verified.
+        """
+        self._active_marker()
+
     def read(self) -> dict[str, object]:
-        """Read the same-directory atomically published marker.
+        """Read and validate the bounded local marker without writing state.
 
         Returns:
             Marker fields. The fallback uses a zero timestamp when local
             evidence is missing or invalid. Durable venue control is separate.
         """
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {"state": STATE_STOPPED, "note": "", "ts_ms": 0}
+            payload = self._read_marker()
+        except _MalformedControlMarker:
+            note = "malformed"
         except (OSError, ValueError, RecursionError):
-            return {"state": STATE_STOPPED, "note": "read-error", "ts_ms": 0}
-        if (
-            not isinstance(payload, dict)
-            or payload.get("state") not in _VALID_STATES
-            or (
-                payload.get("execution") is not None
-                and payload.get("execution") not in _VALID_EXECUTION_MODES
-            )
-        ):
-            return {"state": STATE_STOPPED, "note": "malformed", "ts_ms": 0}
-        return payload
+            note = "read-error"
+        else:
+            if payload is not None:
+                return payload
+            note = ""
+        return {"state": STATE_STOPPED, "note": note, "ts_ms": 0}
 
     def state(self) -> str:
         """Read the state projected by the local control marker.

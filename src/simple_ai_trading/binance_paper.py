@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 import math
 import re
 from pathlib import Path
 import time
-from typing import TYPE_CHECKING, Iterator, Mapping
+from typing import TYPE_CHECKING, Callable, Iterator, Mapping
 
 import duckdb
 
@@ -386,7 +386,23 @@ class BinancePaperBroker(BinancePaperPositionReader):
     def open_position(
         self,
         position: OpenPosition,
+        *,
+        admit: Callable[[], AbstractContextManager[None]] = nullcontext,
     ) -> tuple[OpenPosition | None, PaperExecutionResult]:
+        """Simulate a paper opening against an observed book.
+
+        Args:
+            position: Proposed bot-owned paper position in the broker's market.
+            admit: Optional local authority context entered after the market
+                read, before any paper intent or fill is recorded.
+
+        Returns:
+            The resulting filled position, if any, and its paper execution result.
+
+        Raises:
+            ValueError: The proposal, book, reconciliation or admission failed.
+            OSError: Market evidence or the local admission context is unavailable.
+        """
         if not position.dry_run or position.owner != BOT_OWNER:
             raise ValueError("Binance paper open requires bot-owned paper position")
         if str(position.market_type).strip().lower() != self.market_type:
@@ -418,13 +434,14 @@ class BinancePaperBroker(BinancePaperPositionReader):
             created_at_ms=observed.created_at_ms,
             expires_at_ms=observed.created_at_ms + self.order_ttl_ms,
         )
-        result = self.adapter.execute_aggressive(
-            intent,
-            observed.book,
-            execution_time_ms=observed.execution_time_ms,
-            submission_latency_ms=observed.submission_latency_ms,
-            maximum_book_age_ms=self.maximum_book_age_ms,
-        )
+        with admit():
+            result = self.adapter.execute_aggressive(
+                intent,
+                observed.book,
+                execution_time_ms=observed.execution_time_ms,
+                submission_latency_ms=observed.submission_latency_ms,
+                maximum_book_age_ms=self.maximum_book_age_ms,
+            )
         if result.filled_quantity <= 0:
             return None, result
         status = "PARTIALLY_FILLED" if result.remaining_quantity > 0 else result.state

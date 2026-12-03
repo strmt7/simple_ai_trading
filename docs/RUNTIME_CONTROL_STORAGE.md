@@ -167,7 +167,20 @@ new worker startup. Upgraded local writers serialize their state checks and
 replacements with the same profile interlock beside `state.json`. Keep that
 interlock with the selected profile. If a command reports that it could not
 write the marker, read its result and check status before retrying. An enrolled
-native Stop remains independently authoritative.
+native Stop remains independently authoritative. The local marker has a 64 KiB
+encoded size limit. Status reports malformed or oversized marker data as
+unavailable. Pause, Resume and startup preserve an unreadable original marker.
+Stop can still record a protective request in that profile.
+
+The Binance autonomous paper worker records a new control revision at each
+state change. It checks that revision after inference and again under the local
+interlock after the book read, before creating a paper order intent. A Pause
+followed by Resume requires a new proposal even if both changes occur in the
+same millisecond. Loss of the paper marker ends the worker with
+`local-control-unavailable`. The worker preserves the missing or unqualified
+marker for inspection. Owned reductions and the signed execution controller
+retain their existing authorities.
+[Paper admission and marker verification](review/2026-12-02/runtime-architecture/review.md#binance-paper-admission-and-bounded-local-markers)
 [Local Stop ordering](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Stop authority and marker verification](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting)
 
 An ownerless paper Stop also verifies the original journal before reporting

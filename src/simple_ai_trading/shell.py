@@ -8,6 +8,7 @@ that require them. Reader, writer and dispatcher hooks support offline tests.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import importlib
 import os
 import re
@@ -17,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .autonomous_control import (
     DEFAULT_AUTONOMOUS_DIR,
@@ -602,20 +603,26 @@ def _default_commands() -> list[SlashCommand]:
     ]
 
 
-def _install_readline_completion(shell: Shell) -> bool:
+@contextmanager
+def _readline_completion(shell: Shell) -> Iterator[None]:
+    """Use the shell completer for this interactive session only."""
     completer = getattr(shell, "complete", None)
-    if not callable(completer):
-        return False
+    if not callable(completer) or sys.stdin is None or not sys.stdin.isatty():
+        yield
+        return
     try:
         readline = importlib.import_module("readline")
-    except ImportError:
-        return False
-    try:
+        previous = readline.get_completer()
+        if previous is None:
+            readline.parse_and_bind("tab: complete")
         readline.set_completer(completer)
-        readline.parse_and_bind("tab: complete")
-    except (AttributeError, OSError):
-        return False
-    return True
+    except (ImportError, AttributeError, OSError):
+        yield
+        return
+    try:
+        yield
+    finally:
+        readline.set_completer(previous)
 
 
 def run_shell(argv: list[str] | None = None, *, data_dir: Path | None = None) -> int:
@@ -630,8 +637,8 @@ def run_shell(argv: list[str] | None = None, *, data_dir: Path | None = None) ->
     """
     del argv
     shell = Shell() if data_dir is None else Shell(data_dir=data_dir)
-    _install_readline_completion(shell)
-    return int(shell.run())
+    with _readline_completion(shell):
+        return int(shell.run())
 
 
 def command_shell(args: argparse.Namespace) -> int:

@@ -160,3 +160,141 @@ def test_autonomous_start_reports_stop_during_worker_startup(
     assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
     assert "Stop is unresolved" in capsys.readouterr().err
     assert len(stopped) == 1 and marker.path.read_bytes() == stopped[0]
+
+
+def test_autonomous_start_reports_loss_of_paper_control(tmp_path, capsys, monkeypatch):
+    from simple_ai_trading import autonomous, cli
+    from simple_ai_trading.types import RuntimeConfig, StrategyConfig
+
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        lambda: RuntimeConfig(dry_run=True, testnet=True, ai_enabled=False),
+    )
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(
+        cli,
+        "_build_autonomous_decision_fn",
+        lambda **_kwargs: (lambda *_: None, None, None),
+    )
+
+    def lose_control(*_args, **_kwargs):
+        return autonomous.LoopResult(
+            iterations=1,
+            final_state="STOPPED",
+            heartbeats_written=0,
+            closed_trades=0,
+            opened_trades=0,
+            skipped_entries=0,
+            exit_reason=autonomous.LOCAL_CONTROL_UNAVAILABLE,
+        )
+
+    monkeypatch.setattr(autonomous, "run_loop", lose_control)
+    assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
+    assert "local-control-unavailable" in capsys.readouterr().out
+
+
+def test_oversized_auto_marker_is_rejected_before_decoder(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from simple_ai_trading import autonomous_control
+
+    marker = AutonomousControl(tmp_path / "state.json")
+    body = b'{"state":"RUNNING","note":"' + (b"a" * 2**20) + b'"}'
+    marker.path.write_bytes(body)
+
+    def parse(_text):
+        pytest.fail("The decoder received an oversized control marker")
+
+    monkeypatch.setattr(autonomous_control, "json", SimpleNamespace(loads=parse))
+    assert marker.read()["ts_ms"] == 0
+    assert marker.path.read_bytes() == body
+
+
+def test_oversized_auto_marker_update_preserves_previous_state(tmp_path):
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_RUNNING, note="operator resumed", execution="paper")
+    before = marker.path.read_bytes()
+
+    with pytest.raises(ValueError, match="control marker exceeds"):
+        marker.write(STATE_PAUSED, note="ü" * 40_000)
+    assert marker.path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "invalid_fields", [{"ts_ms": True}, {"ts_ms": -1}, {"note": ["not a note"]}]
+)
+def test_auto_control_rejects_malformed_marker_fields(tmp_path, invalid_fields):
+    import json
+
+    marker = AutonomousControl(tmp_path / "state.json")
+    original = json.dumps({"state": STATE_RUNNING, "ts_ms": 19, **invalid_fields})
+    marker.path.write_text(original, encoding="utf-8")
+    assert marker.read()["state"] == "STOPPED"
+    assert marker.read()["ts_ms"] == 0
+    assert marker.path.read_text(encoding="utf-8") == original
+
+
+def test_pending_auto_start_stops_before_loading_strategy_handlers(tmp_path):
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_STOPPING, note="pending Stop", execution="paper")
+    before = marker.path.read_bytes()
+    alternate = tmp_path / "selected profile 100%"
+    alternate.mkdir()
+    root = Path(autonomous_operator_cli.__file__).absolute().parent.parent
+    code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+for handler in ('simple_ai_trading.cli', 'numpy', 'torch', 'textual'):
+    sys.modules[handler] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(['autonomous', 'start', '--paper', '--data-dir', sys.argv[2]]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-IBc", code, str(root), str(alternate / "..")],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 2, result.stderr
+    assert "Stop is unresolved" in result.stderr
+    assert result.stderr.splitlines()[-1] == f"Autonomous data directory {tmp_path}"
+    assert marker.path.read_bytes() == before
+    assert not (tmp_path / "paper_execution.duckdb").exists()
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_legacy_controls_preserve_an_unreadable_original_marker(
+    tmp_path, capsys, action
+):
+    marker = AutonomousControl(tmp_path / "state.json")
+    original = b'{"state":"STOPPING"'
+    marker.path.write_bytes(original)
+
+    assert main(["autonomous", action, "--data-dir", str(tmp_path)]) == 2
+    assert "Local control state could not be saved" in capsys.readouterr().err
+    assert marker.path.read_bytes() == original
+
+
+def test_autonomous_start_preserves_an_unreadable_original_marker(
+    tmp_path, capsys, monkeypatch
+):
+    marker = AutonomousControl(tmp_path / "state.json")
+    original = b'{"state":"STOPPING"'
+    marker.path.write_bytes(original)
+
+    imports = []
+
+    def no_runtime_import(*_args, **_kwargs):
+        imports.append("runtime requested")
+        return None
+
+    from simple_ai_trading import cli
+
+    monkeypatch.setattr(cli, "load_runtime", no_runtime_import)
+    assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
+    assert "Local autonomous control marker is unavailable" in capsys.readouterr().err
+    assert imports == []
+    assert marker.path.read_bytes() == original

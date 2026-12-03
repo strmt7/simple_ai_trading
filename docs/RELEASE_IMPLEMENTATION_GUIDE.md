@@ -339,8 +339,13 @@ build metadata, license and README. The inventory receipt SHA-256 was
    concurrent inventory changes and interruption after durable application.
    Race local Stop against Pause, Resume and worker startup from separate
    installed processes. Verify the retained marker and position pair before
-   checking the user-facing result. Include the old and new installed package
-   in a controlled upgrade, with the old writer exited before using the profile.
+   checking the user-facing result. Interrupt a paper proposal during inference
+   and during its book read. Confirm that Pause, Resume, Stop and a lost marker
+   produce the expected result and do not leave a new unadmitted intent. Check
+   the next proposal after Resume and observe the final owned reductions.
+   Include the old and new installed package in a controlled upgrade, with
+   the old writer exited before using the profile.
+   [Paper admission checks](review/2026-12-02/runtime-architecture/review.md#binance-paper-admission-and-bounded-local-markers)
    Confirm that reapplication preserves one receipt and adds zero new broker
    requests. Reconcile any remaining signed obligations through their
    original execution scope.
@@ -410,8 +415,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Include a malformed report beside a valid prior report. Bind the plain
    shell to the original profile, exercise Pause, Resume and Stop against it
    and verify a conflicting directory leaves both stores untouched. Check
-   that a bad control command leaves the input loop running. Repeat the
-   installed flow on the physical workstation.
+   that a bad control command leaves the input loop running. Exercise
+   completion in an interactive terminal and verify that leaving the shell
+   restores the previous callback. Repeat the installed flow on the physical
+   workstation.
    [Plain shell controls](RUNTIME_CONTROL_STORAGE.md#use-the-same-profile-in-the-plain-shell)
 2. Exercise all operator pages with intended configuration and profile
    bindings. Check clear states for stale or unavailable telemetry, pending

@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence, TypeVar, cast
 
 from .autonomous_control import (
-    STATE_STOPPING,
     AutonomousControl,
+    AutonomousControlUnavailable,
     AutonomousStopPending,
 )
 from .autonomous_operator_cli import (
@@ -14618,7 +14618,7 @@ def _build_autonomous_decision_fn(
 def command_autonomous(args: argparse.Namespace) -> int:
     if args.action == "start":
         from .ai_start_gate import evaluate_ai_start_gate
-        from .autonomous import AutonomousConfig, run_loop
+        from .autonomous import LOCAL_CONTROL_UNAVAILABLE, AutonomousConfig, run_loop
         from .live_ai_assist import (
             AIAssistedDecisionFunction,
             AsyncLiveAIEntryReviewer,
@@ -14636,11 +14636,10 @@ def command_autonomous(args: argparse.Namespace) -> int:
         control = AutonomousControl(store.root / "state.json")
         controller = BinanceRuntimeControl.for_positions_root(store.root)
         receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
-        if control.state() == STATE_STOPPING:
-            print(
-                f"Autonomous startup blocked: Stop is unresolved.{receipt}",
-                file=sys.stderr,
-            )
+        try:
+            control.require_startable()
+        except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
+            print(f"Autonomous startup blocked: {exc}{receipt}", file=sys.stderr)
             return 2
         try:
             objective = get_objective(args.objective)
@@ -14895,7 +14894,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
                 cfg,
                 decision_fn=decision_fn,
             )
-        except AutonomousStopPending as exc:
+        except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
             print(f"Autonomous startup blocked: {exc}{receipt}", file=sys.stderr)
             return 2
         print(
@@ -14904,7 +14903,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
             f"opened={result.opened_trades} closed={result.closed_trades} skipped={result.skipped_entries}"
             f"{receipt if data_dir is not None else ''}"
         )
-        return 0
+        return 2 if result.exit_reason == LOCAL_CONTROL_UNAVAILABLE else 0
     return command_autonomous_control(args)
 
 

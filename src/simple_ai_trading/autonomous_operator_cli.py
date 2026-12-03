@@ -16,6 +16,7 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousControlUnavailable,
     AutonomousStopPending,
     default_paper_journal_path,
 )
@@ -118,11 +119,38 @@ def autonomous_profile_store(
 
 
 def command_autonomous(args: argparse.Namespace) -> int:
-    if args.action == "start":
-        from .cli import command_autonomous as start_autonomous
+    """Route installed control and gate worker imports on an unresolved Stop.
 
-        return start_autonomous(args)
-    return command_autonomous_control(args)
+    Args:
+        args: Parsed autonomous command and profile selection.
+
+    Returns:
+        The control or worker exit status. 2 reports a profile or Stop gate.
+    """
+    if args.action != "start":
+        return command_autonomous_control(args)
+    try:
+        store = autonomous_profile_store(
+            getattr(args, "data_dir", None), require_existing=False
+        )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        AutonomousControl(store.root / "state.json").require_startable()
+    except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
+        profile = BinanceRuntimeControl.for_positions_root(
+            store.root
+        ).ledger_path.parent
+        print(
+            f"Autonomous startup blocked: {exc}\nAutonomous data directory {profile}",
+            file=sys.stderr,
+        )
+        return 2
+
+    from .cli import command_autonomous as start_autonomous
+
+    return start_autonomous(args)
 
 
 _LOCAL_CONTROL_WRITE_FAILED = "Local control state could not be saved."
