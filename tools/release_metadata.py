@@ -169,10 +169,98 @@ def _read_core_metadata(
     return metadata
 
 
-def _verify_wheel_launchers(repo_root: Path, archive: ZipFile, info_root: str) -> None:
-    project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))[
-        "project"
-    ]
+@dataclass(frozen=True)
+class _ProjectReadme:
+    source_name: str | None
+    content_type: str
+    description: str
+
+
+def _checked_project(repo_root: Path) -> dict[str, object]:
+    try:
+        project = tomllib.loads(
+            (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+        )["project"]
+    except (OSError, KeyError, ValueError) as exc:
+        raise ValueError("checkout project manifest is unavailable or invalid") from exc
+    if not isinstance(project, dict):
+        raise ValueError("checkout project manifest is unavailable or invalid")
+    return project
+
+
+def _project_readme(
+    repo_root: Path, project: dict[str, object]
+) -> _ProjectReadme | None:
+    """Resolve the static readme declared in the local build manifest."""
+    declaration = project.get("readme")
+    if declaration is None:
+        return None
+    if isinstance(declaration, str):
+        file_name, literal = declaration, None
+        content_type = {
+            ".md": "text/markdown",
+            ".rst": "text/x-rst",
+        }.get(Path(declaration).suffix.lower())
+    elif isinstance(declaration, dict):
+        file_name, literal = declaration.get("file"), declaration.get("text")
+        content_type = declaration.get("content-type")
+    else:
+        raise ValueError("checkout has an invalid project readme declaration")
+    if (
+        not isinstance(content_type, str)
+        or not content_type.strip()
+        or (file_name is None) == (literal is None)
+    ):
+        raise ValueError("checkout has an invalid project readme declaration")
+
+    source_name = None
+    if file_name is not None:
+        if not isinstance(file_name, str) or not file_name:
+            raise ValueError("checkout has an invalid project readme file")
+        relative = Path(file_name)
+        source = repo_root / relative
+        try:
+            inside = source.resolve().is_relative_to(repo_root.resolve())
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("checkout readme path is unavailable") from exc
+        if relative.is_absolute() or ".." in relative.parts or not inside:
+            raise ValueError("checkout readme must be inside the source tree")
+        source_name = relative.as_posix()
+        try:
+            literal = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("checkout readme is unavailable or invalid UTF-8") from exc
+
+    if not isinstance(literal, str):
+        raise ValueError("checkout has invalid project readme text")
+    description = literal.replace("\r\n", "\n").replace("\r", "\n")
+    # Setuptools writes a final newline for a nonempty package description.
+    if description and not description.endswith("\n"):
+        description += "\n"
+    return _ProjectReadme(source_name, content_type, description)
+
+
+def _verify_readme_metadata(
+    payload: bytes, metadata: Message, expected: _ProjectReadme | None, artifact: str
+) -> None:
+    """Bind packaged UTF-8 description bytes and media type to the manifest."""
+    if expected is None:
+        return
+    if metadata.get_all("Description-Content-Type", []) != [expected.content_type]:
+        raise ValueError(f"{artifact} README content type differs from the checkout")
+    boundary = re.search(rb"\r?\n\r?\n", payload)
+    body = payload[boundary.end() :] if boundary is not None else b""
+    try:
+        description = body.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeError as exc:
+        raise ValueError(f"{artifact} README is not UTF-8") from exc
+    if description != expected.description or metadata.get_all("Description", []):
+        raise ValueError(f"{artifact} README differs from the checkout")
+
+
+def _verify_wheel_launchers(
+    project: dict[str, object], archive: ZipFile, info_root: str
+) -> None:
     expected = {
         "console_scripts": project.get("scripts", {}),
         "gui_scripts": project.get("gui-scripts", {}),
@@ -206,7 +294,20 @@ def _verify_wheel_launchers(repo_root: Path, archive: ZipFile, info_root: str) -
 
 
 def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
-    """Bind the packaged Python modules to the candidate source tree."""
+    """Bind wheel source and metadata to the candidate checkout.
+
+    Args:
+        repo_root: Checkout containing the project manifest and Python source.
+        wheel: Built wheel for that checkout.
+
+    Returns:
+        Verified core metadata after checking launcher targets and README.
+
+    Raises:
+        ValueError: The artifact differs from the supported project inputs.
+    """
+    project = _checked_project(repo_root)
+    readme = _project_readme(repo_root, project)
     expected = _checkout_modules(repo_root)
     with ZipFile(wheel) as archive:
         modules = [
@@ -237,19 +338,36 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
             or metadata_paths[0].filename != f"{info_root}/METADATA"
         ):
             raise ValueError("wheel must contain its unique core METADATA file")
-        metadata = _read_core_metadata(
-            archive.read(metadata_paths[0]), "wheel", version
-        )
-        _verify_wheel_launchers(repo_root, archive, info_root)
+        payload = archive.read(metadata_paths[0])
+        metadata = _read_core_metadata(payload, "wheel", version)
+        _verify_readme_metadata(payload, metadata, readme, "wheel")
+        _verify_wheel_launchers(project, archive, info_root)
         return metadata
 
 
 def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
-    """Check the build manifest, core metadata and modules in the source archive."""
+    """Bind the source archive's build inputs to the candidate checkout.
+
+    Args:
+        repo_root: Checkout containing the manifest, README and Python sources.
+        sdist: Compressed source archive for that checkout.
+
+    Returns:
+        Verified core metadata, including the static project description.
+
+    Raises:
+        ValueError: The archive is unreadable, inconsistent or missing inputs.
+    """
+    manifest = repo_root / "pyproject.toml"
+    readme = _project_readme(repo_root, _checked_project(repo_root))
     remaining = {
         f"src/{name}": path for name, path in _checkout_modules(repo_root).items()
     }
-    remaining["pyproject.toml"] = repo_root / "pyproject.toml"
+    static_files = {"pyproject.toml"}
+    remaining["pyproject.toml"] = manifest
+    if readme is not None and readme.source_name is not None:
+        static_files.add(readme.source_name)
+        remaining[readme.source_name] = repo_root / readme.source_name
     root_name = sdist.name.removesuffix(".tar.gz")
     metadata = None
     try:
@@ -265,13 +383,15 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
                             "source distribution must contain a unique PKG-INFO file"
                         )
                     with archive.extractfile(member) as reader:
-                        metadata = _read_core_metadata(
-                            reader.read(),
-                            "source distribution",
-                            root_name.split("-", 1)[1],
-                        )
+                        payload = reader.read()
+                    metadata = _read_core_metadata(
+                        payload, "source distribution", root_name.split("-", 1)[1]
+                    )
+                    _verify_readme_metadata(
+                        payload, metadata, readme, "source distribution"
+                    )
                     continue
-                if name != "pyproject.toml" and not (
+                if name not in static_files and not (
                     name.startswith("src/simple_ai_trading/") and name.endswith(".py")
                 ):
                     continue
@@ -301,7 +421,20 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
 def verify_python_distribution_sources(
     repo_root: Path, wheel: Path, sdist: Path
 ) -> None:
-    """Check both artifacts and bind the wheel to static dependency metadata."""
+    """Verify built distributions against their shared checkout.
+
+    Args:
+        repo_root: Checkout used to build the wheel and source archive.
+        wheel: Built wheel containing the application and launchers.
+        sdist: Built source archive containing the project source.
+
+    Returns:
+        None after source, static metadata and dependencies agree.
+
+    Raises:
+        ValueError: An artifact is inconsistent with the checkout or the
+            declared dependency metadata.
+    """
     wheel_metadata = verify_wheel_sources(repo_root, wheel)
     source_metadata = verify_sdist_sources(repo_root, sdist)
     dynamic = {field.lower() for field in source_metadata.get_all("Dynamic", [])}

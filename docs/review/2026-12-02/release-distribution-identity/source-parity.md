@@ -124,3 +124,32 @@ cases and the native package smoke. Hosted installed Python 3.14 passed
 | `tools/build_windows_beta_bundle.py` | Validation before portable ZIP creation | `706fde46b972276ca9891ee98be3c4379eeae647` |
 | `tests/test_release_workflow.py` | Normal builder acceptance and artifact-level rejection fixtures | `bd7bbb044a64870a7815a719e4e955ba6fb68f13` |
 | `.github/workflows/ci.yml` | Shared source-built distribution checks before installation | `8af2a0a562e561c0206dbc59596ef73c9e98c278` |
+
+## Project README parity in release candidates
+
+The portable bundle verifier now compares the declared project README,
+content type and packaged UTF-8 description before producing a candidate.
+The source archive also verifies the exact declared README file, including
+its unique archive membership. Metadata comparison handles line-ending
+normalization and the builder's final newline while preserving the README's
+text. Static file and inline declarations both use the same checks.
+
+The bundle previously accepted synthetic wheels and source archives with a
+stale description, changed content type or stale or absent README file.
+The focused regressions reject each case before ZIP assembly. The verified
+portable package keeps the checkout's recovery and installation guidance.
+[Candidate workflow](../../../release.md#verify-the-candidate) · [PyPA core metadata](../runtime-architecture/research.md#embedded-package-metadata-and-python-abi)
+
+The release-workflow suite passed 118 cases on the project interpreter and
+118 on locked Python 3.11. The exact installed Python 3.14 wheel
+passed 121 package and entry point checks. The affected tests and the
+malformed-input probes covered all 80 changed executable lines. Python
+3.14 verified the real offline artifact pair and rejected a copy with
+changed README metadata. The previous full Linux application run remains
+the CPU baseline for these unchanged application sources.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Offline wheel SHA-256 | `77a81d493cc4d11f48f229a091ef5c57f104128faeff93115a4b3d022b3c9058` |
+| Offline source archive SHA-256 | `c38cdaf1b10f78c52a3f812092729e91ec3f93020820fdaac0d89ba83c03a09d` |
+| README verifier blob | `83766046335d1a9852d7a4506f415302f851550d` |

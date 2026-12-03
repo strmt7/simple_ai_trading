@@ -14,6 +14,10 @@ selected revision, then uploads a verified candidate for review. The
 2. Leave `publish_release` and `replace_existing` disabled. The Windows job
    runs the package tests and coverage gate, builds the native executable,
    checks both Python distributions and exercises the portable launcher.
+   The bundle check compares the README declared in `pyproject.toml` with
+   the descriptions in the wheel and source metadata. When the declaration
+   names a file, the source archive also carries those exact README bytes.
+   [README verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates)
 3. Retrieve `simple-ai-trading-beta-release-candidate` from the exact successful
    workflow run. Record the commit, run, metadata, coverage and SHA-256 files.
    Verify each downloaded artifact against its adjacent checksum.

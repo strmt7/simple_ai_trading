@@ -1222,3 +1222,77 @@ def test_existing_release_checks_prevent_creation(monkeypatch, candidate, failur
             else "",
         )
     assert all(call[0] == "api" for call in calls)
+
+
+@pytest.mark.parametrize(
+    ("damage", "error"),
+    [
+        ("none", ""),
+        ("crlf", ""),
+        ("inline", ""),
+        ("file_table", ""),
+        ("wheel_body", "wheel README differs from the checkout"),
+        ("wheel_utf8", "wheel README is not UTF-8"),
+        ("wheel_type", "wheel README content type differs"),
+        ("source_body", "source distribution README differs from the checkout"),
+        ("source_file", "source distribution content differs: README.md"),
+        ("source_missing", "source distribution is missing README.md"),
+        (
+            "source_repeat",
+            "source distribution has an unexpected or repeated file: README.md",
+        ),
+    ],
+)
+def test_portable_bundle_binds_the_project_readme(bundle_inputs, damage, error):
+    root, output, metadata = bundle_inputs
+    readme = "# Portable release\n\nExact receipts · offline recovery\n".encode()
+    declaration = 'readme = "README.md"\n'
+    content_type = b"text/markdown"
+    if damage == "inline":
+        serialized = json.dumps(readme.decode().rstrip("\n"), ensure_ascii=False)
+        declaration = (
+            f'readme = {{text = {serialized}, content-type = "text/markdown"}}\n'
+        )
+    elif damage == "file_table":
+        content_type = b"text/markdown; charset=UTF-8"
+        declaration = 'readme = {file = "README.md", content-type = "text/markdown; charset=UTF-8"}\n'
+    (root / "pyproject.toml").write_text(PACKAGE_TOML + declaration, encoding="utf-8")
+    raw_readme = readme.replace(b"\n", b"\r\n") if damage == "crlf" else readme
+    if damage != "inline":
+        (root / "README.md").write_bytes(raw_readme)
+    (wheel,) = (output / "python-dist").glob("*.whl")
+    (sdist,) = (output / "python-dist").glob("*.tar.gz")
+    module_path = "src/simple_ai_trading/local-only.py"
+    module = (root / module_path).read_bytes()
+    description = CORE_METADATA + b"Description-Content-Type: " + content_type + b"\n\n"
+    wheel_description = (
+        description.replace(b"text/markdown", b"text/plain")
+        if damage == "wheel_type"
+        else description
+    )
+    wheel_body = {"wheel_body": b"Stale\n", "wheel_utf8": b"\xff"}.get(damage, readme)
+    wheel_payload = wheel_description + wheel_body
+    if damage == "crlf":
+        wheel_payload = wheel_payload.replace(b"\n", b"\r\n")
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(module_path.removeprefix("src/"), module)
+        archive.writestr(WHEEL_METADATA, wheel_payload)
+    members = [
+        ("pyproject.toml", (root / "pyproject.toml").read_bytes()),
+        (module_path, module),
+        ("PKG-INFO", description + (b"Stale\n" if damage == "source_body" else readme)),
+    ]
+    if damage not in {"source_missing", "inline"}:
+        members.append(
+            ("README.md", b"Stale\n" if damage == "source_file" else raw_readme)
+        )
+    if damage == "source_repeat":
+        members.append(("README.md", raw_readme))
+    write_source_archive(sdist, members)
+
+    if error:
+        with pytest.raises(ValueError, match=error):
+            build_bundle(root, output, metadata)
+        assert list(output.glob("*.zip")) == []
+    else:
+        assert build_bundle(root, output, metadata).is_file()
