@@ -3055,17 +3055,14 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
 
 
 def command_menu(_: argparse.Namespace) -> int:
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("Interactive console requires a real terminal (TTY).", file=sys.stderr)
-        return 2
-    if not supports_ansi_terminal(sys.stdout):
-        print(
-            "Interactive console needs ANSI/virtual-terminal support. "
-            "Use Windows Terminal, or run `simple-ai-trading shell` for the plain fallback.",
-            file=sys.stderr,
-        )
-        return 2
+    from .terminal_menu import check_menu_terminal
 
+    if not check_menu_terminal(ansi_probe=supports_ansi_terminal):
+        return 2
+    return _launch_interactive_menu()
+
+
+def _launch_interactive_menu() -> int:
     from .tui import launch_tui
 
     initial_runtime = load_runtime()
@@ -13797,20 +13794,16 @@ def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     return exit_code
 
 
-def command_shell(_: argparse.Namespace) -> int:
-    from .shell import run_shell
+def command_shell(args: argparse.Namespace) -> int:
+    from .shell import command_shell as shell_main
 
-    return int(run_shell([]))
+    return shell_main(args)
 
 
-def command_objectives(_: argparse.Namespace) -> int:
-    from .objective import describe_objectives
+def command_objectives(args: argparse.Namespace) -> int:
+    from .objective import command_objectives as list_objectives
 
-    entries = describe_objectives()
-    print(f"{'name':<14} {'label':<14} summary")
-    for entry in entries:
-        print(f"{entry['name']:<14} {entry['label']:<14} {entry['summary']}")
-    return 0
+    return list_objectives(args)
 
 
 def _load_cli_execution_profile(

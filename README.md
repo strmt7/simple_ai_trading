@@ -69,6 +69,17 @@ uv run --locked simple-ai-trading doctor
 uv run --locked simple-ai-trading autonomous --help
 ```
 
+Run `simple-ai-trading menu` from an ANSI terminal for the full-screen console.
+Use the plain shell for built-in help, local reports and installed commands.
+Inside it, `/intervals futures` lists the native candle intervals, `/backtests`
+lists readable local reports and `/quit` exits. The `objectives` command shows
+the available strategy objectives.
+
+```text
+simple-ai-trading shell
+simple-ai-trading objectives
+```
+
 Select the same autonomous data directory when checking an existing session
 from a different working directory or installation. It contains the state
 marker, position pair and execution evidence for that session. Quote the

@@ -494,8 +494,11 @@
       "scope_refs": [
         "native/windows/src/main.cpp",
         "src/simple_ai_trading/cli.py",
+        "src/simple_ai_trading/terminal_menu.py",
+        "src/simple_ai_trading/shell.py",
         "docs/review/2026-11-11/operator-workspace/review.md",
-        "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review"
+        "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review",
+        "docs/review/2026-12-02/runtime-architecture/review.md#local-console-and-report-discovery"
       ],
       "status": "active",
       "title": "Complete native/terminal/CLI workflows",

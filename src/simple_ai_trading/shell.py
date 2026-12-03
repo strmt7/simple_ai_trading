@@ -1,22 +1,13 @@
-"""Claude-Code-inspired interactive shell for the trading CLI.
+"""Plain operator shell with command completion and the installed CLI dispatcher.
 
-Single-line prompt, slash commands, tab-completion (when readline is available),
-and a fall-through to the existing argparse CLI so any subcommand can be run
-from inside the shell without leaving it.
-
-Design goals:
-
-* The shell is pure stdlib — no curses, no prompt_toolkit.  That keeps the
-  dependency footprint at ``requests`` + ``textual`` like the rest of the repo.
-* Every seam that would normally touch the outside world (stdout, readline,
-  the CLI dispatcher, the autonomous control file, the positions store) is
-  parameterizable so tests can drive the whole thing without I/O.
-* Built-in commands live in ``_default_commands`` so callers can add or
-  override individual commands without touching the shell's runtime.
+Local status, candle interval help and report discovery use the selected
+profile and persisted files. Training and venue clients load only for commands
+that require them. Reader, writer and dispatcher hooks support offline tests.
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import os
 import re
@@ -27,14 +18,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .autonomous import (
+from .autonomous_control import (
     STATE_PAUSED,
     STATE_RUNNING,
     STATE_STOPPING,
     AutonomousControl,
 )
-from .backtest_panel import describe_supported_intervals, list_reports
-from .objective import describe_objectives, get_objective
+from .backtest_catalog import list_reports
+from .intervals import describe_supported_intervals
 from .positions import (
     PositionsStore,
     render_positions_table,
@@ -105,9 +96,9 @@ class ShellState:
 def _default_cli_runner(argv: list[str]) -> int:
     """Lazy import so shell.py can be imported without pulling the whole CLI graph."""
 
-    from .cli import main as cli_main
+    from .entrypoint import main
 
-    return int(cli_main(argv))
+    return main(argv)
 
 
 class Shell:
@@ -346,6 +337,8 @@ def _cmd_intervals(shell: Shell, args: list[str]) -> int:
 
 
 def _cmd_objectives(shell: Shell, _args: list[str]) -> int:
+    from .objective import describe_objectives
+
     enabled = shell.state.color_enabled
     lines = [bold(f"{'name':<14} {'label':<14} summary", enabled=enabled)]
     for entry in describe_objectives():
@@ -464,6 +457,8 @@ def _cmd_auto(shell: Shell, args: list[str]) -> int:
                 return 2
             objective = rest[idx + 1]
         try:
+            from .objective import get_objective
+
             objective = get_objective(objective).name
         except ValueError:
             shell.println(bad(f"unknown objective {objective!r}",
@@ -560,6 +555,18 @@ def run_shell(argv: list[str] | None = None) -> int:
     shell = Shell()
     _install_readline_completion(shell)
     return int(shell.run())
+
+
+def command_shell(_: argparse.Namespace) -> int:
+    """Start the plain shell with the installed command dispatcher.
+
+    Args:
+        _: Standard argparse namespace. The shell takes no command options.
+
+    Returns:
+        The final shell exit status.
+    """
+    return run_shell([])
 
 
 def main() -> int:

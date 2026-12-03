@@ -645,3 +645,42 @@ def test_estimated_candle_count_realistic_window() -> None:
     # 1 hour window at 5m should produce 12 candles
     req = BacktestRequest(interval="5m", start_ms=0, end_ms=3600 * 1000)
     assert estimated_candle_count(req) == 12
+
+
+def test_report_catalog_keeps_valid_reports_when_metadata_is_malformed(tmp_path):
+    from simple_ai_trading import backtest_catalog
+    from simple_ai_trading.intervals import (
+        describe_supported_intervals as interval_text,
+    )
+
+    assert list_reports is backtest_catalog.list_reports
+    assert PanelListing is backtest_catalog.PanelListing
+    assert describe_supported_intervals is interval_text
+    reports = {
+        "01": {},
+        "02": {
+            "request": {"tag": "retained", "interval": "5m", "market_type": "spot"},
+            "finished_at_ms": 1000,
+        },
+        "03": [],
+        "04": {"request": []},
+        "05": {"finished_at_ms": 10**80},
+        "06": {"finished_at_ms": "invalid"},
+    }
+    for name, report in reports.items():
+        (tmp_path / f"backtest_{name}.json").write_text(
+            json.dumps(report), encoding="utf-8"
+        )
+    (tmp_path / "backtest_07.json").write_bytes(b"\xff")
+    result = list_reports(tmp_path)
+    assert [entry.path.name for entry in result] == [
+        "backtest_02.json",
+        "backtest_01.json",
+    ]
+    assert result[0].asdict() == {
+        "path": str(tmp_path / "backtest_02.json"),
+        "tag": "retained",
+        "interval": "5m",
+        "market": "spot",
+        "created_at": "1970-01-01T00:00:01+00:00",
+    }

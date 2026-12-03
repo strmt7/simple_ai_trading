@@ -1033,7 +1033,8 @@ def _audit_case_and_decision(
 ) -> tuple[LiveAIEntryCase, LiveAIEntryDecision]:
     audit_schema_version = record.get("schema_version")
     if (
-        audit_schema_version
+        not isinstance(audit_schema_version, str)
+        or audit_schema_version
         not in {
             LIVE_AI_ENTRY_AUDIT_SCHEMA_VERSION,
             LEGACY_LIVE_AI_ENTRY_AUDIT_SCHEMA_VERSION,
@@ -1057,6 +1058,19 @@ def _audit_case_and_decision(
     ):
         raise ValueError(f"AI entry audit case schema is invalid at line {line_number}")
     current_identity = case_schema_version == LIVE_AI_ENTRY_CASE_SCHEMA_VERSION
+    if current_identity and (
+        type(raw_decision.get("valid")) is not bool
+        or not isinstance(raw_decision.get("action"), str)
+        or not isinstance(raw_decision.get("summary"), str)
+        or not isinstance(raw_decision.get("reason_codes"), list)
+        or any(
+            type(raw_decision.get(name)) not in (int, float)
+            for name in ("risk_multiplier", "confidence")
+        )
+    ):
+        raise ValueError(
+            f"AI entry audit decision fields have invalid types at line {line_number}"
+        )
     if current_identity and any(
         raw_decision.get(name) is not None and type(raw_decision[name]) is not int
         for name in ("prompt_tokens", "output_tokens")
@@ -1378,15 +1392,21 @@ class AsyncLiveAIEntryReviewer:
                     "cooldown": "shadow_cooldown",
                 }[decision.action]
             )
-            completed_at_ms = int(self._clock() * 1000)
-            review = LiveAIEntryReview(
-                case.case_id,
-                status,
-                decision,
-                latency,
-                completed_at_ms,
-            )
+            completed_at_ms = 0
             try:
+                clock_ms = self._clock() * 1000
+                if not math.isfinite(clock_ms) or clock_ms < max(
+                    1, case.observed_at_ms
+                ):
+                    raise ValueError("AI entry audit completion time is invalid")
+                completed_at_ms = int(clock_ms)
+                review = LiveAIEntryReview(
+                    case.case_id,
+                    status,
+                    decision,
+                    latency,
+                    completed_at_ms,
+                )
                 self._audit.append(
                     case=case,
                     review=review,

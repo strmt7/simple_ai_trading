@@ -14,15 +14,18 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from .assets import (
     DEFAULT_AGGRESSIVE_LEVERAGE,
     DEFAULT_CONSERVATIVE_LEVERAGE,
     DEFAULT_REGULAR_LEVERAGE,
 )
-from .backtest import BacktestResult, closed_trades_per_day, trade_activity_satisfies
-from .financial_sanity import blocking_reasons, build_backtest_financial_sanity_report
+
+if TYPE_CHECKING:
+    from argparse import Namespace
+
+    from .backtest import BacktestResult
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,12 @@ class ObjectiveSpec:
 
     def rejection_reasons(self, result: BacktestResult) -> list[str]:
         """Return stable machine-readable reasons for hard-gate rejection."""
+
+        from .backtest import trade_activity_satisfies
+        from .financial_sanity import (
+            blocking_reasons,
+            build_backtest_financial_sanity_report,
+        )
 
         reasons: list[str] = []
         financial_sanity = build_backtest_financial_sanity_report(result)
@@ -248,6 +257,8 @@ def _trade_frequency_fit(result: BacktestResult, target_trades_per_day: float) -
     target = max(0.0, _safe(target_trades_per_day))
     if target <= 0.0:
         return 0.0
+    from .backtest import closed_trades_per_day
+
     trades_per_day = closed_trades_per_day(result)
     return max(0.0, min(1.0, trades_per_day / target))
 
@@ -470,7 +481,17 @@ def available_objectives() -> tuple[str, ...]:
 
 
 def get_objective(name: str) -> ObjectiveSpec:
-    """Look up an objective by case-insensitive name."""
+    """Look up the registered objective by canonical name or alias.
+
+    Args:
+        name: Case-insensitive objective name or alias.
+
+    Returns:
+        Registered objective with its scoring and training policy.
+
+    Raises:
+        ValueError: The name is empty or unknown.
+    """
 
     key = str(name).strip().lower()
     if not key:
@@ -483,7 +504,7 @@ def get_objective(name: str) -> ObjectiveSpec:
 
 
 def describe_objectives() -> list[dict[str, str]]:
-    """Return a display-friendly description for every registered objective."""
+    """Return display metadata for every registered objective in registry order."""
 
     return [
         {
@@ -494,6 +515,21 @@ def describe_objectives() -> list[dict[str, str]]:
         }
         for spec in _REGISTRY.values()
     ]
+
+
+def command_objectives(_: Namespace) -> int:
+    """Print the registered objective names and summaries.
+
+    Args:
+        _: Standard argparse namespace. The objectives command takes no options.
+
+    Returns:
+        Zero after rendering the objective table.
+    """
+    print(f"{'name':<14} {'label':<14} summary")
+    for entry in describe_objectives():
+        print(f"{entry['name']:<14} {entry['label']:<14} {entry['summary']}")
+    return 0
 
 
 def rank_candidates(

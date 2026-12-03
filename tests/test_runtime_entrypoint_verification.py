@@ -92,6 +92,76 @@ def test_cli_help_skips_numerical_handlers(
     assert expected in result.stdout
 
 
+@pytest.mark.parametrize("arguments", [(), ("menu",)])
+@pytest.mark.parametrize("terminal", ["noninteractive", "without_ansi"])
+def test_menu_checks_terminal_before_loading_execution_or_tui(arguments, terminal):
+    result = _run_without_numerical_handlers(
+        """
+for name in ("requests", "textual", "simple_ai_trading.api", "simple_ai_trading.tui"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+if sys.argv[2] == "without_ansi":
+    from simple_ai_trading import style
+    sys.stdin.isatty = sys.stdout.isatty = lambda: True
+    style.supports_ansi_terminal = lambda _stream: False
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (terminal, *arguments),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    if terminal == "noninteractive":
+        assert result.stderr == "Interactive console requires a real terminal (TTY).\n"
+    else:
+        assert result.stderr == (
+            "Interactive console needs ANSI/virtual-terminal support. "
+            "Use Windows Terminal, or run `simple-ai-trading shell` for the plain fallback.\n"
+        )
+
+
+def test_plain_shell_routes_local_commands_without_training_or_venue_clients(tmp_path):
+    report_dir = tmp_path / "data" / "backtests"
+    report_dir.mkdir(parents=True)
+    (report_dir / "backtest_02.json").write_text(
+        '{"request":{"tag":"local-report"},"finished_at_ms":1000}', encoding="utf-8"
+    )
+    (report_dir / "backtest_03.json").write_text("[]", encoding="utf-8")
+    result = _run_without_numerical_handlers(
+        r"""
+from io import StringIO
+import os
+from pathlib import Path
+
+for name in (
+    "requests", "textual", "simple_ai_trading.api", "simple_ai_trading.tui",
+    "simple_ai_trading.autonomous", "simple_ai_trading.backtest_panel",
+    "simple_ai_trading.backtest", "simple_ai_trading.financial_sanity",
+):
+    sys.modules[name] = None
+profile = Path(sys.argv[2])
+os.chdir(profile)
+os.environ.pop("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", None)
+sys.stdin = StringIO(
+    '/intervals futures\n/backtests\n/objectives\nobjectives\n'
+    'recover-close --list-pending --data-dir "missing profile 100%" --json\n'
+    '/quit\n'
+)
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(["shell"]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "futures: 1m, 3m, 5m" in result.stdout
+    assert "local-report" in result.stdout
+    assert result.stdout.count("Prioritize capital preservation") == 2
+    assert "backtest_03.json" not in result.stdout
+    unavailable = json.loads(result.stderr)
+    assert unavailable["action"] == "list_pending"
+    assert unavailable["account_queried"] is False
+    assert not (tmp_path / "missing profile 100%").exists()
+
+
 @pytest.mark.parametrize(
     ("command", "action", "result_code"),
     [
@@ -170,13 +240,15 @@ def test_native_command_metadata_skips_numerical_handlers() -> None:
 
 
 def test_deferred_parser_resolves_handlers_at_execution(monkeypatch) -> None:
+    from simple_ai_trading import objective
+
     args = entrypoint._parse_args(["objectives"])
 
     def objective_handler(selected):
         assert selected is args
         return 7
 
-    monkeypatch.setattr(entrypoint.cli, "command_objectives", objective_handler)
+    monkeypatch.setattr(objective, "command_objectives", objective_handler)
     assert args.func(args) == 7
 
 

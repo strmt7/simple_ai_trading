@@ -1645,3 +1645,72 @@ The source archive SHA-256 was
 | `runtime_control_storage.py` | Bounded enrollment shape and original authority | `2244df40cd871a2ec3f366e674be2c0ac06724c1` |
 | `binance_open_recovery_cli.py` | Observable state when local retention has an error | `f9e12d509c56a12d4f931e6912bfc447b2818532` |
 | `binance_terminal_fills.py` | Exact order, fills, and native-unit interface descriptions | `a519aee3a66d5a6caad150e2874cf3e9c9a5f7f6` |
+
+## Shadow review clock and durable decisions
+
+The reviewer records wall-clock completion after a provider response using
+an independently measured elapsed latency. A completion before its original
+observation, or an invalid clock value, now produces `shadow_failure` before
+the audit write. A subsequent reviewer can open the same valid chain and
+admit a fresh completion after the clock recovers. Tests made both a backward
+and a non-finite clock observable, retained the earlier bytes, and restarted
+against the exact file.
+[Clock behavior](research.md#bounded-shadow-audit-inputs)
+
+Current audit decisions validate the stored field types before construction.
+The reader checks the actual boolean, action, summary, reason codes, risk
+multiplier and confidence values. Retained legacy fixtures still load through
+their original validator. Synthetic rehashed records with an encoded string,
+boolean number or structured summary failed current validation.
+
+## Local console and report discovery
+
+The installed menu verifies terminal and ANSI capabilities before loading the
+console. Starting without a terminal preserves exit code 2 and its diagnostic.
+The implicit invocation loaded 238 modules instead of 1,766, and explicit
+`menu` loaded 242 instead of 1,768. The focused tests exercised both terminal
+checks with the execution and TUI modules unavailable. A supported terminal
+reached the existing console launcher in the synthetic routing test.
+
+The plain shell uses the installed dispatcher. Its local interval, objective
+and backtest listing commands worked with training, authenticated clients and
+the execution runtime unavailable. Terminal metadata came from its existing
+registry. A valid backtest report remained visible beside malformed JSON,
+malformed metadata and an unreadable record. The original listing order and
+report fields stayed the same for valid inputs. Shell startup and interval
+help loaded 247 modules instead of 1,773 with identical process output. The
+standalone `objectives` command loaded 241 instead of 1,768 with its original
+output. The generated native contract retained all 112 routes.
+
+The focused Python 3.13 scope passed 490 tests. Six terminal admission probes
+supplemented it and all 95 changed executable lines were covered. The locked
+Python 3.11 source scope passed 180 tests. The exact Python 3.14 wheel passed
+183 installed tests after a byte comparison against every packaged module.
+The source archive retained the revised tests and the wheel description
+matched the README bytes.
+
+The tested wheel SHA-256 was
+`134c048982f2b1d7c44803a21b9c547992c59758ad15a420805032ecc2e21b9a`.
+The source archive SHA-256 was
+`23514afc2f4df9d71c87df5ac39c5f6ea4287795634ec056cf6b7f49f6cdcf1b`.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `terminal_menu.py` | Terminal capability checks ahead of optional imports | `7459bf19e398eb9f9590c949897b69c7d4885c67` |
+| `shell.py` | Local fallback commands and shared deferred dispatch | `037b14b8ffe31444c83ec017a1faa9ab3a6a3a41` |
+| `backtest_catalog.py` | Local report discovery and malformed metadata handling | `2165d9eae91281dc9f099f4f0783e5ca70853d19` |
+| `objective.py` | Metadata lookup and separately loaded numerical scoring | `532edbc120eb2bd6093c238c6f77a49ad69292a6` |
+| `live_ai_assist.py` | Durable decision field types and completion clock validity | `73c74e5bc222735b74f586bf6c648bdfcc979e22` |
+
+The full local suite passed 11,828 tests, skipped 91 and reported zero errors.
+The eight missing-input failures matched the original failure identities.
+The raw JUnit SHA-256 was
+`3c7a5a02f8ff9fb58b60b8110ca9eaaf56ac5e04c118411612fb0605f4fbb694`.
+Locked Python 3.11.18 compiled all 2,212 tracked Python files. The 610
+runtime modules had zero unresolved top-level internal targets and no
+cycle in that import graph. The public-callable census identified 1,556
+with docstrings out of 4,939. The census counts syntactic declarations,
+including public methods and generated research modules. A documentation
+pass resolved 268 local links and parsed 26 installed command examples
+across nine maintained guides.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md) · [Function contract migration](../../../DEVELOPMENT_PLAN.md#function-contracts-and-documentation-review)

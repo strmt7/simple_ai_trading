@@ -132,11 +132,9 @@ def test_entrypoint_fails_closed_without_command_registry(
 def test_entrypoint_main_preserves_menu_and_dispatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        entrypoint.cli,
-        "command_menu",
-        lambda _args: 4,
-    )
+    from simple_ai_trading import terminal_menu
+
+    monkeypatch.setattr(terminal_menu, "command_menu", lambda _args: 4)
     assert entrypoint.main([]) == 4
 
     monkeypatch.setattr(

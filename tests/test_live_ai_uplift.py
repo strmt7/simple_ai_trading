@@ -604,3 +604,46 @@ def test_cli_writes_the_same_causal_uplift_report_used_by_windows(
         in rendered
     )
     assert "trading_authority=false; profitability_claim=false" in rendered
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("valid", "true"),
+        ("risk_multiplier", "0.4"),
+        ("confidence", True),
+        ("summary", {"text": "A structured object is not a summary."}),
+    ],
+)
+def test_current_audit_loader_rejects_coerced_decision_fields(
+    tmp_path, field, replacement
+):
+    case = _case(1_000)
+    record = _record(
+        case, _decision("approve"), completed_at_ms=2_000, previous="0" * 64
+    )
+    record["decision"][field] = replacement
+    unsigned = dict(record)
+    unsigned.pop("record_sha256")
+    record["record_sha256"] = _canonical_sha256(unsigned)
+    path = tmp_path / "audit.jsonl"
+    path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="decision fields have invalid types"):
+        load_live_ai_entry_audit(path)
+
+
+def test_audit_loader_rejects_a_nonscalar_schema_marker(tmp_path):
+    case = _case(1_000)
+    record = _record(
+        case, _decision("approve"), completed_at_ms=2_000, previous="0" * 64
+    )
+    record["schema_version"] = [record["schema_version"]]
+    unsigned = dict(record)
+    unsigned.pop("record_sha256")
+    record["record_sha256"] = _canonical_sha256(unsigned)
+    path = tmp_path / "audit.jsonl"
+    path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="audit contract is invalid"):
+        load_live_ai_entry_audit(path)

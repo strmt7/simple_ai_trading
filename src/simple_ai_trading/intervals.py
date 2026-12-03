@@ -105,6 +105,18 @@ def supported_intervals(market_type: str) -> tuple[str, ...]:
     return SPOT_INTERVALS if market_type == "spot" else FUTURES_INTERVALS
 
 
+def describe_supported_intervals(market_type: str) -> str:
+    """Format the supported candle intervals for a Binance market.
+
+    Args:
+        market_type: The selected spot or futures product.
+
+    Returns:
+        Comma-separated native intervals in the registry's order.
+    """
+    return ", ".join(supported_intervals(market_type))
+
+
 def is_supported(interval: str, market_type: str) -> bool:
     """Return True when ``interval`` is valid on the given ``market_type``."""
 

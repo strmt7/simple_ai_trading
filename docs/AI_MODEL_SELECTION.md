@@ -228,6 +228,12 @@ already recorded case outside the in-memory result cache is reported without
 another provider call or audit entry. The original decision remains in the
 chain. [Audit and restart verification](review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors)
 
+The recorded completion time must be at or after the original observation. A
+backward or invalid wall clock produces a shadow failure before the audit write.
+After the clock recovers, restart with the same audit path. The current reader
+checks the original decision field types before using recorded measurements.
+[Timing and decision verification](review/2026-12-02/runtime-architecture/review.md#shadow-review-clock-and-durable-decisions)
+
 The exact case ID flows into any resulting position and closed trade so
 prospective outcomes can be joined. `ai-uplift` verifies that chain, requires
 at least 90% causal coverage and compares contiguous daily ML/AI returns.

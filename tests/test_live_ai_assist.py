@@ -1281,3 +1281,49 @@ def test_shadow_restart_preserves_completed_case_without_reusing_provider_tokens
     assert path.read_bytes().startswith(before)
     records = live_ai_assist_module.load_live_ai_entry_audit(path)
     assert [record["case"]["case_id"] for record in records] == provider_calls
+
+
+@pytest.mark.parametrize(
+    "clock_value", [3.0, float("nan")], ids=["rollback", "invalid"]
+)
+def test_shadow_clock_error_keeps_prior_audit_valid(tmp_path, clock_value):
+    path = tmp_path / "entry-reviews.jsonl"
+    prior = _case(observed_at_ms=1_000)
+    selected = _case(observed_at_ms=4_000)
+    provider_calls = []
+
+    def provider(case):
+        provider_calls.append(case.case_id)
+        return _approval()
+
+    original = AsyncLiveAIEntryReviewer(provider, audit_path=path, clock=lambda: 2.0)
+    try:
+        _wait_for_review(original, prior, "shadow_approve")
+    finally:
+        assert original.close(1.0)
+    before = path.read_bytes()
+
+    damaged = AsyncLiveAIEntryReviewer(
+        provider, audit_path=path, clock=lambda: clock_value
+    )
+    try:
+        rejected = _wait_for_review(damaged, selected, "shadow_failure")
+        assert rejected.completed_at_ms == 0
+        assert "completion time" in rejected.reason
+        assert damaged.review(_case(observed_at_ms=4_100)).status == "shadow_failure"
+    finally:
+        assert damaged.close(1.0)
+    assert path.read_bytes() == before
+    assert provider_calls == [prior.case_id, selected.case_id]
+
+    recovered = AsyncLiveAIEntryReviewer(provider, audit_path=path, clock=lambda: 6.0)
+    try:
+        _wait_for_review(recovered, selected, "shadow_approve")
+    finally:
+        assert recovered.close(1.0)
+    records = live_ai_assist_module.load_live_ai_entry_audit(path)
+    assert [record["case"]["case_id"] for record in records] == [
+        prior.case_id,
+        selected.case_id,
+    ]
+    assert path.read_bytes().startswith(before)

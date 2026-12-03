@@ -591,13 +591,13 @@ def test_main_delegates_to_run_shell(monkeypatch):
     assert shell_mod.main() == 11
 
 
-def test_default_cli_runner_calls_cli_main(monkeypatch):
+def test_default_cli_runner_calls_installed_entrypoint(monkeypatch):
     captured: dict[str, object] = {}
 
     def fake_main(argv):
         captured["argv"] = argv
         return 42
 
-    monkeypatch.setattr("simple_ai_trading.cli.main", fake_main)
+    monkeypatch.setattr("simple_ai_trading.entrypoint.main", fake_main)
     assert shell_mod._default_cli_runner(["status"]) == 42
     assert captured["argv"] == ["status"]

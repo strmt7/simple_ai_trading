@@ -23,16 +23,24 @@ from typing import Callable, Sequence
 from .advanced_model import default_config_for, make_advanced_rows
 from .api import Candle
 from .backtest import BacktestResult, run_backtest
+from .backtest_catalog import (
+    DEFAULT_BACKTEST_REPORT_DIR as _REPORT_DIR,
+    PanelListing as PanelListing,
+    list_reports as list_reports,
+)
 from .data_coverage import DataCoverageReport, describe_candle_coverage
 from .execution_profiles import ExecutionProfileEvidence, load_top_of_book_execution_profile
 from .features import ModelRow, make_rows
-from .intervals import interval_minutes, supported_intervals, validate_interval
+from .intervals import (
+    describe_supported_intervals as describe_supported_intervals,
+    interval_minutes,
+    validate_interval,
+)
 from .model import ModelLoadError, TrainedModel, load_model
 from .objective import ObjectiveSpec, get_objective
 from .strategy_overrides import apply_model_strategy_overrides
 from .types import StrategyConfig
 
-_REPORT_DIR = Path("data/backtests")
 _FILENAME_SANITIZE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -324,57 +332,6 @@ def run_panel(
         encoding="utf-8",
     )
     return report
-
-
-@dataclass
-class PanelListing:
-    """A pointer to a historical report on disk."""
-
-    path: Path
-    tag: str
-    interval: str
-    market: str
-    created_at: str
-
-    def asdict(self) -> dict[str, str]:
-        return {
-            "path": str(self.path),
-            "tag": self.tag,
-            "interval": self.interval,
-            "market": self.market,
-            "created_at": self.created_at,
-        }
-
-
-def list_reports(report_dir: Path = _REPORT_DIR) -> list[PanelListing]:
-    """Scan ``report_dir`` and return every backtest report in reverse-chron order."""
-
-    if not report_dir.exists():
-        return []
-    listings: list[PanelListing] = []
-    for path in sorted(report_dir.glob("backtest_*.json"), reverse=True):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        request = payload.get("request", {}) if isinstance(payload, dict) else {}
-        listings.append(PanelListing(
-            path=path,
-            tag=str(request.get("tag") or ""),
-            interval=str(request.get("interval") or ""),
-            market=str(request.get("market_type") or ""),
-            created_at=datetime.fromtimestamp(
-                payload.get("finished_at_ms", 0) / 1000.0,
-                tz=timezone.utc,
-            ).isoformat(),
-        ))
-    return listings
-
-
-def describe_supported_intervals(market_type: str) -> str:
-    """Return a comma-separated listing of allowed intervals — used by help text."""
-
-    return ", ".join(supported_intervals(market_type))
 
 
 def estimated_candle_count(request: BacktestRequest) -> int:
