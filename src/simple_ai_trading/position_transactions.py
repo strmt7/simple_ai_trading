@@ -121,6 +121,17 @@ class PositionTransaction:
         return _digest(self.before)
 
     def read(self, path: Path) -> bytes | None:
+        """Return one file from the already verified position snapshot.
+
+        Args:
+            path: Open projection or closed ledger path in the original profile.
+
+        Returns:
+            Exact projected bytes, or None for a file absent in the snapshot.
+
+        Raises:
+            ValueError: The path is outside the enrolled ledger pair.
+        """
         for index, name in enumerate(_FILES):
             if path.resolve() == (self.root / name).resolve():
                 return self.before[index]
@@ -148,15 +159,34 @@ class PositionTransaction:
         )
 
     def enroll_unchanged(self) -> None:
-        """Bind exact existing bytes atomically with the caller's scope/intent.
+        """Bind the current projection pair to the caller's active transaction.
 
-        Do not commit or rewrite projections: failed admission must roll back
-        this enrollment together with the credential scope and opening intent.
+        Returns:
+            None. The enrollment commits or rolls back with the caller's
+            credential scope and opening intent.
+
+        Raises:
+            ValueError: The writer is inactive or the projection bytes changed.
+            sqlite3.Error: The enrollment row could not be saved.
         """
         self._record(self.before, state="APPLIED")
 
     def replace(self, replacements: dict[str, bytes]) -> None:
-        """Commit the exact pair before publishing either JSON projection."""
+        """Commit the complete replacement pair before publishing either file.
+
+        Args:
+            replacements: Exact JSON bytes keyed by open or closed projection
+                basename. An omitted file retains its verified snapshot bytes.
+
+        Returns:
+            None after publishing the committed pair. An interruption after
+            the commit leaves the durable replacement available for recovery.
+
+        Raises:
+            ValueError: The writer, replacement or retained projection is invalid.
+            OSError: An interrupted replacement could not be published.
+            sqlite3.Error: The replacement record could not be saved or recovered.
+        """
         if (
             self.connection is None
             or not replacements

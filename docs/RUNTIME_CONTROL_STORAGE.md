@@ -305,9 +305,10 @@ in the same SQLite transaction. Its response reports
 remains UNKNOWN pending asset-qualified cash and owned-lot accounting.
 
 After a successful commit, the application returns the recorded receipt.
-A failure to refresh derived learning feedback leaves the receipt and position
-pair intact and reports a warning. A later exact repeat can refresh the report
-while returning the same receipt. Repeated application is local and idempotent.
+The learning refresh reserves the published position generation while it
+updates the derived report. A prepared replacement remains pending and the
+refresh reports a warning. Once ordinary recovery publishes the replacement,
+an exact repeat can refresh the report with the same application receipt.
 Verify current balances or flatness separately before rearm. Guided native
 forms, broader product application and explicit rearm remain unfinished.
 

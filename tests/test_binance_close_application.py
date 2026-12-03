@@ -700,3 +700,57 @@ def test_closing_application_preserves_paired_identity_and_owned_lot(
     assert store.load_snapshot(strict=True) == ([original], [])
     assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
     assert control.snapshot() == snapshot
+
+
+def test_close_receipt_returns_while_a_later_projection_is_prepared(
+    tmp_path,
+    monkeypatch,
+    caplog,
+    enrolled_binance_runtime,
+):
+    from simple_ai_trading import binance_close_application as application
+    from simple_ai_trading import position_transactions as transactions
+
+    store, control, _ = stage(tmp_path, enrolled_binance_runtime, prefix=True)
+    original_refresh = application._refresh_learning_after_close
+    paths = (
+        store.open_path,
+        store.ledger_path,
+        store.learning_feedback_path,
+        store.opening_intents.path,
+    )
+    retained_bytes = None
+
+    def observed_refresh(profile):
+        nonlocal retained_bytes
+        remaining = profile.load_open(strict=True)[0]
+
+        def interrupted(*_args):
+            raise OSError("synthetic interruption before later projection")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(transactions, "write_bytes_atomic", interrupted)
+            with pytest.raises(ValueError, match="storage is unavailable"):
+                profile.record_open(
+                    replace(remaining, objective="later-generation"), create=False
+                )
+        retained_bytes = tuple(path.read_bytes() for path in paths)
+        original_refresh(profile)
+
+    monkeypatch.setattr(application, "_refresh_learning_after_close", observed_refresh)
+    expected = closing_recovery_sha256(store, scope=SCOPE, client_id=CLIENT_ID)
+    result = apply(store, control, expected_recovery_sha256=expected)
+
+    assert retained_bytes is not None
+    assert tuple(path.read_bytes() for path in paths) == retained_bytes
+    assert result.inventory_applied and result.executed_quantity == "0.6"
+    assert "Learning feedback could not be refreshed" in caplog.text
+    inspection = application.inspect_closing_recovery(
+        store, scope=SCOPE, client_id=CLIENT_ID
+    )
+    assert inspection.application_recorded and inspection.recovery_sha256 == expected
+    assert tuple(path.read_bytes() for path in paths) == retained_bytes
+
+    opened, closed = store.load_snapshot(strict=True)
+    assert [item.objective for item in opened] == ["later-generation"]
+    assert [item.qty for item in closed] == [0.6]

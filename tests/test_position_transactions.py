@@ -469,3 +469,45 @@ def test_learning_report_reserves_its_pair_while_saving_derived_feedback(
     assert len(writes) == 1
     assert store.ledger_path.read_bytes() == before
     assert store.learning_feedback_path.is_file()
+
+
+def test_post_close_feedback_leaves_a_later_prepared_replacement_pending(
+    tmp_path,
+    monkeypatch,
+    caplog,
+):
+    from simple_ai_trading import positions
+
+    store = PositionsStore(tmp_path)
+    earlier_position = replace(_position(), id="already-closed")
+    earlier_trade = replace(_trade(), id=earlier_position.id)
+    store.record_open(earlier_position)
+    store.record_close(earlier_trade)
+    store.record_open(_position())
+
+    def interrupted(*_args):
+        raise OSError("interrupted before publishing the replacement")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transactions, "write_bytes_atomic", interrupted)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            store.record_close(_trade())
+
+    paths = (
+        store.open_path,
+        store.ledger_path,
+        store.learning_feedback_path,
+        store.opening_intents.path,
+    )
+    before = tuple(path.read_bytes() for path in paths)
+    positions._refresh_learning_after_close(store)
+
+    assert tuple(path.read_bytes() for path in paths) == before
+    assert "Learning feedback could not be refreshed" in caplog.text
+    with pytest.raises(transactions.PositionRecoveryPending):
+        positions.write_learning_feedback(store)
+    assert tuple(path.read_bytes() for path in paths) == before
+
+    assert store.load_snapshot(strict=True) == ([], [earlier_trade, _trade()])
+    report = positions.write_learning_feedback(store)
+    assert report.closed_trades == 2

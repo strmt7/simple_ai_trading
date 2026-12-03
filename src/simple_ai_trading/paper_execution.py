@@ -199,6 +199,15 @@ class PaperOrderIntent:
     parent_inventory_id: str = ""
 
     def validated(self) -> "PaperOrderIntent":
+        """Normalize one immutable paper intent.
+
+        Returns:
+            Verified bot-owned intent with normalized identifiers, valid
+            lifetime and positive bounded base quantity and quote price.
+
+        Raises:
+            ValueError: A required identity, timestamp or amount is invalid.
+        """
         intent_id = _identifier(self.intent_id, name="intent_id")
         venue = _identifier(self.venue.lower(), name="venue")
         market_id = _identifier(self.market_id, name="market_id")
@@ -242,6 +251,15 @@ class PaperOrderIntent:
         )
 
     def payload(self) -> dict[str, object]:
+        """Build the canonical source payload for an immutable paper intent.
+
+        Returns:
+            Canonical field mapping, including fixed-point price and quantity
+            text and the current journal schema version.
+
+        Raises:
+            ValueError: The original intent values cannot be validated.
+        """
         item = self.validated()
         return {
             "schema_version": PAPER_JOURNAL_SCHEMA_VERSION,
@@ -278,6 +296,15 @@ class PaperOrderTransition:
     source_payload_sha256: str = ""
 
     def validated(self) -> "PaperOrderTransition":
+        """Normalize a candidate transition before checking its order history.
+
+        Returns:
+            Immutable event with normalized state, source and cumulative
+            amounts. A zero fill has a zero average price.
+
+        Raises:
+            ValueError: The state, amount, evidence identity or time is invalid.
+        """
         event_id = _identifier(self.event_id, name="event_id")
         state = str(self.state or "").strip().upper()
         if state not in ORDER_STATES - {"INTENT"}:
@@ -337,10 +364,12 @@ class PaperOrderSnapshot:
 
     @property
     def terminal(self) -> bool:
+        """Return whether the retained lifecycle state is terminal."""
         return self.state in TERMINAL_ORDER_STATES
 
     @property
     def blocks_new_exposure(self) -> bool:
+        """Return whether this order state blocks additional exposure."""
         return self.state in BLOCKING_ORDER_STATES
 
 
@@ -820,6 +849,15 @@ class PaperOrderJournal:
         )
 
     def integrity_errors(self) -> tuple[str, ...]:
+        """Verify the retained paper journal's hash chains in bounded reads.
+
+        Returns:
+            Deterministically ordered diagnostics for invalid intent, event or
+            settlement evidence. An empty tuple indicates a successful scan.
+
+        Raises:
+            duckdb.Error: A retained result cannot be read.
+        """
         errors: list[str] = []
         heads: dict[str, tuple[int, str]] = {}
         parents: dict[str, str] = {}
@@ -1530,6 +1568,14 @@ class BookLevel:
     quantity: Decimal
 
     def validated(self) -> "BookLevel":
+        """Validate one displayed bid or ask level.
+
+        Returns:
+            The validated level with exact quote price and base quantity.
+
+        Raises:
+            ValueError: Either number is outside the supported decimal range.
+        """
         return BookLevel(
             price=_decimal(self.price, name="book price", positive=True),
             quantity=_decimal(self.quantity, name="book quantity", positive=True),
@@ -1551,6 +1597,16 @@ class PaperBookSnapshot:
     gap_free: bool = True
 
     def validated(self) -> "PaperBookSnapshot":
+        """Validate the observed market identity, sides and chronology fields.
+
+        Returns:
+            Normalized book with distinct best-to-worst prices on each side
+            and its retained source digest.
+
+        Raises:
+            ValueError: The market identity, displayed depth, timestamps or
+                source digest is invalid, or the book is crossed or locked.
+        """
         venue = _identifier(self.venue.lower(), name="venue")
         market_id = _identifier(self.market_id, name="market_id")
         asset_id = _identifier(self.asset_id, name="asset_id")
@@ -1619,6 +1675,19 @@ class BinanceBpsFeeModel:
     taker_fee_bps: Decimal
 
     def __call__(self, price: Decimal, quantity: Decimal, role: str) -> Decimal:
+        """Calculate the Binance paper fee for one fill.
+
+        Args:
+            price: Order fill price in quote units per base unit.
+            quantity: Executed base quantity.
+            role: Liquidity role that selects the configured maker or taker rate.
+
+        Returns:
+            Fee in quote units under the caller's Decimal context.
+
+        Raises:
+            ValueError: A configured fee rate is invalid or negative.
+        """
         maker = _decimal(self.maker_fee_bps, name="maker_fee_bps")
         taker = _decimal(self.taker_fee_bps, name="taker_fee_bps")
         if maker < 0 or taker < 0:
@@ -1819,7 +1888,20 @@ def paper_intent_id(
     *,
     attempt: int = 1,
 ) -> str:
-    """Return one deterministic cross-venue paper intent identifier."""
+    """Derive a deterministic paper order identity.
+
+    Args:
+        venue: Identifier for the paper venue.
+        inventory_id: Original inventory or proposed position identity.
+        action: Open or close for that inventory.
+        attempt: Positive attempt number for the same logical operation.
+
+    Returns:
+        Stable paper client identity with a digest of the normalized inputs.
+
+    Raises:
+        ValueError: A required identifier, action or attempt is invalid.
+    """
 
     normalized_venue = _identifier(str(venue).lower(), name="venue")
     normalized_inventory = _identifier(inventory_id, name="inventory_id")
@@ -1848,7 +1930,24 @@ def binance_book_ticker_snapshot(
     received_wall_ms: int,
     received_monotonic_ns: int,
 ) -> PaperBookSnapshot:
-    """Normalize one real Binance BBO response without inventing depth or time."""
+    """Normalize one observed Binance best-bid and best-ask response.
+
+    Args:
+        payload: Original book ticker fields for the selected symbol.
+        market_type: Binance Spot or futures product.
+        symbol: Exact requested instrument symbol.
+        received_wall_ms: Receipt time in Unix milliseconds.
+        received_monotonic_ns: Receipt time from the local monotonic clock.
+
+    Returns:
+        One displayed bid and ask with their exact quantities and a
+        digest of the normalized source payload. Source time zero
+        represents an absent usable exchange timestamp.
+
+    Raises:
+        ValueError: The product, symbol, price, quantity or timestamp
+            fails snapshot validation.
+    """
 
     normalized_market = str(market_type or "").strip().lower()
     if normalized_market not in {"spot", "futures"}:
@@ -2108,6 +2207,16 @@ class PassiveQueueState:
     expires_at_ms: int
 
     def validated(self) -> "PassiveQueueState":
+        """Normalize a paper order's virtual queue marker.
+
+        Returns:
+            Verified marker with nonnegative queue and order quantities and
+            a positive observed lifetime.
+
+        Raises:
+            ValueError: The marker's price, quantities, identity, side or
+                timestamps are invalid.
+        """
         side = str(self.side or "").upper()
         if side not in _SIDES:
             raise ValueError("passive queue side must be BUY or SELL")
@@ -2211,7 +2320,17 @@ def apply_passive_trade_print(
 
 
 def assert_shared_venue_execution_contract(adapters: Iterable[object]) -> None:
-    """Fail when a venue adapter does not expose the shared simulator identity."""
+    """Verify simulator identity across venue adapters.
+
+    Args:
+        adapters: Objects that declare the shared execution schema version.
+
+    Returns:
+        None after all adapter identities match the shared schema.
+
+    Raises:
+        ValueError: An adapter declares a different or missing schema.
+    """
 
     for adapter in adapters:
         if (

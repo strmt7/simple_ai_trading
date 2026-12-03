@@ -58,8 +58,9 @@ evidence when those families are selected.
   The [release reassessment](review/2026-12-01/release-reassessment/review.md)
   sets cross-version profile and operator acceptance conditions.
 - [Operator recovery](RUNTIME_CONTROL_STORAGE.md) covers exact inspection,
-  reads, receipts and reviewed paper close application. Filled USD-M,
-  legacy application, guided forms and explicit rearm remain open.
+  committed receipts and derived feedback. [FIFO cash and paper settlement](review/2026-12-02/runtime-architecture/review.md#fifo-paper-cash-and-polymarket-settlement-retry)
+  use the original journal and replay. Filled USD-M, legacy application,
+  guided forms and explicit rearm remain open.
   [Spot roundtrip](SPOT_ROUNDTRIP.md) binds leg revisions and preserves an
   owned second SELL through Stop. Testnet lifecycle and cash still need proof.
 - Polymarket's [Stop recovery](review/2026-12-02/polymarket-stop-write-cutoff/review.md)

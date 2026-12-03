@@ -44,15 +44,17 @@ class PaperInventoryCash:
 
     @property
     def recorded_cash_change(self) -> Fraction:
+        """Return all recorded disposal proceeds less acquisition cash and fees."""
         return self.disposal_cash_after_fees - self.acquisition_cash_and_fees
 
     @property
     def realized_pnl(self) -> Fraction:
+        """Return disposal proceeds less the allocated FIFO entry cost."""
         return self.disposal_cash_after_fees - self.allocated_entry_cost
 
     @property
     def requires_inventory_protection(self) -> bool:
-        """Inventory needs protection from the first partial fill, not full fill."""
+        """Return whether any filled base quantity still needs protection."""
         return self.remaining_quantity > 0
 
 

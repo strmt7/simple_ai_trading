@@ -81,7 +81,21 @@ def pending_closing_client_ids(
     scope: BinanceExecutionScope,
     after_client_id: str | None = None,
 ) -> tuple[tuple[str, ...], str | None]:
-    """List local unresolved client IDs from one read-only journal snapshot."""
+    """Read one bounded page of unresolved closing order identities.
+
+    Args:
+        store: Original local profile that owns the execution journal.
+        scope: Original endpoint, market and account identity retained by the journal.
+        after_client_id: Exclusive binary-order cursor from a prior page.
+
+    Returns:
+        Closing client IDs in binary order and the next cursor, or None
+        when the page reaches the end.
+
+    Raises:
+        OpenIntentError: The cursor, scope or retained selection could
+            not be verified.
+    """
     cursor = (
         validate_closing_client_id(after_client_id)
         if after_client_id is not None
@@ -153,7 +167,20 @@ def _source(connection, store, scope, client_id) -> _Source:
 def closing_recovery_sha256(
     store: PositionsStore, *, scope: BinanceExecutionScope, client_id: str
 ) -> str:
-    """Inspect the exact retained evidence digest without requests or ledger mutation."""
+    """Read the digest for one exact retained terminal close.
+
+    Args:
+        store: Original local profile that owns the execution journal.
+        scope: Verified execution scope for the retained closing intent.
+        client_id: Exact bot-owned closing client order identity.
+
+    Returns:
+        Lowercase SHA-256 digest of the retained application evidence.
+
+    Raises:
+        OpenIntentError: The closing intent or evidence is unavailable
+            or conflicts with the original scope.
+    """
     try:
         with closing(store.opening_intents._connect()) as connection:
             connection.execute("BEGIN")
@@ -167,7 +194,22 @@ def closing_recovery_sha256(
 def inspect_closing_recovery(
     store: PositionsStore, *, scope: BinanceExecutionScope, client_id: str
 ) -> ClosingRecoveryInspection:
-    """Inspect one journal snapshot without publishing redo or assuming live balances."""
+    """Inspect one exact closing intent in a local read snapshot.
+
+    Args:
+        store: Original local profile that owns the execution journal.
+        scope: Verified execution scope for the retained closing intent.
+        client_id: Exact bot-owned closing client order identity.
+
+    Returns:
+        Request identity, current intent state and any verified terminal
+        evidence and application status. An unresolved intent can have no
+        terminal evidence available yet.
+
+    Raises:
+        OpenIntentError: The selection or retained evidence is unavailable
+            or conflicts with an existing receipt.
+    """
     try:
         with closing(store.opening_intents._connect()) as connection:
             connection.execute("BEGIN")
@@ -542,7 +584,24 @@ def apply_spot_closing_recovery(
     control: BinanceRuntimeControl,
     execution_enrollment_path: Path | None = None,
 ) -> ClosingApplicationResult:
-    """Reconcile a retained close through the Spot-specific entry point."""
+    """Apply a retained Spot closing result while durable Stop holds.
+
+    Args:
+        store: Original position and execution journal profile.
+        client_id: Exact owned closing client order ID.
+        scope: Original enrolled Spot scope for the close.
+        expected_recovery_sha256: Digest returned by prior inspection.
+        control: Binance controller bound to the stopped profile.
+        execution_enrollment_path: Original enrollment location when it
+            differs from the profile default.
+
+    Returns:
+        Authoritative application receipt, including on an exact retry.
+
+    Raises:
+        OpenIntentError: The Spot scope, Stop state or recovery evidence
+            could not be verified or applied.
+    """
     validate_closing_client_id(client_id)
     if not isinstance(scope, BinanceExecutionScope) or scope.market_type != "spot":
         raise OpenIntentError(

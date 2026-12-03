@@ -1395,9 +1395,23 @@ def write_learning_feedback(
     lookback_trades: int = 100,
     generated_at_ms: int | None = None,
 ) -> LearningFeedbackReport:
-    """Persist the latest bounded learning feedback beside the ledger."""
+    """Persist derived feedback for one published position generation.
 
-    with position_transaction(store.opening_intents) as transaction:
+    Args:
+        store: Original local profile that owns the position pair.
+        lookback_trades: Maximum number of recent closed trades to evaluate.
+        generated_at_ms: Optional report timestamp in Unix milliseconds.
+
+    Returns:
+        Feedback bound to the exact closed ledger read under the writer reservation.
+
+    Raises:
+        PositionRecoveryPending: A prepared replacement awaits publication.
+        ValueError: The ledger or retained learning evidence is invalid.
+    """
+    with position_transaction(
+        store.opening_intents, recover_prepared=False, reserve_writer=True
+    ) as transaction:
         body = transaction.read(store.ledger_path)
         if body is None:
             _saved_learning_feedback(store.learning_feedback_path, has_ledger=False)
@@ -1593,7 +1607,19 @@ def _saved_learning_feedback(
 
 
 def load_learning_feedback(store: PositionsStore) -> LearningFeedbackReport:
-    """Reuse feedback only for the closed ledger visible in this snapshot."""
+    """Load feedback for the closed ledger visible after ordinary recovery.
+
+    Args:
+        store: Original local profile that owns the position and feedback files.
+
+    Returns:
+        Current ledger-bound feedback, reusing the existing report when its
+        evidence matches. The ordinary recovery path can publish a prepared
+        position pair before selecting the ledger.
+
+    Raises:
+        ValueError: The position pair or retained feedback is invalid.
+    """
 
     with position_transaction(store.opening_intents) as transaction:
         return _load_learning_feedback_snapshot(
@@ -1602,7 +1628,19 @@ def load_learning_feedback(store: PositionsStore) -> LearningFeedbackReport:
 
 
 def inspect_learning_feedback(store: PositionsStore) -> LearningFeedbackReport | None:
-    """Observe current closed-trade evidence without publishing recovery or feedback."""
+    """Inspect learning evidence from the currently published position pair.
+
+    Args:
+        store: Original local profile that owns the position and feedback files.
+
+    Returns:
+        Derived feedback from the verified closed ledger, or None when no
+        ledger has been published and there is no retained feedback.
+
+    Raises:
+        PositionRecoveryPending: The position pair awaits publication.
+        ValueError: The position pair or retained feedback is invalid.
+    """
     with position_transaction(
         store.opening_intents, recover_prepared=False
     ) as transaction:

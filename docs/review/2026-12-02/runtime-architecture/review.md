@@ -2044,3 +2044,51 @@ resolved across 610 runtime modules, with no cycles in those edges.
 | `paper_execution.py` | Immutable retained orders and shared quote rounding | `f78cead83b5a750fd4366b3c70728c2303e55f42` |
 | `paper_inventory_cash.py` | Bounded lifecycle reads, FIFO and snapshot consistency | `116ed95a9a7a616cc9b69a6954ba62189941a61c` |
 | `polymarket_paper.py` | Exact price ticks, fees and official settlement idempotence | `a724a87f67c2d1d5c17d519ba3681708242f7661` |
+
+## Learning feedback and a later prepared replacement
+
+A synthetic interruption left a later position replacement prepared while
+the earlier close was already committed. The learning-feedback path reserved
+the journal and reported the pending replacement. The journal, both position
+projections and the cached feedback retained their exact bytes. A later
+ordinary recovery published the prepared pair and a feedback refresh
+summarized both closes.
+
+The public recovery and paper contracts now use the same input, return and
+exception descriptions. The scope covers closing-order pagination, retained
+evidence inspection and application, paper order normalization, book inputs,
+journal integrity, cash totals and the feedback writer. A structural check
+verified the existing argument order and compared the executable source
+independently of the updated docstrings.
+[Operator receipt and feedback](../../../RUNTIME_CONTROL_STORAGE.md#retained-closing-application) · [Contribution format](../../../../CONTRIBUTING.md#function-contract-example) · [SQLite transaction reference](research.md#consistent-status-reads-during-a-writer-commit)
+
+### Candidate verification
+
+The complete Linux collection ran in five sequential groups with retained
+per-group checksums. It passed 11,894 tests, skipped 92 and reported
+zero errors. Its eight failures match the protected original-input identities.
+Combined JUnit SHA-256
+`1bf8c4ea9617de7bb8e6232e86d8c8049aeba89b53d25a6e792e6bcef1cac6b6`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The position and recovery scope passed 200 tests on the project interpreter
+and 200 on locked Python 3.11. The exact installed Python 3.14 wheel passed
+203. Each scope skipped one case. The affected tests covered the changed
+writer reservation. Structural verification checked 26 function contracts
+against the existing signatures and confirmed the reservation as the sole
+executable change in the reviewed source. Locked Python 3.11 compiled
+all 2,213 tracked Python files. The offline package lock check resolved
+151 entries.
+
+| Python artifact | Tested SHA-256 |
+| --- | --- |
+| Offline wheel | `a82d55cbbf44701c1ae0dce0f1d8ece860c588a3af4dd494ee6ceebde133cece` |
+| Offline source archive | `63afa7f4e3d60dbe76b8ecc22cfb186eed94655a51ed8511cf5c206c80dd937b` |
+
+| Reviewed source | Boundary exercised | Git blob |
+| --- | --- | --- |
+| `positions.py` | Derived feedback writer reservation | `49613c904d5a7fd305fc8e51b1e22a021e19bd71` |
+| `position_transactions.py` | Paired projection read, enrollment and publication contracts | `123e6073686f4537ed55b877e218215f972b2fd9` |
+| `binance_close_application.py` | Retained inspection and close application contracts | `ada3377480a0ae067175663a5e4c739aed404c1f` |
+| `paper_execution.py` | Paper order, book and journal contracts | `9d570a49c7b6a830d579d78c9ae6a9245a55af1c` |
+| `paper_inventory_cash.py` | Recorded and realized FIFO cash totals | `32197bac69f60e0f8fbb29311d6cb7712bd89e97` |
