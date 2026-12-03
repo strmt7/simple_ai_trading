@@ -59,14 +59,15 @@ def _snapshot(root: Path) -> tuple[bytes | None, bytes | None]:
 
 def _recover(
     connection: sqlite3.Connection, root: Path, *, recover_prepared: bool = True
-) -> None:
+) -> tuple[bytes | None, bytes | None]:
+    """Return the exact pair validated or published for this journal revision."""
     columns = tuple(
         row[1] for row in connection.execute("PRAGMA table_info(position_replacement)")
     )
     if not columns:
         if connection.execute("PRAGMA user_version").fetchone()[0] in {3, 4}:
             raise ValueError("enrolled position transaction record is missing")
-        return
+        return _snapshot(root)
     if columns != _COLUMNS:
         raise ValueError("position transaction schema is not recognized")
     rows = connection.execute("SELECT * FROM position_replacement LIMIT 2").fetchall()
@@ -83,12 +84,14 @@ def _recover(
         raise ValueError("position transaction checksum differs")
     if state == "PREPARED" and not recover_prepared:
         raise PositionRecoveryPending("position transaction is pending recovery")
-    before, after = tuple(bodies[:2]), tuple(bodies[2:])
+    before_open, before_closed, after_open, after_closed = bodies
+    before = before_open, before_closed
+    after = after_open, after_closed
     current = _snapshot(root)
     if state == "APPLIED":
         if current != after:
             raise ValueError("position ledger differs from committed transaction")
-        return
+        return current
     # Admit BOTH files before touching either. Never overwrite unknown bytes.
     if any(now not in (old, new) for now, old, new in zip(current, before, after)):
         raise ValueError("interrupted position transaction has conflicting files")
@@ -100,6 +103,7 @@ def _recover(
                 raise ValueError("position transaction cannot remove a ledger")
             write_bytes_atomic(root / name, new)
     connection.execute("UPDATE position_replacement SET state='APPLIED' WHERE id=1")
+    return after
 
 
 @dataclass(frozen=True)
@@ -193,8 +197,8 @@ def position_transaction(
                     connection.execute("BEGIN")
                 if before_recovery is not None:
                     before_recovery(connection)
-                _recover(connection, root, recover_prepared=recover_prepared)
-                yield PositionTransaction(root, connection, _snapshot(root))
+                snapshot = _recover(connection, root, recover_prepared=recover_prepared)
+                yield PositionTransaction(root, connection, snapshot)
                 connection.commit()
             except BaseException:
                 connection.rollback()

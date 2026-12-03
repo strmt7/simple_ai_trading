@@ -29,12 +29,14 @@ import time
 import uuid
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field, fields, replace
+from hashlib import sha256
 from itertools import chain
 from pathlib import Path
 from typing import Any, Mapping
 
 from .assets import (
     DEFAULT_QUOTE_ASSET,
+    SUPPORTED_MAJOR_QUOTE_ASSETS,
     normalize_symbol,
     symbol_base_for_supported_quote,
 )
@@ -252,9 +254,15 @@ class LearningFeedbackReport:
     recommendations: tuple[str, ...]
     promotion_safe: bool
     notes: tuple[str, ...] = ()
+    quote_asset: str | None = None
+    source_ledger_sha256: str | None = None
 
     def asdict(self) -> dict[str, Any]:
-        return asdict(self)
+        payload = asdict(self)
+        for key in ("quote_asset", "source_ledger_sha256"):
+            if payload[key] is None:
+                del payload[key]
+        return payload
 
 
 def _unique_ledger_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -445,6 +453,17 @@ class PositionsStore:
         """Read open and closed state from the same fenced generation."""
         with position_transaction(self.opening_intents) as transaction:
             return self.snapshot_from_transaction(transaction, strict=strict)
+
+    def load_snapshot_with_learning(
+        self,
+    ) -> tuple[tuple[list[OpenPosition], list[ClosedTrade]], LearningFeedbackReport]:
+        """Read portfolio rows and learning evidence from one fenced generation."""
+        with position_transaction(self.opening_intents) as transaction:
+            snapshot = self.snapshot_from_transaction(transaction)
+            feedback = _load_learning_feedback_snapshot(
+                self, transaction.read(self.ledger_path), trades=snapshot[1]
+            )
+            return snapshot, feedback
 
     def snapshot_from_transaction(
         self, transaction: PositionTransaction, *, strict: bool = True
@@ -1041,6 +1060,12 @@ def compute_snapshot_stats(
     )
 
 
+def _recorded_quote_asset(symbol: str) -> str:
+    normalized = normalize_symbol(symbol, default="")
+    base = symbol_base_for_supported_quote(normalized)
+    return normalized[len(base) :] if base else ""
+
+
 def _max_consecutive_losses(trades: list[ClosedTrade]) -> int:
     longest = 0
     current = 0
@@ -1070,21 +1095,23 @@ def build_learning_feedback(
     generated = int(generated_at_ms if generated_at_ms is not None else now_ms())
     wins = sum(1 for trade in recent if trade.realized_pnl > 0.0)
     losses = sum(1 for trade in recent if trade.realized_pnl < 0.0)
-    net = sum(float(trade.realized_pnl) for trade in recent)
+    quote_assets = {_recorded_quote_asset(trade.symbol) for trade in recent}
+    quote_asset = next(iter(quote_assets)) if len(quote_assets) == 1 else ""
+    net = sum(float(trade.realized_pnl) for trade in recent) if quote_asset else 0.0
+    if not math.isfinite(net):
+        quote_asset, net = "", 0.0
     loss_reasons: Counter[str] = Counter()
     loss_symbols: Counter[str] = Counter()
     loss_sides: Counter[str] = Counter()
-    pnl_by_reason: defaultdict[str, float] = defaultdict(float)
     for trade in recent:
         reason = str(trade.reason or "unspecified")
-        pnl_by_reason[reason] += float(trade.realized_pnl)
         if trade.realized_pnl < 0.0:
             loss_reasons[reason] += 1
             loss_symbols[str(trade.symbol or "unknown")] += 1
             loss_sides[str(trade.side or "unknown")] += 1
 
     max_loss_streak = _max_consecutive_losses(recent)
-    worst = min((float(trade.realized_pnl) for trade in recent), default=0.0)
+    worst = min(float(trade.realized_pnl) for trade in recent) if quote_asset else 0.0
     recurring = Counter(
         {key: value for key, value in loss_reasons.items() if value >= 2}
     )
@@ -1099,7 +1126,10 @@ def build_learning_feedback(
         recommendations.append(
             "trigger_cooldown_and_replay_recent_loss_streak_before_new_promotion"
         )
-    if net <= 0.0 and recent:
+    if recent and not quote_asset:
+        notes.append("unqualified_quote_basis")
+        recommendations.append("qualify_single_quote_outcomes_before_model_promotion")
+    elif net <= 0.0 and recent:
         recommendations.append(
             "require_retraining_or_model_lab_replay_before_promoting_this_profile"
         )
@@ -1118,7 +1148,7 @@ def build_learning_feedback(
     if not recommendations:
         recommendations.append("continue_monitoring_no_retraining_change_required")
     promotion_safe = (
-        bool(recent) and net > 0.0 and max_loss_streak < 2 and not recurring
+        bool(quote_asset) and net > 0.0 and max_loss_streak < 2 and not recurring
     )
     return LearningFeedbackReport(
         generated_at_ms=generated,
@@ -1136,6 +1166,7 @@ def build_learning_feedback(
         recommendations=tuple(dict.fromkeys(recommendations)),
         promotion_safe=promotion_safe,
         notes=tuple(notes),
+        quote_asset=quote_asset,
     )
 
 
@@ -1147,15 +1178,54 @@ def write_learning_feedback(
 ) -> LearningFeedbackReport:
     """Persist the latest bounded learning feedback beside the ledger."""
 
-    report = build_learning_feedback(
-        store.load_ledger(),
-        lookback_trades=lookback_trades,
-        generated_at_ms=generated_at_ms,
+    with position_transaction(store.opening_intents) as transaction:
+        body = transaction.read(store.ledger_path)
+        report = _build_learning_feedback_snapshot(
+            store,
+            body,
+            _learning_source_digest(body),
+            lookback_trades=lookback_trades,
+            generated_at_ms=generated_at_ms,
+        )
+        _persist_learning_feedback(store, report)
+        return report
+
+
+def _learning_source_digest(body: bytes | None) -> str:
+    digest = sha256(b"closed-position-ledger-v1\0")
+    digest.update(b"\0" if body is None else b"\1")
+    if body is not None:
+        digest.update(body)
+    return digest.hexdigest()
+
+
+def _build_learning_feedback_snapshot(
+    store: PositionsStore,
+    body: bytes | None,
+    source_digest: str,
+    *,
+    trades: list[ClosedTrade] | None = None,
+    lookback_trades: int = 100,
+    generated_at_ms: int | None = None,
+) -> LearningFeedbackReport:
+    if trades is None:
+        trades = store._closed_entries(store._decode(body, strict=True), strict=True)
+    return replace(
+        build_learning_feedback(
+            trades,
+            lookback_trades=lookback_trades,
+            generated_at_ms=generated_at_ms,
+        ),
+        source_ledger_sha256=source_digest,
     )
+
+
+def _persist_learning_feedback(
+    store: PositionsStore, report: LearningFeedbackReport
+) -> None:
     write_json_atomic(
         store.learning_feedback_path, report.asdict(), indent=2, sort_keys=True
     )
-    return report
 
 
 def _int_counter_payload(raw: object) -> dict[str, int]:
@@ -1181,63 +1251,132 @@ def learning_feedback_from_mapping(
 ) -> LearningFeedbackReport:
     """Parse a persisted learning-feedback artifact with bounded defaults."""
 
+    raw_quote = payload.get("quote_asset")
+    quote_asset = (
+        raw_quote
+        if isinstance(raw_quote, str)
+        and (not raw_quote or raw_quote in SUPPORTED_MAJOR_QUOTE_ASSETS)
+        else None
+    )
+    closed_trades = int(payload.get("closed_trades") or 0)
+    net = float(payload.get("net_realized_pnl") or 0.0)
+    worst = float(payload.get("worst_trade_pnl") or 0.0)
+    max_loss_streak = int(payload.get("max_consecutive_losses") or 0)
+    recurring = _int_counter_payload(payload.get("recurring_loss_reasons"))
+    if not math.isfinite(net) or not math.isfinite(worst):
+        raise ValueError("learning feedback contains nonfinite cash amounts")
+    source_digest = payload.get("source_ledger_sha256")
+    if (
+        not isinstance(source_digest, str)
+        or len(source_digest) != 64
+        or any(char not in "0123456789abcdef" for char in source_digest)
+    ):
+        source_digest = None
     return LearningFeedbackReport(
         generated_at_ms=int(payload.get("generated_at_ms") or 0),
         lookback_trades=int(payload.get("lookback_trades") or 100),
-        closed_trades=int(payload.get("closed_trades") or 0),
+        closed_trades=closed_trades,
         wins=int(payload.get("wins") or 0),
         losses=int(payload.get("losses") or 0),
-        net_realized_pnl=float(payload.get("net_realized_pnl") or 0.0),
+        net_realized_pnl=net,
         win_rate=float(payload.get("win_rate") or 0.0),
-        max_consecutive_losses=int(payload.get("max_consecutive_losses") or 0),
-        worst_trade_pnl=float(payload.get("worst_trade_pnl") or 0.0),
-        recurring_loss_reasons=_int_counter_payload(
-            payload.get("recurring_loss_reasons")
-        ),
+        max_consecutive_losses=max_loss_streak,
+        worst_trade_pnl=worst,
+        recurring_loss_reasons=recurring,
         loss_by_symbol=_int_counter_payload(payload.get("loss_by_symbol")),
         loss_by_side=_int_counter_payload(payload.get("loss_by_side")),
         recommendations=_string_tuple_payload(payload.get("recommendations")),
-        promotion_safe=bool(payload.get("promotion_safe")),
+        promotion_safe=(
+            bool(quote_asset)
+            and payload.get("promotion_safe") is True
+            and closed_trades > 0
+            and net > 0
+            and 0 <= max_loss_streak < 2
+            and not recurring
+        ),
         notes=_string_tuple_payload(payload.get("notes")),
+        quote_asset=quote_asset,
+        source_ledger_sha256=source_digest,
     )
 
 
 def load_learning_feedback_file(path: Path) -> LearningFeedbackReport | None:
     """Load a learning-feedback file without mutating ledgers or models."""
 
-    source = Path(path)
-    if not source.exists():
-        return None
     try:
-        payload = json.loads(source.read_text(encoding="utf-8"))
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(payload, Mapping):
             return learning_feedback_from_mapping(payload)
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, OverflowError):
         return None
     return None
 
 
 def load_learning_feedback(store: PositionsStore) -> LearningFeedbackReport:
-    """Load persisted feedback or rebuild it from the ledger."""
+    """Reuse feedback only for the closed ledger visible in this snapshot."""
 
+    with position_transaction(store.opening_intents) as transaction:
+        return _load_learning_feedback_snapshot(
+            store, transaction.read(store.ledger_path)
+        )
+
+
+def inspect_learning_feedback(store: PositionsStore) -> LearningFeedbackReport | None:
+    """Observe current closed-trade evidence without publishing recovery or feedback."""
+    with position_transaction(
+        store.opening_intents, recover_prepared=False
+    ) as transaction:
+        body = transaction.read(store.ledger_path)
+        if body is None:
+            if store.learning_feedback_path.exists():
+                cached = load_learning_feedback_file(store.learning_feedback_path)
+                if cached is None or cached.closed_trades != 0:
+                    raise ValueError("closed ledger unavailable for learning feedback")
+            return None
+        return _build_learning_feedback_snapshot(
+            store, body, _learning_source_digest(body)
+        )
+
+
+def _load_learning_feedback_snapshot(
+    store: PositionsStore,
+    body: bytes | None,
+    *,
+    trades: list[ClosedTrade] | None = None,
+) -> LearningFeedbackReport:
+    source_digest = _learning_source_digest(body)
     loaded = load_learning_feedback_file(store.learning_feedback_path)
-    if loaded is not None:
+    if (
+        loaded is not None
+        and loaded.quote_asset is not None
+        and loaded.source_ledger_sha256 == source_digest
+    ):
         return loaded
-    return write_learning_feedback(store)
+    report = _build_learning_feedback_snapshot(
+        store, body, source_digest, trades=trades
+    )
+    _persist_learning_feedback(store, report)
+    return report
 
 
 def render_learning_feedback(report: LearningFeedbackReport) -> list[str]:
     """Render post-trade learning feedback for operators and reports."""
 
+    if report.closed_trades and not report.quote_asset:
+        net = worst = "unavailable"
+    else:
+        unit = f" {report.quote_asset}" if report.quote_asset else ""
+        net = f"{report.net_realized_pnl:+.2f}{unit}"
+        worst = f"{report.worst_trade_pnl:+.2f}{unit}"
     lines = [
         "Learning feedback",
         (
             f"closed={report.closed_trades} wins={report.wins} losses={report.losses} "
-            f"win_rate={report.win_rate:.0%} net_pnl={report.net_realized_pnl:+.2f}"
+            f"win_rate={report.win_rate:.0%} net_pnl={net}"
         ),
         (
             f"max_loss_streak={report.max_consecutive_losses} "
-            f"worst_trade={report.worst_trade_pnl:+.2f} promotion_safe={report.promotion_safe}"
+            f"worst_trade={worst} promotion_safe={report.promotion_safe}"
         ),
     ]
     if report.recurring_loss_reasons:
@@ -1313,19 +1452,14 @@ def render_operator_stats(
 ) -> list[str]:
     """Render recorded cash amounts in their recognized quote units."""
 
-    def quote_for(symbol: str) -> str:
-        normalized = normalize_symbol(symbol, default="")
-        base = symbol_base_for_supported_quote(normalized)
-        return normalized[len(base) :] if base else ""
-
     opens, closed = snapshot
     groups: dict[str, tuple[list[OpenPosition], list[ClosedTrade]]] = defaultdict(
         lambda: ([], [])
     )
     for position in opens:
-        groups[quote_for(position.symbol)][0].append(position)
+        groups[_recorded_quote_asset(position.symbol)][0].append(position)
     for trade in closed:
-        groups[quote_for(trade.symbol)][1].append(trade)
+        groups[_recorded_quote_asset(trade.symbol)][1].append(trade)
     unknown = groups.pop("", None)
     if not groups and unknown is None:
         return render_stats_lines(compute_snapshot_stats(snapshot, mark_price=None))

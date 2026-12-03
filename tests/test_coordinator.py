@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from argparse import Namespace
+import json
+
+from simple_ai_trading import coordinator
 from simple_ai_trading.ai_runtime import AICapabilityReport
 from simple_ai_trading.coordinator import (
     LoopCoordinator,
@@ -8,6 +12,7 @@ from simple_ai_trading.coordinator import (
     default_loop_contracts,
     render_coordinator_decision,
 )
+from simple_ai_trading.positions import PositionsStore
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 
 
@@ -66,14 +71,19 @@ def test_loop_coordinator_waits_when_model_loop_blocks_entries_only() -> None:
     assert decision.blocking_loops == ("machine_learning",)
 
 
-def test_build_runtime_coordinator_reads_artifacts(tmp_path, monkeypatch) -> None:
+def test_build_runtime_coordinator_reads_artifacts(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from simple_ai_trading import cli
+
     monkeypatch.setattr("simple_ai_trading.coordinator.detect_ai_capabilities", lambda _cfg: _ai_ok())
     model_path = tmp_path / "model.json"
     model_path.write_text("{}", encoding="utf-8")
     positions_root = tmp_path / "autonomous"
+    runtime = RuntimeConfig(dry_run=True, testnet=True, compute_backend="directml")
 
     decision = build_runtime_coordinator(
-        RuntimeConfig(dry_run=True, testnet=True, compute_backend="directml"),
+        runtime,
         StrategyConfig(),
         model_path=model_path,
         positions_root=positions_root,
@@ -85,3 +95,43 @@ def test_build_runtime_coordinator_reads_artifacts(tmp_path, monkeypatch) -> Non
     assert decision.allow_new_entries is True
     assert "[ok] ai" in rendered
     assert "Coordinator" in rendered
+
+    monkeypatch.setattr(coordinator, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(coordinator, "load_strategy", StrategyConfig)
+    args = Namespace(model=model_path, positions_root=positions_root, json=True)
+    assert cli.command_coordinator(args) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "ready"
+    args.json = False
+    assert coordinator.command_coordinator(args) == 0
+    assert "[ok] ai" in capsys.readouterr().out
+
+
+def test_unavailable_learning_preserves_independent_heartbeat_evidence(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        "simple_ai_trading.coordinator.detect_ai_capabilities", lambda _cfg: _ai_ok()
+    )
+    store = PositionsStore(tmp_path)
+    damaged = b'["incomplete closed trade"]'
+    store.ledger_path.write_bytes(damaged)
+    model_path = tmp_path / "model.json"
+    model_path.write_text("{}", encoding="utf-8")
+
+    decision = build_runtime_coordinator(
+        RuntimeConfig(dry_run=True, testnet=True, compute_backend="directml"),
+        StrategyConfig(),
+        model_path=model_path,
+        positions_root=store.root,
+        now_ms=1_000,
+    )
+
+    assert decision.state == "review_required"
+    assert decision.allow_execution and decision.allow_new_entries
+    assert decision.advisory_loops == ("learning",)
+    assert not decision.blocking_loops
+    assert decision.heartbeats["learning"]["status"] == "unavailable"
+    assert decision.heartbeats["risk"]["ok"]
+    assert "resolve_learning:unavailable" in decision.actions
+    assert store.ledger_path.read_bytes() == damaged
+    assert not store.learning_feedback_path.exists()

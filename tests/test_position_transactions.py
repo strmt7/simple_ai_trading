@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import asdict, replace
 from threading import Event
 
@@ -224,6 +225,38 @@ def test_first_read_does_not_create_storage(tmp_path):
     root = tmp_path / "absent"
     assert PositionsStore(root).load_snapshot() == ([], [])
     assert not root.exists()
+
+
+def test_read_only_snapshot_keeps_the_pair_verified_before_a_wal_commit(
+    tmp_path, monkeypatch
+):
+    store = PositionsStore(tmp_path)
+    store.record_open(_position())
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+
+    original = transactions._recover
+    close_committed = False
+
+    def recover(connection, root, *, recover_prepared=True):
+        nonlocal close_committed
+        result = original(connection, root, recover_prepared=recover_prepared)
+        if not recover_prepared and not close_committed:
+            close_committed = True
+            PositionsStore(tmp_path).record_close(_trade())
+        return result
+
+    monkeypatch.setattr(transactions, "_recover", recover)
+    with transactions.position_transaction(
+        store.opening_intents, recover_prepared=False
+    ) as observation:
+        assert store.snapshot_from_transaction(observation) == ([_position()], [])
+
+    assert close_committed
+    with transactions.position_transaction(
+        store.opening_intents, recover_prepared=False
+    ) as observation:
+        assert store.snapshot_from_transaction(observation) == ([], [_trade()])
 
 
 def test_legacy_files_are_preserved_until_first_valid_mutation(tmp_path):

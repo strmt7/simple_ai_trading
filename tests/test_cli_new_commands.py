@@ -1644,28 +1644,30 @@ def test_command_positions_empty_and_populated(tmp_path, monkeypatch, capsys):
     assert store.learning_feedback_path.is_file()
 
 
-@pytest.mark.parametrize("with_stats", [False, True])
-def test_positions_report_refuses_an_unreadable_projection(
-    tmp_path, capsys, with_stats
-):
+@pytest.mark.parametrize("option", [None, "--stats", "--learning"])
+def test_positions_report_refuses_an_unreadable_projection(tmp_path, capsys, option):
     from simple_ai_trading import entrypoint
 
     store = PositionsStore(tmp_path)
-    target = store.ledger_path if with_stats else store.open_path
+    target = store.ledger_path if option else store.open_path
     damaged = b'["incomplete ledger row"]'
     target.write_bytes(damaged)
     args = ["positions", "--data-dir", str(store.root)]
-    if with_stats:
-        args.append("--stats")
+    if option:
+        args.append(option)
     assert entrypoint.main(args) == 2
     report = capsys.readouterr()
     assert report.out == ""
     assert "Position report unavailable" in report.err
     assert target.read_bytes() == damaged
     assert not store.opening_intents.path.exists()
+    assert not store.learning_feedback_path.exists()
 
 
-def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("with_learning", [False, True])
+def test_positions_and_statistics_share_a_snapshot(
+    tmp_path, monkeypatch, capsys, with_learning
+):
     from simple_ai_trading import entrypoint
     from simple_ai_trading.positions import ClosedTrade
 
@@ -1699,6 +1701,7 @@ def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys
     )
     load_open = PositionsStore.load_open
     load_snapshot = PositionsStore.load_snapshot
+    load_with_learning = PositionsStore.load_snapshot_with_learning
     close_committed = False
 
     def commit_after_first_read(method, profile_store, **kwargs):
@@ -1723,15 +1726,28 @@ def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys
             load_snapshot, profile_store, **kwargs
         ),
     )
+    monkeypatch.setattr(
+        PositionsStore,
+        "load_snapshot_with_learning",
+        lambda profile_store: commit_after_first_read(
+            load_with_learning, profile_store
+        ),
+    )
     argv = ["positions", "--data-dir", str(profile), "--stats"]
+    if with_learning:
+        argv.append("--learning")
     assert entrypoint.main(argv) == 0
     first = capsys.readouterr().out
     assert "pending-close" in first
     assert "Closed trades  : 0" in first and "Open positions : 1" in first
+    if with_learning:
+        assert "closed=0 wins=0 losses=0" in first
     assert entrypoint.main(argv) == 0
     second = capsys.readouterr().out
     assert "(no open positions)" in second
     assert "Closed trades  : 1" in second and "Open positions : 0" in second
+    if with_learning:
+        assert "closed=1 wins=1 losses=0" in second
 
 
 @pytest.mark.parametrize("target", ["all", "selected"])

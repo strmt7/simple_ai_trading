@@ -951,3 +951,61 @@ The JUnit manifest SHA-256 was
 | `impact_absorption_ai_protocol.py` | Prompt profile validation with the base dependencies | `9d72cf98cb9bceb4ffd9c0422b81d99bf063be69` |
 | `impact_absorption_ai_worker.py` | Fresh provider count admission before residency | `6203057d2ee82f8455109ff8580ac5917ad2c565` |
 | `impact_absorption_ai_runtime.py` | Independent parent count validation | `34e6c282a08c774347b268a9fc4dd03b0e56257f` |
+
+## Closed ledger evidence for operator and model review
+
+Learning feedback qualifies realized cash when its reviewed trades use one
+recognized quote. Mixed or unrecognized units report counts and loss
+patterns and mark monetary totals unavailable. Positive promotion requires
+qualified cash and a Boolean promotion value. The standalone reader exposes
+archived artifacts for review.
+
+The installed predecessor kept a one-trade positive sidecar after another
+close made the closed ledger negative. The candidate binds the sidecar to
+the exact closed-ledger bytes, rebuilds stale derived feedback and preserves
+the original ledger. A combined positions, statistics and learning report
+takes all three from one fenced generation. An unreadable projection returns
+an unavailable report before any table is printed. Independent coordinator
+heartbeats stay visible when learning feedback is unavailable. The installed
+coordinator reports that state and the independent risk result in both output
+formats with numerical and strategy imports blocked.
+
+The default Model Lab path reads the current verified closed ledger in
+observation mode. A pending
+position replacement or missing source of a nonempty sidecar prevents the
+default review. An explicitly selected archived feedback file is read directly. In the retained regression, two later losses
+were visible to default model review while the explicitly selected older
+artifact still showed its original one winning trade.
+
+An independently committed SQLite WAL close landed after the reader
+validated the preceding position pair. The old reader returned the new files
+while its journal still described the preceding revision. The candidate
+returns the pair already verified in the journal transaction and removes
+the second full read. A new read sees the committed close.
+[SQLite snapshot isolation](https://sqlite.org/isolation.html)
+
+The source scope passed 225 Python 3.13 tests with one skip. A supplementary
+compatibility check exercised both coordinator output formats and the legacy
+entry point. All 122 changed executable lines ran. The earlier closed-ledger
+scope passed 51 locked Python 3.11 tests. Nineteen Python 3.14 tests ran from
+the installed wheel and preserved the
+retained ledger and sidecar where the command only observes them.
+The wheel SHA-256 was
+`6bc738bce550d0cc8ed090d6cfc20db4343fcf2c83933c05aa3267e54b101a65`.
+The source distribution SHA-256 was
+`c2bf8e140d6fcd7c1b8b81624564f63b9f1587d2846ae9e1fead99bb6d357a0e`.
+
+The full Python 3.13 suite passed 11,580 cases with 91 skips, eight
+original-input failures and zero errors. The eight case identities matched
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit manifest SHA-256 was
+`ad4dc83dbce0e7cf45c11945426e3bb84c3353ec660def2cecd354b83f5666c6`.
+[Original input restoration](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `positions.py` | Quote basis, closed-ledger digest and local learning reads | `0559320bdb27e95b072cf664799fec9d5428c2ec` |
+| `position_transactions.py` | The verified projection pair from the selected journal revision | `db0f628ede76d5517f95f3ee0d27e629dcbd6388` |
+| `autonomous_operator_cli.py` | Coherent position, statistics and learning reports | `01effc0fce5a53c94cb65d8c670e385402476cd0` |
+| `coordinator.py` | Independent learning heartbeat and installed dispatch | `ef1868e0e6984ae70d69aa7e42e63d04ab44082f` |
+| `model_lab.py` | Current default closed ledger and explicit archived review | `49a19cfd0d9e09237f7169344651707d937277bf` |

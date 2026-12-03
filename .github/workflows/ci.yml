@@ -176,8 +176,11 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers \
             tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection \
             tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection \
+            tests/test_position_transactions.py::test_read_only_snapshot_keeps_the_pair_verified_before_a_wal_commit \
+            tests/test_model_lab.py::test_model_lab_reads_current_closed_trades_without_rewriting_archived_feedback \
             tests/test_runtime_entrypoint_verification.py::test_paired_spot_local_commands_do_not_load_strategy_handlers \
             tests/test_polymarket_live_cli.py::test_local_status_uses_one_snapshot_when_a_fill_arrives \
             tests/test_polymarket_live_cli.py::test_local_status_does_not_recreate_a_ledger_removed_after_probe \
@@ -315,8 +318,10 @@ jobs:
             "tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers"
             "tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection"
             "tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection"
+            "tests/test_position_transactions.py::test_read_only_snapshot_keeps_the_pair_verified_before_a_wal_commit"
             "tests/test_runtime_entrypoint_verification.py::test_paired_spot_local_commands_do_not_load_strategy_handlers"
             "tests/test_cli_new_commands.py::test_positions_and_statistics_share_a_snapshot"
           )

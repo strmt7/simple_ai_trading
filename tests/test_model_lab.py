@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from simple_ai_trading import position_transactions
 from simple_ai_trading.api import Candle
 from simple_ai_trading.market_store import MarketDataStore
 from simple_ai_trading.model import TrainedModel, load_model, serialize_model
 from simple_ai_trading import model_lab
 from simple_ai_trading.data_coverage import describe_candle_coverage
 from simple_ai_trading.model_lab import run_model_lab
+from simple_ai_trading.positions import ClosedTrade, PositionsStore
 from simple_ai_trading.training_suite import TrainingSuiteRejected
 from simple_ai_trading.terminal_holdout_ledger import terminal_result_fingerprint
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
@@ -804,6 +811,105 @@ def test_run_model_lab_rejects_positive_suite_when_temporal_robustness_fails(tmp
     assert report.outcomes[0].accepted is False
     assert report.outcomes[0].error == "temporal_robustness_failed"
     assert report.outcomes[0].robustness_validation["accepted"] is False
+
+
+def _closed_trade() -> ClosedTrade:
+    return ClosedTrade(
+        id="winner",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=110,
+        leverage=1,
+        opened_at_ms=1,
+        closed_at_ms=2,
+        realized_pnl=10,
+        realized_pnl_pct=0.1,
+    )
+
+
+def test_model_lab_reads_current_closed_trades_without_rewriting_archived_feedback(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    win = store.record_close(_closed_trade())
+    held = store.learning_feedback_path.read_bytes()
+    for index in (3, 4):
+        store.record_close(
+            replace(
+                win,
+                id=f"loss-{index}",
+                closed_at_ms=index,
+                exit_price=90,
+                realized_pnl=-10,
+                realized_pnl_pct=-0.1,
+                reason="auto-stop-loss",
+            )
+        )
+    store.learning_feedback_path.write_bytes(held)
+    ledger = store.ledger_path.read_bytes()
+
+    report, source = model_lab._load_model_lab_learning_feedback(None)
+    assert source == store.ledger_path
+    assert report.closed_trades == 3
+    assert report.loss_by_symbol == {"BTCUSDC": 2}
+    assert report.promotion_safe is False
+    assert report.source_ledger_sha256
+    archived, source = model_lab._load_model_lab_learning_feedback(
+        store.learning_feedback_path
+    )
+    assert source == store.learning_feedback_path
+    assert archived.closed_trades == 1
+    assert store.learning_feedback_path.read_bytes() == held
+    assert store.ledger_path.read_bytes() == ledger
+
+
+def test_model_lab_fails_closed_when_only_nonempty_derived_feedback_survives(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    assert model_lab._load_model_lab_learning_feedback(None) == (None, None)
+    assert not store.root.exists()
+
+    archived = PositionsStore(tmp_path / "archived")
+    archived.record_close(_closed_trade())
+    held = archived.learning_feedback_path.read_bytes()
+    store.root.mkdir(parents=True)
+    store.learning_feedback_path.write_bytes(held)
+
+    with pytest.raises(ValueError, match="closed ledger unavailable"):
+        model_lab._load_model_lab_learning_feedback(None)
+    assert store.learning_feedback_path.read_bytes() == held
+    assert not store.ledger_path.exists()
+    assert not store.opening_intents.path.exists()
+
+
+def test_model_lab_leaves_pending_position_recovery_untouched(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    win = store.record_close(_closed_trade())
+    ledger = store.ledger_path.read_bytes()
+    feedback = store.learning_feedback_path.read_bytes()
+
+    def interrupt_projection(*_args):
+        raise OSError("synthetic projection interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(position_transactions, "write_bytes_atomic", interrupt_projection)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            store.record_close(replace(win, id="second", closed_at_ms=3))
+
+    with pytest.raises(ValueError, match="pending recovery"):
+        model_lab._load_model_lab_learning_feedback(None)
+    assert store.ledger_path.read_bytes() == ledger
+    assert store.learning_feedback_path.read_bytes() == feedback
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection:
+        state = connection.execute("SELECT state FROM position_replacement").fetchone()
+    assert state == ("PREPARED",)
 
 
 def test_run_model_lab_blocks_repeated_symbol_losses_without_recovery_evidence(

@@ -19,6 +19,7 @@ from simple_ai_trading.positions import (
     compute_stats,
     is_bot_owned_position,
     load_learning_feedback,
+    load_learning_feedback_file,
     new_position_id,
     now_ms,
     render_learning_feedback,
@@ -313,6 +314,140 @@ def test_learning_feedback_empty_report_is_safe_and_bounded():
     assert report.closed_trades == 0
     assert report.promotion_safe is False
     assert report.recommendations == ("collect_more_closed_trade_outcomes_before_self_improvement",)
+
+
+def test_learning_feedback_requires_a_single_quote_for_promotion(tmp_path):
+    store = PositionsStore(tmp_path)
+    usdc = ClosedTrade(
+        id="winner",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=120,
+        leverage=1,
+        opened_at_ms=1,
+        closed_at_ms=2,
+        realized_pnl=20,
+        realized_pnl_pct=0.2,
+    )
+    store.record_close(usdc)
+    single = load_learning_feedback(store)
+    assert single.quote_asset == "USDC"
+    assert single.net_realized_pnl == 20
+    assert single.promotion_safe is True
+    assert any("net_pnl=+20.00 USDC" in row for row in render_learning_feedback(single))
+    legacy_sidecar = single.asdict()
+    del legacy_sidecar["quote_asset"]
+    store.learning_feedback_path.write_text(
+        json.dumps(legacy_sidecar), encoding="utf-8"
+    )
+    first_ledger = store.ledger_path.read_bytes()
+    rebuilt = load_learning_feedback(store)
+    assert rebuilt.quote_asset == "USDC"
+    assert rebuilt.promotion_safe is True
+    assert store.ledger_path.read_bytes() == first_ledger
+    invalid_sidecar = rebuilt.asdict()
+    invalid_sidecar["generated_at_ms"] = float("inf")
+    store.learning_feedback_path.write_text(
+        json.dumps(invalid_sidecar), encoding="utf-8"
+    )
+    assert load_learning_feedback_file(store.learning_feedback_path) is None
+    assert load_learning_feedback(store).promotion_safe is True
+    assert store.ledger_path.read_bytes() == first_ledger
+
+    usdt = replace(usdc, id="loss", symbol="ETHUSDT", realized_pnl=-5)
+    store.record_close(usdt)
+    mixed = load_learning_feedback(store)
+    assert (mixed.closed_trades, mixed.wins, mixed.losses) == (2, 1, 1)
+    assert mixed.promotion_safe is False
+    assert mixed.quote_asset == ""
+    assert "unqualified_quote_basis" in mixed.notes
+    assert any("net_pnl=unavailable" in row for row in render_learning_feedback(mixed))
+
+    huge = replace(usdc, realized_pnl=1e308)
+    overflow = build_learning_feedback([huge, replace(huge, id="second")])
+    assert overflow.closed_trades == 2
+    assert overflow.promotion_safe is False
+    assert overflow.net_realized_pnl == 0
+    assert any(
+        "net_pnl=unavailable" in row for row in render_learning_feedback(overflow)
+    )
+
+
+def test_legacy_or_nonboolean_learning_feedback_cannot_authorize_promotion(tmp_path):
+    source = tmp_path / "feedback.json"
+    payload = {
+        "closed_trades": 1,
+        "wins": 1,
+        "net_realized_pnl": 5,
+        "promotion_safe": True,
+    }
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    old = source.read_bytes()
+    legacy = load_learning_feedback_file(source)
+    assert legacy is not None
+    assert legacy.quote_asset is None
+    assert legacy.net_realized_pnl == 5
+    assert legacy.promotion_safe is False
+    assert source.read_bytes() == old
+
+    payload.update(quote_asset="USDC", promotion_safe="false")
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    rejected = load_learning_feedback_file(source)
+    assert rejected is not None
+    assert rejected.quote_asset == "USDC"
+    assert rejected.promotion_safe is False
+
+    payload.update(net_realized_pnl="inf", promotion_safe=True)
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_learning_feedback_file(source) is None
+
+
+def test_learning_feedback_rebuilds_an_old_positive_sidecar_after_a_close(tmp_path):
+    store = PositionsStore(tmp_path)
+    winner = ClosedTrade(
+        id="winner",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=110,
+        leverage=1,
+        opened_at_ms=1,
+        closed_at_ms=2,
+        realized_pnl=10,
+        realized_pnl_pct=0.1,
+    )
+    store.record_close(winner)
+    previous = load_learning_feedback(store)
+    assert previous.promotion_safe is True
+    assert previous.source_ledger_sha256
+    stale = store.learning_feedback_path.read_bytes()
+
+    loss = replace(
+        winner,
+        id="loss",
+        opened_at_ms=3,
+        closed_at_ms=4,
+        exit_price=80,
+        realized_pnl=-20,
+        realized_pnl_pct=-0.2,
+    )
+    store.record_close(loss)
+    store.learning_feedback_path.write_bytes(stale)
+    latest_ledger = store.ledger_path.read_bytes()
+    latest_journal = store.opening_intents.path.read_bytes()
+    report = load_learning_feedback(store)
+
+    assert report.closed_trades == 2 and report.net_realized_pnl == -10
+    assert report.promotion_safe is False
+    assert report.source_ledger_sha256 != previous.source_ledger_sha256
+    assert load_learning_feedback_file(store.learning_feedback_path) == report
+    assert store.ledger_path.read_bytes() == latest_ledger
+    assert store.opening_intents.path.read_bytes() == latest_journal
 
 
 def test_render_positions_table_empty_and_populated():

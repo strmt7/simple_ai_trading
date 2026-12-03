@@ -20,7 +20,6 @@ from .binance_execution_storage import BinanceExecutionStorage
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .positions import (
     PositionsStore,
-    load_learning_feedback,
     render_learning_feedback,
     render_positions_table,
     render_operator_stats,
@@ -217,7 +216,11 @@ def command_positions(args: argparse.Namespace) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     try:
-        snapshot = store.load_snapshot(strict=True) if args.stats else None
+        snapshot = feedback = None
+        if getattr(args, "learning", False):
+            snapshot, feedback = store.load_snapshot_with_learning()
+        elif args.stats:
+            snapshot = store.load_snapshot(strict=True)
         opens = store.load_open(strict=True) if snapshot is None else snapshot[0]
     except (ValueError, OSError):
         print(
@@ -230,14 +233,13 @@ def command_positions(args: argparse.Namespace) -> int:
     else:
         for row in render_positions_table(opens, mark_price=None):
             print(row)
-    if snapshot is not None:
+    if args.stats and snapshot is not None:
         print("")
         for line in render_operator_stats(snapshot):
             print(line)
-    if getattr(args, "learning", False):
-        report = load_learning_feedback(store)
+    if feedback is not None:
         print("")
-        for line in render_learning_feedback(report):
+        for line in render_learning_feedback(feedback):
             print(line)
     return 0
 

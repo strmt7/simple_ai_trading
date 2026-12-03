@@ -4329,19 +4329,9 @@ def command_report(args: argparse.Namespace) -> int:
 
 
 def command_coordinator(args: argparse.Namespace) -> int:
-    from .coordinator import build_runtime_coordinator, render_coordinator_decision
+    from .coordinator import command_coordinator as run_coordinator
 
-    decision = build_runtime_coordinator(
-        load_runtime(),
-        load_strategy(),
-        model_path=Path(getattr(args, "model", "data/model.json")),
-        positions_root=Path(getattr(args, "positions_root", "data/autonomous")),
-    )
-    if getattr(args, "json", False):
-        print(json.dumps(decision.asdict(), indent=2, sort_keys=True))
-    else:
-        print(render_coordinator_decision(decision))
-    return 0
+    return run_coordinator(args)
 
 
 def command_prepare(args: argparse.Namespace) -> int:  # skipcq: PY-R1000

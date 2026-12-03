@@ -37,6 +37,7 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
 )
 _LEGACY_HANDLER_MODULES = {
     "command_autonomous": "autonomous_operator_cli",
+    "command_coordinator": "coordinator",
     "command_close": "autonomous_operator_cli",
     "command_positions": "autonomous_operator_cli",
     "command_status": "operator_status_cli",

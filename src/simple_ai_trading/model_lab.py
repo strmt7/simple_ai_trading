@@ -16,7 +16,12 @@ from .market_universe import MarketEligibility, rank_high_liquidity_universe
 from .market_data import clean_candles
 from .model import ModelLoadError, load_model, serialize_model
 from .portfolio_risk import PortfolioRiskReport, build_portfolio_risk_report
-from .positions import LearningFeedbackReport, load_learning_feedback_file
+from .positions import (
+    LearningFeedbackReport,
+    PositionsStore,
+    inspect_learning_feedback,
+    load_learning_feedback_file,
+)
 from .robust_validation import (
     SuiteStressReport,
     SuiteTemporalRobustnessReport,
@@ -155,13 +160,9 @@ def _load_model_lab_learning_feedback(
     """Load bounded post-trade feedback for model promotion, if available."""
 
     if learning_feedback_path is None:
-        default_path = Path("data/autonomous/learning_feedback.json")
-        if not default_path.exists():
-            return None, None
-        report = load_learning_feedback_file(default_path)
-        if report is None:
-            raise ValueError(f"learning feedback file is missing or invalid: {default_path}")
-        return report, default_path
+        store = PositionsStore()
+        report = inspect_learning_feedback(store)
+        return report, store.ledger_path if report is not None else None
     source = Path(learning_feedback_path)
     report = load_learning_feedback_file(source)
     if report is None:

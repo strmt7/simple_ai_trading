@@ -319,6 +319,15 @@ position projections produce an unavailable response in reports and local
 close checks. The installed reporting and local close routes run independently
 of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
 
+`positions --learning` uses that same position generation. The derived
+feedback records a digest of the closed ledger and the recognized quote
+asset when the reviewed trades share one. The coordinator displays an
+unavailable learning heartbeat alongside its other checks. Its text and
+JSON forms run independently of the strategy handlers. Model Lab reads the
+verified closed ledger when it selects the default profile. Selecting an
+archived sidecar explicitly reads that report for review.
+[Closed ledger verification](review/2026-12-02/runtime-architecture/review.md#closed-ledger-evidence-for-operator-and-model-review)
+
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or
 account data. The installed inspection and listing commands run without the

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Mapping
 
 from .ai_runtime import detect_ai_capabilities
+from .config import load_runtime, load_strategy
 from .positions import PositionsStore, load_learning_feedback
 from .risk_controls import build_risk_policy_report
 from .types import RuntimeConfig, StrategyConfig
@@ -95,10 +97,15 @@ class LoopCoordinator:
                 stale.append(name)
                 actions.append(f"refresh_{name}")
             elif heartbeat is not None and not is_ok:
-                blocking.append(name)
+                if (
+                    contract.required
+                    or contract.blocks_execution
+                    or contract.blocks_new_entries
+                ):
+                    blocking.append(name)
+                else:
+                    advisory.append(name)
                 actions.append(f"resolve_{name}:{heartbeat.status}")
-            elif heartbeat is not None and not contract.required and not is_ok:
-                advisory.append(name)
 
             failed = (is_missing and contract.required) or is_stale or (heartbeat is not None and not is_ok)
             if failed and contract.blocks_execution:
@@ -110,7 +117,7 @@ class LoopCoordinator:
             state = "blocked_execution"
         elif not allow_entries:
             state = "waiting"
-        elif blocking or stale:
+        elif blocking or stale or advisory:
             state = "review_required"
         else:
             state = "ready"
@@ -238,16 +245,45 @@ def build_runtime_coordinator(
         {"model_parameters_b": ai_report.model_parameters_b, "gpu_vendor": ai_report.gpu_vendor},
     ))
 
-    feedback = load_learning_feedback(PositionsStore(root=positions_root))
-    coordinator.ingest(LoopHeartbeat(
-        "learning",
-        bool(feedback.promotion_safe or feedback.closed_trades == 0),
-        "ok" if feedback.promotion_safe else "observe",
-        now,
-        ",".join(feedback.recommendations[:3]),
-        {"closed_trades": feedback.closed_trades, "max_loss_streak": feedback.max_consecutive_losses},
-    ))
+    try:
+        feedback = load_learning_feedback(PositionsStore(root=positions_root))
+    except (OSError, ValueError):
+        learning = LoopHeartbeat(
+            "learning",
+            False,
+            "unavailable",
+            now,
+            "local closed-trade feedback is unavailable",
+        )
+    else:
+        learning = LoopHeartbeat(
+            "learning",
+            bool(feedback.promotion_safe or feedback.closed_trades == 0),
+            "ok" if feedback.promotion_safe else "observe",
+            now,
+            ",".join(feedback.recommendations[:3]),
+            {
+                "closed_trades": feedback.closed_trades,
+                "max_loss_streak": feedback.max_consecutive_losses,
+            },
+        )
+    coordinator.ingest(learning)
     return coordinator.decide(now_ms=now)
+
+
+def command_coordinator(args: argparse.Namespace) -> int:
+    """Report the selected local profile through the installed command."""
+    decision = build_runtime_coordinator(
+        load_runtime(),
+        load_strategy(),
+        model_path=Path(getattr(args, "model", "data/model.json")),
+        positions_root=Path(getattr(args, "positions_root", "data/autonomous")),
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(decision.asdict(), indent=2, sort_keys=True))
+    else:
+        print(render_coordinator_decision(decision))
+    return 0
 
 
 def render_coordinator_decision(decision: CoordinatorDecision) -> str:
@@ -277,6 +313,7 @@ __all__ = [
     "LoopCoordinator",
     "LoopHeartbeat",
     "build_runtime_coordinator",
+    "command_coordinator",
     "default_loop_contracts",
     "render_coordinator_decision",
 ]

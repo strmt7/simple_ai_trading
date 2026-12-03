@@ -120,6 +120,46 @@ def test_local_registered_commands_skip_unavailable_numerical_handlers(
     assert not profile.exists()
 
 
+@pytest.mark.parametrize("as_json", [False, True])
+def test_coordinator_remains_readable_without_numerical_handlers(
+    tmp_path, as_json
+) -> None:
+    profile = tmp_path / "existing profile 100%"
+    profile.mkdir()
+    ledger = profile / "ledger.json"
+    damaged = b'["incomplete close"]'
+    ledger.write_bytes(damaged)
+    model = tmp_path / "model.json"
+    model.write_text("{}", encoding="utf-8")
+    code = """
+from types import SimpleNamespace
+from simple_ai_trading import coordinator, entrypoint
+from simple_ai_trading.types import RuntimeConfig, StrategyConfig
+coordinator.load_runtime = lambda: RuntimeConfig(dry_run=True, ai_enabled=False)
+coordinator.load_strategy = StrategyConfig
+coordinator.detect_ai_capabilities = lambda _: SimpleNamespace(
+    ok=False, messages=(), warnings=(), model="synthetic", gpu_vendor="",
+    model_parameters_b=0,
+)
+raise SystemExit(entrypoint.main(sys.argv[2:]))
+"""
+    arguments = ("coordinator", "--positions-root", str(profile), "--model", str(model))
+    if as_json:
+        arguments += ("--json",)
+    result = _run_without_numerical_handlers(code, arguments)
+
+    assert result.returncode == 0, result.stderr
+    if as_json:
+        body = json.loads(result.stdout)
+        assert body["heartbeats"]["learning"]["status"] == "unavailable"
+        assert body["heartbeats"]["risk"]["ok"]
+    else:
+        assert "[unavailable] learning:" in result.stdout
+        assert "[ok] risk:" in result.stdout
+    assert ledger.read_bytes() == damaged
+    assert not (profile / "learning_feedback.json").exists()
+
+
 def test_native_command_metadata_skips_numerical_handlers() -> None:
     result = _run_without_numerical_handlers(
         "from simple_ai_trading.command_contract import command_names\n"
