@@ -2892,6 +2892,18 @@ def build_legacy_parser(
     parser_positions.add_argument("--data-dir", help="autonomous state directory")
     parser_positions.set_defaults(func=resolve_handler("command_positions"))
 
+    paper_recovery = subparsers.add_parser(
+        "recover-paper-close",
+        help="apply one reviewed retained Binance paper close to its local position pair",
+    )
+    paper_recovery.add_argument("--apply", action="store_true", required=True)
+    paper_recovery.add_argument("--data-dir", required=True)
+    paper_recovery.add_argument("--market", choices=["spot", "futures"], required=True)
+    paper_recovery.add_argument("--close-intent-id", required=True)
+    paper_recovery.add_argument("--expected-position-pair-sha256", required=True)
+    paper_recovery.add_argument("--expected-event-sha256", required=True)
+    paper_recovery.set_defaults(func=resolve_handler("command_recover_paper_close"))
+
     parser_close = subparsers.add_parser(
         "close",
         help="refuse unsafe ledger-only closure and direct users to autonomous stop",

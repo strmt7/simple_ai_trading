@@ -492,7 +492,7 @@ def apply_closing_recovery(
                                     [asdict(item) for item in after_open]
                                 ),
                                 store.ledger_path.name: store._encode(
-                                    [asdict(item) for item in after_closed]
+                                    [item.ledger_payload() for item in after_closed]
                                 ),
                             }
                         )

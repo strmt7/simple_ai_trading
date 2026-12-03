@@ -8,11 +8,10 @@ from decimal import Decimal
 import math
 from pathlib import Path
 import time
-from typing import Iterator, Mapping
+from typing import TYPE_CHECKING, Iterator, Mapping
 
 import duckdb
 
-from .api import BinanceClient
 from .paper_execution import (
     BinancePaperExecutionAdapter,
     PaperBookSnapshot,
@@ -25,6 +24,10 @@ from .paper_execution import (
 )
 from .position_transactions import PositionRecoveryPending, position_transaction
 from .positions import BOT_OWNER, ClosedTrade, OpenPosition, PositionsStore
+
+
+if TYPE_CHECKING:
+    from .api import BinanceClient
 
 
 @dataclass(frozen=True)
@@ -109,8 +112,29 @@ class BinancePaperPositionReader:
                 ),
                 position_recovery_pending=isinstance(exc, PositionRecoveryPending),
             )
-        report = self.reconcile_positions_data(positions, ledger_errors=ledger_errors)
-        if not report.position_errors or ledger_errors or not report.journal.ok:
+        if ledger_errors:
+            return self.reconcile_positions_data(positions, ledger_errors=ledger_errors)
+        return self.reconcile_snapshot(positions, closed, position_pair_sha256)
+
+    def reconcile_snapshot(
+        self,
+        positions: list[OpenPosition],
+        closed: list[ClosedTrade],
+        position_pair_sha256: str,
+    ) -> PaperPositionReconciliation:
+        """Attach retained close evidence to an already verified position pair.
+
+        Args:
+            positions: Open positions decoded from one fenced snapshot.
+            closed: Closed trades decoded from the same snapshot.
+            position_pair_sha256: Digest of the exact paired projection bytes.
+
+        Returns:
+            A venue-scoped journal and position report with any uniquely
+            identifiable retained closes.
+        """
+        report = self.reconcile_positions_data(positions, ledger_errors=())
+        if not report.position_errors or not report.journal.ok:
             return report
 
         recorded_ids = [
@@ -466,51 +490,105 @@ class BinancePaperBroker(BinancePaperPositionReader):
         )
         if result.filled_quantity <= 0:
             return None, result
-        quantity = float(result.filled_quantity)
-        exit_price = float(result.average_fill_price)
-        allocation = min(1.0, quantity / max(float(position.qty), 1e-18))
-        entry_fee = max(0.0, float(position.entry_fees)) * allocation
-        exit_fee = float(result.fee_quote)
-        if str(position.side).upper() == "LONG":
-            gross_pnl = (exit_price - float(position.entry_price)) * quantity
-        else:
-            gross_pnl = (float(position.entry_price) - exit_price) * quantity
-        fees = entry_fee + exit_fee
-        realized = gross_pnl - fees
-        entry_notional = float(position.entry_price) * quantity
-        trade = ClosedTrade(
-            id=position.id,
-            symbol=position.symbol,
-            market_type=position.market_type,
-            side=position.side,
-            qty=quantity,
-            entry_price=float(position.entry_price),
-            exit_price=exit_price,
-            leverage=float(position.leverage),
-            opened_at_ms=int(position.opened_at_ms),
-            closed_at_ms=observed.execution_time_ms,
-            realized_pnl=realized,
-            realized_pnl_pct=(realized / entry_notional) if entry_notional > 0 else 0.0,
-            fees=fees,
-            reason=str(reason),
-            strategy_profile=position.strategy_profile,
-            objective=position.objective,
-            dry_run=True,
-            owner=position.owner,
-            open_client_order_id=position.open_client_order_id,
-            exchange_status=result.state,
-            paper_open_intent_id=opening_intent_id,
-            paper_close_intent_id=close_intent_id,
-            ai_review_mode=position.ai_review_mode,
-            ai_review_case_id=position.ai_review_case_id,
-            ai_review_status=position.ai_review_status,
+        trade = project_paper_close(
+            position,
+            opening_intent_id=opening_intent_id,
+            close_intent_id=close_intent_id,
+            filled_quantity=result.filled_quantity,
+            average_fill_price=result.average_fill_price,
+            fee_quote=result.fee_quote,
+            execution_time_ms=observed.execution_time_ms,
+            state=result.state,
+            reason=reason,
         )
         return trade, result
 
 
+def project_paper_close(
+    position: OpenPosition,
+    *,
+    opening_intent_id: str,
+    close_intent_id: str,
+    filled_quantity: Decimal,
+    average_fill_price: Decimal,
+    fee_quote: Decimal,
+    execution_time_ms: int,
+    state: str,
+    reason: str,
+) -> ClosedTrade:
+    """Project the shared Binance paper close accounting from recorded facts.
+
+    Args:
+        position: Owned paper lot immediately before the close.
+        opening_intent_id: Original opening recorded for the lot.
+        close_intent_id: Child intent that supplied the fill.
+        filled_quantity: Filled base units for this close.
+        average_fill_price: Price in quote units per base unit.
+        fee_quote: Exit fee in quote units.
+        execution_time_ms: Retained UTC execution time in milliseconds.
+        state: Retained paper execution status.
+        reason: Operator or strategy reason stored with the projection.
+
+    Returns:
+        A local closed trade including its allocated entry fees, exit
+        fees and realized P&L in quote units. The function performs no I/O.
+    """
+    quantity = float(filled_quantity)
+    exit_price = float(average_fill_price)
+    allocation = min(1.0, quantity / max(float(position.qty), 1e-18))
+    entry_fee = max(0.0, float(position.entry_fees)) * allocation
+    exit_fee = float(fee_quote)
+    if str(position.side).upper() == "LONG":
+        gross_pnl = (exit_price - float(position.entry_price)) * quantity
+    else:
+        gross_pnl = (float(position.entry_price) - exit_price) * quantity
+    fees = entry_fee + exit_fee
+    realized = gross_pnl - fees
+    entry_notional = float(position.entry_price) * quantity
+    return ClosedTrade(
+        id=position.id,
+        symbol=position.symbol,
+        market_type=position.market_type,
+        side=position.side,
+        qty=quantity,
+        entry_price=float(position.entry_price),
+        exit_price=exit_price,
+        leverage=float(position.leverage),
+        opened_at_ms=int(position.opened_at_ms),
+        closed_at_ms=execution_time_ms,
+        realized_pnl=realized,
+        realized_pnl_pct=(realized / entry_notional) if entry_notional > 0 else 0.0,
+        fees=fees,
+        reason=str(reason),
+        strategy_profile=position.strategy_profile,
+        objective=position.objective,
+        dry_run=True,
+        owner=position.owner,
+        open_client_order_id=position.open_client_order_id,
+        exchange_status=state,
+        paper_open_intent_id=opening_intent_id,
+        paper_close_intent_id=close_intent_id,
+        ai_review_mode=position.ai_review_mode,
+        ai_review_case_id=position.ai_review_case_id,
+        ai_review_status=position.ai_review_status,
+    )
+
+
 @contextmanager
 def read_binance_paper_journal(database: Path) -> Iterator[PaperOrderJournal]:
-    """Hold one read-only database snapshot without creating or migrating it."""
+    """Hold one read-only database snapshot without creating or migrating it.
+
+    Args:
+        database: Existing paper journal path for the selected profile.
+
+    Yields:
+        The journal bound to one read transaction. Exiting the context
+        releases the transaction and file handle.
+
+    Raises:
+        ValueError: The journal is missing, locked or unreadable.
+        OSError: The journal path cannot be examined.
+    """
     if not database.is_file():
         raise ValueError("Paper execution journal is unavailable.")
     try:
@@ -524,7 +602,21 @@ def read_binance_paper_journal(database: Path) -> Iterator[PaperOrderJournal]:
 def inspect_binance_paper_positions(
     store: PositionsStore, database: Path, *, market_type: str
 ) -> PaperPositionReconciliation:
-    """Inspect an existing paper journal using a read-only connection."""
+    """Inspect an existing paper journal using a read-only connection.
+
+    Args:
+        store: Position store for the same original paper profile.
+        database: Existing Binance paper journal path for that profile.
+        market_type: Binance product scope, either spot or futures.
+
+    Returns:
+        Verified counts and any retained close evidence. A prepared
+        position replacement remains pending and is reported as such.
+
+    Raises:
+        ValueError: The product is unsupported or the journal is unavailable.
+        OSError: The journal path cannot be examined.
+    """
     if market_type not in {"spot", "futures"}:
         raise ValueError("Binance paper market_type must be spot or futures")
     with read_binance_paper_journal(database) as journal:

@@ -7,7 +7,6 @@ import math
 from dataclasses import dataclass
 from typing import Sequence, Tuple
 
-from .api import Candle
 from .compute import (
     BackendInfo,
     backend_fallback_allowed,
@@ -15,7 +14,7 @@ from .compute import (
     resolve_backend,
     torch_device_for_backend,
 )
-from .market_data import clean_candles
+from .market_data import Candle, clean_candles
 
 
 FEATURE_VERSION = "v1"

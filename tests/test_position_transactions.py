@@ -9,6 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import asdict, replace
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -99,8 +100,11 @@ def test_actual_child_exit_between_replacements_recovers(tmp_path):
     store.record_open(_position())
     script = """
 import json, os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
 from simple_ai_trading import position_transactions as module
 from simple_ai_trading.positions import ClosedTrade, PositionsStore
+assert Path(module.__file__).resolve().parents[1] == Path(sys.argv[3]).resolve()
 original = module.write_bytes_atomic
 def crash(path, body):
     original(path, body)
@@ -109,7 +113,15 @@ module.write_bytes_atomic = crash
 PositionsStore(sys.argv[1]).record_close(ClosedTrade(**json.loads(sys.argv[2])))
 """
     result = subprocess.run(
-        [sys.executable, "-c", script, str(tmp_path), json.dumps(asdict(_trade()))],
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            script,
+            str(tmp_path),
+            json.dumps(asdict(_trade())),
+            str(Path(transactions.__file__).resolve().parents[1]),
+        ],
         timeout=20,
         check=False,
     )

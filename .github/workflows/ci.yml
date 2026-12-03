@@ -190,6 +190,8 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_paper_recovery_reports_without_importing_the_binance_http_client \
+            tests/test_binance_paper.py::test_cli_applies_reviewed_paper_close_to_the_selected_profile \
             tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers \
             tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection \
@@ -360,6 +362,7 @@ jobs:
             "tests/test_runtime_entrypoint_verification.py::test_compute_setting_preserves_an_unreadable_runtime_profile"
             "tests/test_storage.py"
             "tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_paper_recovery_reports_without_importing_the_binance_http_client"
             "tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers"
             "tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection"

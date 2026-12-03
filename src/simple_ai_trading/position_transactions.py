@@ -184,7 +184,25 @@ def position_transaction(
     recover_prepared: bool = True,
     before_recovery: Callable[[sqlite3.Connection], None] | None = None,
 ) -> Iterator[PositionTransaction]:
-    """Fence participants and run an optional admission check before redo."""
+    """Fence position readers and writers for one verified projection pair.
+
+    Args:
+        journal: Opening intent journal for the original position profile.
+        write: Admit an exclusive paired writer.
+        create: Permit an absent journal to be created for a writer.
+        recover_prepared: Replay a valid committed replacement before
+            exposing the pair. A read-only inspector supplies False.
+        before_recovery: Optional check over the exact SQLite connection
+            before an existing replacement can be replayed.
+
+    Yields:
+        The transaction and its exact open and closed projection bytes.
+
+    Raises:
+        PositionRecoveryPending: A committed replacement needs replay
+            while recovery is disabled.
+        ValueError: Storage, enrollment or projection bytes are invalid.
+    """
     root = Path(journal.path).resolve().parent
     if not write and not Path(journal.path).exists():
         before = _snapshot(root)

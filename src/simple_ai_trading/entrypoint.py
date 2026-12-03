@@ -31,6 +31,7 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
         "reconcile",
         "recover-close",
         "recover-open",
+        "recover-paper-close",
         "spot-roundtrip",
         "status",
     }
@@ -45,6 +46,7 @@ _LEGACY_HANDLER_MODULES = {
     "command_status": "operator_status_cli",
     "command_recover_open": "binance_open_recovery_cli",
     "command_recover_close": "binance_close_application_cli",
+    "command_recover_paper_close": "autonomous_operator_cli",
     "command_spot_roundtrip": "binance_spot_roundtrip_cli",
 }
 

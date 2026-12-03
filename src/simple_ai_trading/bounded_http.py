@@ -25,6 +25,18 @@ class HttpDispatchAdmission(Protocol):
 
 
 def validate_http_limits(timeout_seconds: float, maximum_response_bytes: int) -> float:
+    """Normalize an HTTP timeout and verify the response size limit.
+
+    Args:
+        timeout_seconds: Finite positive operation budget in seconds.
+        maximum_response_bytes: Positive integer limit for retained bytes.
+
+    Returns:
+        The validated timeout in seconds.
+
+    Raises:
+        ValueError: A limit is missing or outside its supported domain.
+    """
     try:
         timeout = float(timeout_seconds)
     except (TypeError, ValueError, OverflowError):
@@ -41,6 +53,18 @@ def validate_http_limits(timeout_seconds: float, maximum_response_bytes: int) ->
 
 
 def check_http_origin(origin: httpx.URL, endpoint: str) -> httpx.URL:
+    """Validate an endpoint against the configured scheme, host and port.
+
+    Args:
+        origin: Configured HTTP origin.
+        endpoint: Request URL without embedded credentials or a fragment.
+
+    Returns:
+        The parsed endpoint after its origin matches.
+
+    Raises:
+        ValueError: The endpoint is outside the configured origin.
+    """
     url = httpx.URL(endpoint)
     if (
         (url.scheme, url.host, url.port) != (origin.scheme, origin.host, origin.port)
@@ -54,6 +78,20 @@ def check_http_origin(origin: httpx.URL, endpoint: str) -> httpx.URL:
 def resolve_http_deadline(
     caller_deadline: float | None, *, now: float, timeout_seconds: float
 ) -> float:
+    """Select the earlier of the caller and transport deadlines.
+
+    Args:
+        caller_deadline: Optional absolute monotonic time in seconds.
+        now: Current time from the same monotonic clock.
+        timeout_seconds: Validated positive transport budget in seconds.
+
+    Returns:
+        The absolute monotonic deadline for the request.
+
+    Raises:
+        ValueError: The supplied caller deadline is invalid.
+        HttpTransportError: The deadline has already elapsed.
+    """
     if caller_deadline is not None and (
         isinstance(caller_deadline, bool)
         or not isinstance(caller_deadline, (int, float))
@@ -104,6 +142,25 @@ class BoundedHttpTransport:
         deadline: float | None = None,
         admission: HttpDispatchAdmission | None = None,
     ) -> object:
+        """Send one request and retain its bounded response.
+
+        Args:
+            method: HTTP method selected by the caller.
+            endpoint: URL on the configured origin.
+            headers: Additional request headers.
+            data: Text body or JSON-compatible value.
+            params: Query parameters.
+            deadline: Optional absolute monotonic deadline in seconds.
+            admission: Optional dispatch guard checked before transmission.
+
+        Returns:
+            The decoded JSON value or response text from a successful exchange.
+
+        Raises:
+            ValueError: The endpoint or caller deadline is invalid.
+            HttpTransportError: The request fails, exceeds its deadline
+                or byte limit, or returns an unsupported response.
+        """
         url = check_http_origin(self._origin, endpoint)
         request_headers = {
             "User-Agent": self._user_agent,

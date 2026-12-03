@@ -675,3 +675,27 @@ def test_paired_spot_deferred_execute_uses_configured_admission(
     assert "Pass --yes" in outcome["error"]
     assert calls == ["configuration"]
     assert not profile.exists()
+
+
+def test_paper_recovery_reports_without_importing_the_binance_http_client(tmp_path):
+    result = _run_without_numerical_handlers(
+        """
+from contextlib import closing
+from pathlib import Path
+import duckdb
+sys.modules["simple_ai_trading.api"] = None
+
+from simple_ai_trading import entrypoint
+from simple_ai_trading.paper_execution import PaperOrderJournal
+
+profile = Path(sys.argv[2])
+with closing(duckdb.connect(str(profile / "paper_execution.duckdb"))) as connection:
+    PaperOrderJournal(connection)
+raise SystemExit(entrypoint.main([
+    "positions", "--data-dir", str(profile), "--paper-recovery", "futures",
+]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "consistent"

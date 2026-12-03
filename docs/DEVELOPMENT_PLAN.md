@@ -602,6 +602,26 @@ resource ownership. Fix demonstrated slow/unsafe paths rather than splitting
 files to satisfy a size metric. Frozen historical runners need reachable exact
 source provenance before any current wrapper changes.
 
+#### Function contracts and documentation review
+
+1. Bind each review cohort to the tracked source revision. Inventory public
+   entry points and important resource or persistence helpers. Record what
+   was reviewed and which interfaces still need an explicit contract.
+2. Describe inputs in signature order, including units, supported scope and
+   ownership. Explain the output statuses, expected errors, mutation,
+   cleanup and retry behavior. Use the same sections across maintained
+   Python interfaces. [Function documentation standard](../CONTRIBUTING.md#function-contract-example)
+3. Recheck operator examples against the actual parser and exercise their
+   local workflows with deterministic fixtures. Check consistency among CLI,
+   installed launchers, the generated native contract and the operator guide.
+4. Review the release, setup, recovery and architecture guides against their
+   executable contracts. Keep instructions in canonical guides and use the
+   documentation index to route readers to them. Record checked local links,
+   tested examples and remaining hardware-dependent outcomes.
+5. Preserve source bindings for frozen research and upstream material.
+   Record any source-relative links or unsupported examples as review
+   findings and route current guidance through the appropriate status page.
+
 ### SEC-01 and DEPS-01 — Security, dependencies and branch hygiene
 
 Reconcile the three current CodeQL analysis results with actual alert

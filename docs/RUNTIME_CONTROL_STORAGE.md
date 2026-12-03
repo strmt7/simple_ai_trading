@@ -212,6 +212,29 @@ of the open and closed projection bytes. Retain the report together with the
 original profile. Inspection does not make book requests or apply a fill.
 [Paper recovery implementation](RELEASE_IMPLEMENTATION_GUIDE.md#paper-close-projection-recovery)
 
+### Apply a reviewed paper close
+
+Start with the exact report from the original profile. Keep the paper profile
+stopped and use the reviewed child intent and both SHA-256 digests.
+
+```text
+simple-ai-trading recover-paper-close --apply --data-dir "<original-profile>" --market spot --close-intent-id "<reviewed-close>" --expected-position-pair-sha256 "<reviewed-position-pair>" --expected-event-sha256 "<reviewed-event>"
+```
+
+The command returns `applied` when it saves the reviewed fill or
+`already_applied` when the same receipt already matches the ledger.
+An unavailable response exits with status 2. A different event, changed
+position pair, unresolved signed obligation or missing paper Stop
+retains the original close for reconciliation. The original paper journal
+is held read-only throughout application.
+
+After an interrupted paired replacement, the read-only report identifies
+`position_recovery_pending`. Issue Stop against the same profile to let
+the paired writer replay the committed replacement. Then repeat the exact
+application request to verify its receipt. A partial close can leave the
+profile in `STOPPING` while open inventory remains.
+[Position transaction contract](../src/simple_ai_trading/position_transactions.py)
+
 ## Retained closing application
 
 The [terminal application checkpoint](review/2026-11-11/terminal-application/review.md)

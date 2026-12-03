@@ -423,6 +423,20 @@ exhausted, which supports verification without a query for each intent.
 | DuckDB 2.0 transactions | 200 | `e68cbaadff000b90afe93e504b901f32324700da75eb3697c212d04242c0cc3d` | Admitted. |
 | DuckDB 2.0 Python DB API | 200 | `70c248d94237eb2d7ce29c7a6706fc6e8df4082170675b7425852e9e32f0709f` | Admitted. |
 
+## Python function documentation
+
+The December 3 Python 3.14 tutorial calls for a concise first-line summary
+and a blank line before a longer description. Google's current Python style
+guide documents callable behavior, argument use, meaningful output and
+caller-visible exceptions. The contribution standard applies that structure
+to the runtime and recovery interfaces and uses existing type annotations
+for types. [Python tutorial](https://docs.python.org/3.14/tutorial/controlflow.html#documentation-strings) · [Google Python style guide](https://google.github.io/styleguide/pyguide.html#383-functions-and-methods)
+
+| Source | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| Python 3.14 documentation strings | 200 | `fe5397578ce00ad7202e99806c4457c590d556a1817d7f7bb61f908a36bd3961` |
+| Google Python functions and methods | 200 | `5c12424c6a86f6416c009a36098986f7479f8cb06165f3922a9a9e1b2ad4fdbc` |
+
 ## Local provider request limits
 
 Ollama documents `num_ctx` as the context window and `num_predict` as the

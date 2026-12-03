@@ -683,3 +683,372 @@ def test_ownerless_paper_stop_requires_original_journal_flatness(
         assert report["status"] == "unavailable"
         assert report["journal_errors"] == 1
         assert report["retained_closes"] == []
+
+
+def _retained_paper_close_fixture(tmp_path, quantity):
+    store = PositionsStore(tmp_path)
+    journal = tmp_path / "paper_execution.duckdb"
+    client = _BookClient(
+        [
+            _book(bid="99", bid_qty="4", ask="100", ask_qty="2"),
+            _book(bid="99", bid_qty="1", ask="100", ask_qty="4"),
+        ]
+    )
+    with BinancePaperBroker(
+        journal, client, market_type="futures", taker_fee_bps=10
+    ) as broker:
+        opened, _ = broker.open_position(_position(quantity=quantity))
+        assert opened is not None
+        store.record_open(opened)
+        expected, _ = broker.close_position(opened, reason="lost projection")
+        assert expected is not None
+        report = broker.reconcile_positions(store)
+    assert report.position_pair_sha256
+    (evidence,) = report.retained_close_evidence
+    kwargs = dict(
+        market_type="futures",
+        close_intent_id=evidence.close_intent_id,
+        expected_position_pair_sha256=report.position_pair_sha256,
+        expected_event_sha256=evidence.event_sha256,
+    )
+    return store, journal, client, expected, kwargs
+
+
+@pytest.mark.parametrize("quantity", [1.0, 2.0])
+def test_explicit_paper_close_application_is_source_bound_and_idempotent(
+    tmp_path, quantity
+):
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, expected, kwargs = _retained_paper_close_fixture(
+        tmp_path, quantity
+    )
+    before = {path: path.read_bytes() for path in (journal, store.open_path)}
+    assert not store.ledger_path.exists()
+
+    with pytest.raises(ValueError, match="paper Stop"):
+        apply_paper_close_recovery(store, **kwargs)
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_STOPPING, execution="paper")
+    with pytest.raises(ValueError, match="event"):
+        apply_paper_close_recovery(
+            store, **{**kwargs, "expected_event_sha256": "0" * 64}
+        )
+    with pytest.raises(ValueError, match="position pair"):
+        apply_paper_close_recovery(
+            store, **{**kwargs, "expected_position_pair_sha256": "0" * 64}
+        )
+    assert {path: path.read_bytes() for path in before} == before
+    assert not store.ledger_path.exists()
+
+    assert apply_paper_close_recovery(store, **kwargs) == "applied"
+
+    remaining, closed = store.load_snapshot(strict=True)
+    (trade,) = closed
+    assert "paper_recovery_sha256" not in expected.ledger_payload()
+    assert (
+        trade.ledger_payload()["paper_recovery_sha256"] == trade.paper_recovery_sha256
+    )
+    assert trade.paper_close_intent_id == expected.paper_close_intent_id
+    assert trade.qty == expected.qty
+    assert trade.exit_price == expected.exit_price
+    assert trade.fees == expected.fees
+    assert trade.closed_at_ms == expected.closed_at_ms
+    assert trade.realized_pnl == expected.realized_pnl
+    assert [item.qty for item in remaining] == ([1.0] if quantity == 2.0 else [])
+    applied = {path: path.read_bytes() for path in (*before, store.ledger_path)}
+    assert apply_paper_close_recovery(store, **kwargs) == "already_applied"
+    with pytest.raises(ValueError, match="different projection"):
+        apply_paper_close_recovery(
+            store, **{**kwargs, "expected_position_pair_sha256": "0" * 64}
+        )
+    assert {path: path.read_bytes() for path in applied} == applied
+    assert journal.read_bytes() == before[journal]
+    assert marker.state() == STATE_STOPPING
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_explicit_paper_close_rejects_pair_change_at_the_write_fence(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 1.0)
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+    original = store.record_close_result
+    (opened,) = store.load_open(strict=True)
+    competing = replace(opened, objective="updated by another local writer")
+    before = journal.read_bytes()
+
+    def race(position, trade, **options):
+        store.record_open(competing)
+        return original(position, trade, **options)
+
+    monkeypatch.setattr(store, "record_close_result", race)
+    with pytest.raises(ValueError, match="position pair changed"):
+        apply_paper_close_recovery(store, **kwargs)
+    assert store.load_snapshot(strict=True) == ([competing], [])
+    assert not store.ledger_path.exists()
+    assert journal.read_bytes() == before
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_interrupted_paper_close_application_replays_the_same_committed_receipt(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading import entrypoint, position_transactions
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, original_trade, kwargs = _retained_paper_close_fixture(
+        tmp_path, 1.0
+    )
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+    before = journal.read_bytes()
+    write = position_transactions.write_bytes_atomic
+
+    def fail_projection(path, body):
+        if path == store.ledger_path:
+            raise OSError("synthetic application interrupted in closed projection")
+        write(path, body)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(position_transactions, "write_bytes_atomic", fail_projection)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            apply_paper_close_recovery(store, **kwargs)
+    assert not store.ledger_path.exists()
+
+    pressed = ["positions", "--data-dir", str(tmp_path), "--paper-recovery", "futures"]
+    assert entrypoint.main(pressed) == 2
+    assert json.loads(capsys.readouterr().err)["position_recovery_pending"]
+    assert not store.ledger_path.exists()
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(tmp_path)]) == 0
+    assert "STOPPED" in capsys.readouterr().out
+
+    assert apply_paper_close_recovery(store, **kwargs) == "already_applied"
+    opens, trades = store.load_snapshot(strict=True)
+    assert opens == []
+    (closed,) = trades
+    assert closed.paper_close_intent_id == original_trade.paper_close_intent_id
+    assert closed.paper_recovery_sha256
+    assert journal.read_bytes() == before
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_cli_applies_reviewed_paper_close_to_the_selected_profile(
+    tmp_path, capsys, monkeypatch
+):
+    from simple_ai_trading import cli, entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 1.0)
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+    journal_bytes = journal.read_bytes()
+    options = [
+        "--market",
+        kwargs["market_type"],
+        "--close-intent-id",
+        kwargs["close_intent_id"],
+        "--expected-position-pair-sha256",
+        kwargs["expected_position_pair_sha256"],
+        "--expected-event-sha256",
+        kwargs["expected_event_sha256"],
+    ]
+    name = "recover-paper-close"
+    explicit = [name, "--data-dir", str(tmp_path), *options]
+    with pytest.raises(SystemExit) as exc:
+        entrypoint.main(explicit)
+    assert exc.value.code == 2
+    assert "--apply" in capsys.readouterr().err
+    assert not store.ledger_path.exists()
+
+    invalid = [*explicit, "--apply", "--expected-event-sha256", "0" * 64]
+    assert entrypoint.main(invalid) == 2
+    assert json.loads(capsys.readouterr().err)["status"] == "unavailable"
+
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(tmp_path))
+    assert entrypoint.main([name, "--apply", *options]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "applied"
+    assert entrypoint.main([*explicit, "--apply"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "already_applied"
+    legacy_args = entrypoint._parse_args([*explicit, "--apply"])
+    assert cli.command_recover_paper_close(legacy_args) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "already_applied"
+    assert len(store.load_ledger()) == 1
+    assert journal.read_bytes() == journal_bytes
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_paper_close_application_preserves_a_pending_signed_obligation(tmp_path):
+    from dataclasses import replace
+
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.binance_execution_scope import (
+        BINANCE_FUTURES_TESTNET,
+        BinanceExecutionScope,
+    )
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 1.0)
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+    scope = BinanceExecutionScope.from_api_key(
+        BINANCE_FUTURES_TESTNET, "futures", "offline-placeholder"
+    )
+    native = replace(
+        _position(), id="native", dry_run=False, open_client_order_id="sait-o-native"
+    )
+    store.opening_intents.prepare(native, scope=scope)
+    before = {
+        path: path.read_bytes()
+        for path in (journal, store.open_path, store.opening_intents.path)
+    }
+
+    with pytest.raises(ValueError, match="Signed execution obligations"):
+        apply_paper_close_recovery(store, **kwargs)
+    assert store.opening_intents.pending_position(scope=scope) == native
+    assert {path: path.read_bytes() for path in before} == before
+    assert not store.ledger_path.exists()
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_paper_recovery_applies_separate_lots_against_successive_position_pairs(
+    tmp_path,
+):
+    from dataclasses import replace
+
+    from simple_ai_trading.binance_paper import inspect_binance_paper_positions
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store = PositionsStore(tmp_path)
+    database = tmp_path / "paper_execution.duckdb"
+    client = _BookClient([_book(bid="99", bid_qty="4", ask="100", ask_qty="4")] * 4)
+    with BinancePaperBroker(
+        database, client, market_type="futures", taker_fee_bps=10
+    ) as broker:
+        first, _ = broker.open_position(_position())
+        second, _ = broker.open_position(replace(_position(), id="position-2"))
+        assert first is not None and second is not None
+        store.record_open(first)
+        store.record_open(second)
+        assert broker.close_position(first, reason="offline first")[0] is not None
+        assert broker.close_position(second, reason="offline second")[0] is not None
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+
+    def options(report, witness):
+        return dict(
+            market_type="futures",
+            close_intent_id=witness.close_intent_id,
+            expected_position_pair_sha256=report.position_pair_sha256,
+            expected_event_sha256=witness.event_sha256,
+        )
+
+    report = inspect_binance_paper_positions(store, database, market_type="futures")
+    first_witness, second_witness = report.retained_close_evidence
+    journal_before = database.read_bytes()
+    assert (
+        apply_paper_close_recovery(store, **options(report, first_witness)) == "applied"
+    )
+
+    with pytest.raises(ValueError, match="position pair differs"):
+        apply_paper_close_recovery(store, **options(report, second_witness))
+
+    refreshed = inspect_binance_paper_positions(store, database, market_type="futures")
+    assert refreshed.retained_close_evidence == (second_witness,)
+    assert (
+        apply_paper_close_recovery(store, **options(refreshed, second_witness))
+        == "applied"
+    )
+    opens, trades = store.load_snapshot(strict=True)
+    assert opens == []
+    assert [item.paper_close_intent_id for item in trades] == [
+        first_witness.close_intent_id,
+        second_witness.close_intent_id,
+    ]
+    assert database.read_bytes() == journal_before
+    assert client.calls == ["BTCUSDT"] * 4
+
+
+@pytest.mark.parametrize(
+    ("replacement", "message"),
+    [
+        ({"market_type": "margin"}, "market_type"),
+        ({"close_intent_id": "unqualified ID"}, "intent ID"),
+        ({"expected_position_pair_sha256": "bad"}, "position pair SHA"),
+        ({"expected_event_sha256": "bad"}, "event SHA"),
+    ],
+)
+def test_paper_application_rejects_malformed_arguments_before_opening_storage(
+    tmp_path, replacement, message
+):
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store = PositionsStore(tmp_path)
+    options = dict(
+        market_type="futures",
+        close_intent_id="paper-close",
+        expected_position_pair_sha256="0" * 64,
+        expected_event_sha256="1" * 64,
+    )
+    with pytest.raises(ValueError, match=message):
+        apply_paper_close_recovery(store, **{**options, **replacement})
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("damage", ["missing-event", "invalid-hash"])
+def test_paper_application_retains_the_original_pair_when_the_event_is_unverifiable(
+    tmp_path, damage
+):
+    from contextlib import closing
+
+    import duckdb
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, _, options = _retained_paper_close_fixture(tmp_path, 1.0)
+    AutonomousControl(tmp_path / "state.json").write(STATE_STOPPING, execution="paper")
+    if damage == "missing-event":
+        options["close_intent_id"] = "paper-close-not-in-original-journal"
+        message = "event is unavailable"
+    else:
+        with closing(duckdb.connect(str(journal))) as connection:
+            connection.execute(
+                "UPDATE paper_order_event SET event_sha256 = ? WHERE intent_id = ?",
+                ["0" * 64, options["close_intent_id"]],
+            )
+        message = "failed integrity checks"
+    original = {path: path.read_bytes() for path in (journal, store.open_path)}
+
+    with pytest.raises(ValueError, match=message):
+        apply_paper_close_recovery(store, **options)
+    assert {path: path.read_bytes() for path in original} == original
+    assert not store.ledger_path.exists()
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_recovery_projects_short_pnl_and_allocates_the_existing_entry_fee():
+    from dataclasses import replace
+
+    from simple_ai_trading.binance_paper import project_paper_close
+
+    position = replace(_position(quantity=2.0), side="SHORT", entry_fees=2.0)
+    trade = project_paper_close(
+        position,
+        opening_intent_id="paper-short-open",
+        close_intent_id="paper-short-close",
+        filled_quantity=Decimal("1"),
+        average_fill_price=Decimal("90"),
+        fee_quote=Decimal("0.5"),
+        execution_time_ms=12,
+        state="CLOSE_PENDING",
+        reason="offline Short close",
+    )
+    assert trade.side == "SHORT"
+    assert trade.fees == 1.5
+    assert trade.realized_pnl == 8.5
+    assert trade.realized_pnl_pct == 0.085
+    assert trade.closed_at_ms == 12

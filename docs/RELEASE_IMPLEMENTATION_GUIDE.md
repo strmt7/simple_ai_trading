@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The integrated paper recovery and journal candidate passed 11,776 tests with 91 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#paper-journal-integrity-and-terminal-stop) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Local Linux | The paper application and documentation candidate passed 11,785 tests with 91 skips and zero errors. The eight original-input failures remain. Two README checks caught missing references and passed after correction. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#explicit-application-of-retained-paper-closes) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
 | Hosted Linux | `8f0328c8` passed 11,646 tests with 98 skips, eight exact original-input failures and zero errors. All 46 changed executable lines, the POSIX launcher and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332683587) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
 | Native Windows | `8f0328c8` passed the native smoke and recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332684582) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332684311) |
@@ -22,7 +22,7 @@ GitHub connector. The user owns release approval.
 | Python runtime | The base lock selects a published NumPy wheel on Python 3.14. The hosted and local installed scopes each passed 126 tests with 16 optional skips on `e7ec9d5`. Python 3.12 passed all 19 native HftBacktest normalization cases with the original NumPy pin. | Qualify accelerated features on their intended device profiles. [Runtime compatibility](review/2026-12-02/python-runtime-compatibility/review.md) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855656) |
 | SQLite runtime | Installed Linux and managed Windows accepted SQLite 3.53.1. An independent process latched Stop while a reader held its original snapshot. The same candidate gate rejected the previous Windows interpreter's SQLite 3.50.4. | Verify the actual runtime on each supported clean host and during replacement. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| CLI contracts | The installed launcher, source verification and native metadata use one entry-point parser builder. The candidate kept 111 command routes, the native header and the installed local reports. Verification compares the console launcher's complete root help against the source parser. Positions and paired diagnostics run independently of strategy imports. | Qualify the declared launcher and generated native header during clean deployment and package replacement. [Command discovery and local report verification](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports) |
+| CLI contracts | The installed launcher and native metadata use the same parser. The paper close recovery command brings the contract to 112 routes. Position reports run with the Binance HTTP client and numerical command handlers unavailable. | Qualify the declared launcher and generated native header during clean deployment and package replacement. [Command discovery](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports) · [Paper recovery command](review/2026-12-02/runtime-architecture/review.md#explicit-application-of-retained-paper-closes) |
 | Position reporting | The installed CLI and shell retain separate recognized quote totals. An unreadable position projection returns unavailable before rendering a table, reporting statistics or evaluating a local close request. | Repeat with the selected migrated profile and check that original quote units and retained positions survive replacement. [Position verification](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports) |
 | Typed ledger values | Position storage verifies cash types before publication and accounting. Reports preserve counts and quote units when aggregation is outside the supported numeric range. | Rehearse profile upgrade with a damaged ledger and original evidence retained for reconciliation. [Typed cash verification](review/2026-12-02/runtime-architecture/review.md#typed-cash-values-in-the-position-ledger) |
 | Learning evidence | Position reports verify feedback against the selected ledger and preserve the original feedback when its ledger is missing. The coordinator and default Model Lab use closed-trade evidence. | Rehearse profile replacement with missing or edited feedback inputs, pending recovery and two recognized quote units. [Close and feedback verification](review/2026-12-02/runtime-architecture/review.md#retained-profile-evidence-and-close-quantities) |
@@ -323,13 +323,18 @@ build metadata, license and README. The inventory receipt SHA-256 was
    original venue, symbol, side, quantity and native fee unit before
    reconstructing the aggregate. Keep the report unresolved when more than
    one retained fill could explain the discrepancy.
-3. Implement explicit recovery application under Stop. Reuse the paired position writer,
-   bind publication to the reviewed original bytes and record the applied
-   child intent so an interrupted retry leaves one accounting result.
-4. Exercise zero, partial and full paper fills, lost local projection,
+3. Use `recover-paper-close --apply` under paper Stop with the reviewed child
+   intent and both SHA-256 digests. The paired writer checks the open and
+   closed bytes again before replacing them. Reapplying the same intent and
+   evidence returns the recorded receipt. Refresh the report between distinct
+   lots because each successful application changes the position-pair digest.
+   [Application procedure](RUNTIME_CONTROL_STORAGE.md#apply-a-reviewed-paper-close)
+4. Repeat installed-profile acceptance on the supported Windows host. Check
+   zero, partial and full paper fills, misplaced or incomplete projections,
    concurrent inventory changes and interruption after durable application.
-   Confirm that reapplication uses the retained receipt and adds zero new
-   broker requests. Keep the paper and signed recovery authorities distinct.
+   Confirm that reapplication preserves one receipt and adds zero new broker
+   requests. Reconcile any remaining signed obligations through their
+   original execution scope.
    [Paper execution journal](../src/simple_ai_trading/paper_execution.py) · [Position transactions](../src/simple_ai_trading/position_transactions.py)
 
 ## 5. Qualify evidence and models

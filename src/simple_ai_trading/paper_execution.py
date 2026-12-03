@@ -1079,7 +1079,22 @@ class PaperOrderJournal:
         venue: str,
         applied_intent_ids: Collection[str],
     ) -> tuple[PaperOrderSnapshot, ...]:
-        """Read up to two distinct retained positive closes to detect ambiguity."""
+        """Read up to two distinct retained positive closes to detect ambiguity.
+
+        Args:
+            opening_intent_id: Original paper intent whose lot was reduced.
+            venue: Exact venue partition for the retained close.
+            applied_intent_ids: Close identifiers already booked in the
+                verified local closed projection.
+
+        Returns:
+            At most two latest positive fill snapshots in intent order. A
+            second candidate is enough to identify an ambiguous projection.
+
+        Raises:
+            ValueError: The original intent or venue is invalid.
+            duckdb.Error: The retained journal cannot be queried.
+        """
         parent = _identifier(opening_intent_id, name="opening_intent_id")
         scope = _identifier(venue, name="venue")
         rows = self.connection.execute(
@@ -1132,7 +1147,20 @@ class PaperOrderJournal:
         ).fetchall()
 
     def reconcile(self, venue: str | None = None) -> PaperReconciliationReport:
-        """Derive bot-owned inventory and unresolved orders from the hash chain."""
+        """Derive bot-owned inventory and unresolved orders from the hash chain.
+
+        Args:
+            venue: A venue identifier, or None to reconcile every venue
+                in the existing journal.
+
+        Returns:
+            Open inventory in base units, blocking intents and integrity
+            or ownership errors. Failed integrity leaves inventory unknown.
+
+        Raises:
+            ValueError: The venue identifier is invalid.
+            duckdb.Error: The journal snapshot cannot be read.
+        """
 
         normalized_venue = None
         if venue is not None:

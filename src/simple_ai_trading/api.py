@@ -35,6 +35,7 @@ from .binance_execution_scope import (
     BinanceExecutionScope,
     parse_execution_id,
 )
+from .market_data import Candle as Candle
 
 BINANCE_SPOT_LIVE = "https://api.binance.com"
 BINANCE_FUTURES_LIVE = "https://fapi.binance.com"
@@ -246,21 +247,6 @@ def _validated_client_order_id(value: str) -> str:
             "without surrounding whitespace"
         )
     return value
-
-
-@dataclass(frozen=True)
-class Candle:
-    open_time: int
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
-    close_time: int
-    quote_volume: float = 0.0
-    trade_count: int = 0
-    taker_buy_base_volume: float = 0.0
-    taker_buy_quote_volume: float = 0.0
 
 
 @dataclass(frozen=True)

@@ -296,7 +296,19 @@ class BinanceRecoveryReadClient:
 def closing_collection_sha256(
     store: PositionsStore, *, scope: BinanceExecutionScope, client_id: str
 ) -> str:
-    """Inspect the exact unresolved request in one noncreating journal snapshot."""
+    """Inspect the exact unresolved request in one noncreating journal snapshot.
+
+    Args:
+        store: Position store sharing the original close intent journal.
+        scope: Account and product scope bound to that journal.
+        client_id: Exact unresolved closing client order ID.
+
+    Returns:
+        The SHA-256 digest of the retained request.
+
+    Raises:
+        OpenIntentError: The identity or unresolved request is unavailable.
+    """
     validate_closing_client_id(client_id)
     try:
         with closing(store.opening_intents._connect()) as connection:
@@ -373,10 +385,32 @@ def collect_stopped_closing_recovery(
     credential_provider: Callable[[], tuple[str, str]] | None = None,
     progress: RecoveryReadProgress | None = None,
 ) -> ClosingRecoveryEvidence:
-    """Collect under ownerless Stop; retain uncertainty, never apply or rearm.
+    """Collect exact closing evidence while holding ownerless Stop.
 
-    Calling this API is a separate authenticated read operation. It does not
-    obtain credentials, establish account authority or authorize future calls.
+    Reuse an existing retained receipt when it matches the request. A fresh
+    collection is a separate authenticated read and retains its exact evidence
+    for later application. The original Stop remains latched.
+
+    Args:
+        store: Store rooted at the original execution profile.
+        scope: Exact account and product scope.
+        client_id: Exact unresolved closing client order ID.
+        expected_request_sha256: Digest from the original pending inspection.
+        control: Runtime control holding the ownerless Stop guard.
+        api_key: Explicit key for the pinned account.
+        api_secret: Explicit secret accompanying the key.
+        execution_enrollment_path: Existing ownership enrollment override.
+        timeout_seconds: Aggregate recovery read budget in seconds.
+        credential_provider: Optional supplier for one explicit credential
+            pair. Supply either this provider or the key and secret.
+        progress: Optional fresh progress object updated by this operation.
+
+    Returns:
+        The retained terminal close evidence bound to the exact request.
+
+    Raises:
+        OpenIntentError: Ownership, Stop, request or terminal evidence is
+            unavailable or incompatible.
     """
     progress, timeout_seconds = _collection_inputs(
         control,
@@ -468,7 +502,31 @@ def collect_stopped_opening_recovery(
     credential_provider: Callable[[], tuple[str, str]] | None = None,
     progress: RecoveryReadProgress | None = None,
 ) -> TerminalFillEvidence:
-    """Collect the original pending opening through an owned read-only worker."""
+    """Collect the original pending opening through an owned read-only worker.
+
+    Reuse the retained terminal evidence if the exact match still holds.
+    A fresh collection uses its own authenticated reader under ownerless Stop.
+
+    Args:
+        store: Store rooted at the original execution profile.
+        scope: Exact account and product scope.
+        expected_request_sha256: Digest from the original pending inspection.
+        control: Runtime control holding the ownerless Stop guard.
+        api_key: Explicit key for the pinned account.
+        api_secret: Explicit secret accompanying the key.
+        execution_enrollment_path: Existing ownership enrollment override.
+        timeout_seconds: Aggregate recovery read budget in seconds.
+        credential_provider: Optional supplier for one explicit credential
+            pair. Supply either this provider or the key and secret.
+        progress: Optional fresh progress object updated by this operation.
+
+    Returns:
+        The retained opening fill evidence bound to the exact request.
+
+    Raises:
+        OpenIntentError: Ownership, Stop, request or terminal evidence is
+            unavailable or incompatible.
+    """
     progress, timeout_seconds = _collection_inputs(
         control,
         expected_request_sha256,

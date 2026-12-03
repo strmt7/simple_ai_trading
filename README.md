@@ -11,38 +11,27 @@
 [![andrej-karpathy-skills](https://img.shields.io/static/v1?label=&message=andrej-karpathy-skills&color=555&logo=github&logoColor=white)](https://github.com/multica-ai/andrej-karpathy-skills)
 <!-- END GENERATED BADGES -->
 
-Simple AI Trading is a Windows-first day-trading research platform for BTC,
-ETH, and SOL. It provides one Python backend, a CLI, and a native Win32 operator
-app. Both interfaces consume the same generated command contract.
+Simple AI Trading is a Windows-first research and operator application for
+BTC, ETH, and SOL. Its CLI and native Win32 application share the same Python
+backend and generated command contract. The repository is in development.
 
-> **Development status:** There are no published releases. No model currently
-> has demonstrated production-grade profitability or live-money authority. Binance
-> execution is limited to paper, testnet, or Demo Trading. The independent
-> Polymarket boundary is disabled by default. Do not use this software to protect
-> capital or assume positive returns.
-
-## What Exists Today
-
-| Area | Current state |
+| Surface | Available workflow |
 | --- | --- |
-| Binance | BTC/ETH/SOL paper and testnet/Demo workflows |
-| Polymarket | Independent BTC execution infrastructure; disabled and unpromoted |
-| Risk | Deterministic ownership, reconciliation, loss, liquidity, and Stop gates |
-| Models | Causal research pipelines with sealed evidence; no accepted trading edge |
-| AI | Local multibillion-model risk overlay; veto/downsize only, never order authority |
-| Interfaces | Shared CLI/backend plus native Win32 app with generated parity checks |
-| Data | Source-bound SQLite/DuckDB evidence with explicit UTC cutoffs and checksums |
+| Binance | Paper simulation, testnet and Demo Trading within the configured account and market scope |
+| Polymarket | Independent BTC research and execution boundary, disabled by default |
+| Operator controls | Profile-scoped status, owned execution, durable Stop and retained evidence for recovery |
+| Models | Causal research, sealed holdouts and recorded acceptance decisions |
+| Local AI | An optional risk overlay that can veto or reduce a proposal within deterministic controls |
 
-The system fails closed when market data, ownership, account state, execution
-costs, model provenance, or API capacity cannot be verified. It never treats a
-backtest, paper result, model score, or AI opinion as a guarantee.
+The current research registry records zero qualified stable edges. Treat
+paper results and model scores as research evidence. [Current evidence](docs/README.md#research-and-evidence)
 
-## Install
+## Install from source
 
-On Windows, use CPython 3.11+ as the bootstrap interpreter. The installer downloads
-the locked package manager, a private Python 3.13 interpreter and missing project
-dependencies automatically. It uses application-owned storage, verifies package
-hashes and leaves host installations and running environments alone:
+On Windows, start with CPython 3.11 or newer. The installer provisions a
+locked package manager, a private Python 3.13 interpreter and dependencies
+in application-owned storage. It verifies package hashes and reports the
+exact interpreter to use.
 
 ```powershell
 $installation = python tools/install_environment.py | ConvertFrom-Json
@@ -51,179 +40,129 @@ $env:SIMPLE_AI_TRADING_PYTHON = $installation.python
 & $installation.python -m simple_ai_trading --help
 ```
 
-Pass `--storage <application-owned-directory>` to choose storage or repeated
-`--extra` options to select declared features. A changed lock or feature profile
-gets a separate environment. GPU and DirectML profiles remain separate. Nothing
-registers a service, startup hook or recurring task. An incomplete installation is
-retained for diagnosis and cannot overwrite a runtime; choose new owned storage
-for recovery. Visual Studio C++ Build Tools remain an explicit Windows native
-build prerequisite. The installer does not install system components.
+Use `--storage <directory>` to choose application-owned storage. Each lock
+and feature profile receives a separate environment. A failed installation
+can be diagnosed in its original directory. Choose fresh storage to repeat
+setup after an unrecoverable installation failure.
 
-For an explicitly managed development environment on a supported platform,
-install [uv](https://docs.astral.sh/uv/) `0.13.7` (accepted range
-`>=0.12.1,<0.14`), then sync the lock:
+For an existing development checkout, install uv 0.13.7 and synchronize
+the lock. The installer accepts uv releases from 0.12.1 through 0.13.x.
 
-```powershell
+```text
 uv sync --locked --group test
+uv run --locked simple-ai-trading --help
 ```
 
-The base package supports CPython 3.11 through 3.14. The `microstructure`
-extra uses HftBacktest on Python 3.11 through 3.13. On Python 3.14,
-`microstructure-capture --no-convert` captures raw data without HftBacktest
-conversion.
+The base package supports CPython 3.11 through 3.14. HftBacktest conversion
+uses the `microstructure` extra on Python 3.11 through 3.13. On Python 3.14,
+`microstructure-capture --no-convert` retains raw capture output. GPU and
+DirectML are separate feature profiles. [Compute portability](docs/DIRECTML_GPU.md) · [Dependency and package checks](docs/release.md)
 
-Add the current PyTorch accelerator stack when the host supports it:
+## Local diagnostics and profile selection
 
-```powershell
-uv sync --locked --extra gpu --extra foundation-ai --extra polymarket-live --extra reporting --group test
+Run these commands from the environment serving the application.
+
+```text
+uv run --locked simple-ai-trading compute
+uv run --locked simple-ai-trading status --compact
+uv run --locked simple-ai-trading doctor
+uv run --locked simple-ai-trading autonomous --help
 ```
 
-CPU remains available for non-AI operation. The Windows `directml` extra now
-packages ONNX Runtime DirectML only; it does not claim that current PyTorch
-training runs through DirectML. See [Compute portability](docs/DIRECTML_GPU.md).
+Select the same autonomous data directory when checking an existing session
+from a different working directory or installation. It contains the state
+marker, position pair and execution evidence for that session. Quote the
+path when it contains spaces.
 
-## First Check
-
-```powershell
-uv run simple-ai-trading doctor
-uv run simple-ai-trading compute
-uv run simple-ai-trading ai
-uv run simple-ai-trading status --compact
-uv run simple-ai-trading universe
-uv run simple-ai-trading risk --paper
+```text
+simple-ai-trading autonomous status --data-dir "<original-profile>"
+simple-ai-trading positions --data-dir "<original-profile>" --stats
 ```
 
-Do not start a session while any command reports a block. The default risk
-profile is `conservative`, AI is requested but remains gated, and profit
-reinvestment is off.
+The paper recovery report compares the original position pair with the
+existing paper journal once the writer has exited. Use `spot` or `futures`
+to match the session. A pending paired replacement or an unreadable journal
+appears as unavailable. [Profile and recovery procedures](docs/RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory)
 
-## Windows App
+```text
+simple-ai-trading positions --data-dir "<original-profile>" --paper-recovery spot
+```
+
+## Paper and testnet operation
+
+Choose the approved market and account scope, verify data health and
+resolve any pending order or position obligations before Start. The
+non-mainnet runbook covers configuration, reconciliation and observable
+Stop behavior. [Binance runbook](LIVE_TESTNET_RUNBOOK.md) · [Simulation assumptions](docs/LIVE_MARKET_SIMULATION.md)
+
+The conservative, regular and aggressive profiles have futures leverage
+defaults of 5x, 10x and 15x. The application caps leverage at 20x and keeps
+Spot at 1x. The amount traded is subject to liquidity, drawdown,
+ownership, reconciliation and model gates. Profit reinvestment is off by
+default and requires an explicit acknowledgement to enable.
+
+A paper Stop can remain in `STOPPING` while the position pair or retained
+journal still shows an obligation. Review the selected profile before
+interpreting the Stop result. [Runtime and Stop storage](docs/RUNTIME_CONTROL_STORAGE.md)
+
+## Native Windows application
+
+Build with installed Visual Studio C++ Build Tools, then launch the
+application from the checkout.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\build_native_windows.ps1
 .\run-gui.cmd
 ```
 
-The app groups work by operator intent: Overview, Trading, Research, Risk,
-Data, System, and Settings. Start, Pause, Stop Binance, and Stop Polymarket are
-separate controls. Advanced commands remain available without turning the main
-screen into a command list.
+The Overview, Trading, Research, Risk, Data, System and Settings pages use
+the generated backend command contract. A contract mismatch blocks Start
+and advanced workflows while preserving Pause and Stop. Binance and
+Polymarket each have a separate Stop control. [Windows build and package](docs/release.md)
 
-The backend contract hash is checked at startup. A mismatch blocks Start and
-expert workflows while preserving Pause and Stop. CPU-only mode warns and
-disables AI. The footer reports cached Binance API-budget telemetry without
-polling continuously.
-
-## Day-Trading Workflow
-
-```powershell
-# Paper/testnet preflight
-uv run simple-ai-trading universe
-uv run simple-ai-trading reconcile
-uv run simple-ai-trading risk --paper
-
-# Research from verified local data
-uv run simple-ai-trading data-health --json
-uv run simple-ai-trading model-lab --market futures --quote-asset USDT --interval 1s
-uv run simple-ai-trading backtest-chart --output data/backtest-performance.svg
-
-# Autonomous paper session
-uv run simple-ai-trading autonomous start --paper
-uv run simple-ai-trading autonomous status
-uv run simple-ai-trading autonomous pause
-uv run simple-ai-trading autonomous stop
-```
-
-Run `uv run simple-ai-trading --help` for the complete command surface. The
-native app exposes the same parser-generated options.
-
-## Risk Profiles
-
-| Profile | Futures leverage default | Behavior |
-| --- | ---: | --- |
-| Conservative | `5x` | Tightest drawdown, unpredictability, sizing, and cooldown controls |
-| Regular | `10x` | Moderate risk budgets and cooldowns |
-| Aggressive | `15x` | Wider budgets, still bounded by every hard control |
-
-Spot remains `1x`; the application ceiling is `20x`. Leverage is a risk limit,
-not a source of edge. The actual size may be reduced to zero by liquidity,
-drawdown, regime, ownership, reconciliation, or model gates.
-
-Profit reinvestment is disabled by default. Enabling it requires an explicit
-warning acknowledgement because compounding increases loss exposure as well as
-return exposure.
-
-## Safety Model
+## Execution and research controls
 
 ```mermaid
 flowchart LR
-    D["Verified market data"] --> M["Causal model proposal"]
-    M --> A["Optional AI veto or reduction"]
-    A --> R["Deterministic risk controls"]
-    O["Owned-order ledger"] --> R
-    X["Fresh venue reconciliation"] --> R
-    R -->|all checks pass| E["Venue-specific executor"]
-    R -->|unknown or unsafe| B["Block, wait, or close"]
+    D["Verified source data"] --> P["Model proposal"]
+    P --> A["Optional AI veto or reduction"]
+    A --> R["Deterministic admission"]
+    O["Owned order and position evidence"] --> R
+    V["Current venue reconciliation"] --> R
+    R -->|eligible| E["Scoped executor"]
+    R -->|blocked| S["Block, wait, or reconcile"]
     E --> O
+    S --> O
 ```
 
-Key invariants:
+Venue evidence must establish order ownership, fills, fees and inventory.
+The execution writer and Stop authority remain independent of model and AI
+availability. API usage at or above 80% of a known limit blocks a new
+automatic session. Reconnect starts with reconciliation, then observes
+fresh market state before admitting more action.
+[Capital protection](docs/CAPITAL_PROTECTION_ARCHITECTURE.md) · [Polymarket execution](docs/POLYMARKET_LIVE_EXECUTION.md)
 
-- Only provably bot-owned orders and positions may be changed.
-- Stop is venue-specific, single-writer, and never depends on AI.
-- Unknown order, fill, fee, balance, or redemption state blocks new exposure.
-- Reconnect recovery reconciles first, observes fresh market state, then decides.
-- API usage at or above 80% of a known limit blocks a new automatic session.
-- Backtests include source-specific spread, liquidity, latency, fees, impact,
-  and adverse execution assumptions; missing evidence lowers authority.
-- Polymarket promotion requires model-bound after-cost evidence across bullish,
-  bearish, sideways, choppy, volatility, liquidity, and execution-stress slices.
-- No future label, book, fill, resolution, or PnL may enter live inference.
+The research pipeline verifies source availability, cost assumptions,
+chronological splits and terminal holdouts.
+Feature contract `l1-tape-causal-v8` defines the 107-feature order for the
+Binance exact-BBO path. The evidence pages link the accepted inputs,
+rejected candidates and remaining qualification.
+[Binance evidence](docs/model-research/action-value/latest-status/README.md) · [Polymarket evidence](docs/model-research/polymarket/latest/README.md) · [Model validation](docs/MODEL_AND_SIGNAL_VALIDATION.md)
 
-Full contracts: [live simulation](docs/LIVE_MARKET_SIMULATION.md),
-[Binance runbook](LIVE_TESTNET_RUNBOOK.md), and
-[Polymarket execution](docs/POLYMARKET_LIVE_EXECUTION.md).
+## Develop and verify
 
-## Evidence
-
-The latest charts are generated from canonical CSV/JSON, not edited by hand:
-
-- [Current Binance model status and progress](docs/model-research/action-value/latest-status/README.md)
-- [Latest completed Binance model metrics](docs/model-research/action-value/latest/README.md)
-- [Polymarket model status and charts](docs/model-research/polymarket/latest/README.md)
-- [Local AI comparison evidence](docs/ai/risk-review/latest/comparison.json)
-- [Model validation rules](docs/MODEL_AND_SIGNAL_VALIDATION.md)
-
-The current exact-BBO research path uses Feature contract `l1-tape-causal-v8`
-with a fixed 107-feature order. No v16 artifact is accepted or claimed
-profitable. Round 72 was rejected; Rounds 73-76 produced no model or P&L result.
-Current Polymarket research likewise grants no paper, testnet, or live trading
-authority.
-
-## Documentation
-
-Start with the [documentation map](docs/README.md). It separates operator
-guides, safety contracts, architecture, model research, and machine evidence so
-the README can remain short without discarding technical detail.
-
-For a fresh development session, read the authoritative
-[continuation guide](docs/CONTINUATION.md) before changing code or evidence.
-
-## Development
-
-```powershell
+```text
 uv run --locked ruff check .
-uv run --locked ruff format --check path\to\changed.py
-uv run --with vulture==2.16 python tools\vulture_check.py
-uv run --locked python tools\update_readme_badges.py --check
+uv run --locked ruff format --check path/to/changed.py
+uv run --locked python tools/update_readme_badges.py --check
 uv run --locked python -m tools.prepare_test_history
 uv run --locked python -m pytest -q
 ```
 
-Use only `main`. See [CONTRIBUTING.md](CONTRIBUTING.md),
-[agent workflows](docs/AGENT_WORKFLOWS.md), and
-[release instructions](docs/release.md). The manual `beta-release` workflow
-builds and verifies the Windows prerelease package.
+Development takes place on `main`. Read the contribution standard and
+runtime work plan for code review, documentation, release acceptance and
+outstanding environment requirements.
+[Contributing](CONTRIBUTING.md) · [Documentation](docs/README.md) · [Implementation guide](docs/RELEASE_IMPLEMENTATION_GUIDE.md)
 
-For broad code discovery, use the `cocoindex-code-search` procedure in the
-agent workflows; use `rg` for exact text and symbol searches.
+Use the `cocoindex-code-search` procedure for broad source discovery and
+`rg` for exact paths, text and symbols. [Agent workflows](docs/AGENT_WORKFLOWS.md)

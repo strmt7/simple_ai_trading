@@ -470,3 +470,10 @@ def test_latest_features_are_stable_across_cache_depths() -> None:
     assert tail
     assert full[-1].timestamp == tail[-1].timestamp
     assert full[-1].features == pytest.approx(tail[-1].features)
+
+
+def test_candle_type_is_shared_with_the_legacy_api_import():
+    from simple_ai_trading import market_data
+    from simple_ai_trading.api import Candle
+
+    assert Candle is market_data.Candle

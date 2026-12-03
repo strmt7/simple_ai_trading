@@ -1,60 +1,55 @@
 # Documentation
 
-This index is the human entry point. JSON, CSV, and generated SVG files are
-evidence, not prose documentation; their bytes remain stable so results can be
-reproduced and audited.
+## Run or recover a session
 
-## Operate
-
-| Need | Read |
+| Task | Guide |
 | --- | --- |
-| Install or choose compute | [Compute portability](DIRECTML_GPU.md) |
-| Run Binance paper/testnet | [Non-mainnet runbook](../LIVE_TESTNET_RUNBOOK.md) |
-| Understand execution realism | [Live-market simulation](LIVE_MARKET_SIMULATION.md) |
-| Use Polymarket paper mode | [Polymarket paper trading](POLYMARKET_PAPER_TRADING.md) |
-| Inspect the disabled live boundary | [Polymarket execution](POLYMARKET_LIVE_EXECUTION.md) |
-| Build a beta release | [Release guide](release.md) |
+| Install from source and verify the local runtime | [Getting started](../README.md#install-from-source) |
+| Select CPU, GPU or DirectML | [Compute portability](DIRECTML_GPU.md) |
+| Configure Binance paper, testnet or Demo Trading | [Binance runbook](../LIVE_TESTNET_RUNBOOK.md) |
+| Reopen the original profile, Stop and inspect retained obligations | [Runtime control and storage](RUNTIME_CONTROL_STORAGE.md) |
+| Verify paper latency, costs and fill assumptions | [Live-market simulation](LIVE_MARKET_SIMULATION.md) |
+| Run a Polymarket paper investigation | [Polymarket paper trading](POLYMARKET_PAPER_TRADING.md) |
+| Review the Polymarket execution boundary | [Polymarket execution](POLYMARKET_LIVE_EXECUTION.md) |
+| Prepare and verify a release candidate | [Package workflow](release.md) · [Release implementation guide](RELEASE_IMPLEMENTATION_GUIDE.md) |
 
-## Understand
+## Understand the architecture
 
-| Topic | Read |
+| Topic | Guide |
 | --- | --- |
-| Architecture and open-source comparison | [Repository comparison](SIMILAR_TRADING_REPOS_REVIEW.md) |
-| Data provenance and cutoff rules | [Data provenance policy](DATA_PROVENANCE_POLICY.md) |
-| Model promotion and contamination controls | [Model validation](MODEL_AND_SIGNAL_VALIDATION.md) |
-| Current model program | [Research and optimization](MODEL_RESEARCH_AND_OPTIMIZATION.md) |
+| Order ownership, Stop, recovery and release acceptance | [Capital protection](CAPITAL_PROTECTION_ARCHITECTURE.md) |
+| Data provenance and time cutoffs | [Data provenance policy](DATA_PROVENANCE_POLICY.md) |
+| Chronological evaluation, promotion and contamination controls | [Model and signal validation](MODEL_AND_SIGNAL_VALIDATION.md) |
 | Model and AI selection | [AI model selection](AI_MODEL_SELECTION.md) |
 | External integration boundaries | [Integrations](INTEGRATIONS_PLAN.md) |
-| Security reporting | [Security policy](../SECURITY.md) |
+| Related open-source architecture | [Repository comparison](SIMILAR_TRADING_REPOS_REVIEW.md) |
+| Report a security issue | [Security policy](../SECURITY.md) |
 
-## Current Evidence
+## Research and evidence
 
-- [Binance latest status](model-research/action-value/latest/README.md) links to
-  source CSV/JSON and generated performance charts.
-- [Polymarket latest status](model-research/polymarket/latest/README.md) records
-  the current rejected, open, and blocked experiments.
-- [Local AI comparison](ai/risk-review/latest/comparison.json) is the canonical
-  machine-readable comparison. No AI model currently has order authority.
-- [Microstructure availability](microstructure/availability.json) records the
-  exact public archive boundary used by event-level research.
+- The [Binance status page](model-research/action-value/latest-status/README.md)
+  records the current decision and links [completed metrics and charts](model-research/action-value/latest/README.md).
+- The [Polymarket status page](model-research/polymarket/latest/README.md)
+  records rejected, open and blocked experiments.
+- The [local AI comparison](ai/risk-review/latest/comparison.json) records
+  the observed model comparison.
+- [Microstructure availability](microstructure/availability.json) records
+  the public archive boundary used for event-level research.
 
-Historical round files are intentionally retained. They are useful for audit
-and failure analysis, but they do not describe the current product unless a
-current-status document links to them.
+Research receipts, raw evidence, generated charts and frozen rounds retain
+their original source bindings. Current status pages identify which results
+are relevant to the maintained application. [Research program](MODEL_RESEARCH_AND_OPTIMIZATION.md)
 
-## Contribute
+## Develop and review
 
-- [Continuation guide](CONTINUATION.md) is the authoritative current state and
-  ordered handoff for a new development session.
-- [Agent start](AGENT_START.md) routes code changes to the smallest canonical
-  evidence surface.
-- [Agent workflows](AGENT_WORKFLOWS.md) defines lint, test, documentation, and
-  imported-tool contracts.
-- [Main-only policy](MAIN_ONLY_BRANCH_POLICY.md) requires development on
-  `main` and removal of temporary remote branches after verified integration.
-- [AI commit identity](AI_COMMIT_IDENTITY.md) defines the required automated
-  Git author and committer.
+- Start with the [contribution standard](../CONTRIBUTING.md) and
+  [current continuation](CONTINUATION.md).
+- Use the [development plan](DEVELOPMENT_PLAN.md) and
+  [work graph](DEVELOPMENT_WORK_GRAPH.json) for implementation and verification.
+- Follow the [agent workflows](AGENT_WORKFLOWS.md),
+  [main-only policy](MAIN_ONLY_BRANCH_POLICY.md) and
+  [publication contract](AI_COMMIT_IDENTITY.md).
 
-When prose and executable behavior disagree, source, tests, parser-generated
-help, and hash-bound evidence take precedence. Update the prose in the same
-commit that changes the behavior.
+Check behavior against the current source, generated command help and
+relevant tests before changing an operational claim. Record the revision,
+scope and remaining checks in the linked review evidence.

@@ -7409,7 +7409,7 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                     minimum_price=required("limit_price"),
                     submission_latency_ms=int(required("latency_ms")),
                 )
-                operation["close"] = None if closed is None else asdict(closed)
+                operation["close"] = None if closed is None else closed.ledger_payload()
                 operation["execution"] = asdict(result)
             elif action == "settle":
                 opening_id = required("opening_intent_id")
@@ -14899,6 +14899,12 @@ def command_autonomous(args: argparse.Namespace) -> int:
         )
         return 0
     return command_autonomous_control(args)
+
+
+def command_recover_paper_close(args: argparse.Namespace) -> int:
+    from .autonomous_operator_cli import command_recover_paper_close as recover
+
+    return recover(args)
 
 
 def command_positions(args: argparse.Namespace) -> int:

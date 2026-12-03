@@ -1412,6 +1412,58 @@ passed 181 checks with module byte parity. Its SHA-256 was
 The source distribution SHA-256 was
 `e622c0eb6d7255f22aece3036c7aba20719e1f6020815b3915dea42549055e16`.
 
+## Explicit application of retained paper closes
+
+The operator supplies the reviewed closing intent and both position and
+event digests after stopping the original paper profile. The application
+holds the original journal read-only, verifies the retained event and
+rechecks the position digest and signed obligations inside the paired
+writer. It uses the same fee allocation and realized P&L calculation as an
+ordinary paper close. A retry of the same review returns the existing
+record. Recovered closes record a receipt digest. Ordinary closes keep
+their existing persisted shape.
+
+Synthetic fixtures exercised full and partial closes, both P&L directions,
+stale position pairs, competing writers, interruption between the two
+projections, separate retained lots and pending signed obligations. The
+journal bytes and the original number of book requests remained unchanged
+through application. `recover-paper-close` adds one command route and
+the native contract SHA-256 is
+`98b0627faae8f85124d2e2821606762d44bd7e06304b419ee2bc69195c965773`.
+[Operator application](../../../RUNTIME_CONTROL_STORAGE.md#apply-a-reviewed-paper-close)
+
+The OHLCV record now lives with local market normalization. The legacy
+`api.Candle` import still returns the same type. The retained paper report
+can start in an isolated process with the Binance HTTP module and numerical
+handlers unavailable.
+
+The documentation pass replaced the main onboarding page, operator runbook
+and documentation index, and added a uniform function contract example.
+The baseline identified 4,924 public callables across 604 runtime modules,
+of which 1,506 had a docstring. The new contracts document the paper,
+paired-write and bounded HTTP boundaries in the existing Python format.
+The relative-target scan checked 1,306 link occurrences across 365 tracked
+Markdown files. All 88 missing targets came from six retained upstream
+excerpts that use paths relative to their original publisher.
+[Contribution standard](../../../../CONTRIBUTING.md#function-contract-example) · [Architecture work plan](../../../DEVELOPMENT_PLAN.md#function-contracts-and-documentation-review)
+
+The full Linux source suite passed 11,785 tests, skipped 91 and reported
+zero errors. It reproduced the eight original-input failures and identified
+two missing README references. The feature-contract wording and the
+code-discovery reference were restored, and both documentation checks
+passed against the corrected README. Raw JUnit SHA-256 from the full run
+`8dd294a10e4f9950577b458203fc1079d4e1597022c5cc6fa96c11d7082e80bf`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The focused suite passed 595 cases with six skips. Ten additional cases
+brought changed executable line coverage to 134 of 138. Locked Python
+3.11 passed 137 cases with three skips. The corrected README matched the
+wheel description and source archive. The installed Python 3.14 candidate
+passed 201 tests with application module byte parity. Its wheel SHA-256 was
+`2eb99c2ef0f2a8a9e2d3be0dcbcdf72c6edc121b9b6bae2e9042b8f7981f091c`.
+The source distribution SHA-256 was
+`02f64e5d3b38b17c7fb8cf5f4c93796434e366330b3450fe51b262329eedc0e1`.
+
 | Reviewed path | Boundary examined | Candidate Git blob |
 | --- | --- | --- |
 | `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |

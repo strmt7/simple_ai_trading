@@ -1295,7 +1295,7 @@ def test_command_autonomous_stop_signals_single_worker_without_second_order(
     assert store.load_open() == [position]
     assert store.opening_intents.pending_position(scope=scope) == pending
     assert json.loads(path.read_text(encoding="utf-8"))["state"] == "STOPPING"
-    assert "request accepted by the single execution worker" in capsys.readouterr().out
+    assert "Stop request recorded" in capsys.readouterr().out
 
 
 def test_command_autonomous_stop_fails_loudly_without_worker_for_open_position(

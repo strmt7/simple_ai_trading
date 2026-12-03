@@ -5,8 +5,23 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 
-from .api import Candle
+@dataclass(frozen=True)
+class Candle:
+    """An OHLCV interval with UTC millisecond bounds and native volume units."""
+
+    open_time: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    close_time: int
+    quote_volume: float = 0.0
+    trade_count: int = 0
+    taker_buy_base_volume: float = 0.0
+    taker_buy_quote_volume: float = 0.0
 
 
 def _is_valid_ohlcv(candle: Candle) -> bool:
@@ -40,6 +55,16 @@ def clean_candles(
     a mutable in-progress kline. Keeping the last valid row for each open time
     mirrors exchange pagination while still making downstream feature rows
     deterministic.
+
+    Args:
+        candles: OHLCV records with UTC millisecond open and close times.
+        now_ms: UTC milliseconds used to decide whether an interval is
+            closed. None uses the current wall clock.
+        drop_unclosed: Whether to discard intervals closing after now_ms.
+
+    Returns:
+        Valid candles in ascending open time. Duplicate intervals keep the
+        last valid row and the input iterable is left unchanged.
     """
 
     if now_ms is None:

@@ -271,7 +271,7 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
             return 0
         print(
-            "autonomous: STOPPING; request accepted by the single execution worker "
+            "autonomous: STOPPING; Stop request recorded "
             f"tracked_positions={len(positions)}{receipt}"
         )
         return 0
@@ -344,6 +344,27 @@ def _report_paper_recovery(store: PositionsStore, market_type: str) -> int:
         file=sys.stderr if status == "unavailable" else sys.stdout,
     )
     return 2 if status == "unavailable" else 0
+
+
+def command_recover_paper_close(args: argparse.Namespace) -> int:
+    from .paper_close_recovery import apply_paper_close_recovery
+
+    try:
+        store = autonomous_profile_store(args.data_dir)
+        status = apply_paper_close_recovery(
+            store,
+            market_type=args.market,
+            close_intent_id=args.close_intent_id,
+            expected_position_pair_sha256=args.expected_position_pair_sha256,
+            expected_event_sha256=args.expected_event_sha256,
+        )
+    except (OSError, ValueError) as exc:
+        print(
+            json.dumps({"status": "unavailable", "message": str(exc)}), file=sys.stderr
+        )
+        return 2
+    print(json.dumps({"status": status, "close_intent_id": args.close_intent_id}))
+    return 0
 
 
 def command_positions(args: argparse.Namespace) -> int:

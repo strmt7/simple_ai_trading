@@ -93,10 +93,14 @@ code already complies:
   maintained implementations. Preserve licenses, provenance, safety rationale
   and tool directives. TODOs need a concrete completion condition and a tracked
   issue or repo-plan reference.
-- **Docstrings:** prefer a concise imperative summary; add consistently labeled
-  `Args:`, `Returns:` and `Raises:` sections only for nontrivial contracts where
-  helpful. Explain units, side effects and failure behavior rather than repeat
-  annotations. Do not add boilerplate to every trivial helper.
+- **Docstrings** use an imperative summary. Document the contract of an
+  operator entry point, public API or nontrivial helper with the standard
+  Python sections. List arguments in signature order and name the unit,
+  admissible values and owning profile or resource where applicable. Name
+  the return value or result statuses and the exceptions a caller can handle.
+  Describe persistence, external I/O, retries and cleanup in the summary
+  or a short paragraph. A one-line summary is enough for straightforward
+  internal functions. Type annotations supply parameter and return types.
 - **Errors and logging:** reuse domain exceptions, stable reason codes and
   redaction helpers. Preserve causal errors; failed/unknown account state is not
   success or zero. Keep operational events structured and user messages clear.
@@ -105,6 +109,31 @@ code already complies:
   arrange/act/assert structure and deterministic inputs. Share fixtures only
   when they clarify contracts. Align terminology, units, settings, status and
   action semantics across CLI/native interfaces and their common backend.
+
+### Function contract example
+
+Use the Python section labels shown here when their contents apply.
+
+```python
+def inspect_profile(profile: Path, limit: int) -> ProfileReport:
+    """Read one local profile snapshot for the operator.
+
+    Args:
+        profile: Directory containing the original session evidence.
+        limit: Maximum number of pending obligations to include.
+
+    Returns:
+        The selected profile identity and a bounded obligation report.
+
+    Raises:
+        ValueError: The profile identity or requested limit is invalid.
+        OSError: The original files cannot be read.
+    """
+```
+
+Record whether an interface reads a single snapshot, may replay a committed
+write or constructs an external client. Verify examples through the public
+entry point and update its operator guide together with behavior changes.
 
 Migrate in reviewable units. Check new modules in full and changed ranges in
 legacy modules while their remaining review is pending, following current CI

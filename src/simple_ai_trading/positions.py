@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import sqlite3
 import time
 import uuid
@@ -146,6 +147,7 @@ class ClosedTrade:
     exchange_status: str = "local"
     paper_open_intent_id: str = ""
     paper_close_intent_id: str = ""
+    paper_recovery_sha256: str = ""
     ai_review_mode: str = ""
     ai_review_case_id: str = ""
     ai_review_status: str = ""
@@ -153,6 +155,14 @@ class ClosedTrade:
     spot_entry_base_commission: str = ""
     spot_entry_cash_receipt: str = ""
     spot_close_cash_receipt: str = ""
+
+
+    def ledger_payload(self) -> dict[str, Any]:
+        """Retain the original on-disk shape for closes without a recovery receipt."""
+        row = asdict(self)
+        if self.paper_recovery_sha256 == "":
+            del row["paper_recovery_sha256"]
+        return row
 
 
 _OPEN_REQUIRED_FIELDS = frozenset(
@@ -239,6 +249,7 @@ def _valid_open_ledger_values(entry: Mapping[str, Any]) -> bool:
 
 
 def _valid_closed_ledger_values(entry: Mapping[str, Any]) -> bool:
+    paper_recovery = entry.get("paper_recovery_sha256", "")
     return (
         entry.keys() <= _CLOSED_KNOWN_FIELDS
         and isinstance(entry["symbol"], str)
@@ -246,6 +257,16 @@ def _valid_closed_ledger_values(entry: Mapping[str, Any]) -> bool:
         and entry["closed_at_ms"] >= 0
         and _finite_ledger_number(entry["realized_pnl"]) is not None
         and _finite_ledger_number(entry.get("fees", 0.0)) is not None
+        and (
+            paper_recovery == ""
+            or (
+                isinstance(paper_recovery, str)
+                and entry.get("dry_run") is True
+                and bool(entry.get("paper_open_intent_id"))
+                and bool(entry.get("paper_close_intent_id"))
+                and re.fullmatch(r"[a-f0-9]{64}", paper_recovery) is not None
+            )
+        )
     )
 
 
@@ -601,6 +622,7 @@ class PositionsStore:
         remaining: OpenPosition | None = None,
         expected: OpenPosition | None = None,
         create: bool = True,
+        expected_snapshot_sha256: str | None = None,
         observed_spot_trades: frozenset[str] = frozenset(),
     ) -> None:
         from .binance_spot_cash import (
@@ -610,7 +632,7 @@ class PositionsStore:
         )
         from .binance_spot_receipts import native_spot_entry_net
 
-        row = asdict(trade)
+        row = trade.ledger_payload()
         if not _valid_closed_ledger_values(row):
             raise ValueError("closed ledger contains invalid record values")
         if trade.paper_close_intent_id and (
@@ -626,8 +648,25 @@ class PositionsStore:
             native_spot_entry_net(remaining)
             validate_spot_cash_record(remaining)
         with position_transaction(
-            self.opening_intents, write=True, create=create
+            self.opening_intents,
+            write=True,
+            create=create,
+            recover_prepared=expected_snapshot_sha256 is None,
         ) as transaction:
+            if expected_snapshot_sha256 is not None:
+                if transaction.snapshot_sha256 != expected_snapshot_sha256:
+                    raise ValueError(
+                        "paper recovery position pair changed before application"
+                    )
+                if (
+                    transaction.connection is None
+                    or self.opening_intents._entry_block_reason(
+                        transaction.connection, positions_present=True
+                    )
+                ):
+                    raise ValueError(
+                        "Signed execution obligations prevent paper close application."
+                    )
             existing = self._closed_entries(
                 self._decode(transaction.read(self.ledger_path), strict=True),
                 strict=True,
@@ -661,7 +700,7 @@ class PositionsStore:
             open_rows = [asdict(item) for item in opens if item.id != trade.id]
             if remainder is not None:
                 open_rows.append(remainder)
-            closed_rows = [asdict(item) for item in existing]
+            closed_rows = [item.ledger_payload() for item in existing]
             closed_rows.append(row)
             transaction.replace(
                 {
@@ -762,15 +801,37 @@ class PositionsStore:
         trade: ClosedTrade,
         *,
         create: bool = True,
+        expected_snapshot_sha256: str | None = None,
         observed_spot_trades: frozenset[str] = frozenset(),
     ) -> ClosedTrade:
-        """Record a close fill and remainder; native dispatch must forbid creation."""
+        """Record a close fill and any remaining lot in one paired replacement.
+
+        Args:
+            position: Exact open lot from which this fill reduces quantity.
+            trade: Closed projection for the recorded fill.
+            create: Allow creation of an absent paired writer. Signed
+                dispatch supplies False to require original enrollment.
+            expected_snapshot_sha256: Optional reviewed position pair
+                digest for an explicit paper recovery. The writer compares
+                it before publishing the replacement.
+            observed_spot_trades: Exact Spot trade identities observed
+                by the caller when verifying native fill ownership.
+
+        Returns:
+            The close as written. Derived learning evidence is refreshed
+            after paired publication.
+
+        Raises:
+            ValueError: The lot, ownership, quantities, reviewed snapshot
+                or paired storage cannot be verified.
+        """
         remaining = self.close_result_remainder(position, trade)
         self._record_close_pair(
             trade,
             remaining=remaining,
             expected=position,
             create=create,
+            expected_snapshot_sha256=expected_snapshot_sha256,
             observed_spot_trades=observed_spot_trades,
         )
         _refresh_learning_after_close(self)
