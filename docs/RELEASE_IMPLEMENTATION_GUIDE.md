@@ -11,17 +11,17 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The Polymarket risk snapshot candidate passed 11,544 tests with 91 skips, eight original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#polymarket-risk-evidence-from-one-verified-ledger-revision) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Local Linux | The local Binance reporting and command discovery candidate passed 11,549 tests with 91 skips, eight original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
 | Hosted Linux | `bac26b909` passed 11,506 tests with 98 skips, eight exact original-input failures and zero errors. Changed-line coverage reached 100%. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47079644990/job/144160055729) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `bac26b909` passed the native smoke and both recovery suites, including installed profile continuity and the two Polymarket status snapshot regressions. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47079644990/job/144160056279) |
+| Native Windows | `e0c9e156` passed the native smoke and both recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47089268227/job/144193706050) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47089268227/job/144193705415) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `e7ec9d5`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=e7ec9d50904ef95491d81c940dd47700d9f131c2) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. Both reject the reproduced malformed candidates before ZIP assembly or wheel installation. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#embedded-package-identity-and-dependencies) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
 | Python runtime | The base lock selects a published NumPy wheel on Python 3.14. The hosted and local installed scopes each passed 126 tests with 16 optional skips on `e7ec9d5`. Python 3.12 passed all 19 native HftBacktest normalization cases with the original NumPy pin. | Qualify accelerated features on their intended device profiles. [Runtime compatibility](review/2026-12-02/python-runtime-compatibility/review.md) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546/job/143634855656) |
 | SQLite runtime | Installed Linux and managed Windows accepted SQLite 3.53.1. An independent process latched Stop while a reader held its original snapshot. The same candidate gate rejected the previous Windows interpreter's SQLite 3.50.4. | Verify the actual runtime on each supported clean host and during replacement. [Installed SQLite evidence](review/2026-12-02/sqlite-candidate-acceptance/evidence.json) · [Managed Windows runtime](review/2026-12-02/managed-windows-candidate/evidence.json) |
 | CLI profile | `acf192fa` adds `autonomous --data-dir` for Start, status, Pause, Resume and Stop. The focused suite passed 320 tests with all 30 changed application lines covered. A locked Python 3.11 run passed 25 selected cases. | Reuse the original directory through version replacement and test a separate verified migration when that directory must move. [Source](https://github.com/strmt7/simple_ai_trading/commit/acf192fabaf6cf229246b68a9600487cfcab4a7d) |
-| CLI contracts | Legacy and Round 21 registration have their own modules. The comparison matched all 111 installed command routes and native specs on Python 3.11 and 3.14. In five resource-monitored launches per wheel, median installed root help went from 1.64 s to 0.33 s. The generated header and help bytes matched. | Compare the installed outputs and authority boundaries as more local operator commands bypass strategy imports. [CLI help and metadata review](review/2026-12-02/runtime-architecture/review.md#help-and-native-command-metadata-loading) |
+| CLI contracts | The installed launcher, source verification and native metadata use one entry-point parser builder. The candidate kept 111 command routes, the native header and the installed local reports. Positions and paired diagnostics run independently of strategy imports. | Qualify the declared launcher and generated native header during clean deployment and package replacement. [Command discovery and local report verification](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports) |
 | Operator control | Autonomous status and Stop run independently of the model worker. Compact native status retains readable fields after a damaged heartbeat and reflects durable Stop with a stale legacy marker. Polymarket status uses one verified ledger snapshot and runs with the numerical command handlers unavailable. | Qualify both native dashboard status reads on a physical supported Windows host. [Operator verification](review/2026-12-02/runtime-architecture/review.md#native-dashboard-status-and-deferred-command-dispatch) · [Ledger status snapshot](review/2026-12-02/runtime-architecture/review.md#polymarket-local-status-ledger-snapshot) |
 | Native profile | The Windows candidates from `c5bb5682` and `fbe5c5b2` both read a pending opening on the same enrolled profile. A locked Linux rehearsal of `0.1.0b1` to scratch `0.1.0b2` also preserved it through rejected candidates, Stop and retiring the older install. | Qualify the intended native package versions and dependency acceptance on a supported Windows host. [Operator procedure](RUNTIME_CONTROL_STORAGE.md#select-the-original-session-directory) · [Version and removal rehearsal](review/2026-12-02/release-distribution-identity/evidence.json) |
 | Binance control | Stop reaches owned reduction while the direct Spot or USD-M candle reader, feature preparation or scoring worker is blocked. The loop checks the captured Pause epoch through dispatch. | Qualify configured transports, optional external inputs and the remaining native writers and account scopes. [Owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json) |
@@ -263,6 +263,41 @@ build metadata, license and README. The inventory receipt SHA-256 was
    policy checks for any later rearm.
 
 [Operator recovery](RUNTIME_CONTROL_STORAGE.md) · [USD-M cash evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md) · [Crash and digest fence](review/2026-12-01/close-application-digest-fence/review.md)
+
+### USD-M implementation checkpoints
+
+1. Define the first filled recovery case with one owned one-way position.
+   Bind the original opening and reduction requests, position side, venue
+   origin and both native orders to the enrolled execution scope. Use the
+   existing exact-order receipt for terminal quantities and trade IDs.
+   [Opening recovery](../src/simple_ai_trading/binance_open_recovery.py) · [Close recovery](../src/simple_ai_trading/binance_close_recovery.py)
+2. Freeze the order-level economics for each synthetic fixture. Record
+   the original lot and consumed basis, margin denomination, native
+   realized cash and net commission. Bind income by original transaction
+   identity and verify fee attribution against the order trades before
+   recognizing two observations as separate cash movements.
+   [USD-M source fields and remaining evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
+3. Give any filled application evidence its own version and digest. Route
+   it through the current stopped application guard and exact receipt
+   check. Copy the original filled and zero-fill receipts into a
+   compatibility fixture and verify their previous digests before
+   testing the new case. Resolve the original intent in the same commit
+   that records the applied inventory and cash proof.
+   [Application transaction](../src/simple_ai_trading/binance_close_application.py)
+4. Exercise partial and full reductions, duplicate native IDs, missing
+   income attribution, a changed original lot, independent foreign
+   state and a stale receipt digest. Compare the inventory pair and
+   retained result after process loss before publication and after the
+   application transaction commits. For incomplete economics, keep the
+   unresolved application inspectable while retaining owned reduction
+   and Stop controls.
+   [Owned recovery authorities](CAPITAL_PROTECTION_ARCHITECTURE.md)
+5. Verify the supported installed package against the original enrolled
+   directory on the intended host. Bind the pinned transport, configured
+   account scope and independent native fee and cash observations. Record
+   the observed open inventory, retained obligations and authority epoch
+   before any separate rearm decision.
+   [Terminal operator procedures](RUNTIME_CONTROL_STORAGE.md)
 
 ## 5. Qualify evidence and models
 

@@ -797,3 +797,68 @@ The JUnit SHA-256 was
 | `polymarket_live.py` | Read transaction ownership, unchanged accounting rules, audit-tip binding and detached evidence | `dd31e5fc8ad6c2bbd97a3f797717d1c9f642003d` |
 | `polymarket_live_risk.py` | Verified cache refresh and current approval identity | `1a1987f886ed5740e64d435cb5cb2427d73f5dc7` |
 | `test_polymarket_live.py` | Concurrent reservation, stale dispatch rejection and warm verification | `1a1d2d0560051b13baea8ab0c680c050e7604be2` |
+
+## Shared command discovery and local Binance reports
+
+On the installed predecessor, `positions --stats` could list a position
+from before a committed close and show closed-trade totals from after it.
+With the two reads interleaved by an actual committed synthetic close, the
+candidate's first report showed the open row and zero closed trades. The
+next report showed zero opens and one closed trade. The table and totals
+come from the same fenced position snapshot.
+
+The installed positions, statistics and learning reports matched their
+predecessor byte for byte on an unchanged single-quote profile. Four
+profile files retained their original hashes. All three invocations loaded
+409 import timing entries, down from 1,376. Fresh-process checks returned
+the report with numerical and strategy imports blocked.
+
+The same installed comparison exercised paired Spot `status` and
+`inspect-storage` against one enrolled journal and its retained
+`FIRST_UNKNOWN` operation. Both reports preserved the original journal
+and controller. Their output matched the predecessor byte for byte.
+Status import timing entries fell from 1,384 to 418. Storage inspection
+fell from 1,383 to 416. Account collection and writer actions still use
+their existing scope checks and configured client arguments.
+[Paired Spot operator workflow](../../../SPOT_ROUNDTRIP.md)
+
+The installed launcher, source verification and native command metadata
+now use one entry-point parser builder. Discovery retained all 111
+command names with numerical and strategy modules blocked. The generated
+header kept SHA-256
+`b8e7fa249d1b67fa4c9d2925411ab83f4acd4910e8e894a74de6b7dc1b36635c`.
+The original launcher provenance checks still bind the installed console
+registration and the actual source checkout. The installed and Windows
+smoke scopes now exercise the profile reporting and recovery paths.
+
+The source and metadata verified against wheel SHA-256
+`8895b7b2fc65c048072f90c38800887e5420da9c1e66a3abcad5d9c749c16de6`.
+Twelve installed tests passed, including original-profile recovery,
+positions, paired diagnostics, command discovery, stale risk approval and
+the two Polymarket status snapshot cases.
+The source suite passed 381 focused cases with one skip. Two supplementary
+checks exercised configured execution admission and learning feedback.
+Together they covered all 48 changed executable lines.
+
+The full Python 3.13 candidate suite passed 11,549 cases with 91 skips,
+eight original-input failures and zero errors. The eight case identities
+matched the retained failure digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit manifest SHA-256 was
+`1a6f3edb6035575b146d2879406a2df9eb700b5305c95c4104e3c76b92b67219`.
+[Original input restoration](../historical-input-restoration/missing-original-inputs.md)
+
+The staged application has 603 Python modules and 2,374 direct module-level
+local import edges. Its graph matches the preceding application revision.
+The inventory found zero cycles and zero unresolved direct imports.
+The ordered edge SHA-256 was
+`95c7580da9d91fdd9ac3d51b72fd3bee9a918dbf47e0644b37ec92241c1d603e`.
+The installed dispatch cases cover the relevant deferred imports.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `entrypoint.py` | Shared registry, profile selection and delayed dispatch | `5d9ed1fed3c73e84fddd915dce21e35edc8aeef4` |
+| `command_contract.py` | Native options and command order from the shared registry | `86d64876afc9d3c7348352a7faac4dca7d013f36` |
+| `autonomous_operator_cli.py` | Position table and statistics from one stored snapshot | `c66cf452162cfb36b8baad30f26091aaef5a5e8f` |
+| `binance_spot_roundtrip_cli.py` | Original paired operation, local diagnostics and configured execution | `78015941d8106ed1be3967660f59fbce5d371824` |
+| `api.py` | Shared Binance client construction and request-window settings | `f29d403039d8b1dfddeaa3d0a89a7142e8661b88` |

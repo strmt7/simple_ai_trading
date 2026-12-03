@@ -103,8 +103,10 @@ obligation for exact reconciliation.
 `--data-dir` selects the shared owned execution directory; the default is the
 application-relative `data/autonomous`. `--runtime-control` and
 `--runtime-enrollment` configure the existing control and independent marker.
-Keep these locations consistent across the session. Local status needs neither
-credentials nor a client and creates no missing files:
+Keep these locations consistent across the session. Local status and
+storage inspection run against the selected files independently of
+credentials, the venue client and strategy startup. An absent profile
+stays absent:
 
 ```text
 python -m simple_ai_trading.entrypoint spot-roundtrip --action status

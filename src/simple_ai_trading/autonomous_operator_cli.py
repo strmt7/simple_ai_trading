@@ -18,7 +18,14 @@ from .autonomous_control import (
 )
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .positions import PositionsStore
+from .positions import (
+    PositionsStore,
+    compute_snapshot_stats,
+    load_learning_feedback,
+    render_learning_feedback,
+    render_positions_table,
+    render_stats_lines,
+)
 
 
 def binance_control_required(
@@ -201,4 +208,30 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
         f"execution={payload.get('execution') or 'unknown'} "
         f"ts_ms={payload.get('ts_ms')}{receipt if data_dir is not None else ''}"
     )
+    return 0
+
+
+def command_positions(args: argparse.Namespace) -> int:
+    try:
+        store = autonomous_profile_store(getattr(args, "data_dir", None))
+        snapshot = store.load_snapshot() if args.stats else None
+        opens = store.load_open() if snapshot is None else snapshot[0]
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if not opens:
+        print("(no open positions)")
+    else:
+        for row in render_positions_table(opens, mark_price=None):
+            print(row)
+    if snapshot is not None:
+        stats = compute_snapshot_stats(snapshot, mark_price=None)
+        print("")
+        for line in render_stats_lines(stats):
+            print(line)
+    if getattr(args, "learning", False):
+        report = load_learning_feedback(store)
+        print("")
+        for line in render_learning_feedback(report):
+            print(line)
     return 0

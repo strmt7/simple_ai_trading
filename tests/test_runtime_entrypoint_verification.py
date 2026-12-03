@@ -27,10 +27,8 @@ def test_runtime_entrypoint_matches_source_parser_and_launcher() -> None:
     assert Path(str(report["launcher"])).is_file()
 
 
-def test_runtime_parser_discovery_does_not_require_optional_torch() -> None:
+def test_runtime_parser_discovery_skips_numerical_handlers() -> None:
     code = """
-import sys
-sys.modules["torch"] = None
 from simple_ai_trading import entrypoint
 parser = entrypoint._build_parser()
 choices = next(
@@ -43,13 +41,7 @@ assert "binance-round74-sealed-evaluate" in choices
 assert "polymarket-live" in choices
 """
 
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
+    result = _run_without_numerical_handlers(code)
 
     assert result.returncode == 0, result.stderr
 
@@ -294,3 +286,92 @@ def test_owned_recovery_reads_do_not_load_strategy_handlers(
         assert body["retained_evidence"] is True
         assert len(body["recovery_sha256"]) == 64
     assert journal.read_bytes() == before
+
+
+def test_positions_report_does_not_load_strategy_handlers(tmp_path):
+    from simple_ai_trading.positions import OpenPosition, PositionsStore
+
+    profile = tmp_path / "original profile 100%"
+    store = PositionsStore(profile)
+    store.record_open(
+        OpenPosition(
+            id="paper-report",
+            symbol="ETHUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            leverage=1,
+            opened_at_ms=1,
+            notional=100,
+        )
+    )
+    before = store.open_path.read_bytes()
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        ("positions", "--data-dir", str(profile), "--stats", "--learning"),
+    )
+    assert result.returncode == 0, result.stderr
+    assert "paper-report" in result.stdout
+    assert "Open positions : 1" in result.stdout
+    assert store.open_path.read_bytes() == before
+
+
+@pytest.mark.parametrize("action", ["status", "inspect-storage"])
+def test_paired_spot_local_commands_do_not_load_strategy_handlers(
+    tmp_path, enrolled_binance_runtime, action
+):
+    from simple_ai_trading.binance_spot_roundtrip_intents import SpotRoundtripJournal
+    from simple_ai_trading.positions import PositionsStore
+    from test_spot_roundtrip_intents import SCOPE, request
+
+    profile = tmp_path / "original profile 100%"
+    store = PositionsStore(profile)
+    control = enrolled_binance_runtime(store, SCOPE, start=False).control
+    intent = request()
+    SpotRoundtripJournal(store.opening_intents).prepare(
+        intent, scope=SCOPE, create=False
+    )
+    before = store.opening_intents.path.read_bytes()
+    runtime = control.snapshot()
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        ("spot-roundtrip", "--action", action, "--data-dir", str(profile)),
+    )
+    assert result.returncode == 0, result.stderr
+    body = json.loads(result.stdout)
+    assert body["new_exposure_authorized"] is False
+    assert body["grants_runtime_authority"] is False
+    if action == "status":
+        assert body["operation_id"] == intent.operation_id
+        assert body["phase"] == "FIRST_UNKNOWN"
+        assert body["execution_scope_sha256"] == SCOPE.digest()
+    else:
+        assert body["journal_exists"] is True
+        assert len(body["journal_snapshot_sha256"]) == 64
+    assert store.opening_intents.path.read_bytes() == before
+    assert control.snapshot() == runtime
+
+
+def test_paired_spot_deferred_execute_uses_configured_admission(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading import config
+    from simple_ai_trading.types import RuntimeConfig
+
+    calls = []
+
+    def load():
+        calls.append("configuration")
+        return RuntimeConfig()
+
+    monkeypatch.setattr(config, "load_runtime", load)
+    profile = tmp_path / "uncreated profile 100%"
+    assert entrypoint.main(["spot-roundtrip", "--data-dir", str(profile)]) == 2
+    outcome = json.loads(capsys.readouterr().err)
+    assert outcome["action"] == "execute"
+    assert "Pass --yes" in outcome["error"]
+    assert calls == ["configuration"]
+    assert not profile.exists()

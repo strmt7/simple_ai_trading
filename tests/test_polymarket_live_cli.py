@@ -106,13 +106,17 @@ def test_installed_cli_native_app_and_contract_share_entrypoint() -> None:
     assert 'L"data/polymarket/live-activation.json"' in native
     assert 'L"Start Polymarket"' in native
     assert 'L"Pause Polymarket"' in native
-    assert command_contract._build_parser is entrypoint._build_deferred_parser
+    assert command_contract._build_parser is entrypoint._build_parser
 
 
 def test_entrypoint_fails_closed_without_command_registry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(entrypoint.cli, "_build_parser", argparse.ArgumentParser)
+    from simple_ai_trading import cli_parser
+
+    monkeypatch.setattr(
+        cli_parser, "build_legacy_parser", lambda _resolve: argparse.ArgumentParser()
+    )
 
     with pytest.raises(RuntimeError, match="no command registry"):
         entrypoint._build_parser()

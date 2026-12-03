@@ -37,9 +37,11 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
 )
 _LEGACY_HANDLER_MODULES = {
     "command_autonomous": "autonomous_operator_cli",
+    "command_positions": "autonomous_operator_cli",
     "command_status": "operator_status_cli",
     "command_recover_open": "binance_open_recovery_cli",
     "command_recover_close": "binance_close_application_cli",
+    "command_spot_roundtrip": "binance_spot_roundtrip_cli",
 }
 
 
@@ -77,15 +79,6 @@ def _extend_parser(
     return parser
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    from .polymarket_round21_cli import register_polymarket_round21_commands
-
-    return _extend_parser(
-        _load_cli()._build_parser(),  # noqa: SLF001 - compatibility boundary
-        register_polymarket_round21_commands,
-    )
-
-
 def _deferred_handler(module: str, name: str) -> Callable[[argparse.Namespace], object]:
     def run(args: argparse.Namespace):
         return getattr(import_module(f".{module}", __package__), name)(args)
@@ -93,7 +86,7 @@ def _deferred_handler(module: str, name: str) -> Callable[[argparse.Namespace], 
     return run
 
 
-def _build_deferred_parser() -> argparse.ArgumentParser:
+def _build_parser() -> argparse.ArgumentParser:
     from .cli_parser import build_legacy_parser
     from .polymarket_round21_cli_arguments import register_round21_parsers
 
@@ -110,7 +103,7 @@ def _build_deferred_parser() -> argparse.ArgumentParser:
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    return _build_deferred_parser().parse_args(argv)
+    return _build_parser().parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:

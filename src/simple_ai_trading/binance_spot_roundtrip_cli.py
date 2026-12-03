@@ -7,14 +7,16 @@ from collections.abc import Callable, Mapping
 from contextlib import closing
 from decimal import Decimal, localcontext
 from fractions import Fraction
+import json
 import math
 import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import uuid
 
-from .api import BinanceAPIError, BinanceClient
+from .api import BinanceAPIError, BinanceClient, build_runtime_client
 from .assets import is_supported_major_symbol, symbol_base_for_supported_quote
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
@@ -530,3 +532,24 @@ def run_spot_roundtrip(
             except (OpenIntentError, OSError, sqlite3.Error, ValueError):
                 payload.update(phase="unavailable", operation_obligation_pending=True)
         return 2, payload
+
+
+def command_spot_roundtrip(
+    args: argparse.Namespace,
+    *,
+    load_runtime_fn: Callable[[], RuntimeConfig] | None = None,
+    client_factory: Callable[[RuntimeConfig], BinanceClient] = build_runtime_client,
+) -> int:
+    if getattr(args, "action", "execute") in {"status", "inspect-storage"}:
+        runtime = None
+    else:
+        if load_runtime_fn is None:
+            from .config import load_runtime
+
+            load_runtime_fn = load_runtime
+        runtime = load_runtime_fn()
+    status, payload = run_spot_roundtrip(
+        args, runtime=runtime, client_factory=client_factory
+    )
+    print(json.dumps(payload, indent=2), file=sys.stdout if status == 0 else sys.stderr)
+    return status

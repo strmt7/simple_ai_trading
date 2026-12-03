@@ -311,6 +311,11 @@ Compact status leaves a prepared position replacement pending. Execution storage
 adoption also leaves that replacement to normal position recovery and requires
 the resulting applied snapshot. [Verification](review/2026-12-01/read-only-position-status/review.md)
 
+`positions --stats` takes the position table and totals from one fenced
+generation of the selected profile. The installed command can display
+positions, statistics and learning feedback independently of strategy
+startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#shared-command-discovery-and-local-binance-reports)
+
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or
 account data. The installed inspection and listing commands run without the

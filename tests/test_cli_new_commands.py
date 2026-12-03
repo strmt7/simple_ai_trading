@@ -1636,11 +1636,81 @@ def test_command_positions_empty_and_populated(tmp_path, monkeypatch, capsys):
         id="live1", symbol="BTCUSDC", market_type="spot", side="LONG",
         qty=1.0, entry_price=100.0, leverage=1.0, opened_at_ms=0, notional=100.0,
     ))
-    args_stats = argparse.Namespace(stats=True)
+    args_stats = argparse.Namespace(stats=True, learning=True)
     assert cli.command_positions(args_stats) == 0
     out = capsys.readouterr().out
     assert "live1" in out
     assert "Realized P&L" in out
+    assert store.learning_feedback_path.is_file()
+
+
+def test_positions_and_statistics_share_a_snapshot(tmp_path, monkeypatch, capsys):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.positions import ClosedTrade
+
+    profile = tmp_path / "original profile 100%"
+    store = PositionsStore(profile)
+    position = OpenPosition(
+        id="pending-close",
+        symbol="ETHUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        leverage=1,
+        opened_at_ms=1,
+        notional=100,
+    )
+    store.record_open(position)
+    close = ClosedTrade(
+        id=position.id,
+        symbol=position.symbol,
+        market_type=position.market_type,
+        side=position.side,
+        qty=position.qty,
+        entry_price=position.entry_price,
+        exit_price=110,
+        leverage=position.leverage,
+        opened_at_ms=position.opened_at_ms,
+        closed_at_ms=2,
+        realized_pnl=10,
+        realized_pnl_pct=0.1,
+    )
+    load_open = PositionsStore.load_open
+    load_snapshot = PositionsStore.load_snapshot
+    close_committed = False
+
+    def commit_after_first_read(method, profile_store, **kwargs):
+        nonlocal close_committed
+        outcome = method(profile_store, **kwargs)
+        if not close_committed:
+            close_committed = True
+            store.record_close(close)
+        return outcome
+
+    monkeypatch.setattr(
+        PositionsStore,
+        "load_open",
+        lambda profile_store, **kwargs: commit_after_first_read(
+            load_open, profile_store, **kwargs
+        ),
+    )
+    monkeypatch.setattr(
+        PositionsStore,
+        "load_snapshot",
+        lambda profile_store, **kwargs: commit_after_first_read(
+            load_snapshot, profile_store, **kwargs
+        ),
+    )
+    argv = ["positions", "--data-dir", str(profile), "--stats"]
+    assert entrypoint.main(argv) == 0
+    first = capsys.readouterr().out
+    assert "pending-close" in first
+    assert "Closed trades  : 0" in first and "Open positions : 1" in first
+    assert entrypoint.main(argv) == 0
+    second = capsys.readouterr().out
+    assert "(no open positions)" in second
+    assert "Closed trades  : 1" in second and "Open positions : 0" in second
 
 
 def test_command_close_all_and_hit_and_miss(tmp_path, monkeypatch, capsys):

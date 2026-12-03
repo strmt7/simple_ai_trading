@@ -49,6 +49,7 @@ JsonMap = dict[str, Any]
 
 if TYPE_CHECKING:
     from .binance_spot_commissions import SpotCommissionSchedule
+    from .types import RuntimeConfig
 
 
 @dataclass(frozen=True)
@@ -1589,3 +1590,19 @@ class BinanceClient:
     def get_exchange_time(self) -> Dict[str, object]:
         endpoint = "/api/v3/time" if self.market_type == "spot" else "/fapi/v1/time"
         return self._request_dict("GET", endpoint, label="exchange time")
+
+
+def build_runtime_client(
+    runtime: RuntimeConfig,
+    *,
+    factory: Callable[..., BinanceClient] = BinanceClient,
+) -> BinanceClient:
+    return factory(
+        api_key=runtime.api_key,
+        api_secret=runtime.api_secret,
+        testnet=runtime.testnet,
+        demo=getattr(runtime, "demo", False),
+        market_type=runtime.market_type,
+        max_calls_per_minute=runtime.max_rate_calls_per_minute,
+        recv_window_ms=getattr(runtime, "recv_window_ms", 5000),
+    )

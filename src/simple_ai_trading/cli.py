@@ -44,7 +44,13 @@ from .binance_owned_execution import (
 )
 from .binance_runtime_control import BinanceRuntimeControl
 from .binance_spot_cash import native_spot_cash_mark
-from .api import BinanceAPIError, BinanceClient, Candle, _default_base_url
+from .api import (
+    BinanceAPIError,
+    BinanceClient,
+    Candle,
+    _default_base_url,
+    build_runtime_client,
+)
 from .api_budget import (
     api_budget_startup_block_reason,
     build_api_budget_report,
@@ -336,15 +342,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _build_client(runtime):
-    return BinanceClient(
-        api_key=runtime.api_key,
-        api_secret=runtime.api_secret,
-        testnet=runtime.testnet,
-        demo=getattr(runtime, "demo", False),
-        market_type=runtime.market_type,
-        max_calls_per_minute=runtime.max_rate_calls_per_minute,
-        recv_window_ms=getattr(runtime, "recv_window_ms", 5000),
-    )
+    return build_runtime_client(runtime, factory=BinanceClient)
 
 
 @contextmanager
@@ -4087,15 +4085,9 @@ def _roundtrip_second_quantity(
 
 
 def command_spot_roundtrip(args: argparse.Namespace) -> int:
-    from .binance_spot_roundtrip_cli import run_spot_roundtrip
+    from .binance_spot_roundtrip_cli import command_spot_roundtrip as roundtrip
 
-    action = getattr(args, "action", "execute")
-    runtime = None if action in {"status", "inspect-storage"} else load_runtime()
-    status, payload = run_spot_roundtrip(
-        args, runtime=runtime, client_factory=_build_client
-    )
-    print(json.dumps(payload, indent=2), file=sys.stdout if status == 0 else sys.stderr)
-    return status
+    return roundtrip(args, load_runtime_fn=load_runtime, client_factory=_build_client)
 
 
 def command_configure(_: argparse.Namespace) -> int:
@@ -14953,36 +14945,9 @@ def command_autonomous(args: argparse.Namespace) -> int:
 
 
 def command_positions(args: argparse.Namespace) -> int:
-    from .positions import (
-        compute_stats,
-        load_learning_feedback,
-        render_positions_table,
-        render_learning_feedback,
-        render_stats_lines,
-    )
+    from .autonomous_operator_cli import command_positions as report_positions
 
-    try:
-        store = _autonomous_profile_store(getattr(args, "data_dir", None))
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    opens = store.load_open()
-    if not opens:
-        print("(no open positions)")
-    else:
-        for row in render_positions_table(opens, mark_price=None):
-            print(row)
-    if args.stats:
-        stats = compute_stats(store, mark_price=None)
-        print("")
-        for line in render_stats_lines(stats):
-            print(line)
-    if getattr(args, "learning", False):
-        report = load_learning_feedback(store)
-        print("")
-        for line in render_learning_feedback(report):
-            print(line)
-    return 0
+    return report_positions(args)
 
 
 def command_close(args: argparse.Namespace) -> int:

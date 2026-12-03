@@ -173,6 +173,12 @@ jobs:
             tests/test_polymarket_live.py::test_resting_order_retains_prior_terminal_quantity_during_missing_status \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_paired_spot_local_commands_do_not_load_strategy_handlers \
+            tests/test_polymarket_live_cli.py::test_local_status_uses_one_snapshot_when_a_fill_arrives \
+            tests/test_polymarket_live_cli.py::test_local_status_does_not_recreate_a_ledger_removed_after_probe \
+            tests/test_polymarket_live.py::test_risk_read_binds_approval_to_its_snapshot_during_writer_commit \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:
@@ -300,6 +306,10 @@ jobs:
             "tests/test_cli_new_commands.py::test_profile_positions_and_reconciliation_share_the_selected_directory"
             "tests/test_cli_new_commands.py::test_native_profile_reaches_the_original_session_and_rejects_conflicts"
             "tests/test_cli_new_commands.py::test_native_profile_supplies_required_scopes_to_recovery_parsers"
+            "tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_paired_spot_local_commands_do_not_load_strategy_handlers"
+            "tests/test_cli_new_commands.py::test_positions_and_statistics_share_a_snapshot"
           )
           uv run --no-sync python -m pytest -q @tests -p no:cacheprovider --basetemp .pytest-tmp/windows-recovery
 
