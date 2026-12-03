@@ -596,6 +596,10 @@ The offline paper path can qualify cash reconstruction and interrupted
 replay. Interrupt a simulated order after context insertion and before
 commit. Reopen the original database, verify the intent, events and context
 are absent, and retry once. Verify all three records are visible together.
+Use two broker connections to submit from the same replay decision and
+race a market close with official settlement. Verify the database admits
+one writer and the journal reconciles. Repeat on an installed replacement
+using a database with a retained paper position from the prior package.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -604,6 +608,7 @@ valuation when another writer commits during a report and verify the next
 report includes that committed close.
 [Paper replay procedure](POLYMARKET_LIVE_EXECUTION.md#resolve-retained-paper-inventory)
 · [Order publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
+· [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 
 ## First workstation qualification
 

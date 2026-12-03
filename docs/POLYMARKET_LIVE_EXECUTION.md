@@ -450,9 +450,12 @@ The paper status command reads reconciliation and positions together.
 New simulated orders publish their lifecycle and replay context in one
 transaction. After an interrupted write, check the original database and
 run with `polymarket-paper --action status --json` before retrying.
+If another writer changed the paper journal, refresh this status before
+preparing a new operation. A simulated order must follow the replay
+evidence already consumed by that run.
 An older journal that reports missing context requires its original replay
 evidence and separate reconciliation.
-[Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
+[Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context) · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 
 Use the original paper database, replay run, opening intent and official
 resolution event. The command returns the same paper receipt when those

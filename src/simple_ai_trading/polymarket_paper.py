@@ -277,6 +277,11 @@ class PolymarketPaperBroker:
                 context_json VARCHAR NOT NULL,
                 context_sha256 VARCHAR NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS polymarket_paper_write_revision (
+                singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+                revision UBIGINT NOT NULL
+            );
+            INSERT OR IGNORE INTO polymarket_paper_write_revision VALUES (true, 0);
             """
         )
         columns = {
@@ -404,6 +409,57 @@ class PolymarketPaperBroker:
                 "paper decision must follow every previously consumed replay state"
             )
 
+    def _write_revision(self) -> int:
+        """Read the revision used to admit the next paper mutation.
+
+        Returns:
+            The committed journal revision.
+
+        Raises:
+            ValueError: The journal revision row is missing.
+            duckdb.Error: The revision could not be read.
+        """
+        row = (
+            self.store.connect()
+            .execute("SELECT revision FROM polymarket_paper_write_revision")
+            .fetchone()
+        )
+        if row is None:
+            raise ValueError("paper journal write revision is missing")
+        return int(row[0])
+
+    @contextmanager
+    def _write_at_revision(self, expected_revision: int) -> Iterator[None]:
+        """Bind a paper mutation to the journal revision used for its checks.
+
+        Args:
+            expected_revision: Revision read before checking replay or inventory.
+
+        Yields:
+            Control inside the journal transaction after claiming its next revision.
+
+        Raises:
+            ValueError: Another mutation already advanced the journal.
+            duckdb.Error: The transaction conflicts or cannot be persisted.
+        """
+        with self.journal.write_transaction():
+            claimed = (
+                self.store.connect()
+                .execute(
+                    """
+                    UPDATE polymarket_paper_write_revision
+                    SET revision = revision + 1
+                    WHERE singleton AND revision = ?
+                    RETURNING revision
+                    """,
+                    [expected_revision],
+                )
+                .fetchone()
+            )
+            if claimed is None:
+                raise ValueError("paper journal changed while preparing the operation")
+            yield
+
     def _execute(
         self,
         intent: PaperOrderIntent,
@@ -413,6 +469,7 @@ class PolymarketPaperBroker:
         total_latency_ms: int,
         submission_latency_ms: int,
         closing_position: bool,
+        expected_revision: int,
     ) -> tuple[PaperExecutionResult, _ExecutionSelection]:
         selection = self._select_execution(
             decision,
@@ -431,7 +488,7 @@ class PolymarketPaperBroker:
             self.journal,
             fee=market.fee_schedule.fee_model(),
         )
-        with self.journal.write_transaction():
+        with self._write_at_revision(expected_revision):
             result = adapter.execute_aggressive(
                 intent,
                 snapshot,
@@ -476,9 +533,10 @@ class PolymarketPaperBroker:
             Open paper inventory if filled, together with the execution result.
 
         Raises:
-            ValueError: The book, intent or ownership evidence is invalid.
+            ValueError: The evidence is invalid or the journal advanced during preparation.
             duckdb.Error: The required journal evidence could not be persisted.
         """
+        expected_revision = self._write_revision()
         reconciliation = self.reconcile()
         if not reconciliation.can_open:
             raise ValueError(
@@ -535,6 +593,7 @@ class PolymarketPaperBroker:
             total_latency_ms=total_latency,
             submission_latency_ms=latency,
             closing_position=False,
+            expected_revision=expected_revision,
         )
         if result.filled_quantity <= 0:
             return None, result
@@ -562,9 +621,10 @@ class PolymarketPaperBroker:
             A close receipt when any quantity filled and the execution result.
 
         Raises:
-            ValueError: Ownership, decision or order constraints are invalid.
+            ValueError: The decision is invalid or the journal advanced during preparation.
             duckdb.Error: The required journal evidence could not be persisted.
         """
+        expected_revision = self._write_revision()
         reconciliation = self.reconcile()
         if not reconciliation.can_close:
             raise ValueError(
@@ -636,6 +696,7 @@ class PolymarketPaperBroker:
             total_latency_ms=latency,
             submission_latency_ms=latency,
             closing_position=True,
+            expected_revision=expected_revision,
         )
         if result.filled_quantity <= 0:
             return None, result
@@ -679,9 +740,10 @@ class PolymarketPaperBroker:
             on a repeat with the original resolution.
 
         Raises:
-            ValueError: Ownership, reconciliation or resolution is invalid.
+            ValueError: The resolution is invalid or the journal advanced during preparation.
             duckdb.Error: The paper journal could not be read or updated.
         """
+        expected_revision = self._write_revision()
         reconciliation = self.reconcile()
         if not reconciliation.can_close:
             raise ValueError(
@@ -733,16 +795,17 @@ class PolymarketPaperBroker:
                 }
             )[:32]
         )
-        settlement = self.journal.record_settlement(
-            settlement_id=settlement_id,
-            opening_intent_id=opening_intent_id,
-            quantity=quantity,
-            payout_per_unit=payout,
-            fee_quote=Decimal("0"),
-            occurred_at_ms=resolution.resolved_at_ms,
-            source_event_id=resolution.event_id,
-            source_payload_sha256=resolution.event_sha256,
-        )
+        with self._write_at_revision(expected_revision):
+            settlement = self.journal.record_settlement(
+                settlement_id=settlement_id,
+                opening_intent_id=opening_intent_id,
+                quantity=quantity,
+                payout_per_unit=payout,
+                fee_quote=Decimal("0"),
+                occurred_at_ms=resolution.resolved_at_ms,
+                source_event_id=resolution.event_id,
+                source_payload_sha256=resolution.event_sha256,
+            )
         opening = self.journal.current(opening_intent_id)
         with localcontext(_PAPER_QUOTE_CONTEXT):
             entry_fee = opening.cumulative_fee_quote * (

@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from simple_ai_trading import (
@@ -4882,6 +4883,152 @@ def test_polymarket_paper_order_and_context_recover_together(tmp_path, monkeypat
         report, positions = reader.position_snapshot()
         assert report.ok
         assert positions == (position,)
+
+
+@pytest.mark.parametrize("overlap", [True, False], ids=["in-flight", "stale"])
+def test_polymarket_paper_competing_opens_consume_the_book_once(
+    tmp_path, monkeypatch, overlap
+):
+    database = tmp_path / "paper-decision-race.duckdb"
+    run_id = "paper-decision-race"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as writer,
+        PolymarketPaperBroker(database, run_id=run_id) as competing,
+    ):
+
+        def open_at_first_book(broker, position_id):
+            return broker.open_position(
+                position_id=position_id,
+                decision=broker.replay.books[0],
+                outcome="Up",
+                quantity="5",
+                maximum_price="0.50",
+                submission_latency_ms=5,
+            )[0]
+
+        if overlap:
+            record_context = writer._record_context
+
+            def overlap_other_writer(*args, **kwargs):
+                with pytest.raises(duckdb.TransactionException, match="Conflict"):
+                    open_at_first_book(competing, "second")
+                record_context(*args, **kwargs)
+
+            monkeypatch.setattr(writer, "_record_context", overlap_other_writer)
+            position = open_at_first_book(writer, "first")
+        else:
+            select_execution = writer._select_execution
+
+            def commit_other_writer(*args, **kwargs):
+                nonlocal position
+                position = open_at_first_book(competing, "second")
+                return select_execution(*args, **kwargs)
+
+            position = None
+            monkeypatch.setattr(writer, "_select_execution", commit_other_writer)
+            with pytest.raises(ValueError, match="paper journal changed"):
+                open_at_first_book(writer, "first")
+
+        assert position is not None
+        report, positions = competing.position_snapshot()
+        assert report.ok
+        assert positions == (position,)
+        with pytest.raises(ValueError, match="previously consumed replay state"):
+            open_at_first_book(competing, "retry")
+
+
+@pytest.mark.parametrize("winner", ["close", "settlement"])
+def test_polymarket_paper_close_and_settlement_cannot_consume_the_same_lot(
+    tmp_path, monkeypatch, winner
+):
+    database = tmp_path / "paper-exit-race.duckdb"
+    run_id = "paper-exit-race"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as writer,
+        PolymarketPaperBroker(database, run_id=run_id) as competing,
+    ):
+        position, _ = writer.open_position(
+            position_id="exit-race",
+            decision=writer.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+
+        def settle(broker):
+            return broker.settle_position(
+                opening_intent_id=position.opening_intent_id,
+                resolution=broker.replay.resolutions[0],
+            )
+
+        def close(broker):
+            return broker.close_position(
+                opening_intent_id=position.opening_intent_id,
+                decision=broker.replay.books[2],
+                minimum_price="0.490",
+                submission_latency_ms=5,
+            )
+
+        if winner == "close":
+            record_context = writer._record_context
+
+            def settle_while_closing(*args, **kwargs):
+                with pytest.raises(duckdb.TransactionException, match="Conflict"):
+                    settle(competing)
+                record_context(*args, **kwargs)
+
+            monkeypatch.setattr(writer, "_record_context", settle_while_closing)
+            closed, result = close(writer)
+            assert closed is not None
+            assert result.filled_quantity == Decimal("5")
+            with pytest.raises(KeyError):
+                competing.journal.settlement(position.opening_intent_id)
+        else:
+            record_settlement = writer.journal.record_settlement
+
+            def close_while_settling(**kwargs):
+                with pytest.raises(duckdb.TransactionException, match="Conflict"):
+                    close(competing)
+                return record_settlement(**kwargs)
+
+            monkeypatch.setattr(
+                writer.journal, "record_settlement", close_while_settling
+            )
+            assert settle(writer).quantity == Decimal("5")
+
+        report, positions = competing.position_snapshot()
+        assert report.ok
+        assert not positions
+
+
+def test_polymarket_paper_requires_its_write_revision(tmp_path):
+    database = tmp_path / "paper-no-revision.duckdb"
+    run_id = "paper-no-revision"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        broker.store.connect().execute("DELETE FROM polymarket_paper_write_revision")
+        with pytest.raises(ValueError, match="paper journal write revision is missing"):
+            broker.open_position(
+                position_id="unverified-write",
+                decision=broker.replay.books[0],
+                outcome="Up",
+                quantity="5",
+                maximum_price="0.50",
+                submission_latency_ms=5,
+            )
+        report, positions = broker.position_snapshot()
+        assert report.ok
+        assert not positions
 
 
 def test_polymarket_paper_reconciliation_keeps_the_callers_transaction(

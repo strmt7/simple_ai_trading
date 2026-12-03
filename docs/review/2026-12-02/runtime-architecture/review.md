@@ -2133,6 +2133,40 @@ application modules, and both changed modules matched the installed bytes.
 | Wheel SHA-256 | `fe43c8a5062813914629a1d12a3ce0b807169b6085ac8e06a17dfc0e2e53a41f` |
 | Source distribution SHA-256 | `2c2c095a6ec82ab5887f5adf86ad6f9cdc359dca12a1ea586e913446c8b10628` |
 
+## Reject competing Polymarket paper writes
+
+Open, close and settlement operations read one database-wide paper revision
+before checking replay chronology or lot ownership. The journal transaction
+advances that revision before publishing the operation. A second writer
+competing for the same row receives a transaction conflict. A write prepared
+against an earlier committed revision is rejected before it changes the
+journal. Existing replay runs and their original position receipts retain
+their identity.
+[DuckDB write conflicts](https://duckdb.org/docs/current/connect/concurrency)
+
+Two connections tried to open from one retained book, both while the first
+write was in flight and after the second operation had already completed
+its preparation. The tests retained one opening in each case and rejected
+a fresh attempt to reuse the book. A close and an official settlement
+competed for the same five-unit lot in both orders. Each case consumed the
+lot once and retained a reconciled journal. A missing revision blocked a
+write while leaving the reconciliation view available.
+
+The installed replacement reopened a paper position from the previous
+wheel. Its report and position matched exactly before any write. The
+replacement rejected the consumed opening book, then closed all five
+units from the later book and advanced the new revision once.
+The Python 3.13 paper and shared-journal scope passed 134 tests, covering
+all 18 changed executable application lines. Nine focused tests passed
+on the installed Python 3.14 wheel. The source distribution and wheel
+matched across all 612 Python application modules.
+
+| Reviewed item | Identity |
+| --- | --- |
+| Paper broker Git blob | `48e16e1025c5b9f6cc913cb17ed2c8dcce4d0991` |
+| Wheel SHA-256 | `04eae20a1b402ebfdaf5b4041a90d16b98b89e42856e4481c778f31ac903125a` |
+| Source distribution SHA-256 | `f536e06dbfd9452c53fec59b98abadc7e3ed135e73611ad78bc1131769e5787a` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their
