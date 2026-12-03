@@ -870,6 +870,160 @@ def test_income_option_does_not_enter_collection_or_application(
 
 
 @pytest.mark.parametrize(
+    ("case", "exit_code", "status", "opening_matches"),
+    [
+        ("matched", 0, "matched", 1),
+        ("shared_asset", 0, "matched", 1),
+        ("missing_opening_fee", 0, "incomplete", 0),
+        ("wrong_opening_digest", 2, "blocked", 0),
+        ("missing_opening_receipt", 2, "blocked", 0),
+        ("wrong_opening_fee", 2, "blocked", 0),
+        ("duplicate_transaction_across_legs", 2, "blocked", 0),
+        ("version_one", 0, "incomplete", 0),
+    ],
+)
+def test_income_inspection_keeps_original_opening_commissions_separate(
+    tmp_path, capsys, case, exit_code, status, opening_matches
+):
+    from simple_ai_trading.binance_close_recovery import collect_closing_recovery
+    from simple_ai_trading.binance_open_recovery import collect_opening_recovery
+    from test_binance_close_recovery import _Client
+    from test_binance_open_recovery import _case
+
+    opening_asset = "USDT" if case == "shared_asset" else "BNB"
+
+    def retain_opening(journal, position):
+        if case == "missing_opening_receipt":
+            return
+        _, _, order, trades = _case("futures")
+        order.update(
+            orderId=987,
+            clientOrderId=position.open_client_order_id,
+            time=2,
+            updateTime=8,
+        )
+        trades[0].update(
+            orderId=987,
+            id=700,
+            commission="0.03",
+            commissionAsset=opening_asset,
+            marginAsset="USDT",
+            time=5,
+        )
+        collect_opening_recovery(_Client(order, trades, product="futures"), journal)
+
+    store, position, client_id, order, trades = _stage(
+        tmp_path, "futures", retain_opening=retain_opening
+    )
+    order.update(status="CANCELED", executedQty="0.001", cumQuote="55")
+    trades[0].update(
+        qty="0.001",
+        quoteQty="55",
+        commission="0.055",
+        marginAsset="USDT",
+        realizedPnl="5",
+    )
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=client_id
+    )
+    argv = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        client_id,
+        "--json",
+    ]
+    assert cli.main(argv) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    closing_commission = {
+        "symbol": position.symbol,
+        "incomeType": "COMMISSION",
+        "asset": "USDT",
+        "income": "-0.055",
+        "tranId": 19,
+        "tradeId": "0",
+        "time": 15,
+    }
+    rows = [
+        closing_commission,
+        dict(closing_commission, incomeType="REALIZED_PNL", income="5"),
+    ]
+    if case != "missing_opening_fee":
+        rows.append(
+            dict(
+                closing_commission,
+                asset=opening_asset,
+                income="-0.02" if case == "wrong_opening_fee" else "-0.03",
+                tranId=19 if case == "duplicate_transaction_across_legs" else 21,
+                tradeId="700",
+                time=5,
+            )
+        )
+    document = {
+        "schema_version": 1 if case == "version_one" else 2,
+        "execution_scope_sha256": inspected["execution_scope_sha256"],
+        "recovery_sha256": inspected["recovery_sha256"],
+        "income": rows,
+    }
+    if case != "version_one":
+        opening = inspected["terminal_observation"].get("futures_opening_receipt")
+        document["opening_recovery_sha256"] = (
+            "0" * 64
+            if case == "wrong_opening_digest" or opening is None
+            else opening["recovery_sha256"]
+        )
+    path = tmp_path / "paired-income.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    journal_file = store.opening_intents.path
+    before = journal_file.read_bytes()
+
+    assert cli.main([*argv, "--income-evidence", str(path)]) == exit_code
+    output = capsys.readouterr()
+    report = json.loads(output.err if exit_code else output.out)
+    assert (
+        report["account_queried"]
+        is report["order_submitted"]
+        is report["rearmed"]
+        is False
+    )
+    assert report["application_outcome"] == "not_requested"
+    if exit_code:
+        assert report["status"] == status
+    else:
+        comparison = report["income_reconciliation"]
+        assert comparison["status"] == status
+        assert comparison["matched_rows"] == 2
+        assert comparison["matched_amounts"] == {
+            "USDT": {"COMMISSION": "-0.055", "REALIZED_PNL": "5"}
+        }
+        if case == "version_one":
+            assert "opening_commissions" not in comparison
+            assert comparison["unattributed_rows"] == 1
+        else:
+            assert comparison["opening_commissions"] == {
+                "matched_rows": opening_matches,
+                "missing_nonzero_rows": 1 - opening_matches,
+                "matched_by_asset": {opening_asset: "-0.03"} if opening_matches else {},
+            }
+            assert report["terminal_observation"]["futures_opening_allocation"][
+                "commissions"
+            ] == {
+                opening_asset: {"numerator": "3", "denominator": "200"},
+            }
+        if case == "matched":
+            args = [
+                arg
+                for arg in [*argv, "--income-evidence", str(path)]
+                if arg != "--json"
+            ]
+            assert cli.main(args) == 0
+            assert "opening_commissions matched=1 missing=0" in capsys.readouterr().out
+    assert journal_file.read_bytes() == before
+    assert store.load_snapshot() == ([position], [])
+
+
+@pytest.mark.parametrize(
     "case",
     [
         "unavailable",

@@ -314,7 +314,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    venue-reported amount. Keep a discrepancy available for lot and cash
    reconciliation.
    `recover-close --income-evidence` compares local supplied closing
-   commissions and realized PnL by trade ID. Verify independent cash
+   commissions and realized PnL by trade ID. Version 2 adds the original
+   opening commission comparison and reports full opening fees separately.
+   Verify independent cash
    provenance and resolve the unattributed rows before trusting the income
    for application.
    [Local income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-supplied-closing-income)

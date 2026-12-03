@@ -184,3 +184,39 @@ module help and in the regenerated Windows command metadata.
 | `binance_close_recovery.py` | `5701163a563b8e98719ab22791b9e6998672a3b1` |
 | Offline wheel | `c1614d4e2020e7207ed10990fe65337976c3a57b2f4cd201c171ae06caf67f56` |
 | Offline source archive | `226923f94a5134555b3d6e0077931cccd249660b97d920e0b832722c038f2bc8` |
+
+## Compare original opening commissions
+
+Version 2 of the local income file also binds the original opening
+receipt digest. It compares opening commissions against their retained
+trade IDs and assets. The report keeps the full original opening fees
+separate from the selected closing amounts, including when both are in
+the same asset. The selected close's proportional opening allocation is
+shown separately.
+
+A missing opening commission makes the comparison incomplete. A
+conflicting amount or a transaction reused across the two legs blocks
+the report. Version 1 continues to compare selected closing income.
+Funding and independently attributable cash remain required for
+application.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The paired receipt tests cover a missing or mismatched opening digest,
+missing and conflicting fees, reuse of a transaction across legs, and
+separate totals when the opening and closing fees share an asset. The
+two-fill closing receipt reproduced its prior canonical digest.
+
+The recovery suite passed 621 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 423 tests each on locked
+Python 3.11 and on the installed Python 3.14 wheel, with one skip each.
+All 30 changed executable lines were covered. Shipped Python sources
+matched the checkout in both offline distributions, and generating the
+Windows command metadata produced identical bytes.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application_cli.py` | `d40eaf7db0eadeb533c26f09108d89fb8ce63ebe` |
+| `binance_futures_income.py` | `e4a771daff9c9b8760acee549e843a5ae90fc5d2` |
+| `binance_open_recovery.py` | `f6be4d43faedc6a3621398b9c99d82991b163204` |
+| Offline wheel | `75ffcacb1e384fd014aa4bb5c367ecf0389b46ac324678671f9bb9e9a25b4509` |
+| Offline source archive | `53755e2a54beed890f9ee0eaeef87626b2cab42b6d2a11ae29e3d218a31f852a` |

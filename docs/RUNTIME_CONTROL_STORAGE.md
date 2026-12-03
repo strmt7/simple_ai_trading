@@ -525,7 +525,7 @@ include `--income-evidence` in the inspection command.
 simple-ai-trading recover-close --data-dir "<existing-owned-directory>" --client-order-id "<exact-owned-close-id>" --income-evidence "<local-income-evidence.json>" --json
 ```
 
-Use a UTF-8 JSON object with `schema_version` set to `1`,
+For closing income, use a UTF-8 JSON object with `schema_version` set to `1`,
 `execution_scope_sha256` and `recovery_sha256` copied from the same
 close inspection, and the original rows in an `income` list. Each row
 supplies `symbol`, `incomeType`, `asset`, the signed decimal
@@ -540,6 +540,15 @@ block the comparison. A matched result describes consistency with the
 supplied file. Independent cash provenance, cumulative lot allocation
 and application admission remain separate checks.
 [Local income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-supplied-closing-income)
+
+To compare the original opening commissions as well, use `schema_version`
+`2` and include `opening_recovery_sha256` from the matched
+`futures_opening_receipt`. Include both orders' income rows in the same
+list. The `opening_commissions` section reports matched amounts by
+asset and missing nonzero opening fees separately from closing income.
+It covers the full original opening. For a partial close, the proportional
+allocation remains available in `futures_opening_allocation`.
+[Paired income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-original-opening-commissions)
 
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale

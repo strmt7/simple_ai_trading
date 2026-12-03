@@ -75,6 +75,20 @@ class FuturesOpeningReceipt:
     margin_asset: str | None
     commissions: tuple[tuple[str, str], ...] = ()
     side: str | None = None
+    commissions_by_trade: tuple[tuple[str, str, str], ...] = ()
+
+    def observation(self) -> dict[str, str | None]:
+        """Describe the original opening identity and native quantities."""
+        return {
+            "client_order_id": self.client_order_id,
+            "exchange_order_id": self.exchange_order_id,
+            "request_sha256": self.request_sha256,
+            "recovery_sha256": self.recovery_sha256,
+            "filled_quantity": self.filled_quantity,
+            "quote_quantity": self.quote_quantity,
+            "margin_asset": self.margin_asset,
+            "side": self.side,
+        }
 
 
 @dataclass(frozen=True)
@@ -228,6 +242,10 @@ def futures_opening_receipt_for_close(
             margin_asset,
             commissions=opening.commissions,
             side=position.side,
+            commissions_by_trade=tuple(
+                (fill.trade_id, fill.commission_asset, fill.commission)
+                for fill in opening.fills
+            ),
         )
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError, ArithmeticError):
         # The close receipt remains independently inspectable.

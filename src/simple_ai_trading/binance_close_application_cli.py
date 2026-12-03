@@ -158,9 +158,9 @@ def _terminal_observation(
                 "scope": "reported_realized_pnl_less_order_commission",
             }
         if futures_opening_receipt is not None:
-            opening = asdict(futures_opening_receipt)
-            del opening["commissions"]
-            observation["futures_opening_receipt"] = opening
+            observation["futures_opening_receipt"] = (
+                futures_opening_receipt.observation()
+            )
             observation["futures_opening_allocation"] = _opening_allocation(
                 futures_opening_receipt,
                 execution,
@@ -455,6 +455,12 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                     f"missing={income['missing_nonzero_rows']} unattributed={income['unattributed_rows']}",
                     file=output,
                 )
+                if opening := income.get("opening_commissions"):
+                    print(
+                        f"  opening_commissions matched={opening['matched_rows']} "
+                        f"missing={opening['missing_nonzero_rows']}",
+                        file=output,
+                    )
         elif status == 0 and payload["action"] == "collect":
             print(
                 f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",

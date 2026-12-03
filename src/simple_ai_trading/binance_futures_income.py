@@ -81,19 +81,29 @@ def _income_row(row: object) -> _Income:
     )
 
 
+def _missing_nonzero(
+    expected: dict[tuple[str, str], tuple[Decimal, str]], matched: set[tuple[str, str]]
+) -> int:
+    """Count retained nonzero values without a matching supplied row."""
+    return sum(
+        amount != 0 and key not in matched for key, (amount, _) in expected.items()
+    )
+
+
 def inspect_futures_close_income(
     path: Path, inspection: ClosingRecoveryInspection, *, execution_scope_sha256: str
 ) -> dict[str, object]:
-    """Compare supplied closing commissions and realized PnL by native trade ID.
+    """Compare supplied income with the selected closing and optional opening fills.
 
     Args:
-        path: Local JSON evidence with the exact scope and close receipt digests.
+        path: Local JSON evidence bound to the exact scope and selected receipts.
         inspection: Verified local close and terminal fills from the original journal.
         execution_scope_sha256: Digest of that journal's enrolled execution scope.
 
     Returns:
-        The input digest, match status and exact matched amounts by asset and
-        income type. Other supplied transactions remain unattributed.
+        The input digest, match status and exact closing amounts by asset and
+        type. Version 2 also compares original opening commissions as a separate
+        group. Other supplied transactions remain unattributed.
 
     Raises:
         OpenIntentError: Evidence is unavailable, invalid or conflicts with the close.
@@ -116,9 +126,10 @@ def inspect_futures_close_income(
             "income comparison requires retained realized PnL per trade"
         )
     document, digest = _read_income_document(path)
+    version = document.get("schema_version")
     if (
-        type(document.get("schema_version")) is not int
-        or document["schema_version"] != 1
+        type(version) is not int
+        or version not in {1, 2}
         or document.get("execution_scope_sha256") != execution_scope_sha256
         or document.get("recovery_sha256") != inspection.recovery_sha256
     ):
@@ -129,23 +140,43 @@ def inspect_futures_close_income(
     if not isinstance(rows, list) or len(rows) > _MAX_INCOME_ROWS:
         raise OpenIntentError("local income evidence has an invalid row list")
 
-    expected = {
+    closing_expected = {
         ("COMMISSION", fill.trade_id): (
             _decimal(fill.commission, signed=True).copy_negate(),
             fill.commission_asset,
         )
         for fill in fills
     }
-    expected.update(
+    closing_expected.update(
         {
             ("REALIZED_PNL", trade_id): (_decimal(amount, signed=True), margin_asset)
             for trade_id, amount in pnl.items()
         }
     )
 
+    opening_expected: dict[tuple[str, str], tuple[Decimal, str]] = {}
+    if version == 2:
+        opening = inspection.futures_opening_receipt
+        if (
+            opening is None
+            or not opening.commissions_by_trade
+            or document.get("opening_recovery_sha256") != opening.recovery_sha256
+        ):
+            raise OpenIntentError(
+                "local income evidence does not bind a retained opening receipt"
+            )
+        opening_expected = {
+            ("COMMISSION", trade_id): (
+                _decimal(amount, signed=True).copy_negate(),
+                asset,
+            )
+            for trade_id, asset, amount in opening.commissions_by_trade
+        }
+    expected = closing_expected | opening_expected
     transactions: set[tuple[str, str]] = set()
     matched: set[tuple[str, str]] = set()
     amounts: dict[str, dict[str, Decimal]] = {}
+    opening_amounts: dict[str, Decimal] = {}
     unattributed = 0
     with localcontext() as context:
         context.prec = 100
@@ -167,20 +198,38 @@ def inspect_futures_close_income(
                     "local income evidence conflicts with retained trade cash"
                 )
             matched.add(key)
-            by_type = amounts.setdefault(income.asset, {})
-            by_type[income.kind] = by_type.get(income.kind, Decimal(0)) + income.amount
+            if key in opening_expected:
+                opening_amounts[income.asset] = (
+                    opening_amounts.get(income.asset, Decimal(0)) + income.amount
+                )
+            else:
+                by_type = amounts.setdefault(income.asset, {})
+                by_type[income.kind] = (
+                    by_type.get(income.kind, Decimal(0)) + income.amount
+                )
 
-    missing = sum(
-        amount != 0 and key not in matched for key, (amount, _) in expected.items()
-    )
-    return {
-        "status": "incomplete" if missing or unattributed else "matched",
+    opening_matched = len(matched.intersection(opening_expected))
+    missing_opening = _missing_nonzero(opening_expected, matched)
+    missing_closing = _missing_nonzero(closing_expected, matched)
+    result: dict[str, object] = {
+        "status": "incomplete"
+        if missing_closing or missing_opening or unattributed
+        else "matched",
         "income_evidence_sha256": digest,
-        "matched_rows": len(matched),
-        "missing_nonzero_rows": missing,
+        "matched_rows": len(matched) - opening_matched,
+        "missing_nonzero_rows": missing_closing,
         "unattributed_rows": unattributed,
         "matched_amounts": {
             asset: {kind: _text(amount) for kind, amount in by_type.items()}
             for asset, by_type in amounts.items()
         },
     }
+    if version == 2:
+        result["opening_commissions"] = {
+            "matched_rows": opening_matched,
+            "missing_nonzero_rows": missing_opening,
+            "matched_by_asset": {
+                asset: _text(amount) for asset, amount in opening_amounts.items()
+            },
+        }
+    return result
