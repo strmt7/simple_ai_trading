@@ -73,6 +73,7 @@ class FuturesOpeningReceipt:
     filled_quantity: str
     quote_quantity: str
     margin_asset: str | None
+    commissions: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -224,6 +225,7 @@ def futures_opening_receipt_for_close(
             opening.executed_quantity,
             opening.quote_quantity,
             margin_asset,
+            opening.commissions,
         )
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError, ArithmeticError):
         # The close receipt remains independently inspectable.

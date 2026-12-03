@@ -500,9 +500,17 @@ within `terminal_observation`. It reports the matched original opening IDs,
 digests, native filled and quote quantities, and the reported margin asset
 when available. If the original receipt is missing or fails the match, the
 close observation remains available and omits the opening field. This
-evidence identifies the original opening. Lot allocation, income attribution
-and application admission are separate checks.
+evidence identifies the original opening. Cumulative lot accounting, income
+attribution and application admission are separate checks.
 [Original USD-M opening verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#match-the-original-opening-receipt)
+
+A matched opening also yields `futures_opening_allocation`. It divides the
+close's executed quantity by the original filled quantity and uses that
+proportion to allocate the opening's gross quote quantity and each signed
+commission. Fractions use string `numerator` and `denominator` fields.
+Keep each commission in its original asset. Reconcile cumulative lot
+consumption and independent income before using these amounts for application.
+[Exact allocation verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#allocate-original-opening-amounts)
 
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale

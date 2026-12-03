@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from decimal import Decimal, localcontext
+from fractions import Fraction
 import json
 import sys
 from contextlib import closing
@@ -51,6 +52,38 @@ def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
+def _exact_fraction(value: Fraction) -> dict[str, str]:
+    """Encode a reduced fraction without JSON number limits or rounding."""
+    return {"numerator": str(value.numerator), "denominator": str(value.denominator)}
+
+
+def _opening_allocation(
+    opening: FuturesOpeningReceipt, executed_quantity: str
+) -> dict[str, object]:
+    """Allocate original USD-M quote and commission quantities pro rata.
+
+    Args:
+        opening: Matched original opening receipt with its full native fills.
+        executed_quantity: Exact executed base quantity of the matched close.
+
+    Returns:
+        A versioned fraction of the original fills, with gross quote quantity
+        and signed opening commission allocations in their original assets.
+    """
+    proportion = Fraction(executed_quantity) / Fraction(opening.filled_quantity)
+    return {
+        "schema_version": 1,
+        "proportion": _exact_fraction(proportion),
+        "quote_quantity": _exact_fraction(
+            Fraction(opening.quote_quantity) * proportion
+        ),
+        "commissions": {
+            asset: _exact_fraction(Fraction(amount) * proportion)
+            for asset, amount in opening.commissions
+        },
+    }
+
+
 def _terminal_observation(
     evidence: ClosingRecoveryEvidence | None,
     *,
@@ -66,7 +99,7 @@ def _terminal_observation(
         Exact venue-reported fill amounts, or None when a receipt is absent.
         A filled USD-M receipt includes the same-asset order net only when all
         fills report one margin asset and every commission uses that asset.
-        A matched original USD-M opening is included when available.
+        A matched original USD-M opening includes an exact proportional allocation.
     """
     if evidence is None:
         return None
@@ -95,7 +128,12 @@ def _terminal_observation(
                 "scope": "reported_realized_pnl_less_order_commission",
             }
         if futures_opening_receipt is not None:
-            observation["futures_opening_receipt"] = asdict(futures_opening_receipt)
+            opening = asdict(futures_opening_receipt)
+            del opening["commissions"]
+            observation["futures_opening_receipt"] = opening
+            observation["futures_opening_allocation"] = _opening_allocation(
+                futures_opening_receipt, execution.executed_quantity
+            )
     return observation
 
 

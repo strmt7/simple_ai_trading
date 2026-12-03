@@ -84,3 +84,32 @@ source and metadata.
 | `binance_close_application_cli.py` | `b0e912fffe6e3c72cb100f6b90e3ef02f2bfdeef` |
 | Offline wheel | `d54c8ae68eb9302e7267411d91c378fd2a59059a0b40059a0c132870debd105f` |
 | Offline source archive | `3130bc98bafe136876a909e8038010f337935ff58ba7444ce1834486feec1385` |
+
+## Allocate original opening amounts
+
+Matched USD-M receipts now expose a versioned proportional allocation
+for the selected reduction. Its proportion is the exact executed close
+quantity divided by the original filled opening quantity. Applying that
+fraction yields the original opening quote allocation and the signed
+commission allocation in each reported asset. The reduced numerator and
+denominator are encoded as strings to preserve repeating ratios.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The partial example allocated two-thirds of 151 quote units as `302/3`.
+It kept a USDT commission and a BNB rebate separate. The CLI fixtures
+exercised full and partial reductions using the retained original fills.
+Cumulative consumption, reconciled income and application admission remain
+separate checks.
+
+The recovery suite passed 582 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 384 tests each on locked
+Python 3.11 and the installed Python 3.14 wheel, with one such skip each.
+All 11 changed executable lines were covered. The offline artifacts matched
+the staged application source and package metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application_cli.py` | `582484c2e997e5265c36e2dc262e384af0b0c257` |
+| `binance_open_recovery.py` | `f02cf1e6bb8302910e5affa4f904e4389fd065b7` |
+| Offline wheel | `d389819396aee8145fb60117b6a39addffc87d0e36982c4a05ade739c5942484` |
+| Offline source archive | `5e630348779e126cbf224fbf7b1bcdc62877d9b6705e4f8b7c2892c4720b65b6` |

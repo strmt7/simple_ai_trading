@@ -306,6 +306,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    order commission and income commission before counting either as another
    cash movement. Retain realized PnL, commission and funding in their
    reported assets and use exact decimals for allocation and residuals.
+   `futures_opening_allocation` reports a versioned proportional allocation
+   from the matched original fills. Use its exact fractions to verify
+   the proposed quote and opening fee basis for one reduction.
    Treat `futures_order_net` as the reported order amount in its margin asset.
    Its same-asset subtraction can verify a receipt fixture. Require separate
    evidence for retained lot basis, funding and account cash before applying it.
