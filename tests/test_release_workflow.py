@@ -18,7 +18,11 @@ import pytest
 from simple_ai_trading import windows_app
 from tools import publish_windows_beta, smoke_windows_beta_bundle
 from tools.build_windows_beta_bundle import SUPPORT_FILES, build_bundle
-from tools.release_metadata import resolve_metadata, validate_beta_version
+from tools.release_metadata import (
+    read_project_version,
+    resolve_metadata,
+    validate_beta_version,
+)
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -52,6 +56,14 @@ def test_release_metadata_converts_pep440_beta_to_semver(tmp_path: Path) -> None
     assert metadata.package_version == "0.1.0-beta.1"
     assert metadata.release_tag == "v0.1.0-beta.1"
     assert metadata.package_base == "SimpleAITrading-0.1.0-beta.1-win64-beta"
+
+
+def test_release_metadata_rejects_a_non_table_project_manifest(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        'project = "unavailable"\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="checkout project manifest"):
+        read_project_version(tmp_path)
 
 
 def test_release_metadata_rejects_non_beta_versions() -> None:
@@ -496,6 +508,64 @@ def test_portable_bundle_qualifies_core_metadata(
         with pytest.raises(ValueError, match=message):
             build_bundle(root, output, metadata)
         assert list(output.glob("*.zip")) == []
+
+
+@pytest.mark.parametrize(
+    ("declared", "wheel_requirement", "source_requirement", "message"),
+    [
+        ('">= 3.11, <3.15"', "<3.15,>=3.11", ">=3.11,< 3.15", None),
+        ('">=3.11,<3.15"', ">=3.12", ">=3.12", "wheel Requires-Python differs"),
+        ('">=3.11,<3.15"', None, None, "wheel Requires-Python differs"),
+        (
+            '">=3.11,<3.15"',
+            "<3.15,>=3.11",
+            ">=3.12",
+            "source distribution Requires-Python differs",
+        ),
+        (
+            '">=3.11,<3.15"',
+            "<3.15,>=3.11",
+            None,
+            "source distribution Requires-Python differs",
+        ),
+        ("11", ">=3.11", ">=3.11", "invalid requires-python declaration"),
+    ],
+)
+def test_portable_bundle_binds_static_python_compatibility(
+    bundle_inputs, declared, wheel_requirement, source_requirement, message
+):
+    root, output, metadata = bundle_inputs
+    manifest = PACKAGE_TOML + f"requires-python = {declared}\n"
+    (root / "pyproject.toml").write_text(manifest, encoding="utf-8")
+    (wheel,) = (output / "python-dist").glob("*.whl")
+    (sdist,) = (output / "python-dist").glob("*.tar.gz")
+    module = "simple_ai_trading/local-only.py"
+    module_bytes = (root / "src" / module).read_bytes()
+
+    base = CORE_METADATA.replace(b"Requires-Python: >=3.11\n", b"")
+
+    def build_metadata(requirement: str | None) -> bytes:
+        if requirement is None:
+            return base
+        return base + f"Requires-Python: {requirement}\n".encode()
+
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(module, module_bytes)
+        archive.writestr(WHEEL_METADATA, build_metadata(wheel_requirement))
+    write_source_archive(
+        sdist,
+        [
+            ("PKG-INFO", build_metadata(source_requirement)),
+            ("pyproject.toml", manifest.encode()),
+            (f"src/{module}", module_bytes),
+        ],
+    )
+    if message is None:
+        assert build_bundle(root, output, metadata).is_file()
+    else:
+        with pytest.raises(ValueError, match=message):
+            build_bundle(root, output, metadata)
+        assert not list(output.glob("*.zip"))
 
 
 @pytest.mark.parametrize(

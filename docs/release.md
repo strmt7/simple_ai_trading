@@ -21,6 +21,8 @@ selected revision, then uploads a verified candidate for review. The
    the descriptions in the wheel and source metadata. When the declaration
    names a file, the source archive also carries those exact README bytes.
    [README verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates)
+   Both archives must also carry the Python compatibility range declared in
+   `pyproject.toml`. [Python compatibility verification](review/2026-12-02/release-distribution-identity/source-parity.md#declared-python-compatibility)
 3. Retrieve `simple-ai-trading-beta-release-candidate` from the exact successful
    workflow run. Record the commit, run, metadata, test summary, coverage
    and SHA-256 files. Verify each checksummed artifact against its adjacent

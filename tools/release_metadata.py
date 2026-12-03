@@ -38,6 +38,7 @@ class ReleaseMetadata:
     package_base: str
 
     def environment(self) -> dict[str, str]:
+        """Return the release identifiers used by the workflow and its receipt."""
         return {
             "RELEASE_VERSION": self.release_version,
             "RELEASE_TAG": self.release_tag,
@@ -47,6 +48,7 @@ class ReleaseMetadata:
 
 
 def pep440_to_beta_semver(value: str) -> str:
+    """Return a numeric PEP 440 beta as SemVer, or the trimmed input."""
     match = PEP440_BETA_PATTERN.fullmatch(value.strip())
     if match is None:
         return value.strip()
@@ -54,6 +56,17 @@ def pep440_to_beta_semver(value: str) -> str:
 
 
 def validate_beta_version(value: str) -> str:
+    """Normalize a release label to a beta SemVer without its tag prefix.
+
+    Args:
+        value: A SemVer beta label or its numeric PEP 440 spelling.
+
+    Returns:
+        Beta SemVer for the artifact name and GitHub tag.
+
+    Raises:
+        ValueError: The label is empty, malformed or outside the beta scope.
+    """
     stripped = value.strip()
     if not stripped:
         raise ValueError("release version must not be empty")
@@ -70,9 +83,18 @@ def validate_beta_version(value: str) -> str:
 
 
 def read_project_version(repo_root: Path) -> str:
-    pyproject = repo_root / "pyproject.toml"
-    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-    version = data.get("project", {}).get("version")
+    """Read the declared package version and convert it to beta SemVer.
+
+    Args:
+        repo_root: Checkout containing the build manifest.
+
+    Returns:
+        Beta SemVer declared by the source package.
+
+    Raises:
+        ValueError: The manifest or its package version is invalid.
+    """
+    version = _checked_project(repo_root).get("version")
     if not isinstance(version, str):
         raise ValueError("could not resolve project.version from pyproject.toml")
     return validate_beta_version(version)
@@ -91,6 +113,21 @@ def resolve_metadata(
     existing_tags: set[str],
     allow_existing: bool = False,
 ) -> ReleaseMetadata:
+    """Resolve the package identity and requested artifact label.
+
+    Args:
+        requested_version: Beta label override. Blank selects the package version.
+        repo_root: Checkout containing the build manifest.
+        existing_tags: Git tags to check for a conflicting release label.
+        allow_existing: Whether the caller permits reusing a matching tag.
+
+    Returns:
+        Validated package version, release version, tag and portable base name.
+
+    Raises:
+        ValueError: The package identity, requested label or existing tag
+            conflicts with the release contract.
+    """
     package_version = read_project_version(repo_root)
     release_version = (
         validate_beta_version(requested_version)
@@ -112,6 +149,18 @@ def resolve_metadata(
 
 
 def python_distributions(directory: Path, *, package_version: str) -> tuple[Path, Path]:
+    """Locate the single wheel and source archive for the requested package.
+
+    Args:
+        directory: Directory containing the built distributions.
+        package_version: Expected package version in beta SemVer.
+
+    Returns:
+        The wheel path followed by the source archive path.
+
+    Raises:
+        ValueError: The directory lacks a unique matching artifact pair.
+    """
     wheels = list(directory.glob("*.whl"))
     sdists = list(directory.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
@@ -186,6 +235,32 @@ def _checked_project(repo_root: Path) -> dict[str, object]:
     if not isinstance(project, dict):
         raise ValueError("checkout project manifest is unavailable or invalid")
     return project
+
+
+def _python_specifiers(requirement: str | None) -> set[str] | None:
+    """Keep absent metadata distinct and normalize spacing between clauses."""
+    if requirement is None:
+        return None
+    return {
+        re.sub(r"^([<>=!~]+)\s+", r"\1", clause.strip())
+        for clause in requirement.split(",")
+        if clause.strip()
+    }
+
+
+def _verify_python_requirement(
+    project: dict[str, object], metadata: Message, artifact: str
+) -> None:
+    """Check the metadata's Python compatibility against the static manifest."""
+    declared = project.get("requires-python")
+    if declared is None:
+        return
+    if not isinstance(declared, str) or not declared.strip():
+        raise ValueError("checkout has an invalid requires-python declaration")
+    if _python_specifiers(metadata.get("Requires-Python")) != _python_specifiers(
+        declared
+    ):
+        raise ValueError(f"{artifact} Requires-Python differs from the checkout")
 
 
 def _project_readme(
@@ -340,6 +415,7 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
             raise ValueError("wheel must contain its unique core METADATA file")
         payload = archive.read(metadata_paths[0])
         metadata = _read_core_metadata(payload, "wheel", version)
+        _verify_python_requirement(project, metadata, "wheel")
         _verify_readme_metadata(payload, metadata, readme, "wheel")
         _verify_wheel_launchers(project, archive, info_root)
         return metadata
@@ -359,7 +435,8 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
         ValueError: The archive is unreadable, inconsistent or missing inputs.
     """
     manifest = repo_root / "pyproject.toml"
-    readme = _project_readme(repo_root, _checked_project(repo_root))
+    project = _checked_project(repo_root)
+    readme = _project_readme(repo_root, project)
     remaining = {
         f"src/{name}": path for name, path in _checkout_modules(repo_root).items()
     }
@@ -387,6 +464,7 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
                     metadata = _read_core_metadata(
                         payload, "source distribution", root_name.split("-", 1)[1]
                     )
+                    _verify_python_requirement(project, metadata, "source distribution")
                     _verify_readme_metadata(
                         payload, metadata, readme, "source distribution"
                     )
@@ -442,14 +520,17 @@ def verify_python_distribution_sources(
         raise ValueError(
             "source distribution declares a required identity field dynamic"
         )
-    for field in ("Requires-Python", "Requires-Dist", "Provides-Extra"):
+    if "requires-python" not in dynamic and _python_specifiers(
+        wheel_metadata.get("Requires-Python")
+    ) != _python_specifiers(source_metadata.get("Requires-Python")):
+        raise ValueError(
+            "wheel core metadata differs from source distribution: Requires-Python"
+        )
+    for field in ("Requires-Dist", "Provides-Extra"):
         source_values = source_metadata.get_all(field, [])
         wheel_values = wheel_metadata.get_all(field, [])
         if field.lower() in dynamic:
-            if (
-                source_metadata["Metadata-Version"] == "2.6"
-                and field != "Requires-Python"
-            ):
+            if source_metadata["Metadata-Version"] == "2.6":
                 if wheel_values[: len(source_values)] != source_values:
                     raise ValueError(
                         f"wheel core metadata changes dynamic source values: {field}"

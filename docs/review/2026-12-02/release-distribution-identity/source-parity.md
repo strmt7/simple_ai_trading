@@ -210,3 +210,26 @@ The validation workflow itself still needs a hosted Windows run.
 | Manual beta workflow | `f0bdfe8f8882ebbcb548088d2fba8b6e17330d44` |
 | Shared summary tool | `319f3f9c57e0a08b4035faa13a21b4bec1b0780d` |
 | Workflow tests | `7a0771c30168cb62e4bdabac9bf42ff9443a760a` |
+
+## Declared Python compatibility
+
+A wheel and source archive with the same stale Python restriction passed the
+prior metadata comparison. Both distributions now check their own
+`Requires-Python` field against a static `project.requires-python` declaration
+in the checkout. Equivalent clause ordering and separator spacing pass. The
+comparison between the two artifacts still handles projects with dynamic
+metadata. The metadata command now uses the same project table reader as the
+archive checks and reports a malformed table before artifact assembly.
+[PyPA project metadata](https://packaging.python.org/en/latest/specifications/pyproject-toml/#requires-python)
+
+The release-workflow and summary suites passed 131 cases on Python 3.11 and
+3.13. The focused coverage run exercised all 21 changed executable lines.
+The exact offline artifacts above passed verification on installed Python
+3.14. Copies with a shared `>=3.12` requirement in place of the declared range
+were rejected. Pairing the original wheel with the altered source archive
+also rejected the mismatch.
+
+| Reviewed object | Git blob |
+| --- | --- |
+| Distribution verifier | `8bcba65cd9e8a492bac6794cf0906765751a9e5f` |
+| Workflow tests | `f54ed5de32ee041470b665e6cc0cf650dbeb0720` |
