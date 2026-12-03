@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from decimal import Decimal, localcontext
-from fractions import Fraction
 import json
 import sys
 from contextlib import closing
@@ -20,10 +18,11 @@ from .binance_close_application import (
     pending_closing_client_ids,
 )
 from .binance_close_intents import validate_closing_client_id
-from .binance_close_recovery import ClosingRecoveryEvidence
+from .binance_close_observation import (
+    terminal_close_observation as _terminal_observation,
+)
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
-from .binance_open_recovery import FuturesOpeningReceipt
 from .binance_recovery_cli_support import (
     UNCONFIRMED_APPLICATION_MESSAGE,
     configured_credentials as _configured_credentials,
@@ -36,12 +35,7 @@ from .binance_recovery_reads import (
     _validated_timeout,
     collect_stopped_closing_recovery,
 )
-from .binance_terminal_fills import (
-    TerminalFillEvidence,
-    _text,
-    terminal_fill_observation,
-)
-from .positions import PositionsStore, _recorded_quote_asset
+from .positions import PositionsStore
 
 
 def _original_scope(store: PositionsStore) -> tuple[BinanceExecutionScope, str]:
@@ -54,120 +48,6 @@ def _original_scope(store: PositionsStore) -> tuple[BinanceExecutionScope, str]:
 
 def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
-
-
-def _exact_fraction(value: Fraction) -> dict[str, str]:
-    """Encode a reduced fraction without JSON number limits or rounding."""
-    return {"numerator": str(value.numerator), "denominator": str(value.denominator)}
-
-
-def _opening_allocation(
-    opening: FuturesOpeningReceipt,
-    execution: TerminalFillEvidence,
-    *,
-    quote_asset: str,
-    realized_pnl: str,
-) -> dict[str, object]:
-    """Allocate original USD-M amounts and compare compatible gross PnL.
-
-    Args:
-        opening: Matched original opening receipt with its full native fills.
-        execution: Verified fills for the selected terminal close.
-        quote_asset: Recognized quote asset of the selected instrument, if known.
-        realized_pnl: Exact reported USD-M realized PnL before order commission.
-
-    Returns:
-        A versioned fraction of the original fills, with gross quote quantity
-        and signed opening commission allocations in their original assets.
-        The PnL comparison is available when both reported margin assets match
-        the recognized quote asset.
-    """
-    proportion = Fraction(execution.executed_quantity) / Fraction(
-        opening.filled_quantity
-    )
-    opening_quote = Fraction(opening.quote_quantity) * proportion
-    allocation: dict[str, object] = {
-        "schema_version": 1,
-        "proportion": _exact_fraction(proportion),
-        "quote_quantity": _exact_fraction(opening_quote),
-        "commissions": {
-            asset: _exact_fraction(Fraction(amount) * proportion)
-            for asset, amount in opening.commissions
-        },
-    }
-    if (
-        quote_asset
-        and quote_asset == opening.margin_asset == execution.futures_margin_asset
-        and opening.side in {"LONG", "SHORT"}
-    ):
-        difference = Fraction(execution.quote_quantity) - opening_quote
-        derived = difference if opening.side == "LONG" else -difference
-        reported = Fraction(realized_pnl)
-        allocation["realized_pnl_comparison"] = {
-            "asset": quote_asset,
-            "from_matched_orders": _exact_fraction(derived),
-            "reported": _exact_fraction(reported),
-            "matches": derived == reported,
-        }
-    return allocation
-
-
-def _terminal_observation(
-    evidence: ClosingRecoveryEvidence | None,
-    *,
-    futures_opening_receipt: FuturesOpeningReceipt | None = None,
-    symbol: str = "",
-) -> dict | None:
-    """Describe a verified retained close receipt in its reported units.
-
-    Args:
-        evidence: Verified terminal receipt, or None when no receipt is retained.
-        futures_opening_receipt: Matched original one-way USD-M opening, if available.
-        symbol: Canonical symbol from the verified close selection.
-
-    Returns:
-        Exact venue-reported fill amounts, or None when a receipt is absent.
-        A filled USD-M receipt includes the same-asset order net only when all
-        fills report one margin asset and every commission uses that asset.
-        A matched original USD-M opening includes an exact proportional allocation.
-    """
-    if evidence is None:
-        return None
-    execution = evidence.execution
-    observation = terminal_fill_observation(execution)
-    if evidence.futures_realized_pnl is not None:
-        observation.update(
-            futures_reported_realized_pnl=evidence.futures_realized_pnl,
-            futures_reported_margin_asset=execution.futures_margin_asset,
-        )
-        margin_asset = execution.futures_margin_asset
-        if (
-            margin_asset is not None
-            and execution.fills
-            and len(execution.commissions) == 1
-            and execution.commissions[0][0] == margin_asset
-        ):
-            with localcontext() as context:
-                context.prec = 100
-                net = Decimal(evidence.futures_realized_pnl) - Decimal(
-                    execution.commissions[0][1]
-                )
-            observation["futures_order_net"] = {
-                "asset": margin_asset,
-                "amount": _text(net),
-                "scope": "reported_realized_pnl_less_order_commission",
-            }
-        if futures_opening_receipt is not None:
-            observation["futures_opening_receipt"] = (
-                futures_opening_receipt.observation()
-            )
-            observation["futures_opening_allocation"] = _opening_allocation(
-                futures_opening_receipt,
-                execution,
-                quote_asset=_recorded_quote_asset(symbol),
-                realized_pnl=evidence.futures_realized_pnl,
-            )
-    return observation
 
 
 def run_close_recovery(

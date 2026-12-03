@@ -316,14 +316,22 @@ build metadata, license and README. The inventory receipt SHA-256 was
    `recover-close --income-evidence` compares local supplied closing
    commissions and realized PnL by trade ID. Version 2 adds the original
    opening commission comparison and reports full opening fees separately.
-   Verify independent cash
-   provenance and resolve the unattributed rows before trusting the income
-   for application.
+   Verify independent cash provenance and resolve unattributed rows before
+   using income for application.
+   Include an original covered time range and its transaction IDs in the
+   release evidence. Binance documents three months of income history
+   and transaction ID uniqueness per user and income type. Use the original
+   retained export for older periods.
+   [Binance income history](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Get-Income-History)
    [Local income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-supplied-closing-income)
    Treat `futures_order_net` as the reported order amount in its margin asset.
    Its same-asset subtraction can verify a receipt fixture. Require separate
    evidence for retained lot basis, funding and account cash before applying it.
    [USD-M source fields and remaining evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
+   When compatible gross amounts agree, use `futures_cash_before_funding`
+   to check gross realized PnL less both orders' fees, including a proportional
+   opening fee for a partial close. Check each reported asset independently.
+   [USD-M cash component verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-cash-components-before-funding)
 3. Give any filled application evidence its own version and digest. Route
    it through the current stopped application guard and exact receipt
    check. Copy the original filled and zero-fill receipts into a

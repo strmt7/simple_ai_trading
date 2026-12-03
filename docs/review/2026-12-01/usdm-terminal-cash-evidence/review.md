@@ -220,3 +220,35 @@ Windows command metadata produced identical bytes.
 | `binance_open_recovery.py` | `f6be4d43faedc6a3621398b9c99d82991b163204` |
 | Offline wheel | `75ffcacb1e384fd014aa4bb5c367ecf0389b46ac324678671f9bb9e9a25b4509` |
 | Offline source archive | `53755e2a54beed890f9ee0eaeef87626b2cab42b6d2a11ae29e3d218a31f852a` |
+
+## Compare cash components before funding
+
+The receipt calculation lives in a shared observation module. Its new
+`futures_cash_before_funding` field requires compatible margin assets and
+an exact gross PnL match. It subtracts signed closing commissions and
+the selected proportion of original opening commissions in each asset.
+It preserves each amount as a fraction, keeps rebates positive and
+omits the field when the gross comparison is unavailable or disagrees.
+
+An original synthetic long with gross PnL of `0.01 USDT` yields
+`-0.10 USDT` after the closing fee and `-0.000002 BTC` in opening
+fees. A two-thirds reduction keeps the opening rebate and repeating
+USDT fraction exact. Funding, independent income attribution and
+cumulative lot application remain open.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 622 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 424 tests each on locked
+Python 3.11 and on the installed Python 3.14 wheel, with one skip each.
+All 47 changed executable lines were covered. All 2,215 tracked Python
+files compiled. The staged build inputs preserved the previous source
+distribution file list and added the observation module. Both distributions
+matched the staged Python sources. The original two-fill receipt digest
+and the generated Windows command metadata reproduced their earlier bytes.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application_cli.py` | `767557e9949b02c6691582437a541b48e4a26dc2` |
+| `binance_close_observation.py` | `f5e022abfc03cf6f7252f70f8c98973e48665b88` |
+| Offline wheel | `60583285c4c18591dd1bbac411da589c030baf4998f6684665807fa6d0183ff1` |
+| Offline source archive | `017f2cb4cd2cabfe777560d153655e1e42cb4e742d9415aab30e46d3afd1a022` |

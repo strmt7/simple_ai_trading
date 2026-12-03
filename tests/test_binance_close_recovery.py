@@ -132,6 +132,7 @@ class _Client:
     ("side", "damage"),
     [
         ("LONG", None),
+        ("LONG", "gross_profit_after_fee_loss"),
         ("SHORT", None),
         ("SHORT", "partial_close"),
         ("LONG", "reported_pnl_mismatch"),
@@ -192,6 +193,9 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
         trades[0]["marginAsset"] = "USDT"
     if damage == "reported_pnl_mismatch":
         trades[0]["realizedPnl"] = "9.99"
+    if damage == "gross_profit_after_fee_loss":
+        order["cumQuote"] = "100.01"
+        trades[0].update(price="50005", quoteQty="100.01", realizedPnl="0.01")
     if damage == "partial_close":
         order.update(status="CANCELED", executedQty="0.001", cumQuote="55")
         trades[0].update(
@@ -270,6 +274,7 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
     entry = observation.get("futures_opening_receipt")
     if damage in {
         None,
+        "gross_profit_after_fee_loss",
         "partial_close",
         "reported_pnl_mismatch",
         "missing_close_margin",
@@ -308,20 +313,42 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
         if damage in {"missing_close_margin", "missing_opening_margin"}:
             assert comparison is None
         else:
-            gross = "-5" if partial_close else "10" if side == "LONG" else "-10"
+            gross = {
+                "partial_close": {"numerator": "-5", "denominator": "1"},
+                "gross_profit_after_fee_loss": {
+                    "numerator": "1",
+                    "denominator": "100",
+                },
+            }.get(
+                damage,
+                {"numerator": "10" if side == "LONG" else "-10", "denominator": "1"},
+            )
             assert comparison == {
                 "asset": "USDT",
-                "from_matched_orders": {"numerator": gross, "denominator": "1"},
+                "from_matched_orders": gross,
                 "reported": (
                     {"numerator": "999", "denominator": "100"}
                     if damage == "reported_pnl_mismatch"
-                    else {"numerator": gross, "denominator": "1"}
+                    else gross
                 ),
                 "matches": damage != "reported_pnl_mismatch",
             }
     else:
         assert entry is None
         assert "futures_opening_allocation" not in observation
+    cash = observation.get("futures_cash_before_funding")
+    if damage == "gross_profit_after_fee_loss":
+        assert cash == {
+            "schema_version": 1,
+            "amounts_by_asset": {
+                "BTC": {"numerator": "-1", "denominator": "500000"},
+                "USDT": {"numerator": "-1", "denominator": "10"},
+            },
+        }
+    elif damage in {None, "partial_close"}:
+        assert cash is not None
+    else:
+        assert cash is None
     assert store.opening_intents.path.read_bytes() == before
     assert store.load_snapshot() == ([position], [])
 
@@ -362,12 +389,23 @@ def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets
     }
     assert "commissions" not in observation["futures_opening_receipt"]
     assert observation["commissions"] == {"USDT": "0.11"}
+    assert "futures_cash_before_funding" not in observation
+    cash = _terminal_observation(
+        closing_evidence,
+        futures_opening_receipt=replace(opening, quote_quantity="150"),
+        symbol="BTCUSDT",
+    )["futures_cash_before_funding"]
+    assert cash["amounts_by_asset"] == {
+        "USDT": {"numerator": "2947", "denominator": "300"},
+        "BNB": {"numerator": "1", "denominator": "50"},
+    }
     unknown_side = _terminal_observation(
         closing_evidence,
         futures_opening_receipt=replace(opening, side=None),
         symbol="BTCUSDT",
     )
     assert "realized_pnl_comparison" not in unknown_side["futures_opening_allocation"]
+    assert "futures_cash_before_funding" not in unknown_side
 
 
 @pytest.mark.parametrize(

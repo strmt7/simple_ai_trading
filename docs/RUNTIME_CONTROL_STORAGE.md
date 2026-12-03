@@ -518,6 +518,15 @@ gross amount implied by the matched orders with the venue-reported gross
 amount using exact fractions. Both amounts precede commission and funding.
 [Gross USD-M comparison](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-reported-gross-pnl)
 
+When the gross comparison agrees, `futures_cash_before_funding` reports
+the gross realized PnL less the closing commissions and the allocated
+opening commissions. Its `amounts_by_asset` preserves signed exact
+fractions. A fee paid in another asset stays in that asset, and a rebate
+adds to the amount. The report omits this field when the gross comparison
+is unavailable or disagrees. Reconcile funding, cumulative lot
+consumption and independent cash evidence before applying a filled close.
+[USD-M cash component verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-cash-components-before-funding)
+
 To compare a local income export with one retained filled USD-M close,
 include `--income-evidence` in the inspection command.
 
