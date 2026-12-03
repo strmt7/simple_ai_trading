@@ -114,6 +114,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    terminology and the staged portable-path check. For broad acceptance retain
    the exact JUnit counts, changed-line gate and the CI job for the published
    revision. Inspect direct failures in the full artifacts as needed.
+   For a failed manual Windows beta validation, retrieve the dedicated
+   evidence artifact when a report was generated. Compare its failure
+   identity digest with the known historical set and inspect the Windows job
+   before qualifying the candidate.
+   [Windows test evidence](release.md#verify-the-candidate)
 
 [CI workflow](../.github/workflows/ci.yml) · [Provenance test](../tests/test_data_provenance_policy.py) · [Capture boundaries](RESEARCH_CAPTURE_BOUNDARIES.md)
 

@@ -22,12 +22,22 @@ selected revision, then uploads a verified candidate for review. The
    names a file, the source archive also carries those exact README bytes.
    [README verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates)
 3. Retrieve `simple-ai-trading-beta-release-candidate` from the exact successful
-   workflow run. Record the commit, run, metadata, coverage and SHA-256 files.
-   Verify each downloaded artifact against its adjacent checksum.
+   workflow run. Record the commit, run, metadata, test summary, coverage
+   and SHA-256 files. Verify each checksummed artifact against its adjacent
+   file. When validation fails, look for
+   `simple-ai-trading-beta-validation-evidence`. It holds the available
+   structured test summary and coverage report. Refer to the exact run logs
+   for setup failures that occurred before either report could be generated.
 4. Exercise the approved candidate on a supported physical Windows host. Check
    installation, launcher and command parity, original profile selection,
    Stop and recovery. Preserve evidence from any incomplete qualification.
    [Release acceptance](RELEASE_IMPLEMENTATION_GUIDE.md)
+
+The test summary records outcome counts and an exact failure identity digest
+using the same format as Linux CI. Raw JUnit output stays in the runner
+workspace. A failed test or coverage gate blocks candidate creation and
+prerelease publication.
+[Failure evidence](review/2026-12-02/release-distribution-identity/source-parity.md#windows-beta-validation-evidence)
 
 ## Publish an approved beta
 

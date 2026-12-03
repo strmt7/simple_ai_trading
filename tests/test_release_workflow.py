@@ -124,6 +124,42 @@ def test_beta_validation_is_read_only_and_publication_is_explicit() -> None:
     assert "uv run --no-sync python -m tools.smoke_windows_beta_bundle" in validation
 
 
+def test_beta_validation_retains_test_evidence_after_failure() -> None:
+    workflow = (REPO / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    validation = workflow.split("\n  publish-windows-beta:", 1)[0]
+    steps = dict(step.split("\n", 1) for step in validation.split("      - name: ")[1:])
+    tests = steps["Run Python tests with coverage"]
+    assert "id: python-tests" in tests
+    assert "--junitxml=.pytest-tmp/beta-results.xml" in tests
+    assert "continue-on-error" not in tests
+
+    summary = steps["Summarize test outcomes"]
+    coverage = steps["Export coverage report"]
+    for report in (summary, coverage):
+        assert "!cancelled()" in report
+        assert "steps.python-tests.outcome == 'success'" in report
+        assert "steps.python-tests.outcome == 'failure'" in report
+    assert "tools/summarize_pytest_results.py .pytest-tmp/beta-results.xml" in summary
+    assert "--output out/test-summary.json" in summary
+    assert "coverage xml --fail-under=0 -o out/coverage.xml" in coverage
+    for gate in ("Enforce Python coverage gate", "Upload release candidate artifacts"):
+        assert "if:" not in steps[gate]
+        assert "continue-on-error" not in steps[gate]
+    assert "out/test-summary.json" in steps["Upload release candidate artifacts"]
+
+    failed = steps["Upload failed validation evidence"]
+    assert "failure() && !cancelled()" in failed
+    assert "steps.test-summary.outcome == 'success'" in failed
+    assert "steps.coverage-xml.outcome == 'success'" in failed
+    assert "name: simple-ai-trading-beta-validation-evidence" in failed
+    assert failed.split("path: |\n", 1)[1].split() == [
+        "out/test-summary.json",
+        "out/coverage.xml",
+    ]
+
+
 @pytest.mark.parametrize("name", ["ci.yml", "release.yml"])
 def test_windows_candidate_workflows_select_the_qualified_managed_python(name):
     workflow = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")

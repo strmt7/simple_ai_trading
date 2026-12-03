@@ -179,3 +179,34 @@ The Linux run exercised the Python installation and runtime.
 | Linux rehearsal ZIP SHA-256 | `2fd079aac71e4e678782d29d3f28f86f9afa909bd90c03cf3a8a64686883774a` |
 | Bundle builder blob | `6b57fc559321af6111bf0bc4322b7dae0ed0b080` |
 | Installed smoke blob | `77c173af7d0d4d81c854503795c6f35753c58473` |
+
+## Windows beta validation evidence
+
+The manual Windows beta previously stopped after a pytest failure without a
+structured summary or coverage XML. It now retains the same outcome counts
+and exact failure identity digest as Linux CI. The candidate artifact includes
+the summary and its SHA-256. A failed validation uploads available reports as
+`simple-ai-trading-beta-validation-evidence`. Raw test diagnostics stay in the
+runner workspace. The Python test outcome and configured 75% coverage gate
+still control candidate creation and publication.
+[Release procedure](../../../release.md#verify-the-candidate)
+
+GitHub applies its default `success()` check to steps without a status
+function. The report steps use the completed test step's outcome and skip
+cancelled runs. Report export can continue after a test failure, while the
+coverage gate and candidate upload retain GitHub's default success condition.
+The failure artifact uses a distinct name and two explicit file paths.
+[GitHub Actions status functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions) · [Step outcomes](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context) · [Pinned artifact action](https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml)
+
+The workflow passed actionlint 1.7.12. The 124 release-workflow and summary
+cases passed on Python 3.11.18 and 3.13.5. A local command rehearsal used a
+two-test fixture and generated both reports for an assertion failure, a
+passing suite below the coverage threshold, and a qualifying suite. The
+passing suites at 66.67% and 100% coverage returned gate statuses 2 and 0.
+The validation workflow itself still needs a hosted Windows run.
+
+| Reviewed object | Git blob |
+| --- | --- |
+| Manual beta workflow | `f0bdfe8f8882ebbcb548088d2fba8b6e17330d44` |
+| Shared summary tool | `319f3f9c57e0a08b4035faa13a21b4bec1b0780d` |
+| Workflow tests | `7a0771c30168cb62e4bdabac9bf42ff9443a760a` |
