@@ -875,6 +875,7 @@ def test_income_option_does_not_enter_collection_or_application(
         ("matched", 0, "matched", 1),
         ("shared_asset", 0, "matched", 1),
         ("missing_opening_fee", 0, "incomplete", 0),
+        ("unattributed_groups", 0, "incomplete", 1),
         ("wrong_opening_digest", 2, "blocked", 0),
         ("missing_opening_receipt", 2, "blocked", 0),
         ("wrong_opening_fee", 2, "blocked", 0),
@@ -960,6 +961,47 @@ def test_income_inspection_keeps_original_opening_commissions_separate(
                 time=5,
             )
         )
+    if case == "unattributed_groups":
+        rows.extend(
+            [
+                dict(closing_commission, symbol="ETHUSDT", income="-99", tranId=22),
+                dict(
+                    closing_commission,
+                    symbol="",
+                    incomeType="TRANSFER",
+                    income="4",
+                    tranId=23,
+                ),
+                dict(
+                    closing_commission,
+                    incomeType="FUNDING_FEE",
+                    income="-0.2",
+                    tranId=24,
+                    tradeId="",
+                ),
+                dict(
+                    closing_commission,
+                    incomeType="FUNDING_FEE",
+                    income="0.05",
+                    tranId=25,
+                    tradeId=None,
+                ),
+                dict(
+                    closing_commission,
+                    incomeType="FUNDING_FEE",
+                    income="-0.07",
+                    asset="BNB",
+                    tranId=26,
+                    tradeId="",
+                ),
+                dict(
+                    closing_commission,
+                    incomeType="COMMISSION_REBATE",
+                    income="0.007",
+                    tranId=27,
+                ),
+            ]
+        )
     document = {
         "schema_version": 1 if case == "version_one" else 2,
         "execution_scope_sha256": inspected["execution_scope_sha256"],
@@ -999,6 +1041,7 @@ def test_income_inspection_keeps_original_opening_commissions_separate(
         }
         if case == "version_one":
             assert "opening_commissions" not in comparison
+            assert "unattributed_groups" not in comparison
             assert comparison["unattributed_rows"] == 1
         else:
             assert comparison["opening_commissions"] == {
@@ -1011,6 +1054,28 @@ def test_income_inspection_keeps_original_opening_commissions_separate(
             ] == {
                 opening_asset: {"numerator": "3", "denominator": "200"},
             }
+            expected_groups = []
+            if case == "unattributed_groups":
+                expected_groups = [
+                    ("different_symbol", "COMMISSION", "USDT", 1, "-99"),
+                    ("missing_symbol", "TRANSFER", "USDT", 1, "4"),
+                    ("missing_trade_id", "FUNDING_FEE", "BNB", 1, "-0.07"),
+                    ("missing_trade_id", "FUNDING_FEE", "USDT", 2, "-0.15"),
+                    ("unmatched_trade_income", "COMMISSION_REBATE", "USDT", 1, "0.007"),
+                ]
+            assert comparison["unattributed_rows"] == sum(
+                count for _, _, _, count, _ in expected_groups
+            )
+            assert comparison["unattributed_groups"] == [
+                {
+                    "reason": reason,
+                    "income_type": kind,
+                    "asset": asset,
+                    "row_count": count,
+                    "amount": amount,
+                }
+                for reason, kind, asset, count, amount in expected_groups
+            ]
         if case == "matched":
             args = [
                 arg
@@ -1217,7 +1282,9 @@ def test_usd_m_order_net_requires_complete_same_asset_fees(
 ):
     from simple_ai_trading.binance_close_recovery import ClosingRecoveryEvidence
     from simple_ai_trading.binance_terminal_fills import (
-        TerminalFill, TerminalFillEvidence, TerminalOrder,
+        TerminalFill,
+        TerminalFillEvidence,
+        TerminalOrder,
     )
 
     (fee_asset, fee_amount) = commissions[0]
@@ -1230,9 +1297,7 @@ def test_usd_m_order_net_requires_complete_same_asset_fees(
         commissions,
         futures_margin_asset=margin_asset,
     )
-    evidence = ClosingRecoveryEvidence(
-        "offline-id", execution, reported_pnl
-    )
+    evidence = ClosingRecoveryEvidence("offline-id", execution, reported_pnl)
 
     report = operator._terminal_observation(evidence)
 

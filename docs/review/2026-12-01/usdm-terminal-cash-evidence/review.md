@@ -295,3 +295,32 @@ source distribution matched the staged application sources.
 | `binance_open_recovery.py` | `318c9d4d1b00c4c89b1b2d7bf8e300c240b2885a` |
 | Offline wheel | `7d0ec548d646610c29e56b1c3a2474abcae50bc331063fe7691b6a17f21c41fb` |
 | Offline source archive | `efd4311d75d94f34e3b22123811e358bfa8664b23c962fa7045d0234ef07b987` |
+
+## Explain unmatched local income
+
+Version 2 of the local income comparison now groups unattributed rows by
+reason, income type and asset. Each group shows its row count and exact
+signed amount. The report keeps these rows outside the matched opening
+and closing amounts and preserves the incomplete status. Identifiers of
+individual transactions stay in the supplied file.
+
+The synthetic fixture keeps a `-0.15 USDT` funding amount from two
+offsetting rows separate from `-0.07 BNB` funding in one row. It also
+separates a different symbol, a wallet row without a symbol and an
+income type unrelated to the retained trade. Version 1 retains its prior
+result fields.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 635 tests on Python 3.13 with two Windows-only
+process-counter skips. The close collection and income scope passed 92
+tests each on locked Python 3.11 and on the installed Python 3.14 wheel.
+All 21 changed executable lines were covered. All 2,215 tracked Python
+files compiled. Both offline distributions matched the staged application
+sources, and the legacy receipt digest and generated Windows command
+metadata reproduced their previous bytes.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_futures_income.py` | `ea1ea095aac97c9a93bf530cfb920a222a71be83` |
+| Offline wheel | `50bf3b0a167eb75ca7f2f5a23cc3c5f277cee4b940cbed82a505e8a907e08103` |
+| Offline source archive | `13556ece732ab1b01ec2f8ea1e1d874d8aa8b0774ab027db72483e41aa1d0402` |

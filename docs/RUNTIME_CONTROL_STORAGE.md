@@ -572,6 +572,11 @@ list. The `opening_commissions` section reports matched amounts by
 asset and missing nonzero opening fees separately from closing income.
 It covers the full original opening. For a partial close, the proportional
 allocation remains available in `futures_opening_allocation`.
+Version 2 also reports `unattributed_groups` with the reason, income type,
+asset, row count and exact signed total for each group. Reasons identify
+an absent symbol, a different symbol, an absent trade ID or an unmatched
+trade and income-type pair. Use this report to locate gaps in the supplied
+evidence. The groups remain outside the matched amounts.
 [Paired income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-original-opening-commissions)
 
 Application validates the selected evidence digest in its writer transaction

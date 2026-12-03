@@ -102,8 +102,8 @@ def inspect_futures_close_income(
 
     Returns:
         The input digest, match status and exact closing amounts by asset and
-        type. Version 2 also compares original opening commissions as a separate
-        group. Other supplied transactions remain unattributed.
+        type. Version 2 also compares original opening commissions and groups
+        unattributed income by reason, native income type and asset.
 
     Raises:
         OpenIntentError: Evidence is unavailable, invalid or conflicts with the close.
@@ -177,6 +177,7 @@ def inspect_futures_close_income(
     matched: set[tuple[str, str]] = set()
     amounts: dict[str, dict[str, Decimal]] = {}
     opening_amounts: dict[str, Decimal] = {}
+    unattributed_groups: dict[tuple[str, str, str], tuple[int, Decimal]] = {}
     unattributed = 0
     with localcontext() as context:
         context.prec = 100
@@ -186,19 +187,31 @@ def inspect_futures_close_income(
             if transaction in transactions:
                 raise OpenIntentError("local income evidence repeats a transaction")
             transactions.add(transaction)
-            if income.symbol != inspection.symbol or income.trade_id is None:
+            trade = (income.kind, income.trade_id or "")
+            retained_cash = expected.get(trade)
+            if not income.symbol:
+                reason = "missing_symbol"
+            elif income.symbol != inspection.symbol:
+                reason = "different_symbol"
+            elif income.trade_id is None:
+                reason = "missing_trade_id"
+            elif retained_cash is None:
+                reason = "unmatched_trade_income"
+            else:
+                reason = None
+            if reason is not None:
                 unattributed += 1
+                if version == 2:
+                    group = (reason, income.kind, income.asset)
+                    count, total = unattributed_groups.get(group, (0, Decimal(0)))
+                    unattributed_groups[group] = (count + 1, total + income.amount)
                 continue
-            key = (income.kind, income.trade_id)
-            if key not in expected:
-                unattributed += 1
-                continue
-            if key in matched or (income.amount, income.asset) != expected[key]:
+            if trade in matched or (income.amount, income.asset) != retained_cash:
                 raise OpenIntentError(
                     "local income evidence conflicts with retained trade cash"
                 )
-            matched.add(key)
-            if key in opening_expected:
+            matched.add(trade)
+            if trade in opening_expected:
                 opening_amounts[income.asset] = (
                     opening_amounts.get(income.asset, Decimal(0)) + income.amount
                 )
@@ -225,6 +238,18 @@ def inspect_futures_close_income(
         },
     }
     if version == 2:
+        result["unattributed_groups"] = [
+            {
+                "reason": reason,
+                "income_type": kind,
+                "asset": asset,
+                "row_count": count,
+                "amount": _text(total),
+            }
+            for (reason, kind, asset), (count, total) in sorted(
+                unattributed_groups.items()
+            )
+        ]
         result["opening_commissions"] = {
             "matched_rows": opening_matched,
             "missing_nonzero_rows": missing_opening,
