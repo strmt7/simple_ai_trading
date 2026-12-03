@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The closed-ledger evidence candidate passed 11,580 tests with 91 skips, eight original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#closed-ledger-evidence-for-operator-and-model-review) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Local Linux | The owned Round 74 worker candidate passed 11,596 tests with 91 skips, eight exact original-input failures and zero errors. The workflow and release contract scope passed all 122 cases after the CI change. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#owned-round-74-review-workers-and-complete-exchange-deadlines) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
 | Hosted Linux | `1aee8e56` passed 11,525 tests with 98 skips, eight exact original-input failures and zero errors. Changed-line coverage reached 100%. Launcher smoke and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47098113855/job/144224408018) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `6a5e6139` passed the native smoke and both recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47103193309/job/144241998024) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47103193309/job/144241998747) |
+| Native Windows | `f41c7525` passed the native smoke and both recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47107689346/job/144257912982) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47107689346/job/144257913408) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. Both reject the reproduced malformed candidates before ZIP assembly or wheel installation. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#embedded-package-identity-and-dependencies) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. A failed upgrade, successful wheel replacement and uninstall preserved a synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Release validation](review/2026-12-01/release-reassessment/review.md) |
@@ -32,6 +32,7 @@ GitHub connector. The user owns release approval.
 | Polymarket | An installed replacement recovered a confirmed full fill after the original owner exited. An installed upgrade preserved an older partial resting order and fenced opening until its exact terminal disposition. Risk reconstruction now builds accounting and approval from one verified ledger revision. | Qualify configured transport contention and restart with the pinned SDK and intended account profile. [Replacement Stop proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit) · [Resting-order upgrade proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) · [Risk snapshot](review/2026-12-02/runtime-architecture/review.md#polymarket-risk-evidence-from-one-verified-ledger-revision) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
 | Local model budgets | Fresh Round 74 review admits complete provider counts within the context and generation limits. Worker and parent tests passed on Python 3.11, 3.13 and the installed 3.14 base runtime. The live shadow budget also passed CPU fixtures. | Qualify actual provider counts and template behavior on the intended device. Bind per-case token admission to the next eligible Round 28 successor. [Round 74 budget review](review/2026-12-02/runtime-architecture/review.md#base-runtime-for-fresh-round-74-review-and-token-evidence) · [Shadow and Round 28 evidence](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets) |
+| Owned model review | Round 74 review counts queue and startup against the exchange budget, bounds the complete framed send and receive, and reaps a failed worker. Focused Python 3.13 and installed base checks passed. | Exercise child ownership and cleanup on the intended Windows host. Record actual provider latency and residency separately. [Owned Round 74 worker evidence](review/2026-12-02/runtime-architecture/review.md#owned-round-74-review-workers-and-complete-exchange-deadlines) |
 | Development context | The two mandatory handoffs total 8,616 bytes. The local semantic search accepts the same results across the supported launcher versions with one pinned provider and bounded daemon ownership. | Use source-bound excerpts for remaining exact-range review and qualify daemon lifecycle on managed Windows. [Compact handoff](CONTINUATION.md) · [Runtime proof](review/2026-12-02/runtime-architecture/review.md#semantic-search-across-python-versions) |
 
 The `b2556ace` Linux baseline had ten original-input failures and one
@@ -331,8 +332,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Test the admitted combined context, reserved generation and positive
    provider counts through fresh and persisted responses. Preserve exact
    historical prompt and receipt identities. Verify the review worker in the
-   locked base package with its training stack absent. On the qualified host,
-   replay the exact-limit and rejected cases against the pinned provider, then compare
+   locked base package with its training stack absent. Exercise initial startup,
+   queue expiry before send, backpressure, partial replies, reaping and reuse of a
+   healthy child. Qualify those checks on the supported Windows host. On the intended
+   device, replay the exact-limit and rejected cases against the pinned provider, then compare
    input and output token counts and latency on matched causal cases. Require
    the same authority, abstention semantics and after-cost acceptance before
    adopting prompt compression. [Local model budget checks](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets)
@@ -403,7 +406,9 @@ For a clean publication, stage only the proved package. Run
 `uv run --no-sync python tools/check_portable_paths.py --staged`. Verify the
 connector's parent, tree, author and committer before advancing `main` with
 the expected-head lease. Read back the revision, sync the clean local tree,
-and verify its hosted checks. Keep the active plan and small handoff linked
+and verify its hosted checks. Full CI lets a running `main` revision finish
+and retains the newest pending revision. Match every reported result to its
+exact source SHA. Keep the active plan and small handoff linked
 to the detailed evidence.
 
 [Development workflow](AGENT_WORKFLOWS.md) · [Commit identity](AI_COMMIT_IDENTITY.md)

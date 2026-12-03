@@ -7,8 +7,9 @@ from dataclasses import dataclass
 import hashlib
 import json
 import math
-import multiprocessing
 import os
+from pathlib import Path
+import socket
 import subprocess  # nosec B404
 import sys
 import threading
@@ -34,13 +35,17 @@ from .impact_absorption_ai_worker import (
     ROUND74_AI_WORKER_ENDPOINT,
     ROUND74_AI_WORKER_MAXIMUM_INPUT_BYTES,
     ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES,
+    ROUND74_AI_WORKER_SESSION_BOOTSTRAP,
     ROUND74_AI_WORKER_SESSION_RESPONSE_SCHEMA_VERSION,
     ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
     Round74AIWorkerEnvelope,
     Round74AIWorkerResult,
-    serve_round74_ai_worker_connection,
     validate_round74_ai_worker_token_usage,
 )
+from .owned_worker import owned_worker_command
+from .owned_worker_channel import FramedWorkerSocket
+from .owned_worker_process import close_owned_socket_worker, start_owned_socket_worker
+from .windows_owned_job import WindowsOwnedJob
 
 
 ROUND74_AI_RUNTIME_OUTCOME_SCHEMA_VERSION = "round-074-ai-runtime-outcome-v4"
@@ -421,9 +426,9 @@ class Round74AIWorkerSession:
     """Supervise one restartable isolated worker process for a model batch."""
 
     def __init__(self) -> None:
-        self._context = multiprocessing.get_context("spawn")
-        self._connection: object | None = None
-        self._process: object | None = None
+        self._connection: socket.socket | None = None
+        self._process: subprocess.Popen[bytes] | None = None
+        self._job: WindowsOwnedJob | None = None
         self._lock = threading.Lock()
         self._started_once = False
         self._request_count = 0
@@ -437,46 +442,29 @@ class Round74AIWorkerSession:
     def restart_count(self) -> int:
         return self._restart_count
 
-    def _discard(self, *, terminate: bool) -> None:
-        connection = self._connection
-        process = self._process
+    def _discard(self) -> None:
+        close_owned_socket_worker(self._connection, self._process, self._job)
         self._connection = None
         self._process = None
-        if connection is not None:
-            try:
-                connection.close()
-            except (OSError, ValueError):
-                pass
-        if process is not None:
-            try:
-                if terminate and process.is_alive():
-                    process.terminate()
-                process.join(timeout=1.0)
-                if process.is_alive():
-                    process.kill()
-                    process.join(timeout=1.0)
-            except (OSError, ValueError):
-                pass
+        self._job = None
+
+    @staticmethod
+    def _command(descriptor: int) -> list[str]:
+        return owned_worker_command(
+            "simple_ai_trading.impact_absorption_ai_worker",
+            "--owned-session",
+            str(descriptor),
+        )
 
     def _start(self) -> None:
-        if self._process is not None and self._process.is_alive():
+        if self._process is not None and self._process.poll() is None:
             return
-        self._discard(terminate=True)
-        parent, child = self._context.Pipe(duplex=True)
-        process = self._context.Process(
-            target=serve_round74_ai_worker_connection,
-            args=(child,),
-            daemon=True,
+        self._discard()
+        self._connection, self._process, self._job = start_owned_socket_worker(
+            self._command,
+            ROUND74_AI_WORKER_SESSION_BOOTSTRAP,
+            cwd=Path(__file__).resolve().parents[1],
         )
-        try:
-            process.start()
-        except BaseException:
-            parent.close()
-            child.close()
-            raise
-        child.close()
-        self._connection = parent
-        self._process = process
         if self._started_once:
             self._restart_count += 1
         self._started_once = True
@@ -498,26 +486,28 @@ class Round74AIWorkerSession:
         raw = _canonical_json(envelope.as_dict()).encode("ascii")
         if len(raw) > ROUND74_AI_WORKER_MAXIMUM_INPUT_BYTES:
             raise ValueError("Round 74 AI worker session input exceeds the limit")
-        with self._lock:
+        timeout = float(timeout_seconds)
+        deadline = time.monotonic() + timeout
+        if not self._lock.acquire(timeout=timeout):
+            raise subprocess.TimeoutExpired("round74-ai-worker-session", timeout)
+        try:
             self._start()
             connection = self._connection
             assert connection is not None
+            channel = FramedWorkerSocket(connection)
             self._request_count += 1
             try:
-                connection.send_bytes(raw)
-                if not connection.poll(float(timeout_seconds)):
-                    raise subprocess.TimeoutExpired(
-                        "round74-ai-worker-session",
-                        float(timeout_seconds),
-                    )
-                response_raw = connection.recv_bytes(
-                    ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES
+                channel.send_bytes(raw, deadline=deadline)
+                response_raw = channel.recv_bytes(
+                    ROUND74_AI_WORKER_MAXIMUM_RESPONSE_BYTES, deadline=deadline
                 )
-            except subprocess.TimeoutExpired:
-                self._discard(terminate=True)
-                raise
+            except TimeoutError as exc:
+                self._discard()
+                raise subprocess.TimeoutExpired(
+                    "round74-ai-worker-session", timeout
+                ) from exc
             except (EOFError, OSError, ValueError) as exc:
-                self._discard(terminate=True)
+                self._discard()
                 raise RuntimeError(
                     "Round 74 AI worker session transport failed"
                 ) from exc
@@ -535,7 +525,7 @@ class Round74AIWorkerSession:
                     ),
                 )
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-                self._discard(terminate=True)
+                self._discard()
                 raise RuntimeError(
                     "Round 74 AI worker session response is invalid"
                 ) from exc
@@ -546,11 +536,11 @@ class Round74AIWorkerSession:
                 or response.get("schema_version")
                 != ROUND74_AI_WORKER_SESSION_RESPONSE_SCHEMA_VERSION
             ):
-                self._discard(terminate=True)
+                self._discard()
                 raise RuntimeError("Round 74 AI worker session response fields differ")
             if response.get("status") == "error":
                 error_class = response.get("error_class")
-                self._discard(terminate=True)
+                self._discard()
                 raise RuntimeError(
                     "Round 74 AI worker session failed: "
                     f"{error_class if isinstance(error_class, str) else 'unknown'}"
@@ -560,21 +550,17 @@ class Round74AIWorkerSession:
                 or response.get("error_class") is not None
                 or not isinstance(response.get("result"), Mapping)
             ):
-                self._discard(terminate=True)
+                self._discard()
                 raise RuntimeError(
                     "Round 74 AI worker session success response differs"
                 )
             return _canonical_json(response["result"])
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         with self._lock:
-            connection = self._connection
-            if connection is not None:
-                try:
-                    connection.send_bytes(b"")
-                except (EOFError, OSError, ValueError):
-                    pass
-            self._discard(terminate=False)
+            self._discard()
 
     def __enter__(self) -> Round74AIWorkerSession:
         return self
@@ -1054,14 +1040,7 @@ def review_round74_ai_candidate(
             config.timeout_seconds,
             (request.expires_wall_ns - current_wall_ns) / 1_000_000_000,
         )
-        if worker_session is None:
-            stdout, _ = _spawn_worker(
-                worker_command or _default_worker_command(),
-                envelope,
-                timeout_seconds=worker_timeout_seconds,
-                popen_factory=popen_factory,
-            )
-        else:
+        if worker_session is not None:
             stdout = worker_session.request(
                 envelope,
                 timeout_seconds=worker_timeout_seconds,
@@ -1069,6 +1048,19 @@ def review_round74_ai_candidate(
             capability_payload["worker_session_restart_count_after_request"] = (
                 worker_session.restart_count
             )
+        elif worker_command is not None or popen_factory is not subprocess.Popen:
+            stdout, _ = _spawn_worker(
+                worker_command or _default_worker_command(),
+                envelope,
+                timeout_seconds=worker_timeout_seconds,
+                popen_factory=popen_factory,
+            )
+        else:
+            with Round74AIWorkerSession() as single_review:
+                stdout = single_review.request(
+                    envelope,
+                    timeout_seconds=worker_timeout_seconds,
+                )
     except subprocess.TimeoutExpired:
         return _outcome(
             status="worker_timeout",

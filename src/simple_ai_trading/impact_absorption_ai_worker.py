@@ -27,6 +27,7 @@ from .impact_absorption_ai_protocol import (
     Round74AIReviewRequest,
     build_round74_ai_review_prompt,
 )
+from .owned_worker_channel import FramedWorkerSocket, read_bootstrap
 
 
 ROUND74_AI_WORKER_ENVELOPE_SCHEMA_VERSION = "round-074-ai-worker-envelope-v1"
@@ -34,6 +35,7 @@ ROUND74_AI_WORKER_RESULT_SCHEMA_VERSION = "round-074-ai-worker-result-v1"
 ROUND74_AI_WORKER_SESSION_RESPONSE_SCHEMA_VERSION = (
     "round-074-ai-worker-session-response-v1"
 )
+ROUND74_AI_WORKER_SESSION_BOOTSTRAP = b"round-074-ai-worker-session-v1"
 ROUND74_AI_WORKER_ENDPOINT = "http://127.0.0.1:11434"
 ROUND74_AI_WORKER_CONTEXT_TOKENS = 4096
 ROUND74_AI_WORKER_MAXIMUM_INPUT_BYTES = 1_000_000
@@ -645,7 +647,7 @@ def execute_round74_ai_worker(
 
 
 def serve_round74_ai_worker_connection(
-    connection: Connection,
+    connection: Connection | FramedWorkerSocket,
     *,
     worker_executor: Callable[
         [Round74AIWorkerEnvelope],
@@ -710,6 +712,15 @@ def serve_round74_ai_worker_connection(
         connection.close()
 
 
+def _serve_owned_round74_session(descriptor: int) -> int:
+    token = ROUND74_AI_WORKER_SESSION_BOOTSTRAP
+    peer, bootstrap = read_bootstrap(descriptor, len(token))
+    with peer:
+        if bootstrap != token:
+            raise ValueError("Round 74 AI worker session bootstrap differs")
+        return serve_round74_ai_worker_connection(FramedWorkerSocket(peer))
+
+
 def _read_stdin() -> str:
     raw = sys.stdin.buffer.read(ROUND74_AI_WORKER_MAXIMUM_INPUT_BYTES + 1)
     if len(raw) > ROUND74_AI_WORKER_MAXIMUM_INPUT_BYTES:
@@ -721,9 +732,11 @@ def _read_stdin() -> str:
 
 
 def main() -> int:
-    """Read one envelope and emit one canonical, hash-bound result."""
+    """Serve the selected isolated worker mode."""
 
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--owned-session":
+            return _serve_owned_round74_session(int(sys.argv[2]))
         payload = _strict_json_object(
             _read_stdin(),
             label="Round 74 AI worker input",

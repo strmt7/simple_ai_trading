@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import socket
 import subprocess
+import sys
+from time import monotonic, sleep
 from typing import Any, Mapping
 
 import pytest
@@ -11,6 +15,8 @@ from simple_ai_trading.ai_runtime import (
     AIRuntimeConfig,
     OllamaResidencyReport,
 )
+from simple_ai_trading import impact_absorption_ai_runtime as runtime_module
+from simple_ai_trading import impact_absorption_ai_worker as worker_module
 from simple_ai_trading.impact_absorption_ai_protocol import (
     Round74AIModelManifest,
     Round74AIReviewDecision,
@@ -32,6 +38,7 @@ from simple_ai_trading.impact_absorption_ai_worker import (
 from simple_ai_trading.impact_absorption_event_sequence import (
     ROUND74_EVENT_FEATURE_NAMES,
 )
+from simple_ai_trading.owned_worker_channel import FramedWorkerSocket
 
 
 WALL_NS = 1_800_000_000_000_000_000
@@ -321,6 +328,228 @@ def test_runtime_accepts_hash_bound_persistent_worker_session() -> None:
     assert outcome.capability["worker_session_restart_count_before_request"] == 0
     assert outcome.capability["worker_session_restart_count_after_request"] == 0
     assert outcome.as_dict()["protective_exit_path_blocked"] is False
+
+
+def test_runtime_uses_owned_session_for_one_shot_review(monkeypatch) -> None:
+    calls = []
+
+    def request(session, envelope, *, timeout_seconds):
+        assert 0 < timeout_seconds <= 10
+        calls.append(("request", session))
+        return json.dumps(_worker_result(envelope).as_dict())
+
+    def close(session):
+        calls.append(("close", session))
+
+    monkeypatch.setattr(Round74AIWorkerSession, "request", request)
+    monkeypatch.setattr(Round74AIWorkerSession, "close", close)
+    result = review_round74_ai_candidate(
+        Round74AIRuntimeConfig(model_name="fino1:8b", timeout_seconds=10.0),
+        _manifest(),
+        _request(),
+        deterministic_risk_gate_passed=True,
+        observed_wall_ns=WALL_NS,
+        capability_detector=lambda _config: _capability(),
+        provenance_resolver=lambda *_: (MODEL_DIGEST, METADATA_DIGEST),
+        residency_inspector=_unloaded_residency,
+        monotonic_ns=lambda: 100,
+        wall_time_ns=lambda: WALL_NS + 1,
+    )
+
+    assert result.status == "accepted"
+    assert result.approved_risk_size_bps == 1_250
+    assert [action for action, _ in calls] == ["request", "close"]
+    assert calls[0][1] is calls[1][1]
+
+
+def _session_envelope() -> Round74AIWorkerEnvelope:
+    return Round74AIWorkerEnvelope(
+        model_name="fino1:8b",
+        endpoint="http://127.0.0.1:11434",
+        timeout_seconds=5.0,
+        model_manifest=_manifest(),
+        review_request=_request(),
+    )
+
+
+def test_owned_session_rejects_an_invalid_envelope_before_provider_access() -> None:
+    with Round74AIWorkerSession() as session:
+        session._start()
+        assert session._connection is not None
+        process = session._process
+        assert process is not None
+        channel = FramedWorkerSocket(session._connection)
+        deadline = monotonic() + 5.0
+        channel.send_bytes(b"{}", deadline=deadline)
+        raw = channel.recv_bytes(2_048, deadline=deadline)
+        response = json.loads(raw)
+        assert response["status"] == "error"
+        assert response["result"] is None
+    assert process.poll() is not None
+
+
+@pytest.mark.parametrize("valid", [False, True])
+def test_owned_session_entrypoint_requires_the_exact_bootstrap(monkeypatch, valid):
+    reader, sender = socket.socketpair()
+    token = worker_module.ROUND74_AI_WORKER_SESSION_BOOTSTRAP
+    with reader, sender:
+        monkeypatch.setattr(
+            worker_module,
+            "read_bootstrap",
+            lambda *_: (reader, token if valid else b"x"),
+        )
+        monkeypatch.setattr(sys, "argv", ["worker", "--owned-session", "1"])
+        if valid:
+            FramedWorkerSocket(sender).send_bytes(b"")
+        assert worker_module.main() == (0 if valid else 2)
+        assert reader.fileno() == -1
+
+
+def test_worker_session_timeout_includes_queue_time() -> None:
+    with Round74AIWorkerSession() as session:
+        with session._lock:
+            with pytest.raises(subprocess.TimeoutExpired):
+                session.request(_session_envelope(), timeout_seconds=0.01)
+        assert session.request_count == 0
+        assert session._process is None
+
+
+def test_worker_session_timeout_includes_startup_before_send(monkeypatch) -> None:
+    sender, reader = socket.socketpair()
+    with sender, reader, Round74AIWorkerSession() as session:
+
+        def delayed_start():
+            session._connection = sender
+            sleep(0.02)
+
+        monkeypatch.setattr(session, "_start", delayed_start)
+        with pytest.raises(subprocess.TimeoutExpired):
+            session.request(_session_envelope(), timeout_seconds=0.005)
+        assert sender.fileno() == -1
+        assert reader.recv(1) == b""
+
+
+def test_owned_worker_socket_bounds_backpressured_request() -> None:
+    sender, reader = socket.socketpair()
+    with sender, reader:
+        sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+        reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+        channel = FramedWorkerSocket(sender)
+        with pytest.raises(TimeoutError):
+            channel.send_bytes(b"x" * 1_000_000, deadline=monotonic() + 0.05)
+
+
+@pytest.mark.parametrize(
+    ("mode", "error"),
+    [
+        ("valid", None),
+        ("partial", "deadline"),
+        ("empty", "transport failed"),
+        ("missing_body", "transport failed"),
+        ("oversized", "transport failed"),
+        ("malformed", "response is invalid"),
+        ("wrong_fields", "response fields differ"),
+        ("error", "failed: ValueError"),
+        ("wrong_result", "success response differs"),
+    ],
+)
+def test_owned_session_reuses_or_reaps_actual_socket_worker(
+    tmp_path, monkeypatch, mode, error
+) -> None:
+    source = Path(runtime_module.__file__).resolve().parents[1]
+    marker = tmp_path / "partial"
+    script = """
+import json
+from pathlib import Path
+import struct
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from simple_ai_trading.owned_worker_channel import FramedWorkerSocket, read_bootstrap
+from simple_ai_trading.impact_absorption_ai_worker import (
+    ROUND74_AI_WORKER_SESSION_BOOTSTRAP, ROUND74_AI_WORKER_SESSION_RESPONSE_SCHEMA_VERSION
+)
+
+token = ROUND74_AI_WORKER_SESSION_BOOTSTRAP
+peer, payload = read_bootstrap(int(sys.argv[2]), len(token))
+assert payload == token
+mode = sys.argv[4]
+with peer:
+    channel = FramedWorkerSocket(peer)
+    for ordinal in range(2):
+        channel.recv_bytes(1_000_000)
+        if mode == "partial":
+            peer.sendall(struct.pack("!I", 32) + b"{")
+            Path(sys.argv[3]).touch()
+            peer.recv(1)
+            break
+        if mode == "empty":
+            break
+        if mode in {"missing_body", "oversized"}:
+            size = 32 if mode == "missing_body" else 1_000_001
+            peer.sendall(struct.pack("!I", size))
+            break
+        reply = {
+            "schema_version": ROUND74_AI_WORKER_SESSION_RESPONSE_SCHEMA_VERSION,
+            "status": "ok",
+            "result": {"ordinal": ordinal},
+            "error_class": None,
+        }
+        if mode == "malformed":
+            channel.send_bytes(b"{")
+            break
+        if mode == "wrong_fields":
+            reply = {}
+        if mode == "error":
+            reply.update(status="error", result=None, error_class="ValueError")
+        if mode == "wrong_result":
+            reply["result"] = None
+        channel.send_bytes(json.dumps(reply).encode("ascii"))
+        if mode != "valid":
+            break
+"""
+    started = []
+    start = runtime_module.start_owned_socket_worker
+
+    def observe_start(*args, **kwargs):
+        handles = start(*args, **kwargs)
+        started.append(handles)
+        return handles
+
+    def command(descriptor):
+        return [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            script,
+            str(source),
+            str(descriptor),
+            str(marker),
+            mode,
+        ]
+
+    monkeypatch.setattr(runtime_module, "start_owned_socket_worker", observe_start)
+    with Round74AIWorkerSession() as session:
+        monkeypatch.setattr(session, "_command", command)
+        if mode == "partial":
+            with pytest.raises(subprocess.TimeoutExpired):
+                session.request(_session_envelope(), timeout_seconds=2.0)
+            assert marker.is_file()
+        elif error is not None:
+            with pytest.raises(RuntimeError, match=error):
+                session.request(_session_envelope(), timeout_seconds=5.0)
+        else:
+            for ordinal in (0, 1):
+                result = session.request(_session_envelope(), timeout_seconds=5.0)
+                assert json.loads(result) == {"ordinal": ordinal}
+            assert session.request_count == 2
+            assert session.restart_count == 0
+
+    assert len(started) == 1
+    connection, process, _job = started[0]
+    assert connection.fileno() == -1
+    assert process.poll() is not None
 
 
 def test_runtime_blocks_before_spawn_when_capability_or_risk_gate_fails() -> None:

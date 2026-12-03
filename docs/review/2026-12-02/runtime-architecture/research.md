@@ -7,8 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 58
-distinct attempted pages, with 49 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 60
+distinct attempted pages, with 51 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -281,6 +281,28 @@ transport byte bounds and configured context limits as their own recorded
 inputs. The exact page returned HTTP 200. Its retained result SHA-256 was
 `4442ea413889f4db9bebde15f36097191423079efa3a477d8cc5fdc8188aaeb6`.
 [Ollama generate response](https://docs.ollama.com/api/generate#response-prompt-eval-count) · [Source and synthetic verification](review.md#local-model-token-budgets)
+
+## Owned worker socket deadlines
+
+Python 3.14 documents a shared timeout across the full `sendall` call and
+`socketpair` on Windows and POSIX. The Round 74 parent sets timeouts from one
+monotonic exchange deadline, checks the frame length before reading its body
+and uses the owned process cleanup when an exchange fails. The December 3
+capture returned HTTP 200 with all required terms and 137,286 extracted
+characters. Its retained result SHA-256 was
+`bb1963b6d0f100e0f62c26b4d99f288cf3d0b5ca4b1287ca7ae371fe66bfba9f`.
+[Python socket documentation](https://docs.python.org/3.14/library/socket.html#socket.socket.sendall)
+
+## Hosted validation continuity
+
+GitHub Actions permits a conditional `cancel-in-progress` setting. By
+default, a concurrency group holds one running and one pending run. A new
+pending run replaces the previous pending run. Full CI uses that limit
+on `main` and cancels superseded in-progress pull request runs. The December 3
+capture returned HTTP 200 with all required terms and 40,702 extracted
+characters. Its retained result SHA-256 was
+`b14dd614fcbc2be60d05e4e7e3940dea934639f51888c51594b37573bc8f76b3`.
+[GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 ## Configured HTTP connections
 

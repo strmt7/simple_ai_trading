@@ -17,7 +17,7 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-with-coverage:
@@ -171,6 +171,10 @@ jobs:
             tests/test_polymarket_live.py::test_stop_recovers_missing_order_only_from_timely_full_confirmed_fills \
             tests/test_polymarket_live.py::test_resting_partial_needs_terminal_evidence_before_new_exposure \
             tests/test_polymarket_live.py::test_resting_order_retains_prior_terminal_quantity_during_missing_status \
+            tests/test_impact_absorption_ai_runtime.py::test_owned_session_rejects_an_invalid_envelope_before_provider_access \
+            tests/test_impact_absorption_ai_runtime.py::test_owned_session_reuses_or_reaps_actual_socket_worker \
+            tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_queue_time \
+            tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
@@ -291,6 +295,10 @@ jobs:
             "tests/test_binance_cpu_scoring.py"
             "tests/test_binance_cpu_public_reads.py"
             "tests/test_owned_worker_process.py"
+            "tests/test_impact_absorption_ai_runtime.py::test_owned_session_rejects_an_invalid_envelope_before_provider_access"
+            "tests/test_impact_absorption_ai_runtime.py::test_owned_session_reuses_or_reaps_actual_socket_worker"
+            "tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_queue_time"
+            "tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send"
             "tests/test_binance_opening_inventory.py"
             "tests/test_binance_closing_inventory.py"
             "tests/test_binance_recovery_reads.py"

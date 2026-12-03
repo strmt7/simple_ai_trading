@@ -172,9 +172,14 @@ def test_ci_coverage_and_path_audit_share_the_full_push_or_pull_request_base() -
     assert 'compare_branch="HEAD^"' not in workflow
 
 
-def test_push_workflows_cancel_superseded_runs_on_the_same_ref() -> None:
+def test_full_ci_finishes_running_main_validation() -> None:
+    workflow = _read(".github/workflows/ci.yml")
+    assert "group: ${{ github.workflow }}-${{ github.ref }}" in workflow
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
+
+
+def test_static_workflows_cancel_superseded_runs_on_the_same_ref() -> None:
     for relative in (
-        ".github/workflows/ci.yml",
         ".github/workflows/codeql.yml",
         ".github/workflows/ruff.yml",
         ".github/workflows/super-linter.yml",

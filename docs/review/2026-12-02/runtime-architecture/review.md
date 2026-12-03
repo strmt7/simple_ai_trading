@@ -1009,3 +1009,53 @@ The JUnit manifest SHA-256 was
 | `autonomous_operator_cli.py` | Coherent position, statistics and learning reports | `01effc0fce5a53c94cb65d8c670e385402476cd0` |
 | `coordinator.py` | Independent learning heartbeat and installed dispatch | `ef1868e0e6984ae70d69aa7e42e63d04ab44082f` |
 | `model_lab.py` | Current default closed ledger and explicit archived review | `49a19cfd0d9e09237f7169344651707d937277bf` |
+
+## Owned Round 74 review workers and complete exchange deadlines
+
+The predecessor waited on the session lock before starting its timeout, and
+its timeout watched only the initial readiness of the reply. A synthetic
+request with a 10 ms budget was still waiting at the two-second harness limit
+when another operation held the queue.
+
+Local review now uses the app's owned worker process with a framed socket.
+The request budget covers queue and startup time and applies to all message
+writes and reads. The parent checks the declared length before reading a
+reply body. A partial reply, full send buffer, malformed envelope or invalid
+reply closes the original socket and reaps its child. A healthy batch reuses
+the same process. The default one-shot review closes its owned worker after
+one result. Explicit process adapters provide results through the JSON result boundary.
+
+The Python 3.13 scope passed 59 focused cases and all 77 changed executable
+lines ran. Separate local process tests exercised a partial reply, oversized
+frames, wrong fields and invalid worker bootstrap. Provider decisions and
+financial evidence remain synthetic in these cases. Confirm child ownership
+and teardown on the supported Windows host, then verify actual provider
+latency, ownership and residency on the intended device.
+[Python socket deadlines](https://docs.python.org/3.14/library/socket.html)
+
+The locked Python 3.11 source and installed Python 3.14 base scopes each
+passed 94 cases. The verified wheel SHA-256 was
+`d873ef0b6bee738f14a0c0a8ce3e2328e37067a534b222e18b1f4d7686ffdecf`.
+The source distribution SHA-256 was
+`658bbcb81616f6dffbc82671dca2654aa806e10433ddaf77d6a56a903acb5d8f`.
+
+
+The full local Python 3.13 run passed 11,596 tests with 91 skips, eight
+original-input failures and zero errors. The eight failing identities matched
+the prior release-preparation baseline. The JUnit SHA-256 was
+`680b1ab77aa9ac224c7bc1c2ac3833e72aefd6e05894a3531ddee85349554a6b`.
+After adding the CI continuity contract, the workflow and release tool suite
+passed all 122 tests. The final installed wheel repeated all 94 focused
+cases. The locked Python 3.11.18 compiler accepted all 2,204 tracked Python
+files in the candidate. The application import inventory found 603 modules,
+2,380 direct local imports, zero unresolved local imports and zero cycles.
+[Exact missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The previous full CI run on `6a5e6139` lost its Linux test and coverage
+results when the next source commit advanced `main`. Its Windows and locked
+wheel jobs had already passed. Full CI now keeps running main validation
+and supersedes pending revisions. Its pull request setting still cancels
+superseded runs. Actionlint and the workflow contract cases verify the
+configuration. Compare finished runs against their source SHA before
+recording hosted evidence.
+[Interrupted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47103193309/job/144241998730) · [Concurrency research](research.md#hosted-validation-continuity)
