@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import time
 import hashlib
@@ -22,6 +21,12 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import requests
 
 from .assets import MAX_AUTONOMOUS_LEVERAGE, is_supported_major_symbol
+from .binance_api_contract import (
+    BINANCE_FUTURES_LIVE as BINANCE_FUTURES_LIVE,
+    BINANCE_SPOT_LIVE as BINANCE_SPOT_LIVE,
+    BinanceAPIError as BinanceAPIError,
+    default_base_url as _default_base_url,
+)
 from .binance_order_responses import (
     MarketOrderBinding,
     SpotQuoteOrderBinding,
@@ -37,8 +42,6 @@ from .binance_execution_scope import (
 )
 from .market_data import Candle as Candle
 
-BINANCE_SPOT_LIVE = "https://api.binance.com"
-BINANCE_FUTURES_LIVE = "https://fapi.binance.com"
 _PUBLIC_CANDLE_ENDPOINT = {"spot": "/api/v3/klines", "futures": "/fapi/v1/klines"}
 _PUBLIC_PRICE_ENDPOINT = {"spot": "/api/v3/ticker/price", "futures": "/fapi/v1/ticker/price"}
 _MAX_FUTURES_LEVERAGE = int(MAX_AUTONOMOUS_LEVERAGE)
@@ -144,29 +147,6 @@ def _redact_sensitive_text(text: str, request_url: str | None = None) -> str:
     return redacted
 
 
-def _default_base_url(
-    testnet: bool, market_type: str, *, demo: bool = False
-) -> tuple[str, str]:
-    common_override = os.getenv("BINANCE_BASE_URL", "").strip()
-    if market_type == "futures":
-        futures_override = os.getenv("BINANCE_FUTURES_BASE_URL", "").strip()
-        if futures_override:
-            return futures_override, "fapi"
-        if common_override:
-            return common_override, "fapi"
-        if demo:
-            return BINANCE_FUTURES_DEMO, "fapi"
-        return (BINANCE_FUTURES_TESTNET if testnet else BINANCE_FUTURES_LIVE, "fapi")
-    spot_override = os.getenv("BINANCE_SPOT_BASE_URL", "").strip()
-    if spot_override:
-        return spot_override, "api"
-    if common_override:
-        return common_override, "api"
-    if demo:
-        return BINANCE_SPOT_DEMO, "api"
-    return (BINANCE_SPOT_TESTNET if testnet else BINANCE_SPOT_LIVE, "api")
-
-
 def _normalized_host(url: str) -> str:
     return urlsplit(url).netloc.lower()
 
@@ -199,10 +179,6 @@ def ensure_non_mainnet_base_url(url: str, *, testnet: bool, demo: bool) -> None:
             "Refusing non-mainnet runtime with unsafe Binance base URL. "
             "Remove BINANCE_*_BASE_URL overrides or use an official testnet/demo endpoint."
         )
-
-
-class BinanceAPIError(RuntimeError):
-    """Raised for invalid requests or failed Binance responses."""
 
 
 def _validated_base_origin(url: str) -> str:

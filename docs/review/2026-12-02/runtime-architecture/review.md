@@ -1512,3 +1512,64 @@ for the full run and the rerun. The full JUnit SHA-256 was
 | `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |
 | `cli.py` | Configuration report and shared compact status | `f3a5f349457f43548aef2faa6598404c8da833bc` |
 | `entrypoint.py` | Shared deferred parsing and runtime command dispatch | `b5930cbe8f68c6288e04ce798f912468a540e856` |
+
+## Signed recovery inspection and runtime-control contracts
+
+The Binance opening and closing recovery commands share endpoint-selection
+and error definitions with the HTTP client. Both commands inspect enrolled
+receipts or list pending IDs with the HTTP client and strategy dependencies
+unavailable. The isolated subprocess kept the execution journal unchanged.
+In fresh Python processes, an absent-profile open inspection loaded 257
+modules instead of 441, and a close listing loaded 258 instead of 442. Each
+retained its original diagnostic bytes and left the selected directory absent.
+[Local recovery procedures](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+USD-M inspection renders the order's venue-reported realized PnL less its
+commission only when all fills identify the same margin asset and every
+commission uses that asset. Synthetic long and short receipts, missing
+margin evidence, mixed and different fee assets, and narrow and wide exact
+amounts exercise the reporting boundary. Account cash, funding, native lot
+basis and application still require their own admission evidence.
+[USD-M source fields and qualification](../../2026-12-01/usdm-terminal-cash-evidence/review.md) · [Decimal and import research](research.md#signed-recovery-inspection-and-exact-arithmetic)
+
+The shared runtime-control module now documents inputs, return values,
+interlocks, expected failures and persistence effects across the maintained
+entry points. All 20 inventoried public callables in that module now have
+docstrings. The wider inventory counted 1,536 documented public callables
+out of 4,935 across 608 runtime modules. Owned release, ownerless Stop and
+stale-owner Stop share one durable stopped-state writer. A deterministic
+comparison retained every stored field and digest across all three transitions. The
+comparison SHA-256 was
+`4a300042f8b91cb4f9d07d2352ad1d752d8482be10fb0eb94711ad446caeec64`.
+[Enrollment and recovery](../../../RUNTIME_CONTROL_STORAGE.md#interrupted-enrollment) · [Function contract standard](../../../../CONTRIBUTING.md#function-contract-example)
+
+The integrated focused scope passed 543 tests with three skips and covered
+all 47 changed executable lines. This exercised live request validation
+with synthetic transports, enrolled local opening and closing recovery,
+ordered Stop and SQLite authority on both venues.
+
+The full Python 3.13 run passed 11,804 tests with 91 skips and zero errors.
+The eight failures matched the original-input identity digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The full JUnit SHA-256 was
+`77da9010ef2fae9c3a28cb4fb9999d8958e5fd7c785e35e38a94115a975548e7`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The locked Python 3.11 source scope passed 227 cases. An offline install of
+the exact Python 3.14 wheel passed 238 cases with one skip. The wheel's
+application files matched the installed files and the source archive
+retained the revised recovery tests. Its wheel SHA-256 was
+`6d07d5bc196d4ba3a52029975bdd968d9f086f495d645b0967086e149170e18f`.
+The source archive SHA-256 was
+`cb12d77eb76f26f2c2789d25c3caffc0c279ca329e34bc0092a2e40ce115837b`.
+The seven maintained documents in this review contained 24 CLI examples that
+passed parser validation and 223 local link targets that existed. Command
+validation only parsed the examples. The native contract retained all 112
+routes and the same digest.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `binance_api_contract.py` | Shared environment and error contract without transport dependencies | `61667b865d44d3df99ad0d86540d0f8cf1412fc4` |
+| `binance_close_application_cli.py` | Exact order economics in the inspected receipt | `d34b3a034ced7bfb54f93c9e48568f17e0f57dd3` |
+| `binance_recovery_cli_support.py` | Deferred configuration, authority binding and read observations | `8fb0dcc5c249321aa43cd642836caf92fcd65a71` |
+| `runtime_control.py` | Enrollment, leases and consistent Stop completion | `bdb9a167c3e1f10e2c1b150a2989c7740fb3410d` |

@@ -38,6 +38,10 @@ class _FakeResponse:
 
 
 def test_default_base_url_matches_market_and_environment() -> None:
+    from simple_ai_trading import binance_api_contract
+
+    assert _default_base_url is binance_api_contract.default_base_url
+    assert BinanceAPIError is binance_api_contract.BinanceAPIError
     assert _default_base_url(True, "spot") == ("https://testnet.binance.vision", "api")
     assert _default_base_url(False, "spot") == ("https://api.binance.com", "api")
     assert _default_base_url(True, "spot", demo=True) == ("https://demo-api.binance.com", "api")

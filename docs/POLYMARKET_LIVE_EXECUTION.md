@@ -448,30 +448,30 @@ simple-ai-trading polymarket-live --action resume --ledger "<original-ledger>"
 
 ```powershell
 simple-ai-trading polymarket-round21-shadow --action run `
-  --shadow-database <shadow.sqlite3> `
-  --model-artifact <model.json> --model-file-sha256 <sha256> `
-  --evaluation-report <sealed-result.json> `
-  --evaluation-file-sha256 <sha256> --duration-seconds 3600
+  --shadow-database "<shadow.sqlite3>" `
+  --model-artifact "<model.json>" --model-file-sha256 "<sha256>" `
+  --evaluation-report "<sealed-result.json>" `
+  --evaluation-file-sha256 "<sha256>" --duration-seconds 3600
 simple-ai-trading polymarket-round21-shadow --action audit `
-  --shadow-database <shadow.sqlite3> --run-id <32-hex-run-id> --json
+  --shadow-database "<shadow.sqlite3>" --run-id "<32-hex-run-id>" --json
 simple-ai-trading polymarket-live --action preflight --json
 simple-ai-trading polymarket-live --action supervise
 simple-ai-trading polymarket-live --action prepare-autonomous `
-  --promotion <promotion.json> `
-  --evidence-root <evidence-directory> `
-  --lifecycle-qualification <authenticated-lifecycle.json> `
-  --risk-capital-quote <dedicated-wallet-capital> `
+  --promotion "<promotion.json>" `
+  --evidence-root "<evidence-directory>" `
+  --lifecycle-qualification "<authenticated-lifecycle.json>" `
+  --risk-capital-quote "<dedicated-wallet-capital>" `
   --activation-output data/polymarket/live-activation.json
 simple-ai-trading polymarket-live --action autonomous `
   --activation data/polymarket/live-activation.json
 simple-ai-trading polymarket-live --action autonomous `
-  --promotion <promotion.json> `
-  --evidence-root <evidence-directory> `
-  --lifecycle-qualification <authenticated-lifecycle.json> `
-  --lifecycle-qualification-sha256 <exact-file-sha256> `
-  --risk-capital-quote <dedicated-wallet-capital> `
-  --pretest-envelope-sha256 <sha256> `
-  --evaluation-envelope-sha256 <sha256>
+  --promotion "<promotion.json>" `
+  --evidence-root "<evidence-directory>" `
+  --lifecycle-qualification "<authenticated-lifecycle.json>" `
+  --lifecycle-qualification-sha256 "<exact-file-sha256>" `
+  --risk-capital-quote "<dedicated-wallet-capital>" `
+  --pretest-envelope-sha256 "<sha256>" `
+  --evaluation-envelope-sha256 "<sha256>"
 simple-ai-trading polymarket-live --action cancel-owned
 simple-ai-trading polymarket-live --action stop --stop-timeout-seconds 30
 simple-ai-trading polymarket-live --action recover-redemptions

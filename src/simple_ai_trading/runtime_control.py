@@ -213,6 +213,7 @@ class RuntimeControlSnapshot:
     updated_at_ms: int
 
     def asdict(self) -> dict[str, object]:
+        """Return the snapshot fields as a fresh dictionary."""
         return asdict(self)
 
 
@@ -236,6 +237,18 @@ class RuntimeControl:
         clock_ms: Callable[[], int] | None = None,
         enrollment_path: str | Path | None = None,
     ) -> None:
+        """Configure one local runtime namespace and its evidence paths.
+
+        Args:
+            ledger_path: SQLite ledger associated with the runtime.
+            maximum_heartbeat_age_ms: Freshness limit from 5,000 to 300,000 ms.
+            interlock_timeout_seconds: Lock acquisition limit from 1 to 300 seconds.
+            clock_ms: Optional Unix clock for timestamps and heartbeat age.
+            enrollment_path: Independent enrollment file, by default beside the ledger.
+
+        Raises:
+            ValueError: A limit is out of range or enrollment overlaps a ledger file.
+        """
         self.ledger_path = Path(os.path.abspath(ledger_path))
         self.lock_path = self.ledger_path.with_name(
             self.ledger_path.name + ".runtime.lock"
@@ -332,7 +345,15 @@ class RuntimeControl:
         return str(row["record_sha256"])
 
     def inspect_storage(self) -> dict[str, object]:
-        """Inspect existing control evidence without creating or adopting storage."""
+        """Inspect existing local control evidence through a read-only database connection.
+
+        Returns:
+            Control digest, namespace, enrollment identity and state. Inspection always
+            reports that new exposure is unauthorized.
+
+        Raises:
+            RuntimeControlError: The ledger or its existing control evidence is invalid.
+        """
         try:
             FileIdentity.at(self.ledger_path)
             connection = sqlite3.connect(
@@ -369,7 +390,20 @@ class RuntimeControl:
     def provision_storage(
         self, *, expected_record_sha256: str | None = None
     ) -> RuntimeControlSnapshot:
-        """Explicitly create/adopt one namespace; never replace an enrollment."""
+        """Enroll one new namespace or explicitly adopt an existing control row.
+
+        Args:
+            expected_record_sha256: Exact digest required when adopting an existing
+                control row. Omit it to create a namespace that starts with Stop latched.
+
+        Returns:
+            Verified snapshot of the enrolled control row. Adoption retains the
+            existing row and its state.
+
+        Raises:
+            ValueError: The supplied digest is malformed.
+            RuntimeControlError: Existing enrollment, storage or digest prevents provisioning.
+        """
         if expected_record_sha256 is not None and (
             not isinstance(expected_record_sha256, str)
             or re.fullmatch(r"[0-9a-f]{64}", expected_record_sha256) is None
@@ -482,7 +516,18 @@ class RuntimeControl:
     def recover_storage_enrollment(
         self, *, expected_store_id: str, expected_record_sha256: str
     ) -> RuntimeControlSnapshot:
-        """Finish a committed prepared enrollment without resetting its control row."""
+        """Finish a prepared enrollment whose database transaction already committed.
+
+        Args:
+            expected_store_id: Store ID reported by inspection of the prepared enrollment.
+            expected_record_sha256: Exact digest of the committed control record.
+
+        Returns:
+            Verified snapshot of the retained control row after enrollment is finalized.
+
+        Raises:
+            RuntimeControlError: The prepared identity, ledger, interlocks or row differs.
+        """
         enrollment = self._enrollment(allow_prepared=True)
         if enrollment.state != "prepared" or enrollment.store_id != expected_store_id:
             raise self.error("prepared runtime enrollment identity differs")
@@ -525,6 +570,18 @@ class RuntimeControl:
 
     @contextmanager
     def close_guard(self, *, timeout_seconds: float) -> Iterator[None]:
+        """Hold the enrolled interlock for closing owned exposure.
+
+        Args:
+            timeout_seconds: Lock acquisition limit from 1 to 300 seconds.
+
+        Yields:
+            None while the closing interlock is held.
+
+        Raises:
+            ValueError: The timeout is outside the allowed range.
+            RuntimeControlError: Enrollment or the closing interlock is unavailable.
+        """
         timeout = float(timeout_seconds)
         if not 1 <= timeout <= 300:
             raise ValueError("timeout_seconds must lie in [1, 300]")
@@ -853,6 +910,17 @@ class RuntimeControl:
         return value
 
     def snapshot(self) -> RuntimeControlSnapshot:
+        """Read the current verified control row from the enrolled database.
+
+        Access may migrate a supported legacy row. Use inspect_storage for
+        a read-only check of the stored schema and record digest.
+
+        Returns:
+            Persisted ownership, pause, Stop and heartbeat state.
+
+        Raises:
+            RuntimeControlError: Enrollment or the persisted row cannot be verified.
+        """
         connection = self._connect()
         try:
             row = connection.execute(
@@ -867,6 +935,18 @@ class RuntimeControl:
             connection.close()
 
     def acquire(self, *, owner_process_id: int | None = None) -> str:
+        """Acquire the autonomous run lease from a verified stopped state.
+
+        Args:
+            owner_process_id: Positive owner process ID, defaulting to the current process.
+
+        Returns:
+            Opaque lease ID for subsequent heartbeat, submission and release calls.
+
+        Raises:
+            ValueError: The process ID is invalid.
+            RuntimeControlBlocked: The runtime already has an owner or awaits Stop completion.
+        """
         owner = os.getpid() if owner_process_id is None else int(owner_process_id)
         if owner <= 0:
             raise ValueError("owner_process_id must be positive")
@@ -938,7 +1018,17 @@ class RuntimeControl:
             )
 
     def opening_snapshot(self, lease_id: str) -> RuntimeControlSnapshot:
-        """Return the same enrolled snapshot used to admit this lease."""
+        """Read the verified snapshot that currently permits the lease to open exposure.
+
+        Args:
+            lease_id: Current autonomous run lease ID.
+
+        Returns:
+            Snapshot containing the admission-time pause epoch.
+
+        Raises:
+            RuntimeControlBlocked: The lease is invalid, paused, stopping or stale.
+        """
         snapshot = self.snapshot()
         self._assert_snapshot_allows_open(snapshot, lease_id=str(lease_id))
         return snapshot
@@ -946,6 +1036,15 @@ class RuntimeControl:
     def assert_opening_allowed(
         self, lease_id: str, *, expected_pause_epoch: int | None = None
     ) -> None:
+        """Check that the current lease and optional pause epoch still permit opening.
+
+        Args:
+            lease_id: Current autonomous run lease ID.
+            expected_pause_epoch: Epoch retained when the action was admitted, if any.
+
+        Raises:
+            RuntimeControlBlocked: The lease no longer permits opening or the epoch differs.
+        """
         snapshot = self.opening_snapshot(lease_id)
         if (
             expected_pause_epoch is not None
@@ -959,6 +1058,18 @@ class RuntimeControl:
     def submission_guard(
         self, lease_id: str, *, expected_pause_epoch: int | None = None
     ) -> Iterator[None]:
+        """Hold the final interlock across an opening submission.
+
+        Args:
+            lease_id: Current autonomous run lease ID.
+            expected_pause_epoch: Epoch retained when the action was admitted, if any.
+
+        Yields:
+            None while opening authorization and its interlock are held.
+
+        Raises:
+            RuntimeControlBlocked: The lease or pause epoch blocks submission.
+        """
         with self._interlock():
             self.assert_opening_allowed(
                 lease_id, expected_pause_epoch=expected_pause_epoch
@@ -966,7 +1077,15 @@ class RuntimeControl:
             yield
 
     def heartbeat(self, lease_id: str) -> bool:
-        """Renew a fresh lease; persist Stop if its worker missed the deadline."""
+        """Renew a fresh lease or latch Stop when its heartbeat becomes invalid.
+
+        Args:
+            lease_id: Current autonomous run lease ID.
+
+        Returns:
+            True when the heartbeat is renewed. False when the lease is inactive,
+            has changed, or has an invalid or expired heartbeat.
+        """
         # Order expiry against the same last-mile interlock as order submission.
         with self._interlock():
             return self._heartbeat_locked(lease_id)
@@ -1033,7 +1152,20 @@ class RuntimeControl:
         *,
         reason: str,
     ) -> RuntimeControlSnapshot:
-        """Order an external pause transition against the final open interlock."""
+        """Order a pause or resume against the final opening interlock.
+
+        Args:
+            paused: True to pause or False to resume.
+            reason: Transition reason, at most 160 characters after trimming whitespace.
+
+        Returns:
+            Persisted snapshot after the transition, or the current snapshot if unchanged.
+
+        Raises:
+            TypeError: The pause flag is not boolean.
+            ValueError: The reason is empty or too long.
+            RuntimeControlBlocked: The run is inactive or its heartbeat prevents resume.
+        """
 
         if not isinstance(paused, bool):
             raise TypeError("paused must be a boolean")
@@ -1098,6 +1230,19 @@ class RuntimeControl:
         *,
         reason: str = "operator_stop",
     ) -> RuntimeControlSnapshot:
+        """Persist an opening block and request that the owner stop.
+
+        Args:
+            reason: Operator reason, at most 160 characters after trimming whitespace.
+
+        Returns:
+            Snapshot with Stop latched. An existing request keeps its original epoch
+            and reason. See wait_until_stopped for completion polling.
+
+        Raises:
+            ValueError: The reason is empty or too long.
+            RuntimeControlError: Enrollment or the persisted row cannot be verified.
+        """
         normalized_reason = str(reason or "").strip()
         if not normalized_reason or len(normalized_reason) > 160:
             raise ValueError("stop reason is invalid")
@@ -1154,6 +1299,16 @@ class RuntimeControl:
                 connection.close()
 
     def release(self, lease_id: str, *, reason: str) -> None:
+        """Return a matching owner lease to the stopped state.
+
+        Args:
+            lease_id: Exact current lease ID with no surrounding whitespace.
+            reason: Completion reason, at most 160 characters after trimming whitespace.
+
+        Raises:
+            RuntimeControlBlocked: The lease is malformed or another owner holds the run.
+            ValueError: The reason is empty or too long.
+        """
         if (
             not isinstance(lease_id, str)
             or not lease_id.strip()
@@ -1165,6 +1320,34 @@ class RuntimeControl:
             raise ValueError("release reason is invalid")
         with self._interlock():
             self._release_locked(lease_id, reason=normalized_reason)
+
+    def _write_stopped(
+        self,
+        connection: sqlite3.Connection,
+        current: RuntimeControlSnapshot,
+        *,
+        now: int,
+        reason: str,
+    ) -> None:
+        self._write(
+            connection,
+            {
+                "schema_version": self.namespace.schema_version,
+                "state": "stopped",
+                "lease_id": "",
+                "owner_process_id": 0,
+                "started_at_ms": 0,
+                "heartbeat_at_ms": 0,
+                "stop_epoch": current.stop_epoch,
+                "stop_requested_at_ms": current.stop_requested_at_ms,
+                "stop_reason": reason,
+                "paused": False,
+                "pause_epoch": current.pause_epoch,
+                "pause_changed_at_ms": now,
+                "pause_reason": "runtime_stopped",
+                "updated_at_ms": now,
+            },
+        )
 
     def _release_locked(self, lease_id: str, *, reason: str) -> None:
         connection = self._connect()
@@ -1186,23 +1369,7 @@ class RuntimeControl:
                     f"{self.namespace.label} runtime lease changed before release"
                 )
             now = self._now_ms()
-            payload = {
-                "schema_version": self.namespace.schema_version,
-                "state": "stopped",
-                "lease_id": "",
-                "owner_process_id": 0,
-                "started_at_ms": 0,
-                "heartbeat_at_ms": 0,
-                "stop_epoch": current.stop_epoch,
-                "stop_requested_at_ms": current.stop_requested_at_ms,
-                "stop_reason": reason,
-                "paused": False,
-                "pause_epoch": current.pause_epoch,
-                "pause_changed_at_ms": now,
-                "pause_reason": "runtime_stopped",
-                "updated_at_ms": now,
-            }
-            self._write(connection, payload)
+            self._write_stopped(connection, current, now=now, reason=reason)
             connection.execute("COMMIT")
         except Exception:
             if connection.in_transaction:
@@ -1212,6 +1379,18 @@ class RuntimeControl:
             connection.close()
 
     def complete_stale_stop(self, *, exposure_closed: bool) -> bool:
+        """Finish an ownerless or stale Stop after the caller has reconciled exposure.
+
+        Args:
+            exposure_closed: Caller confirmation that no owned exposure remains.
+
+        Returns:
+            True if the runtime is stopped, including when it was already stopped.
+            False if its current state or heartbeat prevents stale completion.
+
+        Raises:
+            RuntimeControlBlocked: The caller reports that owned exposure remains.
+        """
         if not exposure_closed:
             raise self.blocked_error(
                 "stale runtime Stop cannot complete with owned exposure"
@@ -1243,23 +1422,9 @@ class RuntimeControl:
                     and current.heartbeat_at_ms == 0
                 )
                 if ownerless_stop:
-                    payload = {
-                        "schema_version": self.namespace.schema_version,
-                        "state": "stopped",
-                        "lease_id": "",
-                        "owner_process_id": 0,
-                        "started_at_ms": 0,
-                        "heartbeat_at_ms": 0,
-                        "stop_epoch": current.stop_epoch,
-                        "stop_requested_at_ms": current.stop_requested_at_ms,
-                        "stop_reason": "ownerless_stop_completed",
-                        "paused": False,
-                        "pause_epoch": current.pause_epoch,
-                        "pause_changed_at_ms": now,
-                        "pause_reason": "runtime_stopped",
-                        "updated_at_ms": now,
-                    }
-                    self._write(connection, payload)
+                    self._write_stopped(
+                        connection, current, now=now, reason="ownerless_stop_completed"
+                    )
                     connection.execute("COMMIT")
                     return True
                 if (
@@ -1270,23 +1435,9 @@ class RuntimeControl:
                 ):
                     connection.execute("COMMIT")
                     return False
-                payload = {
-                    "schema_version": self.namespace.schema_version,
-                    "state": "stopped",
-                    "lease_id": "",
-                    "owner_process_id": 0,
-                    "started_at_ms": 0,
-                    "heartbeat_at_ms": 0,
-                    "stop_epoch": current.stop_epoch,
-                    "stop_requested_at_ms": current.stop_requested_at_ms,
-                    "stop_reason": "stale_runtime_stop_completed",
-                    "paused": False,
-                    "pause_epoch": current.pause_epoch,
-                    "pause_changed_at_ms": now,
-                    "pause_reason": "runtime_stopped",
-                    "updated_at_ms": now,
-                }
-                self._write(connection, payload)
+                self._write_stopped(
+                    connection, current, now=now, reason="stale_runtime_stop_completed"
+                )
                 connection.execute("COMMIT")
                 return True
             except Exception:
@@ -1302,6 +1453,19 @@ class RuntimeControl:
         timeout_seconds: float,
         poll_seconds: float = 0.1,
     ) -> RuntimeControlSnapshot:
+        """Poll verified control state until it stops or the deadline passes.
+
+        Args:
+            timeout_seconds: Maximum polling duration from 0 to 300 seconds.
+            poll_seconds: Delay between reads from 0.05 to 1 second.
+
+        Returns:
+            The final snapshot read, which may still show an incomplete Stop.
+
+        Raises:
+            ValueError: The timeout or polling delay is outside the allowed range.
+            RuntimeControlError: Enrollment or the persisted row cannot be verified.
+        """
         timeout = float(timeout_seconds)
         poll = float(poll_seconds)
         if not 0 <= timeout <= 300:
@@ -1324,17 +1488,41 @@ class RuntimeLeaseInterlock:
     def assert_opening_allowed(
         self, *, expected_pause_epoch: int | None = None
     ) -> None:
+        """Check that the bound lease currently permits opening.
+
+        Args:
+            expected_pause_epoch: Epoch retained when the action was admitted, if any.
+
+        Raises:
+            RuntimeControlBlocked: The bound lease or pause epoch no longer permits opening.
+        """
         self.control.assert_opening_allowed(
             self.lease_id, expected_pause_epoch=expected_pause_epoch
         )
 
     def opening_pause_epoch(self) -> int:
+        """Return the current admission pause epoch for the bound lease.
+
+        Raises:
+            RuntimeControlBlocked: The bound lease no longer permits opening.
+        """
         return self.control.opening_snapshot(self.lease_id).pause_epoch
 
     @contextmanager
     def submission_guard(
         self, *, expected_pause_epoch: int | None = None
     ) -> Iterator[None]:
+        """Hold the final submission interlock for the bound lease.
+
+        Args:
+            expected_pause_epoch: Epoch retained when the action was admitted, if any.
+
+        Yields:
+            None while opening authorization and its interlock are held.
+
+        Raises:
+            RuntimeControlBlocked: The bound lease or pause epoch blocks submission.
+        """
         with self.control.submission_guard(
             self.lease_id, expected_pause_epoch=expected_pause_epoch
         ):
@@ -1354,6 +1542,18 @@ class RuntimeControlService:
         heartbeat_interval_seconds: float = 5.0,
         stop_poll_interval_seconds: float = 0.5,
     ) -> None:
+        """Configure heartbeat renewal and durable Stop polling for an owned lease.
+
+        Args:
+            control: Local store that owns the lease.
+            lease_id: Lease ID returned by the store on acquisition.
+            heartbeat_interval_seconds: Renewal interval from 1 to 30 seconds.
+            stop_poll_interval_seconds: Poll interval from 0.1 to 1 second and at most
+                the heartbeat interval.
+
+        Raises:
+            ValueError: A polling or renewal interval is outside the allowed range.
+        """
         interval = float(heartbeat_interval_seconds)
         poll = float(stop_poll_interval_seconds)
         if not 1 <= interval <= 30:
@@ -1377,6 +1577,14 @@ class RuntimeControlService:
         pause_runtime: Callable[[], None] | None = None,
         resume_runtime: Callable[[], None] | None = None,
     ) -> None:
+        """Forward lease loss, Stop and pause transitions to the local supervisor.
+
+        Args:
+            stop: Supervisor event used to end polling.
+            request_stop: Callback invoked for lease loss or an unhandled pause transition.
+            pause_runtime: Callback invoked when durable control enters the paused state.
+            resume_runtime: Callback invoked when durable control clears the pause.
+        """
         next_heartbeat = 0.0
         pause_applied = False
         while not stop.is_set():

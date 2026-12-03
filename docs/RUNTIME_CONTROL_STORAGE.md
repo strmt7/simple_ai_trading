@@ -1,73 +1,61 @@
 # Runtime control storage and recovery
 
-Normal runtime-control access never creates a database, control namespace or
-interlock. It requires a ready enrollment file, matching resource identities and
-the same committed store UUID. Lost, replaced or malformed storage blocks
-opening instead of becoming fresh stopped state. The independent enrollment
-contains no credentials or paths; its local filesystem identities are private
-installation state and must not be committed or embedded in application defaults.
+Runtime control binds one configured database and its submission and closing
+locks to an independent enrollment file. Opening requires a ready enrollment,
+matching file identities and the same store UUID committed in SQLite. An absent,
+replaced or malformed resource blocks opening. Keep the enrollment and its local
+file identities in the owned installation directory and out of Git.
 
-The default enrollment filename is derived from the selected database and
-controller namespace. Configure `--runtime-enrollment` consistently when keeping
-the policy file in a separate owned directory. SQLite's database, WAL, SHM,
-journal and dispatch-lock paths cannot be used as the enrollment file. Software
-paths remain configurable; a filesystem without stable ordinary-file identities
-is rejected rather than silently weakening the guard.
+The default enrollment filename uses the database filename and controller
+namespace. When you select an independent path with `--runtime-enrollment`,
+use the same path for each action. Choose a separate ordinary file on a
+filesystem with stable file identities. The database, its SQLite sidecars and
+both lock files are reserved for their own roles.
 
 ## First setup and legacy adoption
 
-The local `polymarket-live` actions `inspect-control`, `enroll-control` and
-`recover-control-enrollment` do not construct an authenticated venue or request
-credentials. They create no trading authority. Use the normal configured
-`--ledger`, and the same optional `--runtime-enrollment`, for every related action.
+`polymarket-live` can inspect, enroll and recover the selected control store
+using local storage only. Keep the original `--ledger` and optional
+`--runtime-enrollment` path together. [Polymarket operator commands](POLYMARKET_LIVE_EXECUTION.md#operator-surface)
 
-1. Stop the prior application through its normal control flow before adopting
-   storage. Preserve the original ledger, policy and unresolved obligations.
-   A control checksum alone does not establish that accounts or positions are
-   reconciled, and a stale PID is not authority to kill another process.
-2. Use `--action inspect-control --json` to inspect an existing local namespace.
-   It reports the exact validated `control_record_sha256`, enrollment state and
-   store ID, with `new_exposure_authorized` false. Missing or corrupt data is an
-   error, not evidence of flatness. Inspection does not create or adopt storage.
-3. For a deliberately new namespace, use `--action enroll-control` without an
-   expected record digest. Existing control rows reject that shortcut. For a
-   legacy namespace, supply its exact inspected value through
-   `--expected-control-record-sha256`. Adoption preserves the record, including
-   Stop history and any current lease; supported legacy pause migration retains
-   its original hash checks. An already enrolled namespace cannot be rebound.
-4. A newly provisioned namespace begins `stop_requested`, paused, at Stop epoch
-   1. Provisioning and enrollment recovery do not clear it. Rearm requires the
-   separately authorized owned-exposure reconciliation/Stop completion flow and
-   all existing account, model and lifecycle admission. Do not derive a flat
-   declaration from a new file, empty control record or matching hash.
+1. Stop the prior application through its normal controls before adopting a
+   store. Retain the original ledger, enrollment if present and unresolved
+   obligations. Reconcile owned exposure independently of the PID and digest.
+2. Use `--action inspect-control --json` to read an existing ledger through a
+   read-only connection. It returns `control_record_sha256`, the enrollment
+   state and store ID when available, and `new_exposure_authorized: false`.
+   A missing or corrupt ledger is an inspection error. Use this action to
+   obtain the original digest without running legacy schema migration.
+3. Use `--action enroll-control` to create a deliberately new namespace.
+   To adopt an existing control row, pass the inspected digest through
+   `--expected-control-record-sha256`. Adoption preserves the row's authority
+   and Stop history. The normal verified snapshot can migrate a supported
+   legacy pause schema. A ready enrollment already binds the original store.
+4. A new namespace starts paused in `stop_requested` at Stop epoch 1.
+   Reconcile owned exposure and complete Stop before acquiring a run lease.
+   Opening requires current account, model, and lifecycle admission.
 
-Binance uses the same core through `BinanceRuntimeControl.provision_storage`,
-`inspect_storage` and `recover_storage_enrollment`. Its independent namespace
-does not inherit Polymarket authority. Native Binance roundtrip integration is
-still outstanding; this API is not proof that every Binance writer is fenced.
+Binance uses `BinanceRuntimeControl.provision_storage`, `inspect_storage` and
+`recover_storage_enrollment` in its own namespace. Follow the dedicated Spot
+operator flow where it applies. [Spot storage setup](SPOT_ROUNDTRIP.md#execution-storage-setup)
 
 ## Interrupted enrollment
 
-Enrollment writes a prepared marker, commits its UUID and control namespace in
-one SQLite transaction, then publishes the ready marker atomically. These are
-not one cross-file atomic transaction: incomplete setup deliberately stays
-blocked. Never delete a prepared marker or automatically restart provisioning.
+Enrollment writes a prepared marker, commits the store UUID and control
+namespace in SQLite, then replaces the marker with its ready state. Opening
+stays blocked while the marker is prepared.
 
-If inspection confirms a committed prepared store, retain its
-`enrollment_store_id` and `control_record_sha256`. Use
-`--action recover-control-enrollment` with both
-`--expected-control-store-id` and `--expected-control-record-sha256`. Recovery
-requires the same enrolled resources, committed UUID and exact current record.
-It only finishes enrollment; it preserves Stop, current ownership and all other
-application obligations. The operator may inspect and recover this metadata
-locally without account access.
-
-An exit before database commit leaves no qualified store to finalize. Missing
-resources, an uncommitted UUID or a changed record reject recovery. Restore the
-original enrolled resources where possible and keep opening blocked. Verified
-relocation/replacement migration remains an explicit unfinished requirement;
-editing file identities, removing guards or manufacturing a fresh namespace is
-not a supported migration procedure.
+1. Keep the prepared marker and original files. Use `inspect-control` to obtain
+   the prepared `enrollment_store_id` and the stored `control_record_sha256`.
+2. Use `--action recover-control-enrollment` with
+   `--expected-control-store-id` and `--expected-control-record-sha256`.
+   Recovery verifies both original interlocks, the database's committed UUID
+   and the exact durable row before finalizing the marker. It preserves current
+   Stop, ownership and other obligations.
+3. If an exit occurred before the database commit, or the files or digest now
+   differ, leave opening blocked. Preserve the prepared record and restore the
+   original enrolled files where possible. Verified relocation still requires
+   a dedicated migration procedure.
 
 ## Ordinary owned Binance orders
 
@@ -439,8 +427,13 @@ local intent state from a committed application receipt. Neither is current-acco
 or flat-exposure proof, and application admission is explicitly unchecked.
 When retained fills are available, `terminal_observation` reports the status,
 executed quantity, quote amount and commissions in their own assets. USD-M
-observations also show the venue-reported realized PnL and the margin asset when
-every fill reported the same asset. [USD-M evidence and cash requirements](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
+observations show the venue-reported realized PnL and the margin asset when
+every fill reported the same asset. When every commission also uses that
+asset, `futures_order_net` gives the exact reported PnL after order commission.
+Read `asset`, `amount` and `scope` together. The field is absent for zero fills,
+incomplete asset evidence or cross-asset fees. Funding, attributable account
+cash and owned lot application require separate evidence.
+[USD-M evidence and cash requirements](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale

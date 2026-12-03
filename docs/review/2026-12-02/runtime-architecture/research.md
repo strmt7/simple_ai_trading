@@ -491,3 +491,24 @@ publishing it. The tests exercise permissions and file bytes at that boundary.
 | --- | ---: | --- |
 | Python 3.14 operating system interfaces | 200 | `dd471275611cfc9950337367ef408259266d397e99953c70b867d5effb640121` |
 | Microsoft `MoveFileExW` | 200 | `ed49986bdee6ca304c2b47507d6909e6ac9131c9ec5730d997616324b6457a86` |
+
+## Signed recovery inspection and exact arithmetic
+
+The December 3 Python 3.14 documentation distinguishes exact string
+construction of `Decimal` from arithmetic governed by the active context.
+The USD-M order summary subtracts two verified decimal strings in a local
+100-digit context, which covers the maximum retained order aggregate.
+The source receipt and its canonical digest remain the original evidence.
+[Decimal construction and context](https://docs.python.org/3.14/library/decimal.html)
+
+Python's `-I` ignores `PYTHONPATH` and omits the script directory and user
+site-packages from normal discovery. The recovery test adds the package
+path verified by the parent and blocks the HTTP clients before dispatching
+the real command. CPython's documented `sys.modules` lookup supports the
+explicitly unavailable-module fixtures.
+[Isolated invocation](https://docs.python.org/3.14/using/cmdline.html#cmdoption-I) · [Import cache](https://docs.python.org/3.14/reference/import.html#the-module-cache)
+
+| Primary document | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| Python 3.14 Decimal arithmetic | 200 | `1e4e3f1dcf7f23261b6de9edb64401d75ca4f91254d5439a63016179b5270623` |
+| Python 3.14 command line options | 200 | `6ede37b69e9cb9bec6ae04d8aae484f5b813c2ba7a66f931a92faacbf0553273` |

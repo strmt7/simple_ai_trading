@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from .api import BinanceAPIError
+from .binance_api_contract import BinanceAPIError
 from .binance_open_intents import OpenIntentError
 from .binance_open_recovery import (
     OpeningRecoveryInspection,
@@ -46,6 +46,17 @@ def _inspection_payload(inspected: OpeningRecoveryInspection) -> dict:
 def run_open_recovery(
     args: argparse.Namespace, *, load_runtime_fn=None
 ) -> tuple[int, dict]:
+    """Inspect, collect, or apply one operation in the selected opening journal.
+
+    Args:
+        args: Parsed action, profile, exact selection, and required digests.
+        load_runtime_fn: Optional private configuration loader used only when
+            an admitted collection needs an authenticated read.
+
+    Returns:
+        Exit code and structured result. The result distinguishes local
+        inspection, account read attempts, retained evidence, and application.
+    """
     action = args.action
     payload = {
         "schema_version": "owned-opening-operator-v1",

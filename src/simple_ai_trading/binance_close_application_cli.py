@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal, localcontext
 import json
 import sys
 from contextlib import closing
@@ -11,7 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from .api import BinanceAPIError
+from .binance_api_contract import BinanceAPIError
 from .binance_close_application import (
     apply_closing_recovery,
     inspect_closing_recovery,
@@ -31,7 +32,7 @@ from .binance_recovery_reads import (
     _validated_timeout,
     collect_stopped_closing_recovery,
 )
-from .binance_terminal_fills import terminal_fill_observation
+from .binance_terminal_fills import _text, terminal_fill_observation
 from .positions import PositionsStore
 
 
@@ -48,6 +49,16 @@ def _digest(value: object) -> bool:
 
 
 def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | None:
+    """Describe a verified retained close receipt in its reported units.
+
+    Args:
+        evidence: Verified terminal receipt, or None when no receipt is retained.
+
+    Returns:
+        Exact venue-reported fill amounts, or None when a receipt is absent.
+        A filled USD-M receipt includes the same-asset order net only when all
+        fills report one margin asset and every commission uses that asset.
+    """
     if evidence is None:
         return None
     execution = evidence.execution
@@ -57,13 +68,40 @@ def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | No
             futures_reported_realized_pnl=evidence.futures_realized_pnl,
             futures_reported_margin_asset=execution.futures_margin_asset,
         )
+        margin_asset = execution.futures_margin_asset
+        if (
+            margin_asset is not None
+            and execution.fills
+            and len(execution.commissions) == 1
+            and execution.commissions[0][0] == margin_asset
+        ):
+            with localcontext() as context:
+                context.prec = 100
+                net = Decimal(evidence.futures_realized_pnl) - Decimal(
+                    execution.commissions[0][1]
+                )
+            observation["futures_order_net"] = {
+                "asset": margin_asset,
+                "amount": _text(net),
+                "scope": "reported_realized_pnl_less_order_commission",
+            }
     return observation
 
 
 def run_close_recovery(
     args: argparse.Namespace, *, load_runtime_fn=None
 ) -> tuple[int, dict]:
-    """Keep inspection/application offline; collect only under explicit admission."""
+    """Inspect, collect, or apply one operation in the selected close journal.
+
+    Args:
+        args: Parsed action, profile, exact selection, and required digests.
+        load_runtime_fn: Optional private configuration loader used only when
+            an admitted collection needs an authenticated read.
+
+    Returns:
+        Exit code and structured result. The result distinguishes local
+        inspection, account read attempts, retained evidence, and application.
+    """
     selected_action = getattr(args, "action", "inspect")
     listing = getattr(args, "list_pending", False) is True
     action = "list_pending" if listing else selected_action

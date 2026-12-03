@@ -9,9 +9,9 @@ import os
 from pathlib import Path
 import sqlite3
 import time
-from typing import Callable, Mapping
+from typing import TYPE_CHECKING, Callable, Mapping
 
-from .api import BinanceAPIError, BinanceClient
+from .binance_api_contract import BinanceAPIError
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
@@ -24,6 +24,9 @@ from .binance_runtime_control import (
 )
 from .binance_spot_order_trades import observe_spot_order_trades
 from .positions import ClosedTrade, OpenPosition, PositionsStore, bot_client_order_id
+
+if TYPE_CHECKING:
+    from .api import BinanceClient
 
 
 @dataclass(frozen=True, slots=True)

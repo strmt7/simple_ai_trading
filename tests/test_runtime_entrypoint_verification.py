@@ -516,7 +516,7 @@ def test_runtime_entrypoint_main_reports_launcher_timeout(
         ("recover-close", "list_pending"),
     ],
 )
-def test_owned_recovery_reads_do_not_load_strategy_handlers(
+def test_owned_recovery_reads_do_not_load_strategy_handlers_or_http_clients(
     tmp_path, enrolled_binance_runtime, command, action
 ):
     from test_binance_close_application import CLIENT_ID, stage as stage_close
@@ -540,8 +540,15 @@ def test_owned_recovery_reads_do_not_load_strategy_handlers(
     journal = store.opening_intents.path
     before = journal.read_bytes()
     result = _run_without_numerical_handlers(
-        "from simple_ai_trading.entrypoint import main\n"
-        "raise SystemExit(main(sys.argv[2:]))\n",
+        """
+for name in (
+    "simple_ai_trading.api", "simple_ai_trading.owned_http_process",
+    "requests", "httpx",
+):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[2:]))
+""",
         (command, "--data-dir", str(profile), "--json", *options),
     )
     assert result.returncode == 0, result.stderr

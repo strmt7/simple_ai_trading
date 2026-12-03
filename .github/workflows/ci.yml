@@ -188,7 +188,7 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_compute_setting_preserves_an_unreadable_runtime_profile \
             tests/test_storage.py \
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
-            tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers_or_http_clients \
             tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_paper_recovery_reports_without_importing_the_binance_http_client \
             tests/test_runtime_entrypoint_verification.py::test_local_runtime_and_native_contract_discover_polymarket_without_http_clients \
@@ -357,7 +357,7 @@ jobs:
             "tests/test_cli_new_commands.py::test_profile_positions_and_reconciliation_share_the_selected_directory"
             "tests/test_cli_new_commands.py::test_native_profile_reaches_the_original_session_and_rejects_conflicts"
             "tests/test_cli_new_commands.py::test_native_profile_supplies_required_scopes_to_recovery_parsers"
-            "tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers_or_http_clients"
             "tests/test_runtime_entrypoint_verification.py::test_configuration_status_is_local_and_redacts_credentials"
             "tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules"
             "tests/test_runtime_entrypoint_verification.py::test_invalid_saved_configuration_has_a_bounded_diagnostic"

@@ -2,20 +2,34 @@
 
 from __future__ import annotations
 
-from .api import _default_base_url
+from .binance_api_contract import default_base_url
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
 from .binance_recovery_reads import RecoveryReadProgress
 
 
-def configured_credentials(scope: BinanceExecutionScope, load_runtime_fn):
-    """Resolve private configuration only when the admitted collector calls it."""
+def configured_credentials(
+    scope: BinanceExecutionScope, load_runtime_fn
+) -> tuple[str, str]:
+    """Resolve configured credentials for an admitted recovery read.
+
+    Args:
+        scope: Original enrolled product, origin, and key identity.
+        load_runtime_fn: Optional configuration loader. None selects the normal
+            private runtime configuration.
+
+    Returns:
+        API key and API secret for the exact enrolled scope.
+
+    Raises:
+        OpenIntentError: The configured origin, product, or key identity differs.
+    """
     if load_runtime_fn is None:
         from .config import load_runtime
 
         load_runtime_fn = load_runtime
     runtime = load_runtime_fn()
-    origin, _ = _default_base_url(
+    origin, _ = default_base_url(
         runtime.testnet, runtime.market_type, demo=getattr(runtime, "demo", False)
     )
     if (
@@ -31,6 +45,12 @@ def configured_credentials(scope: BinanceExecutionScope, load_runtime_fn):
 
 
 def read_payload(payload: dict, progress: RecoveryReadProgress) -> None:
+    """Attach the conservative account-read status to the result in place.
+
+    Args:
+        payload: Mutable operator report receiving the read status fields.
+        progress: Separate order and trade-page observations for this attempt.
+    """
     states = (progress.order_state, progress.trades_state)
     payload.update(
         account_queried=True

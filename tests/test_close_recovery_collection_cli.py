@@ -260,6 +260,11 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
             "commissions": {"USDT": "0.11"},
             "futures_reported_realized_pnl": "10" if side == "LONG" else "-10",
             "futures_reported_margin_asset": "USDT",
+            "futures_order_net": {
+                "asset": "USDT",
+                "amount": "9.89" if side == "LONG" else "-10.11",
+                "scope": "reported_realized_pnl_less_order_commission",
+            },
         }
     else:
         assert (
@@ -730,3 +735,55 @@ def test_collection_without_retained_evidence_is_not_reported_successful(
     code, result = operator.run_close_recovery(selection(store))
     assert code == 2 and result["collection_outcome"] == "unknown"
     assert result["retained_evidence"] is None and result["account_queried"] is False
+
+
+@pytest.mark.parametrize(
+    ("margin_asset", "commissions", "reported_pnl", "expected"),
+    [
+        (None, (("USDT", "0.01"),), "0.01", None),
+        ("USDT", (("BNB", "0.01"),), "0.01", None),
+        ("USDT", (("BNB", "0.01"), ("USDT", "0.01")), "0.01", None),
+        (
+            "USDT",
+            (("USDT", "0.000000000000000000000001"),),
+            "0.00000000000000000000001",
+            "0.000000000000000000000009",
+        ),
+        (
+            "USDT",
+            (("USDT", "0.01"),),
+            "1000000000000000000000000000000",
+            "999999999999999999999999999999.99",
+        ),
+    ],
+)
+def test_usd_m_order_net_requires_complete_same_asset_fees(
+    margin_asset, commissions, reported_pnl, expected
+):
+    from simple_ai_trading.binance_close_recovery import ClosingRecoveryEvidence
+    from simple_ai_trading.binance_terminal_fills import (
+        TerminalFill, TerminalFillEvidence, TerminalOrder,
+    )
+
+    (fee_asset, fee_amount) = commissions[0]
+    fill = TerminalFill("1", "5", "1", "5", fee_amount, fee_asset, 1)
+    execution = TerminalFillEvidence(
+        TerminalOrder("1", "FILLED", "1", "1", "5", 1, 1),
+        (fill,),
+        "1",
+        "5",
+        commissions,
+        futures_margin_asset=margin_asset,
+    )
+    evidence = ClosingRecoveryEvidence(
+        "offline-id", execution, reported_pnl
+    )
+
+    report = operator._terminal_observation(evidence)
+
+    assert report["commissions"] == dict(commissions)
+    if expected is None:
+        assert "futures_order_net" not in report
+    else:
+        assert report["futures_order_net"]["amount"] == expected
+        assert report["futures_order_net"]["asset"] == "USDT"

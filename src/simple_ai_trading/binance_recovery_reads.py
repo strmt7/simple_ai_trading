@@ -14,7 +14,7 @@ from time import monotonic, time
 from typing import Callable
 from urllib.parse import urlencode
 
-from .api import BinanceAPIError
+from .binance_api_contract import BinanceAPIError
 from .binance_order_responses import (
     MarketOrderBinding,
     SpotQuoteOrderBinding,
