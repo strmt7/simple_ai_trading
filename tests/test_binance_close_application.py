@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from decimal import Decimal
+from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -334,7 +336,6 @@ def test_unsupported_or_changed_inputs_leave_unknown_and_projection_unchanged(
 def test_close_source_admission_precedes_prepared_position_publication(
     tmp_path, enrolled_binance_runtime, monkeypatch, scenario, message
 ):
-    from simple_ai_trading import position_transactions as transactions
     from test_binance_close_recovery import _Client, _scope, _stage
 
     if scenario == "legacy_spot":
@@ -361,25 +362,8 @@ def test_close_source_admission_precedes_prepared_position_publication(
         open_exchange_order_id="888",
     )
 
-    def interrupt_before_projection(*_args):
-        raise OSError("synthetic interruption before projected position")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(transactions, "write_bytes_atomic", interrupt_before_projection)
-        with pytest.raises(ValueError, match="storage is unavailable"):
-            store.record_open(unrelated, create=False)
-
-    def retained_bytes():
-        return tuple(
-            path.read_bytes() if path.is_file() else None
-            for path in (store.open_path, store.ledger_path, store.opening_intents.path)
-        )
-
-    with sqlite3.connect(store.opening_intents.path) as connection:
-        assert connection.execute(
-            "SELECT state FROM position_replacement"
-        ).fetchone() == ("PREPARED",)
-    interrupted, stopped = retained_bytes(), control.snapshot()
+    interrupted = _prepare_unpublished_open(store, unrelated, monkeypatch)
+    stopped = control.snapshot()
     kwargs = {
         "client_id": client_id,
         "scope": scope,
@@ -389,7 +373,7 @@ def test_close_source_admission_precedes_prepared_position_publication(
     if message is not None:
         with pytest.raises(OpenIntentError, match=message):
             apply_closing_recovery(store, **kwargs)
-        assert retained_bytes() == interrupted
+        assert _position_state_bytes(store) == interrupted
         assert (
             store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
         )
@@ -400,6 +384,108 @@ def test_close_source_admission_precedes_prepared_position_publication(
         assert store.opening_intents.entry_block_reason() is None
     assert control.snapshot() == stopped
     assert store.load_snapshot(strict=True) == ([original, unrelated], [])
+
+
+def _position_state_bytes(store):
+    """Read the retained position pair and journal without starting recovery.
+
+    Args:
+        store: Isolated enrolled profile.
+
+    Returns:
+        The open ledger, closed ledger and journal bytes, with None for an
+        absent file.
+    """
+    return tuple(
+        path.read_bytes() if path.is_file() else None
+        for path in (store.open_path, store.ledger_path, store.opening_intents.path)
+    )
+
+
+def _prepare_unpublished_open(store, position, monkeypatch):
+    """Commit a synthetic position replacement and interrupt its publication.
+
+    Args:
+        store: Isolated enrolled profile for the regression case.
+        position: Unrelated position to add in the prepared update.
+        monkeypatch: Pytest fixture used to fail the first file publication.
+
+    Returns:
+        The retained bytes of the position pair and journal before replay.
+    """
+    from simple_ai_trading import position_transactions as transactions
+
+    def interrupt_before_projection(*_args):
+        raise OSError("synthetic interruption before projected position")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transactions, "write_bytes_atomic", interrupt_before_projection)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            store.record_open(position, create=False)
+    with sqlite3.connect(store.opening_intents.path) as connection:
+        assert connection.execute(
+            "SELECT state FROM position_replacement"
+        ).fetchone() == ("PREPARED",)
+    return _position_state_bytes(store)
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("missing", "recorded closing has no application receipt"),
+        ("checksum", "closing application checksum conflicts with its receipt"),
+        ("source", "retained closing application conflicts with accounting"),
+        ("result", "retained closing application conflicts with accounting"),
+    ],
+)
+def test_unusable_close_application_receipt_preserves_prepared_positions(
+    tmp_path, enrolled_binance_runtime, monkeypatch, case, message
+):
+    store, control, original = stage(tmp_path, enrolled_binance_runtime)
+    digest = closing_recovery_sha256(store, scope=SCOPE, client_id=CLIENT_ID)
+    apply(store, control, expected_recovery_sha256=digest)
+    before_open, before_closed = store.load_snapshot(strict=True)
+    with sqlite3.connect(store.opening_intents.path) as connection:
+        if case == "missing":
+            connection.execute("DELETE FROM closing_application")
+        elif case == "checksum":
+            connection.execute(
+                "UPDATE closing_application SET application_sha256=?", ("0" * 64,)
+            )
+        else:
+            request, source, prior, result = connection.execute(
+                "SELECT request_json, source_sha256, before_trade_json, result_json FROM closing_application"
+            ).fetchone()
+            if case == "source":
+                source = "0" * 64
+            else:
+                modified = json.loads(result)
+                modified["remaining_quantity"] = "0.5"
+                result = json.dumps(modified, sort_keys=True, allow_nan=False)
+            serialized = json.dumps(
+                (request, source, prior, result), sort_keys=True, allow_nan=False
+            )
+            connection.execute(
+                "UPDATE closing_application SET source_sha256=?, result_json=?, application_sha256=?",
+                (source, result, sha256(serialized.encode()).hexdigest()),
+            )
+    paper = replace(
+        original,
+        id="unrelated-paper-lot",
+        dry_run=True,
+        open_client_order_id="",
+        open_exchange_order_id="",
+        spot_gross_entry_quantity="",
+        spot_entry_base_commission="",
+        spot_entry_cash_receipt="",
+    )
+    interrupted = _prepare_unpublished_open(store, paper, monkeypatch)
+    stopped = control.snapshot()
+    with pytest.raises(OpenIntentError, match=message):
+        apply(store, control, expected_recovery_sha256=digest)
+    assert _position_state_bytes(store) == interrupted
+    assert control.snapshot() == stopped
+    assert store.load_snapshot(strict=True) == ([*before_open, paper], before_closed)
 
 
 @pytest.mark.parametrize(

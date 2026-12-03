@@ -356,14 +356,7 @@ def inspect_closing_recovery(
             source = _source_from_retained(intent, scope, client_id, record)
             if application is not None:
                 _require_close_application_source(source)
-                request, digest, before, encoded, _ = application
-                prior = None if before == "null" else ClosedTrade(**json.loads(before))
-                _, _, result = _projection(source, client_id, prior)
-                if source.state != "RECORDED" or (request, digest, encoded) != (
-                    source.request,
-                    source.digest,
-                    _encode(asdict(result)),
-                ):
+                if _recorded_projection(source, client_id, application) is None:
                     raise OpenIntentError(
                         "application receipt conflicts with retained evidence"
                     )
@@ -519,7 +512,22 @@ def _projection(
     return cumulative, remaining, result
 
 
-def _application_record(connection, client_id):
+def _application_record(
+    connection: sqlite3.Connection, client_id: str
+) -> tuple[str, str, str, str, str] | None:
+    """Read the exact committed close application from a journal snapshot.
+
+    Args:
+        connection: Caller-owned transaction on the original execution journal.
+        client_id: Exact owned closing order ID.
+
+    Returns:
+        The original request, source digest, prior projection, result and
+        verified application digest, or None when no receipt exists.
+
+    Raises:
+        OpenIntentError: The application schema, identity or checksum conflicts.
+    """
     columns = tuple(
         row[1] for row in connection.execute("PRAGMA table_info(closing_application)")
     )
@@ -539,6 +547,33 @@ def _application_record(connection, client_id):
     ):
         raise OpenIntentError("closing application checksum conflicts with its receipt")
     return rows[0] if rows else None
+
+
+def _recorded_projection(
+    source: _Source, client_id: str, application: tuple[str, str, str, str, str]
+) -> tuple[ClosedTrade | None, ClosingApplicationResult] | None:
+    """Reconstruct a committed close result from its bound source and receipt.
+
+    Args:
+        source: Exact scoped request and admitted terminal evidence.
+        client_id: Owned closing order ID from the selected request.
+        application: Committed application row with its integrity check verified.
+
+    Returns:
+        Cumulative close and result expected in the committed position pair,
+        or None when the receipt disagrees with the source or reconstructed result.
+    """
+    request, digest, before, encoded, _ = application
+    if source.state != "RECORDED" or (request, digest) != (
+        source.request,
+        source.digest,
+    ):
+        return None
+    prior = None if before == "null" else ClosedTrade(**json.loads(before))
+    cumulative, _, result = _projection(source, client_id, prior)
+    if encoded != _encode(asdict(result)):
+        return None
+    return cumulative, result
 
 
 def apply_closing_recovery(
@@ -591,15 +626,25 @@ def apply_closing_recovery(
         with control.stopped_recovery_guard():
             binding.verify(scope=scope)
             source: _Source
+            recorded: tuple[ClosedTrade | None, ClosingApplicationResult] | None = None
 
             def verify_source(connection: sqlite3.Connection) -> None:
-                nonlocal source
+                nonlocal source, recorded
                 source = _source(connection, store, scope, client_id)
                 if source.digest != expected_recovery_sha256:
                     raise OpenIntentError(
                         "closing evidence differs from the inspected digest"
                     )
                 _require_close_application_source(source)
+                application = _application_record(connection, client_id)
+                if application is not None:
+                    recorded = _recorded_projection(source, client_id, application)
+                    if recorded is None:
+                        raise OpenIntentError(
+                            "retained closing application conflicts with accounting"
+                        )
+                elif source.state != "UNKNOWN":
+                    raise OpenIntentError("recorded closing has no application receipt")
 
             with position_transaction(
                 store.opening_intents,
@@ -625,27 +670,13 @@ def apply_closing_recovery(
                     raise OpenIntentError(
                         "multiple closing projections require independent reconciliation"
                     )
-                application = _application_record(connection, client_id)
-                if application is not None:
-                    request, digest, before, encoded, _ = application
-                    prior = (
-                        None if before == "null" else ClosedTrade(**json.loads(before))
-                    )
-                    cumulative, _, result = _projection(source, client_id, prior)
-                    if (
-                        source.state != "RECORDED"
-                        or (request, digest, encoded)
-                        != (source.request, source.digest, _encode(asdict(result)))
-                        or matches != ([] if cumulative is None else [cumulative])
-                    ):
+                if recorded is not None:
+                    cumulative, result = recorded
+                    if matches != ([] if cumulative is None else [cumulative]):
                         raise OpenIntentError(
                             "retained closing application conflicts with accounting"
                         )
                 else:
-                    if source.state != "UNKNOWN":
-                        raise OpenIntentError(
-                            "recorded closing has no application receipt"
-                        )
                     prior = matches[0] if matches else None
                     cumulative, remaining, result = _projection(
                         source, client_id, prior

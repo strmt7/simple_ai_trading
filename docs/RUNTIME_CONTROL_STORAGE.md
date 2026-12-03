@@ -596,6 +596,8 @@ cash prerequisites in its writer transaction before it can finish publishing
 a previously committed ledger pair. A stale digest, a Spot close without
 its native opening cash receipt, or a filled USD-M close awaiting qualified
 cash and lot accounting leaves the interrupted projections untouched.
+An already recorded opening or close also needs its matching application
+receipt before a recovery retry can publish the pair.
 [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)
 
 Collection is a separate authenticated read: select `--action collect` and pass

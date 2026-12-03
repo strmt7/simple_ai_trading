@@ -490,6 +490,10 @@ def apply_opening_recovery(
                 journal.validate_result(source.position, projected)
         order_id = evidence.order.order_id
         recorded = _application_recorded(connection, source)
+        if not recorded and source.state != "UNKNOWN":
+            raise OpenIntentError(
+                "recorded opening has no matching application receipt"
+            )
 
     try:
         with control.stopped_recovery_guard():
@@ -517,10 +521,6 @@ def apply_opening_recovery(
                     )
                 if recorded:
                     return projected
-                if source.state != "UNKNOWN":
-                    raise OpenIntentError(
-                        "recorded opening has no matching application receipt"
-                    )
                 prior = None
                 if projected is not None:
                     prior = next(

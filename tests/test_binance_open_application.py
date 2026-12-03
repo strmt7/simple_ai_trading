@@ -206,6 +206,43 @@ def test_zero_fill_requires_stop_exact_receipt_and_consistent_owned_inventory(
     assert control.snapshot() == stopped
 
 
+def test_recorded_opening_without_receipt_preserves_prepared_positions(
+    tmp_path, enrolled_binance_runtime, monkeypatch
+):
+    from test_binance_close_application import (
+        _position_state_bytes,
+        _prepare_unpublished_open,
+    )
+
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=True
+    )
+    client_id = position.open_client_order_id
+    inspection = inspect_opening_recovery(store.opening_intents, client_id=client_id)
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection, connection:
+        connection.execute(
+            "UPDATE open_intent SET state='RECORDED' WHERE client_id=?", (client_id,)
+        )
+    paper = replace(
+        position, id="unrelated-paper-lot", open_client_order_id="", dry_run=True
+    )
+    interrupted = _prepare_unpublished_open(store, paper, monkeypatch)
+    stopped = control.snapshot()
+    with pytest.raises(
+        OpenIntentError, match="recorded opening has no matching application receipt"
+    ):
+        apply_opening_recovery(
+            store,
+            client_id=client_id,
+            scope=scope,
+            expected_recovery_sha256=inspection.recovery_sha256,
+            control=control,
+        )
+    assert _position_state_bytes(store) == interrupted
+    assert control.snapshot() == stopped
+    assert store.load_snapshot(strict=True) == ([paper], [])
+
+
 @pytest.mark.parametrize("filled", [False, True])
 def test_committed_application_receipt_survives_interrupted_first_projection(
     tmp_path, enrolled_binance_runtime, monkeypatch, capsys, filled
