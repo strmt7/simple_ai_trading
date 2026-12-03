@@ -379,11 +379,18 @@ amounts, conflicting local lots and unvalued third-asset fees require
 separate reconciliation.
 
 After an uncertain application, inspect the same `--client-order-id` to see
-whether its receipt committed. The inspection leaves the position files
-untouched. Repeating application with the same digests completes pending
-publication and returns the original application result after a later close.
+whether its receipt committed. An `application_outcome` of `unknown`
+leaves the post-attempt intent and application fields null. Inspection leaves
+the position files untouched. Repeating application with the same digests
+completes pending publication and returns the original application result
+after a later close.
 [Zero-fill verification](review/2026-12-01/zero-fill-opening-application/review.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json)
 [Stop and inventory verification](review/2026-12-01/legacy-stop-obligations/review.md)
+
+Collection reports the original client ID and receipt when an intervening
+local application resolves the opening before the final inspection. The
+collection response can therefore observe a committed application while
+its own `application_outcome` remains `not_requested`.
 
 ### Local operator command
 
@@ -512,8 +519,10 @@ those exact values through `--expected-scope-sha256` and
 `--expected-recovery-sha256`. Optional `--runtime-control`, `--runtime-enrollment`
 and `--execution-enrollment` select existing configured resources. There is no
 prompt, implicit setup, account call or rearm. Error exit 2 after application
-entry can mean a committed operation; inspect/retry this application rather than
-submitting its order again.
+entry can mean a committed operation. When `application_outcome` is `unknown`,
+`local_intent_state` and `application_recorded` are null. Inspect the same
+client order ID and retry only the local application.
+[Interruption verification](review/2026-12-02/runtime-architecture/review.md#opening-and-closing-operator-results-after-interruption)
 
 The generated native expert dropdown registers `recover-close` under Risk's
 Owned close recovery group. Its required selection and apply hashes use Extra

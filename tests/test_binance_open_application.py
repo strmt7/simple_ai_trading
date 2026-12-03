@@ -224,6 +224,11 @@ def test_committed_application_receipt_survives_interrupted_first_projection(
         assert cli.main(args) == 2
         uncertain = json.loads(capsys.readouterr().err)
         assert uncertain["application_outcome"] == "unknown"
+        assert uncertain["application_recorded"] is None
+        assert uncertain["inventory_application_recorded"] is None
+        assert uncertain["local_intent_state"] is None
+        assert cli.main([item for item in args if item != "--json"]) == 2
+        assert "Application may have committed" in capsys.readouterr().err
     assert not store.open_path.exists()
     selected = _inspect(store, capsys, position.open_client_order_id)
     assert selected["application_recorded"] is True

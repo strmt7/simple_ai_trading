@@ -1,4 +1,4 @@
-"""Shared operator credential binding and read observations for Binance recovery."""
+"""Shared operator messages, credential binding and read observations."""
 
 from __future__ import annotations
 
@@ -6,6 +6,12 @@ from .binance_api_contract import default_base_url
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
 from .binance_recovery_reads import RecoveryReadProgress
+
+
+UNCONFIRMED_APPLICATION_MESSAGE = (
+    "Application may have committed. Inspect the same client order ID. "
+    "Retry only the local application."
+)
 
 
 def configured_credentials(

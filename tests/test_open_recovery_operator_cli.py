@@ -8,9 +8,10 @@ from hashlib import sha256
 
 import pytest
 
-from simple_ai_trading import cli
+from simple_ai_trading import binance_open_recovery_cli, cli
 from simple_ai_trading.binance_open_intents import OpenIntentError
 from simple_ai_trading.binance_open_recovery import (
+    apply_opening_recovery,
     collect_opening_recovery,
     inspect_opening_recovery,
 )
@@ -222,6 +223,51 @@ def test_real_cli_collects_only_the_selected_opening_and_reuses_local_evidence(
     assert cached["recovery_sha256"] == result["recovery_sha256"]
     assert len(marker.read_text().splitlines()) == 2
     assert not store.open_path.exists() and not store.ledger_path.exists()
+
+
+def test_opening_collection_reports_the_exact_receipt_after_interleaved_application(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads
+):
+    requested, scope, order, trades = _case()
+    store = PositionsStore(tmp_path)
+    journal = store.opening_intents
+    journal.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    marker = native_reads[0](order, trades)
+    collect = _collection_args(store, capsys)
+    runtime = _recovery_runtime(monkeypatch, "spot")
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    collect_original = binance_open_recovery_cli.collect_stopped_opening_recovery
+
+    def collect_then_apply(*args, **kwargs):
+        result = collect_original(*args, **kwargs)
+        retained = inspect_opening_recovery(journal)
+        apply_opening_recovery(
+            store,
+            client_id=requested.open_client_order_id,
+            scope=scope,
+            expected_recovery_sha256=retained.recovery_sha256,
+            control=control,
+        )
+        return result
+
+    monkeypatch.setattr(
+        binance_open_recovery_cli,
+        "collect_stopped_opening_recovery",
+        collect_then_apply,
+    )
+    stopped = control.snapshot()
+    assert cli.main(collect) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["client_order_id"] == requested.open_client_order_id
+    assert result["local_intent_state"] == "RECORDED"
+    assert result["application_recorded"] is True
+    assert result["application_outcome"] == "not_requested"
+    assert result["collection_outcome"] == "retained"
+    assert result["retained_evidence"] is True
+    assert len(result["recovery_sha256"]) == 64
+    assert len(marker.read_text().splitlines()) == 2
+    assert control.snapshot() == stopped
 
 
 @pytest.mark.parametrize("failure", ["read_error", "changed_request"])

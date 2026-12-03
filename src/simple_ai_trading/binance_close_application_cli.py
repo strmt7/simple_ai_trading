@@ -23,9 +23,10 @@ from .binance_close_recovery import ClosingRecoveryEvidence
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
 from .binance_recovery_cli_support import (
+    UNCONFIRMED_APPLICATION_MESSAGE,
     configured_credentials as _configured_credentials,
+    read_payload as _read_payload,
 )
-from .binance_recovery_cli_support import read_payload as _read_payload
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_recovery_reads import (
     RecoveryReadProgress,
@@ -99,8 +100,9 @@ def run_close_recovery(
             an admitted collection needs an authenticated read.
 
     Returns:
-        Exit code and structured result. The result distinguishes local
-        inspection, account read attempts, retained evidence, and application.
+        Exit code and structured result with read and application outcomes.
+        If the application outcome is unknown, the post-attempt intent state
+        and application receipt fields are null.
     """
     selected_action = getattr(args, "action", "inspect")
     listing = getattr(args, "list_pending", False) is True
@@ -257,10 +259,14 @@ def run_close_recovery(
                 local_intent_state=retained.local_intent_state,
                 application_recorded=retained.application_recorded,
                 terminal_observation=_terminal_observation(retained.terminal_evidence),
-                message="Retained terminal evidence is available; inventory was not applied and Stop remains latched.",
+                message="Retained terminal evidence is available for separate application.",
             )
             return 0, payload
-        payload["application_outcome"] = "unknown"
+        payload.update(
+            application_outcome="unknown",
+            application_recorded=None,
+            local_intent_state=None,
+        )
         result = apply_closing_recovery(
             store,
             client_id=client_id,
@@ -305,7 +311,15 @@ def run_close_recovery(
 
 
 def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> int:
-    """Render the operator result without loading strategy handlers."""
+    """Render one closing recovery result for the selected profile.
+
+    Args:
+        args: Parsed closing recovery action, profile and output format.
+        load_runtime_fn: Optional private configuration loader for collection.
+
+    Returns:
+        Zero for a completed action or two with a blocked result on stderr.
+    """
     status, payload = run_close_recovery(args, load_runtime_fn=load_runtime_fn)
     output = sys.stdout if status == 0 else sys.stderr
     if getattr(args, "json", False):
@@ -348,10 +362,7 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                 file=output,
             )
         elif payload["application_outcome"] == "unknown":
-            print(
-                "  Application may have committed. Inspect and retry this application; do not resubmit its order.",
-                file=output,
-            )
+            print(f"  {UNCONFIRMED_APPLICATION_MESSAGE}", file=output)
         elif payload["action"] == "collect":
             print(
                 f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}; inspect retained state before retrying; never resubmit the order.",

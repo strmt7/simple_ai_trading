@@ -342,8 +342,13 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
         assert cli.main(apply) == 2
         blocked = json.loads(capsys.readouterr().err)
         assert blocked["message"] == messages[scenario]
-        assert blocked["local_intent_state"] == "UNKNOWN"
-        assert blocked["application_recorded"] is False
+        assert blocked["application_outcome"] == "unknown"
+        assert blocked["local_intent_state"] is None
+        assert blocked["application_recorded"] is None
+        assert cli.main(argv) == 0
+        retained = json.loads(capsys.readouterr().out)
+        assert retained["local_intent_state"] == "UNKNOWN"
+        assert retained["application_recorded"] is False
         assert (
             store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
         )

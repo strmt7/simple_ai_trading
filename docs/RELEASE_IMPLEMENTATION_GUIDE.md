@@ -275,8 +275,12 @@ build metadata, license and README. The inventory receipt SHA-256 was
    any eventual publication uses its complete admitted pair.
 5. Feed retained outcomes through CLI and native recovery. Distinguish
    pending local IDs, exact read attempts, cached evidence, verified terminal
-   evidence and applied inventory. Require verified flatness and independent
-   policy checks for any later rearm.
+   evidence and applied inventory. After an interrupted application, verify
+   the exact client order ID and observe the receipt before retrying. Opening
+   collection retains the original client ID across an intervening local
+   application. Require verified flatness and independent policy checks for
+   any later rearm.
+   [Operator results after interruption](review/2026-12-02/runtime-architecture/review.md#opening-and-closing-operator-results-after-interruption)
 
 [Operator recovery](RUNTIME_CONTROL_STORAGE.md) · [USD-M cash evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md) · [Crash and digest fence](review/2026-12-01/close-application-digest-fence/review.md)
 

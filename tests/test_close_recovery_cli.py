@@ -430,6 +430,8 @@ def test_inspection_reports_committed_application_without_publishing_pending_red
     monkeypatch.setattr(position_transactions, "_recover", interrupt)
     status, uncertain = module.run_close_recovery(selected_apply(store, inspected))
     assert status == 2 and uncertain["application_outcome"] == "unknown"
+    assert uncertain["application_recorded"] is None
+    assert uncertain["local_intent_state"] is None
     before = (store.open_path.read_bytes(), store.ledger_path.read_bytes())
     status, committed = module.run_close_recovery(arguments(store))
     assert status == 0 and committed["application_recorded"] is True

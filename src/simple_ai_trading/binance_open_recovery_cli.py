@@ -14,7 +14,11 @@ from .binance_open_recovery import (
     apply_opening_recovery,
     inspect_opening_recovery,
 )
-from .binance_recovery_cli_support import configured_credentials, read_payload
+from .binance_recovery_cli_support import (
+    UNCONFIRMED_APPLICATION_MESSAGE,
+    configured_credentials,
+    read_payload,
+)
 from .binance_recovery_reads import (
     RecoveryReadProgress,
     collect_stopped_opening_recovery,
@@ -55,8 +59,9 @@ def run_open_recovery(
             an admitted collection needs an authenticated read.
 
     Returns:
-        Exit code and structured result. The result distinguishes local
-        inspection, account read attempts, retained evidence, and application.
+        Exit code and structured result with read and application outcomes.
+        If the application outcome is unknown, the post-attempt intent state
+        and application receipt fields are null.
     """
     action = args.action
     payload = {
@@ -130,6 +135,7 @@ def run_open_recovery(
                 application_outcome="unknown",
                 application_recorded=None,
                 inventory_application_recorded=None,
+                local_intent_state=None,
             )
             position = apply_opening_recovery(
                 store,
@@ -179,7 +185,9 @@ def run_open_recovery(
             progress=progress,
         )
         read_payload(payload, progress)
-        retained = inspect_opening_recovery(store.opening_intents)
+        retained = inspect_opening_recovery(
+            store.opening_intents, client_id=inspected.client_order_id
+        )
         if (
             retained.scope != inspected.scope
             or retained.request_sha256 != inspected.request_sha256
@@ -227,6 +235,8 @@ def command_recover_open(args: argparse.Namespace, *, load_runtime_fn=None) -> i
         print(json.dumps(payload, indent=2), file=output)
     else:
         print(payload["message"], file=output)
+        if payload["application_outcome"] == "unknown":
+            print(f"  {UNCONFIRMED_APPLICATION_MESSAGE}", file=output)
         if status == 0 and payload.get("client_order_id") is not None:
             print(
                 f"  {payload['market_type']} {payload['symbol']} client={payload['client_order_id']}",
