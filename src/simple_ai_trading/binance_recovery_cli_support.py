@@ -50,6 +50,20 @@ def configured_credentials(
     return runtime.api_key, runtime.api_secret
 
 
+def mark_collection_unknown(payload: dict) -> None:
+    """Clear post-collection evidence fields pending a fresh local inspection.
+
+    Args:
+        payload: Mutable operator report retaining any prior inspection status.
+    """
+    payload.update(
+        collection_outcome="unknown",
+        retained_evidence=None,
+        recovery_sha256=None,
+        terminal_observation=None,
+    )
+
+
 def read_payload(payload: dict, progress: RecoveryReadProgress) -> None:
     """Attach the conservative account-read status to the result in place.
 

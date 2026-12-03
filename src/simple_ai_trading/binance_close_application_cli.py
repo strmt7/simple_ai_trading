@@ -25,6 +25,7 @@ from .binance_open_intents import OpenIntentError
 from .binance_recovery_cli_support import (
     UNCONFIRMED_APPLICATION_MESSAGE,
     configured_credentials as _configured_credentials,
+    mark_collection_unknown,
     read_payload as _read_payload,
 )
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
@@ -183,6 +184,7 @@ def run_close_recovery(
             return 0, payload
         inspection = inspect_closing_recovery(store, scope=scope, client_id=client_id)
         observed_recovery_digest = inspection.recovery_sha256
+        cached_at_inspection = observed_recovery_digest is not None
         payload.update(
             client_order_id=client_id,
             venue_origin=scope.origin,
@@ -191,8 +193,8 @@ def run_close_recovery(
             recovery_sha256=observed_recovery_digest,
             request_sha256=inspection.request_sha256,
             symbol=inspection.symbol,
-            retained_evidence=observed_recovery_digest is not None,
-            retained_evidence_at_inspection=observed_recovery_digest is not None,
+            retained_evidence=cached_at_inspection,
+            retained_evidence_at_inspection=cached_at_inspection,
             local_intent_state=inspection.local_intent_state,
             application_recorded=inspection.application_recorded,
             terminal_observation=_terminal_observation(inspection.terminal_evidence),
@@ -226,9 +228,7 @@ def run_close_recovery(
             control_path, enrollment_path=getattr(args, "runtime_enrollment", None)
         )
         if action == "collect":
-            payload["collection_outcome"] = "unknown"
-            if not payload["retained_evidence"]:
-                payload["retained_evidence"] = None
+            mark_collection_unknown(payload)
             collect_stopped_closing_recovery(
                 store,
                 scope=scope,
@@ -241,6 +241,7 @@ def run_close_recovery(
                 execution_enrollment_path=getattr(args, "execution_enrollment", None),
                 timeout_seconds=timeout,
                 progress=progress,
+                reuse_retained_only=cached_at_inspection,
             )
             _read_payload(payload, progress)
             retained = inspect_closing_recovery(store, scope=scope, client_id=client_id)

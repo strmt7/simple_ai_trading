@@ -505,14 +505,19 @@ prompt, order submission, account-wide query, automatic application or rearm exi
 This command must be run only with separate authority for that account read.
 
 Already retained evidence is validated locally without credential loading or a
-reader child. `collection_outcome` distinguishes cached and newly retained
-evidence; error state `unknown` requires local inspection before another explicit
-read. `order_read_state` and `trades_read_state` distinguish not started, attempted
-and response received. `account_queried` is false before a read attempt, null when
-only an attempt is known, and true after a response. None of these fields proves
-that evidence was retained or inventory applied. A post-retention error can leave
-`retained_evidence` null; it must never be reported as evidence absence. Inspect
-again rather than resubmitting the original order.
+reader child. This rule applies to opening and closing collection. If a cached
+receipt becomes unavailable after inspection, the attempt ends locally. The
+response preserves `retained_evidence_at_inspection` and sets
+`retained_evidence`, `recovery_sha256` and `terminal_observation` to null
+until another inspection verifies the receipt.
+
+`collection_outcome` distinguishes cached and newly retained evidence.
+An `unknown` outcome requires local inspection before another explicit read.
+`order_read_state` and `trades_read_state` distinguish not started, attempted
+and response received. `account_queried` is false before a read attempt,
+null when only an attempt is known, and true after a response. Verify receipt
+retention and application separately using the same original client order ID.
+[Cached collection verification](review/2026-12-02/runtime-architecture/review.md#cached-collections-after-receipt-loss)
 
 To apply, use the same directory/client selection with `--action apply` and pass
 those exact values through `--expected-scope-sha256` and

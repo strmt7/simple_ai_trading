@@ -592,24 +592,37 @@ def test_core_collection_binds_request_before_any_order_read(
         )
 
 
+@pytest.mark.parametrize("phase", ["before_guard", "cached_read"])
 def test_cached_record_disappearing_cannot_load_credentials_or_start_a_reader(
-    tmp_path, enrolled_binance_runtime, monkeypatch
+    tmp_path, enrolled_binance_runtime, monkeypatch, phase
 ):
-    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
-    real = reads.collect_closing_recovery
+    store, control, _ = stage(tmp_path, enrolled_binance_runtime)
+    stopped = control.snapshot()
+    owner, attribute = (
+        (operator, "collect_stopped_closing_recovery")
+        if phase == "before_guard"
+        else (reads, "collect_closing_recovery")
+    )
+    real = getattr(owner, attribute)
 
-    def lost(client, *a, **kw):
+    def lost(*args, **kwargs):
         with sqlite3.connect(store.opening_intents.path) as connection:
             connection.execute("DELETE FROM closing_recovery")
-        return real(client, *a, **kw)
+        return real(*args, **kwargs)
 
-    monkeypatch.setattr(reads, "collect_closing_recovery", lost)
+    monkeypatch.setattr(owner, attribute, lost)
     code, result = operator.run_close_recovery(
         selection(store),
         load_runtime_fn=lambda: pytest.fail("cached record accessed credentials"),
     )
     assert code == 2 and result["account_queried"] is False
     assert result["collection_outcome"] == "unknown"
+    assert result["retained_evidence_at_inspection"] is True
+    assert result["retained_evidence"] is None
+    assert result["recovery_sha256"] is result["terminal_observation"] is None
+    assert result["order_read_state"] == result["trades_read_state"] == "not_started"
+    assert "inspect" in result["message"].lower()
+    assert control.snapshot() == stopped
 
 
 def test_generated_native_options_bind_the_real_parser():

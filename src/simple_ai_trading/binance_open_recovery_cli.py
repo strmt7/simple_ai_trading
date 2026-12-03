@@ -17,6 +17,7 @@ from .binance_open_recovery import (
 from .binance_recovery_cli_support import (
     UNCONFIRMED_APPLICATION_MESSAGE,
     configured_credentials,
+    mark_collection_unknown,
     read_payload,
 )
 from .binance_recovery_reads import (
@@ -95,6 +96,8 @@ def run_open_recovery(
             store.opening_intents, client_id=args.client_order_id
         )
         payload.update(_inspection_payload(inspected))
+        cached_at_inspection = inspected.terminal_evidence is not None
+        payload["retained_evidence_at_inspection"] = cached_at_inspection
         if action == "inspect":
             if args.expected_scope_sha256 is not None:
                 raise OpenIntentError(
@@ -170,6 +173,8 @@ def run_open_recovery(
             or args.expected_request_sha256 != inspected.request_sha256
         ):
             raise OpenIntentError("collect requires the exact opening request digest")
+        if cached_at_inspection:
+            mark_collection_unknown(payload)
         collect_stopped_opening_recovery(
             store,
             scope=inspected.scope,
@@ -183,6 +188,7 @@ def run_open_recovery(
             if args.read_timeout_seconds is None
             else args.read_timeout_seconds,
             progress=progress,
+            reuse_retained_only=cached_at_inspection,
         )
         read_payload(payload, progress)
         retained = inspect_opening_recovery(
@@ -213,9 +219,7 @@ def run_open_recovery(
     read_payload(payload, progress)
     payload.update(status="unavailable", message=message)
     if action == "collect" and progress.order_state != "not_started":
-        payload["collection_outcome"] = "unknown"
-        if payload.get("retained_evidence") is False:
-            payload["retained_evidence"] = None
+        mark_collection_unknown(payload)
     return 2, payload
 
 

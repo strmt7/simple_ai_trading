@@ -270,6 +270,45 @@ def test_opening_collection_reports_the_exact_receipt_after_interleaved_applicat
     assert control.snapshot() == stopped
 
 
+def test_opening_collection_fails_locally_when_initial_cache_disappears(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    requested, scope, order, trades = _case()
+    store = PositionsStore(tmp_path)
+    journal = store.opening_intents
+    journal.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    collect_opening_recovery(_Client(scope, order, trades), journal)
+    collect = _collection_args(store, capsys)
+    collect_original = binance_open_recovery_cli.collect_stopped_opening_recovery
+
+    def collect_after_loss(*args, **kwargs):
+        with closing(sqlite3.connect(journal.path)) as connection, connection:
+            connection.execute("DELETE FROM opening_recovery")
+        return collect_original(*args, **kwargs)
+
+    monkeypatch.setattr(
+        binance_open_recovery_cli,
+        "collect_stopped_opening_recovery",
+        collect_after_loss,
+    )
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: pytest.fail("missing cache loaded credentials")
+    )
+    stopped = control.snapshot()
+    assert cli.main(collect) == 2
+    result = json.loads(capsys.readouterr().err)
+    assert result["collection_outcome"] == "unknown"
+    assert result["retained_evidence_at_inspection"] is True
+    assert result["retained_evidence"] is None
+    assert result["recovery_sha256"] is result["terminal_observation"] is None
+    assert result["account_queried"] is False
+    assert result["order_read_state"] == result["trades_read_state"] == "not_started"
+    assert "inspect" in result["message"].lower()
+    assert journal.pending_position(scope=scope) == requested
+    assert control.snapshot() == stopped
+
+
 @pytest.mark.parametrize("failure", ["read_error", "changed_request"])
 def test_opening_collection_failures_preserve_uncertainty_and_close_the_worker(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads, failure

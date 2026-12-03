@@ -434,6 +434,7 @@ def collect_stopped_closing_recovery(
     timeout_seconds: float = 20.0,
     credential_provider: Callable[[], tuple[str, str]] | None = None,
     progress: RecoveryReadProgress | None = None,
+    reuse_retained_only: bool = False,
 ) -> ClosingRecoveryEvidence:
     """Collect exact closing evidence while holding ownerless Stop.
 
@@ -454,6 +455,8 @@ def collect_stopped_closing_recovery(
         credential_provider: Optional supplier for one explicit credential
             pair. Supply either this provider or the key and secret.
         progress: Optional fresh progress object updated by this operation.
+        reuse_retained_only: Require local receipt reuse when the caller already
+            inspected retained evidence for this request.
 
     Returns:
         The retained terminal close evidence bound to the exact request.
@@ -494,7 +497,7 @@ def collect_stopped_closing_recovery(
                 raise OpenIntentError("closing request changed before collection")
             symbol = pending[0].symbol
             cached = _record(connection, client_id) is not None
-        if cached:
+        if cached or reuse_retained_only:
             evidence = collect_closing_recovery(
                 _RetainedScope(scope),
                 store,
@@ -551,6 +554,7 @@ def collect_stopped_opening_recovery(
     timeout_seconds: float = 20.0,
     credential_provider: Callable[[], tuple[str, str]] | None = None,
     progress: RecoveryReadProgress | None = None,
+    reuse_retained_only: bool = False,
 ) -> TerminalFillEvidence:
     """Collect the original pending opening through an owned read-only worker.
 
@@ -569,6 +573,8 @@ def collect_stopped_opening_recovery(
         credential_provider: Optional supplier for one explicit credential
             pair. Supply either this provider or the key and secret.
         progress: Optional fresh progress object updated by this operation.
+        reuse_retained_only: Require local receipt reuse when the caller already
+            inspected retained evidence for this request.
 
     Returns:
         The retained opening fill evidence bound to the exact request.
@@ -600,7 +606,7 @@ def collect_stopped_opening_recovery(
             raise OpenIntentError(
                 "opening request differs from the inspected collection digest"
             )
-        if inspected.terminal_evidence is not None:
+        if inspected.terminal_evidence is not None or reuse_retained_only:
             evidence = collect_opening_recovery(
                 _RetainedScope(scope),
                 journal,

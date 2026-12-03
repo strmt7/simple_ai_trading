@@ -2125,3 +2125,35 @@ distribution metadata. The installed checks used synthetic responses.
 | `binance_recovery_cli_support.py` | `4254ac35bc9d82477cdb04a9ed1fb2235ced4785` |
 | Offline wheel | `0838237eadd59991d3db7db572e5b9d67eabb0cb5c574514ed221897b1ee48c3` |
 | Offline source archive | `34ce303f65067b5a6085b4c2a35f3230da7a238cc7f33c3d3508c1c2133e5b79` |
+
+## Cached collections after receipt loss
+
+Opening and closing collectors now preserve the local-only decision made
+when the initial operator inspection finds a retained receipt. If the
+receipt disappears before the guarded check, the retained reader reports
+the missing evidence and asks for another inspection. The credential
+loader and owned reader remain unused. A failure publishes null for the
+post-collection receipt, digest and terminal observation. The original
+observation remains available in `retained_evidence_at_inspection`.
+
+Synthetic tests removed the retained opening receipt between operator
+inspection and guarded collection. They also removed a closing receipt
+at that boundary and again during a separate already-cached read. Both
+operator commands kept Stop and the original pending intent. Existing
+fresh reads and verified cache reuse still pass.
+[Operator collection procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 562 tests on locked Python 3.11, Python 3.13 and
+the exact installed Python 3.14 wheel. Each run skipped two Windows-only
+process-counter tests. All 11 changed executable lines were covered. The
+offline distributions matched their frozen application sources and metadata.
+The installed console script and module returned identical recovery help.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_open_recovery_cli.py` | `a4a5c73270c4ca740cefbf1cdecd761c29aa8566` |
+| `binance_close_application_cli.py` | `7a7be41f234c8c9b441f5e3666f4e9b35ff18af7` |
+| `binance_recovery_cli_support.py` | `cbeab675fcf66c956102a80da0539b88092f291b` |
+| `binance_recovery_reads.py` | `0cb80c548eb9ab8c2e5c678aba3ec762dde37a61` |
+| Offline wheel | `5c27b38f37dd8e291ffe22ebea8730fc21f269d3484b3f20ea5346bf466790a0` |
+| Offline source archive | `47e6fde4fd10b2c1d7aafe64a255b3dc61dfa2c77b7e014184070976032780ba` |
