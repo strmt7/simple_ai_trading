@@ -246,7 +246,10 @@ simple-ai-trading recover-paper-close --apply --data-dir "<original-profile>" --
 ```
 
 The command returns `applied` when it saves the reviewed fill or
-`already_applied` when the same receipt already matches the ledger.
+`already_applied` after verifying the existing ledger entry. New
+receipts bind its position identity, quantities, prices, fees and PnL.
+For an older receipt, recovery checks the retained fill, opening price
+and recorded cash arithmetic.
 An unavailable response exits with status 2. A different event, changed
 position pair, unresolved signed obligation or missing paper Stop
 retains the original close for reconciliation. The original paper journal

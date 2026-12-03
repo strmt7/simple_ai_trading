@@ -1412,6 +1412,43 @@ passed 181 checks with module byte parity. Its SHA-256 was
 The source distribution SHA-256 was
 `e622c0eb6d7255f22aece3036c7aba20719e1f6020815b3915dea42549055e16`.
 
+## Verify paper close accounting on retry
+
+A source-only recovery receipt could match after a later paired update
+changed the closed trade's prices, fees or result. New receipts bind the
+reviewed source digest and a fixed set of owned lot and cash fields. A
+retry compares those fields before returning `already_applied`.
+
+Older receipts still use their original digest. The retry checks the
+direct fill facts, original opening price, retained fee bounds and cash
+arithmetic that the journal and ledger can establish. Binding the exact
+original allocation of opening fees requires a version 2 receipt.
+
+The synthetic cases reject changed fees, a consistent rewrite of fees
+and PnL, a changed exit price, and legacy quantities or PnL that disagree
+with a retained fill or the recorded cash arithmetic. A valid legacy
+retry returns `already_applied`. These retries preserve the journal,
+position pair and Stop marker and make no new book requests.
+[Operator application](../../../RUNTIME_CONTROL_STORAGE.md#apply-a-reviewed-paper-close)
+
+The Python 3.13 paper, close and paired-transaction scope passed 293
+tests with one Windows-only skip. The focused paper scope passed 147
+tests each on locked Python 3.11 and the installed Python 3.14 wheel.
+Tests covered 28 of 30 changed executable lines. The unexercised path
+handles a missing opening event during legacy receipt verification.
+Both offline distributions matched the staged application sources,
+and the generated Windows command metadata kept its prior bytes.
+
+In a cross-version rehearsal, the previous installed candidate rejected
+the new receipt and preserved all five retained files. Returning to the
+new candidate verified the same receipt with all five file digests intact.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `paper_close_recovery.py` | `d31153325865c0b7cb63d95bea882b3fdecbaa75` |
+| Offline wheel | `a66a4c7fe5a5395be152b2c2fbf8bb709bdf98d379affc594e4ce7dc9284f8a9` |
+| Offline source archive | `d2780cfed773a9ed0ae9587e6e4a526c4138a3a208f550e376574b9ba25253c3` |
+
 ## Explicit application of retained paper closes
 
 The operator supplies the reviewed closing intent and both position and

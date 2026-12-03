@@ -444,9 +444,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
 3. Use `recover-paper-close --apply` under paper Stop with the reviewed child
    intent and both SHA-256 digests. The paired writer checks the open and
    closed bytes again before replacing them. Reapplying the same intent and
-   evidence returns the recorded receipt. Refresh the report between distinct
-   lots because each successful application changes the position-pair digest.
+   evidence verifies the recorded accounting before returning the receipt.
+   Refresh the report between distinct lots because each successful
+   application changes the position-pair digest.
    [Application procedure](RUNTIME_CONTROL_STORAGE.md#apply-a-reviewed-paper-close)
+   [Paper receipt verification](review/2026-12-02/runtime-architecture/review.md#verify-paper-close-accounting-on-retry)
 4. Repeat installed-profile acceptance on the supported Windows host. Check
    zero, partial and full paper fills, misplaced or incomplete projections,
    concurrent inventory changes and interruption after durable application.

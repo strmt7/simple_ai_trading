@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from hashlib import sha256
+import json
 import re
 from typing import Literal
 
@@ -18,8 +19,31 @@ from .binance_paper import (
     project_paper_close,
     read_binance_paper_journal,
 )
+from .paper_execution import PaperOrderIntent, PaperOrderSnapshot
 from .position_transactions import position_transaction
-from .positions import BOT_OWNER, PositionsStore
+from .positions import BOT_OWNER, ClosedTrade, PositionsStore
+
+_ACCOUNTING_FIELDS = (
+    "id",
+    "symbol",
+    "market_type",
+    "side",
+    "qty",
+    "entry_price",
+    "exit_price",
+    "leverage",
+    "opened_at_ms",
+    "closed_at_ms",
+    "realized_pnl",
+    "realized_pnl_pct",
+    "fees",
+    "dry_run",
+    "owner",
+    "open_client_order_id",
+    "exchange_status",
+    "paper_open_intent_id",
+    "paper_close_intent_id",
+)
 
 
 def _require_paper_stop(control: AutonomousControl) -> None:
@@ -32,6 +56,77 @@ def _require_paper_stop(control: AutonomousControl) -> None:
         or timestamp <= 0
     ):
         raise ValueError("An existing paper Stop is required before applying recovery.")
+
+
+def _accounting_receipt(source_sha256: str, trade: ClosedTrade) -> str:
+    """Bind a recovered paper close's accounting to its reviewed source.
+
+    Args:
+        source_sha256: Digest of the reviewed position pair and terminal event.
+        trade: Exact closed projection computed from the retained fill.
+
+    Returns:
+        SHA-256 of the versioned source and stable accounting fields.
+    """
+    body = {
+        "schema_version": 2,
+        "source_sha256": source_sha256,
+        "accounting": {name: getattr(trade, name) for name in _ACCOUNTING_FIELDS},
+    }
+    return sha256(
+        json.dumps(
+            body, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+    ).hexdigest()
+
+
+def _matches_legacy_trade(
+    trade: ClosedTrade,
+    intent: PaperOrderIntent,
+    event: PaperOrderSnapshot,
+    opening: PaperOrderSnapshot,
+    *,
+    market_type: str,
+) -> bool:
+    """Verify the recoverable facts of a receipt written before accounting binding.
+
+    Args:
+        trade: Recorded local closed projection with a source-only receipt.
+        intent: Original Bot-owned paper close intent.
+        event: Verified terminal facts of the same close.
+        opening: Retained order snapshot for the original paper lot.
+        market_type: Product of the verified journal.
+
+    Returns:
+        True when the original identities, fills and recorded cash arithmetic agree.
+    """
+    quantity = float(event.cumulative_filled_quantity)
+    exit_price = float(event.average_fill_price)
+    entry_price = float(opening.average_fill_price)
+    exit_fee = float(event.cumulative_fee_quote)
+    if (
+        trade.dry_run is not True
+        or trade.owner != intent.owner
+        or trade.market_type != market_type
+        or trade.symbol != intent.symbol
+        or trade.side != intent.outcome
+        or trade.paper_open_intent_id != intent.parent_inventory_id
+        or trade.exchange_status != event.state
+        or trade.qty != quantity
+        or trade.entry_price != entry_price
+        or trade.exit_price != exit_price
+        or trade.closed_at_ms != event.occurred_at_ms
+        or not exit_fee <= trade.fees <= exit_fee + float(opening.cumulative_fee_quote)
+    ):
+        return False
+    difference = (
+        exit_price - entry_price if trade.side == "LONG" else entry_price - exit_price
+    )
+    realized = difference * quantity - trade.fees
+    basis = entry_price * quantity
+    return trade.realized_pnl == realized and trade.realized_pnl_pct == (
+        realized / basis if basis > 0 else 0.0
+    )
 
 
 def apply_paper_close_recovery(
@@ -77,7 +172,7 @@ def apply_paper_close_recovery(
         r"[a-f0-9]{64}", expected_event_sha256
     ):
         raise ValueError("Expected an exact paper event SHA-256.")
-    receipt = sha256(
+    source_sha256 = sha256(
         f"{expected_position_pair_sha256}:{expected_event_sha256}:{close_intent_id}".encode(
             "ascii"
         )
@@ -105,8 +200,21 @@ def apply_paper_close_recovery(
             raise ValueError("The retained paper close event differs from the review.")
         applied = [t for t in closed if t.paper_close_intent_id == close_intent_id]
         if applied:
-            if len(applied) == 1 and applied[0].paper_recovery_sha256 == receipt:
-                return "already_applied"
+            if len(applied) == 1:
+                (prior,) = applied
+                if prior.paper_recovery_sha256 == source_sha256:
+                    try:
+                        opening = journal.current(intent.parent_inventory_id)
+                    except KeyError:
+                        opening = None
+                    if opening is not None and _matches_legacy_trade(
+                        prior, intent, event, opening, market_type=market_type
+                    ):
+                        return "already_applied"
+                elif prior.paper_recovery_sha256 == _accounting_receipt(
+                    source_sha256, prior
+                ):
+                    return "already_applied"
             raise ValueError(
                 "The selected paper close already has a different projection."
             )
@@ -182,7 +290,9 @@ def apply_paper_close_recovery(
         _require_paper_stop(control)
         store.record_close_result(
             position,
-            replace(trade, paper_recovery_sha256=receipt),
+            replace(
+                trade, paper_recovery_sha256=_accounting_receipt(source_sha256, trade)
+            ),
             expected_snapshot_sha256=expected_position_pair_sha256,
         )
         return "applied"

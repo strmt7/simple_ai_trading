@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from decimal import Decimal
+from hashlib import sha256
 
 import pytest
 
@@ -769,6 +770,65 @@ def test_explicit_paper_close_application_is_source_bound_and_idempotent(
         )
     assert {path: path.read_bytes() for path in applied} == applied
     assert journal.read_bytes() == before[journal]
+    assert marker.state() == STATE_STOPPING
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "fees",
+        "adjusted_cash",
+        "exit_price",
+        "legacy_valid",
+        "legacy_quantity",
+        "legacy_realized_pnl",
+    ],
+)
+def test_paper_close_retry_validates_recorded_accounting(tmp_path, case):
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+    from simple_ai_trading.position_transactions import position_transaction
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 2.0)
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_STOPPING, execution="paper")
+    assert apply_paper_close_recovery(store, **kwargs) == "applied"
+    _, (trade,) = store.load_snapshot(strict=True)
+    row = trade.ledger_payload()
+    if case == "fees":
+        row["fees"] += 0.001
+    elif case == "adjusted_cash":
+        row["fees"] += 0.001
+        row["realized_pnl"] -= 0.001
+        row["realized_pnl_pct"] = row["realized_pnl"] / (
+            row["entry_price"] * row["qty"]
+        )
+    elif case == "exit_price":
+        row["exit_price"] += 1
+    else:
+        identity = (
+            f"{kwargs['expected_position_pair_sha256']}:"
+            f"{kwargs['expected_event_sha256']}:{kwargs['close_intent_id']}"
+        )
+        row["paper_recovery_sha256"] = sha256(identity.encode("ascii")).hexdigest()
+        if case == "legacy_quantity":
+            row["qty"] += 0.1
+        elif case == "legacy_realized_pnl":
+            row["realized_pnl"] += 0.01
+    with position_transaction(
+        store.opening_intents, write=True, create=False
+    ) as transaction:
+        transaction.replace({store.ledger_path.name: store._encode([row])})
+
+    paths = (journal, store.open_path, store.ledger_path, store.opening_intents.path)
+    after = {path: path.read_bytes() for path in paths}
+    if case == "legacy_valid":
+        assert apply_paper_close_recovery(store, **kwargs) == "already_applied"
+    else:
+        with pytest.raises(ValueError, match="different projection"):
+            apply_paper_close_recovery(store, **kwargs)
+    assert {path: path.read_bytes() for path in paths} == after
     assert marker.state() == STATE_STOPPING
     assert client.calls == ["BTCUSDT", "BTCUSDT"]
 
