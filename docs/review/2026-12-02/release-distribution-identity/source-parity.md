@@ -153,3 +153,29 @@ the CPU baseline for these unchanged application sources.
 | Offline wheel SHA-256 | `77a81d493cc4d11f48f229a091ef5c57f104128faeff93115a4b3d022b3c9058` |
 | Offline source archive SHA-256 | `c38cdaf1b10f78c52a3f812092729e91ec3f93020820fdaac0d89ba83c03a09d` |
 | README verifier blob | `83766046335d1a9852d7a4506f415302f851550d` |
+
+## Installed console entry point parity
+
+The bundle smoke invokes both the installed Python module and the console
+launcher from the candidate environment. Both run `polymarket-live --help`
+from the extracted bundle and must return the same command help. The check
+requires the console executable beside the managed interpreter and reports
+missing or different output before the remaining runtime probes. The
+bundled setup commands select Python 3.13.17, matching the hosted Windows
+candidate qualification.
+
+The release-workflow tests passed all 121 cases on both the project Python
+3.13 and locked Python 3.11. The focused coverage run exercised all 11
+changed executable lines. A fresh Python 3.14 installation completed the
+Linux candidate smoke offline using the cached locked dependencies and
+the exact wheel and source archive above. Both installed entry points
+returned identical help, and SQLite 3.53.1 passed the held-reader Stop
+probe. A placeholder occupied the native archive entry for this rehearsal.
+The Linux run exercised the Python installation and runtime.
+[Candidate procedure](../../../release.md#verify-the-candidate)
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Linux rehearsal ZIP SHA-256 | `2fd079aac71e4e678782d29d3f28f86f9afa909bd90c03cf3a8a64686883774a` |
+| Bundle builder blob | `6b57fc559321af6111bf0bc4322b7dae0ed0b080` |
+| Installed smoke blob | `77c173af7d0d4d81c854503795c6f35753c58473` |

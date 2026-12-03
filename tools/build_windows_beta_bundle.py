@@ -63,7 +63,7 @@ def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path
 
 From this directory, use uv 0.13.7 to install the locked base profile in PowerShell.
 
-uv venv --python 3.13 .venv
+uv venv --managed-python --python 3.13.17 .venv
 uv pip sync --require-hashes --python .venv\Scripts\python.exe python-dist\base-requirements.txt
 uv pip install --no-deps --python .venv\Scripts\python.exe python-dist\{wheel.name}
 .\run-gui.cmd

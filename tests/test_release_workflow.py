@@ -245,6 +245,7 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
             == b"build/windows/SimpleAITrading.exe"
         )
         notes = archive.read(prefix + "BETA-NOTES.txt")
+        assert b"uv venv --managed-python --python 3.13.17 .venv" in notes
         assert b"uv pip sync --require-hashes" in notes
         assert b"execution state is relative to the extracted directory" in notes
         assert b'run-gui.cmd --data-dir "absolute autonomous directory"' in notes
@@ -584,6 +585,17 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
 
     def checked(arguments, **settings):
         invocations.append((arguments, settings))
+        if settings["label"] == "candidate wheel installation":
+            scripts = (
+                settings["cwd"] / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+            )
+            scripts.mkdir(parents=True)
+            name = "simple-ai-trading.exe" if os.name == "nt" else "simple-ai-trading"
+            (scripts / name).touch()
+        if settings["label"] in {"installed CLI", "installed console launcher"}:
+            return subprocess.CompletedProcess(
+                arguments, 0, stdout="usage: simple-ai-trading polymarket-live\n"
+            )
         if settings["label"] == "installed Stop with a held SQLite reader":
             assert Path(arguments[-1]).parent == settings["cwd"]
             assert arguments[-2] == smoke_windows_beta_bundle._HELD_READER_STOP_PROBE
@@ -617,18 +629,55 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         "polymarket-live",
         "--help",
     ]
-    assert "find_native_executable()" in invocations[5][0][-1]
-    assert invocations[6][1]["label"] == "installed owned worker bootstrap"
-    assert "owned_worker_command" in invocations[6][0][-1]
-    assert invocations[7][1]["label"] == "installed Binance recovery HTTP worker"
+    assert invocations[5][1]["label"] == "installed console launcher"
+    launcher, command, help_flag = invocations[5][0]
+    assert Path(launcher).parent == Path(invocations[4][0][0]).parent
+    assert (command, help_flag) == ("polymarket-live", "--help")
+    assert "find_native_executable()" in invocations[6][0][-1]
+    assert invocations[7][1]["label"] == "installed owned worker bootstrap"
+    assert "owned_worker_command" in invocations[7][0][-1]
+    assert invocations[8][1]["label"] == "installed Binance recovery HTTP worker"
     assert (
-        invocations[7][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
+        invocations[8][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
     )
-    assert invocations[8][1]["label"] == "installed SQLite engine"
-    assert invocations[8][0][-1] == smoke_windows_beta_bundle._SQLITE_ENGINE_PROBE
-    assert invocations[9][1]["label"] == "installed Stop with a held SQLite reader"
+    assert invocations[9][1]["label"] == "installed SQLite engine"
+    assert invocations[9][0][-1] == smoke_windows_beta_bundle._SQLITE_ENGINE_PROBE
+    assert invocations[10][1]["label"] == "installed Stop with a held SQLite reader"
     assert "PYTHONPATH" not in invocations[4][1]["environment"]
     assert all(not settings["cwd"].exists() for _, settings in invocations)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [
+        ("missing", "missing its installed console launcher"),
+        ("different", "did not produce matching CLI help"),
+        ("empty", "did not produce matching CLI help"),
+    ],
+)
+def test_smoke_rejects_missing_or_inconsistent_installed_console(
+    tmp_path, monkeypatch, scenario, message
+):
+    python = tmp_path / ("python.exe" if os.name == "nt" else "python")
+    launcher = tmp_path / (
+        "simple-ai-trading.exe" if os.name == "nt" else "simple-ai-trading"
+    )
+    if scenario != "missing":
+        launcher.touch()
+    expected_help = "usage: simple-ai-trading polymarket-live\n"
+
+    def checked(arguments, **settings):
+        output = "" if scenario == "empty" else expected_help
+        if scenario == "different" and arguments[0] == str(launcher):
+            output = "usage: unrelated console\n"
+        return subprocess.CompletedProcess(arguments, 0, stdout=output)
+
+    mock = Mock(side_effect=checked)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", mock)
+    with pytest.raises(RuntimeError, match=message):
+        smoke_windows_beta_bundle._smoke_installed_cli(python, tmp_path, {})
+    if scenario == "missing":
+        mock.assert_not_called()
 
 
 @pytest.mark.parametrize("version", [(3, 44, 6), (3, 50, 7), (3, 51, 3), (3, 53, 1)])

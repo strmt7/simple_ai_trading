@@ -594,6 +594,38 @@ def _smoke_shared_profile(
     print("Installed native profile continuity smoke passed.")
 
 
+def _smoke_installed_cli(
+    python: Path, bundle: Path, environment: dict[str, str]
+) -> None:
+    """Compare help from the installed module and its sibling console script."""
+    launcher = python.with_name(
+        "simple-ai-trading.exe" if os.name == "nt" else "simple-ai-trading"
+    )
+    if not launcher.is_file():
+        raise RuntimeError("candidate is missing its installed console launcher")
+
+    command = ["polymarket-live", "--help"]
+    module = _checked(
+        [str(python), "-I", "-m", "simple_ai_trading", *command],
+        cwd=bundle,
+        label="installed CLI",
+        timeout=45,
+        environment=environment,
+    )
+    console = _checked(
+        [str(launcher), *command],
+        cwd=bundle,
+        label="installed console launcher",
+        timeout=45,
+        environment=environment,
+    )
+    usage = "usage: simple-ai-trading polymarket-live"
+    if not module.stdout.startswith(usage) or console.stdout != module.stdout:
+        raise RuntimeError(
+            "installed module and console launcher did not produce matching CLI help"
+        )
+
+
 def smoke_bundle(
     archive: Path,
     metadata: ReleaseMetadata,
@@ -613,13 +645,7 @@ def smoke_bundle(
             interpreter=interpreter,
             package_version=metadata.package_version,
         )
-        _checked(
-            [str(python), "-I", "-m", "simple_ai_trading", "polymarket-live", "--help"],
-            cwd=bundle,
-            label="installed CLI",
-            timeout=45,
-            environment=environment,
-        )
+        _smoke_installed_cli(python, bundle, environment)
         _checked(
             [str(python), "-I", "-c", _LAUNCHER_DISCOVERY_PROBE],
             cwd=bundle,

@@ -14,6 +14,9 @@ selected revision, then uploads a verified candidate for review. The
 2. Leave `publish_release` and `replace_existing` disabled. The Windows job
    runs the package tests and coverage gate, builds the native executable,
    checks both Python distributions and exercises the portable launcher.
+   The installed module and console script must produce identical command
+   help. Use the exact managed Python version shown in the bundled notes
+   when repeating installation on the physical Windows host.
    The bundle check compares the README declared in `pyproject.toml` with
    the descriptions in the wheel and source metadata. When the declaration
    names a file, the source archive also carries those exact README bytes.
