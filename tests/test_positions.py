@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 
@@ -28,6 +28,7 @@ from simple_ai_trading.positions import (
     render_stats_lines,
     unrealized_pnl_pct,
     unrealized_pnl_usd,
+    write_learning_feedback,
 )
 
 
@@ -43,6 +44,107 @@ def _short(qty=1.0, entry=100.0, id_="def") -> OpenPosition:
         id=id_, symbol="BTCUSDC", market_type="spot", side="SHORT",
         qty=qty, entry_price=entry, leverage=1.0, opened_at_ms=0, notional=qty * entry,
     )
+
+
+def _closed_with_pnl(value) -> ClosedTrade:
+    return ClosedTrade(
+        id="abc",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=110,
+        leverage=1,
+        opened_at_ms=0,
+        closed_at_ms=1,
+        realized_pnl=value,
+        realized_pnl_pct=0.1,
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [True, "10.0", 10**400, None],
+    ids=["boolean", "text", "out-of-range", "null"],
+)
+def test_invalid_closed_cash_is_rejected_before_projection_and_on_read(tmp_path, value):
+    store = PositionsStore(tmp_path / "current")
+    store.record_open(_long())
+    position = store.open_path.read_bytes()
+    trade = _closed_with_pnl(value)
+
+    with pytest.raises(ValueError, match="invalid record values"):
+        store.record_close(trade)
+    assert store.open_path.read_bytes() == position
+    assert not store.ledger_path.exists()
+    assert not store.learning_feedback_path.exists()
+
+    legacy = PositionsStore(tmp_path / "legacy")
+    legacy.root.mkdir()
+    raw = json.dumps([asdict(trade)]).encode("utf-8")
+    legacy.ledger_path.write_bytes(raw)
+    with pytest.raises(ValueError, match="invalid record values"):
+        legacy.load_ledger(strict=True)
+    assert legacy.ledger_path.read_bytes() == raw
+    assert not legacy.opening_intents.path.exists()
+
+
+def test_boolean_open_quantity_is_rejected_before_projection_and_on_read(tmp_path):
+    store = PositionsStore(tmp_path)
+    invalid = replace(_long(), qty=True)
+    with pytest.raises(ValueError, match="invalid record values"):
+        store.record_open(invalid)
+    assert not store.opening_intents.path.exists()
+    raw = json.dumps([asdict(invalid)]).encode("utf-8")
+    store.open_path.write_bytes(raw)
+    with pytest.raises(ValueError, match="invalid record values"):
+        store.load_open(strict=True)
+    assert store.open_path.read_bytes() == raw
+
+
+def test_missing_identity_does_not_create_position_storage(tmp_path):
+    store = PositionsStore(tmp_path)
+    with pytest.raises(ValueError, match="identity is invalid"):
+        store.record_open(_long(id_=""))
+    assert not store.opening_intents.path.exists()
+    assert not store.open_path.exists()
+
+
+def test_incomplete_closed_row_does_not_become_an_empty_snapshot(tmp_path):
+    store = PositionsStore(tmp_path)
+    raw = b'[{"id":"missing-values"}]'
+    store.ledger_path.write_bytes(raw)
+    with pytest.raises(ValueError, match="closed ledger has incomplete rows"):
+        store.load_snapshot(strict=True)
+    assert store.ledger_path.read_bytes() == raw
+    assert not store.opening_intents.path.exists()
+
+
+def test_invalid_partial_remainder_preserves_original_projection(tmp_path):
+    store = PositionsStore(tmp_path)
+    position = store.record_open(_long())
+    open_body = store.open_path.read_bytes()
+    invalid = replace(position, dry_run="false")
+    trade = replace(_closed_with_pnl(5), qty=0.5)
+    with pytest.raises(ValueError, match="open ledger contains invalid record values"):
+        store.record_close_result(invalid, trade)
+    assert store.open_path.read_bytes() == open_body
+    assert not store.ledger_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("cash", "fees", "count"),
+    [(1e308, 0.0, 2), (10**308, 0.0, 2_048), (1.0, 1e308, 2)],
+    ids=["float", "integer", "fees"],
+)
+def test_operator_stats_mark_overflowing_cash_unavailable(cash, fees, count):
+    row = replace(_closed_with_pnl(cash), fees=fees)
+    lines = render_operator_stats(([], [row] * count))
+    assert "USDC statistics" in lines
+    assert f"Closed trades  : {count}" in lines
+    assert "Monetary totals unavailable" in lines
+    assert all("inf" not in line for line in lines)
 
 
 def test_unrealized_long_and_short():
@@ -403,6 +505,9 @@ def test_legacy_or_nonboolean_learning_feedback_cannot_authorize_promotion(tmp_p
     payload.update(net_realized_pnl="inf", promotion_safe=True)
     source.write_text(json.dumps(payload), encoding="utf-8")
     assert load_learning_feedback_file(source) is None
+    payload["net_realized_pnl"] = True
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_learning_feedback_file(source) is None
 
 
 def test_learning_feedback_rebuilds_an_old_positive_sidecar_after_a_close(tmp_path):
@@ -448,6 +553,69 @@ def test_learning_feedback_rebuilds_an_old_positive_sidecar_after_a_close(tmp_pa
     assert load_learning_feedback_file(store.learning_feedback_path) == report
     assert store.ledger_path.read_bytes() == latest_ledger
     assert store.opening_intents.path.read_bytes() == latest_journal
+
+
+def test_learning_feedback_rederives_cash_attached_to_the_correct_ledger_digest(
+    tmp_path,
+):
+    store = PositionsStore(tmp_path)
+    store.record_close(_closed_with_pnl(-10))
+    valid = load_learning_feedback(store)
+    assert valid.source_ledger_sha256
+    assert valid.net_realized_pnl == -10
+    ledger = store.ledger_path.read_bytes()
+    journal = store.opening_intents.path.read_bytes()
+    edited = valid.asdict()
+    edited.update(
+        net_realized_pnl=500,
+        worst_trade_pnl=500,
+        max_consecutive_losses=0,
+        promotion_safe=True,
+        wins=1,
+        losses=0,
+        win_rate=1.0,
+    )
+    store.learning_feedback_path.write_text(json.dumps(edited), encoding="utf-8")
+
+    verified = load_learning_feedback(store)
+
+    assert verified.net_realized_pnl == -10
+    assert verified.promotion_safe is False
+    assert verified.source_ledger_sha256 == valid.source_ledger_sha256
+    assert load_learning_feedback_file(store.learning_feedback_path) == verified
+    assert store.ledger_path.read_bytes() == ledger
+    assert store.opening_intents.path.read_bytes() == journal
+
+
+def test_learning_feedback_keeps_a_verified_saved_lookback(tmp_path, monkeypatch):
+    from simple_ai_trading import positions
+
+    store = PositionsStore(tmp_path)
+    store.record_close(_closed_with_pnl(-10))
+    saved = write_learning_feedback(store, lookback_trades=50, generated_at_ms=123)
+
+    def unexpected_write(*_args):
+        raise AssertionError("verified feedback should be reused")
+
+    monkeypatch.setattr(positions, "_persist_learning_feedback", unexpected_write)
+    assert load_learning_feedback(store) == saved
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [b'"net_realized_pnl": 22', b'"win_rate": 1e309'],
+    ids=["duplicate-cash-key", "unrepresentable-win-rate"],
+)
+def test_archived_learning_feedback_rejects_ambiguous_values(tmp_path, extra):
+    archive = tmp_path / "feedback.json"
+    original = (
+        b'{"closed_trades":1,"wins":1,"quote_asset":"USDC",'
+        b'"net_realized_pnl":-5,"promotion_safe":true,' + extra + b"}"
+    )
+    archive.write_bytes(original)
+
+    assert load_learning_feedback_file(archive) is None
+    assert archive.read_bytes() == original
 
 
 def test_render_positions_table_empty_and_populated():

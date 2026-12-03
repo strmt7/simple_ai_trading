@@ -85,6 +85,53 @@ def test_invalid_signed_close_quantity_cannot_mutate_inventory(tmp_path, quantit
     assert store.load_snapshot(strict=True) == before
 
 
+@pytest.mark.parametrize(
+    "mismatch",
+    [
+        {"id": "other-open-lot"},
+        {"symbol": "ETHUSDT"},
+        {"market_type": "spot"},
+        {"side": "SHORT"},
+        {"dry_run": True},
+    ],
+    ids=[
+        "different-lot",
+        "different-symbol",
+        "different-market",
+        "other-side",
+        "paper",
+    ],
+)
+def test_close_result_rejects_a_fill_bound_to_a_different_position(tmp_path, mismatch):
+    store, position, trade = stage(tmp_path)
+    other = replace(position, id="other-open-lot", symbol="ETHUSDT")
+    store.record_open(other)
+    before = store.open_path.read_bytes()
+    foreign = replace(trade, qty=0.5, **mismatch)
+
+    with pytest.raises(
+        ValueError, match="close fill does not match the selected position"
+    ):
+        store.record_close_result(position, foreign)
+
+    assert store.open_path.read_bytes() == before
+    assert not store.ledger_path.exists()
+    assert len(store.load_open(strict=True)) == 2
+
+
+def test_invalid_close_execution_mode_does_not_replace_the_position(tmp_path):
+    store, position, trade = stage(tmp_path)
+    before = store.open_path.read_bytes()
+
+    with pytest.raises(
+        ValueError, match="closed ledger contains invalid record values"
+    ):
+        store.record_close_result(position, replace(trade, qty=0.5, dry_run="false"))
+
+    assert store.open_path.read_bytes() == before
+    assert not store.ledger_path.exists()
+
+
 def test_signed_oversell_rejects_without_tolerance_or_mutation(tmp_path):
     store, position, trade = stage(tmp_path)
     before = store.load_snapshot(strict=True)

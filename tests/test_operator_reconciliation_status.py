@@ -1,13 +1,14 @@
 """Verify native compact status against local execution journal snapshots."""
 
 import argparse
+import json
 import sqlite3
 from contextlib import closing
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 
-from simple_ai_trading import cli
+from simple_ai_trading import cli, operator_status_cli
 from simple_ai_trading.binance_close_intents import prepare_close
 from simple_ai_trading.binance_spot_roundtrip_intents import (
     SpotRoundtripJournal,
@@ -48,11 +49,15 @@ def test_compact_status_observes_local_obligations_without_account_access(
 ):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        cli, "load_runtime", lambda: RuntimeConfig(compute_backend="cpu")
+        operator_status_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(compute_backend="cpu"),
     )
-    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(operator_status_cli, "load_strategy", StrategyConfig)
     monkeypatch.setattr(
-        cli, "_ai_provider_runtime_status", lambda _runtime: ("unavailable", {})
+        operator_status_cli,
+        "ai_provider_runtime_status",
+        lambda _runtime: ("unavailable", {}),
     )
     monkeypatch.setattr(
         cli,
@@ -127,9 +132,10 @@ def test_compact_status_observes_local_obligations_without_account_access(
             if source == "invalid_open_quantity"
             else {"capital_policy_sha256": 42}
         )
-        store.record_open(
+        row = asdict(
             replace(requested, dry_run=True, open_client_order_id="", **invalid)
         )
+        store.open_path.write_text(json.dumps([row]), encoding="utf-8")
     before = journal.path.read_bytes() if journal.path.is_file() else None
     files = (store.open_path, store.ledger_path)
     projections = tuple(path.read_bytes() if path.is_file() else None for path in files)

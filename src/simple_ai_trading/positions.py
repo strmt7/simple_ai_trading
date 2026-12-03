@@ -184,6 +184,7 @@ _CLOSED_REQUIRED_FIELDS = frozenset(
     }
 )
 _OPEN_KNOWN_FIELDS = frozenset(item.name for item in fields(OpenPosition))
+_CLOSED_KNOWN_FIELDS = frozenset(item.name for item in fields(ClosedTrade))
 _OPEN_REQUIRED_TEXT_FIELDS = frozenset({"id", "symbol", "market_type", "side"})
 _OPEN_OPTIONAL_TEXT_FIELDS = frozenset(
     {
@@ -211,6 +212,40 @@ _OPEN_POSITIVE_FIELDS = frozenset({"qty", "entry_price", "leverage", "notional"}
 _OPEN_NONNEGATIVE_FIELDS = frozenset({"entry_fees"})
 _OPEN_MARKET_TYPES = frozenset({"spot", "futures"})
 _OPEN_SIDES = frozenset({"LONG", "SHORT"})
+
+
+def _finite_ledger_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _valid_open_ledger_values(entry: Mapping[str, Any]) -> bool:
+    return (
+        entry.keys() <= _OPEN_KNOWN_FIELDS
+        and isinstance(entry["symbol"], str)
+        and isinstance(entry["side"], str)
+        and isinstance(entry.get("dry_run", True), bool)
+        and all(
+            _finite_ledger_number(entry[name]) is not None
+            for name in _OPEN_REQUIRED_FINITE_FIELDS
+        )
+    )
+
+
+def _valid_closed_ledger_values(entry: Mapping[str, Any]) -> bool:
+    return (
+        entry.keys() <= _CLOSED_KNOWN_FIELDS
+        and isinstance(entry["symbol"], str)
+        and type(entry["closed_at_ms"]) is int
+        and entry["closed_at_ms"] >= 0
+        and _finite_ledger_number(entry["realized_pnl"]) is not None
+        and _finite_ledger_number(entry.get("fees", 0.0)) is not None
+    )
 
 
 @dataclass
@@ -439,6 +474,9 @@ class PositionsStore:
                 raise ValueError("open ledger identity is invalid; refusing mutation")
             if len(set(identities)) != len(identities):
                 raise ValueError("open ledger identity is ambiguous; refusing mutation")
+            if any(not _valid_open_ledger_values(entry) for entry in entries):
+                raise ValueError("open ledger contains invalid record values")
+            return [OpenPosition(**entry) for entry in entries]
         return [
             OpenPosition(**entry) for entry in entries if self._valid_open_entry(entry)
         ]
@@ -488,8 +526,12 @@ class PositionsStore:
     def _closed_entries(
         self, entries: list[dict[str, Any]], *, strict: bool
     ) -> list[ClosedTrade]:
-        if strict and any(not self._valid_closed_entry(entry) for entry in entries):
-            raise ValueError("closed ledger has incomplete rows; refusing mutation")
+        if strict:
+            if any(not self._valid_closed_entry(entry) for entry in entries):
+                raise ValueError("closed ledger has incomplete rows; refusing mutation")
+            if any(not _valid_closed_ledger_values(entry) for entry in entries):
+                raise ValueError("closed ledger contains invalid record values")
+            return [ClosedTrade(**entry) for entry in entries]
         return [
             ClosedTrade(**entry) for entry in entries if self._valid_closed_entry(entry)
         ]
@@ -513,6 +555,11 @@ class PositionsStore:
         )
         from .binance_spot_receipts import native_spot_entry_net
 
+        row = asdict(position)
+        if not isinstance(position.id, str) or not position.id.strip():
+            raise ValueError("open ledger identity is invalid; refusing mutation")
+        if not _valid_open_ledger_values(row):
+            raise ValueError("open ledger contains invalid record values")
         native_spot_entry_net(position)
         validate_spot_cash_record(position)
         with position_transaction(
@@ -529,11 +576,9 @@ class PositionsStore:
                 verify_spot_open_identities(
                     chain(existing, closed), position, transaction=transaction
                 )
-            existing = [p for p in existing if p.id != position.id]
-            existing.append(position)
-            transaction.replace(
-                {self.open_path.name: self._encode([asdict(p) for p in existing])}
-            )
+            rows = [asdict(item) for item in existing if item.id != position.id]
+            rows.append(row)
+            transaction.replace({self.open_path.name: self._encode(rows)})
         return position
 
     def record_close(self, trade: ClosedTrade) -> ClosedTrade:
@@ -557,6 +602,12 @@ class PositionsStore:
         )
         from .binance_spot_receipts import native_spot_entry_net
 
+        row = asdict(trade)
+        if not _valid_closed_ledger_values(row):
+            raise ValueError("closed ledger contains invalid record values")
+        remainder = None if remaining is None else asdict(remaining)
+        if remainder is not None and not _valid_open_ledger_values(remainder):
+            raise ValueError("open ledger contains invalid record values")
         native_spot_entry_net(trade)
         validate_spot_cash_record(trade)
         if remaining is not None:
@@ -590,14 +641,15 @@ class PositionsStore:
                         spot_trade_facts(trade.spot_close_cash_receipt)
                     ),
                 )
-            opens = [p for p in opens if p.id != trade.id]
-            if remaining is not None:
-                opens.append(remaining)
-            existing.append(trade)
+            open_rows = [asdict(item) for item in opens if item.id != trade.id]
+            if remainder is not None:
+                open_rows.append(remainder)
+            closed_rows = [asdict(item) for item in existing]
+            closed_rows.append(row)
             transaction.replace(
                 {
-                    self.ledger_path.name: self._encode([asdict(t) for t in existing]),
-                    self.open_path.name: self._encode([asdict(p) for p in opens]),
+                    self.ledger_path.name: self._encode(closed_rows),
+                    self.open_path.name: self._encode(open_rows),
                 }
             )
 
@@ -611,6 +663,21 @@ class PositionsStore:
 
         from .binance_spot_receipts import native_spot_entry_net
 
+        if not isinstance(position.dry_run, bool):
+            raise ValueError("open ledger contains invalid record values")
+        if not isinstance(trade.dry_run, bool):
+            raise ValueError("closed ledger contains invalid record values")
+        if (
+            trade.id != position.id
+            or trade.symbol != position.symbol
+            or trade.market_type != position.market_type
+            or trade.side != position.side
+            or (
+                trade.dry_run != position.dry_run
+                and (trade.close_client_order_id or trade.close_exchange_order_id)
+            )
+        ):
+            raise ValueError("close fill does not match the selected position")
         native_net = native_spot_entry_net(position)
         if native_net is not None:
             native_spot_entry_net(trade)
@@ -740,9 +807,6 @@ class PositionsStore:
 
     @staticmethod
     def _valid_native_entry(entry: dict[str, Any], record_type: type) -> bool:
-        from .binance_spot_cash import validate_spot_cash_record
-        from .binance_spot_receipts import native_spot_entry_net
-
         if not any(
             entry.get(key, "") != ""
             for key in (
@@ -753,9 +817,13 @@ class PositionsStore:
             )
         ):
             return True
+        from .binance_spot_cash import validate_spot_cash_record
+        from .binance_spot_receipts import native_spot_entry_net
+
         try:
-            native_spot_entry_net(record_type(**entry))
-            validate_spot_cash_record(record_type(**entry))
+            record = record_type(**entry)
+            native_spot_entry_net(record)
+            validate_spot_cash_record(record)
         except (TypeError, ValueError):
             return False
         return True
@@ -835,14 +903,8 @@ class PositionsStore:
         for name in sorted(_OPEN_REQUIRED_FINITE_FIELDS | _OPEN_OPTIONAL_FINITE_FIELDS):
             if name not in entry:
                 continue
-            value = entry.get(name)
-            number = math.nan
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
-                try:
-                    number = float(value)
-                except OverflowError:
-                    pass
-            if not math.isfinite(number):
+            number = _finite_ledger_number(entry.get(name))
+            if number is None:
                 errors.append(f"open_positions_entry_{index}_non_finite_number={name}")
                 continue
             if name in _OPEN_POSITIVE_FIELDS and number <= 0.0:
@@ -1251,6 +1313,21 @@ def learning_feedback_from_mapping(
 ) -> LearningFeedbackReport:
     """Parse a persisted learning-feedback artifact with bounded defaults."""
 
+    if any(
+        isinstance(payload.get(key), bool)
+        for key in (
+            "generated_at_ms",
+            "lookback_trades",
+            "closed_trades",
+            "wins",
+            "losses",
+            "net_realized_pnl",
+            "win_rate",
+            "max_consecutive_losses",
+            "worst_trade_pnl",
+        )
+    ):
+        raise ValueError("learning feedback contains a Boolean number")
     raw_quote = payload.get("quote_asset")
     quote_asset = (
         raw_quote
@@ -1261,6 +1338,9 @@ def learning_feedback_from_mapping(
     closed_trades = int(payload.get("closed_trades") or 0)
     net = float(payload.get("net_realized_pnl") or 0.0)
     worst = float(payload.get("worst_trade_pnl") or 0.0)
+    win_rate = float(payload.get("win_rate") or 0.0)
+    if not 0.0 <= win_rate <= 1.0:
+        raise ValueError("learning feedback contains an invalid win rate")
     max_loss_streak = int(payload.get("max_consecutive_losses") or 0)
     recurring = _int_counter_payload(payload.get("recurring_loss_reasons"))
     if not math.isfinite(net) or not math.isfinite(worst):
@@ -1279,7 +1359,7 @@ def learning_feedback_from_mapping(
         wins=int(payload.get("wins") or 0),
         losses=int(payload.get("losses") or 0),
         net_realized_pnl=net,
-        win_rate=float(payload.get("win_rate") or 0.0),
+        win_rate=win_rate,
         max_consecutive_losses=max_loss_streak,
         worst_trade_pnl=worst,
         recurring_loss_reasons=recurring,
@@ -1304,10 +1384,14 @@ def load_learning_feedback_file(path: Path) -> LearningFeedbackReport | None:
     """Load a learning-feedback file without mutating ledgers or models."""
 
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        payload = json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_ledger_fields,
+            parse_constant=_reject_ledger_constant,
+        )
         if isinstance(payload, Mapping):
             return learning_feedback_from_mapping(payload)
-    except (OSError, ValueError, TypeError, OverflowError):
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
         return None
     return None
 
@@ -1351,7 +1435,16 @@ def _load_learning_feedback_snapshot(
         and loaded.quote_asset is not None
         and loaded.source_ledger_sha256 == source_digest
     ):
-        return loaded
+        verified = _build_learning_feedback_snapshot(
+            store,
+            body,
+            source_digest,
+            trades=trades,
+            lookback_trades=loaded.lookback_trades,
+            generated_at_ms=loaded.generated_at_ms,
+        )
+        if loaded == verified:
+            return verified
     report = _build_learning_feedback_snapshot(
         store, body, source_digest, trades=trades
     )
@@ -1466,24 +1559,37 @@ def render_operator_stats(
 
     lines: list[str] = []
     for quote, records in sorted(groups.items()):
-        if len(groups) > 1 or unknown is not None:
+        try:
+            stats = compute_snapshot_stats(records, mark_price=None)
+        except OverflowError:
+            stats = None
+        cash_unavailable = (
+            stats is None
+            or _finite_ledger_number(stats.realized_pnl) is None
+            or _finite_ledger_number(stats.total_fees) is None
+        )
+        if len(groups) > 1 or unknown is not None or cash_unavailable:
             if lines:
                 lines.append("")
             lines.append(f"{quote} statistics")
-        lines.extend(
-            render_stats_lines(
-                compute_snapshot_stats(records, mark_price=None), quote_asset=quote
-            )
-        )
+        if cash_unavailable:
+            lines.extend(_unavailable_operator_totals(records))
+        else:
+            lines.extend(render_stats_lines(stats, quote_asset=quote))
     if unknown is not None:
         if lines:
             lines.append("")
-        lines.extend(
-            [
-                "Unqualified quote asset",
-                f"Closed trades  : {len(unknown[1])}",
-                f"Open positions : {len(unknown[0])}",
-                "Monetary totals unavailable",
-            ]
-        )
+        lines.append("Unqualified quote asset")
+        lines.extend(_unavailable_operator_totals(unknown))
     return lines
+
+
+def _unavailable_operator_totals(
+    snapshot: tuple[list[OpenPosition], list[ClosedTrade]],
+) -> list[str]:
+    opens, closed = snapshot
+    return [
+        f"Closed trades  : {len(closed)}",
+        f"Open positions : {len(opens)}",
+        "Monetary totals unavailable",
+    ]

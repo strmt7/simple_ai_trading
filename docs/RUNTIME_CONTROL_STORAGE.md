@@ -213,6 +213,9 @@ fees, products, missing lineage, changed inventory and unrepresentable residuals
 reject. Before applying a Spot close, the writer checks order and trade IDs
 against recorded entry and close legs for the same Spot symbol. Only the matching
 partial close can contribute prior fills. A conflict leaves the intent UNKNOWN.
+The close projection checks the original position ID, symbol, market and side
+before calculating a residual. A close with a native order identity must
+also match the position's execution mode.
 Both ordinary dispatch and owned-close serialization remain held during
 application. No Stop completion, lease acquisition, account mutation or new order
 occurs. Later owned closes use unconsumed journal identities, including after a
@@ -319,9 +322,19 @@ position projections produce an unavailable response in reports and local
 close checks. The installed reporting and local close routes run independently
 of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
 
+Position storage validates the numeric type and finite range of required
+cash values before publishing a change. A Boolean cash entry makes the
+selected monetary projection unavailable. If individually valid amounts
+exceed the representable range in aggregate, the report preserves the
+quote asset and row counts while marking the monetary totals unavailable.
+[Typed cash verification](review/2026-12-02/runtime-architecture/review.md#typed-cash-values-in-the-position-ledger)
+
 `positions --learning` uses that same position generation. The derived
 feedback records a digest of the closed ledger and the recognized quote
-asset when the reviewed trades share one. The coordinator displays an
+asset when the reviewed trades share one. Reusing an existing sidecar
+requires all report values to agree with the selected closed ledger.
+An explicit archived report must also have unique JSON fields and a valid
+win rate. The coordinator displays an
 unavailable learning heartbeat alongside its other checks. Its text and
 JSON forms run independently of the strategy handlers. Model Lab reads the
 verified closed ledger when it selects the default profile. Selecting an

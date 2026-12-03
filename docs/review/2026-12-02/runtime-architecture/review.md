@@ -1059,3 +1059,66 @@ superseded runs. Actionlint and the workflow contract cases verify the
 configuration. Compare finished runs against their source SHA before
 recording hosted evidence.
 [Interrupted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47103193309/job/144241998730) · [Concurrency research](research.md#hosted-validation-continuity)
+
+## Typed cash values in the position ledger
+
+A schema-complete synthetic close with a JSON Boolean realized gain appeared
+as a 1 USDC gain in the previous operator report. The current projection
+checks validate the stored cash types before accounting and before publishing
+new position rows. An invalid incoming cash value or partial remainder leaves
+the original position pair available for reconciliation. The closed evidence
+reader also rejects Boolean cash fields in a persisted learning report.
+
+The operator report carries the known quote and record counts when an
+aggregate exceeds its supported numeric range. The exact replay covered
+single-quote floating-point gains, large integer gains and aggregate fees.
+It exercised the previous false gain through the normal positions command
+and verified that the candidate returns an unavailable result for both
+statistics and learning.
+
+
+The focused Python 3.13 scope passed 443 tests with one skip and exercised
+all 64 changed executable lines. The locked Python 3.11 scope passed 160
+tests with one skip. The installed Python 3.14 base scope passed 22 cases,
+including replay of the damaged ledger through the installed command.
+
+
+## Close identity and verified learning feedback
+
+The previous close writer checked that the selected position still existed,
+then used the fill's ID to replace inventory. In a synthetic partial close
+using two lots, a foreign fill removed the second lot and duplicated the
+first. Close projection now checks the position ID, symbol, market and side
+before calculating a residual. An identified native close also checks the
+execution mode. Legacy local projection rows without a close order identity
+keep their existing interpretation. Rejected fills leave both positions and
+the original journal available for reconciliation.
+
+A sidecar with the selected ledger digest could previously claim a 500 USDC
+gain against the same ledger's 10 USDC loss. The reader now reproduces the
+sidecar from the selected position snapshot before reuse. An exact report keeps
+its lookback and generation time. If the contents differ, the normal reader
+rebuilds the derived report. Explicit archived JSON rejects duplicate fields
+and invalid win rates during decoding. The default Model Lab and coordinator
+continue to use the verified closed-trade evidence.
+[Closed projection contract](../../../RUNTIME_CONTROL_STORAGE.md)
+
+The combined Python 3.13 scope passed 529 tests with two skips and ran all
+14 changed executable lines in the identity and feedback changes. The
+locked Python 3.11 scope passed 164 tests with one skip. The installed base
+Python 3.14 scope passed 32 cases, including the typed cash report and the
+mismatched close. The wheel SHA-256 was
+`86abac5c22b5b283fa7e2591db57f015fb6d5ac570fd45f831120c0d95898baf`.
+The source distribution SHA-256 was
+`2e3ded27e72106652cfb37584891dd27c520e1910bbba9711d8cacd4f990af1b`.
+
+
+The full local suite passed 11,619 tests with 91 skips, eight exact
+original-input failures and zero errors. The same eight failure identities
+were present before the ledger change. The JUnit SHA-256 was
+`16358f11e15739d408ecd2345bf00e2ae8872f7f7ec94bfb623caebcdbc0cd5f`.
+The compact status case now writes its malformed position fixture directly.
+The ordinary writer correctly rejects that record before writing. All
+12 compact status cases retained their original status assertions with the
+production writer guard in place.
+[Exact missing original inputs](../historical-input-restoration/missing-original-inputs.md)

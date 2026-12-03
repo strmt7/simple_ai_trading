@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +18,7 @@ from simple_ai_trading.binance_execution_scope import (
     BinanceExecutionScope,
 )
 from simple_ai_trading.config import save_runtime
-from simple_ai_trading.positions import OpenPosition, PositionsStore
+from simple_ai_trading.positions import ClosedTrade, OpenPosition, PositionsStore
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 
 
@@ -1664,12 +1664,41 @@ def test_positions_report_refuses_an_unreadable_projection(tmp_path, capsys, opt
     assert not store.learning_feedback_path.exists()
 
 
+def test_positions_report_rejects_boolean_cash_in_a_complete_record(tmp_path, capsys):
+    from simple_ai_trading import entrypoint
+
+    store = PositionsStore(tmp_path)
+    trade = ClosedTrade(
+        id="invalid-cash",
+        symbol="BTCUSDC",
+        market_type="spot",
+        side="LONG",
+        qty=1,
+        entry_price=100,
+        exit_price=110,
+        leverage=1,
+        opened_at_ms=1,
+        closed_at_ms=2,
+        realized_pnl=True,
+        realized_pnl_pct=0.1,
+    )
+    raw = json.dumps([asdict(trade)]).encode("utf-8")
+    store.ledger_path.write_bytes(raw)
+    for option in ("--stats", "--learning"):
+        args = ["positions", "--data-dir", str(store.root), option]
+        assert entrypoint.main(args) == 2
+        report = capsys.readouterr()
+        assert report.out == ""
+        assert "Position report unavailable" in report.err
+    assert store.ledger_path.read_bytes() == raw
+    assert not store.learning_feedback_path.exists()
+
+
 @pytest.mark.parametrize("with_learning", [False, True])
 def test_positions_and_statistics_share_a_snapshot(
     tmp_path, monkeypatch, capsys, with_learning
 ):
     from simple_ai_trading import entrypoint
-    from simple_ai_trading.positions import ClosedTrade
 
     profile = tmp_path / "original profile 100%"
     store = PositionsStore(profile)
