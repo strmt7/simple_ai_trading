@@ -453,9 +453,12 @@ run with `polymarket-paper --action status --json` before retrying.
 If another writer changed the paper journal, refresh this status before
 preparing a new operation. A simulated order must follow the replay
 evidence already consumed by that run.
+A successful opening returns the position at publication. Use status to
+check the latest remaining inventory when a close or settlement may have
+followed.
 An older journal that reports missing context requires its original replay
 evidence and separate reconciliation.
-[Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context) · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
+[Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context) · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes) · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
 
 Use the original paper database, replay run, opening intent and official
 resolution event. The command returns the same paper receipt when those

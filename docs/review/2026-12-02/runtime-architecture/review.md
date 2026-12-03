@@ -2167,6 +2167,26 @@ matched across all 612 Python application modules.
 | Wheel SHA-256 | `04eae20a1b402ebfdaf5b4041a90d16b98b89e42856e4481c778f31ac903125a` |
 | Source distribution SHA-256 | `f536e06dbfd9452c53fec59b98abadc7e3ed135e73611ad78bc1131769e5787a` |
 
+## Return the committed Polymarket paper opening
+
+The opening result now uses the position assembled inside the transaction
+that records the fill and its replay context. A second connection settled
+all five units between commit and the first caller's return. The caller
+received its original opening and fill, and the subsequent status showed
+the settlement and zero open inventory. A failure while assembling the
+opening result rolled back the order and context, and the same intent
+could then be submitted again.
+
+The Python 3.13 paper scope passed 135 tests, covering all five changed
+executable lines. Nine focused tests passed on the installed Python 3.14
+wheel. The candidate matched the previous wheel in 611 Python modules.
+The changed broker matched the staged source and installed file.
+
+| Reviewed item | Identity |
+| --- | --- |
+| Paper broker Git blob | `f9839f029feed1bd428411503c9c5575a7bc0121` |
+| Wheel SHA-256 | `1c90ed2d26ffc77cb14aa8a001d224242256259bf67aaee1c453f16dbe79cee8` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

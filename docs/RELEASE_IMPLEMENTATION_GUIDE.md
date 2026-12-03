@@ -600,6 +600,9 @@ Use two broker connections to submit from the same replay decision and
 race a market close with official settlement. Verify the database admits
 one writer and the journal reconciles. Repeat on an installed replacement
 using a database with a retained paper position from the prior package.
+Settle an opening after commit and before the opening caller returns.
+Verify the caller receives its fill and a fresh status shows the
+settlement with zero open inventory.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -609,6 +612,7 @@ report includes that committed close.
 [Paper replay procedure](POLYMARKET_LIVE_EXECUTION.md#resolve-retained-paper-inventory)
 · [Order publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
 · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
+· [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
 
 ## First workstation qualification
 

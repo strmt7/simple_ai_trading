@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal, localcontext
@@ -4877,6 +4878,17 @@ def test_polymarket_paper_order_and_context_recover_together(tmp_path, monkeypat
         assert not empty[0].journal.inventory
         assert observations == [empty, empty]
 
+        def fail_opening_projection(*_args):
+            raise ValueError("synthetic opening projection failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(writer, "_position", fail_opening_projection)
+            with pytest.raises(
+                ValueError, match="synthetic opening projection failure"
+            ):
+                writer.open_position(**opening)
+        assert reader.position_snapshot() == empty
+
         position, result = writer.open_position(**opening)
         assert position is not None
         assert result.filled_quantity == Decimal("5")
@@ -5027,6 +5039,52 @@ def test_polymarket_paper_requires_its_write_revision(tmp_path):
                 submission_latency_ms=5,
             )
         report, positions = broker.position_snapshot()
+        assert report.ok
+        assert not positions
+
+
+def test_polymarket_paper_returns_the_fill_when_settled_immediately(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-return-race.duckdb"
+    run_id = "paper-return-race"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as opening,
+        PolymarketPaperBroker(database, run_id=run_id) as closing,
+    ):
+        write = opening._write_at_revision
+        settlements = []
+
+        @contextmanager
+        def settle_after_publication(revision):
+            with write(revision):
+                yield
+            (position,) = closing.positions()
+            settlements.append(
+                closing.settle_position(
+                    opening_intent_id=position.opening_intent_id,
+                    resolution=closing.replay.resolutions[0],
+                )
+            )
+
+        monkeypatch.setattr(opening, "_write_at_revision", settle_after_publication)
+        position, fill = opening.open_position(
+            position_id="immediately-settled-lot",
+            decision=opening.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+        assert position.opened_quantity == position.remaining_quantity == Decimal("5")
+        assert fill.filled_quantity == Decimal("5")
+        assert len(settlements) == 1
+        assert settlements[0].opening_intent_id == position.opening_intent_id
+        report, positions = closing.position_snapshot()
         assert report.ok
         assert not positions
 

@@ -470,7 +470,28 @@ class PolymarketPaperBroker:
         submission_latency_ms: int,
         closing_position: bool,
         expected_revision: int,
-    ) -> tuple[PaperExecutionResult, _ExecutionSelection]:
+    ) -> tuple[
+        PaperExecutionResult, _ExecutionSelection, PolymarketPaperPosition | None
+    ]:
+        """Publish the simulated order, replay context and opening result.
+
+        Args:
+            intent: Validated order, including the owned lot for a close.
+            market: Retained market supplying the fee schedule.
+            decision: Retained book at the decision boundary.
+            total_latency_ms: Decision and submission delay in milliseconds.
+            submission_latency_ms: Minimum delay from intent creation.
+            closing_position: Apply the execution against its owned lot.
+            expected_revision: Revision used to prepare the order.
+
+        Returns:
+            Execution result, selected replay evidence and the opening
+            position at publication if a buy filled.
+
+        Raises:
+            ValueError: Execution evidence is invalid or the journal advanced.
+            duckdb.Error: The journal write conflicts or cannot be committed.
+        """
         selection = self._select_execution(
             decision,
             latency_ms=total_latency_ms,
@@ -503,7 +524,12 @@ class PolymarketPaperBroker:
                 selection=selection,
                 latency_ms=int(total_latency_ms),
             )
-        return result, selection
+            position = (
+                self._position(intent.intent_id)
+                if not closing_position and result.filled_quantity > 0
+                else None
+            )
+        return result, selection, position
 
     def open_position(
         self,
@@ -530,7 +556,8 @@ class PolymarketPaperBroker:
             order_type: FAK or FOK execution policy.
 
         Returns:
-            Open paper inventory if filled, together with the execution result.
+            Paper inventory at opening publication if filled, together with
+            the execution result.
 
         Raises:
             ValueError: The evidence is invalid or the journal advanced during preparation.
@@ -586,7 +613,7 @@ class PolymarketPaperBroker:
             created_at_ms=created_at,
             expires_at_ms=expires_at,
         )
-        result, _selection = self._execute(
+        result, _selection, position = self._execute(
             intent,
             market=market,
             decision=decision,
@@ -595,9 +622,7 @@ class PolymarketPaperBroker:
             closing_position=False,
             expected_revision=expected_revision,
         )
-        if result.filled_quantity <= 0:
-            return None, result
-        return self._position(intent_id), result
+        return position, result
 
     def close_position(
         self,
@@ -689,7 +714,7 @@ class PolymarketPaperBroker:
             expires_at_ms=expires_at,
             parent_inventory_id=opening_intent_id,
         )
-        result, selection = self._execute(
+        result, selection, _position = self._execute(
             intent,
             market=market,
             decision=decision,
