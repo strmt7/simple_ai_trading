@@ -163,6 +163,7 @@ def run_close_recovery(
             terminal_observation=_terminal_observation(
                 inspection.terminal_evidence,
                 futures_opening_receipt=inspection.futures_opening_receipt,
+                futures_lot_history=inspection.futures_lot_history,
                 symbol=inspection.symbol,
             ),
         )
@@ -237,6 +238,7 @@ def run_close_recovery(
                 terminal_observation=_terminal_observation(
                     retained.terminal_evidence,
                     futures_opening_receipt=retained.futures_opening_receipt,
+                    futures_lot_history=retained.futures_lot_history,
                     symbol=retained.symbol,
                 ),
                 message="Retained terminal evidence is available for separate application.",

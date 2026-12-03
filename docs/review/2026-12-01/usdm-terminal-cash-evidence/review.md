@@ -252,3 +252,46 @@ and the generated Windows command metadata reproduced their earlier bytes.
 | `binance_close_observation.py` | `f5e022abfc03cf6f7252f70f8c98973e48665b88` |
 | Offline wheel | `60583285c4c18591dd1bbac411da589c030baf4998f6684665807fa6d0183ff1` |
 | Offline source archive | `017f2cb4cd2cabfe777560d153655e1e42cb4e742d9415aab30e46d3afd1a022` |
+
+## Reconcile the local terminal lot history
+
+Inspection checks the original opening and same-lot terminal receipts in
+one journal snapshot. Each earlier retained order must precede the next,
+request the quantity remaining after the previous execution, and keep
+distinct native order and trade IDs. An earlier zero-fill attempt preserves
+the residual quantity. A later order affects no amount for the selected
+close when its verified order began after that close ended.
+The versioned history digest binds the exact opening and ordered close
+receipts to their enrolled scope. Adding a trailing zero to a prior
+receipt's commission preserves the projected amounts and changes the
+history digest.
+
+In a synthetic chain, an original `0.003` lot has an earlier
+`0.002` fill followed by a zero-fill attempt and a selected close with
+`0.0005` executed. The report leaves `0.0005` and one-sixth of the
+opening quote and commission. For `150` quote units and a `0.01 BTC`
+opening fee, the residual is `25` quote units and exactly `1/600 BTC`.
+Gaps, overlapping order times, a mismatched request quantity, conflicting
+margin assets or reused native identities omit the history field. The
+selected terminal receipt remains available. This verifies local terminal
+evidence. Applied inventory, funding and independent account cash remain
+release checks.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 634 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 436 tests each on locked
+Python 3.11 and on the installed Python 3.14 wheel, with one skip each.
+Tests covered 58 of 59 changed executable lines. The uncovered branch
+omits lot history when a caller supplies an opening summary without a
+completion timestamp. The legacy two-fill close digest and generated
+Windows command metadata reproduced their prior bytes. The wheel and
+source distribution matched the staged application sources.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application.py` | `3875d97b78842dc291e70bb1a03c40400be1942e` |
+| `binance_close_application_cli.py` | `001e9cdc714212be9fd05d20bafd490d9af4bf79` |
+| `binance_close_observation.py` | `2f0546d2dc018c0baa03e6650765ce9acf560c6f` |
+| `binance_open_recovery.py` | `318c9d4d1b00c4c89b1b2d7bf8e300c240b2885a` |
+| Offline wheel | `7d0ec548d646610c29e56b1c3a2474abcae50bc331063fe7691b6a17f21c41fb` |
+| Offline source archive | `efd4311d75d94f34e3b22123811e358bfa8664b23c962fa7045d0234ef07b987` |

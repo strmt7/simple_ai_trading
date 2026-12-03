@@ -10,6 +10,7 @@ from .binance_terminal_fills import _text, terminal_fill_observation
 from .positions import _recorded_quote_asset
 
 if TYPE_CHECKING:
+    from .binance_close_application import FuturesLotHistory
     from .binance_close_recovery import ClosingRecoveryEvidence
     from .binance_open_recovery import FuturesOpeningReceipt
     from .binance_terminal_fills import TerminalFillEvidence
@@ -99,6 +100,7 @@ def terminal_close_observation(
     evidence: ClosingRecoveryEvidence | None,
     *,
     futures_opening_receipt: FuturesOpeningReceipt | None = None,
+    futures_lot_history: FuturesLotHistory | None = None,
     symbol: str = "",
 ) -> dict | None:
     """Describe a verified retained close receipt in its reported units.
@@ -106,6 +108,8 @@ def terminal_close_observation(
     Args:
         evidence: Verified terminal receipt, or None when no receipt is retained.
         futures_opening_receipt: Matched original one-way USD-M opening, if available.
+        futures_lot_history: Exact consumption from earlier retained local receipts,
+            when all adjacent evidence could be reconciled.
         symbol: Canonical symbol from the verified close selection.
 
     Returns:
@@ -115,6 +119,7 @@ def terminal_close_observation(
         A matched original USD-M opening includes an exact proportional allocation.
         With compatible assets and agreeing gross PnL, the report also includes
         cash components before funding and independent income attribution.
+        Verified local history adds the residual original opening amounts.
     """
     if evidence is None:
         return None
@@ -154,4 +159,25 @@ def terminal_close_observation(
                     realized_pnl=evidence.futures_realized_pnl,
                 )
             )
+            if futures_lot_history is not None:
+                opening = futures_opening_receipt
+                history = futures_lot_history
+                proportion = history.remaining_quantity / Fraction(
+                    opening.filled_quantity
+                )
+                observation["futures_lot_history"] = {
+                    "schema_version": 1,
+                    "selected_basis": "retained_terminal_receipts",
+                    "history_sha256": history.history_sha256,
+                    "prior_terminal_orders": history.prior_terminal_orders,
+                    "prior_execution": _exact_fraction(history.prior_execution),
+                    "remaining_quantity": _exact_fraction(history.remaining_quantity),
+                    "remaining_opening_quote": _exact_fraction(
+                        proportion * Fraction(opening.quote_quantity)
+                    ),
+                    "remaining_opening_commissions": {
+                        asset: _exact_fraction(proportion * Fraction(amount))
+                        for asset, amount in opening.commissions
+                    },
+                }
     return observation

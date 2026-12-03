@@ -9,6 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
+from hashlib import sha256
 from threading import Barrier
 
 import pytest
@@ -39,7 +40,14 @@ def _scope(product="spot", key="offline-placeholder"):
     )
 
 
-def _stage(tmp_path, product="spot", side="LONG", *, retain_opening=None):
+def _stage(
+    tmp_path,
+    product="spot",
+    side="LONG",
+    *,
+    retain_opening=None,
+    position_overrides=None,
+):
     store = PositionsStore(tmp_path)
     requested = OpenPosition(
         id="recover-close",
@@ -54,6 +62,8 @@ def _stage(tmp_path, product="spot", side="LONG", *, retain_opening=None):
         dry_run=False,
         open_client_order_id="sait-o-recover-close",
     )
+    if position_overrides is not None:
+        requested = replace(requested, **position_overrides)
     scope = _scope(product)
     store.opening_intents.prepare(requested, scope=scope)
     if retain_opening is not None:
@@ -351,6 +361,239 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
         assert cash is None
     assert store.opening_intents.path.read_bytes() == before
     assert store.load_snapshot() == ([position], [])
+
+
+@pytest.mark.parametrize(
+    "history",
+    (
+        "complete",
+        "retained_gap",
+        "duplicate_order",
+        "duplicate_trade",
+        "reused_opening_trade",
+        "quantity_mismatch",
+        "overlapping_orders",
+        "predates_opening",
+        "different_margin_asset",
+        "unresolved_prior",
+        "later_order",
+        "history_limit",
+    ),
+)
+def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, history):
+    from simple_ai_trading import cli
+    from simple_ai_trading.binance_open_recovery import collect_opening_recovery
+    from test_binance_open_recovery import _case
+
+    def retain_opening(journal, requested):
+        _, _, order, trades = _case("futures")
+        order.update(
+            orderId=987,
+            clientOrderId=requested.open_client_order_id,
+            time=2,
+            updateTime=8,
+            origQty="0.003",
+            executedQty="0.003",
+            cumQuote="150",
+        )
+        trades[0].update(
+            orderId=987,
+            id=700,
+            marginAsset="USDT",
+            time=5,
+            qty="0.003",
+            quoteQty="150",
+            commission="0.01",
+        )
+        collect_opening_recovery(_Client(order, trades, product="futures"), journal)
+
+    store, position, prior_id, prior_order, prior_trades = _stage(
+        tmp_path,
+        "futures",
+        retain_opening=retain_opening,
+        position_overrides={"qty": 0.003, "notional": 150},
+    )
+    prior_order.update(status="CANCELED", origQty="0.003")
+    if history == "duplicate_order":
+        prior_order["orderId"] = 789
+    prior_trades[0].update(
+        orderId=prior_order["orderId"],
+        marginAsset="USDC" if history == "different_margin_asset" else "USDT",
+        id=700 if history == "reused_opening_trade" else 0,
+    )
+    if history == "overlapping_orders":
+        prior_order["updateTime"] = 40
+    if history == "predates_opening":
+        prior_order["time"] = 6
+    if history != "retained_gap":
+        collect_closing_recovery(
+            _Client(prior_order, prior_trades, product="futures"),
+            store,
+            client_id=prior_id,
+        )
+
+    # Represent a previous locally recorded order without implying application
+    # provenance for the positive fill.
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection, connection:
+        connection.execute(
+            "UPDATE close_intent SET state='RECORDED' WHERE client_id=?", (prior_id,)
+        )
+    zero_id = "sait-c-zero-reduction"
+    first_remainder = replace(position, qty=0.001)
+    store.record_open(first_remainder)
+    scope = _scope("futures")
+    prepare_close(
+        store, first_remainder, client_id=zero_id, scope=scope, reduce_only=True
+    )
+    zero = dict(
+        prior_order,
+        orderId=456,
+        clientOrderId=zero_id,
+        time=24,
+        updateTime=25,
+        origQty="0.001",
+        executedQty="0",
+        cumQuote="0",
+    )
+    collect_closing_recovery(
+        _Client(zero, [], product="futures"), store, client_id=zero_id
+    )
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection, connection:
+        connection.execute(
+            "UPDATE close_intent SET state='RECORDED' WHERE client_id=?", (zero_id,)
+        )
+    selected_id = "sait-c-lot-second-reduction"
+    requested = "0.0011" if history == "quantity_mismatch" else "0.001"
+    # The last cancellation fills only part of the remainder.
+    remainder = replace(first_remainder, qty=float(requested))
+    store.record_open(remainder)
+    prepare_close(
+        store, remainder, client_id=selected_id, scope=scope, reduce_only=True
+    )
+    order = dict(
+        prior_order,
+        orderId=789,
+        clientOrderId=selected_id,
+        time=30,
+        updateTime=39,
+        origQty=requested,
+        executedQty="0.0005",
+        cumQuote="27.5",
+    )
+    trades = [
+        dict(
+            prior_trades[0],
+            orderId=789,
+            marginAsset="USDT",
+            id=0 if history == "duplicate_trade" else 2,
+            time=35,
+            qty="0.0005",
+            quoteQty="27.5",
+            realizedPnl="2.5",
+        )
+    ]
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=selected_id
+    )
+    if history == "unresolved_prior":
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            connection.execute(
+                "UPDATE close_intent SET state='UNKNOWN' WHERE client_id=?", (prior_id,)
+            )
+    if history == "later_order":
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            connection.execute(
+                "UPDATE close_intent SET state='RECORDED' WHERE client_id=?",
+                (selected_id,),
+            )
+        later_id = "sait-c-lot-later-reduction"
+        prepare_close(
+            store, remainder, client_id=later_id, scope=scope, reduce_only=True
+        )
+        later = dict(zero, orderId=999, clientOrderId=later_id, time=45, updateTime=50)
+        collect_closing_recovery(
+            _Client(later, [], product="futures"), store, client_id=later_id
+        )
+    if history == "history_limit":
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            connection.executemany(
+                "INSERT INTO close_intent VALUES (?, ?, '{}', 'RECORDED')",
+                ((f"sait-c-old-attempt-{number}", position.id) for number in range(65)),
+            )
+
+    before = store.opening_intents.path.read_bytes()
+    args = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        selected_id,
+        "--json",
+    ]
+    assert cli.main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["application_recorded"] is False
+    observation = report["terminal_observation"]
+    assert observation["futures_opening_receipt"]["filled_quantity"] == "0.003"
+    if history in {"complete", "later_order"}:
+        exact_sources = {
+            "schema_version": 1,
+            "execution_scope_sha256": scope.digest(),
+            "opening_recovery_sha256": observation["futures_opening_receipt"][
+                "recovery_sha256"
+            ],
+            "closing_recovery_sha256s": [
+                closing_recovery_sha256(store, scope=scope, client_id=identity)
+                for identity in (prior_id, zero_id, selected_id)
+            ],
+        }
+        expected_digest = sha256(
+            json.dumps(exact_sources, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
+        assert observation["futures_lot_history"] == {
+            "schema_version": 1,
+            "selected_basis": "retained_terminal_receipts",
+            "history_sha256": expected_digest,
+            "prior_terminal_orders": 2,
+            "prior_execution": {"numerator": "1", "denominator": "500"},
+            "remaining_quantity": {"numerator": "1", "denominator": "2000"},
+            "remaining_opening_quote": {"numerator": "25", "denominator": "1"},
+            "remaining_opening_commissions": {
+                "BTC": {"numerator": "1", "denominator": "600"},
+            },
+        }
+    else:
+        assert "futures_lot_history" not in observation
+    assert store.opening_intents.path.read_bytes() == before
+    assert store.load_snapshot() == ([remainder], [])
+    if history == "complete":
+        # Preserve the totals while changing the exact bytes of one prior receipt.
+        prior_trades[0]["commission"] = "0.110"
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            connection.execute(
+                "UPDATE closing_recovery SET trades_json=? WHERE client_id=?",
+                (json.dumps(prior_trades, sort_keys=True, allow_nan=False), prior_id),
+            )
+        assert cli.main(args) == 0
+        changed = json.loads(capsys.readouterr().out)
+        assert changed["recovery_sha256"] == report["recovery_sha256"]
+        changed_history = changed["terminal_observation"]["futures_lot_history"]
+        assert changed_history.pop("history_sha256") != expected_digest
+        original_history = observation["futures_lot_history"].copy()
+        del original_history["history_sha256"]
+        assert changed_history == original_history
 
 
 def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets(

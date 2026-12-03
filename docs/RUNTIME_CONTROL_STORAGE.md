@@ -512,6 +512,21 @@ Keep each commission in its original asset. Reconcile cumulative lot
 consumption and independent income before using these amounts for application.
 [Exact allocation verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#allocate-original-opening-amounts)
 
+When the original receipt and local terminal order chain agree,
+`futures_lot_history` reports prior executed quantity and what would
+remain after the selected terminal close. The report includes remaining
+quantity, opening quote amount and opening commission by asset as
+exact fractions. Each preceding order must be recorded in the same lot
+with its terminal receipt. A zero-fill order contributes zero quantity.
+`history_sha256` identifies the enrolled scope, opening receipt and
+chronological close receipts used for the report.
+An order proven to start after the selected order ended does not affect
+the selected residual. Inspection checks at most 64 other intents for
+the lot. It omits this field when history is incomplete or conflicting
+and still reports the selected receipt. Verify ledger application and
+account cash separately.
+[Retained lot history verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#reconcile-the-local-terminal-lot-history)
+
 When both retained receipts report the recognized quote asset as margin,
 the allocation also includes `realized_pnl_comparison`. It compares the
 gross amount implied by the matched orders with the venue-reported gross

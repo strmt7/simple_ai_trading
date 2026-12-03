@@ -76,6 +76,7 @@ class FuturesOpeningReceipt:
     commissions: tuple[tuple[str, str], ...] = ()
     side: str | None = None
     commissions_by_trade: tuple[tuple[str, str, str], ...] = ()
+    order_updated_at_ms: int | None = None
 
     def observation(self) -> dict[str, str | None]:
         """Describe the original opening identity and native quantities."""
@@ -246,6 +247,7 @@ def futures_opening_receipt_for_close(
                 (fill.trade_id, fill.commission_asset, fill.commission)
                 for fill in opening.fills
             ),
+            order_updated_at_ms=open_order.updated_at_ms,
         )
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError, ArithmeticError):
         # The close receipt remains independently inspectable.

@@ -56,6 +56,7 @@ _COLUMNS = (
     "application_sha256",
 )
 _PENDING_PAGE_SIZE = 64
+_LOT_HISTORY_LIMIT = 64
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,16 @@ class ClosingApplicationResult:
 
 
 @dataclass(frozen=True)
+class FuturesLotHistory:
+    """Exact quantity reconciliation from the retained local order chain."""
+
+    prior_terminal_orders: int
+    prior_execution: Fraction
+    remaining_quantity: Fraction
+    history_sha256: str
+
+
+@dataclass(frozen=True)
 class ClosingRecoveryInspection:
     recovery_sha256: str | None
     local_intent_state: str
@@ -78,6 +89,7 @@ class ClosingRecoveryInspection:
     symbol: str
     terminal_evidence: ClosingRecoveryEvidence | None = None
     futures_opening_receipt: FuturesOpeningReceipt | None = None
+    futures_lot_history: FuturesLotHistory | None = None
 
 
 def pending_closing_client_ids(
@@ -177,6 +189,103 @@ def _source(
     )
 
 
+def _futures_lot_history(
+    connection: sqlite3.Connection,
+    store: PositionsStore,
+    scope: BinanceExecutionScope,
+    selected: _Source,
+    opening: FuturesOpeningReceipt,
+) -> FuturesLotHistory | None:
+    """Reconcile one retained USD-M order chain in the caller's snapshot.
+
+    Args:
+        connection: Read snapshot used for the selected recovery evidence.
+        store: Original position store and execution journal.
+        scope: Verified enrolled USD-M execution scope.
+        selected: Exact terminal close currently inspected.
+        opening: Matched retained receipt for that close's original opening.
+
+    Returns:
+        Exact local receipt consumption and residual quantity, or None when
+        the order chain cannot be reconciled. The chain is receipt evidence.
+        Ledger application and account cash attribution remain separate.
+    """
+    current = selected.evidence.execution
+    previous_end = opening.order_updated_at_ms
+    if previous_end is None:
+        return None
+    try:
+        siblings = connection.execute(
+            "SELECT client_id FROM close_intent WHERE position_id=? AND client_id!=? LIMIT ?",
+            (selected.position.id, selected.evidence.client_id, _LOT_HISTORY_LIMIT + 1),
+        ).fetchall()
+        if len(siblings) > _LOT_HISTORY_LIMIT:
+            return None
+        prior = []
+        opening_ids = (opening.client_order_id, opening.exchange_order_id)
+        for (client_id,) in siblings:
+            sibling = _source(connection, store, scope, client_id)
+            sibling_execution = sibling.evidence.execution
+            if sibling_execution.order.created_at_ms > current.order.updated_at_ms:
+                continue
+            position = sibling.position
+            if (
+                sibling.state != "RECORDED"
+                or (position.open_client_order_id, position.open_exchange_order_id)
+                != opening_ids
+                or (position.symbol, position.side)
+                != (selected.position.symbol, selected.position.side)
+                or sibling_execution.order.created_at_ms >= current.order.created_at_ms
+            ):
+                return None
+            prior.append(sibling)
+
+        prior.sort(key=lambda item: item.evidence.execution.order.created_at_ms)
+        sources = (*prior, selected)
+        full_quantity = remaining = Fraction(opening.filled_quantity)
+        margin_asset = opening.margin_asset or current.futures_margin_asset
+        order_ids = {opening.exchange_order_id}
+        trade_ids = {trade_id for trade_id, _, _ in opening.commissions_by_trade}
+        previous_start = None
+        for source in sources:
+            execution = source.evidence.execution
+            order = execution.order
+            new_trades = {fill.trade_id for fill in execution.fills}
+            reported_asset = execution.futures_margin_asset
+            if (
+                order.order_id in order_ids
+                or trade_ids.intersection(new_trades)
+                or Fraction(order.original_quantity) != remaining
+                or previous_end > order.created_at_ms
+                or previous_start == order.created_at_ms
+                or margin_asset is not None
+                and reported_asset is not None
+                and margin_asset != reported_asset
+            ):
+                return None
+            previous_start = order.created_at_ms
+            previous_end = order.updated_at_ms
+            margin_asset = margin_asset or reported_asset
+            order_ids.add(order.order_id)
+            trade_ids.update(new_trades)
+            remaining -= Fraction(execution.executed_quantity)
+        identity = {
+            "schema_version": 1,
+            "execution_scope_sha256": scope.digest(),
+            "opening_recovery_sha256": opening.recovery_sha256,
+            "closing_recovery_sha256s": [source.digest for source in sources],
+        }
+        return FuturesLotHistory(
+            len(prior),
+            full_quantity - remaining - Fraction(current.executed_quantity),
+            remaining,
+            hashlib.sha256(_encode(identity).encode()).hexdigest(),
+        )
+    except (sqlite3.Error, OSError, KeyError, TypeError, ValueError, ArithmeticError):
+        # Keep the selected receipt inspectable when adjacent records are unavailable.
+        return None
+
+
 def closing_recovery_sha256(
     store: PositionsStore, *, scope: BinanceExecutionScope, client_id: str
 ) -> str:
@@ -217,7 +326,7 @@ def inspect_closing_recovery(
     Returns:
         Request identity, current intent state and any verified terminal
         evidence and application status. A filled USD-M close may also include
-        its matching original opening receipt.
+        its matching original opening receipt and local terminal lot history.
 
     Raises:
         OpenIntentError: The selection or retained evidence is unavailable
@@ -262,6 +371,11 @@ def inspect_closing_recovery(
                 position=intent.position,
                 closing_evidence=source.evidence.execution,
             )
+            lot_history = (
+                _futures_lot_history(connection, store, scope, source, opening_receipt)
+                if opening_receipt is not None
+                else None
+            )
             return ClosingRecoveryInspection(
                 source.digest,
                 source.state,
@@ -270,6 +384,7 @@ def inspect_closing_recovery(
                 source.position.symbol,
                 terminal_evidence=source.evidence,
                 futures_opening_receipt=opening_receipt,
+                futures_lot_history=lot_history,
             )
     except (
         sqlite3.Error,
