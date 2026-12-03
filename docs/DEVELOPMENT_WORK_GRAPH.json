@@ -428,7 +428,9 @@
       "priority": 2,
       "scope_refs": [
         "src/simple_ai_trading/model_blueprint.py",
-        "docs/REVAMP_2026_11_09.md"
+        "src/simple_ai_trading/live_ai_assist.py",
+        "docs/REVAMP_2026_11_09.md",
+        "docs/review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors"
       ],
       "status": "planned",
       "title": "Stateful ensembles, local AI and LLM integration"

@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 import threading
 import time
-from typing import Callable, Mapping, Protocol, Sequence
+from typing import Callable, Iterable, Iterator, Mapping, Protocol, Sequence
 from urllib.request import Request, urlopen
 
 from .advanced_model import advanced_config_from_signature
@@ -174,6 +174,23 @@ def _bounded_count(value: object, *, name: str, maximum: int) -> int:
     if not 0 <= value <= maximum:
         raise ValueError(f"AI entry {name} is outside the bounded token budget")
     return value
+
+
+def _require_live_ai_token_budget(
+    prompt_count: object, output_count: object
+) -> tuple[int, int]:
+    """Return the provider's counts after checking the live AI review limits."""
+    prompt_tokens = _bounded_count(
+        prompt_count, name="prompt token count", maximum=_OLLAMA_CONTEXT_TOKENS
+    )
+    output_tokens = _bounded_count(
+        output_count, name="output token count", maximum=_OLLAMA_MAX_OUTPUT_TOKENS
+    )
+    if prompt_tokens <= 0 or output_tokens <= 0:
+        raise ValueError("AI entry decision token telemetry is empty")
+    if prompt_tokens + output_tokens > _OLLAMA_CONTEXT_TOKENS:
+        raise ValueError("AI entry decision exceeds the combined context budget")
+    return prompt_tokens, output_tokens
 
 
 def _bounded_json_value(value: object, *, depth: int = 0) -> object:
@@ -800,20 +817,7 @@ class LiveAIEntryDecision:
             or self.model_residency_status != "gpu_resident"
         ):
             raise ValueError("AI entry decision is not bound to the approved GPU model")
-        prompt_tokens = _bounded_count(
-            self.prompt_tokens,
-            name="prompt token count",
-            maximum=_OLLAMA_CONTEXT_TOKENS,
-        )
-        output_tokens = _bounded_count(
-            self.output_tokens,
-            name="output token count",
-            maximum=_OLLAMA_MAX_OUTPUT_TOKENS,
-        )
-        if prompt_tokens <= 0 or output_tokens <= 0:
-            raise ValueError("AI entry decision token telemetry is empty")
-        if prompt_tokens + output_tokens > _OLLAMA_CONTEXT_TOKENS:
-            raise ValueError("AI entry decision exceeds the combined context budget")
+        _require_live_ai_token_budget(self.prompt_tokens, self.output_tokens)
         return self
 
 
@@ -837,10 +841,21 @@ class LiveAIEntryProvider(Protocol):
 
 
 def _parse_provider_decision(
-    payload: object, *, expected_model: str
+    raw_response: bytes, *, expected_model: str
 ) -> LiveAIEntryDecision:
-    if not isinstance(payload, Mapping):
-        raise ValueError("Ollama response is not an object")
+    """Validate complete wire evidence before querying model residency.
+
+    Args:
+        raw_response: Bounded UTF-8 bytes from one Ollama chat response.
+        expected_model: Exact model name requested by the caller.
+
+    Returns:
+        Structured decision with the original wire digest and verified token counts.
+
+    Raises:
+        ValueError: The model, completion, result schema, or token budget differs.
+    """
+    payload = _strict_json_object(raw_response.decode("utf-8"))
     if payload.get("done") is not True:
         raise ValueError("Ollama response is incomplete")
     if payload.get("done_reason") != "stop":
@@ -883,6 +898,9 @@ def _parse_provider_decision(
         risk_multiplier != 0.0 or not _ADVERSE_REASON_CODES.intersection(codes)
     ):
         raise ValueError("AI adverse action lacks a zero-risk adverse reason")
+    prompt_tokens, output_tokens = _require_live_ai_token_budget(
+        payload.get("prompt_eval_count"), payload.get("eval_count")
+    )
     return LiveAIEntryDecision(
         action=action,
         risk_multiplier=risk_multiplier,
@@ -890,7 +908,9 @@ def _parse_provider_decision(
         reason_codes=codes,
         summary=summary.strip(),
         valid=True,
-        response_sha256=_canonical_sha256(payload),
+        response_sha256=hashlib.sha256(raw_response).hexdigest(),
+        prompt_tokens=prompt_tokens,
+        output_tokens=output_tokens,
     )
 
 
@@ -973,21 +993,7 @@ class OllamaLiveAIEntryProvider:
             raw_response = response.read(_MAX_PROVIDER_RESPONSE_BYTES + 1)
         if len(raw_response) > _MAX_PROVIDER_RESPONSE_BYTES:
             raise ValueError("Ollama response exceeds the bounded response budget")
-        payload = _strict_json_object(raw_response.decode("utf-8"))
-        decision = _parse_provider_decision(
-            payload,
-            expected_model=self.model,
-        )
-        prompt_tokens = _bounded_count(
-            payload.get("prompt_eval_count"),
-            name="prompt token count",
-            maximum=_OLLAMA_CONTEXT_TOKENS,
-        )
-        output_tokens = _bounded_count(
-            payload.get("eval_count"),
-            name="output token count",
-            maximum=_OLLAMA_MAX_OUTPUT_TOKENS,
-        )
+        decision = _parse_provider_decision(raw_response, expected_model=self.model)
         residency = inspect_ollama_model_residency(
             self.base_url,
             self.model,
@@ -1003,11 +1009,8 @@ class OllamaLiveAIEntryProvider:
             )
         return replace(
             decision,
-            response_sha256=hashlib.sha256(raw_response).hexdigest(),
             observed_model_digest=residency.digest,
             model_residency_status=residency.status,
-            prompt_tokens=prompt_tokens,
-            output_tokens=output_tokens,
         ).validated_for(case)
 
 
@@ -1053,8 +1056,15 @@ def _audit_case_and_decision(
         raw_case.get("prompt_contract") != LIVE_AI_ENTRY_PROMPT_CONTRACT
     ):
         raise ValueError(f"AI entry audit case schema is invalid at line {line_number}")
+    current_identity = case_schema_version == LIVE_AI_ENTRY_CASE_SCHEMA_VERSION
+    if current_identity and any(
+        raw_decision.get(name) is not None and type(raw_decision[name]) is not int
+        for name in ("prompt_tokens", "output_tokens")
+    ):
+        raise ValueError(
+            f"AI entry audit token telemetry is not integral at line {line_number}"
+        )
     try:
-        current_identity = case_schema_version == LIVE_AI_ENTRY_CASE_SCHEMA_VERSION
         case = LiveAIEntryCase(
             case_id=str(raw_case["case_id"]),
             schema_version=str(case_schema_version),
@@ -1137,14 +1147,10 @@ def _audit_case_and_decision(
     return case, decision
 
 
-def validate_live_ai_entry_audit_records(
-    values: Sequence[Mapping[str, object]],
-) -> tuple[dict[str, object], ...]:
-    """Verify a complete ordered audit chain supplied by any storage adapter."""
-
+def _iter_verified_live_ai_entry_audit(
+    values: Iterable[Mapping[str, object]], *, case_ids: set[str]
+) -> Iterator[dict[str, object]]:
     previous_sha256 = _ZERO_SHA256
-    case_ids: set[str] = set()
-    records: list[dict[str, object]] = []
     for line_number, value in enumerate(values, start=1):
         if not isinstance(value, Mapping):
             raise ValueError(f"AI entry audit record is invalid at line {line_number}")
@@ -1164,30 +1170,62 @@ def validate_live_ai_entry_audit_records(
         if case.case_id in case_ids:
             raise ValueError(f"AI entry audit repeats a case at line {line_number}")
         case_ids.add(case.case_id)
-        records.append(record)
         previous_sha256 = record_sha
-    return tuple(records)
+        yield record
 
 
-def load_live_ai_entry_audit(path: Path) -> tuple[dict[str, object], ...]:
-    """Load and semantically verify every append-only AI shadow record."""
+def validate_live_ai_entry_audit_records(
+    values: Sequence[Mapping[str, object]],
+) -> tuple[dict[str, object], ...]:
+    """Verify an ordered audit chain supplied by a storage adapter.
 
-    audit_path = Path(path)
-    if not audit_path.exists():
-        return ()
-    raw_records: list[dict[str, object]] = []
-    with audit_path.open("r", encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
-            if not line.strip():
-                raise ValueError(
-                    f"AI entry audit has a blank record at line {line_number}"
-                )
+    Args:
+        values: Complete ordered shadow audit records from the original chain.
+
+    Returns:
+        Verified mappings in original order.
+
+    Raises:
+        ValueError: A record, chain link, identity, or decision is invalid.
+    """
+    return tuple(_iter_verified_live_ai_entry_audit(values, case_ids=set()))
+
+
+def _read_live_ai_entry_audit(path: Path) -> Iterator[Mapping[str, object]]:
+    if not path.exists():
+        return
+    with path.open("r", encoding="utf-8") as handle:
+        lines = iter(lambda: handle.readline(_MAX_AUDIT_RECORD_BYTES + 1), "")
+        for line_number, line in enumerate(lines, start=1):
             if len(line.encode("utf-8")) > _MAX_AUDIT_RECORD_BYTES:
                 raise ValueError(
                     f"AI entry audit record is too large at line {line_number}"
                 )
-            raw_records.append(dict(_strict_json_object(line)))
-    return validate_live_ai_entry_audit_records(raw_records)
+            if not line.strip():
+                raise ValueError(
+                    f"AI entry audit has a blank record at line {line_number}"
+                )
+            yield _strict_json_object(line)
+
+
+def load_live_ai_entry_audit(path: Path) -> tuple[dict[str, object], ...]:
+    """Load and semantically verify every append-only AI shadow record.
+
+    Args:
+        path: Original UTF-8 JSON Lines audit path. A missing file is empty.
+
+    Returns:
+        Verified mappings in original chain order.
+
+    Raises:
+        OSError: The audit file cannot be read.
+        ValueError: A record, chain link, identity, or decision is invalid.
+    """
+    return tuple(
+        _iter_verified_live_ai_entry_audit(
+            _read_live_ai_entry_audit(Path(path)), case_ids=set()
+        )
+    )
 
 
 class _HashChainedReviewLog:
@@ -1195,15 +1233,22 @@ class _HashChainedReviewLog:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.previous_sha256 = _ZERO_SHA256
-        records = load_live_ai_entry_audit(self.path)
-        if records:
-            self.previous_sha256 = str(records[-1]["record_sha256"])
+        self._case_ids: set[str] = set()
+        for record in _iter_verified_live_ai_entry_audit(
+            _read_live_ai_entry_audit(self.path), case_ids=self._case_ids
+        ):
+            self.previous_sha256 = str(record["record_sha256"])
+
+    def contains(self, case_id: str) -> bool:
+        return case_id in self._case_ids
 
     def append(
         self, *, case: LiveAIEntryCase, review: LiveAIEntryReview, completed_at_ms: int
     ) -> None:
         if review.decision is None:
             raise ValueError("pending AI reviews cannot be audited as completed")
+        if self.contains(case.case_id):
+            raise ValueError("AI review case is already recorded")
         unsigned = {
             "schema_version": LIVE_AI_ENTRY_AUDIT_SCHEMA_VERSION,
             "previous_record_sha256": self.previous_sha256,
@@ -1221,6 +1266,7 @@ class _HashChainedReviewLog:
             handle.flush()
             os.fsync(handle.fileno())
         self.previous_sha256 = record_sha
+        self._case_ids.add(case.case_id)
 
 
 class AsyncLiveAIEntryReviewer:
@@ -1280,6 +1326,13 @@ class AsyncLiveAIEntryReviewer:
                 self._next_case is not None and self._next_case.case_id == case.case_id
             ):
                 return LiveAIEntryReview(case.case_id, "shadow_pending", None, 0.0)
+            if self._audit.contains(case.case_id):
+                return LiveAIEntryReview(
+                    case.case_id,
+                    "shadow_failure",
+                    _failed_decision("review already recorded in the local audit"),
+                    0.0,
+                )
             if self._next_case is not None:
                 return LiveAIEntryReview(
                     case.case_id,

@@ -231,7 +231,19 @@ def _application_recorded(
 def inspect_opening_recovery(
     journal: BinanceOpenIntentJournal, *, client_id: str | None = None
 ) -> OpeningRecoveryInspection:
-    """Observe the original request and any terminal receipt in one local snapshot."""
+    """Observe the original request and receipt in one local journal snapshot.
+
+    Args:
+        journal: Original opening-intent journal for the selected profile.
+        client_id: Exact selection, or None to inspect the unresolved opening.
+
+    Returns:
+        Scoped observation with the local intent state and any retained receipt or
+        application. A journal with no pending opening returns scope alone.
+
+    Raises:
+        OpenIntentError: The journal or selected evidence is unavailable or conflicts.
+    """
     try:
         with closing(journal._connect()) as connection:
             connection.execute("BEGIN")
@@ -274,7 +286,19 @@ def apply_zero_fill_opening_recovery(
     control: BinanceRuntimeControl,
     execution_enrollment_path: Path | None = None,
 ) -> None:
-    """Resolve the selected opening exactly once without inventing inventory."""
+    """Resolve the selected zero-fill opening under ownerless Stop.
+
+    Args:
+        store: Original owned position and journal directory.
+        client_id: Exact pending or previously applied opening client ID.
+        scope: Original enrolled product, origin and API-key identity.
+        expected_recovery_sha256: Digest of the retained terminal receipt.
+        control: Controller for the same profile with ownerless Stop latched.
+        execution_enrollment_path: Existing execution enrollment override, if used.
+
+    Raises:
+        OpenIntentError: The selected receipt, original ownership, or Stop conflicts.
+    """
     apply_opening_recovery(
         store,
         client_id=client_id,
@@ -296,7 +320,24 @@ def apply_opening_recovery(
     execution_enrollment_path: Path | None = None,
     allow_filled_spot: bool = True,
 ) -> OpenPosition | None:
-    """Commit an exact zero-fill resolution or terminal Spot lot under Stop."""
+    """Commit an exact zero-fill resolution or a terminal Spot lot under Stop.
+
+    Args:
+        store: Original owned position and journal directory.
+        client_id: Exact pending or previously applied opening client ID.
+        scope: Original enrolled product, origin and API-key identity.
+        expected_recovery_sha256: Digest of the retained terminal receipt.
+        control: Controller for the same profile with ownerless Stop latched.
+        execution_enrollment_path: Existing execution enrollment override, if used.
+        allow_filled_spot: Admit supported terminal Spot acquisition in addition
+            to zero-fill resolution.
+
+    Returns:
+        Newly applied or previously recorded Spot lot, or None for zero fills.
+
+    Raises:
+        OpenIntentError: Original ownership, Stop, evidence, or projections conflict.
+    """
     validate_opening_client_id(client_id)
     if (
         not isinstance(scope, BinanceExecutionScope)
@@ -452,7 +493,21 @@ def collect_opening_recovery(
     *,
     expected_request_sha256: str | None = None,
 ) -> TerminalFillEvidence | None:
-    """Query only the pending owned order, retain exact evidence, never submit/rearm."""
+    """Retain one original pending opening's terminal receipt.
+
+    Reuse an exact retained result before requesting a fresh order or trade page.
+
+    Args:
+        client: Reader bound to the original enrolled execution scope.
+        journal: Original opening-intent journal for the selected profile.
+        expected_request_sha256: Exact inspected request digest when supplied.
+
+    Returns:
+        Verified original receipt, or None if the journal has no pending opening.
+
+    Raises:
+        OpenIntentError: The order, original request, or retained evidence conflicts.
+    """
     scope = client.execution_scope()
     position = journal.pending_position(scope=scope)
     if position is None:

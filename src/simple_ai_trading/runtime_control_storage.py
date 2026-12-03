@@ -40,7 +40,15 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def validate_parent(path: Path) -> None:
-    """Reject redirected directory components before opening an authority file."""
+    """Check every parent directory of an authority file.
+
+    Args:
+        path: Candidate authority file with an existing parent directory.
+
+    Raises:
+        OSError: A parent cannot be inspected.
+        ValueError: A parent is redirected or is not an ordinary directory.
+    """
     for parent in reversed(path.absolute().parents):
         info = parent.lstat()
         if (
@@ -66,6 +74,17 @@ class FileIdentity:
 
     @classmethod
     def from_stat(cls, info: os.stat_result) -> FileIdentity:
+        """Extract a stable identity from an ordinary file's status.
+
+        Args:
+            info: File status from lstat or an already open handle.
+
+        Returns:
+            Filesystem device and inode of the ordinary file.
+
+        Raises:
+            ValueError: The resource is redirected, special, or lacks a stable ID.
+        """
         if (
             not stat.S_ISREG(info.st_mode)
             or getattr(info, "st_file_attributes", 0) & 0x400
@@ -75,16 +94,39 @@ class FileIdentity:
 
     @classmethod
     def at(cls, path: Path) -> FileIdentity:
+        """Read an ordinary file's identity without following path redirections.
+
+        Args:
+            path: File path within existing ordinary parent directories.
+
+        Returns:
+            Stable filesystem identity of the selected file.
+
+        Raises:
+            OSError: The path cannot be inspected.
+            ValueError: A path component or identity is invalid.
+        """
         validate_parent(path)
         return cls.from_stat(path.lstat())
 
     def verify(self, path: Path, handle: BinaryIO | None = None) -> None:
+        """Verify the current path and optional open handle against this identity.
+
+        Args:
+            path: Original enrolled path.
+            handle: Existing handle that must reference the same file when supplied.
+
+        Raises:
+            OSError: The path or handle cannot be inspected.
+            ValueError: A file identity differs or a path component is invalid.
+        """
         if self.at(path) != self or (
             handle is not None and self.from_stat(os.fstat(handle.fileno())) != self
         ):
             raise ValueError("runtime enrolled resource identity changed")
 
     def payload(self) -> list[int]:
+        """Return the persisted device and inode in that order."""
         return [self.device, self.inode]
 
 
@@ -114,7 +156,7 @@ class RuntimeStorageEnrollment:
             or re.fullmatch(r"[0-9a-f]{32}", self.store_id) is None
         ):
             raise ValueError("runtime enrollment store identity is invalid")
-        if self.state not in {"prepared", "ready"}:
+        if not isinstance(self.state, str) or self.state not in {"prepared", "ready"}:
             raise ValueError("runtime enrollment state is invalid")
         if not all(
             isinstance(getattr(self, name), FileIdentity) for name in _RESOURCE_NAMES
@@ -126,6 +168,7 @@ class RuntimeStorageEnrollment:
             raise ValueError("runtime enrollment resources must be independent files")
 
     def body(self) -> dict[str, object]:
+        """Return the canonical enrollment fields covered by the record digest."""
         return {
             "schema_version": ENROLLMENT_SCHEMA,
             "namespace": self.namespace,
@@ -138,6 +181,7 @@ class RuntimeStorageEnrollment:
         }
 
     def encoded(self) -> bytes:
+        """Return newline-terminated canonical JSON with the record digest."""
         body = self.body()
         return (
             _canonical(
@@ -150,6 +194,19 @@ class RuntimeStorageEnrollment:
     def read(
         cls, path: Path, *, allow_prepared: bool = False
     ) -> RuntimeStorageEnrollment:
+        """Read bounded, validated enrollment evidence from its ordinary file.
+
+        Args:
+            path: Original independent enrollment file.
+            allow_prepared: Admit a prepared record for inspection or recovery.
+
+        Returns:
+            Enrollment with its original namespace, store and resource identities.
+
+        Raises:
+            OSError: The file or parent cannot be read.
+            ValueError: The file identity, schema, integrity or state differs.
+        """
         identity = FileIdentity.at(path)
         with path.open("rb") as handle:
             identity.verify(path, handle)
@@ -157,7 +214,10 @@ class RuntimeStorageEnrollment:
             identity.verify(path, handle)
         if len(raw) > MAX_ENROLLMENT_BYTES:
             raise ValueError("runtime enrollment is oversized")
-        value = json.loads(raw, object_pairs_hook=_unique_object)
+        try:
+            value = json.loads(raw, object_pairs_hook=_unique_object)
+        except RecursionError as exc:
+            raise ValueError("runtime enrollment nesting is invalid") from exc
         fields = {
             "schema_version",
             "namespace",
@@ -174,8 +234,6 @@ class RuntimeStorageEnrollment:
         ):
             raise ValueError("runtime enrollment fields differ")
         recorded = value.pop("record_sha256")
-        if recorded != hashlib.sha256(_canonical(value)).hexdigest():
-            raise ValueError("runtime enrollment digest differs")
         resources = value["resources"]
         if not isinstance(resources, dict) or set(resources) != _RESOURCE_NAMES:
             raise ValueError("runtime enrollment resources differ")
@@ -191,6 +249,8 @@ class RuntimeStorageEnrollment:
             value["state"],
             **identities,
         )
+        if recorded != hashlib.sha256(_canonical(value)).hexdigest():
+            raise ValueError("runtime enrollment digest differs")
         if result.state != "ready" and not allow_prepared:
             raise ValueError(
                 "runtime storage enrollment is unfinished; explicit recovery is required"
@@ -198,6 +258,15 @@ class RuntimeStorageEnrollment:
         return result
 
     def prepare(self, path: Path) -> None:
+        """Create and flush a new prepared marker with exclusive file creation.
+
+        Args:
+            path: Unused marker path with existing ordinary parent directories.
+
+        Raises:
+            OSError: The file already exists or could not be written durably.
+            ValueError: The marker state or parent directory is invalid.
+        """
         if self.state != "prepared":
             raise ValueError("runtime enrollment must begin prepared")
         validate_parent(path)
@@ -208,6 +277,15 @@ class RuntimeStorageEnrollment:
             os.fsync(handle.fileno())
 
     def finish(self, path: Path) -> None:
+        """Publish the ready marker after the caller verifies the database commit.
+
+        Args:
+            path: Original path holding the exact prepared enrollment.
+
+        Raises:
+            OSError: The marker could not be read or replaced.
+            ValueError: The prepared enrollment differs or is invalid.
+        """
         if self.state != "prepared" or self.read(path, allow_prepared=True) != self:
             raise ValueError("runtime prepared enrollment changed")
         write_bytes_atomic(path, replace(self, state="ready").encoded(), mode=0o600)

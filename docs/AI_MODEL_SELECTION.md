@@ -204,24 +204,34 @@ after-cost uplift gate remains mandatory.
 
 ### Live Autonomous AI Boundary
 
-An approved model-level review enables one bounded background review worker for
-each exact directional Binance ML proposal. The prompt contains only bounded
-causal numbers and enums; Ollama must return exact structured JSON. Provider
-work is off the execution thread. Pending, failed, or older-than-five-minute
-reviews block only new exposure. Closes and deterministic risk controls keep the
-original ML side and never wait for AI. A valid shadow response cannot create,
-reverse, resize, or cancel an order.
+An approved model-level review uses one background worker with a bounded queue
+for exact directional Binance ML proposals. It sends causal inputs only. The
+prompt body is bounded to 3,584 UTF-8 bytes. The local provider returns exact
+structured JSON with positive token counts, at most 128 generated tokens and
+at most 4,096 combined tokens. The worker checks these counts before requesting
+model residency evidence and binds accepted decisions to the original response
+bytes and approved GPU-resident model digest. [Provider measurements](review/2026-12-02/runtime-architecture/research.md#local-provider-token-measurement)
+
+Pending, failed or stale reviews block new exposure. The maximum review age is
+configurable up to five minutes. Closes and deterministic controls continue
+without waiting for a provider response. The existing ML and owned execution
+paths retain order authority.
 `status --compact` and the Windows dashboard expose
 `shadow_idle`, `shadow_pending`, `shadow_approve`, `shadow_veto`,
 `shadow_cooldown`, or `shadow_failure` without implying order authority.
 
 Completed reviews are stored locally in
 `data/autonomous/ai-entry-reviews.jsonl` as a flushed, append-only SHA-256 hash
-chain. The exact case ID is carried into any resulting position and closed
-trade so prospective outcomes can be joined without date, symbol, or result
-guessing. `ai-uplift` verifies that chain, requires at least 90% causal coverage,
-and compares contiguous daily ML/AI returns. Its `--market-db` is mandatory:
-every admitted trade needs a complete one-second open-to-close path. Drawdown
+chain. The reader limits each text read before parsing JSON and validates the whole
+chain in order. Review startup retains the verified tip and case IDs. An
+already recorded case outside the in-memory result cache is reported without
+another provider call or audit entry. The original decision remains in the
+chain. [Audit and restart verification](review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors)
+
+The exact case ID flows into any resulting position and closed trade so
+prospective outcomes can be joined. `ai-uplift` verifies that chain, requires
+at least 90% causal coverage and compares contiguous daily ML/AI returns.
+Its required `--market-db` supplies one-second open-to-close paths. Drawdown
 uses each second's low for longs and high for shorts, charges all recorded fees
 at entry, and hash-binds the exact source rows. Missing, gapped, stale,
 post-entry, reused, accounting-incoherent, or non-GPU evidence fails closed.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from hashlib import sha256
 import json
 from pathlib import Path
 import threading
@@ -312,17 +313,20 @@ def test_provider_parser_is_exact_and_semantically_fail_closed() -> None:
             "summary": "Evidence covers modeled cost.",
         }
     )
+    response = {
+        "model": "qwen3:14b",
+        "done": True,
+        "done_reason": "stop",
+        "message": {"content": content},
+        "prompt_eval_count": 3968,
+        "eval_count": 128,
+    }
     parsed = _parse_provider_decision(
-        {
-            "model": "qwen3:14b",
-            "done": True,
-            "done_reason": "stop",
-            "message": {"content": content},
-        },
-        expected_model="qwen3:14b",
+        json.dumps(response).encode("utf-8"), expected_model="qwen3:14b"
     )
     assert parsed.action == "approve"
     assert parsed.risk_multiplier == 0.4
+    assert (parsed.prompt_tokens, parsed.output_tokens) == (3968, 128)
 
     invalid_contents = (
         content.replace('"action": "approve"', '"action": "APPROVE"'),
@@ -337,12 +341,9 @@ def test_provider_parser_is_exact_and_semantically_fail_closed() -> None:
     for invalid in invalid_contents:
         with pytest.raises(ValueError):
             _parse_provider_decision(
-                {
-                    "model": "qwen3:14b",
-                    "done": True,
-                    "done_reason": "stop",
-                    "message": {"content": invalid},
-                },
+                json.dumps({**response, "message": {"content": invalid}}).encode(
+                    "utf-8"
+                ),
                 expected_model="qwen3:14b",
             )
 
@@ -385,7 +386,9 @@ def test_provider_parser_rejects_non_natural_completion(
     if reason == "missing":
         payload.pop("done_reason")
     with pytest.raises(ValueError, match="incomplete|natural completion"):
-        _parse_provider_decision(payload, expected_model="qwen3:14b")
+        _parse_provider_decision(
+            json.dumps(payload).encode("utf-8"), expected_model="qwen3:14b"
+        )
 
 
 def test_approval_requires_bound_after_cost_model_evidence() -> None:
@@ -804,6 +807,10 @@ def test_ollama_provider_binds_response_to_digest_gpu_and_token_budget(
     assert decision.model_residency_status == "gpu_resident"
     assert decision.prompt_tokens == 321
     assert decision.output_tokens == 47
+    assert (
+        decision.response_sha256
+        == sha256(json.dumps(response_payload).encode("utf-8")).hexdigest()
+    )
     assert requests[0]["think"] is False
     assert requests[0]["options"]["num_ctx"] == 4_096
     assert requests[0]["options"]["num_predict"] == 128
@@ -858,6 +865,19 @@ def test_ollama_provider_binds_response_to_digest_gpu_and_token_budget(
     response_payload.pop("done_reason")
     with pytest.raises(ValueError, match="natural completion"):
         provider(_case(observed_at_ms=5_000))
+
+    response_payload["done_reason"] = "stop"
+    for prompt_count, output_count, error in (
+        (4096, 1, "combined context budget"),
+        (3969, 128, "combined context budget"),
+        (321, 0, "token telemetry is empty"),
+        (0, 47, "token telemetry is empty"),
+        (321, 129, "bounded token budget"),
+    ):
+        response_payload["prompt_eval_count"] = prompt_count
+        response_payload["eval_count"] = output_count
+        with pytest.raises(ValueError, match=error):
+            provider(_case(observed_at_ms=6_000))
 
 
 @pytest.mark.parametrize(
@@ -1220,3 +1240,44 @@ def test_queue_saturation_is_explicit_and_never_overwrites_pending_case(
     _wait_for_review(reviewer, second, "shadow_approve")
     assert reviewer.close(1.0)
     assert provider_calls == [first.case_id, second.case_id]
+
+
+def test_shadow_restart_preserves_completed_case_without_reusing_provider_tokens(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "entry-reviews.jsonl"
+    prior = _case(observed_at_ms=1_000)
+    fresh = _case(observed_at_ms=2_000)
+    provider_calls = []
+
+    def provider(case):
+        provider_calls.append(case.case_id)
+        return _approval()
+
+    original = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    try:
+        completed = _wait_for_review(original, prior, "shadow_approve")
+    finally:
+        assert original.close(1.0)
+    before = path.read_bytes()
+    audit = live_ai_assist_module._HashChainedReviewLog(path)
+    with pytest.raises(ValueError, match="case is already recorded"):
+        audit.append(
+            case=prior, review=completed, completed_at_ms=completed.completed_at_ms
+        )
+    assert path.read_bytes() == before
+
+    restarted = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    try:
+        repeated = restarted.review(prior)
+        assert repeated.status == "shadow_failure"
+        assert repeated.reason == "review already recorded in the local audit"
+        assert path.read_bytes() == before
+        _wait_for_review(restarted, fresh, "shadow_approve")
+    finally:
+        assert restarted.close(1.0)
+
+    assert provider_calls == [prior.case_id, fresh.case_id]
+    assert path.read_bytes().startswith(before)
+    records = live_ai_assist_module.load_live_ai_entry_audit(path)
+    assert [record["case"]["case_id"] for record in records] == provider_calls

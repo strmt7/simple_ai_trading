@@ -512,3 +512,21 @@ explicitly unavailable-module fixtures.
 | --- | ---: | --- |
 | Python 3.14 Decimal arithmetic | 200 | `1e4e3f1dcf7f23261b6de9edb64401d75ca4f91254d5439a63016179b5270623` |
 | Python 3.14 command line options | 200 | `6ede37b69e9cb9bec6ae04d8aae484f5b813c2ba7a66f931a92faacbf0553273` |
+
+## Bounded shadow audit inputs
+
+Python 3.14 documents the text stream line limit in characters. The shadow
+audit reads a bounded line, checks its UTF-8 byte budget and parses JSON after
+those checks. This retains normal text newline handling across hosts.
+[Text stream reading](https://docs.python.org/3.14/library/io.html#io.TextIOBase.readline)
+
+The Python time reference distinguishes wall-clock timestamps, which can move
+backward after a system adjustment, from a monotonic elapsed measurement.
+Shadow decisions retain both their observation and completion times. The
+verified replay rejects a completion that precedes its observation.
+[Wall clock](https://docs.python.org/3.14/library/time.html#time.time) · [Monotonic clock](https://docs.python.org/3.14/library/time.html#time.monotonic)
+
+| Primary document | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| Python 3.14 text I/O | 200 | `511f26edeb3f8359982877daa5fef0c6f2a083de0a0b281243a7b5010cf12ab0` |
+| Python 3.14 time functions | 200 | `a1f37e6fa51e5d27211e6a4f20114765263fdb6ce11f190ea3ea73b31d9cffd2` |

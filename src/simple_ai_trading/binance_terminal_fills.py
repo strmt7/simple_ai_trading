@@ -36,7 +36,17 @@ def _text(number: Decimal) -> str:
 
 
 def execution_id(value: object) -> str:
-    """Reject coercion and truncation when binding venue execution identities."""
+    """Return the canonical native order or trade identity.
+
+    Args:
+        value: Exact native integer or canonical digit string.
+
+    Returns:
+        Unsigned decimal identity with at most 30 digits.
+
+    Raises:
+        OpenIntentError: The value cannot bind an exact execution identity.
+    """
     parsed = parse_execution_id(value)
     if parsed is not None:
         return parsed
@@ -82,7 +92,15 @@ class TerminalFillEvidence:
 
 
 def terminal_fill_evidence_payload(evidence: TerminalFillEvidence) -> dict:
-    """Keep the canonical bytes of receipts without margin-asset evidence."""
+    """Serialize one verified fill receipt for storage and hashing.
+
+    Args:
+        evidence: Validated terminal order and fills in their native units.
+
+    Returns:
+        Receipt fields. Missing margin-asset evidence keeps the original schema
+        and canonical identity.
+    """
     payload = asdict(evidence)
     if evidence.futures_margin_asset is None:
         del payload["futures_margin_asset"]
@@ -90,6 +108,15 @@ def terminal_fill_evidence_payload(evidence: TerminalFillEvidence) -> dict:
 
 
 def terminal_fill_observation(evidence: TerminalFillEvidence) -> dict:
+    """Summarize one verified fill receipt for inspection.
+
+    Args:
+        evidence: Validated terminal order and fills in their native units.
+
+    Returns:
+        Order status, executed and quote amounts, fill count, per-asset commission,
+        and any complete reported margin-asset evidence.
+    """
     observation = {
         "status": evidence.order.status,
         "executed_quantity": evidence.executed_quantity,
@@ -103,6 +130,14 @@ def terminal_fill_observation(evidence: TerminalFillEvidence) -> dict:
 
 
 def terminal_spot_fill_rows(evidence: TerminalFillEvidence) -> list[dict[str, str]]:
+    """Project retained Spot fills into the shared acknowledgement fields.
+
+    Args:
+        evidence: Verified terminal Spot receipt selected by the caller.
+
+    Returns:
+        Fill rows preserving native identity, quantities, quote cash and commission.
+    """
     return [
         {
             "tradeId": fill.trade_id,
@@ -123,6 +158,20 @@ def validate_terminal_order(
     *,
     closing_client_id: str | None = None,
 ) -> TerminalOrder:
+    """Bind one terminal native order to its original owned request.
+
+    Args:
+        requested: Original position template with market, side and quantity.
+        scope: Exact enrolled venue product and API-key identity.
+        order: Reported venue order fields for the original request.
+        closing_client_id: Exact owned close client ID for a reduction, if selected.
+
+    Returns:
+        Verified order ID, terminal state, quantities and Unix millisecond timestamps.
+
+    Raises:
+        OpenIntentError: An original identity, amount, terminal status or time differs.
+    """
     if not isinstance(scope, BinanceExecutionScope):
         raise OpenIntentError("terminal recovery requires an execution scope")
     BinanceOpenIntentJournal._request(requested, scope)
@@ -198,7 +247,22 @@ def validate_terminal_fills(
     *,
     closing_client_id: str | None = None,
 ) -> TerminalFillEvidence:
-    """Require exact totals and native commissions, never a guessed fee conversion."""
+    """Reconcile one native trade page against the verified terminal order.
+
+    Args:
+        requested: Original position template with market, side and quantity.
+        scope: Exact enrolled venue product and API-key identity.
+        order: Reported venue order fields for the original request.
+        trades: At most 1,000 native trade rows for the selected order.
+        closing_client_id: Exact owned close client ID for a reduction, if selected.
+
+    Returns:
+        Exact cumulative evidence with ordered trade IDs, commission by asset and
+        the reported futures margin asset when every fill identifies it.
+
+    Raises:
+        OpenIntentError: Native execution, chronology or cumulative totals conflict.
+    """
     terminal = validate_terminal_order(
         requested, scope, order, closing_client_id=closing_client_id
     )

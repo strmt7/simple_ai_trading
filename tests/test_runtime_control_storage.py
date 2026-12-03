@@ -254,7 +254,15 @@ def test_interrupted_bootstrap_rolls_back_and_never_invents_recoverable_state(
 
 @pytest.mark.parametrize(
     "corruption",
-    ["duplicate", "oversized", "digest", "boolean_identity", "unknown_field"],
+    [
+        "duplicate",
+        "oversized",
+        "digest",
+        "boolean_identity",
+        "unknown_field",
+        "deeply_nested",
+        "invalid_state_type",
+    ],
 )
 def test_malformed_enrollment_cannot_authorize_access(control, corruption):
     enrolled(control)
@@ -264,6 +272,9 @@ def test_malformed_enrollment_cannot_authorize_access(control, corruption):
         raw = b'{"state":"ready",' + raw[1:]
     elif corruption == "oversized":
         raw = b" " * (storage.MAX_ENROLLMENT_BYTES + 1)
+    elif corruption == "deeply_nested":
+        depth = storage.MAX_ENROLLMENT_BYTES // 4
+        raw = b"[" * depth + b"null" + b"]" * depth
     else:
         if corruption == "digest":
             body["record_sha256"] = "0" * 64
@@ -271,13 +282,18 @@ def test_malformed_enrollment_cannot_authorize_access(control, corruption):
             body.pop("record_sha256")
             if corruption == "boolean_identity":
                 body["resources"]["database"][0] = True
+            elif corruption == "invalid_state_type":
+                body["state"] = ["ready"]
             else:
                 body["unknown"] = "value"
             body["record_sha256"] = hashlib.sha256(storage._canonical(body)).hexdigest()
         raw = json.dumps(body).encode()
     control.enrollment_path.write_bytes(raw)
+    with pytest.raises(ValueError):
+        storage.RuntimeStorageEnrollment.read(control.enrollment_path)
     with pytest.raises(control.error):
         control.snapshot()
+    assert control.enrollment_path.read_bytes() == raw
 
 
 def test_unused_mutex_paths_are_not_retained_forever(tmp_path):
@@ -481,12 +497,19 @@ def test_actual_child_exit_preserves_uncertainty_and_allows_only_exact_committed
 ):
     from tools.cocoindex_agent_search import run_captured_process
 
+    source = Path(storage.__file__).resolve().parents[1]
     worker = """
 import os, sys
+from pathlib import Path
+
+source, kind, database, policy, phase = sys.argv[1:]
+sys.path.insert(0, source)
+from simple_ai_trading import runtime_control_storage as storage
 from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
 from simple_ai_trading.polymarket_runtime_control import PolymarketRuntimeControl
-from simple_ai_trading.runtime_control_storage import RuntimeStorageEnrollment
-kind, database, policy, phase = sys.argv[1:]
+
+assert Path(storage.__file__).is_relative_to(source)
+RuntimeStorageEnrollment = storage.RuntimeStorageEnrollment
 factory = BinanceRuntimeControl if kind == 'BinanceRuntimeControl' else PolymarketRuntimeControl
 control = factory(database, enrollment_path=policy)
 if phase == 'after_commit':
@@ -503,10 +526,12 @@ raise AssertionError('worker unexpectedly survived the selected exit stage')
     result = run_captured_process(
         [
             sys.executable,
+            "-I",
             "-X",
             "utf8",
             "-c",
             worker,
+            str(source),
             type(control).__name__,
             str(control.ledger_path),
             str(control.enrollment_path),

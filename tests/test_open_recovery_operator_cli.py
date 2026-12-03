@@ -267,3 +267,47 @@ def test_opening_collection_failures_preserve_uncertainty_and_close_the_worker(
     assert journal.entry_block_reason() == "unresolved_opening_intents=1"
     assert control.snapshot() == stopped
     assert not store.open_path.exists() and not store.ledger_path.exists()
+
+
+def test_opening_read_reports_uncertainty_after_a_local_retention_error(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads
+):
+    from simple_ai_trading import binance_open_recovery_cli as operator
+
+    requested, scope, order, trades = _case()
+    store = PositionsStore(tmp_path)
+    journal = store.opening_intents
+    journal.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    stopped = control.snapshot()
+    marker = native_reads[0](order, trades, "normal")
+    collect = _collection_args(store, capsys)
+    runtime = _recovery_runtime(monkeypatch, "spot")
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    real_collect = operator.collect_stopped_opening_recovery
+    private_detail = "fixture-path-retention-error"
+
+    def interrupted(*args, **kwargs):
+        real_collect(*args, **kwargs)
+        raise OSError(private_detail)
+
+    monkeypatch.setattr(operator, "collect_stopped_opening_recovery", interrupted)
+    assert cli.main(collect) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and private_detail not in captured.err
+    report = json.loads(captured.err)
+    assert report["status"] == "unavailable"
+    assert report["collection_outcome"] == "unknown"
+    assert report["account_queried"] is True
+    assert (
+        report["order_read_state"] == report["trades_read_state"] == "response_received"
+    )
+    assert report["retained_evidence"] is None
+    assert report["order_submitted"] is False and report["rearmed"] is False
+    assert marker.read_text().splitlines() == [
+        "GET /api/v3/order",
+        "GET /api/v3/myTrades",
+    ]
+    assert len(inspect_opening_recovery(journal).recovery_sha256) == 64
+    assert control.snapshot() == stopped
+    assert not store.open_path.exists() and not store.ledger_path.exists()

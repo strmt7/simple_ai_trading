@@ -302,6 +302,12 @@ again before dispatch. Cached evidence is available locally. Collection retains
 UNKNOWN and the existing Stop state for later reconciliation.
 [Opening collection verification](review/2026-12-01/stopped-opening-collection/review.md)
 
+If local storage becomes unavailable after a read, the command preserves the
+observed order and trade read states and reports `collection_outcome: unknown`.
+When retention is unconfirmed, `retained_evidence` is null. Inspect the same
+original journal to verify any committed receipt and obtain its digest.
+[Failure verification](review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors)
+
 Apply exact terminal evidence under the same ownerless Stop and original
 execution enrollment. Use the client ID, scope digest and recovery digest
 returned by inspection.

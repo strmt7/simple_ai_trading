@@ -151,7 +151,22 @@ def collect_closing_recovery(
     client_id: str,
     expected_request_sha256: str | None = None,
 ) -> ClosingRecoveryEvidence | None:
-    """Retain one exact pending close's terminal fills; never submit or release it."""
+    """Retain one original pending close's terminal receipt.
+
+    Reuse an exact retained result before requesting a fresh order or trade page.
+
+    Args:
+        client: Reader bound to the original enrolled execution scope.
+        store: Original position store and execution journal.
+        client_id: Exact client ID of the pending owned reduction.
+        expected_request_sha256: Exact inspected request digest when supplied.
+
+    Returns:
+        Verified original receipt, or None when the selected pending close is absent.
+
+    Raises:
+        OpenIntentError: The order, original request, or retained evidence conflicts.
+    """
     validate_closing_client_id(client_id)
     if expected_request_sha256 is not None and (
         not isinstance(expected_request_sha256, str)

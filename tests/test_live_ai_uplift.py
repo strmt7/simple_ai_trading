@@ -254,22 +254,72 @@ def test_semantic_audit_loader_rejects_rehashed_risk_cap_violation(
         load_live_ai_entry_audit(path)
 
 
-def test_semantic_audit_loader_rejects_rehashed_empty_provider_telemetry(
+@pytest.mark.parametrize(
+    ("field", "count", "message"),
+    [
+        ("prompt_tokens", 0, "token telemetry is empty"),
+        ("prompt_tokens", True, "token telemetry is not integral"),
+        ("output_tokens", 3.75, "token telemetry is not integral"),
+        ("prompt_tokens", "321", "token telemetry is not integral"),
+    ],
+)
+def test_semantic_audit_loader_rejects_rehashed_invalid_provider_telemetry(
     tmp_path: Path,
+    field: str,
+    count: object,
+    message: str,
 ) -> None:
     case = _case(1_000)
     record = _record(
         case, _decision("approve"), completed_at_ms=2_000, previous="0" * 64
     )
-    record["decision"]["prompt_tokens"] = 0
+    record["decision"][field] = count
     unsigned = dict(record)
     unsigned.pop("record_sha256")
     record["record_sha256"] = _canonical_sha256(unsigned)
     path = tmp_path / "audit.jsonl"
     path.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="token telemetry is empty"):
+    with pytest.raises(ValueError, match=message):
         load_live_ai_entry_audit(path)
+
+
+@pytest.mark.parametrize(
+    ("oversized", "message"),
+    [(True, "record is too large at line 1"), (False, "blank record at line 1")],
+)
+def test_audit_reader_bounds_each_line_before_json_decoding(
+    tmp_path, monkeypatch, oversized, message
+):
+    from io import StringIO
+    from simple_ai_trading import live_ai_assist
+
+    path = tmp_path / "audit.jsonl"
+    path.touch()
+    cap = live_ai_assist._MAX_AUDIT_RECORD_BYTES
+    calls = []
+
+    class BoundedReader(StringIO):
+        def __iter__(self):
+            pytest.fail("Audit lines must use an explicit read limit")
+
+        def readline(self, size=-1):
+            calls.append(size)
+            assert size == cap + 1
+            return super().readline(size)
+
+    normal_open = Path.open
+
+    def monitored_open(target, *args, **kwargs):
+        if target == path:
+            data = "{" + "é" * cap + "\n" if oversized else "\n"
+            return BoundedReader(data)
+        return normal_open(target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", monitored_open)
+    with pytest.raises(ValueError, match=message):
+        load_live_ai_entry_audit(path)
+    assert calls == [cap + 1]
 
 
 def test_materializer_rejects_review_completed_after_entry() -> None:

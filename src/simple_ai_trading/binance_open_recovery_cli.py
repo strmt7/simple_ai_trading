@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 
 from .binance_api_contract import BinanceAPIError
@@ -195,17 +196,31 @@ def run_open_recovery(
         )
         return 0, payload
     except (OpenIntentError, RuntimeControlError, BinanceAPIError) as exc:
-        read_payload(payload, progress)
-        payload.update(status="unavailable", message=str(exc))
-        if action == "collect" and progress.order_state != "not_started":
-            payload["collection_outcome"] = "unknown"
-            if payload.get("retained_evidence") is False:
-                payload["retained_evidence"] = None
-        return 2, payload
+        message = str(exc)
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError):
+        message = (
+            "Local opening recovery storage or scope is unavailable. "
+            "Preserve the original files and inspect the same opening."
+        )
+    read_payload(payload, progress)
+    payload.update(status="unavailable", message=message)
+    if action == "collect" and progress.order_state != "not_started":
+        payload["collection_outcome"] = "unknown"
+        if payload.get("retained_evidence") is False:
+            payload["retained_evidence"] = None
+    return 2, payload
 
 
 def command_recover_open(args: argparse.Namespace, *, load_runtime_fn=None) -> int:
-    """Render the operator result without loading strategy handlers."""
+    """Render one opening recovery result for the selected profile.
+
+    Args:
+        args: Parsed opening recovery action, profile and output format.
+        load_runtime_fn: Optional private configuration loader for collection.
+
+    Returns:
+        Zero for a completed action or two with an unavailable result on stderr.
+    """
     status, payload = run_open_recovery(args, load_runtime_fn=load_runtime_fn)
     output = sys.stdout if status == 0 else sys.stderr
     if args.json:

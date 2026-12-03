@@ -180,6 +180,11 @@ jobs:
             tests/test_impact_absorption_ai_runtime.py::test_worker_session_rejects_unrepresentable_wait_before_starting \
             tests/test_impact_absorption_ai_worker.py::test_worker_provider_phases_share_one_operation_window \
             tests/test_impact_absorption_ai_runtime.py::test_declared_model_preload_charges_the_original_operation_window \
+            tests/test_live_ai_assist.py::test_ollama_provider_binds_response_to_digest_gpu_and_token_budget \
+            tests/test_live_ai_assist.py::test_shadow_restart_preserves_completed_case_without_reusing_provider_tokens \
+            tests/test_live_ai_uplift.py::test_audit_reader_bounds_each_line_before_json_decoding \
+            tests/test_live_ai_uplift.py::test_semantic_audit_loader_rejects_rehashed_invalid_provider_telemetry \
+            tests/test_runtime_control_storage.py::test_malformed_enrollment_cannot_authorize_access \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_configuration_status_is_local_and_redacts_credentials \
             tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules \
@@ -341,6 +346,10 @@ jobs:
             "tests/test_close_recovery_cli.py"
             "tests/test_binance_open_application.py"
             "tests/test_open_recovery_operator_cli.py"
+            "tests/test_live_ai_assist.py::test_shadow_restart_preserves_completed_case_without_reusing_provider_tokens"
+            "tests/test_live_ai_uplift.py::test_audit_reader_bounds_each_line_before_json_decoding"
+            "tests/test_runtime_control_storage.py::test_malformed_enrollment_cannot_authorize_access"
+            "tests/test_runtime_control_storage.py::test_actual_child_exit_preserves_uncertainty_and_allows_only_exact_committed_recovery"
             "tests/test_spot_roundtrip_execution.py"
             "tests/test_spot_roundtrip_cli.py"
             "tests/test_binance_account_validation.py"

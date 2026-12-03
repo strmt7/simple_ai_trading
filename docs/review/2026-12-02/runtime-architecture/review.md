@@ -1573,3 +1573,75 @@ routes and the same digest.
 | `binance_close_application_cli.py` | Exact order economics in the inspected receipt | `d34b3a034ced7bfb54f93c9e48568f17e0f57dd3` |
 | `binance_recovery_cli_support.py` | Deferred configuration, authority binding and read observations | `8fb0dcc5c249321aa43cd642836caf92fcd65a71` |
 | `runtime_control.py` | Enrollment, leases and consistent Stop completion | `bdb9a167c3e1f10e2c1b150a2989c7740fb3410d` |
+
+## Bounded shadow audit and recovery errors
+
+The live shadow provider checks positive integer input and output telemetry,
+the 128-token output cap and the 4,096-token combined context before a model
+residency query. The original implementation queried residency for a complete
+response with an excessive combined count or an empty count. Injected
+responses exercised the exact context limit, one-token overflow, invalid
+completion and exact wire digest. The same budget checker validates the
+stored decision. [Ollama response fields](research.md#local-provider-token-measurement)
+
+The audit reader bounds each text line before parsing JSON and verifies each
+record in chain order. Startup keeps the validated case IDs and tip. Measured
+token counts in current records require integers. A restarted reviewer reports an already
+recorded case without another provider request or journal append. The synthetic
+restart kept the original bytes, added one fresh case, and preserved a valid
+chain. The legacy audit fixtures still validate.
+[Shadow operation](../../../AI_MODEL_SELECTION.md#live-autonomous-ai-boundary) · [Text and timing sources](research.md#bounded-shadow-audit-inputs)
+
+A synthetic 512-record audit occupied 1,369,384 bytes. Both implementations
+verified the same file digest and chain tip. Traced Python allocations at
+startup peaked at 5,644,528 bytes before the change and 165,632 bytes after it.
+The retained allocation increased from 65,921 bytes to 115,523 bytes for the
+case identities that prevent repeated provider calls.
+
+A malformed enrollment value now reaches the normal unavailable outcome on
+both venue controllers. Locked Python 3.11 reproduced decoder recursion on a
+bounded but deeply nested record. A malformed state type failed on both
+tested interpreters. The reader verifies schema and identity shape before
+hashing the fixed record shape, and the original file remains available for
+operator investigation. The child-exit tests explicitly load the selected
+package for both sides of the enrollment commit.
+[Enrollment recovery](../../../RUNTIME_CONTROL_STORAGE.md#interrupted-enrollment)
+
+When a synthetic owned opening collector retained both selected responses and
+then reported a local storage error, the CLI returned structured uncertainty.
+It preserved the observed reads, retained the exact receipt and withheld the
+raw storage error. A new local inspection confirmed the receipt while Stop and
+inventory stayed in their original state.
+[Opening operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#recover-a-pending-opening)
+
+The exact terminal open and close interfaces now use the same function
+documentation format. Their contracts name the original selection, asset
+units, transaction and retry effects, deadlines and caller-visible errors.
+[Function contract standard](../../../../CONTRIBUTING.md#function-contract-example)
+
+The focused Python 3.13 scope passed 489 tests with one skip. Four targeted
+Python 3.11 checks added coverage of blank audit records and bounded enrollment
+decoding. The combined reports covered all 59 changed executable lines. The
+locked Python 3.11 source scope passed 185 cases with one skip. The offline
+installed Python 3.14 wheel passed 160 cases after verification against every
+installed Python module. The source archive retained the revised tests and
+the wheel description matched the README bytes.
+
+The full Python 3.13 run passed 11,815 tests with 91 skips and zero errors.
+The eight failing cases matched the original-input identity digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The full JUnit SHA-256 was
+`c0d55e9fedbfa69082c06f8af7ee81b7afb5a9a60a922df02988221fece1d042`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The tested wheel SHA-256 was
+`a66881c2061c7e68d80e9a2526a99221ace12a4ee57f564e24d3dcefe8629d17`.
+The source archive SHA-256 was
+`d7e894b25e22510f85d09f99612821ed887ae370cbfa61def9787848f18a1c18`.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `live_ai_assist.py` | Token admission, audit, and restart without repeated generation | `8a3a920968258d2341d0cca4add5eef87ae85d9d` |
+| `runtime_control_storage.py` | Bounded enrollment shape and original authority | `2244df40cd871a2ec3f366e674be2c0ac06724c1` |
+| `binance_open_recovery_cli.py` | Observable state when local retention has an error | `f9e12d509c56a12d4f931e6912bfc447b2818532` |
+| `binance_terminal_fills.py` | Exact order, fills, and native-unit interface descriptions | `a519aee3a66d5a6caad150e2874cf3e9c9a5f7f6` |

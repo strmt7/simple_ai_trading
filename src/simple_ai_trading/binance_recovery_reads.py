@@ -97,6 +97,21 @@ class BinanceRecoveryReadClient:
         timeout_seconds: float = 20.0,
         progress: RecoveryReadProgress | None = None,
     ):
+        """Bind one owned request and its deadline to a read-only HTTP worker.
+
+        Args:
+            scope: Original product, origin, and key identity.
+            symbol: Canonical symbol from the original owned request.
+            client_id: Exact original opening or closing client ID.
+            api_key: Key matching the enrolled fingerprint.
+            api_secret: Nonempty signing secret supplied for this read session.
+            recv_window_ms: Signed request receive window from 1 to 60,000 ms.
+            timeout_seconds: Aggregate order and trade read budget from 1 to 60 seconds.
+            progress: Optional read observations to update during this session.
+
+        Raises:
+            OpenIntentError: The scope, selection, credentials or limits are invalid.
+        """
         if not isinstance(scope, BinanceExecutionScope):
             raise OpenIntentError("recovery reads require the original execution scope")
         if (
@@ -152,6 +167,7 @@ class BinanceRecoveryReadClient:
         )
 
     def execution_scope(self) -> BinanceExecutionScope:
+        """Return the enrolled scope bound to this read session."""
         return self._scope
 
     def _selection(self, symbol, expected_scope):
@@ -207,6 +223,21 @@ class BinanceRecoveryReadClient:
         | SpotQuoteOrderBinding
         | None = None,
     ):
+        """Read the selected owned order by its original client ID once.
+
+        Args:
+            symbol: Canonical symbol from the original request.
+            orig_client_order_id: Exact client ID bound when the reader was created.
+            expected_scope: Original enrolled scope.
+            expected_order_binding: Optional full identity and order-shape constraint.
+
+        Returns:
+            Native order fields after exact identity validation.
+
+        Raises:
+            OpenIntentError: The selection, request count, or identity is invalid.
+            BinanceAPIError: The bounded read or full order binding fails.
+        """
         with self._reads:
             self._selection(symbol, expected_scope)
             if self._order_read or orig_client_order_id != self._client_id:
@@ -257,6 +288,20 @@ class BinanceRecoveryReadClient:
         return result
 
     def get_order_trades(self, symbol, *, order_id, expected_scope):
+        """Read at most one page of trades for the exact observed order.
+
+        Args:
+            symbol: Canonical symbol from the original request.
+            order_id: Native order identity established by the order read.
+            expected_scope: Original enrolled scope.
+
+        Returns:
+            Up to 1,000 native rows for subsequent terminal fill reconciliation.
+
+        Raises:
+            OpenIntentError: The order, scope, request count, or page shape is invalid.
+            BinanceAPIError: The bounded read fails or exceeds its deadline.
+        """
         with self._reads:
             self._selection(symbol, expected_scope)
             identity = parse_execution_id(order_id)
@@ -283,6 +328,11 @@ class BinanceRecoveryReadClient:
         return result
 
     def close(self):
+        """Clear the held credentials and close the owned HTTP worker.
+
+        Raises:
+            OpenIntentError: Owned worker cleanup cannot be verified.
+        """
         self._closed = True
         self._key, self._secret = "", b""
         try:
