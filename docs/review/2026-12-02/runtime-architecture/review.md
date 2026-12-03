@@ -504,3 +504,42 @@ sources. Start with venue API contracts, process lifetime and durable storage.
 Then add native installation and accessibility, evaluation methodology and
 product comparisons. Bind decisions to retained source receipts, local source
 and tests. [Primary-source research](research.md) · [Research procedure](../../../CRAWL4AI_RESEARCH.md) · [Release guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md)
+
+## Semantic search across Python versions
+
+The predecessor failed in the normal Python 3.13 launcher when it imported
+the pinned Python 3.11 provider's `msgspec` extension into the launcher.
+The provider's executable itself still worked. Configuration, daemon
+handshake and graceful exit now use bounded subprocesses in the provider's
+own environment. They preserve the launcher import path and environment.
+The supervisor distinguishes a daemon that declines a handshake from a
+launcher or provider failure. Graceful exit targets the original runtime
+and checks its recorded process ID. Fallback waits for or terminates the
+original child process. The existing Windows owned job covers its original
+process tree.
+
+The Python 3.13 launcher refreshed the copied semantic index in temporary
+storage. It indexed 2,319 files and 58,756 chunks at the staged packaging
+snapshot. A Python 3.11 baseline and the Python 3.13 and 3.14 candidates
+then returned identical bytes for the same three-result semantic query.
+All three daemon instances accepted the graceful stop and their processes,
+PID files and sockets were gone after the query. Output SHA-256
+`88ec8b613491d5ea8418c45c8881c0d7d847912674ae0115604bf72a4adc1afe`.
+Python 3.11, 3.13 and installed 3.14 each passed 204 tool and workflow
+tests with six platform skips. The focused run covered all 65 changed
+executable lines. The cross-interpreter daemon rehearsal used Linux.
+[CPython and publisher research](research.md#embedded-package-metadata-and-python-abi)
+
+At `af3cbbe0509dd37ea56f724f33a9e8309077527b`, the 5,752 tracked paths
+included 2,200 Python files with 1,058,748 physical lines. Locked CPython
+3.11.18 compiled every Python file from its Git blob without a syntax
+failure. The ordered path and content digest is
+`0a0ac8fa3e5aca1e988d8ea292f59a9c36a7e356ce0026f53920bb652a6cba1c`.
+The semantic audit retains exact reviewed ranges and covers part of that
+inventory.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `tools/cocoindex_agent_search.py` | Provider process launch, settings, readiness and original child cleanup | `b0f73d5a2db6ffde283d24edc258137415bed325` |
+| `tools/_cocoindex_runtime.py` | Pinned interpreter settings and daemon protocol | `b5c76248977e2bf9b52a25de20f7758f2fe516f9` |
+| `tests/test_cocoindex_agent_search.py` | Matched and failed responses, process identity and timeout propagation | `fa4603719efaf1bd45011473fe659708db6e799a` |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -12,7 +13,7 @@ from unittest import mock
 
 import pytest
 
-from tools import cocoindex_agent_search
+from tools import _cocoindex_runtime, cocoindex_agent_search
 
 
 def test_package_pin_and_hashes_are_exact() -> None:
@@ -462,16 +463,12 @@ def test_project_settings_match_generic_mirror_policy(
         save_project_settings=mock.Mock(),
     )
 
-    monkeypatch.setattr(
-        cocoindex_agent_search, "prepend_venv_site_package_paths", mock.Mock()
+    monkeypatch.setitem(sys.modules, "cocoindex_code.settings", settings_module)
+    changed = _cocoindex_runtime.configure_project(
+        context.mirror_repo,
+        list(cocoindex_agent_search.MIRROR_INCLUDE_PATTERNS),
+        list(cocoindex_agent_search.MIRROR_EXCLUDE_PATTERNS),
     )
-    monkeypatch.setattr(
-        cocoindex_agent_search.importlib,
-        "import_module",
-        mock.Mock(return_value=settings_module),
-    )
-
-    changed = cocoindex_agent_search.ensure_project_settings_match_mirror(context)
 
     assert changed
     assert project_settings.include_patterns == list(
@@ -509,16 +506,12 @@ def test_project_settings_match_mirror_policy_idempotently(
         save_project_settings=mock.Mock(),
     )
 
-    monkeypatch.setattr(
-        cocoindex_agent_search, "prepend_venv_site_package_paths", mock.Mock()
+    monkeypatch.setitem(sys.modules, "cocoindex_code.settings", settings_module)
+    changed = _cocoindex_runtime.configure_project(
+        context.mirror_repo,
+        list(cocoindex_agent_search.MIRROR_INCLUDE_PATTERNS),
+        list(cocoindex_agent_search.MIRROR_EXCLUDE_PATTERNS),
     )
-    monkeypatch.setattr(
-        cocoindex_agent_search.importlib,
-        "import_module",
-        mock.Mock(return_value=settings_module),
-    )
-
-    changed = cocoindex_agent_search.ensure_project_settings_match_mirror(context)
 
     assert not changed
     settings_module.save_project_settings.assert_not_called()
@@ -1817,32 +1810,20 @@ def test_stop_owned_daemon_waits_for_started_process(
         wait=mock.Mock(return_value=None),
         kill=mock.Mock(),
     )
-    stop_daemon = mock.Mock()
-
+    stop = mock.Mock(return_value=True)
     monkeypatch.setattr(
         cocoindex_agent_search, "daemon_pid", mock.Mock(return_value=12345)
     )
-    monkeypatch.setattr(
-        cocoindex_agent_search, "prepend_venv_site_package_paths", mock.Mock()
-    )
-    monkeypatch.setattr(
-        cocoindex_agent_search,
-        "importlib",
-        SimpleNamespace(
-            import_module=mock.Mock(
-                return_value=SimpleNamespace(stop_daemon=stop_daemon)
-            )
-        ),
-    )
-    monkeypatch.setattr(
-        cocoindex_agent_search,
-        "daemon_handshake_succeeds",
-        mock.Mock(return_value=False),
-    )
+    monkeypatch.setattr(cocoindex_agent_search, "run_provider_operation", stop)
 
     cocoindex_agent_search.stop_owned_daemon(context, proc)
 
-    stop_daemon.assert_called_once_with()
+    stop.assert_called_once_with(
+        context,
+        "stop",
+        "12345",
+        timeout=cocoindex_agent_search.timeout_seconds("daemon_stop"),
+    )
     proc.wait.assert_called_once_with(
         timeout=cocoindex_agent_search.timeout_seconds("daemon_stop")
     )
@@ -2784,3 +2765,186 @@ def test_search_file_identity_normalizes_windows_and_posix_separators():
     assert unique([r".\src\module.py", "./src/module.py", "src/module.py"]) == [
         "src/module.py"
     ]
+
+
+@pytest.mark.parametrize("exit_code", [0, 3, 1, None])
+def test_provider_operation_preserves_interpreter_and_failure(
+    tmp_path, monkeypatch, exit_code
+):
+    context = cocoindex_agent_search.CocoIndexContext(
+        repo_root=tmp_path,
+        artifact_root=tmp_path / "artifact root",
+        mirror_repo=tmp_path / "mirror",
+        mirror_digest="abc",
+    )
+    captured = mock.Mock(
+        return_value=subprocess.CompletedProcess([], exit_code, "", "import failed"),
+        side_effect=subprocess.TimeoutExpired("provider", 10)
+        if exit_code is None
+        else None,
+    )
+    monkeypatch.setattr(cocoindex_agent_search, "run_command", captured)
+    if exit_code == 1:
+        with pytest.raises(RuntimeError, match="import failed"):
+            cocoindex_agent_search.daemon_handshake_succeeds(context)
+    elif exit_code is None:
+        with pytest.raises(RuntimeError, match="timed out"):
+            cocoindex_agent_search.daemon_handshake_succeeds(context)
+    else:
+        assert cocoindex_agent_search.daemon_handshake_succeeds(context) is (
+            exit_code == 0
+        )
+    args = captured.call_args.args[0]
+    assert args[:2] == [str(context.venv_python), "-I"]
+    assert Path(args[2]).name == "_cocoindex_runtime.py"
+    assert args[3:] == ["handshake"]
+    assert captured.call_args.kwargs["cwd"] == context.mirror_repo
+    assert captured.call_args.kwargs["env"]["COCOINDEX_CODE_RUNTIME_DIR"] == str(
+        context.runtime_dir
+    )
+    assert captured.call_args.kwargs["timeout"] == 10
+
+
+def test_settings_wrapper_sends_current_patterns(tmp_path, monkeypatch):
+    context = cocoindex_agent_search.CocoIndexContext(
+        repo_root=tmp_path,
+        artifact_root=tmp_path / "artifacts",
+        mirror_repo=tmp_path / "mirror",
+        mirror_digest="abc",
+    )
+    operation = mock.Mock(return_value=True)
+    monkeypatch.setattr(cocoindex_agent_search, "run_provider_operation", operation)
+    assert cocoindex_agent_search.ensure_project_settings_match_mirror(context)
+    receiver, action, patterns = operation.call_args.args
+    assert receiver == context and action == "configure"
+    assert json.loads(patterns) == [
+        list(cocoindex_agent_search.MIRROR_INCLUDE_PATTERNS),
+        list(cocoindex_agent_search.MIRROR_EXCLUDE_PATTERNS),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("action", "receipt", "expected", "stop_requested"),
+    [
+        ("handshake", "valid", 0, False),
+        ("handshake", "version", 3, False),
+        ("handshake", "disconnected", 3, False),
+        ("stop", "valid", 0, True),
+        ("stop", "stop_rejected", 3, True),
+        ("stop", "different_pid", 3, False),
+        ("stop", "missing_pid", 3, False),
+    ],
+)
+def test_pinned_daemon_protocol_keeps_receipt_and_process_identity(
+    tmp_path, monkeypatch, action, receipt, expected, stop_requested
+):
+    class HandshakeResponse:
+        ok = True
+        daemon_version = "different" if receipt == "version" else "0.2.43"
+
+    class StopResponse:
+        ok = receipt != "stop_rejected"
+
+    pid_file = tmp_path / "daemon.pid"
+    if receipt != "missing_pid":
+        pid_file.write_text("6789" if receipt == "different_pid" else "1234")
+    connection = mock.Mock()
+    connection.recv_bytes.side_effect = (
+        EOFError()
+        if receipt == "disconnected"
+        else [HandshakeResponse(), StopResponse()]
+    )
+    client = SimpleNamespace(
+        Client=mock.Mock(return_value=connection),
+        daemon_socket_path=lambda: "runtime-socket",
+        connection_family=lambda: "test-family",
+        daemon_pid_path=lambda: pid_file,
+        HandshakeRequest=lambda **fields: ("handshake", fields["version"]),
+        HandshakeResponse=HandshakeResponse,
+        StopRequest=lambda: ("stop",),
+        StopResponse=StopResponse,
+        encode_request=lambda request: request,
+        decode_response=lambda response: response,
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "cocoindex_code",
+        SimpleNamespace(__version__="0.2.43", client=client),
+    )
+    assert _cocoindex_runtime.main([action, "1234"]) == expected
+    if receipt in {"different_pid", "missing_pid"}:
+        client.Client.assert_not_called()
+    else:
+        connection.close.assert_called_once()
+        expected_sends = [mock.call(("handshake", "0.2.43"))]
+        if stop_requested:
+            expected_sends.append(mock.call(("stop",)))
+        assert connection.send_bytes.call_args_list == expected_sends
+
+
+def test_provider_configures_project_in_its_working_directory(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    configure = mock.Mock(return_value=False)
+    monkeypatch.setattr(_cocoindex_runtime, "configure_project", configure)
+    assert _cocoindex_runtime.main(["configure", '[["*"], ["ignored/"]]']) == 3
+    configure.assert_called_once_with(tmp_path, ["*"], ["ignored/"])
+    with pytest.raises(ValueError, match="Unknown CocoIndex provider operation"):
+        _cocoindex_runtime.main(["unknown"])
+
+
+def test_pinned_script_returns_a_normal_negative_result(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    settings = SimpleNamespace(include_patterns=["*"], exclude_patterns=[])
+    save = mock.Mock()
+    monkeypatch.setitem(
+        sys.modules,
+        "cocoindex_code.settings",
+        SimpleNamespace(
+            load_project_settings=lambda _: settings, save_project_settings=save
+        ),
+    )
+    script = Path(_cocoindex_runtime.__file__)
+    monkeypatch.setattr(sys, "argv", [str(script), "configure", '[["*"], []]'])
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(script), run_name="__main__")
+    assert result.value.code == 3
+    save.assert_not_called()
+
+
+@pytest.mark.parametrize("outcome", ["declined", "unavailable", "replaced", "exited"])
+def test_failed_graceful_stop_reaps_only_the_original_process(
+    tmp_path, monkeypatch, outcome
+):
+    context = cocoindex_agent_search.CocoIndexContext(
+        repo_root=tmp_path,
+        artifact_root=tmp_path / "artifacts",
+        mirror_repo=tmp_path / "mirror",
+        mirror_digest="abc",
+    )
+    proc = SimpleNamespace(
+        pid=1234, poll=mock.Mock(return_value=0 if outcome == "exited" else None)
+    )
+    monkeypatch.setattr(
+        cocoindex_agent_search,
+        "daemon_pid",
+        mock.Mock(return_value=6789 if outcome == "replaced" else proc.pid),
+    )
+    send_stop = mock.Mock(
+        return_value=False,
+        side_effect=RuntimeError("provider unavailable")
+        if outcome == "unavailable"
+        else None,
+    )
+    reap = mock.Mock()
+    monkeypatch.setattr(cocoindex_agent_search, "run_provider_operation", send_stop)
+    monkeypatch.setattr(cocoindex_agent_search, "reap_started_daemon_process", reap)
+    if outcome == "unavailable":
+        with pytest.raises(RuntimeError, match="provider unavailable"):
+            cocoindex_agent_search.stop_owned_daemon(context, proc)
+    else:
+        cocoindex_agent_search.stop_owned_daemon(context, proc)
+    assert send_stop.call_count == (outcome in {"declined", "unavailable"})
+    if outcome == "exited":
+        reap.assert_not_called()
+    else:
+        reap.assert_called_once_with(proc, terminate_first=True)

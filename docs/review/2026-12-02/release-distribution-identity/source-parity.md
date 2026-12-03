@@ -111,6 +111,13 @@ Python 3.11, 3.13 and installed 3.14 each passed the 121-case packaging and
 development workflow selection. The Python 3.13 run covered all 52 changed
 executable tooling lines. [Format research](../runtime-architecture/research.md#embedded-package-metadata-and-python-abi)
 
+The clean local suite at `af3cbbe05` passed 11,489 tests with 91 skips,
+eight original-input failures and zero errors. JUnit SHA-256
+`69607f89c8b2be10109e4734885fd1dfbcdfa28210605f36586469752a1c58ab`.
+Hosted Windows passed 849 terminal and recovery cases, 312 Polymarket
+cases and the native package smoke. Hosted installed Python 3.14 passed
+126 cases with 16 optional skips. [Hosted validation](https://github.com/strmt7/simple_ai_trading/actions/runs/47065829065)
+
 | Reviewed path | Boundary examined | Candidate Git blob |
 | --- | --- | --- |
 | `tools/release_metadata.py` | Archive members, embedded identity and versioned static metadata | `4f5a8dc5fad9677d68b9f3cab14d241d0314e0d1` |

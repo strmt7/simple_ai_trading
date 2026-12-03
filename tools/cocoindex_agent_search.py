@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Mapping
 import hashlib
-import importlib
 import json
 import logging
 import os
@@ -107,6 +106,7 @@ DEFAULT_TIMEOUTS_SECONDS = {
     "status": 600,
     "rg": 600,
     "mcp_smoke": 600,
+    "daemon_probe": 10,
     "daemon_stop": 30,
 }
 MCP_STARTUP_TIMEOUT_SECONDS = 600
@@ -1072,22 +1072,6 @@ def ensure_mcp_launcher(context: CocoIndexContext) -> Path:
     return launcher
 
 
-@contextmanager
-def patched_process_env(env: dict[str, str]) -> Any:
-    """Temporarily replace process env for imported CocoIndex helpers.
-
-    Inputs: `env`. Output: `Any`.
-    """
-    original = os.environ.copy()
-    os.environ.clear()
-    os.environ.update(env)
-    try:
-        yield
-    finally:
-        os.environ.clear()
-        os.environ.update(original)
-
-
 def resolve_context(
     excluded_paths: frozenset[PurePosixPath] = frozenset(),
     repo_root: Path | None = None,
@@ -1569,28 +1553,40 @@ def ensure_project_initialized(context: CocoIndexContext) -> None:
         )
 
 
+def run_provider_operation(
+    context: CocoIndexContext, action: str, *operands: str, timeout: int
+) -> bool:
+    """Use the interpreter that owns the installed provider and native modules."""
+    command = [
+        str(context.venv_python),
+        "-I",
+        str(Path(__file__).with_name("_cocoindex_runtime.py").resolve()),
+        action,
+        *operands,
+    ]
+    try:
+        completed = run_command(
+            command, cwd=context.mirror_repo, env=ccc_env(context), timeout=timeout
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"CocoIndex provider {action} timed out after {timeout} seconds."
+        ) from exc
+    # Exit 3 is the provider's normal negative result. Exit 1 denotes failure.
+    if completed.returncode not in (0, 3):
+        raise RuntimeError(
+            f"CocoIndex provider {action} failed with exit {completed.returncode}.\n"
+            f"{completed.stderr.strip()}"
+        )
+    return completed.returncode == 0
+
+
 def ensure_project_settings_match_mirror(context: CocoIndexContext) -> bool:
-    """Configure the mirror project to index every mirrored text file type.
-
-    Inputs: `context`. Output: `bool`.
-    """
-    prepend_venv_site_package_paths(context)
-    settings_module = importlib.import_module("cocoindex_code.settings")
-    project_settings = settings_module.load_project_settings(context.mirror_repo)
-    changed = False
-
-    include_patterns = list(MIRROR_INCLUDE_PATTERNS)
-    exclude_patterns = list(MIRROR_EXCLUDE_PATTERNS)
-    if project_settings.include_patterns != include_patterns:
-        project_settings.include_patterns = include_patterns
-        changed = True
-    if project_settings.exclude_patterns != exclude_patterns:
-        project_settings.exclude_patterns = exclude_patterns
-        changed = True
-
-    if changed:
-        settings_module.save_project_settings(context.mirror_repo, project_settings)
-    return changed
+    """Configure the mirror project with the pinned provider's settings API."""
+    patterns = json.dumps([MIRROR_INCLUDE_PATTERNS, MIRROR_EXCLUDE_PATTERNS])
+    return run_provider_operation(
+        context, "configure", patterns, timeout=timeout_seconds("init")
+    )
 
 
 def ensure_ready(
@@ -2769,33 +2765,6 @@ def command_mcp(_args: argparse.Namespace) -> None:
     run_lightweight_mcp_server()
 
 
-def venv_site_package_paths(context: CocoIndexContext) -> list[Path]:
-    """Return import paths for the pinned venv packages.
-
-    Inputs: `context` (CocoIndexContext). Output: `list[Path]`. Raises: RuntimeError
-    when validation or the called operation fails.
-    """
-    if os.name == "nt":
-        site_packages = [context.venv_dir / "Lib" / "site-packages"]
-        site_packages = [path for path in site_packages if path.is_dir()]
-    else:
-        site_packages = sorted((context.venv_dir / "lib").glob("python*/site-packages"))
-    if not site_packages:
-        raise RuntimeError(f"Could not find site-packages under {context.venv_dir}")
-    return site_packages
-
-
-def prepend_venv_site_package_paths(context: CocoIndexContext) -> None:
-    """Make pinned venv packages importable without duplicating sys.path.
-
-    Inputs: `context`. Output: None.
-    """
-    for site_package_path in reversed(venv_site_package_paths(context)):
-        site_path = str(site_package_path)
-        if site_path not in sys.path:
-            sys.path.insert(0, site_path)
-
-
 def daemon_log_path(context: CocoIndexContext) -> Path:
     """Return this wrapper's CocoIndex daemon log path.
 
@@ -2816,36 +2785,9 @@ def read_daemon_log(context: CocoIndexContext) -> str:
 
 
 def daemon_handshake_succeeds(context: CocoIndexContext) -> bool:
-    """Return whether the current runtime daemon accepts a version handshake.
-
-    Inputs: `context`. Output: `bool`.
-    """
-    prepend_venv_site_package_paths(context)
-    with patched_process_env(ccc_env(context)):
-        cocoindex_module = importlib.import_module("cocoindex_code")
-        client_module = importlib.import_module("cocoindex_code.client")
-        try:
-            socket_path = cast(Any, client_module).daemon_socket_path()
-            if sys.platform != "win32" and not os.path.exists(socket_path):
-                return False
-            conn = cast(Any, client_module).Client(
-                socket_path,
-                family=cast(Any, client_module).connection_family(),
-            )
-            try:
-                request = cast(Any, client_module).HandshakeRequest(
-                    version=cast(Any, cocoindex_module).__version__
-                )
-                conn.send_bytes(cast(Any, client_module).encode_request(request))
-                response = cast(Any, client_module).decode_response(conn.recv_bytes())
-            finally:
-                conn.close()
-        except (EOFError, OSError, RuntimeError):
-            return False
-    return (
-        isinstance(response, cast(Any, client_module).HandshakeResponse)
-        and response.ok
-        and response.daemon_version == cast(Any, cocoindex_module).__version__
+    """Return whether the daemon accepts the pinned provider's version."""
+    return run_provider_operation(
+        context, "handshake", timeout=timeout_seconds("daemon_probe")
     )
 
 
@@ -2960,24 +2902,24 @@ def stop_owned_daemon(context: CocoIndexContext, proc: subprocess.Popen[bytes]) 
         # Never use a daemon-reported PID as termination authority.
         reap_started_daemon_process(proc)
         return
+    if proc.poll() is not None:
+        return
     recorded_pid = daemon_pid(context)
-    if recorded_pid is not None and recorded_pid != proc.pid:
+    if recorded_pid != proc.pid:
         LOGGER.warning(
-            "Skipping CocoIndex daemon stop because PID changed from %s to %s.",
-            proc.pid,
+            "Skipping CocoIndex daemon stop because the recorded PID %s differs from %s.",
             recorded_pid,
+            proc.pid,
         )
         reap_started_daemon_process(proc, terminate_first=True)
         return
+    accepted = False
     try:
-        prepend_venv_site_package_paths(context)
-        client_module = importlib.import_module("cocoindex_code.client")
-        with patched_process_env(ccc_env(context)):
-            cast(Any, client_module).stop_daemon()
-        if daemon_handshake_succeeds(context):
-            raise RuntimeError("CocoIndex daemon still accepts handshakes after stop.")
+        accepted = run_provider_operation(
+            context, "stop", str(proc.pid), timeout=timeout_seconds("daemon_stop")
+        )
     finally:
-        reap_started_daemon_process(proc)
+        reap_started_daemon_process(proc, terminate_first=not accepted)
 
 
 def reap_started_daemon_process(
