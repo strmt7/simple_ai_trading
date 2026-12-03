@@ -29,3 +29,19 @@ The offline cases cover cached reuse, exact legacy digest compatibility,
 incomplete asset coverage, conflicting assets and the real CLI interpreter
 using synthetic receipts. Filled USD-M application still preserves UNKNOWN.
 [Verification record](evidence.json)
+
+## December 3 documentation check
+
+The current Binance catalog documents that `orderId` is scoped by
+`symbol` in the account trade list. Its response reports the margin asset
+and realized PnL separately from the commission asset. The income history
+lists the transaction ID and an optional trade ID. Receipt attribution needs
+the enrolled account and the original trade identities, plus an independent
+binding for income without a trade ID.
+[Account trade list](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade#account-trade-list) · [Income history](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account#get-income-history)
+
+The current position endpoint reports the signed position quantity, entry
+price and break-even price for a symbol with a position or open order. Use
+the captured position as account-level corroboration. The retained original
+opening fills establish the bot lot's basis and native order identity.
+[Position information V3](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade#position-information-v3) · [Implementation checkpoints](../../../RELEASE_IMPLEMENTATION_GUIDE.md#usd-m-implementation-checkpoints)

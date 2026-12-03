@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -211,6 +212,82 @@ def test_pending_list_preserves_a_legacy_journal_without_a_close_table(
     assert result["pending_client_order_ids"] == []
     assert result["next_after_client_order_id"] is None
     assert journal.path.read_bytes() == before
+
+
+def test_exact_close_evidence_reads_each_selected_record_once(
+    tmp_path, enrolled_binance_runtime, monkeypatch
+):
+    from simple_ai_trading.binance_close_application import closing_recovery_sha256
+    from simple_ai_trading.binance_recovery_reads import closing_collection_sha256
+    from test_binance_close_application import SCOPE
+
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    journal = store.opening_intents
+    with closing(sqlite3.connect(journal.path)) as connection, connection:
+        connection.executemany(
+            "INSERT INTO close_intent VALUES (?, 'fixture', '{}', 'RECORDED')",
+            [(f"sait-c-history-{index:04d}",) for index in range(4_000)],
+        )
+        receipt = connection.execute(
+            "SELECT request_json, order_json, trades_json, evidence_json "
+            "FROM closing_recovery WHERE client_id=?",
+            (CLIENT_ID,),
+        ).fetchone()
+    retained_digest = sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+    before = journal.path.read_bytes()
+    statements = []
+    original_connect = BinanceOpenIntentJournal._connect
+
+    def connect_with_trace(journal, *args, **kwargs):
+        connection = original_connect(journal, *args, **kwargs)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(BinanceOpenIntentJournal, "_connect", connect_with_trace)
+    status, inspected = module.run_close_recovery(arguments(store))
+    assert status == 0 and inspected["recovery_sha256"] == retained_digest
+    assert inspected["local_intent_state"] == "UNKNOWN"
+    assert not any("COUNT(*)" in statement for statement in statements)
+    assert (
+        sum("FROM close_intent WHERE client_id=" in query for query in statements) == 1
+    )
+    assert (
+        sum("FROM closing_recovery WHERE client_id=" in query for query in statements)
+        == 1
+    )
+
+    statements.clear()
+    assert (
+        closing_recovery_sha256(store, scope=SCOPE, client_id=CLIENT_ID)
+        == retained_digest
+    )
+    assert (
+        closing_collection_sha256(store, scope=SCOPE, client_id=CLIENT_ID)
+        == inspected["request_sha256"]
+    )
+    assert not any("COUNT(*)" in statement for statement in statements)
+    assert journal.path.read_bytes() == before
+
+
+def test_exact_close_selection_reports_an_absent_id_without_modifying_the_journal(
+    tmp_path, enrolled_binance_runtime
+):
+    from simple_ai_trading.binance_close_application import closing_recovery_sha256
+    from test_binance_close_application import SCOPE
+
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    journal_file = store.opening_intents.path
+    before = journal_file.read_bytes()
+    missing_client_id = "sait-c-absent"
+
+    status, result = module.run_close_recovery(
+        arguments(store, client_order_id=missing_client_id)
+    )
+    assert status == 2 and result["status"] == "blocked"
+    assert "exact closing intent" in result["message"]
+    with pytest.raises(module.OpenIntentError, match="exact closing intent"):
+        closing_recovery_sha256(store, scope=SCOPE, client_id=missing_client_id)
+    assert journal_file.read_bytes() == before
 
 
 @pytest.mark.parametrize(

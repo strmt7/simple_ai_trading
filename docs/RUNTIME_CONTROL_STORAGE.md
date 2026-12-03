@@ -483,6 +483,8 @@ Inspection is the default and does not publish pending redo. Its
 retained terminal evidence, or is null when absent. It also distinguishes
 local intent state from a committed application receipt. Neither is current-account
 or flat-exposure proof, and application admission is explicitly unchecked.
+The selected intent and its receipt are read in one journal snapshot.
+[Exact lookup verification](review/2026-12-02/runtime-architecture/review.md#exact-close-lookup-from-one-journal-snapshot)
 When retained fills are available, `terminal_observation` reports the status,
 executed quantity, quote amount and commissions in their own assets. USD-M
 observations show the venue-reported realized PnL and the margin asset when

@@ -289,13 +289,20 @@ build metadata, license and README. The inventory receipt SHA-256 was
 1. Define the first filled recovery case with one owned one-way position.
    Bind the original opening and reduction requests, position side, venue
    origin and both native orders to the enrolled execution scope. Use the
-   existing exact-order receipt for terminal quantities and trade IDs.
+   existing exact-order receipts for terminal quantities and trade IDs.
+   Record the account position snapshot time and use the reported position
+   amount as corroboration. Bind the opening lot independently through its
+   client ID, native order ID and retained fills before attributing any cash.
    [Opening recovery](../src/simple_ai_trading/binance_open_recovery.py) · [Close recovery](../src/simple_ai_trading/binance_close_recovery.py)
 2. Freeze the order-level economics for each synthetic fixture. Record
    the original lot and consumed basis, margin denomination, native
    realized cash and net commission. Bind income by original transaction
-   identity and verify fee attribution against the order trades before
-   recognizing two observations as separate cash movements.
+   identity within the enrolled account and income type. Match income with
+   a supplied trade ID to the original symbol and trade ID. Preserve an
+   income row with an absent trade ID for separate attribution. Reconcile
+   order commission and income commission before counting either as another
+   cash movement. Retain realized PnL, commission and funding in their
+   reported assets and use exact decimals for allocation and residuals.
    Treat `futures_order_net` as the reported order amount in its margin asset.
    Its same-asset subtraction can verify a receipt fixture. Require separate
    evidence for retained lot basis, funding and account cash before applying it.
@@ -311,7 +318,8 @@ build metadata, license and README. The inventory receipt SHA-256 was
    [Application transaction](../src/simple_ai_trading/binance_close_application.py)
 4. Exercise partial and full reductions, duplicate native IDs, missing
    income attribution, a changed original lot, independent foreign
-   state and a stale receipt digest. Compare the inventory pair and
+   state and a stale receipt digest. Add a case with positive gross realized PnL
+   and negative cash after reconciled fees and funding. Compare the inventory pair and
    retained result after process loss before publication and after the
    application transaction commits. For incomplete economics, keep the
    unresolved application inspectable while retaining owned reduction

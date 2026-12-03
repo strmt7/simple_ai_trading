@@ -13,16 +13,15 @@ import re
 import sqlite3
 
 from .binance_close_intents import (
-    _request,
     has_close_intent_table,
-    unresolved_close_count,
     validate_closing_client_id,
 )
 from .binance_close_recovery import (
     ClosingRecoveryEvidence,
+    _ClosingIntent,
     _encode,
-    _pending,
     _record,
+    _selected_intent,
     _validate_retained,
 )
 from .binance_execution_scope import BinanceExecutionScope
@@ -140,31 +139,37 @@ class _Source:
     digest: str
 
 
-def _source(connection, store, scope, client_id) -> _Source:
-    validate_closing_client_id(client_id)
-    store.opening_intents._bind_scope(connection, scope)
-    unresolved_close_count(connection)
-    rows = connection.execute(
-        "SELECT position_id, request_json, state FROM close_intent WHERE client_id=? LIMIT 2",
-        (client_id,),
-    ).fetchall()
-    if len(rows) != 1 or rows[0][2] not in {"UNKNOWN", "RECORDED"}:
-        raise OpenIntentError("exact closing intent is required for application")
-    position_id, request, state = rows[0]
-    payload = json.loads(request)
-    position = OpenPosition(**payload["opening"]["position_template"])
-    if (
-        position.id != position_id
-        or _request(store, position, client_id, scope, payload["reduce_only"])
-        != request
-    ):
-        raise OpenIntentError("closing application request is inconsistent")
-    record = _record(connection, client_id)
+def _source_from_retained(
+    intent: _ClosingIntent,
+    scope: BinanceExecutionScope,
+    client_id: str,
+    record: tuple | None,
+) -> _Source:
+    """Bind retained terminal evidence and its digest to the selected close."""
     if record is None:
         raise OpenIntentError("exact retained terminal closing evidence is required")
-    order, evidence = _validate_retained(position, scope, client_id, request, record)
+    order, evidence = _validate_retained(
+        intent.position, scope, client_id, intent.request, record
+    )
     digest = hashlib.sha256(_encode(record).encode()).hexdigest()
-    return _Source(position, request, state, order, evidence, digest)
+    return _Source(
+        intent.position, intent.request, intent.state, order, evidence, digest
+    )
+
+
+def _source(
+    connection: sqlite3.Connection,
+    store: PositionsStore,
+    scope: BinanceExecutionScope,
+    client_id: str,
+) -> _Source:
+    """Read the exact close and terminal receipt in the caller's snapshot."""
+    intent = _selected_intent(connection, store, scope, client_id)
+    if intent is None:
+        raise OpenIntentError("exact closing intent is required for application")
+    return _source_from_retained(
+        intent, scope, client_id, _record(connection, client_id)
+    )
 
 
 def closing_recovery_sha256(
@@ -216,20 +221,23 @@ def inspect_closing_recovery(
     try:
         with closing(store.opening_intents._connect()) as connection:
             connection.execute("BEGIN")
-            pending = _pending(connection, store, scope, client_id)
+            intent = _selected_intent(connection, store, scope, client_id)
+            if intent is None:
+                raise OpenIntentError("exact closing intent is required for inspection")
             application = _application_record(connection, client_id)
-            if pending is not None and _record(connection, client_id) is None:
+            record = _record(connection, client_id)
+            request_digest = hashlib.sha256(intent.request.encode("utf-8")).hexdigest()
+            if intent.state == "UNKNOWN" and record is None:
                 if application is not None:
                     raise OpenIntentError("application receipt lacks terminal evidence")
-                position, request = pending
                 return ClosingRecoveryInspection(
                     None,
-                    "UNKNOWN",
+                    intent.state,
                     False,
-                    hashlib.sha256(request.encode("utf-8")).hexdigest(),
-                    position.symbol,
+                    request_digest,
+                    intent.position.symbol,
                 )
-            source = _source(connection, store, scope, client_id)
+            source = _source_from_retained(intent, scope, client_id, record)
             if application is not None:
                 request, digest, before, encoded, _ = application
                 prior = None if before == "null" else ClosedTrade(**json.loads(before))
@@ -246,7 +254,7 @@ def inspect_closing_recovery(
                 source.digest,
                 source.state,
                 application is not None,
-                hashlib.sha256(source.request.encode("utf-8")).hexdigest(),
+                request_digest,
                 source.position.symbol,
                 terminal_evidence=source.evidence,
             )

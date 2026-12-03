@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from .binance_close_intents import (
     _request,
-    unresolved_close_count,
+    has_close_intent_table,
     validate_closing_client_id,
 )
 from .binance_execution_scope import BinanceExecutionScope
@@ -44,6 +44,13 @@ class ClosingRecoveryEvidence:
     futures_realized_pnl: str | None
 
 
+@dataclass(frozen=True)
+class _ClosingIntent:
+    position: OpenPosition
+    request: str
+    state: str
+
+
 def _encode(value: object) -> str:
     return json.dumps(value, sort_keys=True, allow_nan=False)
 
@@ -58,14 +65,33 @@ def _encode_evidence(value: ClosingRecoveryEvidence) -> str:
     )
 
 
-def _pending(
+def _selected_intent(
     connection: sqlite3.Connection,
     store: PositionsStore,
     scope: BinanceExecutionScope,
     client_id: str,
-) -> tuple[OpenPosition, str] | None:
+    *,
+    pending_only: bool = False,
+) -> _ClosingIntent | None:
+    """Read and verify one exact close request in the caller's journal snapshot.
+
+    Args:
+        connection: Connection holding the read or writer transaction.
+        store: Original position store and execution journal.
+        scope: Original enrolled venue, product and key identity.
+        client_id: Exact client ID of the owned reduction.
+        pending_only: Select only an unresolved intent for collection.
+
+    Returns:
+        The original position, request bytes as text and journal state, or
+        None if the selected intent is absent.
+
+    Raises:
+        OpenIntentError: The scope, journal schema, selection or request conflicts.
+    """
+    validate_closing_client_id(client_id)
     store.opening_intents._bind_scope(connection, scope)
-    if not unresolved_close_count(connection):
+    if not has_close_intent_table(connection):
         return None
     rows = connection.execute(
         "SELECT position_id, request_json, state FROM close_intent WHERE client_id=? LIMIT 2",
@@ -76,14 +102,25 @@ def _pending(
     if len(rows) != 1 or rows[0][2] not in {"UNKNOWN", "RECORDED"}:
         raise OpenIntentError("closing recovery intent is ambiguous")
     position_id, request_json, state = rows[0]
-    if state == "RECORDED":
+    if pending_only and state == "RECORDED":
         return None
     payload = json.loads(request_json)
     position = OpenPosition(**payload["opening"]["position_template"])
     expected = _request(store, position, client_id, scope, payload["reduce_only"])
     if position.id != position_id or request_json != expected:
         raise OpenIntentError("closing recovery request is inconsistent")
-    return position, request_json
+    return _ClosingIntent(position, request_json, state)
+
+
+def _pending(
+    connection: sqlite3.Connection,
+    store: PositionsStore,
+    scope: BinanceExecutionScope,
+    client_id: str,
+) -> tuple[OpenPosition, str] | None:
+    """Return the original position and request for one pending close."""
+    intent = _selected_intent(connection, store, scope, client_id, pending_only=True)
+    return (intent.position, intent.request) if intent is not None else None
 
 
 def _record(connection: sqlite3.Connection, client_id: str) -> tuple | None:

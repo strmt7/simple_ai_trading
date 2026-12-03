@@ -2187,3 +2187,30 @@ were covered. The distributions matched the staged code and source metadata.
 | `binance_close_intents.py` | `920478117ad8b262b9d6fbc4dae2ca7b15b3856e` |
 | Offline wheel | `33d219bb7628ac84ce1cf55ac4473c16ba54de6d1f161e764b21a0a138638d16` |
 | Offline source archive | `3f5b6fa3d93210f4449623ab5d7baf11e2e14defd9718efe20e6f7007b28fe80` |
+
+## Exact close lookup from one journal snapshot
+
+Close collection, inspection and application now share the selected-intent
+reader. The reader validates the enrolled scope, journal schema, exact
+client ID and canonical request. Inspection reads the selected intent and
+terminal receipt once inside the same SQLite snapshot. The application path
+still rechecks its verified source under the Stop writer guard.
+
+With 50,000 earlier recorded closes, SQLite 3.53.1 previously executed at
+least 300,000 virtual-machine instructions for an exact inspection. It now
+executes fewer than 100. The selected request and retained evidence digests
+matched, and the original journal bytes stayed identical on both revisions.
+The regression test also checks that the digest readers skip the history count.
+
+The recovery suite passed 567 tests on Python 3.13. The affected closing
+scope passed 290 tests on locked Python 3.11 and 290 on the installed Python
+3.14 wheel. Each run skipped two Windows process-counter cases. All 28
+changed executable lines were covered. The offline distributions matched
+the staged application source and project metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application.py` | `6f20677e8f12880b35cafbc532a1ee483c043c8f` |
+| `binance_close_recovery.py` | `505faee40542d6880b59c07b5e99fa7c3479ad20` |
+| Offline wheel | `d264658ef0941a88c85e54639729bbe843a37640d6ab7796c2c1df90a0d196d7` |
+| Offline source archive | `680c2a68099e4968ec75d3ac5a2d4092bf455ccd365c228a58a6e9bb2511c442` |
