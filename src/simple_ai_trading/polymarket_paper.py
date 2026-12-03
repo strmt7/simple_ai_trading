@@ -431,20 +431,21 @@ class PolymarketPaperBroker:
             self.journal,
             fee=market.fee_schedule.fee_model(),
         )
-        result = adapter.execute_aggressive(
-            intent,
-            snapshot,
-            execution_time_ms=selection.execution_time_ms,
-            submission_latency_ms=int(submission_latency_ms),
-            maximum_book_age_ms=self.maximum_book_age_ms,
-            closing_position=closing_position,
-        )
-        self._record_context(
-            intent,
-            decision=decision,
-            selection=selection,
-            latency_ms=int(total_latency_ms),
-        )
+        with self.journal.write_transaction():
+            result = adapter.execute_aggressive(
+                intent,
+                snapshot,
+                execution_time_ms=selection.execution_time_ms,
+                submission_latency_ms=int(submission_latency_ms),
+                maximum_book_age_ms=self.maximum_book_age_ms,
+                closing_position=closing_position,
+            )
+            self._record_context(
+                intent,
+                decision=decision,
+                selection=selection,
+                latency_ms=int(total_latency_ms),
+            )
         return result, selection
 
     def open_position(

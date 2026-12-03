@@ -446,6 +446,14 @@ simple-ai-trading polymarket-live --action resume --ledger "<original-ledger>"
 
 ### Resolve retained paper inventory
 
+The paper status command reads reconciliation and positions together.
+New simulated orders publish their lifecycle and replay context in one
+transaction. After an interrupted write, check the original database and
+run with `polymarket-paper --action status --json` before retrying.
+An older journal that reports missing context requires its original replay
+evidence and separate reconciliation.
+[Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
+
 Use the original paper database, replay run, opening intent and official
 resolution event. The command returns the same paper receipt when those
 identifiers are repeated after a committed settlement, including after the

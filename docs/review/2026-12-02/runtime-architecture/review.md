@@ -2103,6 +2103,36 @@ application payload matched between the source distribution and wheel.
 | Wheel SHA-256 | `aca40d797e45e857c04f89d62bdce912e4f391bd8f2976d64aeeeef9640ebd11` |
 | Source distribution SHA-256 | `e1a57e21bc5f10a3b931037d61f7eaec5dc343717cf0a4c86041b0d214af346d` |
 
+## Commit Polymarket paper orders with their context
+
+One journal transaction now publishes the Polymarket paper intent,
+submission, execution result and recorder context. A fault before commit
+leaves the original inventory available to independent readers and the
+same intent can be submitted again. The journal retains per-operation
+transactions for standalone callers. A conflict at commit preserves the
+original DuckDB error and the connection remains usable for the next write.
+
+A second connection observed the same empty inventory before and after
+context insertion while the order was staged. A synthetic exception rolled
+back all four writes. An installed Python 3.14 process then exited directly
+after inserting context. A successor found zero intent, event and context
+rows. Retrying the same intent produced one intent, three lifecycle events,
+one context and the expected five-unit position. An independent uniqueness
+conflict left the winning intent and its event chain intact.
+[DuckDB transaction management](https://duckdb.org/docs/current/sql/statements/transactions)
+
+The Python 3.13 paper and shared-journal scope passed 129 tests, covering all
+22 changed executable application lines. The installed Python 3.14 scope
+passed 10 tests. The source distribution and wheel matched across 612
+application modules, and both changed modules matched the installed bytes.
+
+| Reviewed item | Identity |
+| --- | --- |
+| Paper journal Git blob | `759f83bb4991f6797bbad72d683daa1d4528e9db` |
+| Paper broker Git blob | `fd0a1e067023515e160c39f3f09e35475ea178a3` |
+| Wheel SHA-256 | `fe43c8a5062813914629a1d12a3ce0b807169b6085ac8e06a17dfc0e2e53a41f` |
+| Source distribution SHA-256 | `2c2c095a6ec82ab5887f5adf86ad6f9cdc359dca12a1ea586e913446c8b10628` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

@@ -4840,6 +4840,50 @@ def test_polymarket_paper_reconciliation_uses_one_committed_snapshot(
             broker.positions()
 
 
+def test_polymarket_paper_order_and_context_recover_together(tmp_path, monkeypatch):
+    database = tmp_path / "paper-publication.duckdb"
+    run_id = "paper-publication"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as writer,
+        PolymarketPaperBroker(database, run_id=run_id) as reader,
+    ):
+        opening = {
+            "position_id": "atomic-opening",
+            "decision": writer.replay.books[0],
+            "outcome": "Up",
+            "quantity": "5",
+            "maximum_price": "0.50",
+            "submission_latency_ms": 5,
+        }
+        observations = []
+        record_context = writer._record_context
+
+        def fail_after_context(*args, **kwargs):
+            observations.append(reader.position_snapshot())
+            record_context(*args, **kwargs)
+            observations.append(reader.position_snapshot())
+            raise RuntimeError("synthetic failure before paper publication")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(writer, "_record_context", fail_after_context)
+            with pytest.raises(RuntimeError, match="synthetic failure"):
+                writer.open_position(**opening)
+        empty = reader.position_snapshot()
+        assert empty[0].ok
+        assert not empty[0].journal.inventory
+        assert observations == [empty, empty]
+
+        position, result = writer.open_position(**opening)
+        assert position is not None
+        assert result.filled_quantity == Decimal("5")
+        report, positions = reader.position_snapshot()
+        assert report.ok
+        assert positions == (position,)
+
+
 def test_polymarket_paper_reconciliation_keeps_the_callers_transaction(
     tmp_path, monkeypatch
 ):

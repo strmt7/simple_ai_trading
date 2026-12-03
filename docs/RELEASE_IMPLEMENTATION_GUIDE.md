@@ -592,14 +592,18 @@ to the detailed evidence.
 
 [Development workflow](AGENT_WORKFLOWS.md) · [Commit identity](AI_COMMIT_IDENTITY.md)
 
-The offline paper path can qualify cash reconstruction and exact settlement
-retries before the workstation is available. Exercise a partial close and
-an official resolution, interrupt the broker immediately after commit, then
-reuse the original run and event through the public settlement command.
-Confirm one settlement receipt, the original digest and zero remaining
-paper inventory. Keep the same FIFO valuation when another writer commits
-during a report and verify the next report includes that committed close.
+The offline paper path can qualify cash reconstruction and interrupted
+replay. Interrupt a simulated order after context insertion and before
+commit. Reopen the original database, verify the intent, events and context
+are absent, and retry once. Verify all three records are visible together.
+For settlement, exercise a partial close and official resolution, then
+interrupt immediately after settlement commit. Reuse the original run and
+event through the public settlement command. Confirm one receipt with the
+original digest and zero remaining paper inventory. Keep the same FIFO
+valuation when another writer commits during a report and verify the next
+report includes that committed close.
 [Paper replay procedure](POLYMARKET_LIVE_EXECUTION.md#resolve-retained-paper-inventory)
+· [Order publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
 
 ## First workstation qualification
 

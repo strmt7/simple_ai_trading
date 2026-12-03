@@ -114,6 +114,29 @@ def test_journal_is_idempotent_hash_chained_and_reconciliation_gated() -> None:
     )
 
 
+def test_journal_keeps_the_commit_conflict_and_reuses_the_connection() -> None:
+    with duckdb.connect(":memory:") as connection:
+        competing = PaperOrderJournal(connection)
+        with connection.cursor() as writer_connection:
+            writer = PaperOrderJournal(writer_connection, initialize=False)
+            intent = _intent()
+
+            with (
+                pytest.raises(duckdb.TransactionException, match="Failed to commit"),
+                writer.write_transaction(),
+            ):
+                with competing.write_transaction():
+                    writer.record_intent(intent)
+                    competing.record_intent(intent)
+
+            assert writer.current(intent.intent_id) == competing.current(
+                intent.intent_id
+            )
+            retry = _intent(intent_id="after-commit-conflict")
+            assert writer.record_intent(retry).intent_id == retry.intent_id
+            assert writer.integrity_errors() == ()
+
+
 def test_journal_rejects_mutated_idempotency_key_and_overfill() -> None:
     connection = duckdb.connect(":memory:")
     journal = PaperOrderJournal(connection)
@@ -549,7 +572,9 @@ def test_close_parent_is_verified_before_close_intent_is_recorded() -> None:
     )
 
 
-def test_official_settlement_closes_exact_remaining_inventory_without_fake_order() -> None:
+def test_official_settlement_closes_exact_remaining_inventory_without_fake_order() -> (
+    None
+):
     connection = duckdb.connect(":memory:")
     journal = PaperOrderJournal(connection)
     adapter = PolymarketPaperExecutionAdapter(

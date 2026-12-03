@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 import hashlib
@@ -424,7 +425,6 @@ class PaperReconciliationReport:
     def can_close(self) -> bool:
         return self.ok
 
-
     def diagnostic_summary(self) -> dict[str, int]:
         """Report obligation counts without copying durable journal evidence."""
         return {
@@ -450,8 +450,36 @@ class PaperOrderJournal:
         self, connection: duckdb.DuckDBPyConnection, *, initialize: bool = True
     ) -> None:
         self.connection = connection
+        self._writing = False
         if initialize:
             self._init_schema()
+
+    @contextmanager
+    def write_transaction(self) -> Iterator[None]:
+        """Commit a group of paper writes on this journal's connection.
+
+        Yields:
+            Control inside the active transaction. Nested journal calls
+            share the outer commit and rollback.
+
+        Raises:
+            duckdb.Error: The transaction cannot begin, commit or roll back.
+        """
+        if self._writing:
+            yield
+            return
+        self.connection.execute("BEGIN TRANSACTION")
+        self._writing = True
+        try:
+            yield
+            self.connection.execute("COMMIT")
+        except BaseException:
+            # A failed COMMIT can already have closed the transaction.
+            with suppress(duckdb.TransactionException):
+                self.connection.rollback()
+            raise
+        finally:
+            self._writing = False
 
     def _init_schema(self) -> None:
         self.connection.execute(
@@ -591,8 +619,7 @@ class PaperOrderJournal:
                 )
             return self.current(item.intent_id)
         initial = self._initial_event(item, intent_sha)
-        self.connection.execute("BEGIN TRANSACTION")
-        try:
+        with self.write_transaction():
             self.connection.execute(
                 """
                 INSERT INTO paper_order_intent VALUES (
@@ -619,10 +646,6 @@ class PaperOrderJournal:
                 ],
             )
             self._insert_event(initial)
-            self.connection.execute("COMMIT")
-        except Exception:
-            self.connection.execute("ROLLBACK")
-            raise
         return self.current(item.intent_id)
 
     def transition(
@@ -637,7 +660,7 @@ class PaperOrderJournal:
             transition: Immutable event with cumulative base and quote amounts.
 
         Returns:
-            The committed event snapshot, including on an exact retry.
+            The appended or already-retained event snapshot.
 
         Raises:
             KeyError: The intent is missing.
@@ -697,13 +720,8 @@ class PaperOrderJournal:
             transition=item,
             order_quantity=_decimal(intent_row[0], name="quantity", positive=True),
         )
-        self.connection.execute("BEGIN TRANSACTION")
-        try:
+        with self.write_transaction():
             self._insert_event(payload)
-            self.connection.execute("COMMIT")
-        except Exception:
-            self.connection.execute("ROLLBACK")
-            raise
         return self._snapshot_for_event(item.event_id)
 
     @staticmethod
