@@ -36,8 +36,12 @@ from .binance_recovery_reads import (
     _validated_timeout,
     collect_stopped_closing_recovery,
 )
-from .binance_terminal_fills import _text, terminal_fill_observation
-from .positions import PositionsStore
+from .binance_terminal_fills import (
+    TerminalFillEvidence,
+    _text,
+    terminal_fill_observation,
+)
+from .positions import PositionsStore, _recorded_quote_asset
 
 
 def _original_scope(store: PositionsStore) -> tuple[BinanceExecutionScope, str]:
@@ -58,42 +62,68 @@ def _exact_fraction(value: Fraction) -> dict[str, str]:
 
 
 def _opening_allocation(
-    opening: FuturesOpeningReceipt, executed_quantity: str
+    opening: FuturesOpeningReceipt,
+    execution: TerminalFillEvidence,
+    *,
+    quote_asset: str,
+    realized_pnl: str,
 ) -> dict[str, object]:
-    """Allocate original USD-M quote and commission quantities pro rata.
+    """Allocate original USD-M amounts and compare compatible gross PnL.
 
     Args:
         opening: Matched original opening receipt with its full native fills.
-        executed_quantity: Exact executed base quantity of the matched close.
+        execution: Verified fills for the selected terminal close.
+        quote_asset: Recognized quote asset of the selected instrument, if known.
+        realized_pnl: Exact reported USD-M realized PnL before order commission.
 
     Returns:
         A versioned fraction of the original fills, with gross quote quantity
         and signed opening commission allocations in their original assets.
+        The PnL comparison is available when both reported margin assets match
+        the recognized quote asset.
     """
-    proportion = Fraction(executed_quantity) / Fraction(opening.filled_quantity)
-    return {
+    proportion = Fraction(execution.executed_quantity) / Fraction(
+        opening.filled_quantity
+    )
+    opening_quote = Fraction(opening.quote_quantity) * proportion
+    allocation: dict[str, object] = {
         "schema_version": 1,
         "proportion": _exact_fraction(proportion),
-        "quote_quantity": _exact_fraction(
-            Fraction(opening.quote_quantity) * proportion
-        ),
+        "quote_quantity": _exact_fraction(opening_quote),
         "commissions": {
             asset: _exact_fraction(Fraction(amount) * proportion)
             for asset, amount in opening.commissions
         },
     }
+    if (
+        quote_asset
+        and quote_asset == opening.margin_asset == execution.futures_margin_asset
+        and opening.side in {"LONG", "SHORT"}
+    ):
+        difference = Fraction(execution.quote_quantity) - opening_quote
+        derived = difference if opening.side == "LONG" else -difference
+        reported = Fraction(realized_pnl)
+        allocation["realized_pnl_comparison"] = {
+            "asset": quote_asset,
+            "from_matched_orders": _exact_fraction(derived),
+            "reported": _exact_fraction(reported),
+            "matches": derived == reported,
+        }
+    return allocation
 
 
 def _terminal_observation(
     evidence: ClosingRecoveryEvidence | None,
     *,
     futures_opening_receipt: FuturesOpeningReceipt | None = None,
+    symbol: str = "",
 ) -> dict | None:
     """Describe a verified retained close receipt in its reported units.
 
     Args:
         evidence: Verified terminal receipt, or None when no receipt is retained.
         futures_opening_receipt: Matched original one-way USD-M opening, if available.
+        symbol: Canonical symbol from the verified close selection.
 
     Returns:
         Exact venue-reported fill amounts, or None when a receipt is absent.
@@ -132,7 +162,10 @@ def _terminal_observation(
             del opening["commissions"]
             observation["futures_opening_receipt"] = opening
             observation["futures_opening_allocation"] = _opening_allocation(
-                futures_opening_receipt, execution.executed_quantity
+                futures_opening_receipt,
+                execution,
+                quote_asset=_recorded_quote_asset(symbol),
+                realized_pnl=evidence.futures_realized_pnl,
             )
     return observation
 
@@ -247,6 +280,7 @@ def run_close_recovery(
             terminal_observation=_terminal_observation(
                 inspection.terminal_evidence,
                 futures_opening_receipt=inspection.futures_opening_receipt,
+                symbol=inspection.symbol,
             ),
         )
         if action == "inspect":
@@ -312,6 +346,7 @@ def run_close_recovery(
                 terminal_observation=_terminal_observation(
                     retained.terminal_evidence,
                     futures_opening_receipt=retained.futures_opening_receipt,
+                    symbol=retained.symbol,
                 ),
                 message="Retained terminal evidence is available for separate application.",
             )

@@ -309,6 +309,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    `futures_opening_allocation` reports a versioned proportional allocation
    from the matched original fills. Use its exact fractions to verify
    the proposed quote and opening fee basis for one reduction.
+   When the reported margin assets both match the recognized quote asset,
+   the allocation compares gross PnL from the matched fills with the
+   venue-reported amount. Keep a discrepancy available for lot and cash
+   reconciliation.
    Treat `futures_order_net` as the reported order amount in its margin asset.
    Its same-asset subtraction can verify a receipt fixture. Require separate
    evidence for retained lot basis, funding and account cash before applying it.

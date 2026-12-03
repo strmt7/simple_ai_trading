@@ -113,3 +113,34 @@ the staged application source and package metadata.
 | `binance_open_recovery.py` | `f02cf1e6bb8302910e5affa4f904e4389fd065b7` |
 | Offline wheel | `d389819396aee8145fb60117b6a39addffc87d0e36982c4a05ade739c5942484` |
 | Offline source archive | `5e630348779e126cbf224fbf7b1bcdc62877d9b6705e4f8b7c2892c4720b65b6` |
+
+## Compare reported gross PnL
+
+The USD-M recovery report compares realized gross PnL when the original
+opening and close report the symbol's recognized quote asset as margin.
+The check subtracts the allocated opening quote from the closing quote for
+a long and reverses the subtraction for a short. This follows Binance's
+linear USD-M entry and exit price formula using the exact quote totals of
+the retained fills.
+[Binance futures PnL formula](https://www.binance.com/en/support/faq/how-to-calculate-profit-and-loss-for-futures-contracts-3a55a23768cb416fb404f06ffedde4b2)
+
+The comparison preserves the two exact fractions and reports whether
+they agree. Missing margin data or an unrecognized quote asset keeps the
+original allocation available. The test fixtures include both directions,
+a partial close, and a reported `9.99` against an implied `10`. Allocation
+also works when an opening summary supplied by a caller lacks a direction.
+Application still requires cumulative lot and income reconciliation.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 585 tests on Python 3.13 with two Windows-only
+skips. The focused scope passed 387 tests each on locked Python 3.11 and
+the installed Python 3.14 wheel, with one Windows-only skip each. All 12
+changed executable lines were covered. The offline artifacts matched the
+staged application source and package metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application_cli.py` | `a227698670ff75585d43500b2659d43522a343ef` |
+| `binance_open_recovery.py` | `830bd9e667b97e2818b3cb1520863a6f491192a1` |
+| Offline wheel | `024da3f018cfbe985c3a88d5924d848aa319d1c3b6caa199b9872c9006f2cea3` |
+| Offline source archive | `1af97e15c4bcb066851ff5167ef3eda401fbbe32b1a48f446f2b48d9b69a4686` |

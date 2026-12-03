@@ -134,6 +134,9 @@ class _Client:
         ("LONG", None),
         ("SHORT", None),
         ("SHORT", "partial_close"),
+        ("LONG", "reported_pnl_mismatch"),
+        ("LONG", "missing_close_margin"),
+        ("LONG", "missing_opening_margin"),
         ("LONG", "missing"),
         ("LONG", "wrong_opening_order"),
         ("LONG", "same_native_order"),
@@ -175,6 +178,8 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
             marginAsset="USDC" if damage == "wrong_margin_asset" else "USDT",
             time=5,
         )
+        if damage == "missing_opening_margin":
+            trades[0].pop("marginAsset")
         if damage == "terminal_opening_partial":
             order.update(executedQty="0.001", cumQuote="50")
             trades[0].update(qty="0.001", quoteQty="50")
@@ -183,7 +188,10 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
     store, position, client_id, order, trades = _stage(
         tmp_path, "futures", side, retain_opening=retain_opening
     )
-    trades[0]["marginAsset"] = "USDT"
+    if damage != "missing_close_margin":
+        trades[0]["marginAsset"] = "USDT"
+    if damage == "reported_pnl_mismatch":
+        trades[0]["realizedPnl"] = "9.99"
     if damage == "partial_close":
         order.update(status="CANCELED", executedQty="0.001", cumQuote="55")
         trades[0].update(
@@ -260,7 +268,13 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
     assert report["local_intent_state"] == "UNKNOWN"
     observation = report["terminal_observation"]
     entry = observation.get("futures_opening_receipt")
-    if damage in {None, "partial_close"}:
+    if damage in {
+        None,
+        "partial_close",
+        "reported_pnl_mismatch",
+        "missing_close_margin",
+        "missing_opening_margin",
+    }:
         assert entry == {
             "client_order_id": position.open_client_order_id,
             "exchange_order_id": "987",
@@ -268,10 +282,13 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
             "recovery_sha256": original.recovery_sha256,
             "filled_quantity": "0.002",
             "quote_quantity": "100",
-            "margin_asset": "USDT",
+            "margin_asset": None if damage == "missing_opening_margin" else "USDT",
+            "side": side,
         }
         partial_close = damage == "partial_close"
-        assert observation["futures_opening_allocation"] == {
+        allocation = observation["futures_opening_allocation"].copy()
+        comparison = allocation.pop("realized_pnl_comparison", None)
+        assert allocation == {
             "schema_version": 1,
             "proportion": {
                 "numerator": "1",
@@ -288,6 +305,20 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
                 },
             },
         }
+        if damage in {"missing_close_margin", "missing_opening_margin"}:
+            assert comparison is None
+        else:
+            gross = "-5" if partial_close else "10" if side == "LONG" else "-10"
+            assert comparison == {
+                "asset": "USDT",
+                "from_matched_orders": {"numerator": gross, "denominator": "1"},
+                "reported": (
+                    {"numerator": "999", "denominator": "100"}
+                    if damage == "reported_pnl_mismatch"
+                    else {"numerator": gross, "denominator": "1"}
+                ),
+                "matches": damage != "reported_pnl_mismatch",
+            }
     else:
         assert entry is None
         assert "futures_opening_allocation" not in observation
@@ -302,6 +333,7 @@ def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets
     from simple_ai_trading.binance_open_recovery import FuturesOpeningReceipt
 
     store, position, client_id, order, trades = _stage(tmp_path, "futures")
+    trades[0]["marginAsset"] = "USDT"
     closing_evidence = collect_closing_recovery(
         _Client(order, trades, product="futures"), store, client_id=client_id
     )
@@ -313,10 +345,11 @@ def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets
         "0.003",
         "151",
         "USDT",
+        side="LONG",
         commissions=(("USDT", "0.1"), ("BNB", "-0.03")),
     )
     observation = _terminal_observation(
-        closing_evidence, futures_opening_receipt=opening
+        closing_evidence, futures_opening_receipt=opening, symbol="BTCUSD"
     )
     assert observation["futures_opening_allocation"] == {
         "schema_version": 1,
@@ -329,6 +362,12 @@ def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets
     }
     assert "commissions" not in observation["futures_opening_receipt"]
     assert observation["commissions"] == {"USDT": "0.11"}
+    unknown_side = _terminal_observation(
+        closing_evidence,
+        futures_opening_receipt=replace(opening, side=None),
+        symbol="BTCUSDT",
+    )
+    assert "realized_pnl_comparison" not in unknown_side["futures_opening_allocation"]
 
 
 @pytest.mark.parametrize(

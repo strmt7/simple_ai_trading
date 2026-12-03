@@ -497,9 +497,9 @@ cash and owned lot application require separate evidence.
 
 For a filled USD-M close, JSON may also include `futures_opening_receipt`
 within `terminal_observation`. It reports the matched original opening IDs,
-digests, native filled and quote quantities, and the reported margin asset
-when available. If the original receipt is missing or fails the match, the
-close observation remains available and omits the opening field. This
+digests, recorded side, native filled and quote quantities, and the reported
+margin asset when available. If the original receipt is missing or fails the
+match, the close observation remains available and omits the opening field. This
 evidence identifies the original opening. Cumulative lot accounting, income
 attribution and application admission are separate checks.
 [Original USD-M opening verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#match-the-original-opening-receipt)
@@ -511,6 +511,12 @@ commission. Fractions use string `numerator` and `denominator` fields.
 Keep each commission in its original asset. Reconcile cumulative lot
 consumption and independent income before using these amounts for application.
 [Exact allocation verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#allocate-original-opening-amounts)
+
+When both retained receipts report the recognized quote asset as margin,
+the allocation also includes `realized_pnl_comparison`. It compares the
+gross amount implied by the matched orders with the venue-reported gross
+amount using exact fractions. Both amounts precede commission and funding.
+[Gross USD-M comparison](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-reported-gross-pnl)
 
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale
