@@ -11,7 +11,7 @@ import sys
 from types import ModuleType
 
 from .binance_capital_policy_cli import register_binance_capital_policy_command
-from .polymarket_live_cli import register_polymarket_live_command
+from .polymarket_live_cli_arguments import register_polymarket_live_command
 from .round74_segmented_development_cli import (
     register_round74_segmented_development_command,
 )

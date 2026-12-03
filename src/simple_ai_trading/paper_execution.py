@@ -366,6 +366,18 @@ class PaperReconciliationReport:
         return self.ok
 
 
+    def diagnostic_summary(self) -> dict[str, int]:
+        """Report obligation counts without copying durable journal evidence."""
+        return {
+            "open_inventory_count": sum(
+                item.remaining_quantity > 0 for item in self.inventory
+            ),
+            "blocking_intent_count": len(self.blocking_intent_ids),
+            "integrity_error_count": len(self.integrity_errors),
+            "ownership_error_count": len(self.ownership_errors),
+        }
+
+
 class PaperOrderJournal:
     """Hash-chained append-only intent journal usable by every venue adapter."""
 

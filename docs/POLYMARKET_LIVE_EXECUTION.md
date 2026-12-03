@@ -389,9 +389,10 @@ flowchart LR
   source checkout, actual launcher help, and generated parser all resolve
   `simple_ai_trading.entrypoint:main` with `polymarket-live` registered.
 - Local status leaves a missing ledger absent and reads existing order,
-  position and accounting counts from one verified ledger snapshot.
-  Supervision runs the independent authenticated safety and recovery loops
-  with opening disabled.
+  position and accounting counts from one verified ledger snapshot. Local
+  status and durable controls run independently of the authenticated venue
+  client. Supervision runs the authenticated safety and recovery loops with
+  opening disabled.
 - Autonomous operation requires an unexpired live-authority promotion, exact
   promotion-bound files, an unexpired exact-hash authenticated lifecycle
   qualification bound to the same source commit, bot, horizon, wallet, and
@@ -430,6 +431,21 @@ not an authenticated order, cancellation, fill, or redemption test.
 
 ## Operator Surface
 
+### Inspect or control a local profile
+
+Use the ledger and runtime enrollment that belong to the original session.
+Status reports local evidence, including missing or unavailable storage.
+Pause and Resume update the enrolled local control.
+
+```powershell
+simple-ai-trading polymarket-live --action status --ledger "<original-ledger>" --json
+simple-ai-trading polymarket-live --action inspect-control --ledger "<original-ledger>" --json
+simple-ai-trading polymarket-live --action pause --ledger "<original-ledger>"
+simple-ai-trading polymarket-live --action resume --ledger "<original-ledger>"
+```
+
+### Inspect retained research and authenticated execution
+
 ```powershell
 simple-ai-trading polymarket-round21-shadow --action run `
   --shadow-database <shadow.sqlite3> `
@@ -438,10 +454,7 @@ simple-ai-trading polymarket-round21-shadow --action run `
   --evaluation-file-sha256 <sha256> --duration-seconds 3600
 simple-ai-trading polymarket-round21-shadow --action audit `
   --shadow-database <shadow.sqlite3> --run-id <32-hex-run-id> --json
-simple-ai-trading polymarket-live --action status
 simple-ai-trading polymarket-live --action preflight --json
-simple-ai-trading polymarket-live --action pause
-simple-ai-trading polymarket-live --action resume
 simple-ai-trading polymarket-live --action supervise
 simple-ai-trading polymarket-live --action prepare-autonomous `
   --promotion <promotion.json> `

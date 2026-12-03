@@ -65,7 +65,7 @@ def _enroll_flat_control(control):
     return control
 
 
-def test_entrypoint_registers_independent_polymarket_live_command() -> None:
+def test_entrypoint_registers_independent_polymarket_live_command(monkeypatch) -> None:
     args = _args()
 
     assert args.action == "status"
@@ -85,7 +85,14 @@ def test_entrypoint_registers_independent_polymarket_live_command() -> None:
     assert args.requested_quantity == Decimal("5")
     assert args.risk_capital_quote is None
     assert not hasattr(args, "disable_binance_bbo_safeguard")
-    assert args.func is live_cli.command_polymarket_live
+    preflight = _args("--action", "preflight")
+
+    def run(selected):
+        assert selected is preflight
+        return 7
+
+    monkeypatch.setattr(live_cli, "command_polymarket_live", run)
+    assert preflight.func(preflight) == 7
 
 
 def test_installed_cli_native_app_and_contract_share_entrypoint() -> None:
@@ -141,6 +148,37 @@ def test_entrypoint_main_preserves_menu_and_dispatch(
 
     monkeypatch.setattr(entrypoint.sys, "argv", ["simple-ai-trading", "status"])
     assert entrypoint.main(None) == 7
+
+
+def test_installed_local_control_keeps_enrollment_in_the_selected_ledger(
+    tmp_path, capsys
+):
+    ledger = tmp_path / "owned profile" / "ownership.sqlite3"
+
+    def run(action):
+        assert (
+            entrypoint.main(
+                [
+                    "polymarket-live",
+                    "--action",
+                    action,
+                    "--ledger",
+                    str(ledger),
+                    "--json",
+                ]
+            )
+            == 0
+        )
+        return json.loads(capsys.readouterr().out)["runtime_control"]
+
+    created = run("enroll-control")
+    assert created["state"] in {"stopped", "stop_requested"}
+    original = ledger.read_bytes()
+    inspected = run("inspect-control")
+    assert inspected["enrollment_exists"]
+    assert len(inspected["control_record_sha256"]) == 64
+    assert inspected["new_exposure_authorized"] is False
+    assert ledger.read_bytes() == original
 
 
 def test_local_status_does_not_create_missing_ledger(

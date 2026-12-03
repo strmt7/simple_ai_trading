@@ -57,13 +57,11 @@ evidence when those families are selected.
   [owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json).
   The [release reassessment](review/2026-12-01/release-reassessment/review.md)
   sets cross-version profile and operator acceptance conditions.
-- The [operator recovery procedure](RUNTIME_CONTROL_STORAGE.md) covers local
-  inspection, bounded exact reads, cached evidence and zero-fill application.
-  Filled USD-M openings and closes, legacy application, guided forms and
-  explicit rearm still need their own proof. The
-  [Spot roundtrip procedure](SPOT_ROUNDTRIP.md) binds leg revisions. Receipt-owned
-  second SELL authority survives Stop. Actual testnet lifecycle and cash
-  qualification remain open.
+- [Operator recovery](RUNTIME_CONTROL_STORAGE.md) covers exact inspection,
+  reads, receipts and reviewed paper close application. Filled USD-M,
+  legacy application, guided forms and explicit rearm remain open.
+  [Spot roundtrip](SPOT_ROUNDTRIP.md) binds leg revisions and preserves an
+  owned second SELL through Stop. Testnet lifecycle and cash still need proof.
 - Polymarket's [Stop recovery](review/2026-12-02/polymarket-stop-write-cutoff/review.md)
   covers restart and terminal order evidence. Continue installed transport
   and account qualification in the [execution plan](RELEASE_IMPLEMENTATION_GUIDE.md#3-complete-independent-execution-safety).

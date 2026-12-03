@@ -648,6 +648,10 @@ def test_ownerless_paper_stop_requires_original_journal_flatness(
             if journal_state == "unprojected":
                 opened, _ = broker.open_position(_position())
                 assert opened is not None
+            if journal_state == "pending":
+                with pytest.raises(ValueError, match="'blocking_intent_count': 1"):
+                    broker.open_position(_position())
+                assert client.calls == []
             if journal_state == "damaged-event":
                 broker.connection.execute(
                     "UPDATE paper_order_event SET cumulative_filled_quantity='invalid'"
@@ -1052,3 +1056,43 @@ def test_recovery_projects_short_pnl_and_allocates_the_existing_entry_fee():
     assert trade.realized_pnl == 8.5
     assert trade.realized_pnl_pct == 0.085
     assert trade.closed_at_ms == 12
+
+
+def test_paper_stop_reports_bounded_counts_for_damaged_retained_evidence(tmp_path):
+    from types import SimpleNamespace
+
+    from simple_ai_trading.autonomous import close_tracked_open_positions
+    from simple_ai_trading.binance_paper import PaperPositionReconciliation
+    from simple_ai_trading.paper_execution import PaperReconciliationReport
+
+    store = PositionsStore(tmp_path)
+    store.record_open(_position())
+    private_marker = "synthetic-private-retained-identifier"
+    error_codes = tuple(
+        f"paper_position_symbol_mismatch:{private_marker}-{index}-{'x' * 1024}"
+        for index in range(64)
+    )
+    journal = PaperReconciliationReport(
+        venue="binance-futures",
+        inventory=(),
+        blocking_intent_ids=(private_marker,),
+        integrity_errors=(f"event_hash_mismatch:{private_marker}",),
+        ownership_errors=(),
+    )
+    report = PaperPositionReconciliation(
+        venue="binance-futures", journal=journal, position_errors=error_codes
+    )
+    broker = SimpleNamespace(reconcile_positions=lambda selected: report)
+
+    outcome = close_tracked_open_positions(
+        store, None, "offline Stop", paper_broker=broker
+    )
+
+    (diagnostic,) = outcome.failures
+    assert outcome.closed == 0 and outcome.failed == 1
+    assert "paper_position_symbol_mismatch" in diagnostic
+    assert "'position_error_count': 64" in diagnostic
+    assert "'blocking_intent_count': 1" in diagnostic
+    assert private_marker not in diagnostic
+    assert len(diagnostic.encode("utf-8")) < 1024
+    assert len(report.asdict()["position_errors"]) == 64

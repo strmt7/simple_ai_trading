@@ -401,14 +401,19 @@ def test_control_cli_provisions_and_inspects_locally_without_credentials(
     assert control.snapshot().paused
 
 
-def test_status_preserves_missing_control_as_unknown_without_creating_it(tmp_path):
+def test_status_preserves_missing_control_as_unknown_without_creating_it(
+    tmp_path, capsys
+):
+    from simple_ai_trading.entrypoint import main
     from simple_ai_trading.polymarket_live import PolymarketLiveOrderLedger
-    from simple_ai_trading.polymarket_live_cli import _local_status
 
     path = tmp_path / "ownership.sqlite3"
     PolymarketLiveOrderLedger(path).records()
     control = PolymarketRuntimeControl(path)
-    status = _local_status(path)
+    assert main(
+        ["polymarket-live", "--action", "status", "--ledger", str(path), "--json"]
+    ) == 0
+    status = json.loads(capsys.readouterr().out)
     assert status["runtime_state"] == "control_unavailable"
     assert status["runtime_control"] is None and not status["can_open"]
     assert not control.enrollment_path.exists() and not control.lock_path.exists()

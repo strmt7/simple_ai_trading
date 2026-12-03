@@ -248,8 +248,10 @@ def test_operator_status_imports_without_optional_advisory_stack(
     )
     code = textwrap.dedent(
         f"""
+        from contextlib import redirect_stdout
         import importlib.abc
-        from pathlib import Path
+        from io import StringIO
+        import json
         import sys
 
         blocked = {blocked_modules!r}
@@ -261,11 +263,15 @@ def test_operator_status_imports_without_optional_advisory_stack(
                 return None
 
         sys.meta_path.insert(0, BlockOptionalStack())
-        from simple_ai_trading import polymarket_live_cli
+        from simple_ai_trading.entrypoint import main
 
-        payload = polymarket_live_cli._local_status(
-            Path({str(tmp_path / "missing.sqlite3")!r})
-        )
+        output = StringIO()
+        with redirect_stdout(output):
+            assert main([
+                "polymarket-live", "--action", "status", "--ledger",
+                {str(tmp_path / "missing.sqlite3")!r}, "--json",
+            ]) == 0
+        payload = json.loads(output.getvalue())
         assert payload["venue"] == "polymarket"
         assert payload["ledger_exists"] is False
         """

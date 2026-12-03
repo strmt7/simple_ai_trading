@@ -1,4 +1,7 @@
-"""CLI controls for the independent BTC Polymarket live execution boundary."""
+"""CLI controls for the independent BTC Polymarket live execution boundary.
+
+The boundary never shares Binance orders, balances, positions, or risk state.
+"""
 
 from __future__ import annotations
 
@@ -7,24 +10,32 @@ import asyncio
 from dataclasses import asdict
 from decimal import Decimal
 import hashlib
-import json
 from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
-from typing import Mapping, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from .polymarket_live import (
     PolymarketLiveBlocked,
-    PolymarketLiveError,
     PolymarketLiveCoordinator,
     PolymarketLiveOrderLedger,
     PolymarketLiveRiskLimits,
 )
 from .polymarket_live_activation import (
-    DEFAULT_POLYMARKET_LIVE_ACTIVATION,
+    DEFAULT_POLYMARKET_LIVE_ACTIVATION as DEFAULT_POLYMARKET_LIVE_ACTIVATION,
     load_polymarket_live_activation,
     write_polymarket_live_activation,
+)
+from .polymarket_live_cli_arguments import (
+    DEFAULT_POLYMARKET_LIVE_LEDGER,
+    POLYMARKET_LIVE_RISK_LIMITS,
+    register_polymarket_live_command,
+)
+from .polymarket_live_local_cli import (
+    POLYMARKET_LOCAL_ACTIONS,
+    command_polymarket_local,
+    render_polymarket_operator_result as _render,
 )
 from .polymarket_live_runtime import (
     PolymarketAuthenticatedUserStream,
@@ -53,253 +64,16 @@ if TYPE_CHECKING:
     from .polymarket_market_discovery import PolymarketOwnedMarketDiscovery
 
 
-DEFAULT_POLYMARKET_LIVE_LEDGER = Path("data/polymarket/live-ownership.sqlite3")
-_ACTIONS = (
-    "status",
-    "inspect-control",
-    "enroll-control",
-    "recover-control-enrollment",
-    "preflight",
-    "reconcile",
-    "supervise",
-    "prepare-autonomous",
-    "autonomous",
-    "pause",
-    "resume",
-    "cancel-owned",
-    "stop",
-    "recover-redemptions",
-    "redeem",
-)
-_RISK_LIMITS = {
-    "conservative": (Decimal("10"), Decimal("20"), Decimal("10"), 1),
-    "regular": (Decimal("25"), Decimal("50"), Decimal("50"), 2),
-    "aggressive": (Decimal("50"), Decimal("100"), Decimal("100"), 3),
-}
-
-
-def register_polymarket_live_command(
-    subparsers: argparse._SubParsersAction,  # noqa: SLF001 - argparse has no public type
-) -> None:
-    parser = subparsers.add_parser(
-        "polymarket-live",
-        help="operate the independent BTC Polymarket live safety boundary",
-        description=(
-            "Inspect or supervise the independent BTC Polymarket CLOB V2 boundary. "
-            "It never shares Binance orders, balances, positions, or risk state. "
-            "Autonomous opening remains blocked unless an unexpired, hash-bound "
-            "promotion and exact authenticated lifecycle qualification both pass."
-        ),
-    )
-    parser.add_argument("--action", choices=_ACTIONS, default="status")
-    parser.add_argument(
-        "--ledger",
-        default=DEFAULT_POLYMARKET_LIVE_LEDGER.as_posix(),
-        help="durable hash-bound Polymarket ownership ledger",
-    )
-    parser.add_argument(
-        "--risk-level",
-        choices=tuple(_RISK_LIMITS),
-        default="conservative",
-        help="hard Polymarket execution ceiling profile; conservative is default",
-    )
-    parser.add_argument(
-        "--runtime-enrollment",
-        default=None,
-        help="independent non-secret runtime storage enrollment file",
-    )
-    parser.add_argument(
-        "--expected-control-record-sha256",
-        default=None,
-        help="exact inspected control record digest for explicit adoption or enrollment recovery",
-    )
-    parser.add_argument(
-        "--expected-control-store-id",
-        default=None,
-        help="exact prepared store ID for interrupted enrollment recovery",
-    )
-    parser.add_argument(
-        "--duration-seconds",
-        type=float,
-        default=0.0,
-        help="supervision duration; zero runs until interrupted",
-    )
-    parser.add_argument(
-        "--reconciliation-seconds",
-        type=float,
-        default=5.0,
-        help="authenticated reconciliation interval",
-    )
-    parser.add_argument(
-        "--stop-timeout-seconds",
-        type=float,
-        default=30.0,
-        help="bounded time for exact owned-order cancellation and position close",
-    )
-    parser.add_argument(
-        "--condition-id",
-        default=None,
-        help="optional exact condition ID for one redemption",
-    )
-    parser.add_argument(
-        "--confirm-redemption",
-        action="store_true",
-        help="confirm one settlement transaction after a fresh read-only preflight",
-    )
-    parser.add_argument(
-        "--automatic-redemption",
-        action="store_true",
-        help="allow supervision to redeem proven resolved inventory one condition at a time",
-    )
-    parser.add_argument(
-        "--activation",
-        default=None,
-        help="portable hash-bound activation bundle used by autonomous mode",
-    )
-    parser.add_argument(
-        "--activation-output",
-        default=DEFAULT_POLYMARKET_LIVE_ACTIVATION.as_posix(),
-        help="non-secret activation bundle written by prepare-autonomous",
-    )
-    parser.add_argument(
-        "--replace-activation",
-        action="store_true",
-        help="explicitly replace an existing activation bundle after revalidation",
-    )
-    parser.add_argument(
-        "--promotion",
-        default=None,
-        help="hash-bound live-promotion JSON required by autonomous mode",
-    )
-    parser.add_argument(
-        "--evidence-root",
-        default=None,
-        help="root containing the exact promotion-bound evidence files",
-    )
-    parser.add_argument(
-        "--lifecycle-qualification",
-        default=None,
-        help=(
-            "canonical authenticated lifecycle qualification required by "
-            "autonomous mode"
-        ),
-    )
-    parser.add_argument(
-        "--lifecycle-qualification-sha256",
-        default=None,
-        help="exact file SHA-256 of the authenticated lifecycle qualification",
-    )
-    parser.add_argument(
-        "--round16-contract",
-        default=(
-            "docs/model-research/polymarket/"
-            "round-016-btc-15m-horizon-comparison-v2.json"
-        ),
-        help="frozen contract required only by a fifteen-minute promotion",
-    )
-    parser.add_argument(
-        "--pretest-envelope-sha256",
-        default=None,
-        help="fifteen-minute-only promoted pretest-envelope SHA-256 pin",
-    )
-    parser.add_argument(
-        "--evaluation-envelope-sha256",
-        default=None,
-        help="fifteen-minute-only promoted evaluation-envelope SHA-256 pin",
-    )
-    parser.add_argument(
-        "--requested-quantity",
-        type=Decimal,
-        default="5",
-        help="maximum requested outcome-token quantity before deterministic risk gates",
-    )
-    parser.add_argument(
-        "--risk-capital-quote",
-        type=Decimal,
-        default=None,
-        help=(
-            "explicit dedicated-wallet capital basis required by autonomous "
-            "daily-loss and drawdown gates"
-        ),
-    )
-    parser.add_argument("--json", action="store_true")
-    parser.set_defaults(func=command_polymarket_live)
-
-
 def _risk_limits(profile: str) -> PolymarketLiveRiskLimits:
-    maximum_quote, maximum_tokens, maximum_at_risk, maximum_markets = _RISK_LIMITS[
-        str(profile)
-    ]
+    maximum_quote, maximum_tokens, maximum_at_risk, maximum_markets = (
+        POLYMARKET_LIVE_RISK_LIMITS[str(profile)]
+    )
     return PolymarketLiveRiskLimits(
         maximum_order_quote=maximum_quote,
         maximum_token_quantity=maximum_tokens,
         maximum_total_at_risk_quote=maximum_at_risk,
         maximum_active_markets=maximum_markets,
     )
-
-
-_POLYMARKET_LIVE_STATUS_BOUNDARY: dict[str, object] = {
-    "schema_version": "polymarket-live-operator-status-v2",
-    "venue": "polymarket",
-    "execution_mode": "authenticated_live_clob_v2",
-    "execution_venue": "polymarket_clob_v2",
-    "settlement_venue": "polymarket_polygon",
-    "symbol": "BTC",
-    "paper_execution": False,
-    "paper_fallback_allowed": False,
-    "binance_required_for_core_model": False,
-    "binance_public_predictor_optional": True,
-    "binance_public_predictor_data_allowed": True,
-    "binance_public_predictor_trading_authority": False,
-    "binance_credentials_allowed": False,
-    "binance_account_authority": False,
-    "binance_execution_authority": False,
-    "binance_position_authority": False,
-    "binance_risk_or_stop_authority": False,
-}
-
-
-def _local_status(
-    path: Path, *, enrollment_path: str | None = None
-) -> dict[str, object]:
-    if not path.exists():
-        return {
-            **_POLYMARKET_LIVE_STATUS_BOUNDARY,
-            "ledger": str(path),
-            "ledger_exists": False,
-            "open_owned_order_count": 0,
-            "owned_position_count": 0,
-            "unresolved_redemption_count": 0,
-            "runtime_state": "unconfigured",
-            "can_open": False,
-            "reason": "authenticated_preflight_required",
-        }
-    ledger = PolymarketLiveOrderLedger(path)
-    try:
-        runtime_control = PolymarketRuntimeControl(
-            path, enrollment_path=enrollment_path
-        ).snapshot()
-    except PolymarketLiveError:
-        runtime_control = None
-    status = ledger.inspect_local_status()
-    fields = asdict(status)
-    fields["owned_position_quantity"] = format(status.owned_position_quantity, "f")
-    return {
-        **_POLYMARKET_LIVE_STATUS_BOUNDARY,
-        "ledger": str(path),
-        "ledger_exists": True,
-        **fields,
-        "runtime_state": "control_unavailable"
-        if runtime_control is None
-        else runtime_control.state,
-        "runtime_control": None
-        if runtime_control is None
-        else runtime_control.asdict(),
-        "can_open": False,
-        "reason": "runtime_storage_enrollment_or_recovery_required"
-        if runtime_control is None
-        else "authenticated_preflight_and_promoted_model_required",
-    }
 
 
 def _reconciliation_payload(result: object) -> dict[str, object]:
@@ -1040,56 +814,12 @@ async def _autonomous(
         )
 
 
-def _render(payload: Mapping[str, object], *, as_json: bool) -> None:
-    if as_json:
-        print(json.dumps(dict(payload), indent=2, sort_keys=True, default=str))
-        return
-    action = str(payload.get("action") or "status")
-    detail = " ".join(
-        f"{key}={value}"
-        for key, value in payload.items()
-        if key not in {"schema_version", "action", "reconciliation", "runtime"}
-    )
-    print(f"polymarket-live: action={action}" + (f" {detail}" if detail else ""))
-    reconciliation = payload.get("reconciliation")
-    if isinstance(reconciliation, Mapping):
-        print(
-            "reconciliation: "
-            f"ok={reconciliation.get('ok')} "
-            f"can_open={reconciliation.get('can_open')} "
-            f"can_close={reconciliation.get('can_close')} "
-            f"errors={reconciliation.get('errors')}"
-        )
-
-
 def command_polymarket_live(args: argparse.Namespace) -> int:
     action = str(args.action)
+    if action in POLYMARKET_LOCAL_ACTIONS:
+        return command_polymarket_local(args, ledger_for=PolymarketLiveOrderLedger)
     ledger_path = Path(args.ledger)
     try:
-        if action == "status":
-            payload = {
-                "action": action,
-                **_local_status(
-                    ledger_path,
-                    enrollment_path=getattr(args, "runtime_enrollment", None),
-                ),
-            }
-            if args.activation:
-                activation = load_polymarket_live_activation(args.activation)
-                payload.update(
-                    {
-                        "activation_path": str(activation.path),
-                        "activation_sha256": (activation.activation.activation_sha256),
-                        "activation_file_sha256": activation.file_sha256,
-                        "activation_market_variant": (
-                            activation.activation.market_variant
-                        ),
-                        "activation_risk_level": activation.activation.risk_level,
-                    }
-                )
-            _render(payload, as_json=bool(args.json))
-            return 0
-
         if action == "prepare-autonomous":
             payload = _prepare_autonomous_activation(args)
             _render(payload, as_json=bool(args.json))
@@ -1098,44 +828,6 @@ def command_polymarket_live(args: argparse.Namespace) -> int:
         runtime_control = PolymarketRuntimeControl(
             ledger_path, enrollment_path=getattr(args, "runtime_enrollment", None)
         )
-        if action in {
-            "inspect-control",
-            "enroll-control",
-            "recover-control-enrollment",
-        }:
-            if action == "inspect-control":
-                result = runtime_control.inspect_storage()
-            elif action == "enroll-control":
-                result = runtime_control.provision_storage(
-                    expected_record_sha256=getattr(
-                        args, "expected_control_record_sha256", None
-                    )
-                ).asdict()
-            else:
-                result = runtime_control.recover_storage_enrollment(
-                    expected_store_id=getattr(args, "expected_control_store_id", None),
-                    expected_record_sha256=getattr(
-                        args, "expected_control_record_sha256", None
-                    ),
-                ).asdict()
-            _render(
-                {"action": action, "runtime_control": result}, as_json=bool(args.json)
-            )
-            return 0
-        if action in {"pause", "resume"}:
-            snapshot = runtime_control.set_paused(
-                action == "pause",
-                reason=f"operator_{action}",
-            )
-            payload = {
-                "schema_version": "polymarket-live-operator-result-v1",
-                "action": action,
-                "venue": "polymarket",
-                "symbol": "BTC",
-                "runtime_control": snapshot.asdict(),
-            }
-            _render(payload, as_json=bool(args.json))
-            return 0
         if action == "stop":
             runtime_control.request_stop(reason="operator_stop")
         autonomous_arguments = (

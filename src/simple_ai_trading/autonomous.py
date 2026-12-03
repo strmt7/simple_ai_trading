@@ -523,9 +523,7 @@ def close_tracked_open_positions(
     if paper_positions and paper_broker is not None:
         paper_reconciliation = paper_broker.reconcile_positions(store)
         if not paper_reconciliation.can_close:
-            reason_text = (
-                f"paper-reconciliation-blocked:{paper_reconciliation.asdict()}"
-            )
+            reason_text = f"paper-reconciliation-blocked:{paper_reconciliation.diagnostic_summary()}"
             return CloseAllReport(
                 closed=0,
                 skipped=0,
@@ -990,7 +988,7 @@ def run_loop(
             paper_broker.close()
             raise RuntimeError(
                 "Autonomous paper mode refuses to start with unsafe execution lifecycle: "
-                f"{paper_startup.asdict()}"
+                f"{paper_startup.diagnostic_summary()}"
             )
     control = AutonomousControl(path=cfg.control_path)
     reconcile = reconcile_fn or _default_reconcile
@@ -1420,7 +1418,7 @@ def run_loop(
                                 "autonomous iter=%d paper close lifecycle blocked id=%s report=%s",
                                 iteration,
                                 position.id,
-                                paper_close_lifecycle.asdict(),
+                                paper_close_lifecycle.diagnostic_summary(),
                             )
                             exit_reason = "paper-close-lifecycle-blocked"
                             break
@@ -1573,7 +1571,7 @@ def run_loop(
                         logger.error(
                             "autonomous iter=%d paper open lifecycle blocked: %s",
                             iteration,
-                            paper_open_lifecycle.asdict(),
+                            paper_open_lifecycle.diagnostic_summary(),
                         )
                         exit_reason = "paper-open-lifecycle-blocked"
                         break

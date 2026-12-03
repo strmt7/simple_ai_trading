@@ -699,3 +699,103 @@ raise SystemExit(entrypoint.main([
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["status"] == "consistent"
+
+
+def test_local_runtime_and_native_contract_discover_polymarket_without_http_clients(
+    tmp_path,
+):
+    from simple_ai_trading.command_contract import command_contract_digest
+
+    result = _run_without_numerical_handlers(
+        """
+from contextlib import closing
+from pathlib import Path
+import duckdb
+for name in (
+    "simple_ai_trading.api", "simple_ai_trading.polymarket_live_cli",
+    "simple_ai_trading.polymarket_live_v2", "requests", "httpx",
+):
+    sys.modules[name] = None
+
+from simple_ai_trading import entrypoint
+from simple_ai_trading.command_contract import command_contract_digest
+from simple_ai_trading.paper_execution import PaperOrderJournal
+
+assert command_contract_digest() == sys.argv[3]
+profile = Path(sys.argv[2])
+with closing(duckdb.connect(str(profile / "paper_execution.duckdb"))) as connection:
+    PaperOrderJournal(connection)
+raise SystemExit(entrypoint.main([
+    "positions", "--data-dir", str(profile), "--paper-recovery", "futures",
+]))
+""",
+        (str(tmp_path), command_contract_digest()),
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "consistent"
+
+
+def test_polymarket_local_status_does_not_import_authenticated_runtime(tmp_path):
+    result = _run_without_numerical_handlers(
+        """
+from pathlib import Path
+for name in (
+    "simple_ai_trading.api", "simple_ai_trading.polymarket_live_cli",
+    "simple_ai_trading.polymarket_live_v2", "requests", "httpx",
+):
+    sys.modules[name] = None
+
+from simple_ai_trading import entrypoint
+
+ledger = Path(sys.argv[2]) / "missing.sqlite3"
+raise SystemExit(entrypoint.main([
+    "polymarket-live", "--action", "status", "--ledger", str(ledger), "--json",
+]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["ledger_exists"] is False
+    assert report["runtime_state"] == "unconfigured"
+    assert not (tmp_path / "missing.sqlite3").exists()
+
+
+def test_polymarket_local_enrollment_and_inspection_share_the_original_profile(
+    tmp_path,
+):
+    result = _run_without_numerical_handlers(
+        """
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+for name in (
+    "simple_ai_trading.api", "simple_ai_trading.polymarket_live_cli",
+    "simple_ai_trading.polymarket_live_v2", "requests", "httpx",
+):
+    sys.modules[name] = None
+
+from simple_ai_trading import entrypoint
+
+ledger = Path(sys.argv[2]) / "profile with spaces" / "ownership.sqlite3"
+
+def local(action):
+    output = StringIO()
+    with redirect_stdout(output):
+        assert entrypoint.main([
+            "polymarket-live", "--action", action, "--ledger", str(ledger), "--json",
+        ]) == 0
+    result = json.loads(output.getvalue())
+    assert result["action"] == action
+    return result["runtime_control"]
+
+assert local("enroll-control")["state"] in {"stopped", "stop_requested"}
+inspected = local("inspect-control")
+assert inspected["enrollment_exists"]
+assert inspected["control_record_sha256"]
+assert inspected["new_exposure_authorized"] is False
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 0, result.stderr

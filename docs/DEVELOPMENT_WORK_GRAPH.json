@@ -476,7 +476,7 @@
       ],
       "status": "partially_complete",
       "title": "Operational status, diagnostics and observability",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#explicit-application-of-retained-paper-closes",
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#local-operator-commands-without-venue-clients",
       "remaining": "Shared scope, freshness, generations, guided recovery selection and supported surfaces still need acceptance."
     },
     {
@@ -519,7 +519,7 @@
       ],
       "status": "partially_complete",
       "title": "Cohesive source and resource-ownership refactor",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#explicit-application-of-retained-paper-closes",
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#local-operator-commands-without-venue-clients",
       "remaining": "Autonomous controls and base diagnostics now load independently. Polymarket status uses one verified ledger snapshot. Verify the supported native dashboard on physical Windows. Continue separating handlers, reusable research kernels and immutable evidence through verified entry points."
     },
     {
@@ -679,7 +679,7 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-03T16:14:00Z",
+  "updated_at_utc": "2026-12-03T16:25:00Z",
   "current_checkpoint": {
     "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",

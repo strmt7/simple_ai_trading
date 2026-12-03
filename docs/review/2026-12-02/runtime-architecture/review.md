@@ -1464,6 +1464,49 @@ passed 201 tests with application module byte parity. Its wheel SHA-256 was
 The source distribution SHA-256 was
 `02f64e5d3b38b17c7fb8cf5f4c93796434e366330b3450fe51b262329eedc0e1`.
 
+## Local operator commands without venue clients
+
+Polymarket argument discovery now loads the command contract independently
+of its authenticated runtime. The root and Polymarket help were byte-for-byte
+equal across both versions. All 112 routes retained the same native contract
+digest. In a fresh Python process, parser discovery loaded 241 modules
+instead of 461.
+
+Polymarket status, control inspection, enrollment, Pause and Resume share
+the local operator module. The absent-ledger status returned identical JSON
+and left the selected ledger absent. That command loaded 243 modules instead
+of 461. Controlled tests also made the HTTP clients and the authenticated
+runtime unavailable while exercising local status and the native parser.
+[Polymarket operator procedures](../../../POLYMARKET_LIVE_EXECUTION.md#operator-surface)
+
+Binance paper Stop and startup now use compact obligation counts and selected
+schema error codes. In a fixture with 64 long diagnostics, the Stop result
+decreased from 70,764 bytes to 331 bytes. Both results preserved the failed
+close and the owned position. The compact result withheld the fixture's
+retained identifiers and preserved the original diagnostic counts. Exact
+retained fills remain inspectable through the paper recovery command.
+[Retained paper inspection](../../../RUNTIME_CONTROL_STORAGE.md#inspect-a-retained-paper-close)
+
+The focused scope passed 567 tests. Eight supplementary invocations covered
+local enrollment, inspection, diagnostic branches and installed dispatch,
+bringing coverage to 117 of 121 changed executable lines. The locked Python
+3.11 source scope passed 134 tests. The installed Python 3.14 wheel passed 152
+tests after every installed Python module was compared to its archive entry.
+The tested source and wheel agreed on packaging metadata and README bytes.
+The wheel SHA-256 was
+`07a48c9d29d650911e84181a96aa50a6c87060ade74867b8e0b6ccdbf5b987ae`.
+The source archive SHA-256 was
+`5bd67380fc04f9da16615ab94fcb552430453cd9915c50d0a441f1d46df56311`.
+
+The full Python 3.13 run passed 11,795 tests with 91 skips and zero errors.
+Eight failures matched the original-input digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+Two status tests still imported the former private helper. Both now exercise
+the public CLI and passed in a 78-test rerun. Application source was identical
+for the full run and the rerun. The full JUnit SHA-256 was
+`d2fa251c702f65494215b0408614318c9e7a5558fc66ef64f65de677a1b9e36e`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
 | Reviewed path | Boundary examined | Candidate Git blob |
 | --- | --- | --- |
 | `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |

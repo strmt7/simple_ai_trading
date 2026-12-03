@@ -6,6 +6,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 import math
+import re
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Iterator, Mapping
@@ -28,6 +29,13 @@ from .positions import BOT_OWNER, ClosedTrade, OpenPosition, PositionsStore
 
 if TYPE_CHECKING:
     from .api import BinanceClient
+
+
+_POSITION_DIAGNOSTIC_CODE = re.compile(
+    r"open_positions_entry_[0-9]{1,8}_(?:unknown_fields|missing_fields)"
+    r"=[A-Za-z_][A-Za-z0-9_]{0,31}(?=,|:|$)"
+    r"|[A-Za-z_][A-Za-z0-9_]{0,63}(?=[:=]|$)"
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,27 @@ class PaperPositionReconciliation:
     @property
     def can_close(self) -> bool:
         return self.ok and self.journal.can_close
+
+    def diagnostic_summary(self) -> dict[str, object]:
+        """Summarize paper reconciliation for a bounded operator message.
+
+        Returns:
+            Obligation counts, a bounded sample of position error codes
+            and whether a committed replacement still requires recovery.
+        """
+        codes = dict.fromkeys(
+            match.group()
+            for error in self.position_errors[:5]
+            if (match := _POSITION_DIAGNOSTIC_CODE.match(error)) is not None
+        )
+        return {
+            "venue": self.venue,
+            **self.journal.diagnostic_summary(),
+            "position_error_count": len(self.position_errors),
+            "position_error_codes": tuple(codes),
+            "retained_close_count": len(self.retained_close_evidence),
+            "position_recovery_pending": self.position_recovery_pending,
+        }
 
     def asdict(self) -> dict[str, object]:
         payload = asdict(self)
@@ -366,7 +395,9 @@ class BinancePaperBroker(BinancePaperPositionReader):
             raise ValueError("paper position side must be LONG or SHORT")
         preflight = self.journal.reconcile(self.venue)
         if not preflight.can_open:
-            raise ValueError(f"paper reconciliation blocks open: {asdict(preflight)}")
+            raise ValueError(
+                f"paper reconciliation blocks open: {preflight.diagnostic_summary()}"
+            )
         observed = self._capture_book(position.symbol)
         side = "BUY" if str(position.side).upper() == "LONG" else "SELL"
         levels = observed.book.asks if side == "BUY" else observed.book.bids
@@ -437,7 +468,7 @@ class BinancePaperBroker(BinancePaperPositionReader):
         reconciliation = self.journal.reconcile(self.venue)
         if not reconciliation.can_close:
             raise ValueError(
-                f"paper reconciliation blocks close: {asdict(reconciliation)}"
+                f"paper reconciliation blocks close: {reconciliation.diagnostic_summary()}"
             )
         owned = next(
             (

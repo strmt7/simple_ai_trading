@@ -191,6 +191,9 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_paper_recovery_reports_without_importing_the_binance_http_client \
+            tests/test_runtime_entrypoint_verification.py::test_local_runtime_and_native_contract_discover_polymarket_without_http_clients \
+            tests/test_runtime_entrypoint_verification.py::test_polymarket_local_status_does_not_import_authenticated_runtime \
+            tests/test_binance_paper.py::test_paper_stop_reports_bounded_counts_for_damaged_retained_evidence \
             tests/test_binance_paper.py::test_cli_applies_reviewed_paper_close_to_the_selected_profile \
             tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers \
             tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers \
@@ -363,6 +366,8 @@ jobs:
             "tests/test_storage.py"
             "tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_paper_recovery_reports_without_importing_the_binance_http_client"
+            "tests/test_runtime_entrypoint_verification.py::test_local_runtime_and_native_contract_discover_polymarket_without_http_clients"
+            "tests/test_runtime_entrypoint_verification.py::test_polymarket_local_status_does_not_import_authenticated_runtime"
             "tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers"
             "tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection"
