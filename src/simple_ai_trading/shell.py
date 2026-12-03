@@ -380,7 +380,7 @@ def _cmd_positions(shell: Shell, _args: list[str]) -> int:
 def _cmd_stats(shell: Shell, _args: list[str]) -> int:
     store = shell.positions_factory()
     try:
-        snapshot = store.load_snapshot(strict=True)
+        snapshot = store.load_reporting_snapshot()
     except (ValueError, OSError):
         shell.println(
             "Position report unavailable. The local ledger could not be read."

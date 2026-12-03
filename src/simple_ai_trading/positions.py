@@ -492,6 +492,13 @@ class PositionsStore:
         with position_transaction(self.opening_intents) as transaction:
             return self.snapshot_from_transaction(transaction, strict=strict)
 
+    def load_reporting_snapshot(self) -> tuple[list[OpenPosition], list[ClosedTrade]]:
+        """Read a fenced portfolio report with a check for missing closed evidence."""
+        with position_transaction(self.opening_intents) as transaction:
+            if transaction.read(self.ledger_path) is None:
+                _saved_learning_feedback(self.learning_feedback_path, has_ledger=False)
+            return self.snapshot_from_transaction(transaction)
+
     def load_snapshot_with_learning(
         self,
     ) -> tuple[tuple[list[OpenPosition], list[ClosedTrade]], LearningFeedbackReport]:
@@ -691,17 +698,12 @@ class PositionsStore:
                     "native close lost its original entry quantity evidence"
                 )
         native_quantity = native_net is not None or position.dry_run is False
+        open_qty = _finite_ledger_number(position.qty)
+        close_qty = _finite_ledger_number(trade.qty)
+        if open_qty is None or close_qty is None or min(open_qty, close_qty) <= 0:
+            mode = "signed" if native_quantity else "paper"
+            raise ValueError(f"{mode} close quantities must be finite and positive")
         if native_quantity:
-            for quantity in (position.qty, trade.qty):
-                if (
-                    isinstance(quantity, bool)
-                    or not isinstance(quantity, (int, float))
-                    or not math.isfinite(quantity)
-                    or quantity <= 0
-                ):
-                    raise ValueError(
-                        "signed close quantities must be finite and positive"
-                    )
             # Subtract the complete decimal projections, independent of the
             # caller's decimal context. A positive residual is never flatness.
             native_remainder = Fraction(str(position.qty)) - Fraction(str(trade.qty))
@@ -710,13 +712,11 @@ class PositionsStore:
             native_remaining_qty = float(native_remainder)
             if Fraction(str(native_remaining_qty)) != native_remainder:
                 raise ValueError("signed close remainder cannot be represented exactly")
-        open_qty = max(0.0, float(position.qty))
-        close_qty = max(0.0, float(trade.qty))
         tolerance = max(1e-12, open_qty * 1e-8)
         fully_closed = (
             native_remainder == 0
             if native_quantity
-            else open_qty <= 0.0 or close_qty >= open_qty - tolerance
+            else close_qty >= open_qty - tolerance
         )
         if fully_closed:
             return None
@@ -1242,6 +1242,8 @@ def write_learning_feedback(
 
     with position_transaction(store.opening_intents) as transaction:
         body = transaction.read(store.ledger_path)
+        if body is None:
+            _saved_learning_feedback(store.learning_feedback_path, has_ledger=False)
         report = _build_learning_feedback_snapshot(
             store,
             body,
@@ -1396,6 +1398,34 @@ def load_learning_feedback_file(path: Path) -> LearningFeedbackReport | None:
     return None
 
 
+def _is_empty_learning_feedback(report: LearningFeedbackReport | None) -> bool:
+    if report is None or report.closed_trades != 0:
+        return False
+    empty = build_learning_feedback(
+        [],
+        lookback_trades=report.lookback_trades,
+        generated_at_ms=report.generated_at_ms,
+    )
+    if report.source_ledger_sha256 is None:
+        # Legacy empty reports preceded the source binding and quote unit.
+        return report == replace(empty, quote_asset=None)
+    return report == replace(empty, source_ledger_sha256=_learning_source_digest(None))
+
+
+def _saved_learning_feedback(
+    path: Path, *, has_ledger: bool
+) -> LearningFeedbackReport | None:
+    report = load_learning_feedback_file(path)
+    if not has_ledger and not _is_empty_learning_feedback(report):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError("closed ledger unavailable for learning feedback")
+    return report
+
+
 def load_learning_feedback(store: PositionsStore) -> LearningFeedbackReport:
     """Reuse feedback only for the closed ledger visible in this snapshot."""
 
@@ -1412,10 +1442,7 @@ def inspect_learning_feedback(store: PositionsStore) -> LearningFeedbackReport |
     ) as transaction:
         body = transaction.read(store.ledger_path)
         if body is None:
-            if store.learning_feedback_path.exists():
-                cached = load_learning_feedback_file(store.learning_feedback_path)
-                if cached is None or cached.closed_trades != 0:
-                    raise ValueError("closed ledger unavailable for learning feedback")
+            _saved_learning_feedback(store.learning_feedback_path, has_ledger=False)
             return None
         return _build_learning_feedback_snapshot(
             store, body, _learning_source_digest(body)
@@ -1429,7 +1456,9 @@ def _load_learning_feedback_snapshot(
     trades: list[ClosedTrade] | None = None,
 ) -> LearningFeedbackReport:
     source_digest = _learning_source_digest(body)
-    loaded = load_learning_feedback_file(store.learning_feedback_path)
+    loaded = _saved_learning_feedback(
+        store.learning_feedback_path, has_ledger=body is not None
+    )
     if (
         loaded is not None
         and loaded.quote_asset is not None

@@ -618,6 +618,93 @@ def test_archived_learning_feedback_rejects_ambiguous_values(tmp_path, extra):
     assert archive.read_bytes() == original
 
 
+@pytest.mark.parametrize("valid_sidecar", [False, True])
+@pytest.mark.parametrize("action", ["load", "positions", "write"])
+def test_learning_preserves_saved_evidence_when_its_ledger_is_missing(
+    tmp_path, valid_sidecar, action
+):
+    archived = PositionsStore(tmp_path / "archived")
+    archived.record_close(_closed_with_pnl(5))
+    store = PositionsStore(tmp_path / "selected")
+    store.root.mkdir()
+    original = (
+        archived.learning_feedback_path.read_bytes()
+        if valid_sidecar
+        else b'{"closed_trades":'
+    )
+    store.learning_feedback_path.write_bytes(original)
+
+    with pytest.raises(
+        ValueError, match="closed ledger unavailable for learning feedback"
+    ):
+        if action == "positions":
+            store.load_snapshot_with_learning()
+        elif action == "write":
+            write_learning_feedback(store)
+        else:
+            load_learning_feedback(store)
+
+    assert store.learning_feedback_path.read_bytes() == original
+    assert not store.ledger_path.exists()
+    assert not store.opening_intents.path.exists()
+
+
+@pytest.mark.parametrize(
+    "original",
+    [b"{}", b'{"closed_trades":0,"net_realized_pnl":55}'],
+    ids=["incomplete-object", "inconsistent-empty-report"],
+)
+def test_learning_does_not_replace_an_unverified_empty_sidecar(tmp_path, original):
+    store = PositionsStore(tmp_path)
+    store.learning_feedback_path.write_bytes(original)
+
+    with pytest.raises(
+        ValueError, match="closed ledger unavailable for learning feedback"
+    ):
+        load_learning_feedback(store)
+
+    assert store.learning_feedback_path.read_bytes() == original
+
+
+def test_learning_upgrades_complete_legacy_empty_feedback(tmp_path):
+    store = PositionsStore(tmp_path)
+    legacy = build_learning_feedback([], generated_at_ms=17).asdict()
+    assert "source_ledger_sha256" not in legacy
+    legacy.pop("quote_asset")
+    store.learning_feedback_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+    report = load_learning_feedback(store)
+
+    assert report.closed_trades == 0
+    assert report.source_ledger_sha256
+    assert not store.ledger_path.exists()
+
+
+def test_learning_preserves_empty_feedback_bound_to_a_lost_ledger(tmp_path):
+    store = PositionsStore(tmp_path)
+    store.ledger_path.write_bytes(b"[]")
+    report = write_learning_feedback(store)
+    assert report.closed_trades == 0
+    original = store.learning_feedback_path.read_bytes()
+    store.ledger_path.rename(tmp_path / "archived-ledger.json")
+
+    with pytest.raises(
+        ValueError, match="closed ledger unavailable for learning feedback"
+    ):
+        write_learning_feedback(store)
+
+    assert store.learning_feedback_path.read_bytes() == original
+
+
+def test_learning_reuses_empty_feedback_before_the_first_close(tmp_path):
+    store = PositionsStore(tmp_path)
+    empty = load_learning_feedback(store)
+
+    assert empty.closed_trades == 0
+    assert load_learning_feedback(store) == empty
+    assert not store.ledger_path.exists()
+
+
 def test_render_positions_table_empty_and_populated():
     assert render_positions_table([], mark_price=None) == []
     rows = render_positions_table([_long(id_="p1"), _short(id_="p2")], mark_price=110.0)

@@ -4491,9 +4491,10 @@ def command_status(args: argparse.Namespace) -> int:
 def command_compute(args: argparse.Namespace) -> int:
     from .compute_cli import command_compute as run_compute
 
+    strict = getattr(args, "backend", None) is not None
     return run_compute(
         args,
-        load_runtime_fn=load_runtime,
+        load_runtime_fn=lambda: load_runtime(strict=strict),
         save_runtime_fn=save_runtime,
         resolve_backend_fn=resolve_backend,
     )

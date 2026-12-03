@@ -318,7 +318,8 @@ Local configuration status and CPU compute can run from the locked base
 installation. If the profile has a known setting it cannot validate, the
 operator commands report that configuration is unavailable and preserve
 the saved profile. An explicit compute change takes effect after a
-successful write.
+successful write. An unreadable existing runtime file prevents compute
+selection from saving. Keep that file for recovery.
 [Diagnostics and file publication](review/2026-12-02/runtime-architecture/review.md#base-operator-diagnostics-and-configuration-writes)
 
 `positions --stats` takes the position table and totals from one fenced
@@ -328,6 +329,14 @@ contribute counts while their monetary totals remain unavailable. Unreadable
 position projections produce an unavailable response in reports and local
 close checks. The installed reporting and local close routes run independently
 of strategy startup. [Installed report comparison](review/2026-12-02/runtime-architecture/review.md#qualified-quote-units-and-unreadable-position-reports)
+
+When the closed ledger is missing and retained learning feedback indicates a
+previous ledger or cannot establish an empty history, `positions --stats`
+and shell `/stats` report that the ledger is unavailable. The open-position
+list remains available when its own ledger is readable. Keep the retained
+feedback and recover the original closed ledger before rebuilding statistics
+or learning feedback.
+[Retained local evidence](review/2026-12-02/runtime-architecture/review.md#retained-profile-evidence-and-close-quantities)
 
 Position storage validates the numeric type and finite range of required
 cash values before publishing a change. A Boolean cash entry makes the

@@ -180,6 +180,7 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules \
             tests/test_runtime_entrypoint_verification.py::test_invalid_saved_configuration_has_a_bounded_diagnostic \
             tests/test_runtime_entrypoint_verification.py::test_cpu_compute_setting_skips_numerical_handlers \
+            tests/test_runtime_entrypoint_verification.py::test_compute_setting_preserves_an_unreadable_runtime_profile \
             tests/test_storage.py \
             tests/test_runtime_entrypoint_verification.py::test_native_command_metadata_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_owned_recovery_reads_do_not_load_strategy_handlers \
@@ -188,9 +189,11 @@ jobs:
             tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers \
             tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection \
             tests/test_cli_new_commands.py::test_positions_report_rejects_boolean_cash_in_a_complete_record \
+            tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost \
             tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable \
             tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position \
             tests/test_positions.py::test_learning_feedback_rederives_cash_attached_to_the_correct_ledger_digest \
+            tests/test_positions.py::test_learning_preserves_saved_evidence_when_its_ledger_is_missing \
             tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection \
             tests/test_position_transactions.py::test_read_only_snapshot_keeps_the_pair_verified_before_a_wal_commit \
             tests/test_model_lab.py::test_model_lab_reads_current_closed_trades_without_rewriting_archived_feedback \
@@ -337,15 +340,18 @@ jobs:
             "tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules"
             "tests/test_runtime_entrypoint_verification.py::test_invalid_saved_configuration_has_a_bounded_diagnostic"
             "tests/test_runtime_entrypoint_verification.py::test_cpu_compute_setting_skips_numerical_handlers"
+            "tests/test_runtime_entrypoint_verification.py::test_compute_setting_preserves_an_unreadable_runtime_profile"
             "tests/test_storage.py"
             "tests/test_runtime_entrypoint_verification.py::test_positions_report_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_local_close_guard_does_not_load_strategy_handlers"
             "tests/test_runtime_entrypoint_verification.py::test_coordinator_remains_readable_without_numerical_handlers"
             "tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection"
             "tests/test_cli_new_commands.py::test_positions_report_rejects_boolean_cash_in_a_complete_record"
+            "tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost"
             "tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable"
             "tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position"
             "tests/test_positions.py::test_learning_feedback_rederives_cash_attached_to_the_correct_ledger_digest"
+            "tests/test_positions.py::test_learning_preserves_saved_evidence_when_its_ledger_is_missing"
             "tests/test_cli_new_commands.py::test_local_close_surfaces_an_unreadable_projection"
             "tests/test_position_transactions.py::test_read_only_snapshot_keeps_the_pair_verified_before_a_wal_commit"
             "tests/test_runtime_entrypoint_verification.py::test_paired_spot_local_commands_do_not_load_strategy_handlers"

@@ -1231,3 +1231,37 @@ The raw JUnit SHA-256 was
 `f2d022cabe96d04704481154b3792acd8d95d1d6e9889077a6ca0dca34280d1f`.
 Markdown lint also passed on each edited review document after correcting
 the blank-line findings in the preceding hosted tooling revision.
+
+## Retained profile evidence and close quantities
+
+A surviving feedback file can be the only indication that a profile had
+closed trades. The learning readers and writer preserve its original bytes
+when the matching ledger is unavailable. The CLI and shell statistics use
+the same check before publishing a report. A profile without prior closes
+can create an empty report. A current empty report must match the missing
+ledger binding. A complete legacy empty report can be upgraded with that
+binding. A zero-trade report tied to a lost ledger stays available for
+original-source recovery. The open-position list uses its own projection.
+
+The ledger rejects close quantities that are nonpositive, nonfinite,
+Boolean, represented as text or outside the supported numeric range before
+calculating a remainder. Native closes still compare exact quantities.
+Paper closes retain their existing tolerance. A rejected close preserves
+the existing open projection and adds zero closed records.
+
+Explicit compute selection requires a readable JSON object when a runtime
+file already exists. The local report keeps the invalid bytes and returns
+exit status 2. A fresh profile can still save a CPU selection. Both the
+installed launcher and the previous command route exercise this behavior.
+
+The focused Python 3.13 scope passed 663 cases with two skips and covered all
+46 changed executable lines. Locked Python 3.11 passed 161 cases. The
+installed Python 3.14 base wheel passed 59 cases with module bytes checked
+against the archive. The wheel SHA-256 was
+`fbf7e622f1f4cb272d54cacd1fa707707dbb5076da768ca3e0db4e12d4eaa692`.
+The source distribution SHA-256 was
+`403341740a9abe0adfd05d27e85e370820bbe43c9547e3d081486af4a0fb232b`.
+
+The full local suite recorded 11,679 passes, 91 skips, the same eight exact
+original-input failures and zero errors. The raw JUnit SHA-256 was
+`bf75f0600e3d8aa4d22509688fdf5e652deec68348430dbde3d5d478dc1b5c3f`.

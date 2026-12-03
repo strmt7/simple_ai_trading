@@ -9,6 +9,18 @@ from simple_ai_trading.binance_owned_execution import close_trade_template
 from simple_ai_trading.positions import OpenPosition, PositionsStore
 
 
+_INVALID_CLOSE_QUANTITIES = [
+    pytest.param(0, id="zero"),
+    pytest.param(-1, id="negative"),
+    pytest.param(True, id="boolean"),
+    pytest.param(float("nan"), id="nan"),
+    pytest.param(float("inf"), id="infinite"),
+    pytest.param("1", id="quoted"),
+    pytest.param(None, id="null"),
+    pytest.param(10**400, id="unrepresentable"),
+]
+
+
 def stage(root, *, product="futures", side="LONG", quantity=1.0, paper=False):
     store = PositionsStore(root)
     position = OpenPosition(
@@ -74,9 +86,7 @@ def test_exact_full_signed_close_removes_the_lot(tmp_path, product, side):
     assert PositionsStore(tmp_path).load_open(strict=True) == []
 
 
-@pytest.mark.parametrize(
-    "quantity", [0, -1, True, float("nan"), float("inf"), "1", None]
-)
+@pytest.mark.parametrize("quantity", _INVALID_CLOSE_QUANTITIES)
 def test_invalid_signed_close_quantity_cannot_mutate_inventory(tmp_path, quantity):
     store, position, trade = stage(tmp_path)
     before = store.load_snapshot(strict=True)
@@ -146,6 +156,20 @@ def test_unrepresentable_signed_remainder_rejects_instead_of_rounding(tmp_path):
     with pytest.raises(ValueError, match="cannot be represented exactly"):
         store.record_close_result(position, replace(trade, qty=1e-20))
     assert store.load_snapshot(strict=True) == before
+
+
+@pytest.mark.parametrize("quantity", _INVALID_CLOSE_QUANTITIES)
+def test_invalid_paper_close_quantity_cannot_mutate_inventory(tmp_path, quantity):
+    store, position, trade = stage(tmp_path, paper=True)
+    before = store.open_path.read_bytes()
+
+    with pytest.raises(
+        ValueError, match="paper close quantities must be finite and positive"
+    ):
+        store.record_close_result(position, replace(trade, qty=quantity))
+
+    assert store.open_path.read_bytes() == before
+    assert not store.ledger_path.exists()
 
 
 def test_paper_quantity_tolerance_remains_compatible(tmp_path):

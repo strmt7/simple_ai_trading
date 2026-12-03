@@ -26,14 +26,18 @@ _RUNTIME_FIELD_NAMES = frozenset(field.name for field in fields(RuntimeConfig))
 _STRATEGY_FIELD_NAMES = frozenset(field.name for field in fields(StrategyConfig))
 
 
-def _read_config_json(path: Path) -> dict[str, Any]:
+def _read_config_json(path: Path, *, strict: bool = False) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, RecursionError, TypeError):
-        return {}
-    if not isinstance(payload, dict):
-        return {}
-    return dict(payload)
+        if not isinstance(payload, dict):
+            raise ValueError("configuration must be a JSON object")
+    except (OSError, ValueError, RecursionError, TypeError) as exc:
+        if not strict or (isinstance(exc, FileNotFoundError) and not path.is_symlink()):
+            return {}
+        raise OperatorConfigurationError(
+            "Local configuration is unavailable."
+        ) from None
+    return payload
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -66,8 +70,10 @@ def _normalize_runtime_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-def load_runtime(overrides: dict[str, Any] | None = None) -> RuntimeConfig:
-    payload = _read_config_json(config_paths()["runtime"])
+def load_runtime(
+    overrides: dict[str, Any] | None = None, *, strict: bool = False
+) -> RuntimeConfig:
+    payload = _read_config_json(config_paths()["runtime"], strict=strict)
     if overrides:
         payload.update(overrides)
     payload = _normalize_runtime_payload(payload)

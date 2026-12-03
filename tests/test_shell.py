@@ -272,6 +272,19 @@ def test_position_reports_surface_an_unreadable_projection(tmp_path, command, fi
     assert projection.read_bytes() == damaged
 
 
+def test_stats_preserves_feedback_when_the_closed_ledger_is_missing(tmp_path):
+    shell, recorder, _ctrl, positions_root = _make_shell(tmp_path)
+    store = PositionsStore(positions_root)
+    original = b'{"closed_trades":'
+    store.learning_feedback_path.write_bytes(original)
+
+    assert shell.dispatch("/stats") == 2
+
+    assert any("The local ledger could not be read" in line for line in recorder.lines)
+    assert store.learning_feedback_path.read_bytes() == original
+    assert not store.ledger_path.exists()
+
+
 def test_close_usage_and_hit_and_miss_and_all(tmp_path):
     shell, recorder, _ctrl, positions_root = _make_shell(tmp_path)
     assert shell.dispatch("/close") == 2

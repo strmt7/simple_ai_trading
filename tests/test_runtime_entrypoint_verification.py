@@ -320,6 +320,44 @@ raise SystemExit(main(sys.argv[3:]))
     assert captured.err == result.stderr
 
 
+@pytest.mark.parametrize(
+    "original",
+    [b'{"api_key":"retained-value",', b'["legacy-invalid-runtime"]', b"\xff"],
+    ids=["incomplete-json", "nonobject-json", "invalid-utf8"],
+)
+def test_compute_setting_preserves_an_unreadable_runtime_profile(
+    tmp_path, capsys, original
+):
+    from simple_ai_trading.types import config_paths
+
+    path = config_paths()["runtime"]
+    path.parent.mkdir(parents=True)
+    path.write_bytes(original)
+
+    assert entrypoint.main(["compute", "--backend", "cpu"]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Local configuration is unavailable.\n"
+    assert path.read_bytes() == original
+
+
+def test_compute_setting_creates_a_fresh_runtime_profile(capsys):
+    from simple_ai_trading.types import config_paths
+
+    path = config_paths()["runtime"]
+    assert not path.exists()
+
+    assert entrypoint.main(["compute", "--backend", "cpu"]) == 0
+
+    output = capsys.readouterr()
+    assert "requested=cpu compute=cpu device=cpu" in output.out
+    assert "AI features disabled" in output.err
+    saved = json.loads(path.read_bytes())
+    assert saved["compute_backend"] == "cpu"
+    assert saved["ai_enabled"] is False
+
+
 def test_compute_setting_reports_only_completed_writes(capsys):
     from simple_ai_trading.compute_cli import command_compute
     from simple_ai_trading.types import RuntimeConfig

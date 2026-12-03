@@ -20,16 +20,20 @@ from .types import RuntimeConfig
 def command_compute(
     args: argparse.Namespace,
     *,
-    load_runtime_fn: Callable[[], RuntimeConfig] = load_runtime,
+    load_runtime_fn: Callable[[], RuntimeConfig] | None = None,
     save_runtime_fn: Callable[[RuntimeConfig], object] = save_runtime,
     resolve_backend_fn: Callable[[str], BackendInfo] = resolve_backend,
 ) -> int:
+    selected_backend = getattr(args, "backend", None)
     try:
-        runtime = load_runtime_fn()
-    except ValueError:
+        runtime = (
+            load_runtime(strict=selected_backend is not None)
+            if load_runtime_fn is None
+            else load_runtime_fn()
+        )
+    except (OSError, ValueError):
         print("Local configuration is unavailable.", file=sys.stderr)
         return 2
-    selected_backend = getattr(args, "backend", None)
     requested = str(
         selected_backend or runtime.compute_backend or default_compute_backend()
     ).lower()

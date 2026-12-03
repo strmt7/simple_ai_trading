@@ -4422,6 +4422,22 @@ def test_command_compute_shows_and_saves_backend(tmp_path, monkeypatch, capsys) 
     assert "Unknown compute backend" in capsys.readouterr().err
 
 
+def test_legacy_compute_setting_preserves_an_unreadable_runtime_profile(capsys):
+    from simple_ai_trading.types import config_paths
+
+    path = config_paths()["runtime"]
+    path.parent.mkdir(parents=True)
+    original = b'{"api_secret":"retained-value",'
+    path.write_bytes(original)
+
+    assert cli.command_compute(argparse.Namespace(backend="cpu")) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Local configuration is unavailable.\n"
+    assert path.read_bytes() == original
+
+
 def test_command_configure_validation_failure_returns_nonzero(
     tmp_path, monkeypatch, capsys
 ) -> None:

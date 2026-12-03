@@ -1695,6 +1695,65 @@ def test_positions_report_rejects_boolean_cash_in_a_complete_record(tmp_path, ca
 
 
 @pytest.mark.parametrize("with_learning", [False, True])
+def test_positions_report_preserves_feedback_after_its_ledger_is_lost(
+    tmp_path, capsys, with_learning
+):
+    from simple_ai_trading import entrypoint
+
+    archive = PositionsStore(tmp_path / "archived")
+    archive.record_close(
+        ClosedTrade(
+            id="closed-trade",
+            symbol="BTCUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            exit_price=110,
+            leverage=1,
+            opened_at_ms=1,
+            closed_at_ms=2,
+            realized_pnl=10,
+            realized_pnl_pct=0.1,
+        )
+    )
+    original_feedback = archive.learning_feedback_path.read_bytes()
+    original_ledger = archive.ledger_path.read_bytes()
+    store = PositionsStore(tmp_path / "selected")
+    store.record_open(
+        OpenPosition(
+            id="still-open",
+            symbol="ETHUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            leverage=1,
+            opened_at_ms=3,
+            notional=100,
+        )
+    )
+    original_open = store.open_path.read_bytes()
+    store.learning_feedback_path.write_bytes(original_feedback)
+
+    base = ["positions", "--data-dir", str(store.root)]
+    args = [*base, "--stats"]
+    if with_learning:
+        args.append("--learning")
+    assert entrypoint.main(args) == 2
+
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert "Position report unavailable" in report.err
+    assert store.learning_feedback_path.read_bytes() == original_feedback
+    assert store.open_path.read_bytes() == original_open
+    assert archive.ledger_path.read_bytes() == original_ledger
+    assert not store.ledger_path.exists()
+    assert entrypoint.main(base) == 0
+    assert "still-open" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("with_learning", [False, True])
 def test_positions_and_statistics_share_a_snapshot(
     tmp_path, monkeypatch, capsys, with_learning
 ):
@@ -1729,7 +1788,7 @@ def test_positions_and_statistics_share_a_snapshot(
         realized_pnl_pct=0.1,
     )
     load_open = PositionsStore.load_open
-    load_snapshot = PositionsStore.load_snapshot
+    load_snapshot = PositionsStore.load_reporting_snapshot
     load_with_learning = PositionsStore.load_snapshot_with_learning
     close_committed = False
 
@@ -1750,10 +1809,8 @@ def test_positions_and_statistics_share_a_snapshot(
     )
     monkeypatch.setattr(
         PositionsStore,
-        "load_snapshot",
-        lambda profile_store, **kwargs: commit_after_first_read(
-            load_snapshot, profile_store, **kwargs
-        ),
+        "load_reporting_snapshot",
+        lambda profile_store: commit_after_first_read(load_snapshot, profile_store),
     )
     monkeypatch.setattr(
         PositionsStore,

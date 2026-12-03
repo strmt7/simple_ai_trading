@@ -220,7 +220,7 @@ def command_positions(args: argparse.Namespace) -> int:
         if getattr(args, "learning", False):
             snapshot, feedback = store.load_snapshot_with_learning()
         elif args.stats:
-            snapshot = store.load_snapshot(strict=True)
+            snapshot = store.load_reporting_snapshot()
         opens = store.load_open(strict=True) if snapshot is None else snapshot[0]
     except (ValueError, OSError):
         print(
