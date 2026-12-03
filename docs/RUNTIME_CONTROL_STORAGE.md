@@ -591,9 +591,12 @@ history blocks the version 3 comparison. Independent cash provenance
 and funding attribution remain release checks.
 [Lot income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-income-across-retained-reductions)
 
-Application validates the selected evidence digest in its writer transaction
-before it can finish publishing a previously committed ledger pair. A stale
-digest preserves the interrupted projections. [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)
+Application checks the selected evidence digest and the retained close's
+cash prerequisites in its writer transaction before it can finish publishing
+a previously committed ledger pair. A stale digest, a Spot close without
+its native opening cash receipt, or a filled USD-M close awaiting qualified
+cash and lot accounting leaves the interrupted projections untouched.
+[Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)
 
 Collection is a separate authenticated read: select `--action collect` and pass
 the inspected values as `--expected-scope-sha256` and `--expected-request-sha256`.

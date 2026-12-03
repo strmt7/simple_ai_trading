@@ -355,6 +355,7 @@ def inspect_closing_recovery(
                 )
             source = _source_from_retained(intent, scope, client_id, record)
             if application is not None:
+                _require_close_application_source(source)
                 request, digest, before, encoded, _ = application
                 prior = None if before == "null" else ClosedTrade(**json.loads(before))
                 _, _, result = _projection(source, client_id, prior)
@@ -446,19 +447,46 @@ def _previous_fills(source: _Source, prior: ClosedTrade) -> None:
             raise OpenIntentError("previous close commission asset changed")
 
 
-def _projection(
-    source: _Source, client_id: str, prior: ClosedTrade | None
-) -> tuple[ClosedTrade | None, OpenPosition | None, ClosingApplicationResult]:
+def _require_close_application_source(source: _Source) -> None:
+    """Verify prerequisites that depend only on the retained close source.
+
+    Args:
+        source: Exact scoped request and terminal evidence.
+
+    Returns:
+        None when the source can proceed to ledger checks.
+
+    Raises:
+        OpenIntentError: This source lacks the required native cash or lot evidence.
+    """
     original = source.position
-    execution = source.evidence.execution
-    spot = original.market_type == "spot"
-    if spot:
+    if original.market_type == "spot":
         if original.dry_run is not False or entry_cash_receipt(original) is None:
             raise OpenIntentError(
                 "application requires an original native Spot cash receipt"
             )
-    elif execution.executed_quantity != "0":
+    elif source.evidence.execution.executed_quantity != "0":
         raise OpenIntentError("USD-M fills require qualified cash and lot accounting")
+
+
+def _projection(
+    source: _Source, client_id: str, prior: ClosedTrade | None
+) -> tuple[ClosedTrade | None, OpenPosition | None, ClosingApplicationResult]:
+    """Project the ledger effects of a source that passed application admission.
+
+    Args:
+        source: Exact scoped request and admitted terminal evidence.
+        client_id: Owned closing order ID from the selected request.
+        prior: Existing partial projection for the same close, if present.
+
+    Returns:
+        The cumulative close, remaining position and application result.
+
+    Raises:
+        OpenIntentError: The earlier ledger projection conflicts with the receipt.
+    """
+    original = source.position
+    execution = source.evidence.execution
     if prior is not None:
         if execution.executed_quantity == "0":
             raise OpenIntentError(
@@ -486,7 +514,7 @@ def _projection(
         execution.order.status,
         execution.executed_quantity,
         "0" if remaining is None else str(remaining.qty),
-        inventory_applied=spot,
+        inventory_applied=original.market_type == "spot",
     )
     return cumulative, remaining, result
 
@@ -571,6 +599,7 @@ def apply_closing_recovery(
                     raise OpenIntentError(
                         "closing evidence differs from the inspected digest"
                     )
+                _require_close_application_source(source)
 
             with position_transaction(
                 store.opening_intents,

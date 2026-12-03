@@ -11,6 +11,7 @@ import sys
 import pytest
 
 from simple_ai_trading.binance_close_application import (
+    apply_closing_recovery,
     apply_spot_closing_recovery,
     closing_recovery_sha256,
 )
@@ -320,6 +321,85 @@ def test_unsupported_or_changed_inputs_leave_unknown_and_projection_unchanged(
         apply(store, control, **changes)
     assert store.load_snapshot(strict=True) == before
     assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+
+
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [
+        ("filled_usdm", "USD-M fills require qualified cash and lot accounting"),
+        ("legacy_spot", "application requires an original native Spot cash receipt"),
+        ("zero_usdm", None),
+    ],
+)
+def test_close_source_admission_precedes_prepared_position_publication(
+    tmp_path, enrolled_binance_runtime, monkeypatch, scenario, message
+):
+    from simple_ai_trading import position_transactions as transactions
+    from test_binance_close_recovery import _Client, _scope, _stage
+
+    if scenario == "legacy_spot":
+        store, control, original = stage(
+            tmp_path, enrolled_binance_runtime, legacy=True
+        )
+        client_id, scope = CLIENT_ID, SCOPE
+    else:
+        store, original, client_id, order, trades = _stage(tmp_path, "futures")
+        scope = _scope("futures")
+        control = enrolled_binance_runtime(store, scope, start=False).control
+        if scenario == "zero_usdm":
+            order.update(status="EXPIRED", executedQty="0", cumQuote="0")
+            trades = []
+        collect_closing_recovery(
+            _Client(order, trades, product="futures"), store, client_id=client_id
+        )
+    digest = closing_recovery_sha256(store, scope=scope, client_id=client_id)
+    unrelated = replace(
+        original,
+        id="another-lot",
+        symbol="ETHUSDT",
+        open_client_order_id="sait-o-another-lot",
+        open_exchange_order_id="888",
+    )
+
+    def interrupt_before_projection(*_args):
+        raise OSError("synthetic interruption before projected position")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(transactions, "write_bytes_atomic", interrupt_before_projection)
+        with pytest.raises(ValueError, match="storage is unavailable"):
+            store.record_open(unrelated, create=False)
+
+    def retained_bytes():
+        return tuple(
+            path.read_bytes() if path.is_file() else None
+            for path in (store.open_path, store.ledger_path, store.opening_intents.path)
+        )
+
+    with sqlite3.connect(store.opening_intents.path) as connection:
+        assert connection.execute(
+            "SELECT state FROM position_replacement"
+        ).fetchone() == ("PREPARED",)
+    interrupted, stopped = retained_bytes(), control.snapshot()
+    kwargs = {
+        "client_id": client_id,
+        "scope": scope,
+        "control": control,
+        "expected_recovery_sha256": digest,
+    }
+    if message is not None:
+        with pytest.raises(OpenIntentError, match=message):
+            apply_closing_recovery(store, **kwargs)
+        assert retained_bytes() == interrupted
+        assert (
+            store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+        )
+    else:
+        result = apply_closing_recovery(store, **kwargs)
+        assert result.close_intent_resolved
+        assert not result.inventory_applied
+        assert store.opening_intents.entry_block_reason() is None
+    assert control.snapshot() == stopped
+    assert store.load_snapshot(strict=True) == ([original, unrelated], [])
 
 
 @pytest.mark.parametrize(
