@@ -77,3 +77,43 @@ package identity in the normal bundle and installed-wheel checks.
 | `pyproject.toml` | Test discovery, installed package and build configuration | `43d62d44742d8850873c209cc499c31062792980` |
 
 [Publisher research](../runtime-architecture/research.md#building-a-wheel-from-its-source-archive) · [Installed version and retirement evidence](evidence.json)
+
+## Embedded package identity and dependencies
+
+The previous builder accepted two locally altered copies of the archive
+built from the matching source. One omitted only its top-level
+`PKG-INFO`. The other removed the Python version requirement from that
+file. Both portable ZIPs were created even though the Python files and
+`pyproject.toml` still matched.
+
+| Source archive altered in the rehearsal | SHA-256 |
+| --- | --- |
+| Missing `PKG-INFO` | `0d2fffa74b714d2bdbc019ffd53f024ab7ed5bb7024543892157c9f798d347dc` |
+| Omitted static Python requirement | `2c32d2bc05ae940347d6811cc5c2570b48715e763fb67969e006b6d989470950` |
+
+The normal builder now rejects both inputs before opening a portable ZIP.
+The installed Python 3.14 job uses the same checks before installing its
+wheel. Each distribution requires a unique metadata file in its expected
+location and a recognized metadata version. The embedded normalized name
+and version must agree with the artifact identity. The wheel must retain
+the source archive's static Python requirement, dependencies and extras.
+Dynamic fields follow the relevant source metadata version, including the
+2.6 append-only rule for declared dynamic dependencies and extras.
+
+The valid artifacts produced an 18-member portable validation ZIP and the
+two embedded Python artifacts matched their supplied bytes. The local ZIP
+SHA-256 was `79b7405aaf1621e707fe881c89621e6ea0991f4ed54a04d98cfc7d943196e4c7`.
+The fresh two-stage build passed the same verifier. Its wheel SHA-256 was
+`8f2d7c7cbd3e37c7d915008e5f10ada5cf8fd38655691cbea51f632ae79f21fa`
+and its source archive SHA-256 was
+`4e1f322fa45d1596917ebf25af1ccf7fda8cf6b9242acde908fe232015201e18`.
+Python 3.11, 3.13 and installed 3.14 each passed the 121-case packaging and
+development workflow selection. The Python 3.13 run covered all 52 changed
+executable tooling lines. [Format research](../runtime-architecture/research.md#embedded-package-metadata-and-python-abi)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `tools/release_metadata.py` | Archive members, embedded identity and versioned static metadata | `4f5a8dc5fad9677d68b9f3cab14d241d0314e0d1` |
+| `tools/build_windows_beta_bundle.py` | Validation before portable ZIP creation | `706fde46b972276ca9891ee98be3c4379eeae647` |
+| `tests/test_release_workflow.py` | Normal builder acceptance and artifact-level rejection fixtures | `bd7bbb044a64870a7815a719e4e955ba6fb68f13` |
+| `.github/workflows/ci.yml` | Shared source-built distribution checks before installation | `8af2a0a562e561c0206dbc59596ef73c9e98c278` |

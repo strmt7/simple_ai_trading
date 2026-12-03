@@ -12,6 +12,9 @@ import tarfile
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
+from email import policy
+from email.message import Message
+from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
@@ -23,6 +26,7 @@ SEMVER_PATTERN = re.compile(
     r"(?:\.(?:0|[1-9][0-9]*|[A-Za-z-][0-9A-Za-z-]*))*))?$"
 )
 PEP440_BETA_PATTERN = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)b([0-9]+)$")
+CORE_METADATA_VERSIONS = {"1.0", "1.1", "1.2", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6"}
 
 
 @dataclass(frozen=True)
@@ -139,7 +143,32 @@ def _checkout_modules(repo_root: Path) -> dict[str, Path]:
     return modules
 
 
-def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
+def _read_core_metadata(
+    payload: bytes, artifact: str, expected_version: str
+) -> Message:
+    metadata = BytesParser(policy=policy.default).parsebytes(payload, headersonly=True)
+    if metadata.defects:
+        raise ValueError(f"{artifact} has malformed core metadata")
+    (metadata_version, name, version) = (
+        metadata.get_all(field, []) for field in ("Metadata-Version", "Name", "Version")
+    )
+    if len(metadata_version) != 1 or metadata_version[0] not in CORE_METADATA_VERSIONS:
+        raise ValueError(f"{artifact} has an invalid core metadata version")
+    if (
+        len(name) != 1
+        or re.sub(r"[-_.]+", "-", name[0]).lower() != "simple-ai-trading"
+        or version != [expected_version]
+    ):
+        raise ValueError(
+            f"{artifact} core metadata name or version differs from its filename"
+        )
+    requires_python = metadata.get_all("Requires-Python", [])
+    if len(requires_python) > 1 or requires_python == [""]:
+        raise ValueError(f"{artifact} has an invalid Requires-Python field")
+    return metadata
+
+
+def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
     """Bind the packaged Python modules to the candidate source tree."""
     expected = _checkout_modules(repo_root)
     with ZipFile(wheel) as archive:
@@ -159,15 +188,28 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> None:
                 or archive.read(member) != path.read_bytes()
             ):
                 raise ValueError(f"wheel Python source content differs: {name}")
+        name, version, *_ = wheel.stem.split("-")
+        metadata_paths = [
+            member
+            for member in archive.infolist()
+            if member.filename.endswith(".dist-info/METADATA")
+        ]
+        if (
+            len(metadata_paths) != 1
+            or metadata_paths[0].filename != f"{name}-{version}.dist-info/METADATA"
+        ):
+            raise ValueError("wheel must contain its unique core METADATA file")
+        return _read_core_metadata(archive.read(metadata_paths[0]), "wheel", version)
 
 
-def verify_sdist_sources(repo_root: Path, sdist: Path) -> None:
-    """Check the build manifest and each application module in the source archive."""
+def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:
+    """Check the build manifest, core metadata and modules in the source archive."""
     remaining = {
         f"src/{name}": path for name, path in _checkout_modules(repo_root).items()
     }
     remaining["pyproject.toml"] = repo_root / "pyproject.toml"
     root_name = sdist.name.removesuffix(".tar.gz")
+    metadata = None
     try:
         with tarfile.open(sdist, "r|gz") as archive:
             for member in archive:
@@ -175,6 +217,18 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> None:
                 if path.parts[:1] != (root_name,) or ".." in path.parts:
                     raise ValueError("source distribution has an unexpected root")
                 name = path.relative_to(root_name).as_posix()
+                if name == "PKG-INFO":
+                    if metadata is not None or not member.isfile():
+                        raise ValueError(
+                            "source distribution must contain a unique PKG-INFO file"
+                        )
+                    with archive.extractfile(member) as reader:
+                        metadata = _read_core_metadata(
+                            reader.read(),
+                            "source distribution",
+                            root_name.split("-", 1)[1],
+                        )
+                    continue
                 if name != "pyproject.toml" and not (
                     name.startswith("src/simple_ai_trading/") and name.endswith(".py")
                 ):
@@ -193,6 +247,42 @@ def verify_sdist_sources(repo_root: Path, sdist: Path) -> None:
         raise ValueError("unreadable source distribution") from exc
     if remaining:
         raise ValueError(f"source distribution is missing {min(remaining)}")
+    if metadata is None:
+        raise ValueError("source distribution is missing PKG-INFO")
+    if tuple(map(int, metadata["Metadata-Version"].split("."))) < (2, 2):
+        raise ValueError(
+            "source distribution requires core metadata version 2.2 or newer"
+        )
+    return metadata
+
+
+def verify_python_distribution_sources(
+    repo_root: Path, wheel: Path, sdist: Path
+) -> None:
+    """Check both artifacts and bind the wheel to static dependency metadata."""
+    wheel_metadata = verify_wheel_sources(repo_root, wheel)
+    source_metadata = verify_sdist_sources(repo_root, sdist)
+    dynamic = {field.lower() for field in source_metadata.get_all("Dynamic", [])}
+    if dynamic & {"metadata-version", "name", "version"}:
+        raise ValueError(
+            "source distribution declares a required identity field dynamic"
+        )
+    for field in ("Requires-Python", "Requires-Dist", "Provides-Extra"):
+        source_values = source_metadata.get_all(field, [])
+        wheel_values = wheel_metadata.get_all(field, [])
+        if field.lower() in dynamic:
+            if (
+                source_metadata["Metadata-Version"] == "2.6"
+                and field != "Requires-Python"
+            ):
+                if wheel_values[: len(source_values)] != source_values:
+                    raise ValueError(
+                        f"wheel core metadata changes dynamic source values: {field}"
+                    )
+        elif sorted(wheel_values) != sorted(source_values):
+            raise ValueError(
+                f"wheel core metadata differs from source distribution: {field}"
+            )
 
 
 def write_github_env(path: Path, values: dict[str, str]) -> None:

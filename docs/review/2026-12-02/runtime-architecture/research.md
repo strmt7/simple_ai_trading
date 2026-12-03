@@ -7,8 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 48
-distinct attempted pages, with 40 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 51
+distinct attempted pages, with 43 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -318,3 +318,23 @@ Pytest documents that an argument-free run starts from configured
 source distribution specification names a single package-version root and
 requires `pyproject.toml` and `PKG-INFO`. The shipped archive and independently
 rebuilt wheel retain their package metadata. [Pytest discovery](https://docs.pytest.org/en/stable/explanation/goodpractices.html) · [PyPA source distribution format](https://packaging.python.org/en/latest/specifications/source-distribution-format/)
+
+## Embedded package metadata and Python ABI
+
+On December 3 the same bounded documentation workflow admitted three
+additional primary sources. The PyPA core metadata and wheel specifications
+place installer metadata in source archive `PKG-INFO` and wheel
+`.dist-info/METADATA`. Name and Version are required and cannot be dynamic.
+A wheel built directly from the source archive retains fixed dependency
+fields. Metadata 2.6 added an append-only rule for dynamic multi-value
+fields already declared in the archive. The current setuptools candidate
+emits 2.4. CPython documents its Stable ABI as a separately selected subset
+for extensions that support multiple Python minor releases. The pinned
+semantic provider includes a version-specific `msgspec` extension.
+[Core metadata](https://packaging.python.org/en/latest/specifications/core-metadata/) · [Wheel format](https://packaging.python.org/en/latest/specifications/binary-distribution-format/) · [CPython Stable ABI](https://docs.python.org/3/c-api/stable.html)
+
+| Primary document | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| PyPA core metadata | 200 | `65ca2c07250be9aaf1f4d89e9652501987d2b2ee3d1f6d4743d4d2df5a9a425a` |
+| PyPA wheel format | 200 | `e1f3752da2184cc94fbdfcfa71aed93e4e096392e51a315355a9f1654d2eb3e4` |
+| CPython Stable ABI | 200 | `52e4d5d187320ac41c803fc103ed9c312d7f88c3b9dee43c2b0403a277cc5fec` |

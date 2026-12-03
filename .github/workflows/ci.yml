@@ -133,13 +133,12 @@ jobs:
           import sys
           from pathlib import Path
           from tools.release_metadata import (
-              python_distributions, read_project_version, verify_sdist_sources, verify_wheel_sources,
+              python_distributions, read_project_version, verify_python_distribution_sources,
           )
 
           root = Path.cwd()
           wheel, sdist = python_distributions(Path(sys.argv[1]), package_version=read_project_version(root))
-          verify_wheel_sources(root, wheel)
-          verify_sdist_sources(root, sdist)
+          verify_python_distribution_sources(root, wheel, sdist)
           PY
           uv pip install --offline --no-deps --python .venv/bin/python "$wheel_dir"/*.whl
           .venv/bin/python -I -c 'import importlib.util, numpy, sqlite3; assert importlib.util.find_spec("hftbacktest") is None; print(numpy.__version__, sqlite3.sqlite_version)'

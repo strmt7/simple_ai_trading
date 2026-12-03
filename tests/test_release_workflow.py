@@ -22,6 +22,11 @@ from tools.release_metadata import resolve_metadata, validate_beta_version
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGE_TOML = '[project]\nname = "simple-ai-trading"\nversion = "0.1.0b1"\n'
+WHEEL_METADATA = "simple_ai_trading-0.1.0b1.dist-info/METADATA"
+CORE_METADATA = (
+    b"Metadata-Version: 2.4\nName: simple-ai-trading\nVersion: 0.1.0b1\n"
+    b"Requires-Python: >=3.11\nRequires-Dist: example>=1\nProvides-Extra: reporting\n"
+)
 
 
 def test_package_module_uses_the_installed_command_registry(monkeypatch, capsys):
@@ -189,6 +194,7 @@ def bundle_inputs(candidate, tmp_path):
     )
     (wheel,) = (output / "python-dist").glob("*.whl")
     with ZipFile(wheel, "w") as archive:
+        archive.writestr(WHEEL_METADATA, CORE_METADATA)
         archive.write(
             root / "src/simple_ai_trading/local-only.py",
             "simple_ai_trading/local-only.py",
@@ -197,6 +203,7 @@ def bundle_inputs(candidate, tmp_path):
     write_source_archive(
         sdist,
         [
+            ("PKG-INFO", CORE_METADATA),
             ("pyproject.toml", (root / "pyproject.toml").read_bytes()),
             (
                 "src/simple_ai_trading/local-only.py",
@@ -264,6 +271,7 @@ def test_portable_bundle_rejects_wheel_sources_that_differ_from_checkout(
     original = (root / "src" / name).read_bytes()
     (wheel,) = (output / "python-dist").glob("*.whl")
     with ZipFile(wheel, "w") as archive:
+        archive.writestr(WHEEL_METADATA, CORE_METADATA)
         if damage != "missing":
             archive.writestr(
                 name, b"x" * len(original) if damage == "changed" else original
@@ -297,7 +305,7 @@ def test_portable_bundle_rejects_mismatched_source_archive_before_output(
     (sdist,) = (output / "python-dist").glob("*.tar.gz")
     name = "src/simple_ai_trading/local-only.py"
     original = (root / name).read_bytes()
-    members = []
+    members = [("PKG-INFO", CORE_METADATA)]
     if damage != "missing_metadata":
         manifest = (
             b"older manifest"
@@ -322,6 +330,105 @@ def test_portable_bundle_rejects_mismatched_source_archive_before_output(
     with pytest.raises(ValueError, match="source distribution"):
         build_bundle(root, output, metadata)
     assert list(output.glob("*.zip")) == []
+
+
+@pytest.mark.parametrize(
+    ("container", "damage", "message"),
+    [
+        ("wheel", "missing", "wheel must contain its unique core METADATA file"),
+        ("wheel", "duplicate", "wheel must contain its unique core METADATA file"),
+        ("wheel", "wrong_version", "name or version differs"),
+        ("source", "missing", "source distribution is missing PKG-INFO"),
+        ("source", "directory", "must contain a unique PKG-INFO file"),
+        ("source", "duplicate", "must contain a unique PKG-INFO file"),
+        ("source", "malformed", "malformed core metadata"),
+        ("source", "missing_version", "invalid core metadata version"),
+        ("source", "old_version", "core metadata version 2.2 or newer"),
+        ("source", "foreign", "name or version differs"),
+        ("source", "ambiguous_python", "invalid Requires-Python field"),
+        ("source", "dynamic_name", "required identity field dynamic"),
+        (
+            "source",
+            "different_python",
+            "differs from source distribution: Requires-Python",
+        ),
+        (
+            "source",
+            "different_dependency",
+            "differs from source distribution: Requires-Dist",
+        ),
+        (
+            "source",
+            "different_extra",
+            "differs from source distribution: Provides-Extra",
+        ),
+        ("source", "dynamic_dependency", None),
+        (
+            "source",
+            "dynamic_26_modified",
+            "changes dynamic source values: Requires-Dist",
+        ),
+        ("source", "dynamic_26_allowed", None),
+    ],
+)
+def test_portable_bundle_qualifies_core_metadata(
+    bundle_inputs, container, damage, message
+):
+    root, output, metadata = bundle_inputs
+    dist = output / "python-dist"
+    (wheel,) = dist.glob("*.whl")
+    (sdist,) = dist.glob("*.tar.gz")
+    source_name = "src/simple_ai_trading/local-only.py"
+    module = (root / source_name).read_bytes()
+    if container == "wheel":
+        with ZipFile(wheel, "w") as archive:
+            archive.writestr(source_name.removeprefix("src/"), module)
+            if damage != "missing":
+                body = (
+                    CORE_METADATA.replace(b"0.1.0b1", b"0.1.0b2")
+                    if damage == "wrong_version"
+                    else CORE_METADATA
+                )
+                archive.writestr(WHEEL_METADATA, body)
+            if damage == "duplicate":
+                archive.writestr("other-0.1.0b1.dist-info/METADATA", CORE_METADATA)
+    else:
+        body = {
+            "directory": None,
+            "malformed": b"invalid header\nName: simple-ai-trading\n",
+            "missing_version": CORE_METADATA.split(b"\n", 1)[1],
+            "old_version": CORE_METADATA.replace(b"2.4", b"2.1"),
+            "foreign": CORE_METADATA.replace(b"simple-ai-trading", b"other-project"),
+            "ambiguous_python": CORE_METADATA + b"Requires-Python: >=3.12\n",
+            "dynamic_name": CORE_METADATA + b"Dynamic: Name\n",
+            "different_python": CORE_METADATA.replace(b">=3.11", b">=3.12"),
+            "different_dependency": CORE_METADATA.replace(b"example>=1", b"example>=2"),
+            "different_extra": CORE_METADATA.replace(b"reporting", b"tracing"),
+            "dynamic_dependency": CORE_METADATA.replace(b"example>=1", b"example>=2")
+            + b"Dynamic: Requires-Dist\n",
+            "dynamic_26_modified": CORE_METADATA.replace(b"2.4", b"2.6").replace(
+                b"example>=1", b"example>=2"
+            )
+            + b"Dynamic: Requires-Dist\n",
+            "dynamic_26_allowed": CORE_METADATA.replace(b"2.4", b"2.6").replace(
+                b"Requires-Dist: example>=1\n", b"Dynamic: Requires-Dist\n"
+            ),
+        }.get(damage, CORE_METADATA)
+        members = [
+            ("pyproject.toml", (root / "pyproject.toml").read_bytes()),
+            (source_name, module),
+        ]
+        if damage != "missing":
+            members.append(("PKG-INFO", body))
+        if damage == "duplicate":
+            members.append(("PKG-INFO", CORE_METADATA))
+        write_source_archive(sdist, members)
+    if message is None:
+        assert build_bundle(root, output, metadata).is_file()
+    else:
+        with pytest.raises(ValueError, match=message):
+            build_bundle(root, output, metadata)
+        assert list(output.glob("*.zip")) == []
 
 
 def test_portable_bundle_requires_the_original_package_checkout(bundle_inputs):
