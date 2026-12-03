@@ -743,3 +743,57 @@ The JUnit SHA-256 was
 | `cli.py` | Compatibility delegates and runtime loader binding | `854c116bca7d044b3eab46758fbb4b16b1e6723b` |
 | `binance_open_recovery_cli.py` | Original opening inspection, authenticated collection and rendering | `cf6303f24b1592efe9a074e6b58b2cb1984a25f3` |
 | `binance_close_application_cli.py` | Pending close selection, original request, receipt validation and rendering | `8b3fce8a7f41493ed2095fbba590853e654d1480` |
+
+## Polymarket risk evidence from one verified ledger revision
+
+At `deff945c645b8c762a17d58723449d1e4d8da5b8`, locked CPython 3.11.18
+compiled 2,204 tracked Python files and 1,059,773 physical lines from the
+original Git blobs with zero syntax failures. The ordered manifest SHA-256
+was `a02814ddca358a6a8c3fd2abed75329409b613d21edccae1f9dea8f5bb0f766c`.
+Semantic review remains tracked by exact code ranges.
+[Compiled revision](https://github.com/strmt7/simple_ai_trading/commit/deff945c645b8c762a17d58723449d1e4d8da5b8)
+
+Cold risk reconstruction previously reread the ledger audit history across
+separate calls for the tip, order and redemption lists, realized events,
+and each condition. The candidate builds the same realized and inventory
+accounting inside a WAL read transaction and returns the verified audit tip
+with those results. Standalone accounting methods use their own verified
+snapshot. A cached result still requires a successful chain verification
+and the same tip.
+
+A second connection reserved an order during the risk read. The captured
+approval retained its original revision. The coordinator blocked dispatch
+when that revision differed from the current ledger. The next risk read
+observed the new reservation and blocked entry. A separate warm-cache
+case detected a changed historical audit row before returning cached data.
+[SQLite transaction rationale](research.md#consistent-status-reads-during-a-writer-commit)
+
+In Python 3.14.10 installed wheels, a synthetic ledger with 4,100 audit
+events returned the same capture and approval. Cold reconstruction
+processed 4,100 audit events in one verification. The predecessor
+processed 28,700 events in seven verifications. Warm reconstruction
+verified the chain once in each wheel. The result SHA-256 was
+`c68af36e36ebf4975a3d9aeaadc0a29d29ab6b1886d492285dd8c9f68a74b621`.
+The original ledger's SHA-256 stayed at
+`e1f622140980631b3fb0b932709cc418065d4b690c7b3a7bc7d91b656376e6b0`.
+
+Python 3.13 and locked Python 3.11 each passed 381 focused cases. The
+Python 3.13 run covered all 36 changed executable lines. The installed
+Python 3.14 suite passed 203 CLI and ledger cases. The checkout-only
+native registration case runs in the source suite. The verified wheel
+SHA-256 was
+`2f8c218b0729e39788ddecfd39a12b162ff3955cfe39e97d57af6abea0018584`.
+
+The full Python 3.13 candidate suite passed 11,544 tests with 91 skips,
+eight failures and zero errors. The eight failing cases retain the same
+missing-input case digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit SHA-256 was
+`60a90d85c8f376c39600a8ef1f76bc170656a0c663a9f7f5f27df73f018063e3`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `polymarket_live.py` | Read transaction ownership, unchanged accounting rules, audit-tip binding and detached evidence | `dd31e5fc8ad6c2bbd97a3f797717d1c9f642003d` |
+| `polymarket_live_risk.py` | Verified cache refresh and current approval identity | `1a1987f886ed5740e64d435cb5cb2427d73f5dc7` |
+| `test_polymarket_live.py` | Concurrent reservation, stale dispatch rejection and warm verification | `1a1d2d0560051b13baea8ab0c680c050e7604be2` |

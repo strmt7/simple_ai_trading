@@ -1168,6 +1168,15 @@ class PolymarketRealizedPnlEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class PolymarketLedgerRiskEvidence:
+    """Accounting evidence and audit revision from the same ledger snapshot."""
+
+    revision: PolymarketLedgerRevision
+    accountings: tuple[PolymarketConditionAccounting, ...]
+    events: tuple[PolymarketRealizedPnlEvent, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PolymarketOrderFillEvidence:
     order_id: str
     quantity: Decimal
@@ -1268,14 +1277,16 @@ class PolymarketLiveOrderLedger:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
-    def _connect(self, *, read_snapshot: bool = False) -> sqlite3.Connection:
-        if read_snapshot:
+    def _connect(
+        self, *, read_snapshot: bool = False, existing_only: bool = False
+    ) -> sqlite3.Connection:
+        if existing_only:
             database = f"{self.path.resolve().as_uri()}?mode=rw"
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             database = str(self.path)
         connection = sqlite3.connect(
-            database, uri=read_snapshot, timeout=30.0, isolation_level=None
+            database, uri=existing_only, timeout=30.0, isolation_level=None
         )
         connection.row_factory = sqlite3.Row
         try:
@@ -2487,7 +2498,7 @@ class PolymarketLiveOrderLedger:
         return tuple(self._record(row) for row in rows)
 
     def revision(self) -> PolymarketLedgerRevision:
-        """Return the audit-chain tip without rescanning immutable history."""
+        """Validate the audit chain and return its current tip."""
 
         connection = self._connect()
         try:
@@ -3320,7 +3331,9 @@ class PolymarketLiveOrderLedger:
     def inspect_local_status(self) -> PolymarketLedgerStatus:
         """Validate and report local ownership and obligations in one snapshot."""
         try:
-            with closing(self._connect(read_snapshot=True)) as connection:
+            with closing(
+                self._connect(read_snapshot=True, existing_only=True)
+            ) as connection:
                 records = self._records(connection)
                 redemptions = self._redemption_records(connection)
                 inventory = self._inventory_from_lots(
@@ -3375,12 +3388,39 @@ class PolymarketLiveOrderLedger:
             for (market_id, token_id), quantity in sorted(quantities.items())
         )
 
+    def risk_evidence(
+        self, *, unchanged_since: PolymarketLedgerRevision | None = None
+    ) -> PolymarketLedgerRiskEvidence | None:
+        """Verify once and read exact accounting at the validated audit tip."""
+        with closing(self._connect(read_snapshot=True)) as connection:
+            revision = self._revision(connection)
+            if revision == unchanged_since:
+                return None
+            conditions = {
+                record.intent.market_id for record in self._records(connection)
+            } | {record.condition_id for record in self._redemption_records(connection)}
+            events = self._realized_pnl_events(connection)
+            accountings = tuple(
+                self._condition_accounting(condition, connection)
+                for condition in sorted(conditions)
+            )
+            return PolymarketLedgerRiskEvidence(revision, accountings, events)
+
+    def _accounting_snapshot(
+        self, connection: sqlite3.Connection | None
+    ) -> ContextManager[sqlite3.Connection]:
+        if connection is None:
+            return closing(self._connect(read_snapshot=True))
+        return nullcontext(connection)
+
     def realized_pnl_events(self) -> tuple[PolymarketRealizedPnlEvent, ...]:
         """Rebuild fee-inclusive realized PnL from exact owned evidence."""
+        return self._realized_pnl_events()
 
-        connection = self._connect()
-        try:
-            connection.execute("BEGIN")
+    def _realized_pnl_events(
+        self, connection: sqlite3.Connection | None = None
+    ) -> tuple[PolymarketRealizedPnlEvent, ...]:
+        with self._accounting_snapshot(connection) as connection:
             order_rows = connection.execute(
                 """
                 SELECT * FROM polymarket_live_orders
@@ -3580,30 +3620,24 @@ class PolymarketLiveOrderLedger:
                         pnl_quote=redemption.payout_quote - consumed_basis,
                     )
                 )
-            connection.execute("COMMIT")
             return tuple(
                 sorted(
                     events,
                     key=lambda item: (item.observed_at_ms, item.event_id),
                 )
             )
-        except Exception:
-            if connection.in_transaction:
-                connection.execute("ROLLBACK")
-            raise
-        finally:
-            connection.close()
 
     def condition_accounting(
         self,
         condition_id: str,
     ) -> PolymarketConditionAccounting:
         """Rebuild exact event downside from verified bot-owned evidence."""
+        return self._condition_accounting(_condition_id(condition_id))
 
-        condition = _condition_id(condition_id)
-        connection = self._connect()
-        try:
-            connection.execute("BEGIN")
+    def _condition_accounting(
+        self, condition: str, connection: sqlite3.Connection | None = None
+    ) -> PolymarketConditionAccounting:
+        with self._accounting_snapshot(connection) as connection:
             order_rows = connection.execute(
                 """
                 SELECT * FROM polymarket_live_orders
@@ -3822,14 +3856,7 @@ class PolymarketLiveOrderLedger:
                 down_cost_basis_quote=remaining_costs["Down"],
                 confirmed_fill_count=len(fill_rows),
             )
-            connection.execute("COMMIT")
             return result
-        except Exception:
-            if connection.in_transaction:
-                connection.execute("ROLLBACK")
-            raise
-        finally:
-            connection.close()
 
 
 class PolymarketLiveCoordinator:

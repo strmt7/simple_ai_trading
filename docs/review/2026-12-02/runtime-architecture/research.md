@@ -7,8 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 55
-distinct attempted pages, with 47 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 57
+distinct attempted pages, with 48 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -366,3 +366,15 @@ the snapshot so subsequent status calls can observe new commits.
 | --- | ---: | --- |
 | SQLite isolation | 200 | `4a997aac662fce62b18af6e3fe0e3fb3159e7166faac2f71c4a07caf70fa22ed` |
 | SQLite transactions | 200 | `bac434979547112da3fe9ff2f9346382a309a5c72970b7d85484016b693bb165` |
+
+Python 3.14 documents that `isolation_level=None` suppresses implicit
+transactions under legacy transaction control. The risk reader keeps the
+existing explicit `BEGIN`, reconstructs accounting and captures the audit
+tip inside the same read transaction, and releases it after producing
+evidence. The opening path checks that tip again before admitting a write.
+[Python SQLite transaction control](https://docs.python.org/3.14/library/sqlite3.html#sqlite3-transaction-control-isolation-level)
+
+| Follow-up source | Native HTTP status | Retained result SHA-256 | Disposition |
+| --- | ---: | --- | --- |
+| Python 3.14 SQLite API | 200 | `23562563237954ba066c4aee64a10411c159a98ecfbbb2682d0da146f351becd` | Admitted with all required terms. |
+| SQLite PRAGMA reference | 200 | `6c64e4c15968fc52872a110e349db7f0e7351610d93758c07578838c6a53d5d1` | The extraction omitted the required phrase `different connections`. |

@@ -11,10 +11,10 @@ import re
 from .polymarket_live import (
     PolymarketConditionAccounting,
     PolymarketLedgerRevision,
+    PolymarketLedgerRiskEvidence,
     PolymarketLiveBlocked,
     PolymarketLiveOrderLedger,
     PolymarketOpeningApproval,
-    PolymarketRealizedPnlEvent,
 )
 
 
@@ -388,13 +388,6 @@ class PolymarketLiveRiskCapture:
             raise ValueError("Polymarket live risk capture condition differs")
 
 
-@dataclass(frozen=True, slots=True)
-class _CachedRiskEvidence:
-    revision: PolymarketLedgerRevision
-    accountings: tuple[PolymarketConditionAccounting, ...]
-    events: tuple[PolymarketRealizedPnlEvent, ...]
-
-
 class PolymarketLiveRiskService:
     """Cache immutable evidence and recompute time-sensitive entry gates."""
 
@@ -415,32 +408,18 @@ class PolymarketLiveRiskService:
         self.ledger = ledger
         self.risk_capital_quote = capital
         self.profile = polymarket_live_risk_profile(risk_profile)
-        self._cache: _CachedRiskEvidence | None = None
+        self._cache: PolymarketLedgerRiskEvidence | None = None
 
-    def _load_evidence(self) -> _CachedRiskEvidence:
-        revision = self.ledger.revision()
-        if self._cache is not None and self._cache.revision == revision:
-            return self._cache
-        for _attempt in range(3):
-            before = self.ledger.revision()
-            records = self.ledger.records()
-            redemptions = self.ledger.redemption_records()
-            conditions = {record.intent.market_id for record in records} | {
-                record.condition_id for record in redemptions
-            }
-            events = self.ledger.realized_pnl_events()
-            accountings = tuple(
-                self.ledger.condition_accounting(condition_id)
-                for condition_id in sorted(conditions)
-            )
-            after = self.ledger.revision()
-            if before == after:
-                cached = _CachedRiskEvidence(after, accountings, events)
-                self._cache = cached
-                return cached
-        raise PolymarketLiveBlocked(
-            "Polymarket ownership changed while live risk was reconstructed"
+    def _load_evidence(self) -> PolymarketLedgerRiskEvidence:
+        cached = self._cache
+        evidence = self.ledger.risk_evidence(
+            unchanged_since=None if cached is None else cached.revision
         )
+        if evidence is None:
+            assert cached is not None
+            return cached
+        self._cache = evidence
+        return evidence
 
     def opening_approval(
         self, state: PolymarketLiveRiskState

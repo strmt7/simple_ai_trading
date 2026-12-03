@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -993,6 +994,76 @@ def _confirmed_admission_parent(ledger, venue):
         ),
     )
     return parent
+
+
+def test_risk_cold_and_warm_reads_verify_the_chain_once(tmp_path, monkeypatch):
+    ledger = PolymarketLiveOrderLedger(tmp_path / "risk evidence.sqlite3")
+    _confirmed_admission_parent(ledger, FakeVenue())
+    verify = ledger._verify_event_chain
+    replayed_snapshots = []
+
+    def observe_verification(connection):
+        replayed_snapshots.append(ledger._revision(connection))
+        verify(connection)
+
+    monkeypatch.setattr(ledger, "_verify_event_chain", observe_verification)
+    risk = PolymarketLiveRiskService(ledger, risk_capital_quote=Decimal("1000"))
+    cold = risk.capture(MARKET_ID, observed_at_ms=NOW_MS)
+    assert replayed_snapshots == [cold.state.ledger_revision]
+    assert cold.condition_accounting.up_cost_basis_quote == Decimal("0.51")
+    warm = risk.capture(MARKET_ID, observed_at_ms=NOW_MS)
+    assert warm == cold
+    assert replayed_snapshots == [cold.state.ledger_revision] * 2
+
+    with closing(sqlite3.connect(ledger.path, isolation_level=None)) as connection:
+        connection.execute(
+            "UPDATE polymarket_live_audit SET payload_sha256 = ? WHERE sequence = 1",
+            ("0" * 64,),
+        )
+    with pytest.raises(PolymarketLiveError, match="audit hash chain differs"):
+        risk.capture(MARKET_ID, observed_at_ms=NOW_MS)
+
+
+def test_risk_read_binds_approval_to_its_snapshot_during_writer_commit(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "risk approval.sqlite3"
+    observer = PolymarketLiveOrderLedger(path)
+    writer = PolymarketLiveOrderLedger(path)
+    venue = FakeVenue()
+    before = observer.revision()
+    prepared = venue.prepare_order(_intent(), tick_size=Decimal("0.01"), neg_risk=False)
+    original_revision = observer._revision
+    reserved = False
+
+    def revision_with_intervening_reservation(connection):
+        nonlocal reserved
+        revision = original_revision(connection)
+        if not reserved:
+            reserved = True
+            writer.reserve(prepared, observed_at_ms=NOW_MS)
+        return revision
+
+    monkeypatch.setattr(observer, "_revision", revision_with_intervening_reservation)
+    risk = PolymarketLiveRiskService(observer, risk_capital_quote=Decimal("1000"))
+    capture = risk.capture(MARKET_ID, observed_at_ms=NOW_MS)
+    assert capture.state.ledger_revision == before
+    assert capture.condition_accounting.confirmed_fill_count == 0
+    approval = risk.opening_approval(capture.state)
+    assert writer.revision() != approval.ledger_revision
+    coordinator = PolymarketLiveCoordinator(venue, observer, risk_limits=RISK_LIMITS)
+    with pytest.raises(
+        PolymarketLiveBlocked, match="ledger changed after opening approval"
+    ):
+        coordinator.submit(
+            _intent(2),
+            tick_size=Decimal("0.01"),
+            neg_risk=False,
+            opening_approval=approval,
+        )
+    assert venue.submit_calls == 0
+    with pytest.raises(PolymarketLiveBlocked, match="active or unknown order"):
+        risk.capture(MARKET_ID, observed_at_ms=NOW_MS)
 
 
 def test_close_rechecks_lot_reserved_during_signing(tmp_path: Path) -> None:

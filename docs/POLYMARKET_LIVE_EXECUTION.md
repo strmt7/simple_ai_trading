@@ -169,9 +169,10 @@ flowchart LR
   exposure when that capital basis is unsupported. The hash-verified ledger
   reconstructs exact fee-inclusive realized SELL/redemption P&L, UTC daily
   loss, settled equity, drawdown, two-loss cooldown, and remaining event/daily/
-  drawdown headroom after restart. Every opening proposal binds that risk-state
-  hash and maximum downside; the supervisor rechecks both and the execution
-  adapter independently rejects a worse fresh quote. Locks, reductions,
+  drawdown headroom after restart. The accounting and audit tip come from one
+  read snapshot. Every opening proposal binds that risk-state hash and maximum
+  downside. The supervisor rechecks both and the execution adapter rejects
+  a changed ledger revision or a worse fresh quote. Locks, reductions,
   reconciliation, settlement, and Stop remain available while entry is gated.
 - The pinned V2 SDK posts with `deferExec=false`; matching is never deferred.
   Its built-in best-effort transaction-hash resolver is bypassed because it can
