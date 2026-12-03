@@ -78,6 +78,7 @@ class FuturesLotHistory:
     prior_execution: Fraction
     remaining_quantity: Fraction
     history_sha256: str
+    prior_receipts: tuple[ClosingRecoveryEvidence, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,7 @@ def _futures_lot_history(
             full_quantity - remaining - Fraction(current.executed_quantity),
             remaining,
             hashlib.sha256(_encode(identity).encode()).hexdigest(),
+            tuple(source.evidence for source in prior),
         )
     except (sqlite3.Error, OSError, KeyError, TypeError, ValueError, ArithmeticError):
         # Keep the selected receipt inspectable when adjacent records are unavailable.

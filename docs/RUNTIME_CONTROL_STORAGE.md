@@ -579,6 +579,18 @@ trade and income-type pair. Use this report to locate gaps in the supplied
 evidence. The groups remain outside the matched amounts.
 [Paired income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-original-opening-commissions)
 
+To check income for earlier reductions under the same opening, use
+`schema_version` `3`, keep the version 2 fields and add `history_sha256`
+from `terminal_observation.futures_lot_history`. Include the opening
+commission and exact trade-linked income for all reductions through
+the selected close. A zero-fill attempt contributes no income rows.
+The report adds `prior_closing_income` with the history digest, exact
+amounts by asset and type, and matched and missing counts. The existing
+closing totals still describe the selected close. Missing or changed
+history blocks the version 3 comparison. Independent cash provenance
+and funding attribution remain release checks.
+[Lot income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-income-across-retained-reductions)
+
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale
 digest preserves the interrupted projections. [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)

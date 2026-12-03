@@ -1,4 +1,4 @@
-"""Compare supplied USD-M income with one retained closing order."""
+"""Compare supplied USD-M income with retained orders for one lot."""
 
 from __future__ import annotations
 
@@ -16,9 +16,11 @@ from .positions import _reject_ledger_constant, _unique_ledger_fields
 
 if TYPE_CHECKING:
     from .binance_close_application import ClosingRecoveryInspection
+    from .binance_close_recovery import ClosingRecoveryEvidence
 
 _MAX_INCOME_BYTES = 2 * 1024 * 1024
 _MAX_INCOME_ROWS = 4_000
+_ExpectedCash = dict[tuple[str, str], tuple[Decimal, str]]
 
 
 @dataclass(frozen=True)
@@ -81,10 +83,58 @@ def _income_row(row: object) -> _Income:
     )
 
 
-def _missing_nonzero(
-    expected: dict[tuple[str, str], tuple[Decimal, str]], matched: set[tuple[str, str]]
-) -> int:
-    """Count retained nonzero values without a matching supplied row."""
+def _closing_cash(evidence: ClosingRecoveryEvidence) -> _ExpectedCash:
+    """Derive expected income rows from a verified terminal close.
+
+    Args:
+        evidence: Retained USD-M terminal execution and reported realized PnL.
+
+    Returns:
+        Native commission and realized PnL indexed by income type and trade
+        identity. A zero-fill receipt contributes no rows.
+
+    Raises:
+        OpenIntentError: A filled receipt lacks its margin asset or per-trade PnL.
+    """
+    fills = evidence.execution.fills
+    if not fills:
+        return {}
+    margin_asset = evidence.execution.futures_margin_asset
+    if margin_asset is None:
+        raise OpenIntentError(
+            "income comparison requires a filled USD-M receipt with margin evidence"
+        )
+    pnl = dict(evidence.futures_realized_pnl_by_trade)
+    if pnl.keys() != {fill.trade_id for fill in fills}:
+        raise OpenIntentError(
+            "income comparison requires retained realized PnL per trade"
+        )
+    expected = {
+        ("COMMISSION", fill.trade_id): (
+            _decimal(fill.commission, signed=True).copy_negate(),
+            fill.commission_asset,
+        )
+        for fill in fills
+    }
+    expected.update(
+        {
+            ("REALIZED_PNL", trade_id): (_decimal(amount, signed=True), margin_asset)
+            for trade_id, amount in pnl.items()
+        }
+    )
+    return expected
+
+
+def _missing_nonzero(expected: _ExpectedCash, matched: set[tuple[str, str]]) -> int:
+    """Count retained nonzero values without a matching supplied row.
+
+    Args:
+        expected: Verified cash by income type and trade ID for one group.
+        matched: Exact identities matched in the supplied document.
+
+    Returns:
+        Number of nonzero rows missing from this group.
+    """
     return sum(
         amount != 0 and key not in matched for key, (amount, _) in expected.items()
     )
@@ -93,7 +143,7 @@ def _missing_nonzero(
 def inspect_futures_close_income(
     path: Path, inspection: ClosingRecoveryInspection, *, execution_scope_sha256: str
 ) -> dict[str, object]:
-    """Compare supplied income with the selected closing and optional opening fills.
+    """Compare supplied income with the selected local USD-M lot receipts.
 
     Args:
         path: Local JSON evidence bound to the exact scope and selected receipts.
@@ -103,7 +153,8 @@ def inspect_futures_close_income(
     Returns:
         The input digest, match status and exact closing amounts by asset and
         type. Version 2 also compares original opening commissions and groups
-        unattributed income by reason, native income type and asset.
+        unattributed income by reason, native income type and asset. Version 3
+        compares earlier retained reductions as a separate group.
 
     Raises:
         OpenIntentError: Evidence is unavailable, invalid or conflicts with the close.
@@ -112,24 +163,17 @@ def inspect_futures_close_income(
     if (
         evidence is None
         or inspection.recovery_sha256 is None
-        or evidence.execution.futures_margin_asset is None
         or not evidence.execution.fills
     ):
         raise OpenIntentError(
             "income comparison requires a filled USD-M receipt with margin evidence"
         )
-    fills = evidence.execution.fills
-    margin_asset = evidence.execution.futures_margin_asset
-    pnl = dict(evidence.futures_realized_pnl_by_trade)
-    if pnl.keys() != {fill.trade_id for fill in fills}:
-        raise OpenIntentError(
-            "income comparison requires retained realized PnL per trade"
-        )
+    closing_expected = _closing_cash(evidence)
     document, digest = _read_income_document(path)
     version = document.get("schema_version")
     if (
         type(version) is not int
-        or version not in {1, 2}
+        or version not in {1, 2, 3}
         or document.get("execution_scope_sha256") != execution_scope_sha256
         or document.get("recovery_sha256") != inspection.recovery_sha256
     ):
@@ -140,22 +184,8 @@ def inspect_futures_close_income(
     if not isinstance(rows, list) or len(rows) > _MAX_INCOME_ROWS:
         raise OpenIntentError("local income evidence has an invalid row list")
 
-    closing_expected = {
-        ("COMMISSION", fill.trade_id): (
-            _decimal(fill.commission, signed=True).copy_negate(),
-            fill.commission_asset,
-        )
-        for fill in fills
-    }
-    closing_expected.update(
-        {
-            ("REALIZED_PNL", trade_id): (_decimal(amount, signed=True), margin_asset)
-            for trade_id, amount in pnl.items()
-        }
-    )
-
-    opening_expected: dict[tuple[str, str], tuple[Decimal, str]] = {}
-    if version == 2:
+    opening_expected: _ExpectedCash = {}
+    if version >= 2:
         opening = inspection.futures_opening_receipt
         if (
             opening is None
@@ -172,10 +202,24 @@ def inspect_futures_close_income(
             )
             for trade_id, asset, amount in opening.commissions_by_trade
         }
-    expected = closing_expected | opening_expected
+    history = inspection.futures_lot_history
+    prior_expected: _ExpectedCash = {}
+    if version == 3:
+        if (
+            history is None
+            or len(history.prior_receipts) != history.prior_terminal_orders
+            or document.get("history_sha256") != history.history_sha256
+        ):
+            raise OpenIntentError(
+                "local income evidence does not bind retained USD-M lot history"
+            )
+        for prior in history.prior_receipts:
+            prior_expected.update(_closing_cash(prior))
+    expected = closing_expected | opening_expected | prior_expected
     transactions: set[tuple[str, str]] = set()
     matched: set[tuple[str, str]] = set()
     amounts: dict[str, dict[str, Decimal]] = {}
+    prior_amounts: dict[str, dict[str, Decimal]] = {}
     opening_amounts: dict[str, Decimal] = {}
     unattributed_groups: dict[tuple[str, str, str], tuple[int, Decimal]] = {}
     unattributed = 0
@@ -201,7 +245,7 @@ def inspect_futures_close_income(
                 reason = None
             if reason is not None:
                 unattributed += 1
-                if version == 2:
+                if version >= 2:
                     group = (reason, income.kind, income.asset)
                     count, total = unattributed_groups.get(group, (0, Decimal(0)))
                     unattributed_groups[group] = (count + 1, total + income.amount)
@@ -216,20 +260,23 @@ def inspect_futures_close_income(
                     opening_amounts.get(income.asset, Decimal(0)) + income.amount
                 )
             else:
-                by_type = amounts.setdefault(income.asset, {})
+                totals = prior_amounts if trade in prior_expected else amounts
+                by_type = totals.setdefault(income.asset, {})
                 by_type[income.kind] = (
                     by_type.get(income.kind, Decimal(0)) + income.amount
                 )
 
     opening_matched = len(matched.intersection(opening_expected))
+    prior_matched = len(matched.intersection(prior_expected))
     missing_opening = _missing_nonzero(opening_expected, matched)
     missing_closing = _missing_nonzero(closing_expected, matched)
+    missing_prior = _missing_nonzero(prior_expected, matched)
     result: dict[str, object] = {
         "status": "incomplete"
-        if missing_closing or missing_opening or unattributed
+        if missing_closing or missing_opening or missing_prior or unattributed
         else "matched",
         "income_evidence_sha256": digest,
-        "matched_rows": len(matched) - opening_matched,
+        "matched_rows": len(matched) - opening_matched - prior_matched,
         "missing_nonzero_rows": missing_closing,
         "unattributed_rows": unattributed,
         "matched_amounts": {
@@ -237,7 +284,7 @@ def inspect_futures_close_income(
             for asset, by_type in amounts.items()
         },
     }
-    if version == 2:
+    if version >= 2:
         result["unattributed_groups"] = [
             {
                 "reason": reason,
@@ -255,6 +302,16 @@ def inspect_futures_close_income(
             "missing_nonzero_rows": missing_opening,
             "matched_by_asset": {
                 asset: _text(amount) for asset, amount in opening_amounts.items()
+            },
+        }
+    if version == 3 and history is not None:
+        result["prior_closing_income"] = {
+            "history_sha256": history.history_sha256,
+            "matched_rows": prior_matched,
+            "missing_nonzero_rows": missing_prior,
+            "matched_amounts": {
+                asset: {kind: _text(amount) for kind, amount in by_type.items()}
+                for asset, by_type in prior_amounts.items()
             },
         }
     return result

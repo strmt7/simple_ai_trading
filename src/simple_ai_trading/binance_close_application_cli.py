@@ -337,12 +337,13 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                     f"missing={income['missing_nonzero_rows']} unattributed={income['unattributed_rows']}",
                     file=output,
                 )
-                if opening := income.get("opening_commissions"):
-                    print(
-                        f"  opening_commissions matched={opening['matched_rows']} "
-                        f"missing={opening['missing_nonzero_rows']}",
-                        file=output,
-                    )
+                for name in ("opening_commissions", "prior_closing_income"):
+                    if summary := income.get(name):
+                        print(
+                            f"  {name} matched={summary['matched_rows']} "
+                            f"missing={summary['missing_nonzero_rows']}",
+                            file=output,
+                        )
         elif status == 0 and payload["action"] == "collect":
             print(
                 f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",

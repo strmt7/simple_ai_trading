@@ -363,25 +363,17 @@ def test_futures_close_inspection_matches_a_retained_original_opening(
     assert store.load_snapshot() == ([position], [])
 
 
-@pytest.mark.parametrize(
-    "history",
-    (
-        "complete",
-        "retained_gap",
-        "duplicate_order",
-        "duplicate_trade",
-        "reused_opening_trade",
-        "quantity_mismatch",
-        "overlapping_orders",
-        "predates_opening",
-        "different_margin_asset",
-        "unresolved_prior",
-        "later_order",
-        "history_limit",
-    ),
-)
-def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, history):
-    from simple_ai_trading import cli
+def _stage_futures_lot_history(tmp_path, history):
+    """Build one synthetic USD-M lot with earlier and selected reductions.
+
+    Args:
+        tmp_path: Isolated directory for the original journal and local positions.
+        history: Name of the receipt condition to reproduce.
+
+    Returns:
+        The store, current position, prior and selected order IDs, and raw
+        prior fill rows for comparisons against the retained bytes.
+    """
     from simple_ai_trading.binance_open_recovery import collect_opening_recovery
     from test_binance_open_recovery import _case
 
@@ -421,6 +413,8 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
         marginAsset="USDC" if history == "different_margin_asset" else "USDT",
         id=700 if history == "reused_opening_trade" else 0,
     )
+    if history == "prior_missing_margin":
+        del prior_trades[0]["marginAsset"]
     if history == "overlapping_orders":
         prior_order["updateTime"] = 40
     if history == "predates_opening":
@@ -529,7 +523,33 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
                 "INSERT INTO close_intent VALUES (?, ?, '{}', 'RECORDED')",
                 ((f"sait-c-old-attempt-{number}", position.id) for number in range(65)),
             )
+    return store, remainder, prior_id, zero_id, selected_id, prior_trades
 
+
+@pytest.mark.parametrize(
+    "history",
+    (
+        "complete",
+        "retained_gap",
+        "duplicate_order",
+        "duplicate_trade",
+        "reused_opening_trade",
+        "quantity_mismatch",
+        "overlapping_orders",
+        "predates_opening",
+        "different_margin_asset",
+        "unresolved_prior",
+        "later_order",
+        "history_limit",
+    ),
+)
+def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, history):
+    from simple_ai_trading import cli
+
+    store, remainder, prior_id, zero_id, selected_id, prior_trades = (
+        _stage_futures_lot_history(tmp_path, history)
+    )
+    scope = _scope("futures")
     before = store.opening_intents.path.read_bytes()
     args = [
         "recover-close",
@@ -594,6 +614,143 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
         original_history = observation["futures_lot_history"].copy()
         del original_history["history_sha256"]
         assert changed_history == original_history
+
+
+@pytest.mark.parametrize(
+    ("case", "exit_code", "message"),
+    [
+        ("matched", 0, "matched"),
+        ("funding", 0, "incomplete"),
+        ("missing_prior_income", 0, "incomplete"),
+        ("version_two", 0, "incomplete"),
+        (
+            "wrong_history",
+            2,
+            "local income evidence does not bind retained USD-M lot history",
+        ),
+        (
+            "retained_gap",
+            2,
+            "local income evidence does not bind retained USD-M lot history",
+        ),
+        (
+            "prior_missing_margin",
+            2,
+            "income comparison requires a filled USD-M receipt with margin evidence",
+        ),
+        (
+            "wrong_prior_income",
+            2,
+            "local income evidence conflicts with retained trade cash",
+        ),
+        ("repeated_transaction", 2, "local income evidence repeats a transaction"),
+    ],
+)
+def test_income_comparison_binds_prior_usdm_reductions(
+    tmp_path, capsys, case, exit_code, message
+):
+    from simple_ai_trading import cli
+
+    store, remainder, _, _, client_id, _ = _stage_futures_lot_history(tmp_path, case)
+    args = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        client_id,
+        "--json",
+    ]
+    assert cli.main(args) == 0
+    inspection = json.loads(capsys.readouterr().out)
+    observation = inspection["terminal_observation"]
+    history = observation.get("futures_lot_history")
+    history_sha256 = (
+        "0" * 64
+        if case == "wrong_history" or history is None
+        else history["history_sha256"]
+    )
+
+    def row(kind, asset, amount, transaction_id, trade_id, time):
+        return {
+            "symbol": remainder.symbol,
+            "incomeType": kind,
+            "asset": asset,
+            "income": amount,
+            "tranId": transaction_id,
+            "tradeId": trade_id,
+            "time": time,
+        }
+
+    income = [
+        row("COMMISSION", "BTC", "-0.01", 1, "700", 5),
+        row("COMMISSION", "USDT", "-0.11", 5, "2", 35),
+        row("REALIZED_PNL", "USDT", "2.5", 6, "2", 35),
+        row(
+            "COMMISSION",
+            "USDT",
+            "-0.11",
+            5 if case == "repeated_transaction" else 3,
+            "0",
+            15,
+        ),
+    ]
+    if case != "missing_prior_income":
+        amount = "2.5" if case == "wrong_prior_income" else "10"
+        income.append(row("REALIZED_PNL", "USDT", amount, 4, "0", 15))
+    if case == "funding":
+        income.append(row("FUNDING_FEE", "USDT", "-0.04", 7, "", 16))
+    document = {
+        "schema_version": 2 if case == "version_two" else 3,
+        "execution_scope_sha256": inspection["execution_scope_sha256"],
+        "recovery_sha256": inspection["recovery_sha256"],
+        "opening_recovery_sha256": observation["futures_opening_receipt"][
+            "recovery_sha256"
+        ],
+        "history_sha256": history_sha256,
+        "income": income,
+    }
+    path = tmp_path / "income.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    before = store.opening_intents.path.read_bytes()
+    assert cli.main([*args, "--income-evidence", str(path)]) == exit_code
+    captured = capsys.readouterr()
+    result = json.loads(captured.err if exit_code else captured.out)
+    assert result["account_queried"] is result["order_submitted"] is False
+    assert result["application_outcome"] == "not_requested"
+    if exit_code:
+        assert result["message"] == message
+        assert "income_reconciliation" not in result
+    else:
+        comparison = result["income_reconciliation"]
+        assert comparison["status"] == message
+        assert comparison["matched_rows"] == 2
+        assert comparison["matched_amounts"] == {
+            "USDT": {"COMMISSION": "-0.11", "REALIZED_PNL": "2.5"}
+        }
+        assert comparison["opening_commissions"]["matched_by_asset"] == {"BTC": "-0.01"}
+        if case == "version_two":
+            assert "prior_closing_income" not in comparison
+            assert comparison["unattributed_rows"] == 2
+        else:
+            prior_amounts = {"COMMISSION": "-0.11"}
+            if case != "missing_prior_income":
+                prior_amounts["REALIZED_PNL"] = "10"
+            assert comparison["prior_closing_income"] == {
+                "history_sha256": history_sha256,
+                "matched_rows": len(prior_amounts),
+                "missing_nonzero_rows": 2 - len(prior_amounts),
+                "matched_amounts": {"USDT": prior_amounts},
+            }
+            assert comparison["unattributed_rows"] == (case == "funding")
+            if case == "matched":
+                plain_args = [arg for arg in args if arg != "--json"]
+                assert cli.main([*plain_args, "--income-evidence", str(path)]) == 0
+                assert (
+                    "prior_closing_income matched=2 missing=0"
+                    in capsys.readouterr().out
+                )
+    assert store.opening_intents.path.read_bytes() == before
+    assert store.load_snapshot() == ([remainder], [])
 
 
 def test_partial_futures_allocation_preserves_exact_ratios_and_commission_assets(

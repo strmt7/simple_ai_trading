@@ -881,6 +881,7 @@ def test_income_option_does_not_enter_collection_or_application(
         ("wrong_opening_fee", 2, "blocked", 0),
         ("duplicate_transaction_across_legs", 2, "blocked", 0),
         ("version_one", 0, "incomplete", 0),
+        ("version_three_first_close", 0, "matched", 1),
     ],
 )
 def test_income_inspection_keeps_original_opening_commissions_separate(
@@ -1002,19 +1003,25 @@ def test_income_inspection_keeps_original_opening_commissions_separate(
                 ),
             ]
         )
+    version = {"version_one": 1, "version_three_first_close": 3}.get(case, 2)
     document = {
-        "schema_version": 1 if case == "version_one" else 2,
+        "schema_version": version,
         "execution_scope_sha256": inspected["execution_scope_sha256"],
         "recovery_sha256": inspected["recovery_sha256"],
         "income": rows,
     }
     if case != "version_one":
-        opening = inspected["terminal_observation"].get("futures_opening_receipt")
+        observation = inspected["terminal_observation"]
+        opening = observation.get("futures_opening_receipt")
         document["opening_recovery_sha256"] = (
             "0" * 64
             if case == "wrong_opening_digest" or opening is None
             else opening["recovery_sha256"]
         )
+        if version == 3:
+            document["history_sha256"] = observation["futures_lot_history"][
+                "history_sha256"
+            ]
     path = tmp_path / "paired-income.json"
     path.write_text(json.dumps(document), encoding="utf-8")
     journal_file = store.opening_intents.path
@@ -1076,6 +1083,13 @@ def test_income_inspection_keeps_original_opening_commissions_separate(
                 }
                 for reason, kind, asset, count, amount in expected_groups
             ]
+            if version == 3:
+                assert comparison["prior_closing_income"] == {
+                    "history_sha256": document["history_sha256"],
+                    "matched_rows": 0,
+                    "missing_nonzero_rows": 0,
+                    "matched_amounts": {},
+                }
         if case == "matched":
             args = [
                 arg

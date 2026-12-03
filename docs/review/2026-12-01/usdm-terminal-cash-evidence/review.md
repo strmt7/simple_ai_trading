@@ -324,3 +324,37 @@ metadata reproduced their previous bytes.
 | `binance_futures_income.py` | `ea1ea095aac97c9a93bf530cfb920a222a71be83` |
 | Offline wheel | `50bf3b0a167eb75ca7f2f5a23cc3c5f277cee4b940cbed82a505e8a907e08103` |
 | Offline source archive | `13556ece732ab1b01ec2f8ea1e1d874d8aa8b0774ab027db72483e41aa1d0402` |
+
+## Compare income across retained reductions
+
+Version 3 of the supplied income file binds the enrolled scope,
+opening, selected close and verified history digests. The prior
+closing income group checks each earlier trade's commission and realized
+PnL against the same retained journal snapshot as the selected close.
+A zero-fill attempt participates in the history digest and contributes
+no expected income. Funding remains in the unattributed groups.
+
+The synthetic case keeps `10 USDT` of earlier realized PnL separate
+from `2.5 USDT` for the selected close. It also reports the original
+BTC opening fee separately. Missing income leaves the comparison
+incomplete. The comparison rejects conflicting amounts, a repeated
+transaction, missing margin evidence for an earlier fill or an unmatched
+history digest. Version 2 remains scoped to the original opening and
+selected close.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The recovery suite passed 645 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 447 tests each on locked
+Python 3.11 and the installed Python 3.14 wheel, with one skip each.
+Tests covered all 39 changed executable lines, including a first close
+with no earlier trades. The offline distributions matched the staged
+application sources. The legacy two-fill digest and generated Windows
+command metadata reproduced their prior bytes.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application.py` | `47677cfb5aa948823afa10b8488d0cdb7f618a09` |
+| `binance_close_application_cli.py` | `b192597acc4a5f877d7e7cc60d9d70a1ee44773b` |
+| `binance_futures_income.py` | `33efbce1cec830f27f4fe04fcf1377abdb0b1417` |
+| Offline wheel | `3b78d17a519e8cb3efc56070f03fe80afd95c78c8f133cabed551d36c630d899` |
+| Offline source archive | `4688514c125c0572ef5f2177c4d4f9de5b7ac0eb73eb57ba4098aee14c54c3ac` |
