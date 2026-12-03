@@ -1122,3 +1122,69 @@ The ordinary writer correctly rejects that record before writing. All
 12 compact status cases retained their original status assertions with the
 production writer guard in place.
 [Exact missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+## Installed launcher help parity
+
+The previous verifier accepted a launcher with valid installed metadata
+that exited successfully and printed only the required Polymarket command
+name. Verification now compares the complete root help against the shared
+entry-point parser. It aligns the child terminal width with the parent,
+strips color codes and normalizes whitespace. Verification reports distinct registration, checkout, timeout and missing-command failures.
+
+Twenty-nine source tests passed, including the reproduced partial-help
+launcher, the colored and reflowed output, and existing local command tests.
+The actual console launcher verified from a 60-column terminal.
+The pinned CPython implementation reads `COLUMNS` before using its
+original standard-output handle to infer width.
+[CPython 3.14.10 terminal sizing](https://github.com/python/cpython/blob/v3.14.10/Lib/shutil.py)
+
+## Portable candidate archive and embedded launcher verification
+
+The ZIP assembly previously reflected the local checkout's modification times.
+Two assemblies with the same file contents produced different bytes. A file
+with a Unix epoch timestamp could prevent assembly. The builder now uses a
+fixed ZIP timestamp and regular-file attributes, and streams each input
+into its declared entry. The member set, compression and input bytes are
+preserved. The existing failure test now interrupts an entry after earlier
+members have been written and confirms removal of the incomplete archive.
+
+Using the same verified wheel and source distribution, locked requirements,
+support files and a synthetic native executable, Python 3.11.18, 3.13.5 and
+3.14.10 produced identical 18-member archives. The three README timestamps
+were different. Each archive passed CRC verification. Their SHA-256 was
+`66595a0d2a04c8c50cea11c108eadab1f462745dbd35313d03af86897a31038b`.
+Rebuild the ZIP with exact native and Python artifacts on a supported Windows
+host and compare the files before qualifying the intended distribution.
+[Python ZIP entry metadata](https://docs.python.org/3.14/library/zipfile.html#zipfile.ZipInfo)
+
+The smoke validates the Windows target paths before extracting any entries.
+Names that alias by case, invalid Windows filename components and a file
+used as another member's parent are rejected before the
+scratch directory is written. Ordinary output names retain their spelling.
+[Windows file naming](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)
+
+The wheel verifier now matches its embedded console and GUI launcher entries
+to the checked-out project. The project already verifies source modules,
+core and dependency metadata and the source distribution manifest. Synthetic
+wheels with missing, stale, differently cased or duplicate launcher entries
+were accepted by the prior builder. The candidate rejects them before ZIP
+assembly. The locked release tool suite passed 107 cases on Python 3.11 and
+3.13. The verifier also accepted both actual scripts from a source-matched
+built wheel.
+[PyPA entry points](https://packaging.python.org/en/latest/specifications/entry-points/)
+
+
+## Scoped startup context
+
+The mandatory root instructions decreased from 42,562 to 37,931 bytes.
+The capture-boundary document now carries the historical September
+interpretation and exact legacy exceptions. The funding research document
+carries the exact funding and partial-fill interpretation. The root
+continues to require both documents when their work applies. Reviewers
+therefore receive the full scoped rules before changing an applicable
+source or contract.
+[Capture boundaries](../../../RESEARCH_CAPTURE_BOUNDARIES.md) · [Funding research](../../../model-research/FUNDING_AWARE_NEUTRAL_CONTROL.md)
+
+The integrated release tooling scope passed all 162 cases on Python 3.13
+and Python 3.14. The Python 3.14 check used the installed console launcher
+and the selected source checkout in the same verification run.

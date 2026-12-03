@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tomllib
 from collections.abc import Sequence
+from configparser import ConfigParser, Error as ConfigParserError
 from dataclasses import dataclass
 from email import policy
 from email.message import Message
@@ -168,6 +169,42 @@ def _read_core_metadata(
     return metadata
 
 
+def _verify_wheel_launchers(repo_root: Path, archive: ZipFile, info_root: str) -> None:
+    project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    expected = {
+        "console_scripts": project.get("scripts", {}),
+        "gui_scripts": project.get("gui-scripts", {}),
+    }
+    entrypoint_files = [
+        member
+        for member in archive.infolist()
+        if member.filename.endswith(".dist-info/entry_points.txt")
+    ]
+    if not entrypoint_files and not any(expected.values()):
+        return
+    if (
+        len(entrypoint_files) != 1
+        or entrypoint_files[0].filename != f"{info_root}/entry_points.txt"
+    ):
+        raise ValueError("wheel must contain its unique entry_points.txt file")
+
+    reader = ConfigParser(interpolation=None, delimiters=("=",))
+    reader.optionxform = str
+    try:
+        reader.read_string(archive.read(entrypoint_files[0]).decode("utf-8"))
+    except (UnicodeError, ConfigParserError) as exc:
+        raise ValueError("wheel has malformed entry point metadata") from exc
+    if reader.defaults():
+        raise ValueError("wheel has malformed entry point metadata")
+    observed = {
+        group: dict(reader[group]) if group in reader else {} for group in expected
+    }
+    if observed != expected:
+        raise ValueError("wheel launcher targets differ from the checked-out project")
+
+
 def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
     """Bind the packaged Python modules to the candidate source tree."""
     expected = _checkout_modules(repo_root)
@@ -189,6 +226,7 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
             ):
                 raise ValueError(f"wheel Python source content differs: {name}")
         name, version, *_ = wheel.stem.split("-")
+        info_root = f"{name}-{version}.dist-info"
         metadata_paths = [
             member
             for member in archive.infolist()
@@ -196,10 +234,14 @@ def verify_wheel_sources(repo_root: Path, wheel: Path) -> Message:
         ]
         if (
             len(metadata_paths) != 1
-            or metadata_paths[0].filename != f"{name}-{version}.dist-info/METADATA"
+            or metadata_paths[0].filename != f"{info_root}/METADATA"
         ):
             raise ValueError("wheel must contain its unique core METADATA file")
-        return _read_core_metadata(archive.read(metadata_paths[0]), "wheel", version)
+        metadata = _read_core_metadata(
+            archive.read(metadata_paths[0]), "wheel", version
+        )
+        _verify_wheel_launchers(repo_root, archive, info_root)
+        return metadata
 
 
 def verify_sdist_sources(repo_root: Path, sdist: Path) -> Message:

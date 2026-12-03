@@ -913,3 +913,45 @@ remain distinct access ceilings, not research obligations. The user's October 7
 direction removes temporary campaigns from strategy priorities: preserve old
 results, no further promotion collection merely because a deadline is due.
 No account, order, funded action or protected capture authority is expanded.
+
+## Historical review exceptions
+
+The September conditions below retain their original scope and stopping rules.
+[Original root instructions](https://github.com/strmt7/simple_ai_trading/blob/8213168d389b226add135f5c853301c666e8e2c3/AGENTS.md)
+
+### September 4 review session interpretation
+
+For the comprehensive review session explicitly resumed on September 4, use
+`docs/REVIEW_2026_09_04.md` to distinguish guaranteed-return proof, expected-value
+research, stress scenarios, and scoped snapshot results. This is a session-only
+clarification of research routing, not a permanent relaxation of trading or
+capture rules. A missing guaranteed floor is not proof of negative expected
+value; a failed snapshot is not a family-wide impossibility proof. Retained
+public bytes may support explicitly exploratory offline analysis, never a new
+independent validation claim. Consumed contracts, exact retry triggers,
+protected captures, credential restrictions, and account/order authority remain
+unchanged. Do not reuse the legacy logical-parity runner as proof of settlement
+identity; its deadline grouping does not bind observation starts (review R4).
+
+September 5 session-only exception, under the user's explicit permission to
+revise research rules for this session: rank 16 may run exactly the separately
+frozen `docs/review/2026-09-05/triangle-window/contract.json` public quote window.
+The old 60-observation rejection is finite-sample evidence, not a theorem about
+all future quote states. This exception permits one disjoint diagnostic window,
+not resampling until success, an old-result repair, account access, orders or
+edge promotion. The contract's budget and terminal stop override this exception
+after its one execution. All other literal retry/protected-capture rules remain.
+
+### September 8 deployment
+
+September 8 session-only research exception, using the user's explicit authority
+to revise research rules for this session: the source-selected
+`cfb-flam-mia-2026-09-10` may receive exactly the one public unauthenticated
+deployment-only GET frozen in `docs/review/2026-09-08/cfb-deployment/contract.json`.
+The August 31 September 8-12 CFB catalog was empty, not a price rejection.
+Require exact event creation strictly after that retained receipt before any
+economic use. This is not permission to refresh the catalog or request books,
+fees, accounts or orders. No economic values may be printed or selected in this
+stage. Failure is terminal; success permits only a separately frozen offline
+payoff/side-specific rejection test of the retained bytes. Preserve every old
+result and all other consumed populations, including WNBA September 3-9.

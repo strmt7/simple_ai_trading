@@ -172,6 +172,7 @@ def _checked(
 
 def _extract(archive: Path, destination: Path, package_base: str) -> Path:
     with ZipFile(archive) as bundle:
+        path_kinds: dict[tuple[str, ...], bool] = {}
         for member in bundle.infolist():
             path = PurePosixPath(member.filename)
             if (
@@ -182,6 +183,20 @@ def _extract(archive: Path, destination: Path, package_base: str) -> Path:
                 or ":" in member.filename
             ):
                 raise ValueError("portable archive member is outside its package root")
+            if (
+                len(path.parts) == 1
+                and not member.is_dir()
+                or any(part.endswith((" ", ".")) for part in path.parts)
+                or any(ord(char) < 32 or char in '<>"|?*' for char in member.filename)
+            ):
+                raise ValueError("portable archive has an invalid Windows member name")
+            key = tuple(part.casefold() for part in path.parts)
+            if key in path_kinds:
+                raise ValueError("portable archive has ambiguous member names")
+            path_kinds[key] = member.is_dir()
+        for key in path_kinds:
+            if any(path_kinds.get(key[:size]) is False for size in range(1, len(key))):
+                raise ValueError("portable archive has a file used as a parent")
         bundle.extractall(destination)
     return destination / package_base
 

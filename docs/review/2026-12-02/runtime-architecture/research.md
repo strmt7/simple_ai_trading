@@ -4,11 +4,12 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 `0.9.5+flitzzip.portable2` from FlitzZip revision
 `faec51ccacfba6fbe65bcc037a8767de1cb39cf7` with the reviewed lock
 `6a42b0ff5ff6c63c843c6329ce823b819fd4f6f068e68d1836ab6dbec96e8f2f`.
-Each distinct page had one navigation, robots checking and a 45-second page
-timeout. The provider's native results remain in ignored storage. The initial
+Captures used one navigation and robots checking. The initial page timeout
+was 45 seconds. Follow-up captures used their recorded timeouts. The
+provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 60
-distinct attempted pages, with 51 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 66
+distinct attempted pages, with 55 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -412,3 +413,33 @@ counters to qualify each fresh response in both the worker and parent.
 | Primary document | Native HTTP status | Retained result SHA-256 |
 | --- | ---: | --- |
 | Ollama model parameters | 200 | `8e2031c118ce629b28cfc74f6435f1432c5101a7989d947756e35ad3bed5b038` |
+
+
+## Portable release verification
+
+The pinned CPython 3.14.10 implementation reads the declared COLUMNS
+environment value before using its original standard-output handle to infer
+terminal width. The launcher verifier sets the child width from the parent's
+terminal and compares the same parser's root help after normalizing styling
+and whitespace. [CPython terminal sizing](https://github.com/python/cpython/blob/v3.14.10/Lib/shutil.py)
+
+Python's ZIP interface supports an explicit entry time, file size and
+streaming write mode. The bundle builder uses stable member metadata with
+bounded copying. Microsoft documents case-insensitive Windows file lookup
+and the ordinary shell's treatment of names ending in spaces or periods.
+The Windows smoke checks the complete member map before extraction.
+[Python ZIP interface](https://docs.python.org/3.14/library/zipfile.html) · [Windows naming](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)
+
+PyPA specifies a UTF-8 entry point file with case-sensitive names and
+separate console and GUI groups. The wheel verifier compares both launcher
+groups against the checked-out project before accepting the archive.
+[PyPA entry points](https://packaging.python.org/en/latest/specifications/entry-points/)
+
+| Primary document | Native HTTP status | Retained result SHA-256 | Disposition |
+| --- | ---: | --- | --- |
+| Python 3.14 terminal size documentation | 200 | `aa6135b74be5c43c95f899de6cfa77399649612bd5276f2a7a27a061f204bdc8` | Required standard-output wording absent from the capture. |
+| CPython 3.14.10 `shutil` | 200 | `4bb0b33f4dbcbdd2e174674597259ec188070bb6edee6ede1b6bd28352a8cd6d` | Admitted with the exact terminal-width lookup. |
+| Python 3.14 ZIP interface | 200 | `d7a8a7252df93eddb9f2a461a19cc9a318d69296017ddda1cd2111a525b24d1b` | Admitted with the timestamp and streaming-entry terms. |
+| Reproducible Builds archive guidance | 200 | `9423ad7b861c7c4e0c48655504cd4d8b7f28eb063181dc667827429d81a2dbde` | Required ZIP wording absent from the capture. |
+| Microsoft Windows file naming | 200 | `a9f5a56b9f478f6de33aed6e92046b199dcdcbc04c70f3ed5307d547c66ac9db` | Admitted with the Windows name normalization terms. |
+| PyPA entry point specification | 200 | `cd787ef4f2f020b6412fdea41845bfa5a789aff1e11998a4c89a90735d3a38d8` | Admitted with the installed script groups and case rules. |

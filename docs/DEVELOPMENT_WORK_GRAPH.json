@@ -678,7 +678,7 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-03T13:36:48Z",
+  "updated_at_utc": "2026-12-03T13:37:59Z",
   "current_checkpoint": {
     "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
@@ -687,7 +687,7 @@
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "scope": "Installed validation, durable Stop and retained recovery, verified Polymarket risk snapshots, separate position quote totals, owned Round 74 review and token admission, typed position cash, lot-bound closes, verified learning feedback and continuous hosted validation. The implementation guide links exact verification and pending acceptance."
+    "scope": "Installed validation, durable Stop and retained recovery, verified Polymarket risk snapshots, separate position quote totals, owned Round 74 review and token admission, typed position cash, lot-bound closes, verified learning feedback and continuous hosted validation. Portable archive and launcher verification and scoped startup context also passed. The implementation guide links exact verification and pending acceptance."
   },
   "next_actions": [
     {

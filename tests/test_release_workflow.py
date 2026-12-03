@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -255,6 +256,35 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
     )
 
 
+def test_portable_bundle_repeats_identical_bytes_across_checkout_timestamps(
+    bundle_inputs,
+):
+    root, output, metadata = bundle_inputs
+    readme = root / "README.md"
+    os.utime(readme, (1_500_000_000, 1_500_000_000))
+    first = build_bundle(root, output, metadata)
+    archive_bytes = first.read_bytes()
+    first.unlink()
+
+    os.utime(readme, (1_600_000_000, 1_600_000_000))
+    second = build_bundle(root, output, metadata)
+
+    assert second.read_bytes() == archive_bytes
+
+
+def test_portable_bundle_accepts_support_files_with_epoch_mtime(bundle_inputs):
+    root, output, metadata = bundle_inputs
+    os.utime(root / "README.md", (0, 0))
+
+    bundle = build_bundle(root, output, metadata)
+
+    with ZipFile(bundle) as archive:
+        assert (
+            archive.read(f"{metadata.package_base}/README.md")
+            == (root / "README.md").read_bytes()
+        )
+
+
 @pytest.mark.parametrize(
     ("damage", "message"),
     [
@@ -431,6 +461,63 @@ def test_portable_bundle_qualifies_core_metadata(
         assert list(output.glob("*.zip")) == []
 
 
+@pytest.mark.parametrize(
+    ("variant", "message"),
+    [
+        ("expected", None),
+        ("missing", "wheel must contain its unique entry_points.txt file"),
+        ("stale", "wheel launcher targets differ from the checked-out project"),
+        ("case", "wheel launcher targets differ from the checked-out project"),
+        ("duplicate", "wheel has malformed entry point metadata"),
+    ],
+)
+def test_portable_bundle_qualifies_wheel_launcher_metadata(
+    bundle_inputs, variant, message
+):
+    root, output, metadata = bundle_inputs
+    project = root / "pyproject.toml"
+    project.write_text(
+        PACKAGE_TOML
+        + '\n[project.scripts]\nsimple-ai-trading = "simple_ai_trading.entrypoint:main"\n',
+        encoding="utf-8",
+    )
+    module_name = "simple_ai_trading/local-only.py"
+    module = (root / "src" / module_name).read_bytes()
+    dist = output / "python-dist"
+    (wheel,) = dist.glob("*.whl")
+    (sdist,) = dist.glob("*.tar.gz")
+    write_source_archive(
+        sdist,
+        [
+            ("PKG-INFO", CORE_METADATA),
+            ("pyproject.toml", project.read_bytes()),
+            (f"src/{module_name}", module),
+        ],
+    )
+    launcher = "simple-ai-trading = simple_ai_trading.entrypoint:main\n"
+    entrypoints = {
+        "expected": launcher,
+        "stale": launcher.replace("entrypoint", "cli"),
+        "case": launcher.replace("simple-ai-trading", "Simple-AI-Trading"),
+        "duplicate": launcher + launcher,
+    }
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(WHEEL_METADATA, CORE_METADATA)
+        archive.writestr(module_name, module)
+        if variant != "missing":
+            archive.writestr(
+                WHEEL_METADATA.replace("METADATA", "entry_points.txt"),
+                "[console_scripts]\n" + entrypoints[variant],
+            )
+
+    if message is None:
+        assert build_bundle(root, output, metadata).is_file()
+    else:
+        with pytest.raises(ValueError, match=message):
+            build_bundle(root, output, metadata)
+        assert list(output.glob("*.zip")) == []
+
+
 def test_portable_bundle_requires_the_original_package_checkout(bundle_inputs):
     root, output, metadata = bundle_inputs
     (root / "src/simple_ai_trading/local-only.py").unlink()
@@ -464,11 +551,14 @@ def test_portable_bundle_failure_leaves_no_candidate_archive(
     elif missing == "requirements":
         (output / "python-dist/base-requirements.txt").write_bytes(b"")
     else:
+        open_entry = ZipFile.open
 
-        def fail_write(*args, **kwargs):
-            raise OSError("archive write failed")
+        def fail_write(archive, member, mode="r", *args, **kwargs):
+            if mode == "w" and member.filename.endswith("/README.md"):
+                raise OSError("archive write failed")
+            return open_entry(archive, member, mode, *args, **kwargs)
 
-        monkeypatch.setattr(ZipFile, "write", fail_write)
+        monkeypatch.setattr(ZipFile, "open", fail_write)
     with pytest.raises((ValueError, OSError)):
         build_bundle(root, output, metadata)
     assert list(output.glob("*.zip")) == []
@@ -681,6 +771,28 @@ def test_smoke_rejects_bundle_members_outside_expected_root(tmp_path):
         bundle.writestr("wrong-root/README.md", "synthetic package fixture")
     with pytest.raises(ValueError, match="outside its package root"):
         smoke_windows_beta_bundle._extract(archive, tmp_path / "unpack", "candidate")
+
+
+@pytest.mark.parametrize(
+    ("names", "diagnostic"),
+    [
+        (("notes.txt", "Notes.txt"), "ambiguous member names"),
+        (("notes.txt.",), "invalid Windows member name"),
+        (("notes?.txt",), "invalid Windows member name"),
+        (("docs", "docs/index.txt"), "file used as a parent"),
+    ],
+)
+def test_smoke_refuses_ambiguous_windows_archive_members(tmp_path, names, diagnostic):
+    archive = tmp_path / "candidate.zip"
+    with ZipFile(archive, "w") as bundle:
+        for name in names:
+            bundle.writestr(f"candidate/{name}", "synthetic file")
+    destination = tmp_path / "unpack"
+
+    with pytest.raises(ValueError, match=diagnostic):
+        smoke_windows_beta_bundle._extract(archive, destination, "candidate")
+
+    assert not destination.exists()
     assert not (tmp_path / "unpack").exists()
 
 

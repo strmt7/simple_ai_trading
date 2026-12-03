@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from shutil import copyfileobj
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from tools.release_metadata import (
     ReleaseMetadata,
@@ -28,6 +30,15 @@ SUPPORT_FILES = (
     "docs/RUNTIME_CONTROL_STORAGE.md",
     "docs/SPOT_ROUNDTRIP.md",
 )
+
+
+def _bundle_member(name: str) -> ZipInfo:
+    """Use ZIP's earliest timestamp and stable regular-file attributes."""
+    member = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    member.compress_type = ZIP_DEFLATED
+    member.create_system = 3  # Store the declared Unix mode on every build host.
+    member.external_attr = 0o100644 << 16
+    return member
 
 
 def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path:
@@ -71,10 +82,16 @@ Binance execution is limited to paper, testnet or Demo Trading.
     bundle = candidate / f"{metadata.package_base}-portable.zip"
     with bundle.open("xb") as output:
         try:
-            with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
+            with ZipFile(output, "w") as archive:
                 for relative, source in files.items():
-                    archive.write(source, f"{metadata.package_base}/{relative}")
-                archive.writestr(f"{metadata.package_base}/BETA-NOTES.txt", notes)
+                    member = _bundle_member(f"{metadata.package_base}/{relative}")
+                    with source.open("rb") as incoming:
+                        member.file_size = os.fstat(incoming.fileno()).st_size
+                        with archive.open(member, "w") as outgoing:
+                            copyfileobj(incoming, outgoing)
+                archive.writestr(
+                    _bundle_member(f"{metadata.package_base}/BETA-NOTES.txt"), notes
+                )
         except BaseException:
             output.close()
             bundle.unlink(missing_ok=True)

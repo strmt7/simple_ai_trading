@@ -104,28 +104,11 @@ create no new goal, delegation, standing task or trading/release authority.
 - Follow [historical storage guidance](docs/RESEARCH_STORAGE.md) for portable
   input resolution, low-I/O relocation and separate verified source retirement.
 
-## September 4 review session interpretation
+## Historical research decisions
 
-For the comprehensive review session explicitly resumed on September 4, use
-`docs/REVIEW_2026_09_04.md` to distinguish guaranteed-return proof, expected-value
-research, stress scenarios, and scoped snapshot results. This is a session-only
-clarification of research routing, not a permanent relaxation of trading or
-capture rules. A missing guaranteed floor is not proof of negative expected
-value; a failed snapshot is not a family-wide impossibility proof. Retained
-public bytes may support explicitly exploratory offline analysis, never a new
-independent validation claim. Consumed contracts, exact retry triggers,
-protected captures, credential restrictions, and account/order authority remain
-unchanged. Do not reuse the legacy logical-parity runner as proof of settlement
-identity; its deadline grouping does not bind observation starts (review R4).
-
-September 5 session-only exception, under the user's explicit permission to
-revise research rules for this session: rank 16 may run exactly the separately
-frozen `docs/review/2026-09-05/triangle-window/contract.json` public quote window.
-The old 60-observation rejection is finite-sample evidence, not a theorem about
-all future quote states. This exception permits one disjoint diagnostic window,
-not resampling until success, an old-result repair, account access, orders or
-edge promotion. The contract's budget and terminal stop override this exception
-after its one execution. All other literal retry/protected-capture rules remain.
+Read the [historical review exceptions](docs/RESEARCH_CAPTURE_BOUNDARIES.md#historical-review-exceptions)
+before using the September review interpretations or decisions. Each exception
+retains its original contract, evidence and terminal stop.
 
 ## Hard Rules
 
@@ -177,18 +160,6 @@ promotional tricks. Follow the clarified WORK_PRIORITIES decision order. Do not
 hardcode campaign rules in runtime trading logic or spend resources collecting
 temporary promotions solely because old deadlines permit it. Preserve their
 historical artifacts; existing access permissions are ceilings, not obligations.
-
-September 8 session-only research exception, using the user's explicit authority
-to revise research rules for this session: the source-selected
-`cfb-flam-mia-2026-09-10` may receive exactly the one public unauthenticated
-deployment-only GET frozen in `docs/review/2026-09-08/cfb-deployment/contract.json`.
-The August 31 September 8-12 CFB catalog was empty, not a price rejection.
-Require exact event creation strictly after that retained receipt before any
-economic use. This is not permission to refresh the catalog or request books,
-fees, accounts or orders. No economic values may be printed or selected in this
-stage. Failure is terminal; success permits only a separately frozen offline
-payoff/side-specific rejection test of the retained bytes. Preserve every old
-result and all other consumed populations, including WNBA September 3-9.
 
 - Apply [work prioritization](docs/WORK_PRIORITIES.md): informative financial
   research and demonstrated capital-risk repairs before speculative tooling or
@@ -342,41 +313,8 @@ result and all other consumed populations, including WNBA September 3-9.
   Stop may cancel and sell only bot-owned hashes and
   parent-bound lots; foreign state is never modified.
 - Future books, labels, resolutions, fills, and PnL never enter inference.
-  October 7 source audit: derivative funding calculations in hurdle, barrier,
-  stop-time, second-flow timing and stateful hourly consumers are rate-only
-  proxies, not settlement-mark-scaled cash. Before expanding affected fits or qualifying
-  their cash profitability, complete the mark/clock/provenance repair routed by
-  `docs/model-research/FUNDING_AWARE_NEUTRAL_CONTROL.md`. Preserve old results;
-  a prompt warning, pure-import repair or unintegrated cash core does not fix
-  numerical labels. Reuse `funding_cash.py` for the shared supplied-event law;
-  complete mark population, source origin, clocks and quantity/rebalancing
-  semantics must qualify new labels before expanding affected training.
-  October 8 forward supplied-cash paths exist for hurdle, barrier, stop-time
-  and second-flow; legacy defaults remain proxies. Their digest strings do not
-  prove native origin or coverage. The new stateful fixed-base cash replay
-  retains actual modeled quantity changes, marked payments and quote costs;
-  its shared forecast policy preserves the legacy compounded replay. The
-  stateful training builder remains a rate proxy, not a fifth repaired builder.
-  October 8 `stateful_cash_labels` is a separate two-sided supplied hourly adapter,
-  not a repaired legacy builder or continuous holding objective. Do not collapse
-  adverse long/short bounds into a signed contrast or negate one side's adverse
-  payment into the other's income. Retain actual entry/exit quote costs; native
-  paired coverage and a transition-aware surplus/abstention objective precede fits.
-  Before accounting claims, trace final metric aggregation and normalization:
-  an hourly-array sum, compounded total and fixed-base quote cash differ.
-  Preserve historical diagnostics and append corrections; never infer a
-  reported profit from an intermediate array alone. Independent data/cost,
-  hedge/margin and two-sided objective qualification still precede new fits.
-  The October 7 full-history native mark batch is terminal: its first 1,000
-  records have empty marks; remaining 11 requests are forbidden. Missing marks
-  are not zero cash. Reuse its evidence; independent complete primary evidence
-  or a distinct prospective cash-qualified dataset is required for further
-  admission, not candle substitution or selection of later successful pages.
-  Full-fill support is not an inventory ledger: a censored incomplete label
-  cannot establish zero partial fill or zero PnL, and equal quote notionals at
-  different leg prices do not establish equal net base quantities. Before any
-  forward maker economic replay, reconcile partial quantities, cash and residual
-  exposure; preserve frozen historical support implementations and results.
+  Before funding-aware or partial-fill maker research, apply the
+  [funding and fill-label requirements](docs/model-research/FUNDING_AWARE_NEUTRAL_CONTROL.md#mandatory-cash-and-fill-label-requirements).
   Unknown order or redemption state blocks new exposure. Polymarket settlement
   never auto-deploys wallets or creates token approvals.
 - A public fill after an oracle deadline does not prove its maker order was

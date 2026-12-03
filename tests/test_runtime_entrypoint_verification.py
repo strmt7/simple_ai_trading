@@ -231,7 +231,7 @@ def test_runtime_entrypoint_rejects_different_checkout(
 def test_runtime_entrypoint_rejects_missing_required_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(verifier, "_registered_commands", tuple)
+    monkeypatch.setattr(verifier, "_registered_commands", lambda _parser: ())
 
     with pytest.raises(RuntimeError, match="does not register required command"):
         verifier.verify_runtime_entrypoint(_repository())
@@ -242,6 +242,11 @@ def test_runtime_entrypoint_rejects_missing_required_command(
     (
         (5, "", "launcher help failed"),
         (0, "usage: simple-ai-trading", "launcher help omits required command"),
+        (
+            0,
+            "usage: simple-ai-trading polymarket-live",
+            "launcher help differs from the source command contract",
+        ),
     ),
 )
 def test_runtime_entrypoint_rejects_broken_launcher(
@@ -262,6 +267,22 @@ def test_runtime_entrypoint_rejects_broken_launcher(
 
     with pytest.raises(RuntimeError, match=expected):
         verifier.verify_runtime_entrypoint(_repository())
+
+
+def test_runtime_entrypoint_accepts_launcher_help_with_formatting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COLUMNS", "60")
+    source_help = entrypoint._build_parser().format_help()
+    colorized = "\x1b[32m" + "\n".join(source_help.split()) + "\x1b[0m\n"
+    monkeypatch.setattr(verifier, "_launcher_path", lambda: Path(__file__))
+
+    def run(*_args, env, **_kwargs):
+        assert env["COLUMNS"] == "60"
+        return SimpleNamespace(returncode=0, stdout=colorized)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert verifier.verify_runtime_entrypoint(_repository())["verified"] is True
 
 
 def test_runtime_entrypoint_main_reports_launcher_timeout(

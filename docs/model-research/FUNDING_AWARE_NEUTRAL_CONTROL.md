@@ -258,3 +258,44 @@ This is the next model-data deliverable, not permission to repair consumed
 captures, refresh blocked populations or train on fabricated marks. Unaffected
 public research and capital-safety work may continue. Current qualified stable
 profitable edge count remains zero.
+
+## Mandatory cash and fill-label requirements
+
+- Future books, labels, resolutions, fills, and PnL never enter inference.
+  October 7 source audit: derivative funding calculations in hurdle, barrier,
+  stop-time, second-flow timing and stateful hourly consumers are rate-only
+  proxies, not settlement-mark-scaled cash. Before expanding affected fits or qualifying
+  their cash profitability, complete the mark/clock/provenance repair routed by
+  `docs/model-research/FUNDING_AWARE_NEUTRAL_CONTROL.md`. Preserve old results;
+  a prompt warning, pure-import repair or unintegrated cash core does not fix
+  numerical labels. Reuse `funding_cash.py` for the shared supplied-event law;
+  complete mark population, source origin, clocks and quantity/rebalancing
+  semantics must qualify new labels before expanding affected training.
+  October 8 forward supplied-cash paths exist for hurdle, barrier, stop-time
+  and second-flow; legacy defaults remain proxies. Their digest strings do not
+  prove native origin or coverage. The new stateful fixed-base cash replay
+  retains actual modeled quantity changes, marked payments and quote costs;
+  its shared forecast policy preserves the legacy compounded replay. The
+  stateful training builder remains a rate proxy, not a fifth repaired builder.
+  October 8 `stateful_cash_labels` is a separate two-sided supplied hourly adapter,
+  not a repaired legacy builder or continuous holding objective. Do not collapse
+  adverse long/short bounds into a signed contrast or negate one side's adverse
+  payment into the other's income. Retain actual entry/exit quote costs; native
+  paired coverage and a transition-aware surplus/abstention objective precede fits.
+  Before accounting claims, trace final metric aggregation and normalization:
+  an hourly-array sum, compounded total and fixed-base quote cash differ.
+  Preserve historical diagnostics and append corrections; never infer a
+  reported profit from an intermediate array alone. Independent data/cost,
+  hedge/margin and two-sided objective qualification still precede new fits.
+  The October 7 full-history native mark batch is terminal: its first 1,000
+  records have empty marks; remaining 11 requests are forbidden. Missing marks
+  are not zero cash. Reuse its evidence; independent complete primary evidence
+  or a distinct prospective cash-qualified dataset is required for further
+  admission, not candle substitution or selection of later successful pages.
+  Full-fill support is not an inventory ledger: a censored incomplete label
+  cannot establish zero partial fill or zero PnL, and equal quote notionals at
+  different leg prices do not establish equal net base quantities. Before any
+  forward maker economic replay, reconcile partial quantities, cash and residual
+  exposure; preserve frozen historical support implementations and results.
+  Unknown order or redemption state blocks new exposure. Polymarket settlement
+  never auto-deploys wallets or creates token approvals.

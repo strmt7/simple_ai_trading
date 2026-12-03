@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 from importlib import metadata
 import json
+import os
 from pathlib import Path
+from shutil import get_terminal_size
 import subprocess
 import sys
 from typing import Any
@@ -37,15 +39,10 @@ def _launcher_path() -> Path:
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise RuntimeError(
-        f"{_CONSOLE_SCRIPT} launcher is missing beside {sys.executable}"
-    )
+    raise RuntimeError(f"{_CONSOLE_SCRIPT} launcher is missing beside {sys.executable}")
 
 
-def _registered_commands() -> tuple[str, ...]:
-    from simple_ai_trading import entrypoint  # noqa: PLC0415
-
-    parser = entrypoint._build_parser()  # noqa: SLF001
+def _registered_commands(parser: argparse.ArgumentParser) -> tuple[str, ...]:
     choices: dict[str, Any] = {}
     for action in parser._actions:  # noqa: SLF001
         if isinstance(action, argparse._SubParsersAction):  # noqa: SLF001
@@ -78,6 +75,7 @@ def verify_runtime_entrypoint(repository: Path) -> dict[str, object]:
         )
 
     from simple_ai_trading import entrypoint  # noqa: PLC0415
+    from simple_ai_trading.style import strip_ansi  # noqa: PLC0415
 
     loaded_module = Path(entrypoint.__file__).resolve()
     expected_module = (
@@ -89,19 +87,22 @@ def verify_runtime_entrypoint(repository: Path) -> dict[str, object]:
             f"expected {expected_module}, found {loaded_module}"
         )
 
-    commands = _registered_commands()
+    parser = entrypoint._build_parser()  # noqa: SLF001
+    commands = _registered_commands(parser)
     if _REQUIRED_COMMAND not in commands:
         raise RuntimeError(
             f"installed parser does not register required command {_REQUIRED_COMMAND!r}"
         )
 
     launcher = _launcher_path()
+    expected_help = " ".join(strip_ansi(parser.format_help()).split())
     smoke = subprocess.run(
         [str(launcher), "--help"],
         check=False,
         capture_output=True,
         encoding="utf-8",
         errors="replace",
+        env={**os.environ, "COLUMNS": str(get_terminal_size().columns)},
         timeout=20,
     )
     if smoke.returncode != 0:
@@ -111,6 +112,11 @@ def verify_runtime_entrypoint(repository: Path) -> dict[str, object]:
     if _REQUIRED_COMMAND not in smoke.stdout:
         raise RuntimeError(
             f"installed launcher help omits required command {_REQUIRED_COMMAND!r}"
+        )
+    launched_help = " ".join(strip_ansi(smoke.stdout).split())
+    if launched_help != expected_help:
+        raise RuntimeError(
+            "installed launcher help differs from the source command contract"
         )
 
     return {
