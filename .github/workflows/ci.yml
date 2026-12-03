@@ -357,6 +357,7 @@ jobs:
             "tests/test_runtime_control_storage.py::test_actual_child_exit_preserves_uncertainty_and_allows_only_exact_committed_recovery"
             "tests/test_runtime_entrypoint_verification.py::test_menu_checks_terminal_before_loading_execution_or_tui"
             "tests/test_runtime_entrypoint_verification.py::test_plain_shell_routes_local_commands_without_training_or_venue_clients"
+            "tests/test_shell.py"
             "tests/test_spot_roundtrip_execution.py"
             "tests/test_spot_roundtrip_cli.py"
             "tests/test_binance_account_validation.py"

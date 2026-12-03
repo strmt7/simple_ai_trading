@@ -589,12 +589,14 @@ research protocols, reusable economic kernels and immutable evidence. Create
 neutral process/HTTP interfaces and explicit minimal dependency profiles where
 cross-venue coupling currently increases setup cost.
 
-Start the next interface extraction with the installed execution profile.
-Resolve the profile once and carry its identity through the CLI, native control
-commands and durable adapters. Prove the existing store stays reachable after a
-program upgrade, including when a model process is unavailable. Use that proof
-to drive the subsequent operator and gateway extraction.
-[Release reassessment](review/2026-12-01/release-reassessment/review.md)
+Continue the installed execution-profile extraction. CLI status, recovery
+and plain-shell controls reach the selected original profile. The native
+launcher binds the same directory through the installed entry point. Keep
+that binding through adapters and upgrades, including when a model process
+is unavailable. Exercise conflicting profile selections and compare both
+stores before and after the rejection. Use that proof to drive the next
+operator and gateway extraction.
+[Release reassessment](review/2026-12-01/release-reassessment/review.md) · [Shell profile procedures](RUNTIME_CONTROL_STORAGE.md#use-the-same-profile-in-the-plain-shell)
 
 Preserve public command/receipt contracts through adapters and focused parity
 checks. Apply coherent naming, comments, typing, errors, units, logging and

@@ -54,6 +54,20 @@ def binance_control_required(
 def autonomous_profile_store(
     data_dir: str | Path | None, *, require_existing: bool = True
 ) -> PositionsStore:
+    """Resolve the autonomous profile used by local commands.
+
+    Args:
+        data_dir: Selected profile path, or None for the application's default.
+        require_existing: Require existing state for a selected path. Setup may
+            opt out when creating a profile is part of the command.
+
+    Returns:
+        The position store for the selected profile. Resolution writes no state.
+
+    Raises:
+        ValueError: A selected path is blank, unreadable or has no observed state
+            when existing state is required.
+    """
     if data_dir is None:
         return PositionsStore()
     if not str(data_dir).strip():
@@ -141,6 +155,17 @@ def _finish_idle_paper_stop(
 
 
 def command_autonomous_control(args: argparse.Namespace) -> int:
+    """Report or request a control change within the selected profile.
+
+    Args:
+        args: Parsed pause, resume, stop or status action with an optional
+            existing autonomous data directory.
+
+    Returns:
+        0 for a status report or recorded action. A recorded Stop can still
+        have open reconciliation obligations. 2 indicates a failed control
+        operation and reports any durable change already made.
+    """
     action = args.action
     data_dir = getattr(args, "data_dir", None)
     try:
@@ -275,30 +300,26 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             f"tracked_positions={len(positions)}{receipt}"
         )
         return 0
-    # status
     payload = control.read()
-    state = payload.get("state")
-    if data_dir is not None:
-        if not payload.get("ts_ms"):
-            state = "UNAVAILABLE"
-        try:
-            if binance_control_required(
-                controller, store, execution=payload.get("execution")
-            ):
-                snapshot = controller.snapshot()
-                receipt += (
-                    f"\nBinance runtime state={snapshot.state} "
-                    f"paused={str(snapshot.paused).lower()} stop_epoch={snapshot.stop_epoch}"
-                )
-        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
-            print(
-                f"Binance runtime status unavailable ({exc}){receipt}", file=sys.stderr
+    state = payload.get("state") if payload.get("ts_ms") else "UNAVAILABLE"
+    show_profile = data_dir is not None
+    try:
+        if binance_control_required(
+            controller, store, execution=payload.get("execution")
+        ):
+            snapshot = controller.snapshot()
+            show_profile = True
+            receipt += (
+                f"\nBinance runtime state={snapshot.state} "
+                f"paused={str(snapshot.paused).lower()} stop_epoch={snapshot.stop_epoch}"
             )
-            return 2
+    except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+        print(f"Binance runtime status unavailable ({exc}){receipt}", file=sys.stderr)
+        return 2
     print(
         f"state={state} note={payload.get('note') or ''} "
         f"execution={payload.get('execution') or 'unknown'} "
-        f"ts_ms={payload.get('ts_ms')}{receipt if data_dir is not None else ''}"
+        f"ts_ms={payload.get('ts_ms')}{receipt if show_profile else ''}"
     )
     return 0
 

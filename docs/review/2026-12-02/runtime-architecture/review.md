@@ -1714,3 +1714,58 @@ including public methods and generated research modules. A documentation
 pass resolved 268 local links and parsed 26 installed command examples
 across nine maintained guides.
 [Missing original inputs](../historical-input-restoration/missing-original-inputs.md) · [Function contract migration](../../../DEVELOPMENT_PLAN.md#function-contracts-and-documentation-review)
+
+## Plain shell profile and durable controls
+
+The installed shell accepts an existing profile and carries that binding to
+local positions and dispatched CLI controls. Native and shell selections
+must agree with each other and with command arguments before dispatch.
+The status frame shows the complete selected directory. A missing selected
+profile returns an error before creating anything. The generated Windows
+contract retained all 112 routes and their workflow grouping. Only `shell`
+added an option. The new contract SHA-256 is
+`f634f4eaa460831574483404e4145e38167fe962e6542b2c5489fee675eb6022`.
+
+The slash controls now use the same local operator functions as their CLI
+counterparts. A Stop on an enrolled profile preserved its lease identity,
+latched the Stop epoch and returned the same epoch on retry. Another enrolled
+profile stayed unchanged. Status checks the durable controller for either an
+explicit or a default profile. A missing marker reports `UNAVAILABLE` and a
+lost enrolled ledger reports a failed observation. Both checks preserve
+existing evidence. A malformed slash command returns its parser status to the
+input loop. `/auto start` now directs the operator to the validated start
+command. It previously replaced a pending paper Stop with a running marker.
+
+The Python 3.13 focused scope passed 214 tests and skipped 27 native preview
+cases. One supplemental command-exit probe completed coverage of all 59
+changed executable lines. The locked Python 3.11 source scope passed 187
+tests. The exact Python 3.14 wheel passed 59 installed tests. A separate
+installed console process verified the selected path with spaces and a
+percent sign, rejected a conflicting path and preserved both profiles
+byte-for-byte. The archived test and wheel description matched the source.
+
+The documentation pass resolved 345 local links and parsed 28 installed
+command examples across ten maintained guides. It aligned the contributor
+coverage instructions with the 95% changed-line gate and added 12 public
+callable docstrings. The current inventory has 1,568 documented public
+callables out of 4,939. Each subsequent cohort still needs semantic review
+of the inputs, result states and side effects.
+
+| Reviewed source | Boundary and tested range | Git blob |
+| --- | --- | --- |
+| `entrypoint.py` | Installed and native profile dispatch, lines 119–175 | `774965439949f232619c7e5bd219bb0bbbd07b7b` |
+| `shell.py` | Profile construction and command dispatch, lines 98–342. Controls and shell startup, lines 529–657. | `8286fd13bf8fadb34deb1d5fdc63e55741f22846` |
+| `cli_parser.py` | Shell directory argument, lines 2630–2636 | `98514a63daa43a0d13ec1b892423d4b81147ab17` |
+| `autonomous_operator_cli.py` | Existing profile admission and durable status, lines 54–100 and 303–324 | `07364b02f84380e6513a29f2b4fbb40509bfaa6d` |
+
+The full local suite passed 11,834 tests and skipped 91. It reported zero
+errors and the original eight missing-input failure identities. The raw
+JUnit SHA-256 was
+`7d0737fab23a225a607899bf3183b2e648293f074e3657c3371f0905a59c0b0c`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The tested wheel SHA-256 was
+`0b0302d8c5cfa495da839c3d6d37b803e21b6f96c2ef22fe7fb0efe3a786dc6b`.
+The tested source archive SHA-256 was
+`499f58387e07b332e902b209f6ec446b88070ecd6731c882af7e62079b267d1f`.
+[Installed shell procedures](../../../RUNTIME_CONTROL_STORAGE.md#use-the-same-profile-in-the-plain-shell) · [Coverage workflow](../../../../.github/workflows/ci.yml)

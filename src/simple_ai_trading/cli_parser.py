@@ -2630,6 +2630,9 @@ def build_legacy_parser(
     parser_shell = subparsers.add_parser(
         "shell", help="launch the fallback-friendly slash-command shell"
     )
+    parser_shell.add_argument(
+        "--data-dir", help="select the original autonomous profile for shell controls"
+    )
     parser_shell.set_defaults(func=resolve_handler("command_shell"))
 
     parser_objectives = subparsers.add_parser(

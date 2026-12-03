@@ -32,6 +32,7 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
         "recover-close",
         "recover-open",
         "recover-paper-close",
+        "shell",
         "spot-roundtrip",
         "status",
     }
@@ -115,7 +116,22 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return _build_parser().parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, *, autonomous_data_dir: Path | None = None
+) -> int:
+    """Dispatch the installed CLI command under its selected operating profile.
+
+    Args:
+        argv: Command arguments, or None to read the process arguments.
+        autonomous_data_dir: Existing absolute profile selected by an interactive
+            shell. The native launcher can bind the original profile itself.
+
+    Returns:
+        The selected command's exit status.
+
+    Raises:
+        SystemExit: Argument parsing handles invalid syntax or a help request.
+    """
     if argv is None:
         argv = sys.argv[1:]
     if not argv:
@@ -123,20 +139,35 @@ def main(argv: list[str] | None = None) -> int:
 
         return command_menu(argparse.Namespace())
     profile = os.environ.get(_NATIVE_PROFILE_ENV)
+    profile_owner = "native"
+    if profile is None and autonomous_data_dir is not None:
+        profile = os.fspath(autonomous_data_dir)
+        profile_owner = "shell"
     selected = None
     field = "positions_root" if argv[0] == "coordinator" else "data_dir"
     if profile is not None and argv[0] in _AUTONOMOUS_PROFILE_COMMANDS:
         if not Path(profile).is_absolute():
-            print("Native autonomous profile must be absolute.", file=sys.stderr)
+            print(
+                f"{profile_owner.title()} autonomous profile must be absolute.",
+                file=sys.stderr,
+            )
             return 2
         selected = Path(os.path.abspath(profile))
+        if (
+            autonomous_data_dir is not None
+            and Path(os.path.abspath(autonomous_data_dir)) != selected
+        ):
+            print(
+                "Shell data directory differs from the native profile.", file=sys.stderr
+            )
+            return 2
         option = "--" + field.replace("_", "-")
         argv = [argv[0], option, str(selected), *argv[1:]]
     args = _parse_args(argv)
     if selected is not None:
         if Path(os.path.abspath(getattr(args, field))) != selected:
             print(
-                "Command data directory differs from the native profile.",
+                f"Command data directory differs from the {profile_owner} profile.",
                 file=sys.stderr,
             )
             return 2

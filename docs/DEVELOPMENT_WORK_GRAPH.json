@@ -498,11 +498,12 @@
         "src/simple_ai_trading/shell.py",
         "docs/review/2026-11-11/operator-workspace/review.md",
         "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review",
-        "docs/review/2026-12-02/runtime-architecture/review.md#local-console-and-report-discovery"
+        "docs/review/2026-12-02/runtime-architecture/review.md#local-console-and-report-discovery",
+        "docs/review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls"
       ],
       "status": "active",
       "title": "Complete native/terminal/CLI workflows",
-      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review",
+      "progress_evidence": "docs/review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls",
       "remaining": "Qualify all pages and assistive technology on physical supported installations after the hosted keyboard and DPI probe."
     },
     {

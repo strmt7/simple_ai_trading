@@ -15,13 +15,12 @@ import shlex
 import sys
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
 from .autonomous_control import (
-    STATE_PAUSED,
-    STATE_RUNNING,
-    STATE_STOPPING,
+    DEFAULT_AUTONOMOUS_DIR,
     AutonomousControl,
 )
 from .backtest_catalog import list_reports
@@ -93,12 +92,10 @@ class ShellState:
     unicode_enabled: bool = True
 
 
-def _default_cli_runner(argv: list[str]) -> int:
-    """Lazy import so shell.py can be imported without pulling the whole CLI graph."""
-
+def _default_cli_runner(argv: list[str], *, data_dir: Path | None = None) -> int:
     from .entrypoint import main
 
-    return main(argv)
+    return main(argv) if data_dir is None else main(argv, autonomous_data_dir=data_dir)
 
 
 class Shell:
@@ -113,10 +110,25 @@ class Shell:
         clock: Callable[[], float] = time.time,
         palette: Palette | None = None,
         color_enabled: bool | None = None,
-        cli_runner: CliRunner = _default_cli_runner,
-        control_factory: Callable[[], AutonomousControl] = AutonomousControl,
-        positions_factory: Callable[[], PositionsStore] = PositionsStore,
+        cli_runner: CliRunner | None = None,
+        control_factory: Callable[[], AutonomousControl] | None = None,
+        positions_factory: Callable[[], PositionsStore] | None = None,
+        data_dir: Path | None = None,
     ) -> None:
+        """Set up an interactive session and bind local profile dependencies.
+
+        Args:
+            commands: Custom command registry, or None for the built-in commands.
+            reader: Callable that receives the prompt and returns an input line.
+            writer: Callable that receives formatted output.
+            clock: Wall-clock source in Unix seconds.
+            palette: Terminal color palette, or None for the default.
+            color_enabled: Override automatic color detection when supplied.
+            cli_runner: Dispatcher for argument lists and their exit statuses.
+            control_factory: Legacy control marker provider for custom commands.
+            positions_factory: Optional provider for the local position store.
+            data_dir: Selected profile passed to local and dispatched commands.
+        """
         self.reader = reader
         self.writer = writer
         self.clock = clock
@@ -124,9 +136,25 @@ class Shell:
         self.state = ShellState()
         self.state.color_enabled = supports_color() if color_enabled is None else bool(color_enabled)
         self.state.unicode_enabled = supports_unicode()
-        self.cli_runner = cli_runner
-        self.control_factory = control_factory
-        self.positions_factory = positions_factory
+        self.data_dir = (
+            Path(os.path.abspath(data_dir)) if data_dir is not None else None
+        )
+        profile = self.data_dir if self.data_dir is not None else DEFAULT_AUTONOMOUS_DIR
+        self.cli_runner = (
+            partial(_default_cli_runner, data_dir=self.data_dir)
+            if cli_runner is None
+            else cli_runner
+        )
+        self.control_factory = (
+            partial(AutonomousControl, path=profile / "state.json")
+            if control_factory is None
+            else control_factory
+        )
+        self.positions_factory = (
+            partial(PositionsStore, root=profile)
+            if positions_factory is None
+            else positions_factory
+        )
         self._completion_cache: list[str] = []
         if commands is None:
             self.commands: dict[str, SlashCommand] = {}
@@ -138,12 +166,27 @@ class Shell:
     # ---- output helpers ----------------------------------------------------
 
     def print(self, text: str) -> None:
+        """Send a message through the configured output writer.
+
+        Args:
+            text: Message to display.
+        """
         self.writer(str(text))
 
     def println(self, text: str) -> None:
-        self.writer(str(text))
+        """Send one line or a complete block through the output writer.
+
+        Args:
+            text: Message to display, with any embedded line breaks.
+        """
+        self.print(text)
 
     def banner(self) -> str:
+        """Format the startup banner with the session terminal capabilities.
+
+        Returns:
+            Complete banner text, including the first-use command hints.
+        """
         enabled = self.state.color_enabled
         marker = "▸" if self.state.unicode_enabled else ">"
         line1 = bold(
@@ -156,6 +199,11 @@ class Shell:
         return f"{line1}\n{line2}"
 
     def prompt_text(self) -> str:
+        """Format the prompt for the active terminal capabilities.
+
+        Returns:
+            Text passed to the input reader before each command.
+        """
         marker = "❯" if self.state.unicode_enabled else ">"
         return bold(
             color(f"simple-ai {marker} ", self.palette.primary, enabled=self.state.color_enabled),
@@ -165,11 +213,26 @@ class Shell:
     # ---- registration ------------------------------------------------------
 
     def register(self, command: SlashCommand) -> None:
+        """Register a slash command, replacing any command of the same name.
+
+        Args:
+            command: Name, summary and callback for the session command.
+        """
         self.commands[command.name] = command
 
     # ---- completion --------------------------------------------------------
 
     def complete(self, text: str, state: int) -> str | None:
+        """Return the requested entry from prefix completion candidates.
+
+        Args:
+            text: Command prefix, optionally starting with a slash.
+            state: Zero refreshes the sorted matches, then indexes select entries.
+
+        Returns:
+            The matching command with its original prefix style, or None when
+            the requested index is outside the current matches.
+        """
         if state == 0:
             stripped = text.lstrip("/")
             slash_prefix = "/" if text.startswith("/") else ""
@@ -186,6 +249,17 @@ class Shell:
     # ---- dispatch ----------------------------------------------------------
 
     def dispatch(self, raw: str) -> int:
+        """Parse and run one command without entering the input loop.
+
+        Args:
+            raw: Input line in the host platform's argument syntax.
+
+        Returns:
+            Command exit status, or 2 for an invalid command or arguments.
+
+        Raises:
+            SystemExit: A registered command requested shell shutdown.
+        """
         line = raw.strip()
         if not line:
             return 0
@@ -215,11 +289,18 @@ class Shell:
             self.println(warn(f"Unknown command {head!r} — try /help",
                               enabled=self.state.color_enabled, palette=self.palette))
             return 2
-        # fall-through: pass the full tokens to the CLI dispatcher
+        return self._run_cli(tokens)
+
+    def _run_cli(self, arguments: list[str]) -> int:
+        """Keep parser help and errors within the current shell session."""
         try:
-            return int(self.cli_runner(tokens))
-        except SystemExit as exit_err:  # argparse uses SystemExit for errors
-            return int(exit_err.code or 0)
+            return int(self.cli_runner(arguments))
+        except SystemExit as exit_err:
+            code = exit_err.code
+            if code is None or isinstance(code, int):
+                return int(code or 0)
+            self.println(str(code))
+            return 1
         except Exception as err:  # noqa: BLE001
             self.println(bad(f"error: {err}",
                              enabled=self.state.color_enabled, palette=self.palette))
@@ -240,6 +321,11 @@ class Shell:
             return ""
 
     def run(self) -> int:
+        """Read and dispatch commands until EOF or a shutdown request.
+
+        Returns:
+            The last command status at EOF, or the requested shutdown status.
+        """
         self.println(self.banner())
         while True:
             line = self._prompt_line()
@@ -284,21 +370,24 @@ def _cmd_clear(shell: Shell, _args: list[str]) -> int:
 
 def _cmd_status(shell: Shell, _args: list[str]) -> int:
     enabled = shell.state.color_enabled
+    details = [
+        f"cwd         : {shell.state.cwd}",
+        f"color       : {'on' if enabled else 'off'}",
+        f"last_exit   : {shell.state.last_exit}",
+        f"history     : {len(shell.state.history)} entries",
+        f"commands    : {len(shell.commands)} registered",
+    ]
     lines = frame(
         "shell",
-        [
-            f"cwd         : {shell.state.cwd}",
-            f"color       : {'on' if enabled else 'off'}",
-            f"last_exit   : {shell.state.last_exit}",
-            f"history     : {len(shell.state.history)} entries",
-            f"commands    : {len(shell.commands)} registered",
-        ],
+        details,
         width=60,
         enabled=enabled,
         palette=shell.palette,
         unicode_enabled=shell.state.unicode_enabled,
     )
     shell.println("\n".join(lines))
+    if shell.data_dir is not None:
+        shell.println(f"Autonomous data directory {shell.data_dir}")
     return 0
 
 
@@ -413,7 +502,7 @@ def _cmd_close(shell: Shell, args: list[str]) -> int:
         shell.println(
             bad(
                 "refusing local-ledger erasure; use /auto stop or CLI autonomous "
-                "stop so venue closure and reconciliation remain atomic",
+                "stop to request Stop and inspect the resulting reconciliation status",
                 enabled=shell.state.color_enabled,
                 palette=shell.palette,
             )
@@ -441,55 +530,23 @@ def _cmd_close(shell: Shell, args: list[str]) -> int:
 
 def _cmd_auto(shell: Shell, args: list[str]) -> int:
     if not args:
-        shell.println(bad("usage: /auto {start|pause|resume|stop|status} [args]",
-                          enabled=shell.state.color_enabled, palette=shell.palette))
+        shell.println(
+            bad(
+                "usage: /auto {pause|resume|stop|status} [args]",
+                enabled=shell.state.color_enabled,
+                palette=shell.palette,
+            )
+        )
         return 2
     action = args[0].lower()
     rest = args[1:]
-    control = shell.control_factory()
+    if action in {"pause", "resume", "stop", "status"}:
+        return shell._run_cli(["autonomous", action, *rest])
     if action == "start":
-        objective = "conservative"
-        if "--objective" in rest:
-            idx = rest.index("--objective")
-            if idx + 1 >= len(rest):
-                shell.println(bad("--objective needs a value",
-                                  enabled=shell.state.color_enabled, palette=shell.palette))
-                return 2
-            objective = rest[idx + 1]
-        try:
-            from .objective import get_objective
-
-            objective = get_objective(objective).name
-        except ValueError:
-            shell.println(bad(f"unknown objective {objective!r}",
-                              enabled=shell.state.color_enabled, palette=shell.palette))
-            return 2
-        control.write(STATE_RUNNING, note=f"started via shell objective={objective}")
-        shell.println(ok(f"autonomous control: RUNNING requested (objective={objective}); launch the autonomous worker to execute",
-                         enabled=shell.state.color_enabled, palette=shell.palette))
-        return 0
-    if action == "pause":
-        control.write(STATE_PAUSED, note="paused via shell")
-        shell.println(ok("autonomous: PAUSED",
-                         enabled=shell.state.color_enabled, palette=shell.palette))
-        return 0
-    if action == "resume":
-        control.write(STATE_RUNNING, note="resumed via shell")
-        shell.println(ok("autonomous control: RUNNING requested",
-                         enabled=shell.state.color_enabled, palette=shell.palette))
-        return 0
-    if action == "stop":
-        control.write(STATE_STOPPING, note="stop requested via shell")
-        shell.println(ok("autonomous: STOPPING",
-                         enabled=shell.state.color_enabled, palette=shell.palette))
-        return 0
-    if action == "status":
-        payload = control.read()
         shell.println(
-            f"state={payload.get('state')} note={payload.get('note') or ''} "
-            f"ts_ms={payload.get('ts_ms')}"
+            "Use autonomous start --help to choose a mode and start a worker."
         )
-        return 0
+        return 2
     shell.println(bad(f"unknown /auto action {action!r}",
                       enabled=shell.state.color_enabled, palette=shell.palette))
     return 2
@@ -548,28 +605,51 @@ def _install_readline_completion(shell: Shell) -> bool:
     return True
 
 
-def run_shell(argv: list[str] | None = None) -> int:
-    """Entry point used by the CLI subcommand."""
+def run_shell(argv: list[str] | None = None, *, data_dir: Path | None = None) -> int:
+    """Run the plain shell with the selected autonomous profile.
 
-    del argv  # reserved for future flags like --no-color; currently ignored.
-    shell = Shell()
+    Args:
+        argv: Reserved command arguments.
+        data_dir: Existing profile shared by diagnostics and dispatched controls.
+
+    Returns:
+        Exit status of the last shell action.
+    """
+    del argv
+    shell = Shell() if data_dir is None else Shell(data_dir=data_dir)
     _install_readline_completion(shell)
     return int(shell.run())
 
 
-def command_shell(_: argparse.Namespace) -> int:
+def command_shell(args: argparse.Namespace) -> int:
     """Start the plain shell with the installed command dispatcher.
 
     Args:
-        _: Standard argparse namespace. The shell takes no command options.
+        args: Parsed arguments with an optional original autonomous data directory.
 
     Returns:
         The final shell exit status.
     """
-    return run_shell([])
+    data_dir = getattr(args, "data_dir", None)
+    if data_dir is None:
+        return run_shell([])
+
+    from .autonomous_operator_cli import autonomous_profile_store
+
+    try:
+        root = autonomous_profile_store(data_dir).root
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return run_shell([], data_dir=root)
 
 
 def main() -> int:
+    """Run the standalone shell against the default data directory.
+
+    Returns:
+        The final shell exit status.
+    """
     return run_shell(sys.argv[1:])
 
 

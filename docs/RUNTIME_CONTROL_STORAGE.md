@@ -154,8 +154,9 @@ profile returns an error without creating state. Stop uses the original
 enrolled authority and leaves unresolved work visible. These operator commands
 can run while model imports are unavailable. A malformed legacy state reports
 an unavailable local status while the enrolled controller remains readable
-and can latch Stop. Commands without an explicit selection use the
-installation-relative `data/autonomous` default.
+and can latch Stop. The installed CLI resolves the default `data/autonomous`
+relative to its working directory. When an enrolled controller is present,
+status reports its state even when the default directory was selected.
 
 Paper Stop saves the local request before reading the position pair.
 When the Binance controller has latched Stop, the command includes the
@@ -183,6 +184,20 @@ roundtrip. The direct loop uses the same position store, and the coordinator
 receives the same position root. A conflicting command argument returns an
 error before the operation. Reconciliation writes its default report inside
 the selected profile. Explicit report paths remain available.
+
+#### Use the same profile in the plain shell
+
+```text
+simple-ai-trading shell --data-dir "<absolute-original-autonomous-directory>"
+```
+
+Confirm the selected directory with `/status`. The `/positions` and `/stats`
+commands read the selected position pair. `/auto status`, `/auto pause`,
+`/auto resume` and `/auto stop` use the installed autonomous commands and
+show their result. A conflicting command directory is rejected before any
+operation. Check the durable Stop epoch and reconcile outstanding work after
+the request. Use `autonomous start --help` for the worker's supported
+execution modes and options. [Terminal startup](../README.md#local-diagnostics-and-profile-selection)
 
 ### Inspect a retained paper close
 

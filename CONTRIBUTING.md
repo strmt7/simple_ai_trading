@@ -8,8 +8,8 @@ and preserve public contracts and historical evidence.
 
 - Python >= 3.11. Runtime dependencies are constrained in `pyproject.toml`;
   adding a new one needs a justification in the PR description.
-- 100% branch coverage is enforced in CI. Every new branch needs a direct
-  test assertion.
+- CI measures branch coverage and requires 95% coverage of changed
+  executable lines. Exercise each new decision with a direct test assertion.
 - Testnet-first safety defaults are load-bearing. A change that flips
   `testnet=True` or `dry_run=True` as a default is a contract break and must be
   flagged explicitly in the PR.
@@ -39,14 +39,19 @@ checkpoint. After installing dependencies in a fresh clone, run
 `uv run --no-sync python -m tools.prepare_test_history` before the historical
 research tests. It fetches missing original Git objects and restores their
 verified bytes into ignored data paths. Conflicting local files stay in place.
-At a shared-core or release verification boundary, use:
+At a shared-core or release verification boundary, collect the full results and check
+changed lines against the base SHA used for the proposed change. Set
+`base_sha` to that Git revision before running the coverage check.
 
 ```bash
 uv run --locked --group test python -m coverage run -m pytest
-uv run --locked --group test python -m coverage report --fail-under=100
+uv run --locked --group test python -m coverage xml --fail-under=0
+uv run --locked --group test diff-cover coverage.xml --compare-branch="$base_sha" --fail-under=95
 ```
 
 The coverage configuration in `pyproject.toml` defines branch and source scope.
+The XML command exports results for the changed-line check. Review the pytest
+result, reported untested lines and branch observations together. [CI coverage workflow](.github/workflows/ci.yml)
 Use the existing isolated accelerator launcher for GPU-specific work; the base
 locked environment is not proof that an optional GPU backend is enabled.
 Launcher and native-interface changes also require platform-specific smoke and

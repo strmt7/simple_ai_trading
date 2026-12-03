@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,8 +9,6 @@ import pytest
 
 from simple_ai_trading import shell as shell_mod
 from simple_ai_trading.autonomous import (
-    STATE_PAUSED,
-    STATE_RUNNING,
     STATE_STOPPING,
     AutonomousControl,
 )
@@ -337,36 +334,26 @@ def test_close_refuses_live_local_ledger_erasure(tmp_path):
 
 
 def test_auto_all_actions(tmp_path):
-    shell, recorder, control_path, _pos = _make_shell(tmp_path)
+    calls = []
+
+    def cli_runner(argv):
+        calls.append(argv)
+        return 0
+
+    shell, recorder, control_path, _pos = _make_shell(tmp_path, cli_runner=cli_runner)
     assert shell.dispatch("/auto") == 2
 
     recorder.lines.clear()
-    assert shell.dispatch("/auto start") == 0
-    payload = json.loads(control_path.read_text())
-    assert payload["state"] == STATE_RUNNING
+    assert shell.dispatch("/auto start") == 2
+    assert any("autonomous start --help" in line for line in recorder.lines)
+    assert not control_path.exists()
 
-    recorder.lines.clear()
-    assert shell.dispatch("/auto start --objective risky") == 0
-    assert any("aggressive" in line for line in recorder.lines)
-
-    recorder.lines.clear()
-    assert shell.dispatch("/auto start --objective") == 2
-    assert any("needs a value" in line for line in recorder.lines)
-
-    recorder.lines.clear()
-    assert shell.dispatch("/auto start --objective nonesuch") == 2
-    assert any("unknown objective" in line for line in recorder.lines)
-
-    assert shell.dispatch("/auto pause") == 0
-    assert json.loads(control_path.read_text())["state"] == STATE_PAUSED
-    assert shell.dispatch("/auto resume") == 0
-    assert json.loads(control_path.read_text())["state"] == STATE_RUNNING
-    assert shell.dispatch("/auto stop") == 0
-    assert json.loads(control_path.read_text())["state"] == STATE_STOPPING
-
-    recorder.lines.clear()
-    assert shell.dispatch("/auto status") == 0
-    assert any("state=" in line for line in recorder.lines)
+    for action in ("pause", "resume", "stop", "status"):
+        assert shell.dispatch(f"/auto {action}") == 0
+    assert calls == [
+        ["autonomous", action] for action in ("pause", "resume", "stop", "status")
+    ]
+    assert not control_path.exists()
 
     recorder.lines.clear()
     assert shell.dispatch("/auto whatever") == 2
@@ -601,3 +588,163 @@ def test_default_cli_runner_calls_installed_entrypoint(monkeypatch):
     monkeypatch.setattr("simple_ai_trading.entrypoint.main", fake_main)
     assert shell_mod._default_cli_runner(["status"]) == 42
     assert captured["argv"] == ["status"]
+
+
+def test_shell_stop_latches_the_selected_enrolled_runtime(
+    tmp_path, capsys, enrolled_binance_runtime, monkeypatch
+):
+    from simple_ai_trading.binance_execution_scope import (
+        BINANCE_FUTURES_TESTNET,
+        BinanceExecutionScope,
+    )
+
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    store = PositionsStore(tmp_path / "owned profile 100%")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope, start=True)
+    before = authority.control.snapshot()
+    shell = shell_mod.Shell(
+        positions_factory=lambda: store,
+        control_factory=lambda: AutonomousControl(store.root / "state.json"),
+    )
+
+    assert shell.dispatch(f'/auto stop --data-dir "{store.root}"') == 0
+    stopped = authority.control.snapshot()
+    assert stopped.state == "stop_requested"
+    assert stopped.stop_epoch == before.stop_epoch + 1
+    assert stopped.lease_id == before.lease_id
+    assert shell.dispatch(f'/auto stop --data-dir "{store.root}"') == 0
+    assert authority.control.snapshot() == stopped
+    assert "Binance Stop latched" in capsys.readouterr().out
+    assert not store.open_path.exists()
+
+
+def test_plain_shell_shares_original_profile_and_fences_conflicting_controls(
+    tmp_path, capsys, enrolled_binance_runtime, monkeypatch
+):
+    from simple_ai_trading.binance_execution_scope import (
+        BINANCE_FUTURES_TESTNET,
+        BinanceExecutionScope,
+    )
+
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    store = PositionsStore(tmp_path / "owned profile 100%")
+    other = PositionsStore(tmp_path / "other profile")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope, start=True)
+    outside = enrolled_binance_runtime(other, scope, start=True)
+    outside_before = outside.control.snapshot()
+    recorded = _Recorder()
+    shell = shell_mod.Shell(data_dir=store.root, writer=recorded)
+
+    assert shell.dispatch("/status") == 0
+    assert f"Autonomous data directory {store.root}" in recorded.text
+    assert shell.positions_factory().root == store.root
+    assert shell.control_factory().path == store.root / "state.json"
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(other.root))
+    assert shell.dispatch("/auto stop") == 2
+    assert "differs from the native profile" in capsys.readouterr().err
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR")
+    assert shell.dispatch(f'/auto stop --data-dir "{other.root}"') == 2
+    assert "differs from" in capsys.readouterr().err
+    assert authority.control.snapshot().state == "running"
+    assert outside.control.snapshot() == outside_before
+
+    assert shell.dispatch("/auto pause") == 0
+    assert authority.control.snapshot().paused
+    assert shell.dispatch("/auto resume") == 0
+    assert not authority.control.snapshot().paused
+    assert shell.dispatch("/auto stop") == 0
+    assert authority.control.snapshot().state == "stop_requested"
+    assert outside.control.snapshot() == outside_before
+    assert not (other.root / "state.json").exists()
+
+
+def test_installed_shell_uses_explicit_and_native_profile_selection(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading.entrypoint import main
+
+    original = tmp_path / "original profile 100%"
+    other = tmp_path / "other profile"
+    AutonomousControl(original / "state.json").write("STOPPED")
+    calls = []
+
+    def run_shell(arguments, *, data_dir):
+        calls.append((arguments, data_dir))
+        return 0
+
+    monkeypatch.setattr(shell_mod, "run_shell", run_shell)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    assert main(["shell", "--data-dir", str(other)]) == 2
+    assert "No autonomous state" in capsys.readouterr().err
+    assert not other.exists()
+    assert main(["shell", "--data-dir", str(original)]) == 0
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(original))
+    assert main(["shell"]) == 0
+    assert main(["shell", "--data-dir", str(other)]) == 2
+    assert "differs from" in capsys.readouterr().err
+    assert calls == [([], original), ([], original)]
+
+
+def test_plain_shell_control_parser_errors_leave_the_session_open(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    actions = iter(["/auto stop --unknown-control-flag", "/status", "/quit"])
+    recorded = _Recorder()
+    shell = shell_mod.Shell(reader=lambda _: next(actions), writer=recorded)
+
+    assert shell.run() == 0
+    assert "unrecognized arguments" in capsys.readouterr().err
+    assert "last_exit   : 2" in recorded.text
+    assert not PositionsStore().root.exists()
+
+
+def test_default_shell_reports_durable_status_without_a_local_marker(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    from simple_ai_trading.binance_execution_scope import (
+        BINANCE_FUTURES_TESTNET,
+        BinanceExecutionScope,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    shell = shell_mod.Shell(writer=_Recorder())
+    store = PositionsStore()
+    assert shell.dispatch("/auto status") == 0
+    assert "state=UNAVAILABLE" in capsys.readouterr().out
+    assert not store.root.exists()
+
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope, start=True)
+    running = authority.control.snapshot()
+    assert shell.dispatch("/auto status") == 0
+    status = capsys.readouterr().out
+    assert "state=UNAVAILABLE" in status
+    assert "Binance runtime state=running" in status
+    assert str(store.root.absolute()) in status
+    assert authority.control.snapshot() == running
+    assert not (store.root / "state.json").exists()
+
+    authority.control.ledger_path.unlink()
+    assert shell.dispatch("/auto status") == 2
+    assert "Binance runtime status unavailable" in capsys.readouterr().err
+    assert not authority.control.ledger_path.exists()
+    assert not (store.root / "state.json").exists()
+
+
+def test_shell_start_preserves_pending_paper_stop(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    store = PositionsStore()
+    marker = AutonomousControl(store.root / "state.json")
+    marker.write(STATE_STOPPING, note="awaiting reconciliation", execution="paper")
+    before = marker.path.read_bytes()
+    recorded = _Recorder()
+    shell = shell_mod.Shell(data_dir=store.root, writer=recorded)
+
+    assert shell.dispatch("/auto start --objective conservative") == 2
+    assert "autonomous start --help" in recorded.text
+    assert marker.path.read_bytes() == before

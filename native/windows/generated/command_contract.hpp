@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"98b0627faae8f85124d2e2821606762d44bd7e06304b419ee2bc69195c965773";
+inline constexpr const wchar_t* kCommandContractSha256 = L"f634f4eaa460831574483404e4145e38167fe962e6542b2c5489fee675eb6022";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1090,6 +1090,10 @@ inline constexpr CommandOptionSpec kOptions_risk[] = {
     {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
 };
 
+inline constexpr CommandOptionSpec kOptions_shell[] = {
+    {L"--data-dir", L"data_dir", L"", L"", L"select the original autonomous profile for shell controls", L"1", false, true, false},
+};
+
 inline constexpr CommandOptionSpec kOptions_signals[] = {
     {L"--model", L"model", L"", L"data/model.json", L"model path used to derive default cache location", L"1", false, true, false},
     {L"--cache", L"cache", L"", L"", L"signal cache path (default: model-adjacent data/signals)", L"1", false, true, false},
@@ -1534,7 +1538,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"recover-paper-close", L"usage: simple-ai-trading recover-paper-close [-h] --apply --data-dir DATA_DIR --market {spot,futures} --close-intent-id CLOSE_INTENT_ID --expected-position-pair-sha256 EXPECTED_POSITION_PAIR_SHA256 --expected-event-sha256 EXPECTED_EVENT_SHA256", kOptions_recover_paper_close, 6},
     {L"report", L"usage: simple-ai-trading report [-h] [--account] [--doctor] [--no-doctor] [--online] [--input INPUT] [--model MODEL]", kOptions_report, 6},
     {L"risk", L"usage: simple-ai-trading risk [-h] [--model MODEL] [--paper] [--live] [--leverage LEVERAGE] [--json]", kOptions_risk, 5},
-    {L"shell", L"usage: simple-ai-trading shell [-h]", nullptr, 0},
+    {L"shell", L"usage: simple-ai-trading shell [-h] [--data-dir DATA_DIR]", kOptions_shell, 1},
     {L"signals", L"usage: simple-ai-trading signals [-h] [--model MODEL] [--cache CACHE] [--ttl TTL] [--timeout TIMEOUT] [--max-adjustment MAX_ADJUSTMENT] [--min-providers MIN_PROVIDERS] [--compute-backend {auto,cpu,cuda,rocm,xpu,mps,directml}] [--short-reaction-refresh SHORT_REACTION_REFRESH] [--news-provider-limit NEWS_PROVIDER_LIMIT] [--news-items-per-provider NEWS_ITEMS_PER_PROVIDER] [--provider-parallelism PROVIDER_PARALLELISM] [--provider-jitter PROVIDER_JITTER] [--ollama-news] [--no-ollama-news] [--ollama-model OLLAMA_MODEL] [--ollama-url OLLAMA_URL] [--ollama-timeout OLLAMA_TIMEOUT] [--telemetry-db TELEMETRY_DB] [--source-grade-max-age-hours SOURCE_GRADE_MAX_AGE_HOURS] [--no-telemetry] [--loop] [--iterations ITERATIONS] [--sleep SLEEP] [--jitter JITTER] [--refresh] [--json]", kOptions_signals, 26},
     {L"signals-benchmark", L"usage: simple-ai-trading signals-benchmark [-h] [--provider-limit PROVIDER_LIMIT] [--parallelism PARALLELISM] [--iterations ITERATIONS] [--timeout TIMEOUT] [--provider-jitter PROVIDER_JITTER] [--ollama-news] [--no-ollama-news] [--ollama-model OLLAMA_MODEL] [--ollama-url OLLAMA_URL] [--ollama-timeout OLLAMA_TIMEOUT] [--cache CACHE] [--no-telemetry] [--json]", kOptions_signals_benchmark, 13},
     {L"source-grades", L"usage: simple-ai-trading source-grades [-h] [--db DB] [--window-hours WINDOW_HOURS] [--ollama] [--no-ollama] [--ollama-model OLLAMA_MODEL] [--ollama-url OLLAMA_URL] [--ollama-timeout OLLAMA_TIMEOUT] [--json]", kOptions_source_grades, 8},

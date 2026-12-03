@@ -86,9 +86,15 @@ marker, position pair and execution evidence for that session. Quote the
 path when it contains spaces.
 
 ```text
+simple-ai-trading shell --data-dir "<absolute-original-profile>"
 simple-ai-trading autonomous status --data-dir "<original-profile>"
 simple-ai-trading positions --data-dir "<original-profile>" --stats
 ```
+
+In a bound shell, `/status` shows the selected directory. `/auto status`,
+`/auto pause`, `/auto resume` and `/auto stop` use the same controls as
+`autonomous`. A recorded Stop can still have pending reconciliation.
+Use `autonomous start --help` to choose a mode and start a worker.
 
 The paper recovery report compares the original position pair with the
 existing paper journal once the writer has exited. Use `spot` or `futures`
