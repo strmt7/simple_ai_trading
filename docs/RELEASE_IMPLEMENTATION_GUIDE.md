@@ -313,6 +313,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    the allocation compares gross PnL from the matched fills with the
    venue-reported amount. Keep a discrepancy available for lot and cash
    reconciliation.
+   `recover-close --income-evidence` compares local supplied closing
+   commissions and realized PnL by trade ID. Verify independent cash
+   provenance and resolve the unattributed rows before trusting the income
+   for application.
+   [Local income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-supplied-closing-income)
    Treat `futures_order_net` as the reported order amount in its margin asset.
    Its same-asset subtraction can verify a receipt fixture. Require separate
    evidence for retained lot basis, funding and account cash before applying it.

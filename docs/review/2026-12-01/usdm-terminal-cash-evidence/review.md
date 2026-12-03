@@ -144,3 +144,43 @@ staged application source and package metadata.
 | `binance_open_recovery.py` | `830bd9e667b97e2818b3cb1520863a6f491192a1` |
 | Offline wheel | `024da3f018cfbe985c3a88d5924d848aa319d1c3b6caa199b9872c9006f2cea3` |
 | Offline source archive | `1af97e15c4bcb066851ff5167ef3eda401fbbe32b1a48f446f2b48d9b69a4686` |
+
+## Compare supplied closing income
+
+The closing receipt already retains the order's native fills with each
+trade's reported realized PnL. The application now reconstructs the
+per-trade amounts from those verified rows. The optional
+`--income-evidence` file binds a supplied income list to the exact
+execution scope and recovery digests. Inspection compares each scoped
+closing commission with the opposite sign of the native trade commission
+and compares realized PnL in the reported margin asset.
+
+Each comparison requires the original symbol and trade ID. A swapped
+per-trade PnL is rejected even when the two reported totals agree.
+Transaction IDs are checked within each income type. A repeated trade
+amount, inconsistent sign or different asset blocks the report. Missing
+nonzero amounts and unmatched rows remain explicit. Fees paid or rebated
+in a different asset retain that asset in the matched totals.
+
+The comparison reports the exact digest of the supplied file. It leaves
+funding and income without an attributable trade ID for separate review.
+Receipt comparison is read-only. Positive USD-M application still needs
+independent cash provenance and consumed-lot accounting.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The two-fill compatibility fixture retained SHA-256
+`96e70f24a7937d077e39849de31ce963b19083cd08e39aae7844a452a4038aeb`
+before and after the change. The recovery suite passed 613 tests on
+Python 3.13 with two Windows-only skips. The focused scope passed 415
+tests on locked Python 3.11 and 415 on the installed Python 3.14 wheel,
+with one Windows-only skip each. All 105 changed executable lines were
+covered. The new option appeared in identical installed console and
+module help and in the regenerated Windows command metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_futures_income.py` | `a3b7d70a22f76d998184681d6930990a50dacab5` |
+| `binance_close_application_cli.py` | `3553f74c6bc44d27dcbd9f9de0c8f93f7e1045eb` |
+| `binance_close_recovery.py` | `5701163a563b8e98719ab22791b9e6998672a3b1` |
+| Offline wheel | `c1614d4e2020e7207ed10990fe65337976c3a57b2f4cd201c171ae06caf67f56` |
+| Offline source archive | `226923f94a5134555b3d6e0077931cccd249660b97d920e0b832722c038f2bc8` |

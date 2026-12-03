@@ -217,6 +217,9 @@ def run_close_recovery(
         recovery_digest = getattr(args, "expected_recovery_sha256", None)
         request_digest = getattr(args, "expected_request_sha256", None)
         timeout = getattr(args, "read_timeout_seconds", None)
+        income_path = getattr(args, "income_evidence", None)
+        if income_path is not None and action != "inspect":
+            raise OpenIntentError("income evidence requires inspection of one close")
         if action == "apply" and not (
             _digest(scope_digest) and _digest(recovery_digest)
         ):
@@ -284,6 +287,14 @@ def run_close_recovery(
             ),
         )
         if action == "inspect":
+            if income_path is not None:
+                from .binance_futures_income import inspect_futures_close_income
+
+                payload["income_reconciliation"] = inspect_futures_close_income(
+                    Path(income_path),
+                    inspection,
+                    execution_scope_sha256=observed_scope_digest,
+                )
             payload.update(
                 status="inspected",
                 application_admission_checked=False,
@@ -438,6 +449,12 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                 f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
                 file=output,
             )
+            if income := payload.get("income_reconciliation"):
+                print(
+                    f"  income={income['status']} matched={income['matched_rows']} "
+                    f"missing={income['missing_nonzero_rows']} unattributed={income['unattributed_rows']}",
+                    file=output,
+                )
         elif status == 0 and payload["action"] == "collect":
             print(
                 f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",

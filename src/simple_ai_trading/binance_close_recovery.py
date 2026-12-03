@@ -23,6 +23,7 @@ from .binance_terminal_fills import (
     TerminalFillEvidence,
     _decimal,
     _text,
+    execution_id,
     terminal_fill_evidence_payload,
     validate_terminal_fills,
     validate_terminal_order,
@@ -42,6 +43,7 @@ class ClosingRecoveryEvidence:
     # Venue-reported futures PnL is not local lot PnL or an asset-qualified cash
     # movement. Instrument/margin identity and account attribution come later.
     futures_realized_pnl: str | None
+    futures_realized_pnl_by_trade: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -152,16 +154,19 @@ def _evidence(
         position, scope, order, trades, closing_client_id=client_id
     )
     pnl = None
+    pnl_by_trade: tuple[tuple[str, str], ...] = ()
     if scope.market_type == "futures":
+        amounts = {
+            execution_id(trade["id"]): _decimal(trade["realizedPnl"], signed=True)
+            for trade in trades
+        }
         with localcontext() as context:
             context.prec = 100
-            pnl = _text(
-                sum(
-                    (_decimal(trade["realizedPnl"], signed=True) for trade in trades),
-                    Decimal(0),
-                )
-            )
-    return ClosingRecoveryEvidence(client_id, execution, pnl)
+            pnl = _text(sum(amounts.values(), Decimal(0)))
+        pnl_by_trade = tuple(
+            (fill.trade_id, _text(amounts[fill.trade_id])) for fill in execution.fills
+        )
+    return ClosingRecoveryEvidence(client_id, execution, pnl, pnl_by_trade)
 
 
 def _validate_retained(

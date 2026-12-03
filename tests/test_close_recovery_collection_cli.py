@@ -639,6 +639,7 @@ def test_generated_native_options_bind_the_real_parser():
         "--read-timeout-seconds",
         "--list-pending",
         "--after-client-order-id",
+        "--income-evidence",
     } <= {flag for item in spec.options for flag in item.flags}
     header = (
         Path(__file__).resolve().parents[1]
@@ -646,6 +647,287 @@ def test_generated_native_options_bind_the_real_parser():
     ).read_text(encoding="utf-8")
     assert command_contract_digest() in header
     assert 'L"inspect, collect, apply"' in header
+
+
+@pytest.mark.parametrize(
+    ("case", "exit_code", "status", "matched", "missing", "unattributed"),
+    [
+        ("matched", 0, "matched", 2, 0, 0),
+        ("missing", 0, "incomplete", 1, 1, 0),
+        ("funding", 0, "incomplete", 2, 0, 1),
+        ("funding_with_trade_id", 0, "incomplete", 2, 0, 1),
+        ("other_trade_id", 0, "incomplete", 2, 0, 1),
+        ("other_symbol", 0, "incomplete", 2, 0, 1),
+        ("no_trade_id", 0, "incomplete", 1, 1, 1),
+        ("duplicate_transaction", 2, "blocked", 0, 0, 0),
+        ("duplicate_trade_cash", 2, "blocked", 0, 0, 0),
+        ("wrong_amount", 2, "blocked", 0, 0, 0),
+        ("wrong_asset", 2, "blocked", 0, 0, 0),
+        ("swapped_pnl", 2, "blocked", 0, 0, 0),
+        ("other_fee_asset", 0, "matched", 2, 0, 0),
+        ("zero_pnl", 0, "matched", 1, 0, 0),
+        ("wrong_scope", 2, "blocked", 0, 0, 0),
+        ("wrong_receipt", 2, "blocked", 0, 0, 0),
+        ("missing_margin", 2, "blocked", 0, 0, 0),
+        ("missing_per_trade", 2, "blocked", 0, 0, 0),
+    ],
+)
+def test_inspect_reconciles_only_supplied_usd_m_close_income(
+    tmp_path,
+    capsys,
+    monkeypatch,
+    case,
+    exit_code,
+    status,
+    matched,
+    missing,
+    unattributed,
+):
+    from dataclasses import replace
+    from hashlib import sha256
+
+    from simple_ai_trading.binance_close_recovery import collect_closing_recovery
+    from test_binance_close_recovery import _Client
+
+    store, position, client_id, order, trades = _stage(tmp_path, "futures")
+    if case != "missing_margin":
+        trades[0]["marginAsset"] = "USDT"
+    if case == "other_fee_asset":
+        trades[0].update(commissionAsset="BNB", commission="-0.11")
+    elif case == "zero_pnl":
+        trades[0]["realizedPnl"] = "0"
+    elif case == "swapped_pnl":
+        trades[0].update(
+            qty="0.001", quoteQty="55", commission="0.055", realizedPnl="3"
+        )
+        trades.append(dict(trades[0], id=1, realizedPnl="7"))
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=client_id
+    )
+    argv = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        client_id,
+        "--json",
+    ]
+    assert cli.main(argv) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    commission = {
+        "symbol": position.symbol,
+        "incomeType": "COMMISSION",
+        "asset": "USDT",
+        "income": "-0.11",
+        "tranId": 19,
+        "tradeId": "0",
+        "time": 15,
+    }
+    pnl = dict(commission, incomeType="REALIZED_PNL", income="10")
+    rows = [commission, pnl]
+    if case in {"missing", "zero_pnl"}:
+        rows.pop()
+    elif case == "funding":
+        rows.append(dict(pnl, incomeType="FUNDING_FEE", tradeId="", income="-1"))
+    elif case == "funding_with_trade_id":
+        rows.append(dict(pnl, incomeType="FUNDING_FEE", income="-1"))
+    elif case == "other_trade_id":
+        rows.append(dict(pnl, tranId=21, tradeId="1", income="20"))
+    elif case == "other_symbol":
+        rows.append(dict(pnl, symbol="ETHUSDT", tranId=21))
+    elif case == "no_trade_id":
+        pnl.pop("tradeId")
+    elif case == "duplicate_transaction":
+        rows.append(dict(commission))
+    elif case == "duplicate_trade_cash":
+        rows.append(dict(commission, tranId=20))
+    elif case == "wrong_amount":
+        commission["income"] = "0.11"
+    elif case == "wrong_asset":
+        pnl["asset"] = "USDC"
+    elif case == "swapped_pnl":
+        commission["income"] = "-0.055"
+        pnl["income"] = "7"
+        rows.extend(
+            [
+                dict(commission, tranId=20, tradeId="1"),
+                dict(pnl, tranId=20, tradeId="1", income="3"),
+            ]
+        )
+    elif case == "other_fee_asset":
+        commission.update(asset="BNB", income="0.11")
+    envelope = {
+        "schema_version": 1,
+        "execution_scope_sha256": "0" * 64
+        if case == "wrong_scope"
+        else inspected["execution_scope_sha256"],
+        "recovery_sha256": "0" * 64
+        if case == "wrong_receipt"
+        else inspected["recovery_sha256"],
+        "income": rows,
+    }
+    path = tmp_path / "supplied income.json"
+    raw = json.dumps(envelope).encode()
+    path.write_bytes(raw)
+    journal = store.opening_intents.path
+    before = journal.read_bytes()
+    if case == "missing_per_trade":
+        inspect = operator.inspect_closing_recovery
+
+        def inspect_without_per_trade(*args, **kwargs):
+            original = inspect(*args, **kwargs)
+            return replace(
+                original,
+                terminal_evidence=replace(
+                    original.terminal_evidence, futures_realized_pnl_by_trade=()
+                ),
+            )
+
+        monkeypatch.setattr(
+            operator, "inspect_closing_recovery", inspect_without_per_trade
+        )
+
+    assert cli.main([*argv, "--income-evidence", str(path)]) == exit_code
+    output = capsys.readouterr()
+    report = json.loads(output.err if exit_code else output.out)
+    assert (
+        report["account_queried"]
+        is report["order_submitted"]
+        is report["rearmed"]
+        is False
+    )
+    assert report["application_outcome"] == "not_requested"
+    if exit_code:
+        assert report["status"] == status
+        assert "income_reconciliation" not in report
+        assert str(path) not in report["message"]
+    else:
+        assert report["status"] == "inspected"
+        assert report["application_admission_checked"] is False
+        assert report["local_intent_state"] == "UNKNOWN"
+        result = report["income_reconciliation"]
+        assert result["status"] == status
+        assert result["income_evidence_sha256"] == sha256(raw).hexdigest()
+        assert result["matched_rows"] == matched
+        assert result["missing_nonzero_rows"] == missing
+        assert result["unattributed_rows"] == unattributed
+        expected_amounts = (
+            {"USDT": {"REALIZED_PNL": "10"}, "BNB": {"COMMISSION": "0.11"}}
+            if case == "other_fee_asset"
+            else {
+                "USDT": {
+                    "COMMISSION": "-0.11",
+                    **({"REALIZED_PNL": "10"} if matched == 2 else {}),
+                },
+            }
+        )
+        assert result["matched_amounts"] == expected_amounts
+        if case == "matched":
+            assert (
+                cli.main(
+                    [
+                        flag
+                        for flag in [*argv, "--income-evidence", str(path)]
+                        if flag != "--json"
+                    ]
+                )
+                == 0
+            )
+            assert (
+                "income=matched matched=2 missing=0 unattributed=0"
+                in capsys.readouterr().out
+            )
+    assert journal.read_bytes() == before
+    assert store.load_snapshot() == ([position], [])
+
+
+@pytest.mark.parametrize(
+    "options", [["--list-pending"], ["--action", "collect"], ["--action", "apply"]]
+)
+def test_income_option_does_not_enter_collection_or_application(
+    tmp_path, capsys, options
+):
+    selector = [] if "--list-pending" in options else ["--client-order-id", CLIENT_ID]
+    assert (
+        cli.main(
+            [
+                "recover-close",
+                "--data-dir",
+                str(tmp_path / "absent"),
+                "--json",
+                "--income-evidence",
+                str(tmp_path / "income.json"),
+                *selector,
+                *options,
+            ]
+        )
+        == 2
+    )
+    report = json.loads(capsys.readouterr().err)
+    assert report["message"] == "income evidence requires inspection of one close"
+    assert report["account_queried"] is False
+    assert not (tmp_path / "absent").exists()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "unavailable",
+        "oversize",
+        "duplicate_keys",
+        "nonobject",
+        "invalid_list",
+        "invalid_row",
+        "invalid_asset",
+    ],
+)
+def test_local_income_document_is_bounded_and_validated(tmp_path, capsys, case):
+    from simple_ai_trading.binance_close_recovery import collect_closing_recovery
+    from test_binance_close_recovery import _Client
+
+    store, _, client_id, order, trades = _stage(tmp_path, "futures")
+    trades[0]["marginAsset"] = "USDT"
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=client_id
+    )
+    argv = [
+        "recover-close",
+        "--data-dir",
+        str(store.root),
+        "--client-order-id",
+        client_id,
+        "--json",
+    ]
+    assert cli.main(argv) == 0
+    inspected = json.loads(capsys.readouterr().out)
+    path = tmp_path / "private-marker.json"
+    document = {
+        "schema_version": 1,
+        "execution_scope_sha256": inspected["execution_scope_sha256"],
+        "recovery_sha256": inspected["recovery_sha256"],
+        "income": [],
+    }
+    if case == "oversize":
+        with path.open("wb") as stream:
+            stream.truncate(2 * 1024 * 1024 + 1)
+    elif case == "duplicate_keys":
+        path.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+    elif case == "nonobject":
+        path.write_text("[]", encoding="utf-8")
+    elif case != "unavailable":
+        document["income"] = {
+            "invalid_list": {},
+            "invalid_row": [False],
+            "invalid_asset": [
+                {"symbol": "BTCUSDT", "incomeType": "COMMISSION", "asset": "☃"}
+            ],
+        }[case]
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+    assert cli.main([*argv, "--income-evidence", str(path)]) == 2
+    output = capsys.readouterr().err
+    assert "private-marker" not in output
+    assert json.loads(output)["account_queried"] is False
 
 
 def test_plain_cli_read_failure_reports_uncertainty_without_error_payload(

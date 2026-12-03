@@ -387,6 +387,11 @@ def build_legacy_parser(
         help="list only: page cursor from the previous result",
     )
     parser_recover_close.add_argument(
+        "--income-evidence",
+        type=Path,
+        help="inspect only: local JSON file with scoped USD-M close income rows",
+    )
+    parser_recover_close.add_argument(
         "--expected-scope-sha256",
         help="collect/apply: original execution scope digest from inspection",
     )

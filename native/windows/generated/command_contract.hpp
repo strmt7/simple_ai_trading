@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"f634f4eaa460831574483404e4145e38167fe962e6542b2c5489fee675eb6022";
+inline constexpr const wchar_t* kCommandContractSha256 = L"e3f3c4185767fee715a24b552539b933e4add7a888d160f28e636066ad0bd372";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1040,6 +1040,7 @@ inline constexpr CommandOptionSpec kOptions_recover_close[] = {
     {L"--client-order-id", L"client_order_id", L"", L"", L"exact retained bot closing client ID", L"1", false, true, false},
     {L"--list-pending", L"list_pending", L"", L"false", L"list unresolved local closing IDs", L"0", false, false, false},
     {L"--after-client-order-id", L"after_client_order_id", L"", L"", L"list only: page cursor from the previous result", L"1", false, true, false},
+    {L"--income-evidence", L"income_evidence", L"", L"", L"inspect only: local JSON file with scoped USD-M close income rows", L"1", false, true, false},
     {L"--expected-scope-sha256", L"expected_scope_sha256", L"", L"", L"collect/apply: original execution scope digest from inspection", L"1", false, true, false},
     {L"--expected-recovery-sha256", L"expected_recovery_sha256", L"", L"", L"apply only: retained closing evidence digest from inspection", L"1", false, true, false},
     {L"--expected-request-sha256", L"expected_request_sha256", L"", L"", L"collect only: original unresolved request digest from inspection", L"1", false, true, false},
@@ -1533,7 +1534,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"positions", L"usage: simple-ai-trading positions [-h] [--stats] [--learning] [--paper-recovery {spot,futures}] [--data-dir DATA_DIR]", kOptions_positions, 4},
     {L"prepare", L"usage: simple-ai-trading prepare [-h] [--historical HISTORICAL] [--model MODEL] [--limit LIMIT] [--batch-size BATCH_SIZE] [--preset {balanced,custom,quick,thorough}] [--epochs EPOCHS] [--learning-rate LEARNING_RATE] [--l2-penalty L2_PENALTY] [--seed SEED] [--start-cash START_CASH] [--walk-forward] [--no-walk-forward] [--walk-forward-train WALK_FORWARD_TRAIN] [--walk-forward-test WALK_FORWARD_TEST] [--walk-forward-step WALK_FORWARD_STEP] [--calibrate-threshold] [--no-calibrate-threshold] [--online-doctor]", kOptions_prepare, 18},
     {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--data-dir DATA_DIR] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 4},
-    {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 13},
+    {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--income-evidence INCOME_EVIDENCE] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 14},
     {L"recover-open", L"usage: simple-ai-trading recover-open [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR [--client-order-id CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_open, 11},
     {L"recover-paper-close", L"usage: simple-ai-trading recover-paper-close [-h] --apply --data-dir DATA_DIR --market {spot,futures} --close-intent-id CLOSE_INTENT_ID --expected-position-pair-sha256 EXPECTED_POSITION_PAIR_SHA256 --expected-event-sha256 EXPECTED_EVENT_SHA256", kOptions_recover_paper_close, 6},
     {L"report", L"usage: simple-ai-trading report [-h] [--account] [--doctor] [--no-doctor] [--online] [--input INPUT] [--model MODEL]", kOptions_report, 6},

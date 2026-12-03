@@ -518,6 +518,29 @@ gross amount implied by the matched orders with the venue-reported gross
 amount using exact fractions. Both amounts precede commission and funding.
 [Gross USD-M comparison](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-reported-gross-pnl)
 
+To compare a local income export with one retained filled USD-M close,
+include `--income-evidence` in the inspection command.
+
+```text
+simple-ai-trading recover-close --data-dir "<existing-owned-directory>" --client-order-id "<exact-owned-close-id>" --income-evidence "<local-income-evidence.json>" --json
+```
+
+Use a UTF-8 JSON object with `schema_version` set to `1`,
+`execution_scope_sha256` and `recovery_sha256` copied from the same
+close inspection, and the original rows in an `income` list. Each row
+supplies `symbol`, `incomeType`, `asset`, the signed decimal
+`income` string, `tranId`, and millisecond `time`. Include `tradeId`
+when the source provides it. The file limit is 2 MiB and 4,000 rows.
+
+`income_reconciliation` compares closing commissions and realized PnL
+by native trade ID. It reports the input digest, exact amounts by asset
+and type, missing nonzero entries, and unattributed entries such as funding
+or a row without a trade ID. Duplicate identities or conflicting amounts
+block the comparison. A matched result describes consistency with the
+supplied file. Independent cash provenance, cumulative lot allocation
+and application admission remain separate checks.
+[Local income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-supplied-closing-income)
+
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale
 digest preserves the interrupted projections. [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)
