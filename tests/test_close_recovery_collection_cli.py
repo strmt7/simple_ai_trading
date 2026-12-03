@@ -203,6 +203,7 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
     from dataclasses import replace
 
     from simple_ai_trading import binance_close_application as application
+    from simple_ai_trading import positions
     from simple_ai_trading.binance_owned_execution import (
         _apply_close_order,
         close_trade_template,
@@ -278,11 +279,6 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
     reviewed = json.loads(capsys.readouterr().out)
     assert reviewed["terminal_observation"] == collected["terminal_observation"]
     assert reviewed["account_queried"] is False
-    monkeypatch.setattr(
-        application,
-        "write_learning_feedback",
-        lambda *_: pytest.fail("USD-M application wrote learning feedback"),
-    )
     if scenario == "changed_lot":
         store.record_open(replace(original, qty=0.001, notional=50), create=False)
     elif scenario == "conflicting_projection":
@@ -297,6 +293,11 @@ def test_usd_m_operator_resolves_only_exact_zero_fill_closes(
             for path in (store.open_path, store.ledger_path)
         ]
 
+    monkeypatch.setattr(
+        positions,
+        "write_learning_feedback",
+        lambda *_: pytest.fail("USD-M application wrote learning feedback"),
+    )
     before, stopped = ledger_bytes(), control.snapshot()
     apply = argv + [
         "--action",

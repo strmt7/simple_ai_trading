@@ -575,7 +575,7 @@ def test_official_settlement_closes_exact_remaining_inventory_without_fake_order
     )
     assert result.state == "FILLED"
 
-    settlement = journal.record_settlement(
+    evidence = dict(
         settlement_id="official-resolution-1",
         opening_intent_id=opening.intent_id,
         quantity=Decimal("5"),
@@ -585,9 +585,18 @@ def test_official_settlement_closes_exact_remaining_inventory_without_fake_order
         source_event_id="market-resolved-event",
         source_payload_sha256="a" * 64,
     )
+    settlement = journal.record_settlement(**evidence)
     report = journal.reconcile("polymarket")
 
     assert settlement.payout_per_unit == 1
+    assert journal.record_settlement(**evidence) == settlement
+    conflicting = {**evidence, "payout_per_unit": Decimal("0.9")}
+    with pytest.raises(ValueError, match="different settlement evidence"):
+        journal.record_settlement(**conflicting)
+    assert journal.reconcile("polymarket") == report
+    assert connection.execute(
+        "SELECT count(*) FROM paper_inventory_settlement"
+    ).fetchone() == (1,)
     assert report.inventory[0].remaining_quantity == 0
     assert report.can_open is True
     assert journal.integrity_errors() == ()
@@ -672,10 +681,18 @@ def test_integrity_scan_uses_constant_query_count_for_many_intents(intent_count)
         def __init__(self, base):
             self.base = base
             self.query_count = 0
+            self.batch_sizes = []
 
         def execute(self, *args):
             self.query_count += 1
-            return self.base.execute(*args)
+            self.base.execute(*args)
+            return self
+
+        def fetchmany(self, size):
+            assert 0 < size <= 1024
+            rows = self.base.fetchmany(size)
+            self.batch_sizes.append(len(rows))
+            return rows
 
     with closing(duckdb.connect(":memory:")) as connection:
         journal = PaperOrderJournal(connection)
@@ -686,6 +703,14 @@ def test_integrity_scan_uses_constant_query_count_for_many_intents(intent_count)
 
         assert verifier.integrity_errors() == ()
         assert counted.query_count == 3
+        assert sum(counted.batch_sizes) == 2 * intent_count
+
+        counted.query_count = 0
+        counted.batch_sizes.clear()
+        report = verifier.reconcile()
+        assert report == journal.reconcile()
+        assert counted.query_count == 5
+        assert sum(counted.batch_sizes) == 3 * intent_count
 
 
 def test_integrity_scan_detects_an_event_detached_from_any_intent():
@@ -732,4 +757,455 @@ def test_integrity_scan_checks_sequence_and_previous_event_hash():
             f"event_sequence_gap:{intent.intent_id}:3",
             f"event_chain_mismatch:{intent.intent_id}:3",
             f"event_hash_mismatch:{intent.intent_id}:3",
+        )
+
+
+def test_scoped_paper_settlement_detects_foreign_close_of_its_inventory():
+    from contextlib import closing
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        adapter = PolymarketPaperExecutionAdapter(
+            journal, fee=PolymarketFeeModel(True, Decimal("0.07"), 1, True)
+        )
+        opening = _intent(intent_id="selected-opening", quantity=Decimal("5"))
+        result = adapter.execute_aggressive(
+            opening,
+            _book(asks=(BookLevel(Decimal("0.50"), Decimal("10")),)),
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+        )
+        assert result.state == "FILLED"
+        journal.record_intent(
+            _intent(
+                intent_id="foreign-close",
+                venue="binance-spot",
+                side="SELL",
+                parent_inventory_id=opening.intent_id,
+            )
+        )
+        assert journal.integrity_errors() == ()
+        report = journal.reconcile("polymarket")
+        assert report.ownership_errors == (
+            "close_parent_identity_mismatch:foreign-close",
+        )
+        assert report.blocking_intent_ids == ()
+        assert not report.can_open and not report.can_close
+
+        with pytest.raises(ValueError, match="reconciliation fails"):
+            journal.record_settlement(
+                settlement_id="resolution-after-foreign-close",
+                opening_intent_id=opening.intent_id,
+                quantity=Decimal("5"),
+                payout_per_unit=Decimal("1"),
+                fee_quote=Decimal("0"),
+                occurred_at_ms=6_000,
+                source_event_id="market-resolved-event",
+                source_payload_sha256="a" * 64,
+            )
+        assert connection.execute(
+            "SELECT count(*) FROM paper_inventory_settlement"
+        ).fetchone() == (0,)
+
+
+def test_scoped_paper_reconciliation_detects_foreign_settlement_of_its_inventory():
+    from contextlib import closing
+    from dataclasses import asdict
+
+    from simple_ai_trading.paper_execution import (
+        PAPER_JOURNAL_SCHEMA_VERSION,
+        _canonical_sha256,
+    )
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        adapter = PolymarketPaperExecutionAdapter(
+            journal, fee=PolymarketFeeModel(True, Decimal("0.07"), 1, True)
+        )
+        opening = _intent(intent_id="selected-settlement-parent", quantity=Decimal("5"))
+        adapter.execute_aggressive(
+            opening,
+            _book(asks=(BookLevel(Decimal("0.50"), Decimal("10")),)),
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+        )
+        settlement = journal.record_settlement(
+            settlement_id="selected-settlement",
+            opening_intent_id=opening.intent_id,
+            quantity=Decimal("5"),
+            payout_per_unit=Decimal("1"),
+            fee_quote=Decimal("0"),
+            occurred_at_ms=6_000,
+            source_event_id="market-resolved-event",
+            source_payload_sha256="a" * 64,
+        )
+        payload = asdict(settlement)
+        payload.pop("settlement_sha256")
+        payload["schema_version"] = PAPER_JOURNAL_SCHEMA_VERSION
+        payload["venue"] = "binance-spot"
+        foreign_receipt = _canonical_sha256(
+            journal._validated_settlement_payload(payload)
+        )
+        connection.execute(
+            "UPDATE paper_inventory_settlement SET venue = ?, settlement_sha256 = ?",
+            [payload["venue"], foreign_receipt],
+        )
+        assert journal.integrity_errors() == ()
+        report = journal.reconcile("polymarket")
+        assert report.ownership_errors == (
+            "settlement_parent_venue_mismatch:selected-settlement",
+        )
+        assert not report.can_open and not report.can_close
+
+
+@pytest.mark.parametrize("quantity", ["1e2000", "1e-2000", "0" * 400 + "1"])
+def test_paper_journal_rejects_unbounded_decimal_representations(quantity):
+    from contextlib import closing
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        with pytest.raises(ValueError, match="decimal size limit"):
+            journal.record_intent(_intent(quantity=quantity))
+        assert connection.execute(
+            "SELECT count(*) FROM paper_order_intent"
+        ).fetchone() == (0,)
+        assert connection.execute(
+            "SELECT count(*) FROM paper_order_event"
+        ).fetchone() == (0,)
+
+
+def test_paper_journal_preserves_bounded_fractional_quantity():
+    from contextlib import closing
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        intent = _intent(quantity=Decimal("1e-128"))
+        journal.record_intent(intent)
+        assert journal.intent(intent.intent_id).quantity == intent.quantity
+        assert journal.integrity_errors() == ()
+
+
+def test_paper_reconciliation_preserves_exact_quantity_at_low_caller_precision():
+    from contextlib import closing
+    from decimal import localcontext
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        broker = PolymarketPaperExecutionAdapter(
+            journal, fee=PolymarketFeeModel(True, Decimal("0.07"), 1, True)
+        )
+        opening = _intent(
+            intent_id="precise-opening", quantity=Decimal("1.234567890123")
+        )
+        book = _book(
+            asks=(BookLevel(Decimal("0.50"), Decimal("10")),),
+            bids=(BookLevel(Decimal("0.49"), Decimal("10")),),
+        )
+        broker.execute_aggressive(
+            opening,
+            book,
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+        )
+        closing_intent = _intent(
+            intent_id="precise-close",
+            side="SELL",
+            limit_price=Decimal("0.45"),
+            quantity=Decimal("0.123456789012"),
+            parent_inventory_id=opening.intent_id,
+        )
+        broker.execute_aggressive(
+            closing_intent,
+            book,
+            execution_time_ms=1_900,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+            closing_position=True,
+        )
+        baseline = journal.reconcile("polymarket")
+        assert baseline.inventory[0].remaining_quantity == Decimal("1.111111101111")
+        with localcontext(prec=6):
+            assert journal.reconcile("polymarket") == baseline
+            assert journal.owned_quantity(opening.intent_id) == Decimal(
+                "1.111111101111"
+            )
+
+
+def test_fok_cannot_take_credit_for_depth_rounded_up_by_decimal_context() -> None:
+    from decimal import localcontext
+
+    intent = _intent(order_type="FOK", quantity=Decimal("1.23457"))
+    book = _book(
+        asks=(
+            BookLevel(Decimal("0.50"), Decimal("1.23456")),
+            BookLevel(Decimal("0.51"), Decimal("0.000006")),
+        ),
+    )
+    fee_calls = []
+
+    def fee(price, quantity, role):
+        fee_calls.append((price, quantity, role))
+        return Decimal("0")
+
+    with localcontext(prec=6):
+        result = simulate_aggressive_order(
+            intent,
+            book,
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+            fee=fee,
+        )
+
+    assert result.state == "CANCELLED"
+    assert result.reason == "insufficient_displayed_depth_for_fok"
+    assert result.filled_quantity == 0
+    assert result.remaining_quantity == intent.quantity
+    assert fee_calls == []
+
+
+def test_passive_print_preserves_queue_and_fill_quantity_at_low_caller_precision() -> (
+    None
+):
+    from decimal import localcontext
+
+    state = PassiveQueueState(
+        intent_id="passive-1",
+        asset_id="token-1",
+        side="BUY",
+        price=Decimal("0.50"),
+        queue_ahead_quantity=Decimal("1.23456"),
+        remaining_quantity=Decimal("2.345678901"),
+        filled_quantity=Decimal("0"),
+        activated_at_ms=1_000,
+        expires_at_ms=5_000,
+    )
+    trade = AggressiveTradePrint(
+        asset_id=state.asset_id,
+        side="SELL",
+        price=state.price,
+        quantity=Decimal("2.345678901"),
+        occurred_at_ms=1_100,
+        source_payload_sha256=SOURCE_SHA,
+    )
+
+    with localcontext(prec=6):
+        advanced, filled = apply_passive_trade_print(state, trade)
+
+    assert advanced.queue_ahead_quantity == 0
+    assert filled == advanced.filled_quantity == Decimal("1.111118901")
+    assert advanced.remaining_quantity == state.queue_ahead_quantity
+
+
+def test_paper_adapter_persists_exact_first_execution_result() -> None:
+    from decimal import localcontext
+
+    journal = PaperOrderJournal(duckdb.connect(":memory:"))
+    adapter = PolymarketPaperExecutionAdapter(
+        journal,
+        fee=PolymarketFeeModel(
+            enabled=True,
+            rate=Decimal("0.07"),
+            exponent=1,
+            taker_only=True,
+        ),
+    )
+    order = _intent(order_type="FOK", quantity=Decimal("1.234567890123"))
+    book = _book(
+        asks=(
+            BookLevel(Decimal("0.50"), Decimal("1.23456")),
+            BookLevel(Decimal("0.51"), Decimal("0.00001")),
+        )
+    )
+
+    with localcontext(prec=6):
+        result = adapter.execute_aggressive(
+            order,
+            book,
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+        )
+
+    retained = journal.current(order.intent_id)
+    assert retained.state == result.state == "FILLED"
+    assert (
+        retained.cumulative_filled_quantity == result.filled_quantity == order.quantity
+    )
+    assert retained.average_fill_price == result.average_fill_price
+    assert retained.cumulative_fee_quote == result.fee_quote
+    assert journal.integrity_errors() == ()
+
+
+def test_paper_adapter_rejects_mismatched_book_before_recording_intent() -> None:
+    journal = PaperOrderJournal(duckdb.connect(":memory:"))
+    adapter = PolymarketPaperExecutionAdapter(
+        journal,
+        fee=PolymarketFeeModel(
+            enabled=True,
+            rate=Decimal("0.07"),
+            exponent=1,
+            taker_only=True,
+        ),
+    )
+    order = _intent(market_id="different-market")
+    book = _book(asks=(BookLevel(Decimal("0.50"), Decimal("10")),))
+
+    with pytest.raises(ValueError, match="book venue or market does not match"):
+        adapter.execute_aggressive(
+            order,
+            book,
+            execution_time_ms=1_800,
+            submission_latency_ms=750,
+            maximum_book_age_ms=500,
+        )
+
+    assert journal.reconcile().ok
+    assert journal.reconcile().blocking_intent_ids == ()
+    assert (
+        journal.connection.execute(
+            "SELECT COUNT(*) FROM paper_order_intent"
+        ).fetchone()[0]
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "quantity", "price", "fee", "previous_fee", "reason"),
+    [
+        ("PARTIAL", "4", "1", "2", "1", "filled quantity regressed"),
+        ("PARTIAL", "6", "1", "0", "1", "cumulative fee regressed"),
+        ("PARTIAL", "5", "2", "1", "1", "price changed without a new fill"),
+        ("PARTIAL", "5", "1", "2", "1", "fee changed without a new fill"),
+        ("PARTIAL", "10", "1", "1", "1", "requires a nonzero incomplete fill"),
+        ("FILLED", "9", "1", "1", "1", "requires the complete order quantity"),
+        ("CLOSE_PENDING", "10", "1", "1", "1", "requires an unfilled remainder"),
+    ],
+)
+def test_paper_transition_invariants_hold_under_low_caller_precision(
+    state, quantity, price, fee, previous_fee, reason
+):
+    from decimal import localcontext
+
+    from simple_ai_trading.paper_execution import PaperOrderSnapshot
+
+    previous = PaperOrderSnapshot(
+        "sample",
+        "PARTIAL",
+        3,
+        1_200,
+        Decimal(5),
+        Decimal(1),
+        Decimal(previous_fee),
+        SOURCE_SHA,
+    )
+    next_event = _transition(
+        "candidate",
+        state,
+        1_300,
+        cumulative_filled_quantity=Decimal(quantity),
+        average_fill_price=Decimal(price),
+        cumulative_fee_quote=Decimal(fee),
+    )
+    with localcontext(prec=6), pytest.raises(ValueError, match=reason):
+        PaperOrderJournal._validate_transition(
+            previous=previous,
+            transition=next_event,
+            order_quantity=Decimal(10),
+        )
+
+
+def test_settlement_rejects_reused_id_while_preserving_both_retained_receipts():
+    with duckdb.connect(":memory:") as connection:
+        journal = PaperOrderJournal(connection)
+        adapter = PolymarketPaperExecutionAdapter(
+            journal,
+            fee=PolymarketFeeModel(
+                enabled=False,
+                rate=Decimal(0),
+                exponent=1,
+                taker_only=True,
+            ),
+        )
+        book = _book(asks=(BookLevel(Decimal("0.50"), Decimal("10")),))
+
+        def open_for_settlement(intent_id):
+            adapter.execute_aggressive(
+                _intent(intent_id=intent_id),
+                book,
+                execution_time_ms=1_800,
+                submission_latency_ms=750,
+                maximum_book_age_ms=500,
+            )
+
+        def settle(intent_id, settlement_id, *, amount="10", time=2_000):
+            return journal.record_settlement(
+                settlement_id=settlement_id,
+                opening_intent_id=intent_id,
+                quantity=amount,
+                payout_per_unit="1",
+                fee_quote="0",
+                occurred_at_ms=time,
+                source_event_id="synthetic-resolution",
+                source_payload_sha256=SOURCE_SHA,
+            )
+
+        open_for_settlement("first-origin")
+        open_for_settlement("second-origin")
+        first = settle("first-origin", "first-receipt")
+
+        with pytest.raises(ValueError, match="different settlement evidence"):
+            settle("second-origin", "first-receipt")
+        with pytest.raises(ValueError, match="all remaining inventory"):
+            settle("second-origin", "second-receipt", amount="2")
+        with pytest.raises(ValueError, match="before the opening fill"):
+            settle("second-origin", "second-receipt", time=1_799)
+
+        journal.record_intent(
+            _intent(
+                intent_id="blocking-close",
+                side="SELL",
+                parent_inventory_id="second-origin",
+            )
+        )
+        with pytest.raises(ValueError, match="unresolved paper orders block"):
+            settle("second-origin", "second-receipt")
+        journal.transition(
+            "blocking-close", _transition("cancel-close", "CANCELLED", 1_750)
+        )
+        second = settle("second-origin", "second-receipt")
+
+        with pytest.raises(ValueError, match="different settlement evidence"):
+            settle("first-origin", "second-receipt")
+        assert journal.settlement("first-origin") == first
+        assert journal.settlement("second-origin") == second
+
+
+def test_aggressive_execution_stops_fee_reads_when_filled_and_rejects_negative_fee():
+    order = _intent(quantity=Decimal("2"))
+    book = _book(
+        asks=(
+            BookLevel(Decimal("0.50"), Decimal("2")),
+            BookLevel(Decimal("0.51"), Decimal("3")),
+        )
+    )
+    fee_prices = []
+
+    def fee(price, _quantity, _role):
+        fee_prices.append(price)
+        return Decimal("0")
+
+    options = dict(
+        execution_time_ms=1_800, submission_latency_ms=750, maximum_book_age_ms=500
+    )
+    result = simulate_aggressive_order(order, book, fee=fee, **options)
+    assert result.filled_quantity == order.quantity
+    assert fee_prices == [Decimal("0.50")]
+
+    with pytest.raises(ValueError, match="negative fee"):
+        simulate_aggressive_order(
+            order, book, fee=lambda *_: Decimal("-0.001"), **options
         )

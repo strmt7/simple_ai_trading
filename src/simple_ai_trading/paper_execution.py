@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 import hashlib
 import json
 import re
-from typing import TYPE_CHECKING, Callable, Iterable, Mapping
+from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Mapping
 
 import duckdb
 
@@ -54,6 +54,10 @@ _SIDES = frozenset({"BUY", "SELL"})
 _SOURCES = frozenset({"execution", "reconciliation", "operator", "risk", "simulator"})
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_.:-]{1,160}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_PAPER_DECIMAL_DIGITS = 128
+_PAPER_DECIMAL_INPUT_CHARACTERS = 2 * _PAPER_DECIMAL_DIGITS + 16
+# Preserve bounded base quantities when summing fills or applying inventory tolerance.
+_PAPER_QUANTITY_PRECISION = 2 * _PAPER_DECIMAL_DIGITS + 32
 _ALLOWED_TRANSITIONS = {
     "INTENT": frozenset({"SUBMITTED", "REJECTED", "CANCELLED"}),
     "SUBMITTED": frozenset(
@@ -126,8 +130,23 @@ def _canonical_sha256(value: object) -> str:
 
 
 def _decimal(value: object, *, name: str, positive: bool = False) -> Decimal:
+    """Validate paper amounts before producing their fixed-point receipt fields.
+
+    Args:
+        value: Decimal, number or decimal text from the paper input.
+        name: Field name used in bounded error messages.
+        positive: Require a value greater than zero.
+
+    Returns:
+        The exact finite decimal within the supported fixed-point width.
+
+    Raises:
+        ValueError: The input cannot be represented within the paper contract.
+    """
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a finite decimal")
+    if isinstance(value, str) and len(value) > _PAPER_DECIMAL_INPUT_CHARACTERS:
+        raise ValueError(f"{name} exceeds the paper decimal size limit")
     try:
         parsed = value if isinstance(value, Decimal) else Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError) as exc:
@@ -135,6 +154,11 @@ def _decimal(value: object, *, name: str, positive: bool = False) -> Decimal:
     if not parsed.is_finite() or (positive and parsed <= 0):
         qualifier = "positive " if positive else "finite "
         raise ValueError(f"{name} must be a {qualifier}decimal")
+    if (
+        parsed.adjusted() >= _PAPER_DECIMAL_DIGITS
+        or int(parsed.as_tuple().exponent) < -_PAPER_DECIMAL_DIGITS
+    ):
+        raise ValueError(f"{name} exceeds the paper decimal size limit")
     return parsed
 
 
@@ -378,6 +402,12 @@ class PaperReconciliationReport:
         }
 
 
+def _iter_rows(cursor: duckdb.DuckDBPyConnection) -> Iterator[tuple[object, ...]]:
+    """Yield the current result in bounded batches before the next query."""
+    while batch := cursor.fetchmany(1024):
+        yield from batch
+
+
 class PaperOrderJournal:
     """Hash-chained append-only intent journal usable by every venue adapter."""
 
@@ -499,6 +529,19 @@ class PaperOrderJournal:
         return payload
 
     def record_intent(self, intent: PaperOrderIntent) -> PaperOrderSnapshot:
+        """Record the intent and its first event in one transaction.
+
+        Args:
+            intent: Immutable bot-owned order, including the venue and lifetime.
+
+        Returns:
+            The initial snapshot or current snapshot for an exact retry.
+
+        Raises:
+            ValueError: The intent is invalid or its identity already has a
+                different payload.
+            duckdb.Error: The transaction or retained read failed.
+        """
         item = intent.validated()
         intent_payload = item.payload()
         intent_sha = _canonical_sha256(intent_payload)
@@ -552,6 +595,20 @@ class PaperOrderJournal:
         intent_id: str,
         transition: PaperOrderTransition,
     ) -> PaperOrderSnapshot:
+        """Validate and append one lifecycle event to a retained order.
+
+        Args:
+            intent_id: Identity of the existing order.
+            transition: Immutable event with cumulative base and quote amounts.
+
+        Returns:
+            The committed event snapshot, including on an exact retry.
+
+        Raises:
+            KeyError: The intent is missing.
+            ValueError: The event conflicts with retained evidence or lifecycle.
+            duckdb.Error: The transaction or retained read failed.
+        """
         normalized_id = _identifier(intent_id, name="intent_id")
         item = transition.validated()
         intent_row = self.connection.execute(
@@ -639,27 +696,39 @@ class PaperOrderJournal:
                 )
         if transition.occurred_at_ms < previous.occurred_at_ms:
             raise ValueError("paper order transition time regressed")
-        filled = transition.cumulative_filled_quantity
-        tolerance = max(Decimal("0.000000000001"), order_quantity * Decimal("1e-12"))
-        if filled + tolerance < previous.cumulative_filled_quantity:
-            raise ValueError("cumulative filled quantity regressed")
-        if filled > order_quantity + tolerance:
-            raise ValueError("cumulative filled quantity exceeds order quantity")
-        if transition.cumulative_fee_quote + tolerance < previous.cumulative_fee_quote:
-            raise ValueError("cumulative fee regressed")
-        if abs(filled - previous.cumulative_filled_quantity) <= tolerance:
-            if transition.average_fill_price != previous.average_fill_price:
-                raise ValueError("average fill price changed without a new fill")
-            if transition.cumulative_fee_quote != previous.cumulative_fee_quote:
-                raise ValueError("cumulative fee changed without a new fill")
-        if transition.state == "PARTIAL" and not (
-            Decimal("0") < filled < order_quantity
-        ):
-            raise ValueError("PARTIAL requires a nonzero incomplete fill")
-        if transition.state == "FILLED" and abs(filled - order_quantity) > tolerance:
-            raise ValueError("FILLED requires the complete order quantity")
-        if transition.state == "CLOSE_PENDING" and filled >= order_quantity - tolerance:
-            raise ValueError("CLOSE_PENDING requires an unfilled remainder")
+        with localcontext(Context(prec=_PAPER_QUANTITY_PRECISION)):
+            filled = transition.cumulative_filled_quantity
+            tolerance = max(
+                Decimal("0.000000000001"), order_quantity * Decimal("1e-12")
+            )
+            if filled + tolerance < previous.cumulative_filled_quantity:
+                raise ValueError("cumulative filled quantity regressed")
+            if filled > order_quantity + tolerance:
+                raise ValueError("cumulative filled quantity exceeds order quantity")
+            if (
+                transition.cumulative_fee_quote + tolerance
+                < previous.cumulative_fee_quote
+            ):
+                raise ValueError("cumulative fee regressed")
+            if abs(filled - previous.cumulative_filled_quantity) <= tolerance:
+                if transition.average_fill_price != previous.average_fill_price:
+                    raise ValueError("average fill price changed without a new fill")
+                if transition.cumulative_fee_quote != previous.cumulative_fee_quote:
+                    raise ValueError("cumulative fee changed without a new fill")
+            if transition.state == "PARTIAL" and not (
+                Decimal("0") < filled < order_quantity
+            ):
+                raise ValueError("PARTIAL requires a nonzero incomplete fill")
+            if (
+                transition.state == "FILLED"
+                and abs(filled - order_quantity) > tolerance
+            ):
+                raise ValueError("FILLED requires the complete order quantity")
+            if (
+                transition.state == "CLOSE_PENDING"
+                and filled >= order_quantity - tolerance
+            ):
+                raise ValueError("CLOSE_PENDING requires an unfilled remainder")
 
     def _insert_event(self, payload: dict[str, object]) -> None:
         self.connection.execute(
@@ -687,6 +756,19 @@ class PaperOrderJournal:
         )
 
     def current(self, intent_id: str) -> PaperOrderSnapshot:
+        """Read the paper order's latest stored event.
+
+        Args:
+            intent_id: Identity of the existing order.
+
+        Returns:
+            The current lifecycle state, quantities and hash-chain head.
+
+        Raises:
+            KeyError: The intent has no retained event.
+            ValueError: The intent identity is invalid.
+            duckdb.Error: The journal could not be read.
+        """
         normalized = _identifier(intent_id, name="intent_id")
         row = self.connection.execute(
             """
@@ -742,8 +824,8 @@ class PaperOrderJournal:
                    expires_at_ms, owner, parent_inventory_id, intent_sha256
             FROM paper_order_intent ORDER BY intent_id
             """
-        ).fetchall()
-        for row in intents:
+        )
+        for row in _iter_rows(intents):
             payload = {
                 "schema_version": str(row[1]),
                 "intent_id": str(row[0]),
@@ -778,39 +860,38 @@ class PaperOrderJournal:
             """
         )
         detached: set[str] = set()
-        while batch := events.fetchmany(1024):
-            for event in batch:
-                intent_id = str(event[1])
-                head = heads.get(intent_id)
-                if head is None:
-                    detached.add(intent_id)
-                    continue
-                expected_sequence, previous_sha = head
-                sequence = int(event[2])
-                event_payload = {
-                    "schema_version": PAPER_JOURNAL_SCHEMA_VERSION,
-                    "event_id": str(event[0]),
-                    "intent_id": intent_id,
-                    "sequence_number": sequence,
-                    "state": str(event[3]),
-                    "occurred_at_ms": int(event[4]),
-                    "cumulative_filled_quantity": str(event[5]),
-                    "average_fill_price": str(event[6]),
-                    "cumulative_fee_quote": str(event[7]),
-                    "reason": str(event[8]),
-                    "source": str(event[9]),
-                    "source_event_id": str(event[10]),
-                    "source_payload_sha256": str(event[11]),
-                    "previous_event_sha256": str(event[12]),
-                }
-                if sequence != expected_sequence:
-                    errors.append(f"event_sequence_gap:{intent_id}:{sequence}")
-                if str(event[12]) != previous_sha:
-                    errors.append(f"event_chain_mismatch:{intent_id}:{sequence}")
-                event_sha = str(event[13])
-                if _canonical_sha256(event_payload) != event_sha:
-                    errors.append(f"event_hash_mismatch:{intent_id}:{sequence}")
-                heads[intent_id] = expected_sequence + 1, event_sha
+        for event in _iter_rows(events):
+            intent_id = str(event[1])
+            head = heads.get(intent_id)
+            if head is None:
+                detached.add(intent_id)
+                continue
+            expected_sequence, previous_sha = head
+            sequence = int(event[2])
+            event_payload = {
+                "schema_version": PAPER_JOURNAL_SCHEMA_VERSION,
+                "event_id": str(event[0]),
+                "intent_id": intent_id,
+                "sequence_number": sequence,
+                "state": str(event[3]),
+                "occurred_at_ms": int(event[4]),
+                "cumulative_filled_quantity": str(event[5]),
+                "average_fill_price": str(event[6]),
+                "cumulative_fee_quote": str(event[7]),
+                "reason": str(event[8]),
+                "source": str(event[9]),
+                "source_event_id": str(event[10]),
+                "source_payload_sha256": str(event[11]),
+                "previous_event_sha256": str(event[12]),
+            }
+            if sequence != expected_sequence:
+                errors.append(f"event_sequence_gap:{intent_id}:{sequence}")
+            if str(event[12]) != previous_sha:
+                errors.append(f"event_chain_mismatch:{intent_id}:{sequence}")
+            event_sha = str(event[13])
+            if _canonical_sha256(event_payload) != event_sha:
+                errors.append(f"event_hash_mismatch:{intent_id}:{sequence}")
+            heads[intent_id] = expected_sequence + 1, event_sha
         errors.extend(
             f"event_intent_missing:{intent_id}" for intent_id in sorted(detached)
         )
@@ -832,8 +913,8 @@ class PaperOrderJournal:
                    inventory_proof_sha256, settlement_sha256
             FROM paper_inventory_settlement ORDER BY settlement_id
             """
-        ).fetchall()
-        for row in settlements:
+        )
+        for row in _iter_rows(settlements):
             payload = {
                 "schema_version": str(row[1]),
                 "settlement_id": str(row[0]),
@@ -945,37 +1026,86 @@ class PaperOrderJournal:
         source_event_id: str,
         source_payload_sha256: str,
     ) -> PaperInventorySettlement:
-        """Remove proven inventory only from an immutable external resolution."""
+        """Settle proven inventory from one immutable external resolution.
 
+        Args:
+            settlement_id: Unique local settlement identity.
+            opening_intent_id: Original bot-owned inventory identity.
+            quantity: Complete remaining base quantity to settle.
+            payout_per_unit: Resolved quote cash per unit of inventory.
+            fee_quote: Attributable fee in quote units.
+            occurred_at_ms: Resolution timestamp in Unix milliseconds.
+            source_event_id: Stable identity of the external resolution.
+            source_payload_sha256: Digest of the retained original resolution.
+
+        Returns:
+            Stored settlement receipt. Repeating the same evidence returns the
+            original receipt and does not change inventory again.
+
+        Raises:
+            ValueError: Reconciliation, quantity, ownership or evidence conflicts.
+            KeyError: The selected opening inventory is unknown.
+        """
         opening_id = _identifier(opening_intent_id, name="opening_intent_id")
+        resolution_id = _identifier(settlement_id, name="settlement_id")
         parent = self.intent(opening_id)
         report = self.reconcile(parent.venue)
         if not report.ok:
             raise ValueError("paper inventory cannot settle while reconciliation fails")
-        inventory = next(
-            (item for item in report.inventory if item.opening_intent_id == opening_id),
-            None,
+        existing = self.connection.execute(
+            """
+            SELECT settlement_id, opening_intent_id, inventory_proof_sha256,
+                   settlement_sha256
+            FROM paper_inventory_settlement
+            WHERE settlement_id = ? OR opening_intent_id = ?
+            LIMIT 2
+            """,
+            [resolution_id, opening_id],
+        ).fetchall()
+        if len(existing) > 1:
+            raise ValueError("inventory already has different settlement evidence")
+        recorded = (
+            existing[0]
+            if existing and existing[0][:2] == (resolution_id, opening_id)
+            else None
         )
-        if inventory is None or inventory.remaining_quantity <= 0:
-            raise ValueError("paper inventory has no remaining quantity to settle")
-        requested = _decimal(quantity, name="quantity", positive=True)
-        tolerance = max(Decimal("0.000000000001"), requested * Decimal("1e-12"))
-        if abs(requested - inventory.remaining_quantity) > tolerance:
-            raise ValueError("official settlement must consume all remaining inventory")
-        rows = self._current_rows(parent.venue)
-        unsafe = [
-            str(row[0])
-            for row in rows
-            if (str(row[0]) == opening_id or str(row[13]) == opening_id)
-            and str(row[14]) in BLOCKING_ORDER_STATES
-            and str(row[14]) != "CLOSE_PENDING"
-        ]
-        if unsafe:
-            raise ValueError("unresolved paper orders block inventory settlement")
-        inventory_proof = self._inventory_proof(opening_id)
+        if recorded is not None:
+            requested = quantity
+            inventory_proof = str(recorded[2])
+        else:
+            inventory = next(
+                (
+                    item
+                    for item in report.inventory
+                    if item.opening_intent_id == opening_id
+                ),
+                None,
+            )
+            if inventory is None or inventory.remaining_quantity <= 0:
+                raise ValueError("paper inventory has no remaining quantity to settle")
+            requested = _decimal(quantity, name="quantity", positive=True)
+            with localcontext(Context(prec=_PAPER_QUANTITY_PRECISION)):
+                tolerance = max(Decimal("0.000000000001"), requested * Decimal("1e-12"))
+                if abs(requested - inventory.remaining_quantity) > tolerance:
+                    raise ValueError(
+                        "official settlement must consume all remaining inventory"
+                    )
+            if existing:
+                raise ValueError("inventory already has different settlement evidence")
+            rows = self._current_rows(parent.venue)
+            unsafe = [
+                str(row[0])
+                for row in rows
+                if (str(row[0]) == opening_id or str(row[13]) == opening_id)
+                and str(row[14]) in BLOCKING_ORDER_STATES
+                and str(row[14]) != "CLOSE_PENDING"
+            ]
+            if unsafe:
+                raise ValueError("unresolved paper orders block inventory settlement")
+            inventory_proof = self._inventory_proof(opening_id)
         payload = self._validated_settlement_payload(
             {
-                "settlement_id": settlement_id,
+                "settlement_id": resolution_id,
                 "opening_intent_id": opening_id,
                 "venue": parent.venue,
                 "quantity": requested,
@@ -987,20 +1117,13 @@ class PaperOrderJournal:
                 "inventory_proof_sha256": inventory_proof,
             }
         )
-        if int(payload["occurred_at_ms"]) < self.current(opening_id).occurred_at_ms:
-            raise ValueError("settlement occurred before the opening fill")
         settlement_sha = _canonical_sha256(payload)
-        existing = self.connection.execute(
-            """
-            SELECT settlement_sha256 FROM paper_inventory_settlement
-            WHERE settlement_id = ? OR opening_intent_id = ?
-            """,
-            [payload["settlement_id"], opening_id],
-        ).fetchone()
-        if existing is not None:
-            if str(existing[0]) != settlement_sha:
+        if recorded is not None:
+            if str(recorded[3]) != settlement_sha:
                 raise ValueError("inventory already has different settlement evidence")
             return self.settlement(opening_id)
+        if int(payload["occurred_at_ms"]) < self.current(opening_id).occurred_at_ms:
+            raise ValueError("settlement occurred before the opening fill")
         self.connection.execute(
             """
             INSERT INTO paper_inventory_settlement VALUES (
@@ -1025,6 +1148,19 @@ class PaperOrderJournal:
         return self.settlement(opening_id)
 
     def settlement(self, opening_intent_id: str) -> PaperInventorySettlement:
+        """Read the stored proof and receipt for one settled inventory.
+
+        Args:
+            opening_intent_id: Original opening intent for the settled lot.
+
+        Returns:
+            The recorded resolution, base quantity and quote cash terms.
+
+        Raises:
+            KeyError: No settlement is recorded for that inventory.
+            ValueError: The opening intent identifier is invalid.
+            duckdb.Error: The journal could not be read.
+        """
         normalized = _identifier(opening_intent_id, name="opening_intent_id")
         row = self.connection.execute(
             """
@@ -1053,7 +1189,19 @@ class PaperOrderJournal:
         )
 
     def intent(self, intent_id: str) -> PaperOrderIntent:
-        """Load one immutable intent from the journal."""
+        """Load one immutable intent from the journal.
+
+        Args:
+            intent_id: Stable identity of an opening or closing paper order.
+
+        Returns:
+            The validated order and immutable venue and parent identities.
+
+        Raises:
+            KeyError: The intent is missing.
+            ValueError: The identifier or retained intent is invalid.
+            duckdb.Error: The journal could not be read.
+        """
 
         normalized = _identifier(intent_id, name="intent_id")
         row = self.connection.execute(
@@ -1132,11 +1280,11 @@ class PaperOrderJournal:
         ).fetchall()
         return tuple(self._snapshot(row[:8], str(row[8])) for row in rows)
 
-    def _current_rows(self, venue: str | None = None) -> list[tuple[object, ...]]:
+    def _current_rows(self, venue: str | None = None) -> Iterator[tuple[object, ...]]:
         normalized_venue = None
         if venue is not None:
             normalized_venue = _identifier(str(venue).lower(), name="venue")
-        return self.connection.execute(
+        cursor = self.connection.execute(
             """
             WITH ranked AS (
                 SELECT *, row_number() OVER (
@@ -1152,18 +1300,24 @@ class PaperOrderJournal:
                    e.cumulative_fee_quote, e.event_sha256
             FROM paper_order_intent AS i
             JOIN ranked AS e ON e.intent_id = i.intent_id AND e.current_rank = 1
-            WHERE (? IS NULL OR i.venue = ?)
+            WHERE (? IS NULL OR i.venue = ? OR EXISTS (
+                SELECT 1 FROM paper_order_intent AS parent
+                WHERE parent.intent_id = i.parent_inventory_id
+                  AND parent.venue = ?
+            ))
             ORDER BY i.intent_id
             """,
-            [normalized_venue, normalized_venue],
-        ).fetchall()
+            [normalized_venue, normalized_venue, normalized_venue],
+        )
+        return _iter_rows(cursor)
 
     def reconcile(self, venue: str | None = None) -> PaperReconciliationReport:
         """Derive bot-owned inventory and unresolved orders from the hash chain.
 
         Args:
             venue: A venue identifier, or None to reconcile every venue
-                in the existing journal.
+                in the existing journal. Scoped checks include foreign closes
+                and settlements claiming inventory from the selected venue.
 
         Returns:
             Open inventory in base units, blocking intents and integrity
@@ -1173,7 +1327,10 @@ class PaperOrderJournal:
             ValueError: The venue identifier is invalid.
             duckdb.Error: The journal snapshot cannot be read.
         """
+        with localcontext(Context(prec=_PAPER_QUANTITY_PRECISION)):
+            return self._reconcile(venue)
 
+    def _reconcile(self, venue: str | None) -> PaperReconciliationReport:
         normalized_venue = None
         if venue is not None:
             normalized_venue = _identifier(str(venue).lower(), name="venue")
@@ -1187,7 +1344,7 @@ class PaperOrderJournal:
                 integrity_errors=integrity_errors,
                 ownership_errors=(),
             )
-        rows = self._current_rows(venue)
+        rows = list(self._current_rows(venue))
         by_id = {str(row[0]): row for row in rows}
         ownership_errors: list[str] = []
         closed_by_parent: dict[str, Decimal] = {}
@@ -1219,14 +1376,21 @@ class PaperOrderJournal:
 
         settlements = self.connection.execute(
             """
-            SELECT settlement_id, opening_intent_id, venue, quantity
-            FROM paper_inventory_settlement
-            WHERE (? IS NULL OR venue = ?)
-            ORDER BY settlement_id
+            SELECT settlement.settlement_id, settlement.opening_intent_id,
+                   settlement.venue, settlement.quantity
+            FROM paper_inventory_settlement AS settlement
+            WHERE (? IS NULL OR settlement.venue = ? OR EXISTS (
+                SELECT 1 FROM paper_order_intent AS parent
+                WHERE parent.intent_id = settlement.opening_intent_id
+                  AND parent.venue = ?
+            ))
+            ORDER BY settlement.settlement_id
             """,
-            [normalized_venue, normalized_venue],
-        ).fetchall()
-        for settlement_id, parent_id, settlement_venue, quantity in settlements:
+            [normalized_venue, normalized_venue, normalized_venue],
+        )
+        for settlement_id, parent_id, settlement_venue, quantity in _iter_rows(
+            settlements
+        ):
             parent = by_id.get(str(parent_id))
             if parent is None:
                 ownership_errors.append(
@@ -1278,7 +1442,9 @@ class PaperOrderJournal:
         }
         blocking_items: list[str] = []
         for row in rows:
-            if str(row[14]) not in BLOCKING_ORDER_STATES:
+            if str(row[14]) not in BLOCKING_ORDER_STATES or (
+                normalized_venue is not None and row[1] != normalized_venue
+            ):
                 continue
             parent_id = str(row[13])
             if (
@@ -1304,7 +1470,18 @@ class PaperOrderJournal:
         return derive_paper_inventory_cash(self, opening_intent_id)
 
     def owned_quantity(self, opening_intent_id: str) -> Decimal:
-        """Return remaining bot-owned quantity or fail on inconsistent ownership."""
+        """Read remaining bot-owned base units after reconciling the journal.
+
+        Args:
+            opening_intent_id: Original opening intent for the selected lot.
+
+        Returns:
+            Remaining base quantity, or zero when no open inventory exists.
+
+        Raises:
+            ValueError: The identifier is invalid or ownership is unproven.
+            duckdb.Error: The journal could not be read.
+        """
 
         normalized = _identifier(opening_intent_id, name="opening_intent_id")
         report = self.reconcile()
@@ -1431,19 +1608,69 @@ def simulate_aggressive_order(
     owned_quantity: Decimal | None = None,
     closing_position: bool = False,
 ) -> PaperExecutionResult:
-    """Walk one observed book without midpoint, hidden, or future fill credit."""
+    """Simulate a fill against displayed depth at one observed book snapshot.
 
+    Args:
+        intent: A validated FAK or FOK order with a limit price and quantity.
+        book: Observed depth for the order's venue, market and asset.
+        execution_time_ms: Simulated execution time in Unix milliseconds.
+        submission_latency_ms: Positive minimum delay from intent creation.
+        maximum_book_age_ms: Maximum snapshot age at execution in milliseconds.
+        fee: Callback returning the nonnegative quote fee for each taker fill.
+        owned_quantity: Maximum bot-owned base units available to close.
+        closing_position: Retain an unfilled remainder as a pending close.
+
+    Returns:
+        The terminal or pending result with exact base quantities, fees, fills
+        and observed book source identity.
+
+    Raises:
+        ValueError: Order, book or calculated fee data is invalid.
+    """
+
+    order, snapshot = _validated_aggressive_inputs(intent, book)
+    return _simulate_aggressive(
+        order,
+        snapshot,
+        execution_time_ms=execution_time_ms,
+        submission_latency_ms=submission_latency_ms,
+        maximum_book_age_ms=maximum_book_age_ms,
+        fee=fee,
+        owned_quantity=owned_quantity,
+        closing_position=closing_position,
+    )
+
+
+def _validated_aggressive_inputs(
+    intent: PaperOrderIntent, book: PaperBookSnapshot
+) -> tuple[PaperOrderIntent, PaperBookSnapshot]:
+    """Normalize an order and matching book before any journal write."""
     order = intent.validated()
     snapshot = book.validated()
-    execution_time = int(execution_time_ms)
-    latency = int(submission_latency_ms)
-    max_age = int(maximum_book_age_ms)
     if order.order_type not in {"FOK", "FAK"}:
         raise ValueError("aggressive simulation requires FOK or FAK")
     if snapshot.venue != order.venue or snapshot.market_id != order.market_id:
         raise ValueError("book venue or market does not match the order intent")
     if snapshot.asset_id != order.asset_id:
         raise ValueError("book asset does not match the order intent")
+    return order, snapshot
+
+
+def _simulate_aggressive(
+    order: PaperOrderIntent,
+    snapshot: PaperBookSnapshot,
+    *,
+    execution_time_ms: int,
+    submission_latency_ms: int,
+    maximum_book_age_ms: int,
+    fee: FeeFunction,
+    owned_quantity: Decimal | None,
+    closing_position: bool,
+) -> PaperExecutionResult:
+    """Walk a validated order and matching book under the execution constraints."""
+    execution_time = int(execution_time_ms)
+    latency = int(submission_latency_ms)
+    max_age = int(maximum_book_age_ms)
     if latency <= 0:
         return _empty_execution(
             order, "REJECTED", "zero_or_negative_latency_prohibited", snapshot
@@ -1483,32 +1710,39 @@ def simulate_aggressive_order(
             else level.price >= order.limit_price
         )
     )
-    available = sum((level.quantity for level in eligible), start=Decimal("0"))
-    if order.order_type == "FOK" and available < order.quantity:
-        state = "CLOSE_PENDING" if closing_position else "CANCELLED"
-        return _empty_execution(
-            order, state, "insufficient_displayed_depth_for_fok", snapshot
-        )
+    quantity_math = Context(prec=_PAPER_QUANTITY_PRECISION)
+    if order.order_type == "FOK":
+        with localcontext(quantity_math):
+            available = sum((level.quantity for level in eligible), start=Decimal("0"))
+        if available < order.quantity:
+            state = "CLOSE_PENDING" if closing_position else "CANCELLED"
+            return _empty_execution(
+                order, state, "insufficient_displayed_depth_for_fok", snapshot
+            )
 
     remaining = order.quantity
     fills: list[PaperFill] = []
-    for level in eligible:
-        if remaining <= 0:
-            break
-        fill_quantity = min(remaining, level.quantity)
-        fill_fee = _decimal(
-            fee(level.price, fill_quantity, "taker"),
-            name="calculated fee",
-        )
-        if fill_fee < 0:
-            raise ValueError("fee model returned a negative fee")
-        fills.append(PaperFill(level.price, fill_quantity, fill_fee, "taker"))
-        remaining -= fill_quantity
+    # Quote metrics retain the simulator's established 28-digit representation.
+    with localcontext(Context(prec=28, rounding=ROUND_HALF_EVEN)):
+        for level in eligible:
+            if remaining <= 0:
+                break
+            fill_quantity = min(remaining, level.quantity)
+            fill_fee = _decimal(
+                fee(level.price, fill_quantity, "taker"),
+                name="calculated fee",
+            )
+            if fill_fee < 0:
+                raise ValueError("fee model returned a negative fee")
+            fills.append(PaperFill(level.price, fill_quantity, fill_fee, "taker"))
+            remaining = quantity_math.subtract(remaining, fill_quantity)
 
-    filled = order.quantity - remaining
-    notional = sum((fill.price * fill.quantity for fill in fills), start=Decimal("0"))
-    average = notional / filled if filled > 0 else Decimal("0")
-    total_fee = sum((fill.fee_quote for fill in fills), start=Decimal("0"))
+        filled = quantity_math.subtract(order.quantity, remaining)
+        notional = sum(
+            (fill.price * fill.quantity for fill in fills), start=Decimal("0")
+        )
+        average = notional / filled if filled > 0 else Decimal("0")
+        total_fee = sum((fill.fee_quote for fill in fills), start=Decimal("0"))
     if remaining <= 0:
         state = "FILLED"
         reason = "displayed_depth_walk_complete"
@@ -1663,8 +1897,24 @@ class ConservativePaperExecutionAdapter:
         maximum_book_age_ms: int,
         closing_position: bool = False,
     ) -> PaperExecutionResult:
-        order = intent.validated()
-        snapshot = book.validated()
+        """Record one initial paper execution against the retained journal.
+
+        Args:
+            intent: New venue-owned intent, with a parent for a close.
+            book: The observed order book for the intent.
+            execution_time_ms: Simulated execution time in Unix milliseconds.
+            submission_latency_ms: Positive minimum delay from intent creation.
+            maximum_book_age_ms: Maximum snapshot age at execution in milliseconds.
+            closing_position: Enforce ownership and preserve any pending remainder.
+
+        Returns:
+            The same fill metrics and state recorded in the execution event.
+
+        Raises:
+            ValueError: Evidence is invalid or the intent has already advanced.
+            duckdb.Error: The required journal evidence could not be read or saved.
+        """
+        order, snapshot = _validated_aggressive_inputs(intent, book)
         if order.venue != self.venue:
             raise ValueError("paper intent venue does not match the adapter")
         if bool(order.parent_inventory_id) != bool(closing_position):
@@ -1704,7 +1954,7 @@ class ConservativePaperExecutionAdapter:
                 "book_sha256": snapshot.source_payload_sha256,
             }
         )
-        submitted = self.journal.transition(
+        self.journal.transition(
             order.intent_id,
             PaperOrderTransition(
                 event_id=submitted_event_id,
@@ -1715,7 +1965,7 @@ class ConservativePaperExecutionAdapter:
                 source_payload_sha256=snapshot.source_payload_sha256,
             ),
         )
-        result = simulate_aggressive_order(
+        result = _simulate_aggressive(
             order,
             snapshot,
             execution_time_ms=execution_time_ms,
@@ -1735,20 +1985,6 @@ class ConservativePaperExecutionAdapter:
                 state="CLOSE_PENDING",
                 reason=f"close_unresolved:{result.reason}",
             )
-        cumulative_filled = (
-            submitted.cumulative_filled_quantity + result.filled_quantity
-        )
-        if result.filled_quantity > 0:
-            previous_notional = (
-                submitted.cumulative_filled_quantity * submitted.average_fill_price
-            )
-            added_notional = result.filled_quantity * result.average_fill_price
-            cumulative_average = (
-                previous_notional + added_notional
-            ) / cumulative_filled
-        else:
-            cumulative_average = submitted.average_fill_price
-        cumulative_fee = submitted.cumulative_fee_quote + result.fee_quote
         final_event_id = _canonical_sha256(
             {
                 "intent_id": order.intent_id,
@@ -1764,9 +2000,9 @@ class ConservativePaperExecutionAdapter:
                 event_id=final_event_id,
                 state=result.state,
                 occurred_at_ms=int(execution_time_ms),
-                cumulative_filled_quantity=cumulative_filled,
-                average_fill_price=cumulative_average,
-                cumulative_fee_quote=cumulative_fee,
+                cumulative_filled_quantity=result.filled_quantity,
+                average_fill_price=result.average_fill_price,
+                cumulative_fee_quote=result.fee_quote,
                 reason=result.reason,
                 source="simulator",
                 source_event_id=snapshot.source_payload_sha256,
@@ -1887,11 +2123,21 @@ def apply_passive_trade_print(
     state: PassiveQueueState,
     trade: AggressiveTradePrint,
 ) -> tuple[PassiveQueueState, Decimal]:
-    """Advance a virtual marker; callers qualify queue origin and print identity.
+    """Advance a virtual queue using a qualified aggressive trade print.
 
-    Matching prints are conditional inputs, not proof of our historical fills.
-    Callers must provide unique, causally ordered prints and the initial queue;
-    this helper neither reconstructs cancellations nor deduplicates raw feeds.
+    Callers establish the initial queue and supply unique prints in causal
+    order. The resulting fill describes the virtual queue simulation.
+
+    Args:
+        state: Current simulated order and queue quantities in base units.
+        trade: Observed print with the asset, side, price and source identity.
+
+    Returns:
+        Updated queue state and the exact base quantity filled by this print.
+        An ineligible print returns the current state and zero.
+
+    Raises:
+        ValueError: Required state or trade evidence is invalid.
     """
 
     current = state.validated()
@@ -1914,16 +2160,21 @@ def apply_passive_trade_print(
         or occurred > current.expires_at_ms
     ):
         return current, Decimal("0")
+    quantity_math = Context(prec=_PAPER_QUANTITY_PRECISION)
     queue_consumed = min(current.queue_ahead_quantity, quantity)
-    queue_remaining = current.queue_ahead_quantity - queue_consumed
-    residual_print = quantity - queue_consumed
+    queue_remaining = quantity_math.subtract(
+        current.queue_ahead_quantity, queue_consumed
+    )
+    residual_print = quantity_math.subtract(quantity, queue_consumed)
     filled_now = min(current.remaining_quantity, residual_print)
     return (
         replace(
             current,
             queue_ahead_quantity=queue_remaining,
-            remaining_quantity=current.remaining_quantity - filled_now,
-            filled_quantity=current.filled_quantity + filled_now,
+            remaining_quantity=quantity_math.subtract(
+                current.remaining_quantity, filled_now
+            ),
+            filled_quantity=quantity_math.add(current.filled_quantity, filled_now),
         ),
         filled_now,
     )

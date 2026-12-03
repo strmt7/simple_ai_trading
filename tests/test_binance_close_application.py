@@ -428,25 +428,41 @@ def test_application_receipt_tampering_rejects_cached_success(
     assert store.load_snapshot(strict=True) == before
 
 
-def test_feedback_failure_after_commit_is_retryable_without_duplicate_accounting(
-    tmp_path, enrolled_binance_runtime, monkeypatch
+def test_applied_close_keeps_its_receipt_when_feedback_cannot_be_saved(
+    tmp_path, monkeypatch, caplog, enrolled_binance_runtime
 ):
-    from simple_ai_trading import binance_close_application as module
+    from simple_ai_trading import positions
+    from simple_ai_trading.binance_close_application import inspect_closing_recovery
 
-    store, control, _ = stage(tmp_path, enrolled_binance_runtime, prefix=True)
-    original = module.write_learning_feedback
-    monkeypatch.setattr(
-        module,
-        "write_learning_feedback",
-        lambda _: (_ for _ in ()).throw(OSError("synthetic feedback failure")),
+    store, control, _original = stage(tmp_path, enrolled_binance_runtime, prefix=True)
+    expected = closing_recovery_sha256(store, scope=SCOPE, client_id=CLIENT_ID)
+    feedback = store.learning_feedback_path.read_bytes()
+
+    def unavailable(*_args, **_kwargs):
+        raise PermissionError("synthetic feedback write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(positions, "_persist_learning_feedback", unavailable)
+        result = apply(store, control, expected_recovery_sha256=expected)
+
+    assert result.inventory_applied
+    assert result.executed_quantity == "0.6"
+    opens, closes = store.load_snapshot(strict=True)
+    assert [item.qty for item in opens] == [0.4]
+    assert [item.qty for item in closes] == [0.6]
+    assert store.learning_feedback_path.read_bytes() == feedback
+    status = inspect_closing_recovery(store, scope=SCOPE, client_id=CLIENT_ID)
+    assert status.application_recorded
+    assert status.local_intent_state == "RECORDED"
+    assert status.recovery_sha256 == expected
+    assert (
+        "Learning feedback could not be refreshed after the close was recorded"
+        in caplog.text
     )
-    with pytest.raises(OpenIntentError, match="inspect retained state"):
-        apply(store, control)
-    assert store.opening_intents.entry_block_reason() is None
-    assert len(store.load_ledger(strict=True)) == 1
-    monkeypatch.setattr(module, "write_learning_feedback", original)
-    apply(store, control)
-    assert len(store.load_ledger(strict=True)) == 1
+    assert "synthetic feedback write failure" not in caplog.text
+    assert apply(store, control, expected_recovery_sha256=expected) == result
+    assert store.load_snapshot(strict=True) == (opens, closes)
+    assert store.learning_feedback_path.read_bytes() != feedback
 
 
 def test_failure_before_redo_commit_preserves_unknown_and_both_ledgers(

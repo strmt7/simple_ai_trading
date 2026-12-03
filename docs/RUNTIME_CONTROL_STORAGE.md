@@ -224,7 +224,10 @@ After the original paper writer exits, read the selected profile with
 Choose `futures` for a futures paper profile. The command opens the existing
 paper database read-only and compares its retained inventory with the original
 position pair. It reports `consistent`, `retained_close_evidence` or `unavailable`.
-An unavailable report exits with status 2. A pending paired replacement is
+Scoped reconciliation checks for closing intents or settlements from a different
+venue that refer to the selected inventory. A mismatch keeps that inventory
+unavailable for further action. An unavailable report exits with status 2.
+A pending paired replacement is
 reported as `position_recovery_pending` and inspection leaves it untouched.
 
 A retained close includes the opening and closing intent IDs, the committed
@@ -301,11 +304,12 @@ in the same SQLite transaction. Its response reports
 `close_intent_resolved=true` and `inventory_applied=false`. A filled USD-M order
 remains UNKNOWN pending asset-qualified cash and owned-lot accounting.
 
-A post-commit feedback error does not mean the application was rolled back.
-Inspect the retained receipt and retry the same application; never resubmit its
-order. Repeated application is local and idempotent. Its result describes this
-particular application, not current account balances or global flatness. Guided
-native forms, broader product application and explicit rearm remain unfinished.
+After a successful commit, the application returns the recorded receipt.
+A failure to refresh derived learning feedback leaves the receipt and position
+pair intact and reports a warning. A later exact repeat can refresh the report
+while returning the same receipt. Repeated application is local and idempotent.
+Verify current balances or flatness separately before rearm. Guided native
+forms, broader product application and explicit rearm remain unfinished.
 
 ### Recover a pending opening
 

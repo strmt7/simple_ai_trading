@@ -809,3 +809,50 @@ def test_readline_releases_shell_completion_after_failed_session(monkeypatch):
     gc.collect()
     assert readline.get_completer() is previous_completer
     assert len(sessions) == 1 and sessions[0]() is None
+
+
+def test_windows_shell_admits_a_quoted_path_with_an_escaped_trailing_slash(monkeypatch):
+    import ctypes
+
+    monkeypatch.setattr(shell_mod.os, "name", "nt")
+    args = ["/auto", "stop", "--data-dir", "profiles\\paper data\\"]
+    freed = []
+
+    def parse(values, argc):
+        assert values == r'/auto stop --data-dir "profiles\paper data\\"'
+        argc._obj.value = len(args)
+        return args
+
+    def free(buffer):
+        freed.append(buffer)
+
+    monkeypatch.setattr(
+        ctypes,
+        "windll",
+        SimpleNamespace(
+            shell32=SimpleNamespace(CommandLineToArgvW=parse),
+            kernel32=SimpleNamespace(LocalFree=free),
+        ),
+        raising=False,
+    )
+    assert (
+        shell_mod._split_command_line(r'/auto stop --data-dir "profiles\paper data\\"')
+        == args
+    )
+    assert freed == [args]
+    with pytest.raises(ValueError, match="No closing quotation"):
+        shell_mod._split_command_line(r'/auto stop --data-dir "profiles\paper data\"')
+
+
+@pytest.mark.skipif(
+    shell_mod.os.name != "nt", reason="requires the Win32 argument parser"
+)
+def test_native_windows_shell_decodes_a_quoted_path_with_trailing_backslashes():
+    assert shell_mod._split_command_line(
+        r'/auto stop --data-dir "profiles\paper data\\"'
+    ) == [
+        "/auto",
+        "stop",
+        "--data-dir",
+        "profiles\\paper data\\",
+    ]

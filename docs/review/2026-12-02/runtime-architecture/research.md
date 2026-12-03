@@ -566,3 +566,29 @@ failure. The terminal input still works on platforms without readline.
 | Primary source captured December 3 | HTTP | Retained response SHA-256 |
 | --- | --- | --- |
 | Python 3.14 terminal completion | 200 | `c06d3b62659bf73bdda4952f8945601fdea0799011d44cf7d6ca059720322b0f` |
+
+## DuckDB batched paper journal reads
+
+The DuckDB 2.0 Python reference defines `fetchmany(size)` for retrieving the
+next rows from a current connection result. The integrity and projection
+paths consume each result fully before issuing another query on the same
+connection. The client batch bounds Python row materialization. Query-engine
+working memory and permitted retained inventory remain separate limits.
+[DuckDB Python reference](https://duckdb.org/docs/2.0/clients/python/reference/#duckdb.DuckDBPyConnection.fetchmany)
+
+| Primary source captured December 3 | Initial and final HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| DuckDB 2.0 Python connection reference | 308 to 200 | `ff28456690d8cb322fe51074703ae0da83facd9f077e09385451f48539284b87` |
+
+## Windows command line quote boundaries
+
+Microsoft's Win32 reference specifies that an even number of backslashes
+before a quote yields one backslash per pair and changes quote mode. An odd
+number yields a literal quote after one backslash per pair. The terminal
+checks quote balance using those rules and hands decoding and memory
+ownership to the Win32 parser and `LocalFree`.
+[CommandLineToArgvW reference](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw)
+
+| Primary source captured December 3 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Microsoft Win32 command parsing reference | 200 | `cb96b462d1ad1195db31eb1f841cdcc116cbdf98d30fffbedc971980786614e2` |

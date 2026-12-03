@@ -1898,3 +1898,88 @@ The tested source archive SHA-256 was
 | `binance_paper.py` | Local journal admission after the book read | `3ca73ec0f7974af48890ef62f3b3ce0761e6205f` |
 | `cli.py` | Direct startup compatibility and unavailable exit reporting | `76aaf4ea8f245b65e76fe5ad05c4af87f0bd4352` |
 | `shell.py` | TTY completion setup and callback restoration | `f68b099050c996a38c5cd1437c6c3733fce75f96` |
+
+## Committed close receipts and bounded paper journal reads
+
+The Spot close applier publishes the paired position transaction and verifies
+its retained receipt before attempting derived feedback. That refresh runs
+after the stopped recovery guard releases. A simulated feedback permission
+failure returned the committed receipt and preserved the original feedback.
+The next exact retry regenerated feedback with one close record and no new
+order. The operator warning omitted the raw filesystem error.
+
+Paper journal integrity checks read intents, current events and settlements in
+batches of at most 1,024 rows. Reconciliation preserves query order and uses
+three queries for the integrity scan and five for the full check. Scoped
+reconciliation includes foreign closes and settlements referring to the selected
+inventory. Both wrong-venue cases failed ownership checks despite consistent
+record hashes. The closing intent could not settle the selected inventory, and
+unrelated venue obligations stayed outside its blocker count. A synthetic
+4,096-intent scoped scan kept the exact report digest. Peak Python allocations
+fell from 5,732,153 to 2,627,863 bytes for integrity checks and from 5,012,270
+to 4,040,389 bytes for scoped reconciliation.
+
+Paper amount validation bounds the input and fixed-point width before
+serialization. A tiny exponent string can no longer materialize an arbitrarily
+wide receipt. Reconciliation carries its own Decimal precision for the stored
+quantity bounds. In a synthetic caller context of six significant digits, the
+verified residual remained exactly `1.111111101111`.
+
+An exact paper settlement retry returns the committed receipt. A distinct
+settlement or changed source evidence remains a conflict. An abrupt writer
+exit immediately after commit followed by a fresh process returned the same
+receipt digest, one settlement row and zero remaining quantity.
+[Operator procedures](../../../RUNTIME_CONTROL_STORAGE.md#retained-closing-application) · [DuckDB client reference](research.md#duckdb-batched-paper-journal-reads)
+
+### Exact paper depth and journal projection
+
+The shared aggressive simulator now preserves exact base quantities in the
+displayed depth, order remainder and fill result. Quote calculations use the
+established 28-digit rounding. Unfilled FOK orders skip the fee callback.
+A six-digit caller context previously admitted a book with insufficient depth
+and rounded a passive fill. Regressions exercise both cases. The paper adapter
+validates the book's venue, market and asset before creating any journal intent,
+then passes the validated pair into the shared simulator. It records the first
+execution's exact fill quantity, average price and fee directly. A mismatched
+book leaves zero intents and the low-precision execution returns the same
+metrics as its journal event.
+
+### Windows shell path quoting
+
+The shell now applies Windows' even- and odd-backslash rules when it checks
+quoted paths. One regression runs without Windows by observing the native
+argument parser call and cleanup. A separate Windows test passes a profile
+path containing spaces and a trailing separator directly to the native parser.
+[Windows command parsing reference](research.md#windows-command-line-quote-boundaries)
+
+### Candidate verification
+
+The Linux full suite passed 11,881 tests, skipped 92 and reported
+zero errors. The eight failures match the retained original-input identities.
+Raw JUnit SHA-256
+`be583789dcb11ab912c24b710793e94732cc58789952a45c0e344cff89f84e13`.
+The focused Linux suite passed 432 tests. Nine additional cases ran
+separately on the same runtime source before joining the repository suite.
+Together they cover all 127 changed executable lines.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+Locked Python 3.11 passed 248 focused checks across the source
+and supplemental runs. The exact installed Python 3.14 wheel passed
+210 checks. The scope includes synthetic Binance receipts, paper depth
+and settlement and terminal quoting. The native Windows quote test remains
+in the Windows CI suite. All 112 generated routes keep their previous
+contract. Fourteen selected functions have consistent argument order, return
+and exception sections. All 2,213 tracked Python files compiled under locked
+Python 3.11 and the 610-module static app import graph had no missing local
+imports or cycles.
+
+| Python artifact | Tested SHA-256 |
+| --- | --- |
+| Offline wheel | `8f1fd207ba7039387d4ef792b9db18946986fd0c212aa6702826a2320c351e79` |
+| Offline source archive | `8d6cdf354f6b20e4a6a23af46dcf04e998a941639c9b9501cd0df920b4b8a7ea` |
+
+| Reviewed source | Boundary exercised | Git blob |
+| --- | --- | --- |
+| `binance_close_application.py` | Paired commit, authoritative receipt and post-commit feedback | `3973c5decf39320961ce831a27476a3989b20470` |
+| `paper_execution.py` | Exact depth, bounded journal, owned settlement and replay | `c4a8b1e800775c4f7f5fd29faa6c2984c10a9109` |
+| `shell.py` | Native quoting validation and parser cleanup | `26f4c47edc9e880b38c533dbe5a0df26e3a49575` |

@@ -52,9 +52,24 @@ CliRunner = Callable[[list[str]], int]
 
 
 def _split_command_line(line: str) -> list[str]:
+    """Split an input line using its host command-line quoting rules.
+
+    Args:
+        line: A nonempty terminal input line.
+
+    Returns:
+        The decoded command and its arguments in their original order.
+
+    Raises:
+        ValueError: A quoted argument is unbalanced or native parsing failed.
+    """
     if os.name != "nt":
         return shlex.split(line)
-    if len(re.findall(r'(?<!\\)"', line)) % 2:
+    # Windows toggles quoting after an even run of backslashes before a quote.
+    unescaped_quotes = sum(
+        len(backslashes) % 2 == 0 for backslashes in re.findall(r'(\\*)"', line)
+    )
+    if unescaped_quotes % 2:
         raise ValueError("No closing quotation")
     try:
         import ctypes

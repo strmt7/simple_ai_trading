@@ -40,7 +40,7 @@ from .positions import (
     ClosedTrade,
     OpenPosition,
     PositionsStore,
-    write_learning_feedback,
+    _refresh_learning_after_close,
 )
 
 _COLUMNS = (
@@ -344,6 +344,24 @@ def apply_closing_recovery(
     Spot application replaces a matching partial projection and commits paired
     redo with the receipt and resolved intent. Zero-fill USD-M resolution
     commits the receipt and resolved intent against the original owned lot.
+    Feedback refresh follows the committed placement of the receipt.
+
+    Args:
+        store: Original position and execution journal profile.
+        client_id: Exact owned closing client order ID.
+        scope: Enrolled market and account identity for the original intent.
+        expected_recovery_sha256: Digest returned by the prior inspection.
+        control: Binance controller for that profile with durable Stop latched.
+        execution_enrollment_path: Existing execution enrollment path when it
+            differs from the profile default.
+
+    Returns:
+        Recorded application receipt, including terminal amount and local
+        inventory status. A retry of the same applied evidence returns it again.
+
+    Raises:
+        OpenIntentError: Scoped source, state or application evidence could
+            not be verified or committed.
     """
     validate_closing_client_id(client_id)
     if (
@@ -496,9 +514,6 @@ def apply_closing_recovery(
                                 ),
                             }
                         )
-            if result.inventory_applied:
-                write_learning_feedback(store)
-            return result
     except (
         RuntimeControlError,
         sqlite3.Error,
@@ -513,6 +528,9 @@ def apply_closing_recovery(
         raise OpenIntentError(
             "closing application could not complete; inspect retained state"
         ) from None
+    if result.inventory_applied:
+        _refresh_learning_after_close(store)
+    return result
 
 
 def apply_spot_closing_recovery(
