@@ -164,6 +164,48 @@ class AutonomousControl:
                 raise PaperOpeningControlChanged("Paper opening control changed.")
             yield
 
+    def require_paper_stop(self) -> dict[str, object]:
+        """Read the current verified paper Stop marker.
+
+        Returns:
+            The original STOPPING or STOPPED paper marker.
+
+        Raises:
+            ValueError: The marker is unavailable or lacks an active paper Stop.
+        """
+        marker = self.read()
+        timestamp = marker.get("ts_ms")
+        if (
+            marker.get("execution") != "paper"
+            or marker.get("state") not in {STATE_STOPPING, STATE_STOPPED}
+            or type(timestamp) is not int
+            or timestamp <= 0
+        ):
+            raise ValueError(
+                "An existing paper Stop is required before applying recovery."
+            )
+        return marker
+
+    @contextmanager
+    def admit_paper_recovery(self, stopped_marker: dict[str, object]) -> Iterator[None]:
+        """Fence the paired position publication under the reviewed paper Stop.
+
+        Args:
+            stopped_marker: Original marker observed before inspecting the journal.
+
+        Yields:
+            Permission to publish the reviewed local position pair while the
+            same marker remains locked against participating writers.
+
+        Raises:
+            ValueError: Paper Stop is unavailable or changed after review.
+            OSError: The local interlock could not be acquired.
+        """
+        with self._interlock():
+            if self.require_paper_stop() != stopped_marker:
+                raise ValueError("Paper Stop changed before recovery publication.")
+            yield
+
     def _read_marker(self) -> dict[str, object] | None:
         try:
             with self.path.open("rb") as stream:

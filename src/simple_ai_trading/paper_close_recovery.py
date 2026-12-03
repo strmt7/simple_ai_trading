@@ -9,8 +9,6 @@ import re
 from typing import Literal
 
 from .autonomous_control import (
-    STATE_STOPPED,
-    STATE_STOPPING,
     AutonomousControl,
     default_paper_journal_path,
 )
@@ -44,18 +42,6 @@ _ACCOUNTING_FIELDS = (
     "paper_open_intent_id",
     "paper_close_intent_id",
 )
-
-
-def _require_paper_stop(control: AutonomousControl) -> None:
-    marker = control.read()
-    timestamp = marker.get("ts_ms")
-    if (
-        marker.get("execution") != "paper"
-        or marker.get("state") not in {STATE_STOPPING, STATE_STOPPED}
-        or type(timestamp) is not int
-        or timestamp <= 0
-    ):
-        raise ValueError("An existing paper Stop is required before applying recovery.")
 
 
 def _accounting_receipt(source_sha256: str, trade: ClosedTrade) -> str:
@@ -178,7 +164,7 @@ def apply_paper_close_recovery(
         )
     ).hexdigest()
     control = AutonomousControl(store.root / "state.json")
-    _require_paper_stop(control)
+    stopped_marker = control.require_paper_stop()
     with read_binance_paper_journal(default_paper_journal_path(store.root)) as journal:
         reader = BinancePaperPositionReader(journal, market_type)
         with position_transaction(
@@ -287,12 +273,12 @@ def apply_paper_close_recovery(
             state=event.state,
             reason="retained paper close recovery",
         )
-        _require_paper_stop(control)
         store.record_close_result(
             position,
             replace(
                 trade, paper_recovery_sha256=_accounting_receipt(source_sha256, trade)
             ),
             expected_snapshot_sha256=expected_position_pair_sha256,
+            publication_guard=control.admit_paper_recovery(stopped_marker),
         )
         return "applied"

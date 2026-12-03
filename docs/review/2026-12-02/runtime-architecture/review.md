@@ -1449,6 +1449,40 @@ new candidate verified the same receipt with all five file digests intact.
 | Offline wheel | `a66a4c7fe5a5395be152b2c2fbf8bb709bdf98d379affc594e4ce7dc9284f8a9` |
 | Offline source archive | `d2780cfed773a9ed0ae9587e6e4a526c4138a3a208f550e376574b9ba25253c3` |
 
+## Hold the paper Stop marker through close recovery
+
+The paper close application captures the verified Stop marker before
+reading the journal and position pair. The final writer reacquires the
+same interlock used by participating marker writers, compares the marker
+with the captured one and holds it through paired publication. It
+releases the interlock before refreshing derived learning feedback.
+
+The synthetic race cases change the marker after the review and before
+the writer starts. Resume, a renewed Stop and a Resume followed by Stop
+all preserve both position files and the original journals. An older
+valid Stop marker without a revision can still admit recovery. The
+interlock test checks access from a second thread during paired
+publication and during feedback refresh.
+[Operator application](../../../RUNTIME_CONTROL_STORAGE.md#apply-a-reviewed-paper-close)
+
+The Python 3.13 paper, signed close and position transaction scope
+passed 314 tests with one Windows-only skip. The focused scope passed
+168 tests each on locked Python 3.11 and the installed Python 3.14
+wheel. Coverage reached all 16 changed executable lines. A separate
+process using the installed wheel found the marker interlock held
+during paired publication and free before feedback refresh. Both offline
+distributions matched the staged application sources. The generated
+Windows command metadata kept the same bytes, and 74 portable bundle and
+release validation tests passed.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `autonomous_control.py` | `cc45badcfade7b3ca9cb4acebec32cb0b66f5006` |
+| `paper_close_recovery.py` | `2e705114694ef0602d97c711b488a03dff7f9b3d` |
+| `positions.py` | `9c4271b6c4f08b24dfb6ccd298ab4ebc9d8f3e06` |
+| Offline wheel | `f28df53ee3dd860e8e33f194af5abb0bb7158cbb43ccc47c1d57ab5970059ac2` |
+| Offline source archive | `e26d11c776be1412b0708b50ff3c1127499581df381de83aaf1fd20324b2aad8` |
+
 ## Explicit application of retained paper closes
 
 The operator supplies the reviewed closing intent and both position and

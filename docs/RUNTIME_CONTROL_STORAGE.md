@@ -255,6 +255,13 @@ position pair, unresolved signed obligation or missing paper Stop
 retains the original close for reconciliation. The original paper journal
 is held read-only throughout application.
 
+Before publishing the pair, recovery compares the paper Stop marker with
+the one it observed at the start of the review. It holds the same local
+interlock as other marker writers through publication. Resume followed
+by another Stop, or a refreshed Stop marker, requires a fresh review.
+Derived learning feedback is refreshed after the interlock is released.
+[Paper Stop verification](review/2026-12-02/runtime-architecture/review.md#hold-the-paper-stop-marker-through-close-recovery)
+
 After an interrupted paired replacement, the read-only report identifies
 `position_recovery_pending`. Issue Stop against the same profile to let
 the paired writer replay the committed replacement. Then repeat the exact

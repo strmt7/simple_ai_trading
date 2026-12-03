@@ -833,6 +833,95 @@ def test_paper_close_retry_validates_recorded_accounting(tmp_path, case):
     assert client.calls == ["BTCUSDT", "BTCUSDT"]
 
 
+@pytest.mark.parametrize("marker_change", ["resume", "renew", "resume_then_stop"])
+def test_explicit_paper_close_rejects_stop_change_at_publication(
+    tmp_path, monkeypatch, marker_change
+):
+    from simple_ai_trading.autonomous_control import (
+        AutonomousControl,
+        STATE_RUNNING,
+        STATE_STOPPED,
+    )
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 2.0)
+    control = AutonomousControl(tmp_path / "state.json")
+    control.write(STATE_STOPPED, execution="paper")
+    original = store.record_close_result
+
+    def write_after_marker_change(*args, **options):
+        if marker_change != "renew":
+            control.write(STATE_RUNNING, execution="paper")
+        if marker_change != "resume":
+            control.write(STATE_STOPPED, execution="paper")
+        return original(*args, **options)
+
+    monkeypatch.setattr(store, "record_close_result", write_after_marker_change)
+    paths = (journal, store.open_path, store.ledger_path, store.opening_intents.path)
+    before = {path: path.read_bytes() if path.exists() else None for path in paths}
+    with pytest.raises(ValueError, match="paper Stop|Paper Stop changed"):
+        apply_paper_close_recovery(store, **kwargs)
+    assert {
+        path: path.read_bytes() if path.exists() else None for path in paths
+    } == before
+    assert control.state() == (
+        STATE_RUNNING if marker_change == "resume" else STATE_STOPPED
+    )
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
+def test_paper_recovery_holds_stop_interlock_only_through_position_publication(
+    tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from simple_ai_trading import positions
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPED
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+    from simple_ai_trading.runtime_control import _local_lock
+
+    store, _, _, _, kwargs = _retained_paper_close_fixture(tmp_path, 2.0)
+    control = AutonomousControl(tmp_path / "state.json")
+    # An existing Stop from before marker revisions were introduced.
+    control.path.write_text(
+        json.dumps({"execution": "paper", "state": STATE_STOPPED, "ts_ms": 1})
+    )
+    lock = _local_lock(control.path.with_name(f"{control.path.name}.lock"))
+    phases = []
+
+    def can_acquire_control():
+        acquired = lock.acquire(blocking=False)
+        if acquired:
+            lock.release()
+        return acquired
+
+    original_pair = store._record_close_pair
+    original_feedback = positions._refresh_learning_after_close
+    with ThreadPoolExecutor(max_workers=1) as observer:
+
+        def record_pair(*args, **options):
+            phases.append(
+                (
+                    "position pair",
+                    observer.submit(can_acquire_control).result(timeout=3),
+                )
+            )
+            return original_pair(*args, **options)
+
+        def refresh_feedback(profile):
+            phases.append(
+                ("feedback", observer.submit(can_acquire_control).result(timeout=3))
+            )
+            return original_feedback(profile)
+
+        monkeypatch.setattr(store, "_record_close_pair", record_pair)
+        monkeypatch.setattr(
+            positions, "_refresh_learning_after_close", refresh_feedback
+        )
+        assert apply_paper_close_recovery(store, **kwargs) == "applied"
+    assert phases == [("position pair", False), ("feedback", True)]
+
+
 def test_explicit_paper_close_rejects_pair_change_at_the_write_fence(
     tmp_path, monkeypatch
 ):

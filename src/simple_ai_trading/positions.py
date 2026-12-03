@@ -30,6 +30,7 @@ import sqlite3
 import time
 import uuid
 from collections import Counter, defaultdict
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field, fields, replace
 from hashlib import sha256
 from itertools import chain
@@ -155,7 +156,6 @@ class ClosedTrade:
     spot_entry_base_commission: str = ""
     spot_entry_cash_receipt: str = ""
     spot_close_cash_receipt: str = ""
-
 
     def ledger_payload(self) -> dict[str, Any]:
         """Retain the original on-disk shape for closes without a recovery receipt."""
@@ -849,6 +849,7 @@ class PositionsStore:
         create: bool = True,
         expected_snapshot_sha256: str | None = None,
         observed_spot_trades: frozenset[str] = frozenset(),
+        publication_guard: AbstractContextManager[None] | None = None,
     ) -> ClosedTrade:
         """Record a close fill and any remaining lot in one paired replacement.
 
@@ -862,6 +863,8 @@ class PositionsStore:
                 it before publishing the replacement.
             observed_spot_trades: Exact Spot trade identities observed
                 by the caller when verifying native fill ownership.
+            publication_guard: Optional caller control interlock to hold for
+                the paired ledger replacement.
 
         Returns:
             The close as written. Derived learning evidence is refreshed
@@ -872,14 +875,15 @@ class PositionsStore:
                 or paired storage cannot be verified.
         """
         remaining = self.close_result_remainder(position, trade)
-        self._record_close_pair(
-            trade,
-            remaining=remaining,
-            expected=position,
-            create=create,
-            expected_snapshot_sha256=expected_snapshot_sha256,
-            observed_spot_trades=observed_spot_trades,
-        )
+        with publication_guard if publication_guard is not None else nullcontext():
+            self._record_close_pair(
+                trade,
+                remaining=remaining,
+                expected=position,
+                create=create,
+                expected_snapshot_sha256=expected_snapshot_sha256,
+                observed_spot_trades=observed_spot_trades,
+            )
         _refresh_learning_after_close(self)
         return trade
 
