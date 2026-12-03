@@ -387,8 +387,10 @@ flowchart LR
   fail unless the selected environment's installed console metadata, imported
   source checkout, actual launcher help, and generated parser all resolve
   `simple_ai_trading.entrypoint:main` with `polymarket-live` registered.
-- Local status does not create a missing ledger. Supervision opens no exposure;
-  it runs only the independent authenticated safety and recovery loops.
+- Local status leaves a missing ledger absent and reads existing order,
+  position and accounting counts from one verified ledger snapshot.
+  Supervision runs the independent authenticated safety and recovery loops
+  with opening disabled.
 - Autonomous operation requires an unexpired live-authority promotion, exact
   promotion-bound files, an unexpired exact-hash authenticated lifecycle
   qualification bound to the same source commit, bot, horizon, wallet, and

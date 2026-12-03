@@ -4,6 +4,7 @@ import argparse
 import ast
 import asyncio
 import json
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 import tomllib
@@ -2025,3 +2026,73 @@ def test_cancel_result_fixture_remains_strict() -> None:
 def test_explicit_live_boundary_error_is_stable() -> None:
     error = PolymarketLiveBlocked("blocked")
     assert str(error) == "blocked"
+
+
+def test_local_status_uses_one_snapshot_when_a_fill_arrives(
+    tmp_path, monkeypatch, capsys
+):
+    from test_polymarket_live import FakeVenue, _fill, _intent, _seed_live_order
+
+    path = tmp_path / "live ledger 100%.sqlite3"
+    observer = PolymarketLiveOrderLedger(path)
+    writer = PolymarketLiveOrderLedger(path)
+    assert observer.records() == ()
+    original_records = observer._records
+    original_connect = observer._connect
+    observed_connections = []
+    filled = False
+
+    def track_connection(**kwargs):
+        connection = original_connect(**kwargs)
+        observed_connections.append(connection)
+        return connection
+
+    def records_with_intervening_fill(connection):
+        nonlocal filled
+        records = original_records(connection)
+        if not filled:
+            filled = True
+            intent = _intent()
+            prepared = _seed_live_order(writer, FakeVenue(), intent)
+            writer.record_fill(_fill(intent, prepared.expected_order_id))
+        return records
+
+    monkeypatch.setattr(live_cli, "PolymarketLiveOrderLedger", lambda _: observer)
+    monkeypatch.setattr(observer, "_connect", track_connection)
+    monkeypatch.setattr(observer, "_records", records_with_intervening_fill)
+    args = _args("--action", "status", "--ledger", str(path), "--json")
+
+    assert live_cli.command_polymarket_live(args) == 0
+    before = json.loads(capsys.readouterr().out)
+    assert (before["order_count"], before["owned_position_count"]) == (0, 0)
+    assert before["owned_position_quantity"] == "0"
+    assert len(observed_connections) == 1
+
+    assert live_cli.command_polymarket_live(args) == 0
+    after = json.loads(capsys.readouterr().out)
+    assert (after["order_count"], after["owned_position_count"]) == (1, 1)
+    assert after["owned_position_quantity"] == "1"
+    assert len(observed_connections) == 2
+    for connection in observed_connections:
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+
+
+def test_local_status_does_not_recreate_a_ledger_removed_after_probe(
+    tmp_path, monkeypatch, capsys
+):
+    path = tmp_path / "live.sqlite3"
+    observer = PolymarketLiveOrderLedger(path)
+    observer.records()
+    original_connect = observer._connect
+
+    def connect_after_removal(**kwargs):
+        path.unlink()
+        return original_connect(**kwargs)
+
+    monkeypatch.setattr(live_cli, "PolymarketLiveOrderLedger", lambda _: observer)
+    monkeypatch.setattr(observer, "_connect", connect_after_removal)
+    args = _args("--action", "status", "--ledger", str(path), "--json")
+    assert live_cli.command_polymarket_live(args) == 2
+    assert "local ledger is unavailable for status" in capsys.readouterr().err
+    assert not path.exists()

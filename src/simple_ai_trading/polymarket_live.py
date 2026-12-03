@@ -1057,6 +1057,19 @@ class PolymarketConditionAccounting:
 
 
 @dataclass(frozen=True, slots=True)
+class PolymarketLedgerStatus:
+    """Owned order, position and accounting counts at one ledger revision."""
+
+    order_count: int
+    open_owned_order_count: int
+    owned_position_count: int
+    owned_position_quantity: Decimal
+    unverified_fill_accounting_count: int
+    unverified_redemption_accounting_count: int
+    unresolved_redemption_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class PolymarketLedgerRevision:
     """A cheap immutable tip used to reject torn multi-query snapshots."""
 
@@ -1255,9 +1268,15 @@ class PolymarketLiveOrderLedger:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
-    def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path, timeout=30.0, isolation_level=None)
+    def _connect(self, *, read_snapshot: bool = False) -> sqlite3.Connection:
+        if read_snapshot:
+            database = f"{self.path.resolve().as_uri()}?mode=rw"
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            database = str(self.path)
+        connection = sqlite3.connect(
+            database, uri=read_snapshot, timeout=30.0, isolation_level=None
+        )
         connection.row_factory = sqlite3.Row
         try:
             connection.execute("PRAGMA busy_timeout=30000")
@@ -1272,6 +1291,8 @@ class PolymarketLiveOrderLedger:
             connection.execute("PRAGMA wal_autocheckpoint=100")
             connection.execute("PRAGMA journal_size_limit=1048576")
             self._initialize(connection)
+            if read_snapshot:
+                connection.execute("BEGIN")
             check = connection.execute("PRAGMA quick_check").fetchone()
             if check is None or str(check[0]).lower() != "ok":
                 raise PolymarketLiveError("live ledger integrity check failed")
@@ -1815,7 +1836,7 @@ class PolymarketLiveOrderLedger:
                    previous_record_sha256, record_sha256, observed_at_ms
             FROM polymarket_live_audit ORDER BY sequence
             """
-        ).fetchall()
+        )
         for row in rows:
             try:
                 payload = json.loads(str(row["payload_json"]))
@@ -2581,17 +2602,18 @@ class PolymarketLiveOrderLedger:
         )
 
     def unverified_fill_accounting_count(self) -> int:
-        connection = self._connect()
-        try:
-            row = connection.execute(
-                """
-                SELECT COUNT(*) FROM polymarket_live_fills
-                WHERE status != 'FAILED' AND accounting_state != 'VERIFIED'
-                """
-            ).fetchone()
-            return 0 if row is None else int(row[0])
-        finally:
-            connection.close()
+        with closing(self._connect()) as connection:
+            return self._unverified_fill_accounting_count(connection)
+
+    @staticmethod
+    def _unverified_fill_accounting_count(connection: sqlite3.Connection) -> int:
+        row = connection.execute(
+            """
+            SELECT COUNT(*) FROM polymarket_live_fills
+            WHERE status != 'FAILED' AND accounting_state != 'VERIFIED'
+            """
+        ).fetchone()
+        return int(row[0])
 
     @staticmethod
     def _redemption_inventory_json(
@@ -2765,18 +2787,19 @@ class PolymarketLiveOrderLedger:
         return tuple(self._redemption_record(row) for row in rows)
 
     def unverified_redemption_accounting_count(self) -> int:
-        connection = self._connect()
-        try:
-            row = connection.execute(
-                """
-                SELECT COUNT(*) FROM polymarket_live_redemptions
-                WHERE state = 'confirmed'
-                  AND payout_accounting_state != 'VERIFIED'
-                """
-            ).fetchone()
-            return int(row[0]) if row is not None else 0
-        finally:
-            connection.close()
+        with closing(self._connect()) as connection:
+            return self._unverified_redemption_accounting_count(connection)
+
+    @staticmethod
+    def _unverified_redemption_accounting_count(connection: sqlite3.Connection) -> int:
+        row = connection.execute(
+            """
+            SELECT COUNT(*) FROM polymarket_live_redemptions
+            WHERE state = 'confirmed'
+              AND payout_accounting_state != 'VERIFIED'
+            """
+        ).fetchone()
+        return int(row[0])
 
     def reserve_redemption(
         self,
@@ -3113,7 +3136,11 @@ class PolymarketLiveOrderLedger:
             return self._owned_lots(connection)
 
     def _owned_lots(
-        self, connection: sqlite3.Connection
+        self,
+        connection: sqlite3.Connection,
+        *,
+        records: tuple[PolymarketLiveOrderRecord, ...] | None = None,
+        redemptions: tuple[PolymarketRedemptionRecord, ...] | None = None,
     ) -> tuple[PolymarketOwnedLot, ...]:
         rows = connection.execute(
             """
@@ -3123,7 +3150,8 @@ class PolymarketLiveOrderLedger:
             WHERE f.status != 'FAILED'
             """
         ).fetchall()
-        records = self._records(connection)
+        if records is None:
+            records = self._records(connection)
         by_intent = {record.intent.intent_id: record for record in records}
         fills_by_order: dict[str, list[sqlite3.Row]] = {}
         for row in rows:
@@ -3184,7 +3212,9 @@ class PolymarketLiveOrderLedger:
                 reserved[parent_id] = (
                     reserved.get(parent_id, Decimal("0")) + outstanding
                 )
-        for redemption in self._redemption_records(connection):
+        if redemptions is None:
+            redemptions = self._redemption_records(connection)
+        for redemption in redemptions:
             if redemption.state != "confirmed":
                 continue
             for item in redemption.inventory:
@@ -3287,10 +3317,51 @@ class PolymarketLiveOrderLedger:
                 "closing intent exceeds its confirmed unreserved bot-owned lot"
             )
 
+    def inspect_local_status(self) -> PolymarketLedgerStatus:
+        """Validate and report local ownership and obligations in one snapshot."""
+        try:
+            with closing(self._connect(read_snapshot=True)) as connection:
+                records = self._records(connection)
+                redemptions = self._redemption_records(connection)
+                inventory = self._inventory_from_lots(
+                    self._owned_lots(
+                        connection, records=records, redemptions=redemptions
+                    )
+                )
+                return PolymarketLedgerStatus(
+                    order_count=len(records),
+                    open_owned_order_count=sum(
+                        record.blocks_new_exposure for record in records
+                    ),
+                    owned_position_count=len(inventory),
+                    owned_position_quantity=sum(
+                        (item.quantity for item in inventory), Decimal("0")
+                    ),
+                    unverified_fill_accounting_count=self._unverified_fill_accounting_count(
+                        connection
+                    ),
+                    unverified_redemption_accounting_count=self._unverified_redemption_accounting_count(
+                        connection
+                    ),
+                    unresolved_redemption_count=sum(
+                        record.state
+                        in {"prepared", "submitting", "submitted", "unknown"}
+                        for record in redemptions
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise PolymarketLiveError("local ledger is unavailable for status") from exc
+
     def owned_inventory(self) -> tuple[PolymarketOwnedInventory, ...]:
+        return self._inventory_from_lots(self.owned_lots())
+
+    @staticmethod
+    def _inventory_from_lots(
+        lots: tuple[PolymarketOwnedLot, ...],
+    ) -> tuple[PolymarketOwnedInventory, ...]:
         quantities: dict[tuple[str, str], Decimal] = {}
         provisional: dict[tuple[str, str], bool] = {}
-        for lot in self.owned_lots():
+        for lot in lots:
             key = (lot.market_id, lot.token_id)
             quantities[key] = quantities.get(key, Decimal("0")) + lot.quantity
             provisional[key] = provisional.get(key, False) or lot.provisional

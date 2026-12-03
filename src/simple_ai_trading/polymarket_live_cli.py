@@ -281,30 +281,14 @@ def _local_status(
         ).snapshot()
     except PolymarketLiveError:
         runtime_control = None
-    records = ledger.records()
-    inventory = ledger.owned_inventory()
-    redemptions = ledger.redemption_records()
-    unresolved = tuple(
-        record
-        for record in redemptions
-        if record.state in {"prepared", "submitting", "submitted", "unknown"}
-    )
+    status = ledger.inspect_local_status()
+    fields = asdict(status)
+    fields["owned_position_quantity"] = format(status.owned_position_quantity, "f")
     return {
         **_POLYMARKET_LIVE_STATUS_BOUNDARY,
         "ledger": str(path),
         "ledger_exists": True,
-        "order_count": len(records),
-        "open_owned_order_count": len(ledger.open_owned_order_ids()),
-        "owned_position_count": len(inventory),
-        "owned_position_quantity": format(
-            sum((item.quantity for item in inventory), Decimal("0")),
-            "f",
-        ),
-        "unverified_fill_accounting_count": (ledger.unverified_fill_accounting_count()),
-        "unverified_redemption_accounting_count": (
-            ledger.unverified_redemption_accounting_count()
-        ),
-        "unresolved_redemption_count": len(unresolved),
+        **fields,
         "runtime_state": "control_unavailable"
         if runtime_control is None
         else runtime_control.state,

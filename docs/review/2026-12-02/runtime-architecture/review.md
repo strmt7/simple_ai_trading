@@ -652,3 +652,47 @@ The JUnit SHA-256 was
 | `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |
 | `cli.py` | Configuration report and shared compact status | `f3a5f349457f43548aef2faa6598404c8da833bc` |
 | `entrypoint.py` | Shared deferred parsing and runtime command dispatch | `b5930cbe8f68c6288e04ce798f912468a540e856` |
+
+## Polymarket local status ledger snapshot
+
+The previous installed status sampled orders and inventory through separate
+connections. A synthetic fill committed after the first order read produced
+zero orders and one position in the same report. The next report showed one
+order and one position.
+
+The candidate verifies the ledger and reads orders, positions, redemptions
+and accounting counts inside one WAL read transaction. The first report
+stays at zero orders and positions when the fill lands, then the next report
+sees both. Each report closes its connection. If the file disappears after
+the initial existence check, status returns the local ledger error and
+leaves the file absent. The enrolled controller remains a separate store.
+[SQLite documentation](research.md#consistent-status-reads-during-a-writer-commit)
+
+An installed rehearsal with 4,099 audit events returned the same healthy
+fields. Audit verification ran once per report, processing 4,099 events.
+The predecessor ran six verifications and processed 24,594 events. The
+ledger's SHA-256 stayed at
+`10dd5b11fa4ee7f48effafc15c7834825b43868ab162c00c6e1a4c5825f98f13`.
+The candidate streams audit rows through the existing chain verifier.
+
+Python 3.13 passed 489 focused tests and covered all 50 changed executable
+lines. The locked Python 3.11 source environment passed 488 cases with the
+launcher provenance case excluded because that fixture has no console
+launcher. Installed Python 3.14.10 with SQLite 3.53.1 passed 201 CLI and
+ledger cases. The source checkout handles the native command registration
+case. The verified wheel SHA-256 was
+`80191126f1cc53bfd77d381e33fb7755533e38a31a3adec0adc380eea0fadea4`.
+
+The full Python 3.13 candidate suite passed 11,539 tests with 91 skips,
+eight failures and zero errors. The eight failing cases retain the same
+missing-input case digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit SHA-256 was
+`21564d47170056354a41c4ce01babcc62670e8690a8afd1f7a0efc34d785f7b0`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `polymarket_live.py` | Existing database open, WAL snapshot, audit validation, ownership aggregation and accounting predicates | `cbc723c83174769753779992a4616010bfd035da` |
+| `polymarket_live_cli.py` | Local status wire schema and runtime control storage | `0aa2dd8669afaf7a11f9ef81b05ffc2bbeefec25` |
+| `test_polymarket_live_cli.py` | Concurrent fill, closed read connections and disappeared ledger | `2ae24bdfb5f76ecdb62adbc6bc4b27e02d4570b5` |
