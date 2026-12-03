@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, replace
 from fractions import Fraction
+import sqlite3
 
 import pytest
 
@@ -217,24 +218,50 @@ def test_paired_cash_cannot_reuse_another_recorded_native_leg(tmp_path, collisio
     rounds = journal(tmp_path)
     settle(rounds, request())
     req = request(operation_id="b" * 29)
+    stored = settle(rounds, req, orders=(44, 45))
+    # Earlier versions could issue this checksum-valid completed record.
     if collision == "order":
-        settle(rounds, req, orders=(44, 42))
+        stored["second"]["orderId"] = 42
     else:
-        # A distinct native order can still repeat a trade ID from the old leg.
-        rounds.prepare(req, scope=SCOPE)
-        buy = {**receipt(req, order_id=44), "transactTime": 1100}
-        buy["fills"][0]["tradeId"] = "43"
-        record(rounds, req, buy)
-        second(rounds, req, "1")
-        sale = {
-            **receipt(req, first=False, amount="1", order_id=45),
-            "transactTime": 1101,
-        }
-        record(rounds, req, sale, first=False)
-        revision, _ = rounds.pending(scope=SCOPE)
-        rounds.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
+        stored["first"]["fills"][0]["tradeId"] = "43"
+    body = intents._json(stored)
+    with sqlite3.connect(rounds.journal.path) as db:
+        db.execute(
+            "UPDATE spot_roundtrip SET record_json=?,record_sha256=? WHERE operation_id=?",
+            (body, intents._sha(body), req.operation_id),
+        )
     with pytest.raises(OpenIntentError, match="reuses a recorded native identity"):
         history(rounds)
+    assert rounds.operation(req.operation_id, scope=SCOPE) == stored
+
+
+def test_owned_reduction_can_use_distinct_receipts_with_undated_prior_cash(tmp_path):
+    rounds = journal(tmp_path)
+    settle(rounds, request(), times=(None, None))
+    # An existing owner's unique close can be recorded against its original pair.
+    req = request(operation_id="b" * 29)
+    stored = settle(rounds, req, orders=(44, 45))
+    assert stored["phase"] == "COMPLETE"
+    with pytest.raises(OpenIntentError, match="chronological"):
+        history(rounds)
+
+
+def test_identity_comparison_requires_the_original_execution_scope(tmp_path):
+    rounds = journal(tmp_path)
+    settle(rounds, request())
+    req = request(operation_id="b" * 29)
+    rounds.prepare(req, scope=SCOPE)
+    record(rounds, req, receipt(req, order_id=44))
+    _, pending = rounds.pending(scope=SCOPE)
+    foreign = replace(SCOPE, credential_fingerprint="d" * 64)
+    with position_transaction(journal(tmp_path / "absent").journal, create=False) as tx:
+        with pytest.raises(OpenIntentError, match="original transaction"):
+            intents.verify_roundtrip_ownership(tx, pending)
+    with position_transaction(rounds.journal, create=False) as tx:
+        with pytest.raises(OpenIntentError, match="another execution scope"):
+            intents.verify_roundtrip_ownership(
+                tx, {**pending, "scope": asdict(foreign)}
+            )
 
 
 def test_ordinary_native_legs_share_id_scope_with_paired_cash(tmp_path):

@@ -877,3 +877,43 @@ def test_repeated_cancel_recovery_releases_owned_locks_and_native_handles(
     assert max(row[0] for row in observations) <= observations[0][0] + 2
     assert max(row[1] for row in observations) == observations[0][1]
     assert max(row[2] for row in observations) <= observations[0][2] + 8 * 1024**2
+
+
+def test_owned_sale_rechecks_original_order_in_the_final_sdk_callback(
+    tmp_path, monkeypatch
+):
+    gateway, req, client, control = setup(tmp_path)
+    first = gateway.submit_first(req)["first"]
+    control.request_stop(reason="offline-confirmed-stop")
+    original = client.place_order
+
+    def with_new_ledger_claim(*args, **kwargs):
+        trade = ClosedTrade(
+            id="independently-recorded",
+            symbol="BTCUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            exit_price=100,
+            leverage=1,
+            opened_at_ms=1,
+            closed_at_ms=2,
+            realized_pnl=0,
+            realized_pnl_pct=0,
+            dry_run=False,
+            open_exchange_order_id=str(first["orderId"]),
+        )
+        with position_transaction(
+            gateway.journal.journal, write=True, create=False
+        ) as tx:
+            tx.replace({"ledger.json": PositionsStore._encode([asdict(trade)])})
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(client, "place_order", with_new_ledger_claim)
+    with pytest.raises(OpenIntentError, match="reuses a recorded native identity"):
+        gateway.submit_second(req.operation_id, amount="1")
+    assert len(client.writes) == 1
+    _, pending = gateway.journal.pending(scope=SCOPE)
+    assert pending["phase"] == "SECOND_UNKNOWN" and pending["second"] is None
+    assert control.snapshot().state == "stop_requested"

@@ -13,6 +13,7 @@ from contextlib import closing
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 import hashlib
+from itertools import chain
 import json
 import re
 import sqlite3
@@ -23,9 +24,10 @@ from .binance_close_intents import unresolved_close_count
 from .binance_execution_scope import BinanceExecutionScope, parse_execution_id
 from .binance_open_intents import BinanceOpenIntentJournal, OpenIntentError
 from .binance_order_responses import MarketOrderBinding, SpotQuoteOrderBinding
+from .binance_spot_cash import recorded_spot_identities
 from .binance_spot_receipts import exact_spot_wire_quantity
 from .binance_terminal_fills import _decimal, _time, execution_id
-from .position_transactions import position_transaction
+from .position_transactions import PositionTransaction, position_transaction
 
 
 _PHASES = {
@@ -251,6 +253,47 @@ def _require_distinct_legs(first: dict, second: dict) -> None:
     second_order, second_trades = _native_ids(second)
     if first_order == second_order or not first_trades.isdisjoint(second_trades):
         raise OpenIntentError("roundtrip native identity belongs to its first leg")
+
+
+def _paired_identities(record: dict) -> set[tuple[str, str, str]]:
+    symbol = record["request"]["symbol"]
+    identities = set()
+    for leg in ("first", "second"):
+        if (order := record[leg]) is not None:
+            order_id, trades = _native_ids(order)
+            identities.add((symbol, "order", order_id))
+            identities.update((symbol, "trade", identity) for identity in trades)
+    return identities
+
+
+def _require_unclaimed(
+    claims: set[tuple[str, str, str]], occupied: set[tuple[str, str, str]]
+) -> None:
+    if not claims.isdisjoint(occupied):
+        raise OpenIntentError("paired Spot leg reuses a recorded native identity")
+
+
+def verify_roundtrip_ownership(transaction: PositionTransaction, record: dict) -> None:
+    """Check receipt ownership independently of historical cash, fees and marks."""
+    from .positions import PositionsStore
+
+    claims = _paired_identities(record)
+    if not claims:
+        return
+    connection = transaction.connection
+    if connection is None or not connection.in_transaction:
+        raise OpenIntentError("paired Spot ownership requires the original transaction")
+    snapshot = PositionsStore(transaction.root).snapshot_from_transaction(
+        transaction, strict=True
+    )
+    _require_unclaimed(claims, recorded_spot_identities(chain(*snapshot)))
+    for request, previous in completed_roundtrips(connection):
+        if previous["scope"] != record["scope"]:
+            raise OpenIntentError(
+                "paired Spot history belongs to another execution scope"
+            )
+        if request.symbol == record["request"]["symbol"]:
+            _require_unclaimed(claims, _paired_identities(previous))
 
 
 def _policy_digest(value: object) -> bool:
@@ -594,11 +637,13 @@ def roundtrip_pending(connection: sqlite3.Connection) -> dict | None:
 
 
 def _save(
-    connection: sqlite3.Connection, record: dict, *, complete: bool = False
+    transaction: PositionTransaction, record: dict, *, complete: bool = False
 ) -> int:
     request = _validate_record(record)
     if complete is not (record["phase"] == "COMPLETE"):
         raise OpenIntentError("roundtrip completion differs from its phase")
+    verify_roundtrip_ownership(transaction, record)
+    connection = transaction.connection
     body = _json(record)
     checksum = _sha(body)
     connection.execute(
@@ -743,7 +788,7 @@ class SpotRoundtripJournal:
             }
             if opening_admission is not None:
                 _bind_opening_policy(record, "first", opening_admission(transaction))
-            return _save(connection, record)
+            return _save(transaction, record)
 
     def pending(
         self, *, scope: BinanceExecutionScope, verify=None
@@ -855,7 +900,7 @@ class SpotRoundtripJournal:
                     "roundtrip changed during preflight or observation"
                 )
             complete = change(record, transaction)
-            return _save(connection, record, complete=complete)
+            return _save(transaction, record, complete=complete)
 
     def record_order(
         self,

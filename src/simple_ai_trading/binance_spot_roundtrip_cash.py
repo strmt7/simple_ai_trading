@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING
 
 from .assets import symbol_base_for_supported_quote
 from .binance_open_intents import OpenIntentError
-from .binance_spot_cash import spot_trade_facts
+from .binance_spot_cash import recorded_spot_identities
 from .binance_spot_roundtrip_intents import (
     SpotRoundtripRequest,
-    _native_ids,
     _order_event_ms,
+    _paired_identities,
     _require_distinct_legs,
+    _require_unclaimed,
     completed_roundtrips,
     roundtrip_commissions,
     roundtrip_movements,
@@ -53,27 +54,12 @@ def matched_cash_settlement(
     return QuoteCashSettlement(request.symbol, opened, closed, movements[request.quote])
 
 
-def _ordinary_identities(snapshot: tuple[list[OpenPosition], list[ClosedTrade]]):
-    orders, trades = set(), set()
-    for lot in chain(*snapshot):
-        if lot.dry_run is not False or lot.market_type.strip().lower() != "spot":
-            continue
-        symbol = lot.symbol.strip().upper()
-        for field in ("open_exchange_order_id", "close_exchange_order_id"):
-            if order_id := getattr(lot, field, ""):
-                orders.add((symbol, order_id))
-        for field in ("spot_entry_cash_receipt", "spot_close_cash_receipt"):
-            trades.update(
-                (symbol, identity)
-                for identity in spot_trade_facts(getattr(lot, field, ""))
-            )
-    return orders, trades
-
-
 def paired_cash_history(
     journal: BinanceOpenIntentJournal,
     transaction: PositionTransaction,
     snapshot: tuple[list[OpenPosition], list[ClosedTrade]],
+    *,
+    pending: dict | None = None,
 ) -> tuple[QuoteCashSettlement, ...]:
     """Bind each settlement once to the same journal, snapshot and native identities."""
     connection = transaction.connection
@@ -81,26 +67,22 @@ def paired_cash_history(
         return ()
     records = completed_roundtrips(connection)
     first = next(records, None)
-    if first is None:
+    pending_ids = _paired_identities(pending) if pending is not None else set()
+    if first is None and not pending_ids:
         return ()
     scope = asdict(journal._original_scope(connection))
-    seen_orders, seen_trades = _ordinary_identities(snapshot)
+    occupied = recorded_spot_identities(chain(*snapshot))
+    _require_unclaimed(pending_ids, occupied)
+    occupied.update(pending_ids)
     result = []
-    for request, record in chain((first,), records):
+    for request, record in chain((first,) if first is not None else (), records):
         if record["scope"] != scope:
             raise OpenIntentError("paired Spot cash belongs to another execution scope")
         movements = roundtrip_movements(request, record)
         settled = matched_cash_settlement(request, record, movements)
-        for order in (record["first"], record["second"]):
-            order_id, trade_ids = _native_ids(order)
-            identity = (request.symbol, order_id)
-            trades = {(request.symbol, item) for item in trade_ids}
-            if identity in seen_orders or not trades.isdisjoint(seen_trades):
-                raise OpenIntentError(
-                    "paired Spot cash reuses a recorded native identity"
-                )
-            seen_orders.add(identity)
-            seen_trades.update(trades)
+        identities = _paired_identities(record)
+        _require_unclaimed(identities, occupied)
+        occupied.update(identities)
         result.append(settled)
     return tuple(result)
 
@@ -113,16 +95,16 @@ def paired_cash_for_policy(
     symbol: str,
 ) -> tuple[tuple[QuoteCashSettlement, ...], Fraction]:
     """Reserve already paid quote fees while the pair is still open."""
-    settlements = paired_cash_history(journal, transaction, snapshot)
     connection = transaction.connection
     active = roundtrip_pending(connection) if connection is not None else None
-    if active is None:
-        return settlements, Fraction(0)
-    if active["scope"] != asdict(journal._original_scope(connection)):
+    if active is not None and active["scope"] != asdict(
+        journal._original_scope(connection)
+    ):
         raise OpenIntentError(
             "active paired Spot cash belongs to another execution scope"
         )
-    fees = roundtrip_commissions(active)
+    settlements = paired_cash_history(journal, transaction, snapshot, pending=active)
+    fees = roundtrip_commissions(active) if active is not None else {}
     if not fees:
         return settlements, Fraction(0)
     base = symbol_base_for_supported_quote(symbol)

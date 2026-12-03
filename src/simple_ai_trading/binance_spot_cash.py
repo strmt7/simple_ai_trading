@@ -60,6 +60,26 @@ def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Dec
     }
 
 
+def recorded_spot_identities(
+    inventory: Iterable[OpenPosition | ClosedTrade],
+) -> set[tuple[str, str, str]]:
+    """Native order and trade identities on all ordinary Spot lots."""
+    identities = set()
+    for lot in inventory:
+        if lot.dry_run is not False or lot.market_type.strip().lower() != "spot":
+            continue
+        symbol = lot.symbol.strip().upper()
+        for field in ("open_exchange_order_id", "close_exchange_order_id"):
+            if order_id := getattr(lot, field, ""):
+                identities.add((symbol, "order", order_id))
+        for field in ("spot_entry_cash_receipt", "spot_close_cash_receipt"):
+            identities.update(
+                (symbol, "trade", trade_id)
+                for trade_id in spot_trade_facts(getattr(lot, field, ""))
+            )
+    return identities
+
+
 def verify_spot_open_identities(
     inventory: Iterable[OpenPosition | ClosedTrade],
     opening: OpenPosition,

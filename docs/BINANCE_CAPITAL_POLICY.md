@@ -132,8 +132,11 @@ loss-streak limit uses the largest possible trailing streak for that timestamp.
 A residual base or fee-asset movement, missing native terminal time, missing
 fill ID, or conflicting recorded native identity leaves paired cash unqualified.
 The operator can inspect the original operation and its exact asset movements.
-New risk requires qualified history. Owned exits and exact recovery preserve
-their separate authority. Synchronous replay accepts up to 4,096 completed
+New risk requires qualified history and valid ownership of any observed pending
+legs. The second SELL checks its original receipt against the completed pairs and
+ordinary Spot ledger at the SDK boundary. Cash chronology and ownership are
+checked independently so uniquely owned reductions can proceed with undated
+historical cash. Synchronous replay accepts up to 4,096 completed
 pairs and 16 MiB of canonical records. Larger histories require a qualified
 checkpoint of their original receipts. [Installed replay and limitations](review/2026-12-02/paired-spot-cash/review.md#settled-quote-cash-in-opening-policy)
 

@@ -163,3 +163,55 @@ installed Python 3.14 job passed 126 cases with 16 optional skips.
 | `binance_capital_policy.py` | Transactional policy admission through decision | `764cfe7284011fe33ffe5be126cfacd2657c8f03` |
 | `binance_capital_state.py` | Complete supplied-snapshot evaluation | `3ebda257ad56a0c8660156e85abca0cdbb2ef1d4` |
 | `autonomous.py` | Signed loss guard and owned management | `6901f33ebefabb482ee14439b3fc0c897c76fa5e` |
+
+## Native order and trade ownership across pairs
+
+The installed predecessor `5f05782de` completed a second synthetic pair
+when its first acknowledgement repeated a native order or trade ID from
+the previous pair. Both directions accepted both kinds of conflicting
+evidence and attempted four native submissions in total. The candidate kept
+the second pair at `FIRST_UNKNOWN` and stopped after three submissions in
+all four cases.
+
+The journal checks observed identities by symbol against ordinary Spot lots
+and completed pairs in the same position transaction. Its signed cash
+projection applies the same checks to older pending records. The final SDK
+callback repeats ownership verification before a receipt-owned second SELL.
+A test inserted a competing ordinary ledger claim after local reservation.
+The callback refused the sale while retaining `SECOND_UNKNOWN` and Stop.
+The command tests cover both directions, both legs and both types of repeated
+ID. In all eight cases an exact read recovered the uniquely owned receipt
+and completion needed no repeat submission.
+
+An installed wheel built from the older Git tree wrote three original
+SQLite journals. The installed candidate refused policy evaluation and
+either second-leg reservation or local completion where applicable. It
+preserved all three journals byte for byte.
+
+| Original recorded phase | Original and reopened database SHA-256 |
+| --- | --- |
+| First leg terminal | `5e399eca11976481ed4b69311d57d2841bbce5f9c420d75a6726a8194552f8b9` |
+| Second leg terminal | `2f9552aee6c30c663c33376514da8707a76794a9c4d238a9813974bbe76a3472` |
+| Complete | `43e815547a477bbc4fb8f67be6671237ac372a56d1b2320e910883f8dc99c57f` |
+
+Python 3.13 passed 842 focused cases with two skips and covered all 61
+changed executable lines. Locked Python 3.11.18 and installed Python
+3.14.10 with SQLite 3.53.1 each passed 307 cases with one skip. The
+wheel built from the matching source archive had SHA-256
+`2cda50c3ea783dd85e671ac0202f7c8864acd2bcff679aab70e1ca9b125a86b6`.
+
+The synthetic lifecycle completed 24 interrupted pairs with 48 native
+submissions, 48 recovery reads and zero net quote movement. A separate
+4,096-pair rehearsal read 5,017,592 canonical bytes, refused a duplicate in
+the last record and measured 0.669 s for the ownership check and 1.112 s
+for settled-cash replay on the test host. Larger histories need a bounded
+ownership lookup independent of cash replay. The ordinary Spot writer
+still needs equivalent verification for a claim that arrives after a paired
+receipt is persisted.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `binance_spot_cash.py` | Native order and trade IDs on ordinary Spot lots | `0636377ad8c705cefba10701bebf43ff720451d0` |
+| `binance_spot_roundtrip_intents.py` | Receipt validation, transactional ownership and preservation | `f848484bb6520ad0618f5fc0370ea64b69ab1aca` |
+| `binance_spot_roundtrip_execution.py` | Final SDK dispatch of a receipt-owned sale | `136b024fb53dd1be9a8aab6648a2aa6972fb15a8` |
+| `binance_spot_roundtrip_cash.py` | Shared occupied IDs across pending and completed receipts | `c15ded7aeef2cc28bdd780e6918b7be66fa8b68b` |

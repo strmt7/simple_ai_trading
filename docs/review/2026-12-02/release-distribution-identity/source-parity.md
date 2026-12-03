@@ -54,8 +54,15 @@ The full local Python 3.13 suite reported 11,459 passes, 91 skips, nine
 failures and zero errors. Eight cases require the previously identified
 original study inputs. The ninth explicitly checks that the current
 commit, index and working copy agree on `pyproject.toml`. It detected the
-staged discovery setting. The JUnit SHA-256 is
+staged discovery setting, then passed on clean `348183af8`. The staged
+JUnit SHA-256 is
 `fa887fff8e8c973ca8e635c72d7e13f772a4c2dc2ef3b8fb9ddc86cdeae3de7a`.
+
+Hosted Linux at `348183af8` passed 11,427 cases with 98 skips, zero
+errors and the same eight original-input failures. Windows passed its 840
+terminal and recovery cases and 312 Polymarket cases. Installed Python 3.14
+passed 126 cases with 16 optional skips.
+[Hosted runs](https://github.com/strmt7/simple_ai_trading/actions/runs/46950849125)
 
 A separate omission rehearsal removed only the top-level `PKG-INFO` from
 the valid sdist. The builder still accepted it. Require and compare core

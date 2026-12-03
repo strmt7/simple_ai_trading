@@ -29,6 +29,7 @@ from .binance_spot_roundtrip_intents import (
     SpotRoundtripRequest,
     _movements,
     _validate_record,
+    verify_roundtrip_ownership,
 )
 from .binance_terminal_fills import _decimal
 from .positions import PositionsStore
@@ -193,6 +194,8 @@ class SpotRoundtripExecution:
                         "prepared roundtrip policy binding is missing"
                     )
                 opening_admission(transaction, expected_head_sha256=digest)
+            elif not first:
+                verify_roundtrip_ownership(transaction, current)
 
         def before_dispatch() -> None:
             if self.journal.pending(scope=scope, verify=verify) is None:

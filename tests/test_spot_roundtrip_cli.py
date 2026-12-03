@@ -1075,3 +1075,42 @@ def test_mutated_client_configuration_returns_no_provider_or_credential_text(
         payload
     ) and runtime.api_secret not in json.dumps(payload)
     factory.assert_not_called()
+
+
+@pytest.mark.parametrize("leg", [1, 2])
+@pytest.mark.parametrize("identity", ["order", "trade"])
+@pytest.mark.parametrize("mode", ["buy-sell", "sell-buy"])
+def test_conflicting_native_identity_preserves_exact_recovery(
+    context, monkeypatch, mode, identity, leg
+):
+    root, _, _, _, venue = context
+    venue.schedule = replace(SCHEDULE, standard=ZERO)
+    assert command(context)[0] == 0
+    prior_orders = list(venue.orders.values())
+    native_fill = venue.fill
+
+    def reused_identity(side, amount, client_id):
+        order = native_fill(side, amount, client_id)
+        if len(venue.writes) == 2 + leg:
+            previous = next(row for row in prior_orders if row["side"] == side)
+            if identity == "order":
+                order["orderId"] = previous["orderId"]
+            else:
+                order["fills"][0]["tradeId"] = previous["fills"][0]["tradeId"]
+        return order
+
+    monkeypatch.setattr(venue, "fill", reused_identity)
+    options = {"quantity": "1", "quote_budget": None} if mode == "sell-buy" else {}
+    operation = "b" * 29
+    code, state = command(context, operation_id=operation, **options)
+    assert code == 2
+    assert state["phase"] == ("FIRST_UNKNOWN" if leg == 1 else "SECOND_UNKNOWN")
+    assert len(venue.writes) == 2 + leg
+    journal = SpotRoundtripJournal(PositionsStore(root).opening_intents)
+    revision, pending = journal.pending(scope=SCOPE)
+    assert pending["first" if leg == 1 else "second"] is None
+    assert command(context, "recover", operation_id=operation)[0] == 0
+    assert journal.pending(scope=SCOPE)[0] == revision + 1
+    assert len(venue.writes) == 2 + leg
+    code, final = command(context, "continue", operation_id=operation)
+    assert code == 0 and final["phase"] == "COMPLETE" and len(venue.writes) == 4
