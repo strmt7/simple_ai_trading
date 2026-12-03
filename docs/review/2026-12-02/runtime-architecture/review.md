@@ -2157,3 +2157,33 @@ The installed console script and module returned identical recovery help.
 | `binance_recovery_reads.py` | `0cb80c548eb9ab8c2e5c678aba3ec762dde37a61` |
 | Offline wheel | `5c27b38f37dd8e291ffe22ebea8730fc21f269d3484b3f20ea5346bf466790a0` |
 | Offline source archive | `47e6fde4fd10b2c1d7aafe64a255b3dc61dfa2c77b7e014184070976032780ba` |
+
+## Indexed continuation for pending closes
+
+Continuation now uses a direct range on the existing binary client-ID
+index. The previous optional-cursor expression scanned from the start
+of the index, and the command counted unresolved rows before selecting
+the page. The listing now checks the journal schema separately from the
+count used in status and admission. A journal without a close table
+returns an empty page. Unknown schemas and damaged page rows remain
+unavailable. The first page starts at the beginning of the index.
+[SQLite query planner](https://sqlite.org/optoverview.html#where_clause_analysis) · [Operator listing](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+A synthetic journal with 50,000 recorded closes and 100 pending closes
+returned the same 36 IDs on the continuation page. The previous path
+executed at least 401,100 SQLite virtual-machine instructions. The new
+path used fewer than 400 on SQLite 3.46.1 and 3.53.1. The progress handler
+sampled every 100 instructions. The plan reported an index range search.
+
+The recovery suite passed 565 tests on Python 3.13 and skipped two
+Windows-only process-counter cases. The focused closing suite passed
+205 tests on locked Python 3.11 and 205 on the installed Python 3.14
+wheel, with one Windows-only skip each. All 12 changed executable lines
+were covered. The distributions matched the staged code and source metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application.py` | `6836b2503ae9478b01cbb9b52a02cd4ac87c6542` |
+| `binance_close_intents.py` | `920478117ad8b262b9d6fbc4dae2ca7b15b3856e` |
+| Offline wheel | `33d219bb7628ac84ce1cf55ac4473c16ba54de6d1f161e764b21a0a138638d16` |
+| Offline source archive | `3f5b6fa3d93210f4449623ab5d7baf11e2e14defd9718efe20e6f7007b28fe80` |

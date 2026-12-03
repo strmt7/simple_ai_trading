@@ -14,6 +14,7 @@ import sqlite3
 
 from .binance_close_intents import (
     _request,
+    has_close_intent_table,
     unresolved_close_count,
     validate_closing_client_id,
 )
@@ -105,14 +106,16 @@ def pending_closing_client_ids(
         with closing(store.opening_intents._connect()) as connection:
             connection.execute("BEGIN")
             store.opening_intents._bind_scope(connection, scope)
-            if not unresolved_close_count(connection):
+            if not has_close_intent_table(connection):
                 return (), None
+            query = "SELECT client_id, state FROM close_intent WHERE state IS NOT 'RECORDED' "
+            parameters: tuple[str | int, ...] = (_PENDING_PAGE_SIZE + 1,)
+            if cursor is not None:
+                query += "AND client_id COLLATE BINARY > ? "
+                parameters = (cursor, *parameters)
             rows = connection.execute(
-                "SELECT client_id, state FROM close_intent "
-                "WHERE state IS NOT 'RECORDED' "
-                "AND (? IS NULL OR client_id COLLATE BINARY > ?) "
-                "ORDER BY client_id COLLATE BINARY LIMIT ?",
-                (cursor, cursor, _PENDING_PAGE_SIZE + 1),
+                query + "ORDER BY client_id COLLATE BINARY LIMIT ?",
+                parameters,
             ).fetchall()
             client_ids = tuple(validate_closing_client_id(row[0]) for row in rows)
             if len(set(client_ids)) != len(client_ids) or any(

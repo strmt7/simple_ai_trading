@@ -1,6 +1,7 @@
 """Local recovery commands must not construct a venue client or reinterpret scope."""
 
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 from simple_ai_trading import cli
 from simple_ai_trading import binance_close_application_cli as module
 from simple_ai_trading.binance_execution_storage import BinanceExecutionStorage
+from simple_ai_trading.binance_open_intents import BinanceOpenIntentJournal
 from simple_ai_trading.binance_runtime_control import BinanceRuntimeControl
 from test_binance_close_application import CLIENT_ID, stage
 
@@ -143,6 +145,74 @@ def test_pending_list_has_stable_pages_for_unresolved_ids(
     assert continuation["next_after_client_order_id"] is None
 
 
+def test_pending_list_continuation_skips_recorded_history(
+    tmp_path, enrolled_binance_runtime, monkeypatch, capsys
+):
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    with closing(sqlite3.connect(store.opening_intents.path)) as connection, connection:
+        connection.executemany(
+            "INSERT INTO close_intent VALUES (?, 'fixture', '{}', ?)",
+            (
+                (f"sait-c-page-{index:05d}", "RECORDED" if index < 4000 else "UNKNOWN")
+                for index in range(4100)
+            ),
+        )
+    original_connect = BinanceOpenIntentJournal._connect
+    instructions = 0
+
+    def count_instructions():
+        nonlocal instructions
+        instructions += 100
+        return 0
+
+    def connect_with_progress(journal, *args, **kwargs):
+        connection = original_connect(journal, *args, **kwargs)
+        connection.set_progress_handler(count_instructions, 100)
+        return connection
+
+    monkeypatch.setattr(BinanceOpenIntentJournal, "_connect", connect_with_progress)
+    assert (
+        cli.main(
+            [
+                "recover-close",
+                "--data-dir",
+                str(store.root),
+                "--list-pending",
+                "--after-client-order-id",
+                "sait-c-page-04063",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["pending_client_order_ids"] == [
+        f"sait-c-page-{index:05d}" for index in range(4064, 4100)
+    ]
+    assert result["next_after_client_order_id"] is None
+    assert 0 < instructions < 5_000
+
+
+def test_pending_list_preserves_a_legacy_journal_without_a_close_table(
+    tmp_path, enrolled_binance_runtime, capsys
+):
+    store, _, _ = stage(tmp_path, enrolled_binance_runtime)
+    journal = store.opening_intents
+    with closing(sqlite3.connect(journal.path)) as connection, connection:
+        connection.execute("DROP TABLE close_intent")
+    before = journal.path.read_bytes()
+    assert (
+        cli.main(
+            ["recover-close", "--data-dir", str(store.root), "--list-pending", "--json"]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["pending_client_order_ids"] == []
+    assert result["next_after_client_order_id"] is None
+    assert journal.path.read_bytes() == before
+
+
 @pytest.mark.parametrize(
     "flags",
     [
@@ -166,7 +236,9 @@ def test_list_options_are_validated_before_the_journal_is_read(
     assert json.loads(capsys.readouterr().err)["status"] == "blocked"
 
 
-@pytest.mark.parametrize("damage", ["invalid_client", "invalid_state"])
+@pytest.mark.parametrize(
+    "damage", ["invalid_client", "invalid_state", "invalid_schema"]
+)
 def test_pending_list_rejects_damaged_journal_without_disclosing_values(
     tmp_path, enrolled_binance_runtime, capsys, damage
 ):
@@ -174,6 +246,8 @@ def test_pending_list_rejects_damaged_journal_without_disclosing_values(
     with sqlite3.connect(store.opening_intents.path) as connection:
         if damage == "invalid_client":
             connection.execute("UPDATE close_intent SET client_id='PRIVATE-SENTINEL'")
+        elif damage == "invalid_schema":
+            connection.execute("ALTER TABLE close_intent ADD COLUMN extra TEXT")
         else:
             connection.execute("PRAGMA ignore_check_constraints=ON")
             connection.execute("UPDATE close_intent SET state='PRIVATE-SENTINEL'")

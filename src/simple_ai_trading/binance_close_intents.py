@@ -33,15 +33,30 @@ def validate_closing_client_id(client_id: object) -> str:
     return client_id
 
 
-def unresolved_close_count(connection: sqlite3.Connection) -> int:
-    """Read optional closing obligations without creating or repairing tables."""
+def has_close_intent_table(connection: sqlite3.Connection) -> bool:
+    """Check whether the current journal has the recognized close intent table.
+
+    Args:
+        connection: Connection holding the caller's journal snapshot.
+
+    Returns:
+        True for the known table, or False for a journal without that table.
+
+    Raises:
+        OpenIntentError: The table is present with an unrecognized schema.
+    """
     columns = tuple(
         row[1] for row in connection.execute("PRAGMA table_info(close_intent)")
     )
-    if not columns:
-        return 0
-    if columns != _COLUMNS:
+    if columns and columns != _COLUMNS:
         raise OpenIntentError("closing intent schema is not recognized")
+    return bool(columns)
+
+
+def unresolved_close_count(connection: sqlite3.Connection) -> int:
+    """Read optional closing obligations without creating or repairing tables."""
+    if not has_close_intent_table(connection):
+        return 0
     return connection.execute(
         "SELECT COUNT(*) FROM close_intent WHERE state IS NOT 'RECORDED'"
     ).fetchone()[0]
