@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
@@ -262,3 +264,59 @@ def run_close_recovery(
         )
     _read_payload(payload, progress)
     return 2, payload
+
+
+def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> int:
+    """Render the operator result without loading strategy handlers."""
+    status, payload = run_close_recovery(args, load_runtime_fn=load_runtime_fn)
+    output = sys.stdout if status == 0 else sys.stderr
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2), file=output)
+    else:
+        print(f"recover-close: {payload['status']} - {payload['message']}", file=output)
+        if status == 0 and payload["action"] == "list_pending":
+            for client_id in payload["pending_client_order_ids"]:
+                print(f"  {client_id}", file=output)
+            if payload["next_after_client_order_id"] is not None:
+                print(
+                    f"  next_after_client_order_id={payload['next_after_client_order_id']}",
+                    file=output,
+                )
+        elif status == 0 and payload["action"] == "inspect":
+            print(
+                f"  {payload['market_type']} {payload['venue_origin']} client={payload['client_order_id']}",
+                file=output,
+            )
+            print(
+                f"  local_intent={payload['local_intent_state']} application_receipt={'committed' if payload['application_recorded'] else 'absent'}",
+                file=output,
+            )
+            print(f"  scope_sha256={payload['execution_scope_sha256']}", file=output)
+            print(f"  request_sha256={payload['request_sha256']}", file=output)
+            print(
+                f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
+                file=output,
+            )
+        elif status == 0 and payload["action"] == "collect":
+            print(
+                f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",
+                file=output,
+            )
+            print(f"  recovery_sha256={payload['recovery_sha256']}", file=output)
+        elif status == 0:
+            result = payload["result"]
+            print(
+                f"  terminal={result['terminal_status']} executed={result['executed_quantity']} remaining={result['remaining_quantity']}",
+                file=output,
+            )
+        elif payload["application_outcome"] == "unknown":
+            print(
+                "  Application may have committed. Inspect and retry this application; do not resubmit its order.",
+                file=output,
+            )
+        elif payload["action"] == "collect":
+            print(
+                f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}; inspect retained state before retrying; never resubmit the order.",
+                file=output,
+            )
+    return status

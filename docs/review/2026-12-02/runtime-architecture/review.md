@@ -696,3 +696,50 @@ The JUnit SHA-256 was
 | `polymarket_live.py` | Existing database open, WAL snapshot, audit validation, ownership aggregation and accounting predicates | `cbc723c83174769753779992a4616010bfd035da` |
 | `polymarket_live_cli.py` | Local status wire schema and runtime control storage | `0aa2dd8669afaf7a11f9ef81b05ffc2bbeefec25` |
 | `test_polymarket_live_cli.py` | Concurrent fill, closed read connections and disappeared ledger | `2ae24bdfb5f76ecdb62adbc6bc4b27e02d4570b5` |
+
+## Binance local recovery without strategy imports
+
+The installed predecessor loaded the strategy CLI before inspecting a
+retained Binance opening or close. Both commands exited before reading the
+original profile when the numerical command modules were unavailable.
+The installed entry point now dispatches to the existing recovery
+modules. The legacy Python functions delegate to those same renderers.
+The action-specific checks still control configured account reads,
+retained evidence application and rearm.
+
+The installed Python 3.14 comparison ran opening inspection, close
+inspection and pending close listing against two enrolled synthetic
+profiles selected through the native profile environment. All six text
+and JSON reports matched the predecessor byte for byte. The original
+journals kept their SHA-256 digests. Import timing entries fell from
+1,382 to 415 for opening inspection and from 1,383 to 416 for both close
+views. The candidate loaded neither the strategy CLI nor NumPy in those
+processes. Fresh processes with numerical and optional venue modules
+blocked still returned the retained recovery digest or exact pending ID.
+The generated Windows command contract header matched the tracked header.
+
+Python 3.13 passed 722 focused tests with four skips. A separate cached
+collection text check passed through the installed entry-point code path.
+Together they covered all 50 changed executable lines. Locked Python
+3.11 passed 205 recovery tests with one skip. Its fixture omits the
+console launcher, whose provenance case passed in the full source scope.
+Installed Python 3.14 passed 68 recovery and dispatch cases.
+
+The wheel and source archive matched the staged application and verified
+package metadata. The wheel SHA-256 was
+`e7c76173c8ff7b2302b261aea5bb31b826f7fa6560748011d77197eff3aeb8dd`.
+
+The full Python 3.13 candidate suite passed 11,542 tests with 91 skips,
+eight failures and zero errors. The eight failing cases retain the same
+missing-input case digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit SHA-256 was
+`f446979381da52bd6d4fdbac789a571f66179044da601dd749a9c6a806c43e35`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `entrypoint.py` | Native profile selection and deferred recovery callbacks | `ae515f7a5a3aa6d75c35189fa64daeef710b0937` |
+| `cli.py` | Compatibility delegates and runtime loader binding | `854c116bca7d044b3eab46758fbb4b16b1e6723b` |
+| `binance_open_recovery_cli.py` | Original opening inspection, authenticated collection and rendering | `cf6303f24b1592efe9a074e6b58b2cb1984a25f3` |
+| `binance_close_application_cli.py` | Pending close selection, original request, receipt validation and rendering | `8b3fce8a7f41493ed2095fbba590853e654d1480` |

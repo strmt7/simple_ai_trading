@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 
 from .api import BinanceAPIError
 from .binance_open_intents import OpenIntentError
@@ -189,3 +191,25 @@ def run_open_recovery(
             if payload.get("retained_evidence") is False:
                 payload["retained_evidence"] = None
         return 2, payload
+
+
+def command_recover_open(args: argparse.Namespace, *, load_runtime_fn=None) -> int:
+    """Render the operator result without loading strategy handlers."""
+    status, payload = run_open_recovery(args, load_runtime_fn=load_runtime_fn)
+    output = sys.stdout if status == 0 else sys.stderr
+    if args.json:
+        print(json.dumps(payload, indent=2), file=output)
+    else:
+        print(payload["message"], file=output)
+        if status == 0 and payload.get("client_order_id") is not None:
+            print(
+                f"  {payload['market_type']} {payload['symbol']} client={payload['client_order_id']}",
+                file=output,
+            )
+            print(f"  scope_sha256={payload['execution_scope_sha256']}", file=output)
+            print(f"  request_sha256={payload['request_sha256']}", file=output)
+            print(
+                f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
+                file=output,
+            )
+    return status

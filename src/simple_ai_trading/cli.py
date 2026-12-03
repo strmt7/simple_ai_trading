@@ -4209,80 +4209,15 @@ def command_risk(args: argparse.Namespace) -> int:
 
 
 def command_recover_open(args: argparse.Namespace) -> int:
-    from .binance_open_recovery_cli import run_open_recovery
+    from .binance_open_recovery_cli import command_recover_open as recover_open
 
-    status, payload = run_open_recovery(args, load_runtime_fn=load_runtime)
-    output = sys.stdout if status == 0 else sys.stderr
-    if args.json:
-        print(json.dumps(payload, indent=2), file=output)
-    else:
-        print(payload["message"], file=output)
-        if status == 0 and payload.get("client_order_id") is not None:
-            print(
-                f"  {payload['market_type']} {payload['symbol']} client={payload['client_order_id']}",
-                file=output,
-            )
-            print(f"  scope_sha256={payload['execution_scope_sha256']}", file=output)
-            print(f"  request_sha256={payload['request_sha256']}", file=output)
-            print(
-                f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
-                file=output,
-            )
-    return status
+    return recover_open(args, load_runtime_fn=load_runtime)
 
 
 def command_recover_close(args: argparse.Namespace) -> int:
-    from .binance_close_application_cli import run_close_recovery
+    from .binance_close_application_cli import command_recover_close as recover_close
 
-    status, payload = run_close_recovery(args, load_runtime_fn=load_runtime)
-    output = sys.stdout if status == 0 else sys.stderr
-    if getattr(args, "json", False):
-        print(json.dumps(payload, indent=2), file=output)
-    else:
-        print(f"recover-close: {payload['status']} - {payload['message']}", file=output)
-        if status == 0 and payload["action"] == "list_pending":
-            for client_id in payload["pending_client_order_ids"]:
-                print(f"  {client_id}", file=output)
-            if payload["next_after_client_order_id"] is not None:
-                print(
-                    f"  next_after_client_order_id={payload['next_after_client_order_id']}",
-                    file=output,
-                )
-        elif status == 0 and payload["action"] == "inspect":
-            print(
-                f"  {payload['market_type']} {payload['venue_origin']} client={payload['client_order_id']}",
-                file=output,
-            )
-            print(
-                f"  local_intent={payload['local_intent_state']} application_receipt={'committed' if payload['application_recorded'] else 'absent'}",
-                file=output,
-            )
-            print(f"  scope_sha256={payload['execution_scope_sha256']}", file=output)
-            print(f"  request_sha256={payload['request_sha256']}", file=output)
-            print(f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}", file=output)
-        elif status == 0 and payload["action"] == "collect":
-            print(
-                f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",
-                file=output,
-            )
-            print(f"  recovery_sha256={payload['recovery_sha256']}", file=output)
-        elif status == 0:
-            result = payload["result"]
-            print(
-                f"  terminal={result['terminal_status']} executed={result['executed_quantity']} remaining={result['remaining_quantity']}",
-                file=output,
-            )
-        elif payload["application_outcome"] == "unknown":
-            print(
-                "  Application may have committed. Inspect and retry this application; do not resubmit its order.",
-                file=output,
-            )
-        elif payload["action"] == "collect":
-            print(
-                f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}; inspect retained state before retrying; never resubmit the order.",
-                file=output,
-            )
-    return status
+    return recover_close(args, load_runtime_fn=load_runtime)
 
 
 def command_reconcile(args: argparse.Namespace) -> int:

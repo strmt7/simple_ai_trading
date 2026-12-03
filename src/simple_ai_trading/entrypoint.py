@@ -35,6 +35,12 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
         "status",
     }
 )
+_LEGACY_HANDLER_MODULES = {
+    "command_autonomous": "autonomous_operator_cli",
+    "command_status": "operator_status_cli",
+    "command_recover_open": "binance_open_recovery_cli",
+    "command_recover_close": "binance_close_application_cli",
+}
 
 
 def _load_cli() -> ModuleType:
@@ -98,11 +104,7 @@ def _build_deferred_parser() -> argparse.ArgumentParser:
         )
 
     def legacy_handler(name: str) -> Callable[[argparse.Namespace], object]:
-        module = {
-            "command_autonomous": "autonomous_operator_cli",
-            "command_status": "operator_status_cli",
-        }.get(name, "cli")
-        return _deferred_handler(module, name)
+        return _deferred_handler(_LEGACY_HANDLER_MODULES.get(name, "cli"), name)
 
     return _extend_parser(build_legacy_parser(legacy_handler), register_round21)
 

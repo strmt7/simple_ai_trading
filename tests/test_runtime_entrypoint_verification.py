@@ -243,3 +243,54 @@ def test_runtime_entrypoint_main_reports_launcher_timeout(
 
     assert verifier.main(["--repository", str(_repository())]) == 1
     assert "runtime entry-point verification failed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("command", "action"),
+    [
+        ("recover-open", "inspect"),
+        ("recover-close", "inspect"),
+        ("recover-close", "list_pending"),
+    ],
+)
+def test_owned_recovery_reads_do_not_load_strategy_handlers(
+    tmp_path, enrolled_binance_runtime, command, action
+):
+    from test_binance_close_application import CLIENT_ID, stage as stage_close
+    from test_binance_open_application import _stage as stage_open
+
+    profile = tmp_path / "original profile 100%"
+    if command == "recover-open":
+        store, position, _, _ = stage_open(
+            profile, enrolled_binance_runtime, filled=True
+        )
+        selected_id = position.open_client_order_id
+        options = ()
+    else:
+        store, _, _ = stage_close(profile, enrolled_binance_runtime)
+        selected_id = CLIENT_ID
+        options = (
+            ("--list-pending",)
+            if action == "list_pending"
+            else ("--client-order-id", selected_id)
+        )
+    journal = store.opening_intents.path
+    before = journal.read_bytes()
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        (command, "--data-dir", str(profile), "--json", *options),
+    )
+    assert result.returncode == 0, result.stderr
+    body = json.loads(result.stdout)
+    assert body["action"] == action
+    assert body["account_queried"] is False
+    assert body["order_submitted"] is False
+    assert body["rearmed"] is False
+    if action == "list_pending":
+        assert body["pending_client_order_ids"] == [selected_id]
+    else:
+        assert body["client_order_id"] == selected_id
+        assert body["retained_evidence"] is True
+        assert len(body["recovery_sha256"]) == 64
+    assert journal.read_bytes() == before

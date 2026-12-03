@@ -234,7 +234,8 @@ native forms, broader product application and explicit rearm remain unfinished.
 ### Recover a pending opening
 
 Use the existing owned execution directory to inspect its original opening
-request and any retained terminal receipt.
+request and any retained terminal receipt. Installed inspection runs without
+the strategy or model modules.
 
 ```text
 simple-ai-trading recover-open --data-dir "<existing-owned-directory>" --json
@@ -312,7 +313,8 @@ the resulting applied snapshot. [Verification](review/2026-12-01/read-only-posit
 
 The [operator workflow](review/2026-11-11/recovery-workflow/review.md) inspects an
 unresolved original request and any retained evidence without credentials or
-account data. Terminal evidence need not exist yet:
+account data. The installed inspection and listing commands run without the
+strategy or model modules. Terminal evidence need not exist yet:
 
 ```text
 simple-ai-trading recover-close --data-dir "<existing-owned-directory>" --client-order-id "<exact-owned-close-id>" --json
