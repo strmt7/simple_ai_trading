@@ -8,12 +8,15 @@ currency, fee-asset conversions, venue origin and liquidation costs are not prov
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
+from itertools import groupby, pairwise
+from operator import itemgetter
 from typing import TYPE_CHECKING
 
-from .paper_execution import PaperOrderSnapshot, PaperOrderTransition
+from .paper_execution import PaperOrderSnapshot, PaperOrderTransition, _iter_rows
 
 if TYPE_CHECKING:
     from .paper_execution import PaperOrderIntent, PaperOrderJournal
@@ -63,19 +66,15 @@ class _CashEvent:
 
 
 def _recorded_events(
-    journal: PaperOrderJournal, intent: PaperOrderIntent
-) -> list[_CashEvent]:
-    rows = journal.connection.execute(
-        """
-        SELECT event_id, state, occurred_at_ms, cumulative_filled_quantity,
-               average_fill_price, cumulative_fee_quote, reason, source,
-               source_event_id, source_payload_sha256, event_sha256, sequence_number
-        FROM paper_order_event WHERE intent_id = ? ORDER BY sequence_number
-        """,
-        [intent.intent_id],
-    ).fetchall()
+    journal: PaperOrderJournal,
+    intent: PaperOrderIntent,
+    rows: Iterable[tuple[object, ...]],
+) -> tuple[list[_CashEvent], str]:
+    """Validate one ordered event history and retain its cash changes and head."""
     events = []
     previous = None
+    order_quantity = Fraction(intent.quantity)
+    limit_price = Fraction(intent.limit_price)
     old_quantity = old_cash = old_fee = Fraction(0)
     for row in rows:
         snapshot = PaperOrderSnapshot(
@@ -83,9 +82,9 @@ def _recorded_events(
             str(row[1]),
             int(row[11]),
             int(row[2]),
-            Decimal(row[3]),
-            Decimal(row[4]),
-            Decimal(row[5]),
+            Decimal(str(row[3])),
+            Decimal(str(row[4])),
+            Decimal(str(row[5])),
             str(row[10]),
         )
         quantity = Fraction(snapshot.cumulative_filled_quantity)
@@ -119,7 +118,7 @@ def _recorded_events(
                 previous=previous, transition=transition, order_quantity=intent.quantity
             )
         delta = quantity - old_quantity
-        if delta < 0 or quantity > Fraction(intent.quantity) or fee < old_fee:
+        if delta < 0 or quantity > order_quantity or fee < old_fee:
             raise ValueError("paper cash quantities or fees regressed or overfilled")
         if delta == 0:
             if cash != old_cash or fee != old_fee:
@@ -136,9 +135,9 @@ def _recorded_events(
                 )
             incremental_price = (cash - old_cash) / delta
             if (
-                incremental_price > Fraction(intent.limit_price)
+                incremental_price > limit_price
                 if intent.side == "BUY"
-                else incremental_price < Fraction(intent.limit_price)
+                else incremental_price < limit_price
             ):
                 raise ValueError("paper cash increment violates the order limit")
             events.append(
@@ -152,7 +151,9 @@ def _recorded_events(
             )
         previous = snapshot
         old_quantity, old_cash, old_fee = quantity, cash, fee
-    return events
+    if previous is None:
+        raise ValueError("paper cash intent has no retained events")
+    return events, previous.event_sha256
 
 
 def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
@@ -170,14 +171,14 @@ def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
         raise ValueError(
             "paper cash supports long Spot/token inventory, not shorts or futures"
         )
-    ids = journal.connection.execute(
-        "SELECT intent_id FROM paper_order_intent WHERE parent_inventory_id = ? ORDER BY intent_id",
-        [parent.intent_id],
-    ).fetchall()
-    related = [parent] + [journal.intent(str(row[0])) for row in ids]
+    related = {parent.intent_id: parent}
+    related.update(
+        (intent.intent_id, intent)
+        for intent in journal._related_closes(parent.intent_id)
+    )
     events = []
     bindings = []
-    for intent in related:
+    for intent in related.values():
         if intent != parent and (
             intent.side != "SELL"
             or intent.outcome != parent.outcome
@@ -189,10 +190,26 @@ def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
             raise ValueError(
                 "paper cash close differs from its owned opening inventory"
             )
-        events.extend(_recorded_events(journal, intent))
-        bindings.append(
-            (intent.intent_id, journal.current(intent.intent_id).event_sha256)
+    cursor = journal.connection.execute(
+        """
+        SELECT i.intent_id, e.event_id, e.state, e.occurred_at_ms,
+               e.cumulative_filled_quantity, e.average_fill_price,
+               e.cumulative_fee_quote, e.reason, e.source, e.source_event_id,
+               e.source_payload_sha256, e.event_sha256, e.sequence_number
+        FROM paper_order_intent AS i
+        JOIN paper_order_event AS e ON e.intent_id = i.intent_id
+        WHERE i.intent_id = ? OR i.parent_inventory_id = ?
+        ORDER BY i.parent_inventory_id, i.intent_id, e.sequence_number
+        """,
+        [parent.intent_id, parent.intent_id],
+    )
+    for intent_id, group in groupby(_iter_rows(cursor), key=itemgetter(0)):
+        intent = related[str(intent_id)]
+        cash_events, head_sha = _recorded_events(
+            journal, intent, (row[1:] for row in group)
         )
+        events.extend(cash_events)
+        bindings.append((intent.intent_id, head_sha))
     has_settlement = journal.connection.execute(
         "SELECT count(*) FROM paper_inventory_settlement WHERE opening_intent_id = ?",
         [parent.intent_id],
@@ -213,7 +230,9 @@ def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
         )
         settlement_sha = settlement.settlement_sha256
     events.sort(key=lambda event: event.occurred_at_ms)
-    if len({event.occurred_at_ms for event in events}) != len(events):
+    if any(
+        left.occurred_at_ms == right.occurred_at_ms for left, right in pairwise(events)
+    ):
         raise ValueError("paper cash equal-time inventory events lack causal ordering")
     lots: deque[tuple[Fraction, Fraction]] = deque()
     opened = closed = acquisition = proceeds = allocated = Fraction(0)
@@ -257,7 +276,7 @@ def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
         allocated,
         remaining_cost,
         first_fill,
-        tuple(item for item in report.blocking_intent_ids if item in dict(bindings)),
+        tuple(item for item in report.blocking_intent_ids if item in related),
         tuple(sorted(bindings)),
         settlement_sha,
     )
@@ -266,7 +285,21 @@ def _derive(journal: PaperOrderJournal, opening_id: str) -> PaperInventoryCash:
 def derive_paper_inventory_cash(
     journal: PaperOrderJournal, opening_intent_id: str
 ) -> PaperInventoryCash:
-    """Read one consistent journal snapshot; must be outside an existing transaction."""
+    """Derive the selected opening lot's FIFO cash report in one snapshot.
+
+    Args:
+        journal: Original paper journal on a connection outside a transaction.
+        opening_intent_id: Identity of the retained opening order.
+
+    Returns:
+        Rational acquisition cash, proceeds and residual basis with the
+        contributing journal and settlement identities.
+
+    Raises:
+        KeyError: The opening intent is missing.
+        ValueError: The inventory or its retained cash history is inconsistent.
+        duckdb.Error: A consistent snapshot could not be read.
+    """
     journal.connection.execute("BEGIN TRANSACTION")
     try:
         return _derive(journal, opening_intent_id)

@@ -444,6 +444,21 @@ simple-ai-trading polymarket-live --action pause --ledger "<original-ledger>"
 simple-ai-trading polymarket-live --action resume --ledger "<original-ledger>"
 ```
 
+### Resolve retained paper inventory
+
+Use the original paper database, replay run, opening intent and official
+resolution event. The command returns the same paper receipt when those
+identifiers are repeated after a committed settlement, including after the
+original process exited. A changed resolution or inconsistent journal blocks
+the operation. Inventory cash and allocated fees are reconstructed from the
+paper evidence retained in that database.
+
+```powershell
+simple-ai-trading polymarket-paper --database "<paper-database>" --run-id "<original-run>" --action settle --opening-intent-id "<opening-intent-id>" --event-id "<official-resolution-event>" --json
+```
+
+[Paper journal and settlement verification](review/2026-12-02/runtime-architecture/review.md#fifo-paper-cash-and-polymarket-settlement-retry)
+
 ### Inspect retained research and authenticated execution
 
 ```powershell

@@ -58,6 +58,12 @@ _PAPER_DECIMAL_DIGITS = 128
 _PAPER_DECIMAL_INPUT_CHARACTERS = 2 * _PAPER_DECIMAL_DIGITS + 16
 # Preserve bounded base quantities when summing fills or applying inventory tolerance.
 _PAPER_QUANTITY_PRECISION = 2 * _PAPER_DECIMAL_DIGITS + 32
+# Keep quote values stable across the simulator and paper reports.
+_PAPER_QUOTE_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN)
+_PAPER_INTENT_COLUMNS = """
+    intent_id, venue, market_id, asset_id, symbol, outcome, side, order_type,
+    limit_price, quantity, created_at_ms, expires_at_ms, owner, parent_inventory_id
+"""
 _ALLOWED_TRANSITIONS = {
     "INTENT": frozenset({"SUBMITTED", "REJECTED", "CANCELLED"}),
     "SUBMITTED": frozenset(
@@ -1205,16 +1211,27 @@ class PaperOrderJournal:
 
         normalized = _identifier(intent_id, name="intent_id")
         row = self.connection.execute(
-            """
-            SELECT intent_id, venue, market_id, asset_id, symbol, outcome, side,
-                   order_type, limit_price, quantity, created_at_ms, expires_at_ms,
-                   owner, parent_inventory_id
-            FROM paper_order_intent WHERE intent_id = ?
-            """,
+            f"SELECT {_PAPER_INTENT_COLUMNS} FROM paper_order_intent WHERE intent_id = ?",
             [normalized],
         ).fetchone()
         if row is None:
             raise KeyError(f"unknown paper intent: {normalized}")
+        return self._stored_intent(row)
+
+    def _related_closes(self, opening_id: str) -> Iterator[PaperOrderIntent]:
+        """Read retained child intents in stable identity order."""
+        cursor = self.connection.execute(
+            f"""
+            SELECT {_PAPER_INTENT_COLUMNS}
+            FROM paper_order_intent WHERE parent_inventory_id = ?
+            ORDER BY intent_id
+            """,
+            [opening_id],
+        )
+        return (self._stored_intent(row) for row in _iter_rows(cursor))
+
+    @staticmethod
+    def _stored_intent(row: tuple[object, ...]) -> PaperOrderIntent:
         return PaperOrderIntent(
             intent_id=str(row[0]),
             venue=str(row[1]),
@@ -1464,7 +1481,20 @@ class PaperOrderJournal:
         )
 
     def inventory_cash(self, opening_intent_id: str) -> PaperInventoryCash:
-        """Project recorded long-inventory cash, including incomplete opening fills."""
+        """Project recorded cash and basis from one long paper inventory.
+
+        Args:
+            opening_intent_id: Identity of the retained Spot or token opening.
+
+        Returns:
+            FIFO cash and basis through partial fills, closes and settlement,
+            with the source event identities.
+
+        Raises:
+            KeyError: The originating intent is missing.
+            ValueError: Ownership or cash evidence does not reconcile.
+            duckdb.Error: The snapshot cannot be read.
+        """
         from .paper_inventory_cash import derive_paper_inventory_cash
 
         return derive_paper_inventory_cash(self, opening_intent_id)
@@ -1723,7 +1753,7 @@ def _simulate_aggressive(
     remaining = order.quantity
     fills: list[PaperFill] = []
     # Quote metrics retain the simulator's established 28-digit representation.
-    with localcontext(Context(prec=28, rounding=ROUND_HALF_EVEN)):
+    with localcontext(_PAPER_QUOTE_CONTEXT):
         for level in eligible:
             if remaining <= 0:
                 break

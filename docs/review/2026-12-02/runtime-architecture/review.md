@@ -1983,3 +1983,64 @@ imports or cycles.
 | `binance_close_application.py` | Paired commit, authoritative receipt and post-commit feedback | `3973c5decf39320961ce831a27476a3989b20470` |
 | `paper_execution.py` | Exact depth, bounded journal, owned settlement and replay | `c4a8b1e800775c4f7f5fd29faa6c2984c10a9109` |
 | `shell.py` | Native quoting validation and parser cleanup | `26f4c47edc9e880b38c533dbe5a0df26e3a49575` |
+
+## FIFO paper cash and Polymarket settlement retry
+
+The journal loads related closing intents in stable order and streams their
+event chains in batches within the original read transaction. FIFO preserves
+the exact rational costs, cumulative fees and source heads. A 128-close
+synthetic report kept SHA-256
+`2045a2bfd859772bf0b1bf15388ceb03639dd92ddfe83027288ef8289dc75eea`
+and used 11 DuckDB calls in place of 396. A second real connection committed
+a close between the report's reconciliation and event read. The current
+report retained its initial view, and the next report included the close.
+
+The Polymarket paper broker accepts the original official resolution again
+after settlement. It uses the retained quantity and verifies source identity
+through the same journal application. The broker's quote-cash calculation
+also preserves the same result under a low caller Decimal precision. The
+reopened broker rejected modified resolution evidence. Decision and
+execution tick checks use exact bounded input values. The position, close
+and settlement reports share the simulator's quote rounding and retain
+verified fees even under a two-digit caller precision.
+[Decimal context reference](research.md#signed-recovery-inspection-and-exact-arithmetic)
+
+A synthetic process exited immediately after committing the journal receipt
+and before the broker returned it. A fresh process invoked the normal
+`polymarket-paper` CLI twice and returned the original settlement on both
+attempts. The journal contained one receipt, zero remaining quantity and
+receipt SHA-256
+`149e8553dedbcbcaf61417e01491d0a78a500dc659dde17feccc1be0ed7ed316`.
+[Paper replay procedure](../../../POLYMARKET_LIVE_EXECUTION.md#resolve-retained-paper-inventory) · [DuckDB snapshot and cursor references](research.md#duckdb-batched-paper-journal-reads)
+
+### Candidate verification
+
+The full Linux run passed 11,892 tests, skipped 92 and reported
+zero errors. Its eight failures match the protected original-input identities.
+Raw JUnit SHA-256
+`1e4adca76f135ac2140c4f37a952391241abfa362942cdbcd1b2b2b159968ec2`.
+The 271 affected-domain tests and the empty-history probe cover all 54
+changed executable lines. Locked Python 3.11 passed 104 checks, and the
+exact installed Python 3.14 wheel passed 66 checks. The installed package
+also returned the original Polymarket settlement twice after the writer
+exited immediately after committing it. The installed
+`compute --backend cpu` route selected the deterministic CPU reference.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+The selected API check verified 19 function signatures against their
+documented inputs, outputs and errors. Ten maintained guides resolved
+116 local anchor links and parsed 29 installed command examples.
+All 112 generated native routes kept the preceding contract. Locked Python
+3.11 compiled 2,213 Python files. All 2,393 direct local import edges
+resolved across 610 runtime modules, with no cycles in those edges.
+
+| Python artifact | Tested SHA-256 |
+| --- | --- |
+| Offline wheel | `d3b724e3070fd38c5fcfe67a131de528c68909a1c062bf4431b3721b2d02a5c8` |
+| Offline source archive | `b48b7bdb6e2ba19347c4a1b6022807364efa217382822191fc39e11b17986c8a` |
+
+| Reviewed source | Boundary exercised | Git blob |
+| --- | --- | --- |
+| `paper_execution.py` | Immutable retained orders and shared quote rounding | `f78cead83b5a750fd4366b3c70728c2303e55f42` |
+| `paper_inventory_cash.py` | Bounded lifecycle reads, FIFO and snapshot consistency | `116ed95a9a7a616cc9b69a6954ba62189941a61c` |
+| `polymarket_paper.py` | Exact price ticks, fees and official settlement idempotence | `a724a87f67c2d1d5c17d519ba3681708242f7661` |

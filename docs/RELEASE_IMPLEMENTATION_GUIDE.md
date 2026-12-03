@@ -11,8 +11,8 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The receipt and paper execution candidate passed 11,881 tests with 92 skips and zero errors. All eight failures match the original-input identities. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#committed-close-receipts-and-bounded-paper-journal-reads) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
-| Hosted Linux | `a3ba0703` passed 11,801 tests with 98 skips, eight exact original-input failures and zero errors. The changed-line gate covered 57 of 59 lines and CI uploaded its reports. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47171004691/job/144504758813) |
+| Local Linux | The FIFO cash and replay settlement candidate passed 11,892 tests with 92 skips and zero errors. All eight failures match the original-input identities. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#fifo-paper-cash-and-polymarket-settlement-retry) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Hosted Linux | `7af2460d` passed 11,817 tests with 98 skips, eight exact original-input failures and zero errors. The changed-line gate covered 70 of 72 lines. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47178730219/job/144522268802) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
 | Native Windows | `7af2460d` passed the native smoke and recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47178730219/job/144522268170) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47178730219/job/144522268998) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -475,6 +475,15 @@ exact source SHA. Keep the active plan and small handoff linked
 to the detailed evidence.
 
 [Development workflow](AGENT_WORKFLOWS.md) · [Commit identity](AI_COMMIT_IDENTITY.md)
+
+The offline paper path can qualify cash reconstruction and exact settlement
+retries before the workstation is available. Exercise a partial close and
+an official resolution, interrupt the broker immediately after commit, then
+reuse the original run and event through the public settlement command.
+Confirm one settlement receipt, the original digest and zero remaining
+paper inventory. Keep the same FIFO valuation when another writer commits
+during a report and verify the next report includes that committed close.
+[Paper replay procedure](POLYMARKET_LIVE_EXECUTION.md#resolve-retained-paper-inventory)
 
 ## First workstation qualification
 

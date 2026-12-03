@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import hashlib
 import json
 import math
@@ -4751,14 +4751,15 @@ def test_polymarket_broker_opens_and_closes_on_post_latency_depth_with_fees(
 
     with PolymarketPaperBroker(database, run_id="broker-run") as broker:
         full, _changed, post_tick, _close_book = broker.replay.books
-        position, opened = broker.open_position(
-            position_id="position-1",
-            decision=full,
-            outcome="Up",
-            quantity="5",
-            maximum_price="0.50",
-            submission_latency_ms=5,
-        )
+        with localcontext(prec=2):
+            position, opened = broker.open_position(
+                position_id="position-1",
+                decision=full,
+                outcome="Up",
+                quantity="5",
+                maximum_price="0.50",
+                submission_latency_ms=5,
+            )
 
         assert position is not None
         assert opened.state == "FILLED"
@@ -4766,12 +4767,13 @@ def test_polymarket_broker_opens_and_closes_on_post_latency_depth_with_fees(
         assert position.remaining_entry_fee_quote == Decimal("0.08750")
         assert broker.reconcile().can_open is True
 
-        closed, close_result = broker.close_position(
-            opening_intent_id=position.opening_intent_id,
-            decision=post_tick,
-            minimum_price="0.490",
-            submission_latency_ms=5,
-        )
+        with localcontext(prec=2):
+            closed, close_result = broker.close_position(
+                opening_intent_id=position.opening_intent_id,
+                decision=post_tick,
+                minimum_price="0.490",
+                submission_latency_ms=5,
+            )
 
         assert closed is not None
         assert close_result.state == "FILLED"
@@ -4781,6 +4783,12 @@ def test_polymarket_broker_opens_and_closes_on_post_latency_depth_with_fees(
         assert closed.realized_pnl_quote == Decimal("-0.18500")
         assert broker.positions() == ()
         assert broker.reconcile().can_open is True
+
+        with pytest.raises(ValueError, match="no remaining bot-owned inventory"):
+            broker.settle_position(
+                opening_intent_id=position.opening_intent_id,
+                resolution=broker.replay.resolutions[0],
+            )
 
 
 def test_polymarket_broker_binds_fok_ai_delay_and_submission_latency(
@@ -5288,6 +5296,25 @@ def test_polymarket_broker_settles_only_from_exact_official_resolution(
             resolution=resolution,
         )
         report = broker.reconcile()
+        retained = broker.journal.settlement(position.opening_intent_id)
+
+    with PolymarketPaperBroker(database, run_id="settlement-run") as broker:
+        with localcontext(prec=3):
+            retried = broker.settle_position(
+                opening_intent_id=position.opening_intent_id,
+                resolution=resolution,
+            )
+        assert retried == settlement
+        assert broker.journal.settlement(position.opening_intent_id) == retained
+        assert broker.journal.owned_quantity(position.opening_intent_id) == 0
+        assert broker.journal.connection.execute(
+            "SELECT count(*) FROM paper_inventory_settlement"
+        ).fetchone() == (1,)
+        with pytest.raises(ValueError, match="not immutable evidence"):
+            broker.settle_position(
+                opening_intent_id=position.opening_intent_id,
+                resolution=forged,
+            )
 
     assert settlement.payout_per_unit == 1
     assert settlement.gross_payout_quote == Decimal("5")

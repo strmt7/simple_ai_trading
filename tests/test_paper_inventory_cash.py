@@ -428,3 +428,76 @@ def test_unfilled_known_journal_is_zero_and_unknown_intent_is_not():
         with pytest.raises(KeyError):
             journal.inventory_cash("missing")
         assert connection.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_cash_projection_query_count_is_constant_across_owned_closes():
+    class CountedConnection:
+        def __init__(self, connection):
+            self.connection = connection
+            self.count = 0
+
+        def execute(self, sql, *args):
+            self.count += 1
+            return self.connection.execute(sql, *args)
+
+    with duckdb.connect(":memory:") as connection:
+        counted = CountedConnection(connection)
+        journal = PaperOrderJournal(counted)
+        opening = _partial(journal)
+        counted.count = 0
+        first = journal.inventory_cash(opening.intent_id)
+        first_count = counted.count
+        assert first.remaining_quantity == Fraction(4)
+
+        for index in range(12):
+            _close(
+                journal,
+                opening,
+                name=f"close-{index}",
+                time=4_000 + index,
+                quantity="0.25",
+                price="98",
+                fee="0",
+            )
+        counted.count = 0
+        projected = journal.inventory_cash(opening.intent_id)
+
+        assert projected.closed_quantity == Fraction(3)
+        assert projected.remaining_quantity == Fraction(1)
+        assert projected.disposal_cash_after_fees == Fraction(294)
+        assert projected.allocated_entry_cost == Fraction("300.09")
+        assert projected.remaining_entry_cost == Fraction("100.03")
+        assert len(projected.current_event_sha256_by_intent) == 13
+        assert counted.count == first_count
+
+
+def test_cash_projection_keeps_one_snapshot_during_a_committed_close(
+    tmp_path,
+    monkeypatch,
+):
+    path = str(tmp_path / "concurrent-cash.duckdb")
+    with duckdb.connect(path) as writer, duckdb.connect(path) as reader:
+        writes = PaperOrderJournal(writer)
+        opening = _partial(writes)
+        reads = PaperOrderJournal(reader, initialize=False)
+        real_reconcile = reads.reconcile
+        close = None
+
+        def inject_close(venue=None):
+            nonlocal close
+            report = real_reconcile(venue)
+            if close is None:
+                close = _close(writes, opening, quantity="3", fee="0")
+                assert writes.current(close.intent_id).state == "FILLED"
+            return report
+
+        monkeypatch.setattr(reads, "reconcile", inject_close)
+        before = reads.inventory_cash(opening.intent_id)
+        assert before.closed_quantity == 0
+        assert before.remaining_quantity == 4
+        assert len(before.current_event_sha256_by_intent) == 1
+
+        after = reads.inventory_cash(opening.intent_id)
+        assert after.closed_quantity == 3
+        assert after.remaining_quantity == 1
+        assert len(after.current_event_sha256_by_intent) == 2

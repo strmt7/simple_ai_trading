@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, localcontext
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -22,6 +23,8 @@ from .paper_execution import (
     PaperOrderJournal,
     PaperReconciliationReport,
     PolymarketPaperExecutionAdapter,
+    _PAPER_QUOTE_CONTEXT,
+    _decimal,
     paper_intent_id,
 )
 from .polymarket import PolymarketFiveMinuteMarket
@@ -57,16 +60,10 @@ def _canonical_sha256(value: object) -> str:
     return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
-def _decimal(value: object, *, name: str, positive: bool = False) -> Decimal:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a finite decimal")
-    try:
-        parsed = value if isinstance(value, Decimal) else Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a finite decimal") from exc
-    if not parsed.is_finite() or (positive and parsed <= 0):
-        raise ValueError(f"{name} must be a finite positive decimal")
-    return parsed
+def _tick_aligned(price: Decimal, tick_size: Decimal) -> bool:
+    """Check a bounded price against the exact book tick."""
+    tick = _decimal(tick_size, name="tick_size", positive=True)
+    return Fraction(price) % Fraction(tick) == 0
 
 
 @dataclass(frozen=True)
@@ -325,7 +322,7 @@ class PolymarketPaperBroker:
         price = _decimal(value, name=name, positive=True)
         if price >= 1:
             raise ValueError(f"{name} must be below one")
-        if price % tick_size != 0:
+        if not _tick_aligned(price, tick_size):
             raise ValueError(f"{name} is not aligned to the decision-time tick")
         return price
 
@@ -423,7 +420,9 @@ class PolymarketPaperBroker:
             if selection.book is not None
             else replace(decision.snapshot, connected=False, gap_free=False)
         )
-        if selection.book is not None and intent.limit_price % selection.book.tick_size:
+        if selection.book is not None and not _tick_aligned(
+            intent.limit_price, selection.book.tick_size
+        ):
             raise ValueError("order limit is not aligned to the execution-time tick")
         adapter = PolymarketPaperExecutionAdapter(
             self.journal,
@@ -457,6 +456,25 @@ class PolymarketPaperBroker:
         decision_delay_ms: int = 0,
         order_type: str = "FAK",
     ) -> tuple[PolymarketPaperPosition | None, PaperExecutionResult]:
+        """Simulate and journal an opening buy against the retained replay.
+
+        Args:
+            position_id: Stable identity for the proposed opening lot.
+            decision: Retained book observed before the order decision.
+            outcome: Selected market outcome for the buy.
+            quantity: Requested base token units.
+            maximum_price: Buy limit per token in quote units.
+            submission_latency_ms: Positive submission delay in milliseconds.
+            decision_delay_ms: Additional simulated decision time in milliseconds.
+            order_type: FAK or FOK execution policy.
+
+        Returns:
+            Open paper inventory if filled, together with the execution result.
+
+        Raises:
+            ValueError: The book, intent or ownership evidence is invalid.
+            duckdb.Error: The required journal evidence could not be persisted.
+        """
         reconciliation = self.reconcile()
         if not reconciliation.can_open:
             raise ValueError(
@@ -527,6 +545,22 @@ class PolymarketPaperBroker:
         minimum_price: object,
         submission_latency_ms: int,
     ) -> tuple[PolymarketPaperClose | None, PaperExecutionResult]:
+        """Simulate a sell against one bot-owned paper inventory.
+
+        Args:
+            opening_intent_id: Original opening intent that owns the lot.
+            decision: Retained book for its market and token.
+            quantity: Requested base units, or None to close all remaining units.
+            minimum_price: Sell limit per token in quote units.
+            submission_latency_ms: Positive submission delay in milliseconds.
+
+        Returns:
+            A close receipt when any quantity filled and the execution result.
+
+        Raises:
+            ValueError: Ownership, decision or order constraints are invalid.
+            duckdb.Error: The required journal evidence could not be persisted.
+        """
         reconciliation = self.reconcile()
         if not reconciliation.can_close:
             raise ValueError(
@@ -602,12 +636,13 @@ class PolymarketPaperBroker:
         if result.filled_quantity <= 0:
             return None, result
         opening = self.journal.current(opening_intent_id)
-        entry_fee = opening.cumulative_fee_quote * (
-            result.filled_quantity / opening.cumulative_filled_quantity
-        )
-        entry_cost = opening.average_fill_price * result.filled_quantity
-        exit_proceeds = result.average_fill_price * result.filled_quantity
-        realized = exit_proceeds - entry_cost - entry_fee - result.fee_quote
+        with localcontext(_PAPER_QUOTE_CONTEXT):
+            entry_fee = opening.cumulative_fee_quote * (
+                result.filled_quantity / opening.cumulative_filled_quantity
+            )
+            entry_cost = opening.average_fill_price * result.filled_quantity
+            exit_proceeds = result.average_fill_price * result.filled_quantity
+            realized = exit_proceeds - entry_cost - entry_fee - result.fee_quote
         return (
             PolymarketPaperClose(
                 closing_intent_id=intent_id,
@@ -629,6 +664,20 @@ class PolymarketPaperBroker:
         opening_intent_id: str,
         resolution: PolymarketResolutionEvidence,
     ) -> PolymarketPaperSettlement:
+        """Apply or replay the official paper settlement for one owned lot.
+
+        Args:
+            opening_intent_id: Bot-owned opening intent from this replay.
+            resolution: Exact official outcome evidence retained by the replay.
+
+        Returns:
+            The paper settlement receipt and allocated quote cash, including
+            on a repeat with the original resolution.
+
+        Raises:
+            ValueError: Ownership, reconciliation or resolution is invalid.
+            duckdb.Error: The paper journal could not be read or updated.
+        """
         reconciliation = self.reconcile()
         if not reconciliation.can_close:
             raise ValueError(
@@ -640,12 +689,19 @@ class PolymarketPaperBroker:
                 item
                 for item in reconciliation.journal.inventory
                 if item.opening_intent_id == opening_intent_id
-                and item.remaining_quantity > 0
             ),
             None,
         )
         if owned is None:
             raise ValueError("opening intent has no remaining bot-owned inventory")
+        quantity = owned.remaining_quantity
+        if quantity <= 0:
+            try:
+                quantity = self.journal.settlement(opening_intent_id).quantity
+            except KeyError:
+                raise ValueError(
+                    "opening intent has no remaining bot-owned inventory"
+                ) from None
         official = next(
             (
                 item
@@ -676,7 +732,7 @@ class PolymarketPaperBroker:
         settlement = self.journal.record_settlement(
             settlement_id=settlement_id,
             opening_intent_id=opening_intent_id,
-            quantity=owned.remaining_quantity,
+            quantity=quantity,
             payout_per_unit=payout,
             fee_quote=Decimal("0"),
             occurred_at_ms=resolution.resolved_at_ms,
@@ -684,11 +740,13 @@ class PolymarketPaperBroker:
             source_payload_sha256=resolution.event_sha256,
         )
         opening = self.journal.current(opening_intent_id)
-        entry_fee = opening.cumulative_fee_quote * (
-            settlement.quantity / opening.cumulative_filled_quantity
-        )
-        entry_cost = opening.average_fill_price * settlement.quantity
-        gross_payout = settlement.payout_per_unit * settlement.quantity
+        with localcontext(_PAPER_QUOTE_CONTEXT):
+            entry_fee = opening.cumulative_fee_quote * (
+                settlement.quantity / opening.cumulative_filled_quantity
+            )
+            entry_cost = opening.average_fill_price * settlement.quantity
+            gross_payout = settlement.payout_per_unit * settlement.quantity
+            realized = gross_payout - entry_cost - entry_fee
         return PolymarketPaperSettlement(
             settlement_id=settlement.settlement_id,
             opening_intent_id=opening_intent_id,
@@ -697,7 +755,7 @@ class PolymarketPaperBroker:
             gross_payout_quote=gross_payout,
             entry_cost_quote=entry_cost,
             entry_fee_quote=entry_fee,
-            realized_pnl_quote=gross_payout - entry_cost - entry_fee,
+            realized_pnl_quote=realized,
             resolved_at_ms=settlement.occurred_at_ms,
             resolution_event_id=resolution.event_id,
         )
@@ -1191,9 +1249,10 @@ class PolymarketPaperBroker:
         if context is None:
             raise ValueError("opening intent context is missing")
         market = self._market(intent.market_id)
-        remaining_fee = current.cumulative_fee_quote * (
-            inventory.remaining_quantity / inventory.opened_quantity
-        )
+        with localcontext(_PAPER_QUOTE_CONTEXT):
+            remaining_fee = current.cumulative_fee_quote * (
+                inventory.remaining_quantity / inventory.opened_quantity
+            )
         return PolymarketPaperPosition(
             opening_intent_id=opening_intent_id,
             run_id=str(context[0]),
