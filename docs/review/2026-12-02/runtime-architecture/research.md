@@ -8,8 +8,8 @@ Captures used one navigation and robots checking. The initial page timeout
 was 45 seconds. Follow-up captures used their recorded timeouts. The
 provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 66
-distinct attempted pages, with 55 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 68
+distinct attempted pages, with 57 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -414,7 +414,6 @@ counters to qualify each fresh response in both the worker and parent.
 | --- | ---: | --- |
 | Ollama model parameters | 200 | `8e2031c118ce629b28cfc74f6435f1432c5101a7989d947756e35ad3bed5b038` |
 
-
 ## Portable release verification
 
 The pinned CPython 3.14.10 implementation reads the declared COLUMNS
@@ -443,3 +442,17 @@ groups against the checked-out project before accepting the archive.
 | Reproducible Builds archive guidance | 200 | `9423ad7b861c7c4e0c48655504cd4d8b7f28eb063181dc667827429d81a2dbde` | Required ZIP wording absent from the capture. |
 | Microsoft Windows file naming | 200 | `a9f5a56b9f478f6de33aed6e92046b199dcdcbc04c70f3ed5307d547c66ac9db` | Admitted with the Windows name normalization terms. |
 | PyPA entry point specification | 200 | `cd787ef4f2f020b6412fdea41845bfa5a789aff1e11998a4c89a90735d3a38d8` | Admitted with the installed script groups and case rules. |
+
+## Same-directory file publication
+
+Python documents same-filesystem replacement and the Windows read-only mode
+setting. Microsoft documents replacement through `MoveFileExW` and the
+separate treatment of permissions in a cross-volume move. The application
+sets optional attributes on the temporary file in the same directory before
+publishing it. The tests exercise permissions and file bytes at that boundary.
+[Python file replacement](https://docs.python.org/3.14/library/os.html#os.replace) · [Win32 file moves](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)
+
+| Primary document | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| Python 3.14 operating system interfaces | 200 | `dd471275611cfc9950337367ef408259266d397e99953c70b867d5effb640121` |
+| Microsoft `MoveFileExW` | 200 | `ed49986bdee6ca304c2b47507d6909e6ac9131c9ec5730d997616324b6457a86` |

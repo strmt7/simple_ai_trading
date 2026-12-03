@@ -10,8 +10,6 @@ from typing import Any, Sequence
 from .types import RuntimeConfig, StrategyConfig
 from .assets import MAX_AUTONOMOUS_LEVERAGE
 from .execution_simulation import execution_assumptions_from_strategy
-from .model import ModelLoadError
-from .model_readiness import load_model_readiness_report
 
 
 @dataclass(frozen=True)
@@ -594,6 +592,8 @@ def build_risk_policy_report(
             )
         )
         if exists:
+            from .model_readiness import load_model_readiness_report
+
             try:
                 readiness = load_model_readiness_report(
                     path,
@@ -615,7 +615,7 @@ def build_risk_policy_report(
                     if check.status == "block"
                 )
                 checks.append(_check(status, "model promotion evidence", detail or "failed"))
-            except (OSError, ValueError, ModelLoadError) as exc:
+            except (OSError, ValueError) as exc:
                 checks.append(
                     _check(
                         "warn" if dry_run else "block",

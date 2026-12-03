@@ -1039,7 +1039,6 @@ passed 94 cases. The verified wheel SHA-256 was
 The source distribution SHA-256 was
 `658bbcb81616f6dffbc82671dca2654aa806e10433ddaf77d6a56a903acb5d8f`.
 
-
 The full local Python 3.13 run passed 11,596 tests with 91 skips, eight
 original-input failures and zero errors. The eight failing identities matched
 the prior release-preparation baseline. The JUnit SHA-256 was
@@ -1076,12 +1075,10 @@ It exercised the previous false gain through the normal positions command
 and verified that the candidate returns an unavailable result for both
 statistics and learning.
 
-
 The focused Python 3.13 scope passed 443 tests with one skip and exercised
 all 64 changed executable lines. The locked Python 3.11 scope passed 160
 tests with one skip. The installed Python 3.14 base scope passed 22 cases,
 including replay of the damaged ledger through the installed command.
-
 
 ## Close identity and verified learning feedback
 
@@ -1111,7 +1108,6 @@ mismatched close. The wheel SHA-256 was
 `86abac5c22b5b283fa7e2591db57f015fb6d5ac570fd45f831120c0d95898baf`.
 The source distribution SHA-256 was
 `2e3ded27e72106652cfb37584891dd27c520e1910bbba9711d8cacd4f990af1b`.
-
 
 The full local suite passed 11,619 tests with 91 skips, eight exact
 original-input failures and zero errors. The same eight failure identities
@@ -1173,7 +1169,6 @@ assembly. The locked release tool suite passed 107 cases on Python 3.11 and
 built wheel.
 [PyPA entry points](https://packaging.python.org/en/latest/specifications/entry-points/)
 
-
 ## Scoped startup context
 
 The mandatory root instructions decreased from 42,562 to 37,931 bytes.
@@ -1188,3 +1183,51 @@ source or contract.
 The integrated release tooling scope passed all 162 cases on Python 3.13
 and Python 3.14. The Python 3.14 check used the installed console launcher
 and the selected source checkout in the same verification run.
+
+## Base operator diagnostics and configuration writes
+
+Configuration status, paper risk without model evidence and CPU compute
+selection use the installed entry point without the general CLI or training
+handlers. The status command retains the public credential mask. Risk loads
+model-evidence code when a model is present and evaluates strict live
+requirements through the resolved accelerator where applicable. Compute
+reports the selected backend from local configuration. A request to change
+the backend preserves the current settings when the requested accelerator
+is unavailable. A failed save reports a failure before any notice that
+the saved AI setting changed.
+
+A cold Python 3.13 comparison on the same isolated CPU profile reported
+1,713 import timing entries for each previous command. Status and compute
+both used 394 entries after the change. Paper risk used 396. The three
+commands produced byte-identical ordinary output. Tests also ran the base
+paths with the numerical and general CLI modules unavailable.
+
+Local configuration retains its existing defaults for unreadable profile
+documents and invalid feature windows. Unsupported saved runtime values
+produce a bounded status, compute or risk error with exit status 2. That
+error leaves the original bytes intact and excludes the malformed value.
+
+JSON and byte writers set the requested attributes while the replacement
+file is still private. The final replacement is the end of publication.
+The previous callers could receive a permission error after replacing the
+target because they reopened it to apply the same attributes. The tests
+exercise an attribute failure before replacement and confirm the original
+bytes remain. They also verify the published file retains the mode set
+while it was temporary. [Python file replacement](https://docs.python.org/3.14/library/os.html#os.replace) · [Win32 file moves](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)
+
+The focused Python 3.13 scope passed all 129 cases and exercised all 79
+changed executable lines. Locked Python 3.11 passed 41 selected cases.
+The installed Python 3.14 base wheel passed 43 cases with source and
+archive identity verified. The wheel SHA-256 was
+`132a2f91b147968403d1a7ac2e16836c6fa9b3523092da30dcff57e7bf32423a`.
+The source distribution SHA-256 was
+`5de4c2120d46b1bfeb5520e4a7c69ad8b1141a12a19799d0065e38282908b124`.
+
+The full local suite recorded 11,651 passes, 91 skips, eight original-input
+failures and zero errors. Its failure identity digest matched the previous
+baseline at
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The raw JUnit SHA-256 was
+`f2d022cabe96d04704481154b3792acd8d95d1d6e9889077a6ca0dca34280d1f`.
+Markdown lint also passed on each edited review document after correcting
+the blank-line findings in the preceding hosted tooling revision.

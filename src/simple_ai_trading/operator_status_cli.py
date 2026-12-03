@@ -1,25 +1,22 @@
-"""Compact operator status for the installed native client."""
+"""Configuration and compact operator status for installed entry points."""
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import json
 import sqlite3
 import sys
 
 from .ai_runtime import inspect_ollama_model_residency
-from .autonomous_control import (
-    STATE_PAUSED,
-    STATE_RUNNING,
-    STATE_STOPPING,
-    AutonomousControl,
-)
-from .autonomous_operator_cli import autonomous_profile_store, binance_control_required
-from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .compute import default_compute_backend, resolve_backend
-from .config import load_runtime, load_strategy
-from .types import RuntimeConfig
+from .config import (
+    OperatorConfigurationError,
+    load_operator_configuration,
+    load_runtime,
+    load_strategy,
+)
+from .types import RuntimeConfig, StrategyConfig
 
 
 def ai_provider_runtime_status(
@@ -56,22 +53,50 @@ def ai_provider_runtime_status(
 def command_status(args: argparse.Namespace) -> int:
     if getattr(args, "compact", False):
         return command_compact_status(args)
-    from .cli import command_status as report_configuration
+    return report_configuration(load_runtime, load_strategy)
 
-    return report_configuration(args)
+
+def report_configuration(
+    load_runtime_fn: Callable[[], RuntimeConfig],
+    load_strategy_fn: Callable[[], StrategyConfig],
+) -> int:
+    try:
+        runtime, strategy = load_operator_configuration(
+            load_runtime_fn, load_strategy_fn
+        )
+    except OperatorConfigurationError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(
+        json.dumps(
+            {"runtime": runtime.public_dict(), "strategy": strategy.asdict()},
+            indent=2,
+        )
+    )
+    return 0
 
 
 def command_compact_status(args: argparse.Namespace) -> int:
+    from .autonomous_control import (
+        STATE_PAUSED,
+        STATE_RUNNING,
+        STATE_STOPPING,
+        AutonomousControl,
+    )
+    from .autonomous_operator_cli import (
+        autonomous_profile_store,
+        binance_control_required,
+    )
+    from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
     from .command_contract import command_contract_digest
 
     data_dir = getattr(args, "data_dir", None)
     try:
         store = autonomous_profile_store(data_dir)
+        runtime, strategy = load_operator_configuration(load_runtime, load_strategy)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    runtime = load_runtime()
-    strategy = load_strategy()
     if runtime.testnet:
         environment = "testnet"
     elif runtime.demo:

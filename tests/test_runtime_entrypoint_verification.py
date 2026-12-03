@@ -180,13 +180,185 @@ def test_deferred_parser_resolves_handlers_at_execution(monkeypatch) -> None:
     assert args.func(args) == 7
 
 
-def test_plain_status_still_reaches_configuration_report(monkeypatch) -> None:
-    def report(args):
-        assert not args.compact
-        return 7
+def test_configuration_status_is_local_and_redacts_credentials(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+sys.modules["simple_ai_trading.autonomous_operator_cli"] = None
+from simple_ai_trading import entrypoint
+from simple_ai_trading.config import save_runtime
+from simple_ai_trading.types import RuntimeConfig
+save_runtime(RuntimeConfig(api_key="synthetic-key", api_secret="synthetic-secret"))
+raise SystemExit(entrypoint.main(["status"]))
+""",
+        (str(tmp_path),),
+    )
 
-    monkeypatch.setattr(entrypoint.cli, "command_status", report)
-    assert entrypoint.main(["status"]) == 7
+    assert result.returncode == 0, result.stderr
+    body = json.loads(result.stdout)
+    assert body["runtime"]["api_key"] == "<redacted>"
+    assert body["runtime"]["api_secret"] == "<redacted>"
+    assert "synthetic-" not in result.stdout
+    assert "risk_level" in body["strategy"]
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert entrypoint.main(["status"]) == 0
+    assert capsys.readouterr().out == result.stdout
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [("--paper",), ("--paper", "--model", "absent-model.json")],
+)
+def test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules(
+    tmp_path, arguments
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+os.environ["HOME"] = sys.argv[2]
+os.chdir(Path(sys.argv[2]))
+sys.modules["simple_ai_trading.model"] = None
+sys.modules["simple_ai_trading.model_readiness"] = None
+from simple_ai_trading import entrypoint, risk_workflows
+from simple_ai_trading.config import save_runtime
+from simple_ai_trading.types import RuntimeConfig
+save_runtime(RuntimeConfig(compute_backend="auto"))
+def unexpected_probe(_backend):
+    raise AssertionError("configuration-only risk must not probe accelerators")
+risk_workflows.resolve_backend = unexpected_probe
+raise SystemExit(entrypoint.main(["risk", "--json", *sys.argv[3:]]))
+""",
+        (str(tmp_path), *arguments),
+    )
+
+    assert result.returncode == 0, result.stderr
+    body = json.loads(result.stdout)
+    assert body["effective_dry_run"] is True
+    assert body["allowed"] is True
+    assert body["checks"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [("status",), ("status", "--compact"), ("risk", "--paper", "--json"), ("compute",)],
+)
+def test_invalid_saved_configuration_has_a_bounded_diagnostic(
+    tmp_path, arguments, monkeypatch, capsys
+):
+    profile = tmp_path / ".config" / "simple_ai_trading"
+    profile.mkdir(parents=True)
+    path = profile / "runtime.json"
+    original = b'{"compute_backend":"synthetic-invalid-token"}'
+    path.write_bytes(original)
+
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+os.environ.pop("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", None)
+from pathlib import Path
+os.chdir(Path(sys.argv[2]))
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (str(tmp_path), *arguments),
+    )
+
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert result.stderr == "Local configuration is unavailable.\n"
+    assert path.read_bytes() == original
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    assert entrypoint.main(list(arguments)) == 2
+    captured = capsys.readouterr()
+    assert captured.out == result.stdout
+    assert captured.err == result.stderr
+
+
+@pytest.mark.parametrize("save_backend", [False, True])
+def test_cpu_compute_setting_skips_numerical_handlers(
+    tmp_path, save_backend, monkeypatch, capsys
+):
+    profile = tmp_path / ".config" / "simple_ai_trading"
+    profile.mkdir(parents=True)
+    path = profile / "runtime.json"
+    original = b'{"compute_backend":"cpu","ai_enabled":true}'
+    path.write_bytes(original)
+
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (str(tmp_path), "compute", *(("--backend", "cpu") if save_backend else ())),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "requested=cpu compute=cpu device=cpu" in result.stdout
+    if save_backend:
+        config = json.loads(path.read_bytes())
+        assert config["compute_backend"] == "cpu"
+        assert config["ai_enabled"] is False
+    else:
+        assert path.read_bytes() == original
+
+    path.write_bytes(original)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    arguments = ["compute", "--backend", "cpu"] if save_backend else ["compute"]
+    assert entrypoint.main(arguments) == 0
+    captured = capsys.readouterr()
+    assert captured.out == result.stdout
+    assert captured.err == result.stderr
+
+
+def test_compute_setting_reports_only_completed_writes(capsys):
+    from simple_ai_trading.compute_cli import command_compute
+    from simple_ai_trading.types import RuntimeConfig
+
+    def reject_save(_runtime):
+        raise PermissionError("synthetic profile write denied")
+
+    result = command_compute(
+        SimpleNamespace(backend="cpu"),
+        load_runtime_fn=lambda: RuntimeConfig(compute_backend="cpu", ai_enabled=True),
+        save_runtime_fn=reject_save,
+    )
+
+    assert result == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Compute backend could not be saved.\n"
+
+
+def test_compute_setting_refuses_an_unavailable_accelerator(capsys):
+    from simple_ai_trading.compute import BackendInfo
+    from simple_ai_trading.compute_cli import command_compute
+    from simple_ai_trading.types import RuntimeConfig
+
+    def unexpected_save(_runtime):
+        pytest.fail("unavailable resource must not be saved")
+
+    result = command_compute(
+        SimpleNamespace(backend="cuda"),
+        load_runtime_fn=lambda: RuntimeConfig(compute_backend="cpu"),
+        save_runtime_fn=unexpected_save,
+        resolve_backend_fn=lambda requested: BackendInfo(
+            requested, "cpu", "cpu", "test", "synthetic accelerator unavailable"
+        ),
+    )
+    assert result == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "synthetic accelerator unavailable" in output.err
 
 
 def test_runtime_entrypoint_rejects_stale_installed_metadata(

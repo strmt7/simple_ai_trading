@@ -46,8 +46,6 @@ def write_json_atomic(
         if mode is not None:
             os.chmod(tmp_path, mode)
         _replace_with_transient_lock_retries(tmp_path, target)
-        if mode is not None:
-            os.chmod(target, mode)
     except BaseException:
         try:
             tmp_path.unlink()
@@ -80,8 +78,6 @@ def write_bytes_atomic(
         if mode is not None:
             os.chmod(tmp_path, mode)
         _replace_with_transient_lock_retries(tmp_path, target)
-        if mode is not None:
-            os.chmod(target, mode)
     except BaseException:
         try:
             tmp_path.unlink()

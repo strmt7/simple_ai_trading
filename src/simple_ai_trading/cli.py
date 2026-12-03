@@ -29,6 +29,7 @@ from .autonomous_operator_cli import (
 from .operator_status_cli import (
     ai_provider_runtime_status as _ai_provider_runtime_status,
     command_compact_status,
+    report_configuration,
 )
 from .binance_account_validation import (
     account_quantity_rejection,
@@ -4484,53 +4485,18 @@ def command_prepare(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 def command_status(args: argparse.Namespace) -> int:
     if getattr(args, "compact", False):
         return command_compact_status(args)
-    runtime = load_runtime()
-    strategy = load_strategy()
-    print(
-        json.dumps(
-            {
-                "runtime": _public_runtime_payload(runtime),
-                "strategy": strategy.asdict(),
-            },
-            indent=2,
-        )
-    )
-    return 0
+    return report_configuration(load_runtime, load_strategy)
 
 
 def command_compute(args: argparse.Namespace) -> int:
-    runtime = load_runtime()
-    requested = str(
-        getattr(args, "backend", None)
-        or runtime.compute_backend
-        or default_compute_backend()
-    ).lower()
-    if requested not in _COMPUTE_BACKEND_CHOICES:
-        print(f"Unknown compute backend {requested!r}.", file=sys.stderr)
-        return 2
-    info = resolve_backend(requested)
-    if getattr(args, "backend", None) is not None:
-        if not info.request_satisfied:
-            print(
-                f"Compute backend was not saved because the request was not satisfied: {describe_backend(info)}",
-                file=sys.stderr,
-            )
-            return 2
-        runtime.compute_backend = requested
-        if requested == "cpu" and runtime.ai_enabled:
-            runtime.ai_enabled = False
-            print(
-                "AI features disabled because the selected compute backend is CPU-only.",
-                file=sys.stderr,
-            )
-        save_runtime(runtime)
-    print(describe_backend(info))
-    if info.kind == "cpu":
-        print(
-            "warning: CPU-only mode is allowed, but training/backtesting will be slower and AI features cannot run.",
-            file=sys.stderr,
-        )
-    return 0
+    from .compute_cli import command_compute as run_compute
+
+    return run_compute(
+        args,
+        load_runtime_fn=load_runtime,
+        save_runtime_fn=save_runtime,
+        resolve_backend_fn=resolve_backend,
+    )
 
 
 def command_ai(args: argparse.Namespace) -> int:

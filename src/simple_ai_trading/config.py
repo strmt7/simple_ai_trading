@@ -29,7 +29,7 @@ _STRATEGY_FIELD_NAMES = frozenset(field.name for field in fields(StrategyConfig)
 def _read_config_json(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (json.JSONDecodeError, OSError, TypeError):
+    except (OSError, ValueError, RecursionError, TypeError):
         return {}
     if not isinstance(payload, dict):
         return {}
@@ -67,10 +67,7 @@ def _normalize_runtime_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_runtime(overrides: dict[str, Any] | None = None) -> RuntimeConfig:
-    paths = config_paths()
-    payload: dict[str, Any] = {}
-    if paths["runtime"].exists():
-        payload.update(_read_config_json(paths["runtime"]))
+    payload = _read_config_json(config_paths()["runtime"])
     if overrides:
         payload.update(overrides)
     payload = _normalize_runtime_payload(payload)
@@ -83,16 +80,12 @@ def save_runtime(cfg: RuntimeConfig) -> RuntimeConfig:
 
 
 def load_strategy() -> StrategyConfig:
-    paths = config_paths()
-    payload: dict[str, Any] = {}
-    if paths["strategy"].exists():
-        raw = _read_config_json(paths["strategy"])
-        payload.update(raw)
+    payload = _read_config_json(config_paths()["strategy"])
     windows = payload.get("feature_windows")
     if isinstance(windows, (list, tuple)) and len(windows) == 2:
         try:
             payload["feature_windows"] = tuple(int(v) for v in windows)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             payload["feature_windows"] = (10, 40)
     else:
         payload["feature_windows"] = (10, 40)
@@ -110,6 +103,22 @@ def load_strategy() -> StrategyConfig:
 def save_strategy(cfg: StrategyConfig) -> StrategyConfig:
     _write_json(config_paths()["strategy"], cfg.asdict())
     return cfg
+
+
+class OperatorConfigurationError(ValueError):
+    """The local profile failed validation before an operator report."""
+
+
+def load_operator_configuration(
+    load_runtime_fn: Callable[[], RuntimeConfig],
+    load_strategy_fn: Callable[[], StrategyConfig],
+) -> tuple[RuntimeConfig, StrategyConfig]:
+    try:
+        return load_runtime_fn(), load_strategy_fn()
+    except ValueError:
+        raise OperatorConfigurationError(
+            "Local configuration is unavailable."
+        ) from None
 
 
 def _coalesce_prompt(value: str, current: str) -> str:

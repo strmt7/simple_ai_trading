@@ -4,6 +4,8 @@ import json
 import math
 from pathlib import Path
 
+import pytest
+
 from simple_ai_trading.config import (
     _read_config_json,
     load_runtime,
@@ -193,6 +195,42 @@ def test_load_strategy_feature_windows_conversion_fails_and_falls_back(tmp_path:
     loaded = load_strategy()
     assert loaded.feature_windows == (10, 40)
     assert loaded.risk_per_trade == 0.004
+
+
+def test_load_strategy_recovers_from_an_overflowing_feature_window(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = config_paths()["strategy"]
+    path.parent.mkdir(parents=True)
+    original = b'{"feature_windows": [1e309, 64], "risk_per_trade": 0.004}'
+    path.write_bytes(original)
+
+    strategy = load_strategy()
+
+    assert strategy.feature_windows == (10, 40)
+    assert strategy.risk_per_trade == 0.004
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "original",
+    [b"\xff", b'{"unknown":' + b"[" * 5_000 + b"0" + b"]" * 5_000 + b"}"],
+    ids=["invalid-utf8", "excessive-nesting"],
+)
+def test_unreadable_profile_documents_keep_existing_fallback_and_bytes(
+    tmp_path: Path, monkeypatch, original: bytes
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    paths = config_paths()
+    paths["base"].mkdir(parents=True)
+    for name in ("runtime", "strategy"):
+        paths[name].write_bytes(original)
+
+    assert load_runtime() == RuntimeConfig()
+    assert load_strategy() == StrategyConfig()
+    for name in ("runtime", "strategy"):
+        assert paths[name].read_bytes() == original
 
 
 def test_load_strategy_invalid_enabled_features_falls_back_to_default(tmp_path: Path, monkeypatch) -> None:

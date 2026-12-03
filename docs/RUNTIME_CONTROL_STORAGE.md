@@ -314,6 +314,13 @@ Compact status leaves a prepared position replacement pending. Execution storage
 adoption also leaves that replacement to normal position recovery and requires
 the resulting applied snapshot. [Verification](review/2026-12-01/read-only-position-status/review.md)
 
+Local configuration status and CPU compute can run from the locked base
+installation. If the profile has a known setting it cannot validate, the
+operator commands report that configuration is unavailable and preserve
+the saved profile. An explicit compute change takes effect after a
+successful write.
+[Diagnostics and file publication](review/2026-12-02/runtime-architecture/review.md#base-operator-diagnostics-and-configuration-writes)
+
 `positions --stats` takes the position table and totals from one fenced
 generation of the selected profile. The CLI and shell show realized amounts
 in their recorded USDC or USDT units. Records with an unqualified quote
