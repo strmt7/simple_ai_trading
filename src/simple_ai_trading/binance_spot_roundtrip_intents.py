@@ -8,7 +8,7 @@ Both exact request units and complete observed asset movements remain durable.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from fractions import Fraction
@@ -294,6 +294,33 @@ def verify_roundtrip_ownership(transaction: PositionTransaction, record: dict) -
             )
         if request.symbol == record["request"]["symbol"]:
             _require_unclaimed(claims, _paired_identities(previous))
+
+
+def verify_ordinary_spot_ownership(
+    transaction: PositionTransaction,
+    *,
+    symbol: str,
+    order_id: str,
+    trade_ids: Iterable[str] = (),
+) -> None:
+    """Keep ordinary native receipts disjoint from recorded paired legs."""
+    connection = transaction.connection
+    if connection is None or not connection.in_transaction:
+        raise OpenIntentError(
+            "ordinary Spot ownership requires the original transaction"
+        )
+    pending = roundtrip_pending(connection)
+    symbol = symbol.strip().upper()
+    claims = {(symbol, "order", order_id)}
+    claims.update((symbol, "trade", trade_id) for trade_id in trade_ids)
+    previous = (
+        record
+        for req, record in completed_roundtrips(connection)
+        if req.symbol == symbol
+    )
+    for paired in chain((pending,) if pending is not None else (), previous):
+        if not claims.isdisjoint(_paired_identities(paired)):
+            raise OpenIntentError("ordinary Spot leg reuses a paired native identity")
 
 
 def _policy_digest(value: object) -> bool:

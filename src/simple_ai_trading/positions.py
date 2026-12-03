@@ -502,7 +502,9 @@ class PositionsStore:
                 self._decode(transaction.read(self.open_path), strict=True), strict=True
             )
             if verify_new_spot and position.market_type == "spot":
-                verify_spot_open_identities(chain(existing, closed), position)
+                verify_spot_open_identities(
+                    chain(existing, closed), position, transaction=transaction
+                )
             existing = [p for p in existing if p.id != position.id]
             existing.append(position)
             transaction.replace(
@@ -522,6 +524,7 @@ class PositionsStore:
         remaining: OpenPosition | None = None,
         expected: OpenPosition | None = None,
         create: bool = True,
+        observed_spot_trades: frozenset[str] = frozenset(),
     ) -> None:
         from .binance_spot_cash import (
             spot_trade_facts,
@@ -556,9 +559,12 @@ class PositionsStore:
             ):
                 verify_spot_close_identities(
                     chain(opens, existing),
+                    transaction=transaction,
                     symbol=trade.symbol,
                     order_id=trade.close_exchange_order_id,
-                    trade_ids=set(spot_trade_facts(trade.spot_close_cash_receipt)),
+                    trade_ids=observed_spot_trades.union(
+                        spot_trade_facts(trade.spot_close_cash_receipt)
+                    ),
                 )
             opens = [p for p in opens if p.id != trade.id]
             if remaining is not None:
@@ -639,12 +645,21 @@ class PositionsStore:
         )
 
     def record_close_result(
-        self, position: OpenPosition, trade: ClosedTrade, *, create: bool = True
+        self,
+        position: OpenPosition,
+        trade: ClosedTrade,
+        *,
+        create: bool = True,
+        observed_spot_trades: frozenset[str] = frozenset(),
     ) -> ClosedTrade:
         """Record a close fill and remainder; native dispatch must forbid creation."""
         remaining = self.close_result_remainder(position, trade)
         self._record_close_pair(
-            trade, remaining=remaining, expected=position, create=create
+            trade,
+            remaining=remaining,
+            expected=position,
+            create=create,
+            observed_spot_trades=observed_spot_trades,
         )
         write_learning_feedback(self)
         return trade

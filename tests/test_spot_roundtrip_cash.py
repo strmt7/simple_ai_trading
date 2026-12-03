@@ -39,31 +39,32 @@ def settle(
     times=(1000, 1001),
     anonymous=False,
     first_fee_asset="BTC",
+    scope=SCOPE,
 ):
-    rounds.prepare(req, scope=SCOPE)
+    rounds.prepare(req, scope=scope)
     buy = receipt(req, fee="0.01", fee_asset=first_fee_asset, order_id=orders[0])
     if times[0] is not None:
         buy["transactTime"] = times[0]
     if anonymous:
         del buy["fills"][0]["tradeId"]
-    record(rounds, req, buy)
+    record(rounds, req, buy, scope=scope)
     quantity = "0.99" if first_fee_asset == "BTC" else "1"
-    second(rounds, req, quantity)
+    second(rounds, req, quantity, scope=scope)
     sell = receipt(
         req,
         first=False,
         amount=quantity,
         quantity=quantity,
         fee="0.5",
-        fee_asset="USDC",
+        fee_asset=req.quote,
         order_id=orders[1],
     )
     if times[1] is not None:
         sell.update(time=times[1], updateTime=times[1])
-    record(rounds, req, sell, first=False)
-    revision, _ = rounds.pending(scope=SCOPE)
-    rounds.complete(req.operation_id, scope=SCOPE, expected_revision=revision)
-    return rounds.operation(req.operation_id, scope=SCOPE)
+    record(rounds, req, sell, first=False, scope=scope)
+    revision, _ = rounds.pending(scope=scope)
+    rounds.complete(req.operation_id, scope=scope, expected_revision=revision)
+    return rounds.operation(req.operation_id, scope=scope)
 
 
 def history(rounds, snapshot=None):
@@ -327,3 +328,27 @@ def test_changed_native_chronology_cannot_replace_the_original_partial(
     assert rounds.pending(scope=SCOPE) == before
     with pytest.raises(OpenIntentError, match="timestamp evidence"):
         intents._validate_record({**before[1], "format": 1})
+
+
+def test_ordinary_native_ownership_uses_observed_pending_legs_and_original_transaction(
+    tmp_path,
+):
+    rounds = journal(tmp_path)
+    req = request()
+    rounds.prepare(req, scope=SCOPE)
+    record(rounds, req, receipt(req))
+    with position_transaction(rounds.journal, create=False) as transaction:
+        with pytest.raises(OpenIntentError, match="reuses a paired native identity"):
+            intents.verify_ordinary_spot_ownership(
+                transaction, symbol=req.symbol, order_id="42"
+            )
+        intents.verify_ordinary_spot_ownership(
+            transaction, symbol="ETHUSDC", order_id="42"
+        )
+    with position_transaction(
+        journal(tmp_path / "absent").journal, create=False
+    ) as transaction:
+        with pytest.raises(OpenIntentError, match="original transaction"):
+            intents.verify_ordinary_spot_ownership(
+                transaction, symbol=req.symbol, order_id="42"
+            )

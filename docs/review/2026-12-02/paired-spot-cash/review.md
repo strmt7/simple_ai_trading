@@ -215,3 +215,45 @@ receipt is persisted.
 | `binance_spot_roundtrip_intents.py` | Receipt validation, transactional ownership and preservation | `f848484bb6520ad0618f5fc0370ea64b69ab1aca` |
 | `binance_spot_roundtrip_execution.py` | Final SDK dispatch of a receipt-owned sale | `136b024fb53dd1be9a8aab6648a2aa6972fb15a8` |
 | `binance_spot_roundtrip_cash.py` | Shared occupied IDs across pending and completed receipts | `c15ded7aeef2cc28bdd780e6918b7be66fa8b68b` |
+
+## Ordinary Spot writers and paired receipts
+
+The installed predecessor wrote a new ordinary Spot lot when a synthetic
+acknowledgement reused a completed pair's native order ID. It also wrote the
+lot when the order ID was distinct and a trade ID was reused. Both operations
+entered `RECORDED`. In the installed replacement, each acknowledgement
+left the ordinary obligation at `UNKNOWN`, with one synthetic submission
+and zero new lots. A distinct acknowledgement still recorded its lot. A
+separate test accepted equal IDs on a different symbol.
+
+The two ordinary acknowledgement paths and both terminal application paths
+check observed IDs against completed pairs and the active paired operation
+inside the position transaction. The exact zero-fill application checks the
+order ID. The close path also checks trade IDs supplied by an exact recovery
+read when the original ordinary lot has no cash receipt. Conflicting
+terminal evidence preserved the original journal bytes, inventory and Stop.
+Tests cover acknowledged and recovered closes, including the case where
+the order ID is unique and the earlier pair owns the trade ID.
+
+The previous installed wheel failed seven new command and application
+regressions. The final source passed 1,041 focused tests with three skips
+and covered all 27 changed executable lines. Locked Python 3.11.18 and
+installed Python 3.14.10 with SQLite 3.53.1 each passed 387 cases with one
+skip. The final wheel and source archive passed complete module, build
+manifest and core package checks. The wheel SHA-256 was
+`a8f6e3f3bca1046e7e896177e22cab9ccefccd87bb242e683f29951b19ac8c2c`.
+
+A close with incomplete historical entry evidence keeps its current
+accounting representation. Extend the durable identity projection to carry
+independently verified fills from those older lots, and qualify a bounded
+lookup against the original records before increasing history limits. The
+current checks cannot reconstruct IDs omitted from older completed records.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `positions.py` | Atomic ordinary acknowledgement and inventory writes | `a50e9e3497d82d8ecb11fa40dc4b5d2a7a8e147a` |
+| `binance_spot_cash.py` | Symbol-local opening and closing trade identities | `950c1d724588dcd953442c4436c0051c2d8eab93` |
+| `binance_spot_roundtrip_intents.py` | Shared snapshot of pending and completed native IDs | `b71f7aee140df3410e5551bb3145e15763cafd83` |
+| `binance_open_recovery.py` | Exact zero-fill and filled Spot application | `f34fb688ef40ceb00d61c5bf3586861428f9cd45` |
+| `binance_close_application.py` | Terminal application before inventory replacement | `b373d587a8ca8d311cfc80059ca74c8550b1278d` |
+| `binance_owned_execution.py` | Native close acknowledgement and recovered trade page | `1722bc5432cdeded87873eb2c1fab2ce3b331b33` |

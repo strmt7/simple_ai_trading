@@ -141,7 +141,9 @@ Each leg claims its native order and trade identities for the symbol. A receipt
 that repeats an identity from either the other leg, a prior pair or the ordinary
 Spot ledger leaves the existing revision pending. Exact recovery can continue
 when the venue supplies the original, uniquely owned order. The final SDK check
-revalidates the original receipt before a second SELL.
+revalidates the original receipt before a second SELL. Ordinary Spot
+acknowledgements and terminal recovery check the same identities before
+recording their own inventory changes.
 The operator command uses one owned HTTP worker for one exact order read and,
 when execution occurred, one exact trade page. Both reads share a 20-second
 deadline. A timeout leaves the selected revision pending and ends the worker.

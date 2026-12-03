@@ -435,6 +435,7 @@ def apply_closing_recovery(
                         execution = source.evidence.execution
                         verify_spot_close_identities(
                             chain(opens, closed),
+                            transaction=transaction,
                             symbol=source.position.symbol,
                             order_id=execution.order.order_id,
                             trade_ids={fill.trade_id for fill in execution.fills},

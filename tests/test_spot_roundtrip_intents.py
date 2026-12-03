@@ -111,10 +111,10 @@ def receipt(
     return result
 
 
-def record(j, req, response, *, first=True):
-    revision, _ = j.pending(scope=SCOPE)
+def record(j, req, response, *, first=True, scope=SCOPE):
+    revision, _ = j.pending(scope=scope)
     j.record_order(
-        req.operation_id, response, first=first, scope=SCOPE, expected_revision=revision
+        req.operation_id, response, first=first, scope=scope, expected_revision=revision
     )
 
 
@@ -151,9 +151,9 @@ def test_bound_roundtrip_record_rejects_malformed_policy_evidence(
         _validate_record({**record, **changes})
 
 
-def second(j, req, amount):
-    revision, _ = j.pending(scope=SCOPE)
-    j.prepare_second(req.operation_id, amount, scope=SCOPE, expected_revision=revision)
+def second(j, req, amount, *, scope=SCOPE):
+    revision, _ = j.pending(scope=scope)
+    j.prepare_second(req.operation_id, amount, scope=scope, expected_revision=revision)
 
 
 @pytest.mark.parametrize("mode", ["buy-sell", "sell-buy"])

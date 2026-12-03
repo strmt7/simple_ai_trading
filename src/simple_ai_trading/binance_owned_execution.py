@@ -559,7 +559,26 @@ def submit_durable_close(
                 trade, response, client_id, exit_taker_fee_bps=taker_fee_bps
             )
             validate_close_result(position, recorded, client_id=client_id)
-            store.record_close_result(position, recorded, create=False)
+            fills = response.get("fills")
+            if (
+                position.market_type == "spot"
+                and not recorded.spot_close_cash_receipt
+                and isinstance(fills, list)
+            ):
+                from .binance_terminal_fills import execution_id
+
+                store.record_close_result(
+                    position,
+                    recorded,
+                    create=False,
+                    observed_spot_trades=frozenset(
+                        execution_id(fill["tradeId"])
+                        for fill in fills
+                        if "tradeId" in fill
+                    ),
+                )
+            else:
+                store.record_close_result(position, recorded, create=False)
             complete_close(
                 store,
                 position,

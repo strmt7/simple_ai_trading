@@ -138,7 +138,10 @@ ordinary Spot ledger at the SDK boundary. Cash chronology and ownership are
 checked independently so uniquely owned reductions can proceed with undated
 historical cash. Synchronous replay accepts up to 4,096 completed
 pairs and 16 MiB of canonical records. Larger histories require a qualified
-checkpoint of their original receipts. [Installed replay and limitations](review/2026-12-02/paired-spot-cash/review.md#settled-quote-cash-in-opening-policy)
+checkpoint of their original receipts. Ordinary Spot acknowledgements and
+terminal applications also compare their observed native IDs with existing
+paired receipts before mutating positions. A conflict preserves the ordinary
+obligation and the original pair. [Installed replay and limitations](review/2026-12-02/paired-spot-cash/review.md#settled-quote-cash-in-opening-policy)
 
 While a pair is pending, each observed commission in the policy quote asset
 reduces current daily cash, lifetime cash and the settled-peak comparison.

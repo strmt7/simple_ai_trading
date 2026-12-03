@@ -34,6 +34,7 @@ def _stage(
     filled=False,
     active=False,
     case=None,
+    pair_orders=None,
 ):
     store = PositionsStore(tmp_path)
     position, scope, order, trades = _case(product) if case is None else case
@@ -42,6 +43,19 @@ def _stage(
         order.update(status="EXPIRED", executedQty="0", **{quote_field: "0"})
         trades = []
     journal = store.opening_intents
+    if pair_orders is not None:
+        from test_spot_roundtrip_cash import settle
+        from test_spot_roundtrip_intents import request
+        from simple_ai_trading.binance_spot_roundtrip_intents import (
+            SpotRoundtripJournal,
+        )
+
+        settle(
+            SpotRoundtripJournal(journal),
+            request(symbol=position.symbol),
+            orders=pair_orders,
+            scope=scope,
+        )
     journal.prepare(position, scope=scope)
     control = enrolled_binance_runtime(store, scope, start=active).control
     collect_opening_recovery(_Client(scope, order, trades), journal)
@@ -641,3 +655,32 @@ def test_refused_intent_transition_rolls_back_its_application_receipt(
     assert journal.path.read_bytes() == before
     assert journal.pending_position(scope=scope) == position
     assert not store.open_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("filled", "pair_orders"),
+    [(False, (123, 124)), (True, (123, 124)), (True, (0, 124))],
+)
+def test_opening_application_retains_stop_on_paired_identity_conflict(
+    tmp_path, enrolled_binance_runtime, filled, pair_orders
+):
+    store, position, scope, control = _stage(
+        tmp_path, enrolled_binance_runtime, filled=filled, pair_orders=pair_orders
+    )
+    inspected = inspect_opening_recovery(
+        store.opening_intents, client_id=position.open_client_order_id
+    )
+    before = store.opening_intents.path.read_bytes()
+    snapshot = control.snapshot()
+    apply = apply_opening_recovery if filled else apply_zero_fill_opening_recovery
+    with pytest.raises(OpenIntentError, match="reuses a paired native identity"):
+        apply(
+            store,
+            client_id=position.open_client_order_id,
+            scope=scope,
+            expected_recovery_sha256=inspected.recovery_sha256,
+            control=control,
+        )
+    assert store.opening_intents.path.read_bytes() == before
+    assert store.load_snapshot(strict=True) == ([], [])
+    assert control.snapshot() == snapshot

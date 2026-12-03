@@ -47,9 +47,23 @@ def stage(
     prefix_id=10,
     entry_order_id=1,
     entry_trade_id=1,
+    pair_orders=None,
 ):
     store = PositionsStore(tmp_path)
     authority = enroll(store, SCOPE, start=False)
+    if pair_orders is not None:
+        from test_spot_roundtrip_cash import settle
+        from test_spot_roundtrip_intents import request
+        from simple_ai_trading.binance_spot_roundtrip_intents import (
+            SpotRoundtripJournal,
+        )
+
+        settle(
+            SpotRoundtripJournal(store.opening_intents),
+            request(symbol="BTCUSDT"),
+            orders=pair_orders,
+            scope=SCOPE,
+        )
     requested = OpenPosition(
         id="application",
         symbol="BTCUSDT",
@@ -653,3 +667,20 @@ def test_missing_journal_after_inspection_is_not_recreated(
         )
     assert not store.opening_intents.path.exists()
     assert bytes_or_none() == before
+
+
+@pytest.mark.parametrize("pair_orders", [(2, 43), (10, 43)])
+def test_closing_application_preserves_paired_identity_and_owned_lot(
+    tmp_path, enrolled_binance_runtime, pair_orders
+):
+    store, control, original = stage(
+        tmp_path, enrolled_binance_runtime, pair_orders=pair_orders
+    )
+    before = store.opening_intents.path.read_bytes()
+    snapshot = control.snapshot()
+    with pytest.raises(OpenIntentError, match="reuses a paired native identity"):
+        apply(store, control)
+    assert store.opening_intents.path.read_bytes() == before
+    assert store.load_snapshot(strict=True) == ([original], [])
+    assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"
+    assert control.snapshot() == snapshot

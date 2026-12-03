@@ -484,3 +484,27 @@ def test_corrupt_closing_schema_blocks_new_entry_and_close(tmp_path):
         )
     with pytest.raises(OpenIntentError, match="schema"):
         _close(_Client(store), store, position)
+
+
+@pytest.mark.parametrize(("pair_order", "lost"), [(200, False), (1, True)])
+def test_closing_acknowledgement_preserves_prior_paired_ownership(
+    tmp_path, pair_order, lost
+):
+    from simple_ai_trading.binance_spot_roundtrip_intents import SpotRoundtripJournal
+    from test_spot_roundtrip_cash import settle
+    from test_spot_roundtrip_intents import request
+
+    store = PositionsStore(tmp_path)
+    rounds = SpotRoundtripJournal(store.opening_intents)
+    pair = request(symbol="BTCUSDT")
+    scope = _scope()
+    completed = settle(rounds, pair, orders=(pair_order, 300), scope=scope)
+    store, original = _stage(tmp_path)
+    client = _Client(store, lost=lost)
+    with pytest.raises(OpenIntentError, match="reuses a paired native identity"):
+        _close(client, store, original)
+    assert client.writes == 1
+    assert client.trade_queries == int(lost)
+    assert store.load_snapshot(strict=True) == ([original], [])
+    assert rounds.operation(pair.operation_id, scope=scope) == completed
+    assert store.opening_intents.entry_block_reason() == "unresolved_closing_intents=1"

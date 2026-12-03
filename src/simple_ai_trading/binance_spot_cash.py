@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -26,6 +26,7 @@ from .binance_spot_receipts import (
 from .binance_terminal_fills import _decimal, execution_id
 
 if TYPE_CHECKING:
+    from .position_transactions import PositionTransaction
     from .positions import ClosedTrade, OpenPosition
 
 _ORDER_FIELDS = (
@@ -84,9 +85,12 @@ def verify_spot_open_identities(
     inventory: Iterable[OpenPosition | ClosedTrade],
     opening: OpenPosition,
     *,
+    transaction: PositionTransaction,
     prior: OpenPosition | None = None,
 ) -> None:
     """Reserve one native Spot BUY for one local lot across both ledgers."""
+    from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
+
     symbol = opening.symbol.strip().upper()
     order_id = opening.open_exchange_order_id
     trade_ids = spot_trade_facts(opening.spot_entry_cash_receipt).keys()
@@ -120,17 +124,22 @@ def verify_spot_open_identities(
             raise OpenIntentError(
                 "Spot opening trade identity belongs to another local leg"
             )
+    verify_ordinary_spot_ownership(
+        transaction, symbol=symbol, order_id=order_id, trade_ids=trade_ids
+    )
 
 
 def verify_spot_close_identities(
     inventory: Iterable[OpenPosition | ClosedTrade],
     *,
+    transaction: PositionTransaction,
     symbol: str,
     order_id: str,
-    trade_ids: set[str],
+    trade_ids: Set[str],
     prior: ClosedTrade | None = None,
 ) -> None:
     """Keep one exchange order and its fills attached to one local leg."""
+    from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
     from .positions import ClosedTrade
 
     symbol = symbol.strip().upper()
@@ -164,6 +173,9 @@ def verify_spot_close_identities(
             raise OpenIntentError(
                 "Spot closing identity is already recorded on another closing leg"
             )
+    verify_ordinary_spot_ownership(
+        transaction, symbol=symbol, order_id=order_id, trade_ids=trade_ids
+    )
 
 
 @dataclass(frozen=True)

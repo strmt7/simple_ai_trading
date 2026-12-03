@@ -437,3 +437,45 @@ def test_pending_intent_prevents_autonomous_restart_even_with_flat_account(tmp_p
         )
     assert client.writes == 0
     assert not config.control_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("symbol", "order_id", "trade_id", "conflict"),
+    [("BTCUSDC", 42, 99, True), ("BTCUSDC", 99, 42, True), ("ETHUSDC", 42, 42, False)],
+)
+def test_opening_acknowledgement_preserves_prior_paired_ownership(
+    tmp_path, enrolled_binance_runtime, symbol, order_id, trade_id, conflict
+):
+    from simple_ai_trading.binance_spot_roundtrip_intents import SpotRoundtripJournal
+    from test_spot_roundtrip_cash import settle
+    from test_spot_roundtrip_intents import request
+
+    store = PositionsStore(tmp_path)
+    scope = _scope()
+    enrolled_binance_runtime(store, scope, opening_policy_quote="USDC")
+    rounds = SpotRoundtripJournal(store.opening_intents)
+    pair = request()
+    completed = settle(rounds, pair, scope=scope)
+
+    class Client(_Client):
+        def place_order(self, *args, **kwargs):
+            receipt = super().place_order(*args, **kwargs)
+            receipt["orderId"] = str(order_id)
+            receipt["cummulativeQuoteQty"] = "50"
+            receipt["fills"][0]["tradeId"] = trade_id
+            return receipt
+
+    client = Client(store)
+    position = _position(symbol=symbol)
+    if conflict:
+        with pytest.raises(OpenIntentError, match="reuses a paired native identity"):
+            _submit_durable_open_position(client, position, store)
+        assert store.load_open() == []
+        assert (
+            store.opening_intents.entry_block_reason() == "unresolved_opening_intents=1"
+        )
+    else:
+        recorded = _submit_durable_open_position(client, position, store)
+        assert store.load_open() == [recorded]
+    assert client.writes == 1
+    assert rounds.operation(pair.operation_id, scope=scope) == completed

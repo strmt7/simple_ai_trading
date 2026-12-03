@@ -27,6 +27,7 @@ from .binance_spot_cash import (
     spot_trade_facts,
     verify_spot_open_identities,
 )
+from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
 from .binance_spot_receipts import SPOT_TERMINAL_FILL_STATUSES
 from .binance_terminal_fills import (
     TerminalFillEvidence,
@@ -376,7 +377,14 @@ def apply_opening_recovery(
                         None,
                     )
                     verify_spot_open_identities(
-                        chain(opens, closed), projected, prior=prior
+                        chain(opens, closed),
+                        projected,
+                        transaction=transaction,
+                        prior=prior,
+                    )
+                elif scope.market_type == "spot":
+                    verify_ordinary_spot_ownership(
+                        transaction, symbol=symbol, order_id=order_id
                     )
                 missing_projection = transaction.read(store.open_path) is None
                 if missing_projection and (
