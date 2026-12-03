@@ -293,7 +293,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Record the account position snapshot time and use the reported position
    amount as corroboration. Bind the opening lot independently through its
    client ID, native order ID and retained fills before attributing any cash.
+   The close inspection reports that linkage when the original opening
+   receipt is retained and verified in the same journal snapshot.
    [Opening recovery](../src/simple_ai_trading/binance_open_recovery.py) · [Close recovery](../src/simple_ai_trading/binance_close_recovery.py)
+   [Original USD-M opening verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#match-the-original-opening-receipt)
 2. Freeze the order-level economics for each synthetic fixture. Record
    the original lot and consumed basis, margin denomination, native
    realized cash and net commission. Bind income by original transaction

@@ -7,6 +7,7 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
+from decimal import Decimal
 from hashlib import sha256
 from itertools import chain
 from pathlib import Path
@@ -59,6 +60,19 @@ class OpeningRecoveryInspection:
     local_intent_state: str | None = None
     application_recorded: bool = False
     inventory_application_recorded: bool = False
+
+
+@dataclass(frozen=True)
+class FuturesOpeningReceipt:
+    """Exact native opening receipt linked to the selected USD-M close."""
+
+    client_order_id: str
+    exchange_order_id: str
+    request_sha256: str
+    recovery_sha256: str
+    filled_quantity: str
+    quote_quantity: str
+    margin_asset: str | None
 
 
 @dataclass(frozen=True)
@@ -138,6 +152,82 @@ def _read_source(
     return _OpeningSource(
         position, request, state, evidence, sha256(_encode(record).encode()).hexdigest()
     )
+
+
+def futures_opening_receipt_for_close(
+    connection: sqlite3.Connection,
+    journal: BinanceOpenIntentJournal,
+    *,
+    scope: BinanceExecutionScope,
+    position: OpenPosition,
+    closing_evidence: TerminalFillEvidence,
+) -> FuturesOpeningReceipt | None:
+    """Match a retained USD-M opening to the original lot of a terminal close.
+
+    Args:
+        connection: Connection holding the verified close's journal snapshot.
+        journal: Original opening-intent journal in the same execution profile.
+        scope: Enrolled USD-M venue, product and key identity.
+        position: Original owned lot from the selected close request.
+        closing_evidence: Verified positive terminal reduction for that lot.
+
+    Returns:
+        The original opening receipt and exact native amounts when the orders
+        agree, or None when the supporting opening evidence is unavailable.
+    """
+    if scope.market_type != "futures" or closing_evidence.executed_quantity == "0":
+        return None
+    try:
+        requested, request, state = journal._selected_request(
+            connection, position.open_client_order_id, scope=scope
+        )
+        if state != "RECORDED" or (
+            requested.id,
+            requested.symbol,
+            requested.market_type,
+            requested.side,
+        ) != (position.id, position.symbol, position.market_type, position.side):
+            return None
+        source = _read_source(connection, requested, request, state, scope)
+        opening = source.evidence
+        if opening is None or source.digest is None:
+            return None
+        open_order, close_order = opening.order, closing_evidence.order
+        if (
+            open_order.status != "FILLED"
+            or open_order.order_id != position.open_exchange_order_id
+            or open_order.order_id == close_order.order_id
+            or open_order.updated_at_ms > close_order.created_at_ms
+            or Decimal(close_order.original_quantity)
+            > Decimal(opening.executed_quantity)
+        ):
+            return None
+        margin_asset, close_asset = (
+            opening.futures_margin_asset,
+            closing_evidence.futures_margin_asset,
+        )
+        if (
+            margin_asset is not None
+            and close_asset is not None
+            and margin_asset != close_asset
+        ):
+            return None
+        if {fill.trade_id for fill in opening.fills}.intersection(
+            fill.trade_id for fill in closing_evidence.fills
+        ):
+            return None
+        return FuturesOpeningReceipt(
+            position.open_client_order_id,
+            open_order.order_id,
+            sha256(request.encode()).hexdigest(),
+            source.digest,
+            opening.executed_quantity,
+            opening.quote_quantity,
+            margin_asset,
+        )
+    except (OSError, sqlite3.Error, KeyError, TypeError, ValueError, ArithmeticError):
+        # The close receipt remains independently inspectable.
+        return None
 
 
 def _spot_terminal_position(source: _OpeningSource) -> OpenPosition:

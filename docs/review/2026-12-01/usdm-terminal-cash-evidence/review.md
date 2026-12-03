@@ -45,3 +45,42 @@ price and break-even price for a symbol with a position or open order. Use
 the captured position as account-level corroboration. The retained original
 opening fills establish the bot lot's basis and native order identity.
 [Position information V3](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade#position-information-v3) · [Implementation checkpoints](../../../RELEASE_IMPLEMENTATION_GUIDE.md#usd-m-implementation-checkpoints)
+
+## Match the original opening receipt
+
+For a retained terminal USD-M close with positive fills, the operator
+inspection can now report the original opening receipt from the same journal
+snapshot. The recorded request must identify the same lot, symbol, market and
+side. The native opening order must be fully filled, match the stored
+exchange order ID and precede the reduction. The opening and closing
+orders must have distinct order and trade IDs, compatible reported margin
+assets and enough original filled quantity for the requested reduction.
+
+The output preserves the opening request and evidence digests, exact
+executed quantity and quote amount. An absent or inconsistent opening receipt
+leaves the close evidence inspectable and the opening field absent. The
+operator can still inspect the original request without refreshing
+credentials, querying the venue or changing the journal.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+The synthetic checks include both one-way directions and retained receipt
+loss, mismatched lot identity or asset, reused native IDs, an unfinished
+opening, overlapping native times and an oversized reduction. Valid
+opening and closing receipts keep their persisted identities. Income
+reconciliation and consumed-lot basis remain prerequisites for filled
+application.
+
+The recovery suite passed 580 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused scope passed 382 tests on locked
+Python 3.11 and 382 on the installed Python 3.14 wheel, with one skip each.
+All 39 changed executable lines
+were covered. The offline distributions matched the staged application
+source and metadata.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_open_recovery.py` | `faffbcad0572ec80663ba300a9d97778ae59d841` |
+| `binance_close_application.py` | `0443a6eaaf3909f29185c2fd040846e4ba62c9e1` |
+| `binance_close_application_cli.py` | `b0e912fffe6e3c72cb100f6b90e3ef02f2bfdeef` |
+| Offline wheel | `d54c8ae68eb9302e7267411d91c378fd2a59059a0b40059a0c132870debd105f` |
+| Offline source archive | `3130bc98bafe136876a909e8038010f337935ff58ba7444ce1834486feec1385` |

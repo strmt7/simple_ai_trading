@@ -39,7 +39,7 @@ def _scope(product="spot", key="offline-placeholder"):
     )
 
 
-def _stage(tmp_path, product="spot", side="LONG"):
+def _stage(tmp_path, product="spot", side="LONG", *, retain_opening=None):
     store = PositionsStore(tmp_path)
     requested = OpenPosition(
         id="recover-close",
@@ -56,6 +56,8 @@ def _stage(tmp_path, product="spot", side="LONG"):
     )
     scope = _scope(product)
     store.opening_intents.prepare(requested, scope=scope)
+    if retain_opening is not None:
+        retain_opening(store.opening_intents, requested)
     position = replace(
         requested, exchange_status="FILLED", open_exchange_order_id="987"
     )
@@ -124,6 +126,147 @@ class _Client:
 
     def place_order(self, *args, **kwargs):
         pytest.fail("recovery must not submit orders")
+
+
+@pytest.mark.parametrize(
+    ("side", "damage"),
+    [
+        ("LONG", None),
+        ("SHORT", None),
+        ("LONG", "missing"),
+        ("LONG", "wrong_opening_order"),
+        ("LONG", "same_native_order"),
+        ("LONG", "reused_trade"),
+        ("LONG", "wrong_margin_asset"),
+        ("LONG", "overlapping_orders"),
+        ("LONG", "terminal_opening_partial"),
+        ("LONG", "unrecorded_opening"),
+        ("LONG", "different_lot"),
+        ("LONG", "larger_close_lot"),
+        ("LONG", "corrupt_receipt"),
+    ],
+)
+def test_futures_close_inspection_matches_a_retained_original_opening(
+    tmp_path, capsys, side, damage
+):
+    from simple_ai_trading import cli
+    from simple_ai_trading.binance_open_recovery import (
+        collect_opening_recovery,
+        inspect_opening_recovery,
+    )
+    from test_binance_open_recovery import _case
+
+    def retain_opening(journal, requested):
+        if damage == "missing":
+            return
+        _, _, order, trades = _case("futures", side)
+        order_id = 986 if damage == "wrong_opening_order" else 987
+        order.update(
+            orderId=order_id,
+            clientOrderId=requested.open_client_order_id,
+            status="CANCELED" if damage == "terminal_opening_partial" else "FILLED",
+            time=2,
+            updateTime=11 if damage == "overlapping_orders" else 8,
+        )
+        trades[0].update(
+            orderId=order_id,
+            id=0 if damage == "reused_trade" else 700,
+            marginAsset="USDC" if damage == "wrong_margin_asset" else "USDT",
+            time=5,
+        )
+        if damage == "terminal_opening_partial":
+            order.update(executedQty="0.001", cumQuote="50")
+            trades[0].update(qty="0.001", quoteQty="50")
+        collect_opening_recovery(_Client(order, trades, product="futures"), journal)
+
+    store, position, client_id, order, trades = _stage(
+        tmp_path, "futures", side, retain_opening=retain_opening
+    )
+    trades[0]["marginAsset"] = "USDT"
+    if damage == "same_native_order":
+        order["orderId"] = trades[0]["orderId"] = 987
+    if damage == "larger_close_lot":
+        from simple_ai_trading.binance_close_intents import _request
+
+        position = replace(position, qty=0.003, notional=150)
+        store.record_open(position)
+        order.update(status="CANCELED", origQty="0.003")
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            connection.execute(
+                "UPDATE close_intent SET request_json=? WHERE client_id=?",
+                (
+                    _request(store, position, client_id, _scope("futures"), True),
+                    client_id,
+                ),
+            )
+    collect_closing_recovery(
+        _Client(order, trades, product="futures"), store, client_id=client_id
+    )
+    original = inspect_opening_recovery(
+        store.opening_intents, client_id=position.open_client_order_id
+    )
+    if damage in {"corrupt_receipt", "different_lot", "unrecorded_opening"}:
+        with (
+            closing(sqlite3.connect(store.opening_intents.path)) as connection,
+            connection,
+        ):
+            if damage == "corrupt_receipt":
+                connection.execute("UPDATE opening_recovery SET evidence_json='{}'")
+            elif damage == "unrecorded_opening":
+                connection.execute("UPDATE open_intent SET state='UNKNOWN'")
+            else:
+                request_json = connection.execute(
+                    "SELECT request_json FROM open_intent"
+                ).fetchone()[0]
+                request = json.loads(request_json)
+                request["position_id"] = request["position_template"]["id"] = (
+                    "different-lot"
+                )
+                connection.execute(
+                    "UPDATE open_intent SET position_id=?, request_json=?",
+                    ("different-lot", json.dumps(request, sort_keys=True)),
+                )
+    before = store.opening_intents.path.read_bytes()
+    assert (
+        cli.main(
+            [
+                "recover-close",
+                "--data-dir",
+                str(store.root),
+                "--client-order-id",
+                client_id,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert (
+        report["account_queried"]
+        is report["order_submitted"]
+        is report["rearmed"]
+        is False
+    )
+    assert report["application_outcome"] == "not_requested"
+    assert report["local_intent_state"] == "UNKNOWN"
+    entry = report["terminal_observation"].get("futures_opening_receipt")
+    if damage is None:
+        assert entry == {
+            "client_order_id": position.open_client_order_id,
+            "exchange_order_id": "987",
+            "request_sha256": original.request_sha256,
+            "recovery_sha256": original.recovery_sha256,
+            "filled_quantity": "0.002",
+            "quote_quantity": "100",
+            "margin_asset": "USDT",
+        }
+    else:
+        assert entry is None
+    assert store.opening_intents.path.read_bytes() == before
+    assert store.load_snapshot() == ([position], [])
 
 
 @pytest.mark.parametrize(

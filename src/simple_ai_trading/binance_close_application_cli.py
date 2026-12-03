@@ -22,6 +22,7 @@ from .binance_close_intents import validate_closing_client_id
 from .binance_close_recovery import ClosingRecoveryEvidence
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_open_intents import OpenIntentError
+from .binance_open_recovery import FuturesOpeningReceipt
 from .binance_recovery_cli_support import (
     UNCONFIRMED_APPLICATION_MESSAGE,
     configured_credentials as _configured_credentials,
@@ -50,16 +51,22 @@ def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
-def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | None:
+def _terminal_observation(
+    evidence: ClosingRecoveryEvidence | None,
+    *,
+    futures_opening_receipt: FuturesOpeningReceipt | None = None,
+) -> dict | None:
     """Describe a verified retained close receipt in its reported units.
 
     Args:
         evidence: Verified terminal receipt, or None when no receipt is retained.
+        futures_opening_receipt: Matched original one-way USD-M opening, if available.
 
     Returns:
         Exact venue-reported fill amounts, or None when a receipt is absent.
         A filled USD-M receipt includes the same-asset order net only when all
         fills report one margin asset and every commission uses that asset.
+        A matched original USD-M opening is included when available.
     """
     if evidence is None:
         return None
@@ -87,6 +94,8 @@ def _terminal_observation(evidence: ClosingRecoveryEvidence | None) -> dict | No
                 "amount": _text(net),
                 "scope": "reported_realized_pnl_less_order_commission",
             }
+        if futures_opening_receipt is not None:
+            observation["futures_opening_receipt"] = asdict(futures_opening_receipt)
     return observation
 
 
@@ -197,7 +206,10 @@ def run_close_recovery(
             retained_evidence_at_inspection=cached_at_inspection,
             local_intent_state=inspection.local_intent_state,
             application_recorded=inspection.application_recorded,
-            terminal_observation=_terminal_observation(inspection.terminal_evidence),
+            terminal_observation=_terminal_observation(
+                inspection.terminal_evidence,
+                futures_opening_receipt=inspection.futures_opening_receipt,
+            ),
         )
         if action == "inspect":
             payload.update(
@@ -259,7 +271,10 @@ def run_close_recovery(
                 recovery_sha256=retained.recovery_sha256,
                 local_intent_state=retained.local_intent_state,
                 application_recorded=retained.application_recorded,
-                terminal_observation=_terminal_observation(retained.terminal_evidence),
+                terminal_observation=_terminal_observation(
+                    retained.terminal_evidence,
+                    futures_opening_receipt=retained.futures_opening_receipt,
+                ),
                 message="Retained terminal evidence is available for separate application.",
             )
             return 0, payload

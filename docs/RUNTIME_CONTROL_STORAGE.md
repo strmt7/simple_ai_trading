@@ -495,6 +495,15 @@ incomplete asset evidence or cross-asset fees. Funding, attributable account
 cash and owned lot application require separate evidence.
 [USD-M evidence and cash requirements](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 
+For a filled USD-M close, JSON may also include `futures_opening_receipt`
+within `terminal_observation`. It reports the matched original opening IDs,
+digests, native filled and quote quantities, and the reported margin asset
+when available. If the original receipt is missing or fails the match, the
+close observation remains available and omits the opening field. This
+evidence identifies the original opening. Lot allocation, income attribution
+and application admission are separate checks.
+[Original USD-M opening verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#match-the-original-opening-receipt)
+
 Application validates the selected evidence digest in its writer transaction
 before it can finish publishing a previously committed ledger pair. A stale
 digest preserves the interrupted projections. [Crash recovery verification](review/2026-12-01/close-application-digest-fence/review.md)

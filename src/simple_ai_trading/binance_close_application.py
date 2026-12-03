@@ -27,6 +27,10 @@ from .binance_close_recovery import (
 from .binance_execution_scope import BinanceExecutionScope
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_open_intents import OpenIntentError
+from .binance_open_recovery import (
+    FuturesOpeningReceipt,
+    futures_opening_receipt_for_close,
+)
 from .binance_owned_execution import _apply_close_order, close_trade_template
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
 from .binance_spot_cash import (
@@ -73,6 +77,7 @@ class ClosingRecoveryInspection:
     request_sha256: str
     symbol: str
     terminal_evidence: ClosingRecoveryEvidence | None = None
+    futures_opening_receipt: FuturesOpeningReceipt | None = None
 
 
 def pending_closing_client_ids(
@@ -211,8 +216,8 @@ def inspect_closing_recovery(
 
     Returns:
         Request identity, current intent state and any verified terminal
-        evidence and application status. An unresolved intent can have no
-        terminal evidence available yet.
+        evidence and application status. A filled USD-M close may also include
+        its matching original opening receipt.
 
     Raises:
         OpenIntentError: The selection or retained evidence is unavailable
@@ -250,6 +255,13 @@ def inspect_closing_recovery(
                     raise OpenIntentError(
                         "application receipt conflicts with retained evidence"
                     )
+            opening_receipt = futures_opening_receipt_for_close(
+                connection,
+                store.opening_intents,
+                scope=scope,
+                position=intent.position,
+                closing_evidence=source.evidence.execution,
+            )
             return ClosingRecoveryInspection(
                 source.digest,
                 source.state,
@@ -257,6 +269,7 @@ def inspect_closing_recovery(
                 request_digest,
                 source.position.symbol,
                 terminal_evidence=source.evidence,
+                futures_opening_receipt=opening_receipt,
             )
     except (
         sqlite3.Error,
