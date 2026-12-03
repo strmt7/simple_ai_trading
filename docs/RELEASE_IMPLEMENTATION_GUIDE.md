@@ -32,6 +32,7 @@ GitHub connector. The user owns release approval.
 | Binance control | Stop reaches owned reduction while the direct Spot or USD-M candle reader, feature preparation or scoring worker is blocked. The loop checks the captured Pause epoch through dispatch. | Qualify configured transports, optional external inputs and the remaining native writers and account scopes. [Owned USD-M observations](review/2026-12-02/binance-owned-usdm-observations/evidence.json) |
 | Paired Spot cash | Signed evaluation includes matched cash and active quote fees. The paired and ordinary acknowledgement and recovery paths reject observed native identity conflicts in either ledger. | Qualify residual inventory, reconcile undated receipts and verify bounded ownership lookup for larger profiles. [Installed evidence](review/2026-12-02/paired-spot-cash/review.md#ordinary-spot-writers-and-paired-receipts) |
 | Recovery | The exact-order reader bounds order and trade-page reads under one deadline. Zero-fill openings and full or partial terminal Spot BUYs with qualified fees can resolve under ownerless Stop. Opening and close inspection work with both strategy and HTTP clients unavailable. USD-M inspection reports a same-asset order net when the retained evidence qualifies. | Complete filled USD-M application, including lot basis and attributable cash, legacy migration and explicit rearm. [Recovery contract](RUNTIME_CONTROL_STORAGE.md) · [Terminal Spot verification](review/2026-12-01/terminal-spot-opening-application/evidence.json) · [Operator checks](review/2026-12-02/runtime-architecture/review.md#signed-recovery-inspection-and-runtime-control-contracts) |
+| USD-M filled-close inspection | Matched original receipts support exact allocated entry amounts and independent gross PnL comparison. A local income file can check each closing trade and the original opening commissions. When gross PnL agrees, the receipt report presents amounts after order fees by asset and before funding. The latest local recovery suite passed 622 tests. [Local evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-cash-components-before-funding) | Verify cumulative lot consumption, funding provenance and the stopped writer transaction. [Acceptance cases](#cumulative-lot-and-funding-acceptance) |
 | Polymarket | An installed replacement recovered a confirmed full fill after the original owner exited. An installed upgrade preserved an older partial resting order and fenced opening until its exact terminal disposition. Risk reconstruction now builds accounting and approval from one verified ledger revision. | Qualify configured transport contention and restart with the pinned SDK and intended account profile. [Replacement Stop proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#stop-with-a-missing-order-view-after-process-exit) · [Resting-order upgrade proof](review/2026-12-02/polymarket-stop-write-cutoff/review.md#terminal-evidence-for-partial-resting-orders) · [Risk snapshot](review/2026-12-02/runtime-architecture/review.md#polymarket-risk-evidence-from-one-verified-ledger-revision) |
 | Model evaluation | Candidate selection uses one development prefix. Training now reserves the full raw terminal candle interval before scoring and rejects overlap even when scored timestamps differ. V1 receipts remain valid for their original scored bounds. | Qualify causal after-cost utility on independently admitted data. [Candidate separation](review/2026-12-01/common-terminal-holdout/review.md) · [Reservation proof](review/2026-12-01/terminal-source-window/evidence.json) |
 | Local model budgets | Fresh Round 74 review admits complete provider counts within the context and generation limits. Live shadow checks provider counts before requesting residency. Its audit reads bounded records, requires integer telemetry and avoids re-reviewing an already recorded case after restart. | Qualify actual provider counts and template behavior on the intended device. Bind per-case token admission to the next eligible Round 28 successor. [Round 74 budget review](review/2026-12-02/runtime-architecture/review.md#base-runtime-for-fresh-round-74-review-and-token-evidence) · [Shadow audit and replay](review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors) |
@@ -356,6 +357,51 @@ build metadata, license and README. The inventory receipt SHA-256 was
    the observed open inventory, retained obligations and authority epoch
    before any separate rearm decision.
    [Terminal operator procedures](RUNTIME_CONTROL_STORAGE.md)
+
+#### Cumulative lot and funding acceptance
+
+1. Build an inspection fixture from one original USD-M opening and two
+   sequential reductions on the same one-way lot. Use the enrolled scope,
+   symbol, side, original opening request digest and native opening order
+   ID as the lot identity. Bind each reduction to its own request and
+   terminal recovery digest. Retain any intervening zero-fill attempts.
+2. Reconstruct the quantity before each reduction from the original
+   executed quantity less preceding applied terminal fills. Verify that
+   the reduction's lot and order quantity agree with the reconstructed
+   inventory before assigning any opening basis. Keep the original native
+   quantity and quote amount, applied quantity and per-asset commission
+   allocations exact. An original quantity of `0.003` reduced by
+   `0.002` and then `0.001` consumes exactly two-thirds and one-third of
+   each opening amount, leaves zero residual and recognizes each closing
+   fee once. Exercise the same conservation rule when the first reduction
+   ends canceled after a partial fill or is preceded by a zero-fill order.
+3. Treat a recorded legacy acknowledgement without the original terminal
+   and applied receipts as an unresolved gap in the allocation chain.
+   Test conflicting original lot identity, overlapping native trade IDs
+   and a second close that exceeds the remaining quantity. Keep the
+   individual terminal observations available for review when the
+   cumulative evidence is incomplete.
+4. Test funding attribution independently of trade-linked fees and PnL.
+   Binance documents a balance-only funding update with the symbol for
+   crossed margin and an additional affected position for isolated margin.
+   Use a covered interval with independent evidence of the economic
+   owner and quantity at settlement. An account balance update confirms a
+   movement at the account scope. Require a separate lot binding before
+   assigning it, including an explicit check for an overlapping
+   independently owned position. Treat a gap across a reconnect or
+   missing coverage as unresolved. Key each covered funding movement by
+   enrolled scope, income type and native transaction ID. Carry an
+   assigned movement forward so that a later reduction cannot claim it
+   again.
+   [Binance USD-M balance and position updates](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/user-data-streams#event-balance-and-position-update)
+5. Replay both reductions under ownerless Stop and change the previous
+   allocation or the supplied cash file between inspection and the
+   writer transaction. Verify the changed input preserves the pending
+   intent and position pair. Repeat the accepted case with process loss
+   before commit and between commit and projection publication. A retry
+   must return the original application receipt without assigning either
+   order or its funding twice.
+   [Existing close application transaction](../src/simple_ai_trading/binance_close_application.py)
 
 ### Paper close projection recovery
 
