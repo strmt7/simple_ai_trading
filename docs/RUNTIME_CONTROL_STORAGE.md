@@ -591,6 +591,15 @@ history blocks the version 3 comparison. Independent cash provenance
 and funding attribution remain release checks.
 [Lot income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-income-across-retained-reductions)
 
+For same-symbol `FUNDING_FEE` rows, version 3 adds `funding_timing`.
+Each entry identifies the one-based row in the supplied `income` list
+and compares its reported time with retained local fills. It gives the
+local remaining quantity between fill boundaries, including zero when
+the retained local lot is flat. Timestamps at a fill boundary or outside
+the verified opening-to-close window have a null quantity. Use the timing
+alongside account funding evidence. These rows remain unattributed.
+[Funding timing verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#place-reported-funding-times-against-retained-fills)
+
 Application checks the selected evidence digest and the retained close's
 cash prerequisites in its writer transaction before it can finish publishing
 a previously committed ledger pair. A stale digest, a Spot close without

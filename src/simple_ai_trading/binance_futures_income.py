@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from hashlib import sha256
@@ -31,6 +32,7 @@ class _Income:
     amount: Decimal
     transaction_id: str
     trade_id: str | None
+    time_ms: int
 
 
 def _read_income_document(path: Path) -> tuple[dict, str]:
@@ -71,7 +73,7 @@ def _income_row(row: object) -> _Income:
         or re.fullmatch(r"[A-Z0-9]{1,32}", asset) is None
     ):
         raise OpenIntentError("local income row has invalid symbol, type or asset")
-    _time(row.get("time"))
+    time_ms = _time(row.get("time"))
     trade_id = row.get("tradeId")
     return _Income(
         symbol,
@@ -80,6 +82,7 @@ def _income_row(row: object) -> _Income:
         _decimal(row.get("income"), signed=True),
         execution_id(row.get("tranId")),
         None if trade_id is None or trade_id == "" else execution_id(trade_id),
+        time_ms,
     )
 
 
@@ -140,6 +143,68 @@ def _missing_nonzero(expected: _ExpectedCash, matched: set[tuple[str, str]]) -> 
     )
 
 
+def _funding_timing(
+    rows: list[tuple[int, _Income]],
+    *,
+    opening_quantity: str,
+    opening_completed_at_ms: int,
+    closes: tuple[ClosingRecoveryEvidence, ...],
+) -> list[dict[str, object]]:
+    """Place supplied funding timestamps against retained local executions.
+
+    Args:
+        rows: Validated same-symbol funding rows and their input ordinals.
+        opening_quantity: Exact native quantity of the matched opening receipt.
+        opening_completed_at_ms: Terminal update time of the original opening.
+        closes: Verified chronological close receipts up to the selected close.
+
+    Returns:
+        Per-row timing and exact local quantity where the timestamp falls
+        strictly between known fill boundaries. Funding remains unattributed.
+    """
+    executed = sorted(
+        (fill.time_ms, _decimal(fill.quantity))
+        for close in closes
+        for fill in close.execution.fills
+    )
+    times: list[int] = []
+    balances = [_decimal(opening_quantity)]
+    with localcontext() as context:
+        context.prec = 100
+        for time_ms, quantity in executed:
+            times.append(time_ms)
+            balances.append(balances[-1] - quantity)
+
+    terminal_end = closes[-1].execution.order.updated_at_ms
+    observations = []
+    for ordinal, income in rows:
+        time_ms = income.time_ms
+        index = bisect_left(times, time_ms)
+        remaining = None
+        if time_ms < opening_completed_at_ms:
+            timing = "before_opening_completion"
+        elif time_ms > terminal_end:
+            timing = "after_selected_terminal_window"
+        elif time_ms == opening_completed_at_ms or (
+            index < len(times) and times[index] == time_ms
+        ):
+            timing = "at_execution_boundary"
+        else:
+            timing = "within_retained_window"
+            remaining = _text(balances[index])
+        observations.append(
+            {
+                "income_row": ordinal,
+                "time_ms": time_ms,
+                "asset": income.asset,
+                "amount": _text(income.amount),
+                "timing": timing,
+                "local_remaining_quantity": remaining,
+            }
+        )
+    return observations
+
+
 def inspect_futures_close_income(
     path: Path, inspection: ClosingRecoveryInspection, *, execution_scope_sha256: str
 ) -> dict[str, object]:
@@ -154,7 +219,8 @@ def inspect_futures_close_income(
         The input digest, match status and exact closing amounts by asset and
         type. Version 2 also compares original opening commissions and groups
         unattributed income by reason, native income type and asset. Version 3
-        compares earlier retained reductions as a separate group.
+        compares earlier retained reductions as a separate group and places
+        same-symbol funding timestamps against retained local fills.
 
     Raises:
         OpenIntentError: Evidence is unavailable, invalid or conflicts with the close.
@@ -185,8 +251,8 @@ def inspect_futures_close_income(
         raise OpenIntentError("local income evidence has an invalid row list")
 
     opening_expected: _ExpectedCash = {}
+    opening = inspection.futures_opening_receipt
     if version >= 2:
-        opening = inspection.futures_opening_receipt
         if (
             opening is None
             or not opening.commissions_by_trade
@@ -222,10 +288,11 @@ def inspect_futures_close_income(
     prior_amounts: dict[str, dict[str, Decimal]] = {}
     opening_amounts: dict[str, Decimal] = {}
     unattributed_groups: dict[tuple[str, str, str], tuple[int, Decimal]] = {}
+    funding_rows: list[tuple[int, _Income]] = []
     unattributed = 0
     with localcontext() as context:
         context.prec = 100
-        for row in rows:
+        for ordinal, row in enumerate(rows, start=1):
             income = _income_row(row)
             transaction = (income.kind, income.transaction_id)
             if transaction in transactions:
@@ -249,6 +316,12 @@ def inspect_futures_close_income(
                     group = (reason, income.kind, income.asset)
                     count, total = unattributed_groups.get(group, (0, Decimal(0)))
                     unattributed_groups[group] = (count + 1, total + income.amount)
+                if (
+                    version == 3
+                    and income.kind == "FUNDING_FEE"
+                    and income.symbol == inspection.symbol
+                ):
+                    funding_rows.append((ordinal, income))
                 continue
             if trade in matched or (income.amount, income.asset) != retained_cash:
                 raise OpenIntentError(
@@ -314,4 +387,15 @@ def inspect_futures_close_income(
                 for asset, by_type in prior_amounts.items()
             },
         }
+        if (
+            funding_rows
+            and opening is not None
+            and opening.order_updated_at_ms is not None
+        ):
+            result["funding_timing"] = _funding_timing(
+                funding_rows,
+                opening_quantity=opening.filled_quantity,
+                opening_completed_at_ms=opening.order_updated_at_ms,
+                closes=(*history.prior_receipts, evidence),
+            )
     return result

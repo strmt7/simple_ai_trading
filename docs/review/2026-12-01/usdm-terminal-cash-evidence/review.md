@@ -358,3 +358,37 @@ command metadata reproduced their prior bytes.
 | `binance_futures_income.py` | `33efbce1cec830f27f4fe04fcf1377abdb0b1417` |
 | Offline wheel | `3b78d17a519e8cb3efc56070f03fe80afd95c78c8f133cabed551d36c630d899` |
 | Offline source archive | `4688514c125c0572ef5f2177c4d4f9de5b7ac0eb73eb57ba4098aee14c54c3ac` |
+
+## Place reported funding times against retained fills
+
+The version 3 comparison places same-symbol funding rows on the verified
+local fill timeline. Each entry refers to its row in the supplied file.
+It reports the exact local quantity between fills and leaves the quantity
+empty at equal timestamps, before the opening's terminal update and after
+the selected close's terminal update. Zero-fill attempts leave the local
+quantity unchanged.
+
+The synthetic chain reports `0.003` before the first partial reduction,
+`0.001` after that reduction and a zero-fill attempt, and `0.0005` after
+the selected partial fill. A full selected fill leaves `0`. All funding
+rows remain in the unattributed totals. Crossed-margin funding updates can
+identify a symbol and wallet change without sending a position. The local
+timeline needs independent account and lot evidence before any cash
+allocation.
+[Operator procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command) · [Binance account updates](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/user-data-streams#event-balance-and-position-update)
+
+The recovery suite passed 655 tests on Python 3.13 with two Windows-only
+process-counter skips. The focused close and income scope passed 216 tests
+each on locked Python 3.11 and the installed Python 3.14 wheel. Coverage
+reached all 35 changed executable lines. The installed candidate also
+verified that two fills at the same millisecond both contribute to the
+following quantity and leave their shared boundary unresolved. The wheel
+and source distribution matched the staged application sources. The legacy
+terminal receipt digest and generated Windows command metadata kept their
+prior bytes.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_futures_income.py` | `4ab97f023ff96de4a647f7dc76e1e4f72ca6ad8f` |
+| Offline wheel | `b7eb7e88e838b863c4bcba9bd28adf9f9b7cc9815c24543a57b2819b76e0a2cf` |
+| Offline source archive | `27544f06fa4ad0345a3702d2017be453f85554e7d75f08e5bc4cf47e7de0266a` |

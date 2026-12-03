@@ -464,6 +464,7 @@ def _stage_futures_lot_history(tmp_path, history):
     prepare_close(
         store, remainder, client_id=selected_id, scope=scope, reduce_only=True
     )
+    full_close = history == "funding_after_full_close"
     order = dict(
         prior_order,
         orderId=789,
@@ -471,8 +472,9 @@ def _stage_futures_lot_history(tmp_path, history):
         time=30,
         updateTime=39,
         origQty=requested,
-        executedQty="0.0005",
-        cumQuote="27.5",
+        status="FILLED" if full_close else "CANCELED",
+        executedQty="0.001" if full_close else "0.0005",
+        cumQuote="55" if full_close else "27.5",
     )
     trades = [
         dict(
@@ -481,9 +483,9 @@ def _stage_futures_lot_history(tmp_path, history):
             marginAsset="USDT",
             id=0 if history == "duplicate_trade" else 2,
             time=35,
-            qty="0.0005",
-            quoteQty="27.5",
-            realizedPnl="2.5",
+            qty=order["executedQty"],
+            quoteQty=order["cumQuote"],
+            realizedPnl="5" if full_close else "2.5",
         )
     ]
     collect_closing_recovery(
@@ -621,6 +623,8 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
     [
         ("matched", 0, "matched"),
         ("funding", 0, "incomplete"),
+        ("funding_after_full_close", 0, "incomplete"),
+        ("version_two_funding", 0, "incomplete"),
         ("missing_prior_income", 0, "incomplete"),
         ("version_two", 0, "incomplete"),
         (
@@ -681,10 +685,11 @@ def test_income_comparison_binds_prior_usdm_reductions(
             "time": time,
         }
 
+    selected_pnl = "5" if case == "funding_after_full_close" else "2.5"
     income = [
         row("COMMISSION", "BTC", "-0.01", 1, "700", 5),
         row("COMMISSION", "USDT", "-0.11", 5, "2", 35),
-        row("REALIZED_PNL", "USDT", "2.5", 6, "2", 35),
+        row("REALIZED_PNL", "USDT", selected_pnl, 6, "2", 35),
         row(
             "COMMISSION",
             "USDT",
@@ -697,10 +702,37 @@ def test_income_comparison_binds_prior_usdm_reductions(
     if case != "missing_prior_income":
         amount = "2.5" if case == "wrong_prior_income" else "10"
         income.append(row("REALIZED_PNL", "USDT", amount, 4, "0", 15))
-    if case == "funding":
-        income.append(row("FUNDING_FEE", "USDT", "-0.04", 7, "", 16))
+    funding_cases = []
+    if case == "funding_after_full_close":
+        funding_cases = [
+            (38, "within_retained_window", "0"),
+            (41, "after_selected_terminal_window", None),
+        ]
+    elif case in {"funding", "version_two_funding"}:
+        funding_cases = [
+            (16, "within_retained_window", "0.001"),
+            (7, "before_opening_completion", None),
+            (8, "at_execution_boundary", None),
+            (10, "within_retained_window", "0.003"),
+            (15, "at_execution_boundary", None),
+            (25, "within_retained_window", "0.001"),
+            (35, "at_execution_boundary", None),
+            (38, "within_retained_window", "0.0005"),
+            (41, "after_selected_terminal_window", None),
+        ]
+    if funding_cases:
+        start = len(income) + 1
+        income.extend(
+            row("FUNDING_FEE", "USDT", "-0.04", 20 + index, "", time)
+            for index, (time, _, _) in enumerate(funding_cases)
+        )
+        income.append(
+            dict(row("FUNDING_FEE", "USDT", "0.05", 40, "", 10), symbol="ETHUSDT")
+        )
+    version_two = case.startswith("version_two")
+    unknown_funding = len(funding_cases) + 1 if funding_cases else 0
     document = {
-        "schema_version": 2 if case == "version_two" else 3,
+        "schema_version": 2 if version_two else 3,
         "execution_scope_sha256": inspection["execution_scope_sha256"],
         "recovery_sha256": inspection["recovery_sha256"],
         "opening_recovery_sha256": observation["futures_opening_receipt"][
@@ -725,12 +757,13 @@ def test_income_comparison_binds_prior_usdm_reductions(
         assert comparison["status"] == message
         assert comparison["matched_rows"] == 2
         assert comparison["matched_amounts"] == {
-            "USDT": {"COMMISSION": "-0.11", "REALIZED_PNL": "2.5"}
+            "USDT": {"COMMISSION": "-0.11", "REALIZED_PNL": selected_pnl}
         }
         assert comparison["opening_commissions"]["matched_by_asset"] == {"BTC": "-0.01"}
-        if case == "version_two":
+        if version_two:
             assert "prior_closing_income" not in comparison
-            assert comparison["unattributed_rows"] == 2
+            assert "funding_timing" not in comparison
+            assert comparison["unattributed_rows"] == 2 + unknown_funding
         else:
             prior_amounts = {"COMMISSION": "-0.11"}
             if case != "missing_prior_income":
@@ -741,7 +774,30 @@ def test_income_comparison_binds_prior_usdm_reductions(
                 "missing_nonzero_rows": 2 - len(prior_amounts),
                 "matched_amounts": {"USDT": prior_amounts},
             }
-            assert comparison["unattributed_rows"] == (case == "funding")
+            assert comparison["unattributed_rows"] == unknown_funding
+            if funding_cases:
+                assert comparison["funding_timing"] == [
+                    {
+                        "income_row": start + index,
+                        "time_ms": time,
+                        "asset": "USDT",
+                        "amount": "-0.04",
+                        "timing": timing,
+                        "local_remaining_quantity": quantity,
+                    }
+                    for index, (time, timing, quantity) in enumerate(funding_cases)
+                ]
+                assert {
+                    "reason": "missing_trade_id",
+                    "income_type": "FUNDING_FEE",
+                    "asset": "USDT",
+                    "row_count": len(funding_cases),
+                    "amount": "-0.08"
+                    if case == "funding_after_full_close"
+                    else "-0.36",
+                } in comparison["unattributed_groups"]
+            else:
+                assert "funding_timing" not in comparison
             if case == "matched":
                 plain_args = [arg for arg in args if arg != "--json"]
                 assert cli.main([*plain_args, "--income-evidence", str(path)]) == 0
