@@ -4333,15 +4333,17 @@ def test_command_status_prints_masked_secret(tmp_path, monkeypatch, capsys) -> N
 def test_command_status_compact_reports_execution_and_lossless_ledger_state(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    from simple_ai_trading import operator_status_cli
+
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        cli,
-        "_ai_provider_runtime_status",
+        operator_status_cli,
+        "ai_provider_runtime_status",
         lambda _runtime: ("gpu", {"status": "gpu_resident"}),
     )
     monkeypatch.setattr(
-        cli,
+        operator_status_cli,
         "resolve_backend",
         lambda requested: cli.BackendInfo(
             requested=requested,

@@ -98,19 +98,17 @@ def _build_deferred_parser() -> argparse.ArgumentParser:
         )
 
     def legacy_handler(name: str) -> Callable[[argparse.Namespace], object]:
-        module = "autonomous_operator_cli" if name == "command_autonomous" else "cli"
+        module = {
+            "command_autonomous": "autonomous_operator_cli",
+            "command_status": "operator_status_cli",
+        }.get(name, "cli")
         return _deferred_handler(module, name)
 
     return _extend_parser(build_legacy_parser(legacy_handler), register_round21)
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    arguments = sys.argv[1:] if argv is None else argv
-    if arguments and (
-        arguments[0] == "autonomous" or arguments[-1] in {"-h", "--help"}
-    ):
-        return _build_deferred_parser().parse_args(arguments)
-    return _build_parser().parse_args(arguments)
+    return _build_deferred_parser().parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,155 @@
+"""Compact operator status for the installed native client."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Mapping
+import json
+import sqlite3
+import sys
+
+from .ai_runtime import inspect_ollama_model_residency
+from .autonomous_control import (
+    STATE_PAUSED,
+    STATE_RUNNING,
+    STATE_STOPPING,
+    AutonomousControl,
+)
+from .autonomous_operator_cli import autonomous_profile_store, binance_control_required
+from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
+from .compute import default_compute_backend, resolve_backend
+from .config import load_runtime, load_strategy
+from .types import RuntimeConfig
+
+
+def ai_provider_runtime_status(
+    runtime: RuntimeConfig,
+) -> tuple[str, dict[str, object]]:
+    if not runtime.ai_enabled:
+        return "disabled", {"status": "disabled"}
+    provider = str(runtime.ai_provider or "auto").lower()
+    if provider not in {"auto", "local-gpu", "ollama"}:
+        return "unsupported", {"status": "unsupported", "provider": provider}
+    model = str(runtime.ai_model or "").strip()
+    if not model or model == "auto":
+        return "unselected", {"status": "unselected"}
+    try:
+        report = inspect_ollama_model_residency(
+            "http://127.0.0.1:11434",
+            model,
+            1.0,
+        )
+    except ValueError as exc:
+        return "unavailable", {"status": "unavailable", "error": str(exc)}
+    token = (
+        "hybrid"
+        if report.status == "gpu_resident" and not report.fully_gpu_resident
+        else {
+            "gpu_resident": "gpu",
+            "cpu_only": "cpu",
+            "unloaded": "unloaded",
+        }[report.status]
+    )
+    return token, report.asdict()
+
+
+def command_status(args: argparse.Namespace) -> int:
+    if getattr(args, "compact", False):
+        return command_compact_status(args)
+    from .cli import command_status as report_configuration
+
+    return report_configuration(args)
+
+
+def command_compact_status(args: argparse.Namespace) -> int:
+    from .command_contract import command_contract_digest
+
+    data_dir = getattr(args, "data_dir", None)
+    try:
+        store = autonomous_profile_store(data_dir)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    runtime = load_runtime()
+    strategy = load_strategy()
+    if runtime.testnet:
+        environment = "testnet"
+    elif runtime.demo:
+        environment = "demo"
+    elif runtime.dry_run:
+        environment = "paper"
+    else:
+        environment = "non-mainnet"
+    control = AutonomousControl(store.root / "state.json").read()
+    state = str(control.get("state") or "UNKNOWN").lower()
+    active_execution = str(control.get("execution") or "")
+    if data_dir is not None:
+        if not control.get("ts_ms"):
+            state = "unknown"
+        controller = BinanceRuntimeControl.for_positions_root(store.root)
+        try:
+            if binance_control_required(controller, store, execution=active_execution):
+                snapshot = controller.snapshot()
+                if snapshot.state == "running":
+                    state = "paused" if snapshot.paused else "running"
+                    active_execution = "live"
+                elif snapshot.state == "stop_requested" and (
+                    snapshot.lease_id or active_execution != "paper"
+                ):
+                    state, active_execution = "stopping", "live"
+                elif snapshot.state == "stopped" and active_execution == "live":
+                    state = "stopped"
+        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            print(f"Binance runtime status unavailable ({exc})", file=sys.stderr)
+            return 2
+    execution = (
+        active_execution
+        if state.upper() in {STATE_RUNNING, STATE_PAUSED, STATE_STOPPING}
+        and active_execution in {"paper", "live"}
+        else ("paper" if runtime.dry_run else "live")
+    )
+    local = store.inspect_local_status()
+    counts = local.obligations
+    pending_openings = "unavailable" if counts is None else counts.pending_openings
+    pending_closes = "unavailable" if counts is None else counts.pending_closes
+    roundtrips = "unavailable" if counts is None else counts.pending_roundtrips
+    ai_runtime, _ = ai_provider_runtime_status(runtime)
+    ai_assist = "disabled" if not runtime.ai_enabled else "gated"
+    if runtime.ai_enabled and state.upper() in {
+        STATE_RUNNING,
+        STATE_PAUSED,
+        STATE_STOPPING,
+    }:
+        try:
+            heartbeat_payload = json.loads(
+                (store.root / "heartbeat.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError, RecursionError):
+            heartbeat_payload = {}
+        if isinstance(heartbeat_payload, Mapping):
+            candidate_ai_status = str(heartbeat_payload.get("ai_assist_status") or "")
+            if candidate_ai_status in {
+                "shadow_idle",
+                "shadow_pending",
+                "shadow_approve",
+                "shadow_veto",
+                "shadow_cooldown",
+                "shadow_failure",
+            }:
+                ai_assist = candidate_ai_status
+    compute = resolve_backend(
+        str(runtime.compute_backend or default_compute_backend())
+    ).kind
+    print(
+        f"environment={environment} bot_state={state} risk={strategy.risk_level} "
+        f"leverage={strategy.leverage:g} ai={'enabled' if runtime.ai_enabled else 'disabled'} "
+        f"ai_model={str(runtime.ai_model or 'unselected').strip() or 'unselected'} "
+        f"ai_runtime={ai_runtime} ai_assist={ai_assist} compute={compute} "
+        f"reinvest={'on' if strategy.reinvest_profits else 'off'} symbol={runtime.symbol} "
+        f"market={runtime.market_type} execution={execution} positions={local.position_count} "
+        f"ledger={local.ledger} obligations={local.reconciliation} "
+        f"pending_openings={pending_openings} pending_closes={pending_closes} "
+        f"pending_roundtrips={roundtrips} "
+        f"ui_contract={command_contract_digest()}"
+    )
+    return 0

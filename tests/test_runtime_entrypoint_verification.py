@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from importlib import metadata
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -99,6 +100,34 @@ def test_cli_help_skips_numerical_handlers(
     assert expected in result.stdout
 
 
+@pytest.mark.parametrize(
+    ("command", "action", "result_code"),
+    [
+        ("polymarket-live", "status", 0),
+        ("capital-policy", "inspect", 2),
+    ],
+)
+def test_local_registered_commands_skip_unavailable_numerical_handlers(
+    tmp_path, command, action, result_code
+):
+    profile = tmp_path / "unconfigured profile 100%"
+    selection = (
+        ("--ledger", str(profile / "orders.json"))
+        if command == "polymarket-live"
+        else ("--data-dir", str(profile))
+    )
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        (command, "--action", action, *selection, "--json"),
+    )
+    assert result.returncode == result_code, result.stderr
+    body = json.loads(result.stdout or result.stderr)
+    assert body["action"] == action
+    assert not body.get("order_submitted", False)
+    assert not profile.exists()
+
+
 def test_native_command_metadata_skips_numerical_handlers() -> None:
     result = _run_without_numerical_handlers(
         "from simple_ai_trading.command_contract import command_names\n"
@@ -109,7 +138,7 @@ def test_native_command_metadata_skips_numerical_handlers() -> None:
 
 
 def test_deferred_parser_resolves_handlers_at_execution(monkeypatch) -> None:
-    args = entrypoint._build_deferred_parser().parse_args(["objectives"])
+    args = entrypoint._parse_args(["objectives"])
 
     def objective_handler(selected):
         assert selected is args
@@ -117,6 +146,15 @@ def test_deferred_parser_resolves_handlers_at_execution(monkeypatch) -> None:
 
     monkeypatch.setattr(entrypoint.cli, "command_objectives", objective_handler)
     assert args.func(args) == 7
+
+
+def test_plain_status_still_reaches_configuration_report(monkeypatch) -> None:
+    def report(args):
+        assert not args.compact
+        return 7
+
+    monkeypatch.setattr(entrypoint.cli, "command_status", report)
+    assert entrypoint.main(["status"]) == 7
 
 
 def test_runtime_entrypoint_rejects_stale_installed_metadata(

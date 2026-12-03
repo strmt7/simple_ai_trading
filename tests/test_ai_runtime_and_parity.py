@@ -325,8 +325,11 @@ def test_ai_runtime_status_exposes_partial_gpu_as_blocked_hybrid(monkeypatch) ->
         size_vram_bytes=5_880_000_000,
         vram_to_model_ratio=0.98,
     ).validated()
-    monkeypatch.setattr(cli, "inspect_ollama_model_residency", lambda *_args: partial)
+    from simple_ai_trading import operator_status_cli
 
+    monkeypatch.setattr(
+        operator_status_cli, "inspect_ollama_model_residency", lambda *_args: partial
+    )
     status, evidence = cli._ai_provider_runtime_status(
         RuntimeConfig(ai_enabled=True, ai_provider="ollama", ai_model="qwen3:8b")
     )

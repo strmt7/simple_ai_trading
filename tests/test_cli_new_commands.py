@@ -740,6 +740,7 @@ def test_command_autonomous_start_stop_status(
 def test_cli_targets_the_original_enrolled_profile_from_another_directory(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime
 ):
+    from simple_ai_trading import operator_status_cli
     from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
     from simple_ai_trading.entrypoint import main
 
@@ -747,6 +748,9 @@ def test_cli_targets_the_original_enrolled_profile_from_another_directory(
     newer.mkdir()
     monkeypatch.chdir(newer)
     monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
+    monkeypatch.setattr(
+        operator_status_cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False)
+    )
     local = AutonomousControl()
     local.write(STATE_RUNNING, execution="paper")
     local_bytes = local.path.read_bytes()
@@ -865,10 +869,14 @@ def test_native_profile_reaches_the_original_session_and_rejects_conflicts(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime
 ):
     from simple_ai_trading import entrypoint
+    from simple_ai_trading import operator_status_cli
     from simple_ai_trading.autonomous import AutonomousControl, STATE_RUNNING
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
+    monkeypatch.setattr(
+        operator_status_cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False)
+    )
     selected = PositionsStore(tmp_path / "original profile 100%")
     scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
     authority = enrolled_binance_runtime(selected, scope)
@@ -939,7 +947,6 @@ def test_unreadable_autonomous_profile_is_visible(tmp_path, monkeypatch, capsys)
     def unavailable(*_args, **_kwargs):
         raise PermissionError("profile access denied")
 
-    monkeypatch.setattr(cli, "_autonomous_binance_control_required", unavailable)
     monkeypatch.setattr(
         autonomous_operator_cli, "binance_control_required", unavailable
     )
@@ -1682,3 +1689,154 @@ def test_command_close_refuses_live_local_ledger_erasure(tmp_path, monkeypatch, 
     assert cli.command_close(argparse.Namespace(position_id="all")) == 2
     assert "refusing local-ledger erasure" in capsys.readouterr().err
     assert PositionsStore().find_open("liveclose") is not None
+
+
+@pytest.mark.parametrize(
+    ("heartbeat", "ai_status"),
+    [
+        (b'{"ai_assist_status":"shadow_idle"}', "shadow_idle"),
+        (b'{"ai_assist_status":"\xff"}', "gated"),
+    ],
+)
+def test_installed_compact_status_uses_readable_fields_without_model_imports(
+    tmp_path, heartbeat, ai_status
+):
+    import sys
+
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+    from tools.cocoindex_agent_search import run_captured_process
+
+    profile = tmp_path / "original profile 100%"
+    AutonomousControl(profile / "state.json").write(STATE_RUNNING, execution="paper")
+    (profile / "heartbeat.json").write_bytes(heartbeat)
+    script = """
+import importlib.abc
+from pathlib import Path
+import sys
+
+sys.path.insert(0, sys.argv[1])
+class UnavailableModel(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'numpy', 'scipy', 'torch'} or fullname in {
+            'simple_ai_trading.advanced_model', 'simple_ai_trading.autonomous',
+            'simple_ai_trading.cli', 'simple_ai_trading.live_ai_assist',
+        }:
+            raise ImportError('offline model capability unavailable: ' + fullname)
+
+sys.meta_path.insert(0, UnavailableModel())
+from simple_ai_trading import config, entrypoint
+from simple_ai_trading.types import RuntimeConfig
+config.load_runtime = lambda: RuntimeConfig(ai_enabled=True, ai_model='auto', compute_backend='cpu')
+raise SystemExit(entrypoint.main(['status', '--compact']))
+"""
+    result = run_captured_process(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            script,
+            str(Path(entrypoint.__file__).resolve().parents[1]),
+        ],
+        cwd=tmp_path,
+        env={"SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR": str(profile)},
+        input_text="",
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "bot_state=running" in result.stdout
+    assert "compute=cpu" in result.stdout and "ledger=clear" in result.stdout
+    assert f"ai_assist={ai_status}" in result.stdout
+    assert (profile / "heartbeat.json").read_bytes() == heartbeat
+    assert not (tmp_path / "data").exists()
+
+
+@pytest.mark.parametrize(
+    ("mode", "reconciled", "expected"),
+    [
+        ("live", False, "stopping"),
+        ("live", True, "stopped"),
+        ("paper", False, "running"),
+        ("paper", True, "running"),
+    ],
+)
+def test_compact_status_observes_durable_stop_without_an_owner(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, mode, reconciled, expected
+):
+    from simple_ai_trading import entrypoint, operator_status_cli
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    store = PositionsStore(tmp_path / "original profile 100%")
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope, start=False)
+    authority.control.request_stop(reason="synthetic prior stop")
+    if reconciled:
+        assert authority.control.complete_stale_stop(exposure_closed=True)
+    durable = authority.control.snapshot()
+    assert not durable.lease_id
+    control = AutonomousControl(store.root / "state.json")
+    control.write(STATE_RUNNING, execution=mode)
+    before = control.path.read_bytes()
+    monkeypatch.setattr(
+        operator_status_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
+    )
+    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(store.root))
+
+    assert entrypoint.main(["status", "--compact"]) == 0
+    line = capsys.readouterr().out
+    assert f"bot_state={expected}" in line
+    assert control.path.read_bytes() == before
+    assert authority.control.snapshot() == durable
+
+
+@pytest.mark.parametrize(
+    ("demo", "dry_run", "provider", "model", "environment", "ai_runtime"),
+    [
+        (True, False, "example", "selected", "demo", "unsupported"),
+        (False, True, "auto", "auto", "paper", "unselected"),
+        (False, False, "ollama", "selected", "non-mainnet", "unavailable"),
+    ],
+)
+def test_compact_status_reports_cpu_profile_and_retained_heartbeat(
+    tmp_path,
+    monkeypatch,
+    capsys,
+    demo,
+    dry_run,
+    provider,
+    model,
+    environment,
+    ai_runtime,
+):
+    from simple_ai_trading import entrypoint, operator_status_cli
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    profile = tmp_path / "profile"
+    AutonomousControl(profile / "state.json").write(STATE_RUNNING, execution="paper")
+    (profile / "heartbeat.json").write_text(
+        '{"ai_assist_status":"shadow_idle"}', encoding="utf-8"
+    )
+    runtime = RuntimeConfig(
+        testnet=False,
+        demo=demo,
+        dry_run=dry_run,
+        ai_enabled=True,
+        ai_provider=provider,
+        ai_model=model,
+        compute_backend="cpu",
+    )
+    monkeypatch.setattr(operator_status_cli, "load_runtime", lambda: runtime)
+
+    def unavailable(*_args):
+        raise ValueError("synthetic provider failure")
+
+    monkeypatch.setattr(
+        operator_status_cli, "inspect_ollama_model_residency", unavailable
+    )
+    assert entrypoint.main(["status", "--compact", "--data-dir", str(profile)]) == 0
+    report = capsys.readouterr().out
+    assert f"environment={environment}" in report
+    assert f"ai_runtime={ai_runtime}" in report
+    assert "ai_assist=shadow_idle" in report

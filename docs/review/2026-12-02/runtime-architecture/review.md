@@ -594,3 +594,61 @@ preserved the parsed syntax tree. Full JUnit SHA-256
 | `autonomous.py` | Shared state use and legacy import compatibility | `d08e18b159bb8625b55c806bc205e1d0c5228a43` |
 | `cli.py` | Original worker start and operator delegation | `90bc765de290953f95e86c668105575545599943` |
 | `entrypoint.py` | Deferred parsing and installed native profile selection | `0f64fc02de3db7b852f13af2191b1aac92594eab` |
+
+Hosted Windows at `f4080b65d` passed 854 terminal and recovery cases,
+312 Polymarket cases and the native package smoke, including continuity
+of the installed profile. Hosted installed Python 3.14 passed 126 cases
+with 16 optional skips. [Hosted validation](https://github.com/strmt7/simple_ai_trading/actions/runs/47072854626)
+
+At the same commit, locked CPython 3.11.18 compiled all 2,203 tracked Python
+files with 1,059,348 physical lines and zero syntax failures. The ordered
+path and content SHA-256 was
+`08ba9b58807d154bd16b25eea5a46cac9be9f1f07353289a1e1f2d66e4f2363c`.
+This updates the syntax inventory for the assessed source, while the
+semantic review continues by exact range.
+
+## Native dashboard status and deferred command dispatch
+
+The native dashboard reads compact Binance status and Polymarket status
+through separate CLI commands. A non-UTF-8 heartbeat made the previous
+compact command exit before printing any fields. The old command also
+reported `running` from the legacy marker after the enrolled controller
+latched Stop without an owner or completed Stop.
+
+Compact status now reads its profile without loading the training handlers.
+The same healthy installed report matched byte for byte while the number
+of Python import timing entries fell from 1,425 to 408. Its SHA-256 was
+`aa2acdf1f2ffb6325822df61e3b0d750eacbbbbf3573546c27711a1c48fc74c9`.
+A valid heartbeat still reports its original AI assist state. An invalid
+heartbeat preserves the other fields. The durable ownerless Stop reports
+`stopping` until reconciliation completes, then reports `stopped`. A paper
+worker continues to report its own local state. The installed checks
+preserved the original state, heartbeat and enrolled controller.
+
+The installed parser now defers selecting a legacy handler until dispatch.
+A fresh-process test with the numerical handlers and optional SDK blocked
+completed local Polymarket status and returned the expected blocked result
+for inspection of an unconfigured Binance capital policy. Neither command
+created a profile. Plain status still reaches the configuration report.
+The generated Windows command contract header matched the tracked header.
+
+Python 3.13 passed 502 scoped tests and covered all 96 changed executable
+lines. Locked Python 3.11 passed 83 source cases. Installed Python 3.14
+passed 76 operator and dispatch cases. Checkout and launcher provenance
+tests use a source development environment. The wheel built from the
+verified source archive had SHA-256
+`73b13d22484f97287169924d78e35ccb5fcf7d9849db7a834a31cf9114bca982`.
+
+The full Python 3.13 candidate suite passed 11,537 tests with 91 skips,
+eight failures and zero errors. The eight failing cases still require
+original retained input and have the same case digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit SHA-256 was
+`2db83ea72ce83583fa1e8daad31e247cf4d777f900e19618845bb86e5566de48`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |
+| `cli.py` | Configuration report and shared compact status | `f3a5f349457f43548aef2faa6598404c8da833bc` |
+| `entrypoint.py` | Shared deferred parsing and runtime command dispatch | `b5930cbe8f68c6288e04ce798f912468a540e856` |
