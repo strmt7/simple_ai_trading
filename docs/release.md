@@ -1,38 +1,35 @@
-# Beta Release Workflow
+# Windows beta candidate workflow
 
-Simple AI Trading publishes beta releases through the manually triggered
-`beta-release` GitHub Actions workflow.
+Start with the candidate-only mode of the manual `beta-release` workflow.
+It builds the native Win32 application and both Python distributions on the
+selected revision, then uploads a verified candidate for review. The
+`publish_release` input defaults to `false`.
+[Workflow definition](../.github/workflows/release.yml)
 
-The workflow is intentionally Windows-hosted because the desktop app is a native
-Win32 build. It performs these release gates before creating a GitHub
-prerelease:
+## Verify the candidate
 
-- resolve beta metadata from `pyproject.toml` or a manual SemVer input,
-- reject non-beta versions,
-- require an explicit replacement acknowledgement before deleting an existing
-  release or tag,
-- install and test the Python package,
-- run the coverage gate,
-- build `build/windows/SimpleAITrading.exe`,
-- smoke CLI and launcher entrypoints,
-- build Python wheel and source distributions,
-- assemble a portable Windows beta ZIP,
-- attach SHA-256 checksum files,
-- publish a GitHub prerelease.
+1. Select the intended `main` commit. Leave `release_version` empty to derive
+   the beta label from `pyproject.toml`. The current package version is
+   `0.1.0b1`, which maps to the GitHub tag `v0.1.0-beta.1`.
+2. Leave `publish_release` and `replace_existing` disabled. The Windows job
+   runs the package tests and coverage gate, builds the native executable,
+   checks both Python distributions and exercises the portable launcher.
+3. Retrieve `simple-ai-trading-beta-release-candidate` from the exact successful
+   workflow run. Record the commit, run, metadata, coverage and SHA-256 files.
+   Verify each downloaded artifact against its adjacent checksum.
+4. Exercise the approved candidate on a supported physical Windows host. Check
+   installation, launcher and command parity, original profile selection,
+   Stop and recovery. Preserve evidence from any incomplete qualification.
+   [Release acceptance](RELEASE_IMPLEMENTATION_GUIDE.md)
 
-Default beta metadata:
+## Publish an approved beta
 
-- Python package version: `0.1.0b1`
-- GitHub release tag: `v0.1.0-beta.1`
+Publication uses a separate job after the Windows candidate passes. The release
+owner enables `publish_release` for the approved revision. The publisher reads
+the verified candidate, checks its metadata and attaches the portable package
+and checksum files to a GitHub prerelease.
 
-To publish the default beta, run the workflow manually and leave
-`release_version` empty.
-
-To replace an existing beta only when explicitly required, set:
-
-- `replace_existing`: `true`
-- `release_version`: `<existing-beta-semver>`
-- `replacement_acknowledgement`: `replace <existing-beta-semver>`
-
-Replacement is intentionally awkward so accidental release/tag deletion does not
-happen during routine beta iteration.
+Replacing an existing beta requires `replace_existing=true`, an exact
+`release_version` and the acknowledgement `replace <existing-beta-semver>`.
+The publisher checks those values before replacing existing release state.
+[Publication code](../tools/publish_windows_beta.py) · [Release metadata](../tools/release_metadata.py)

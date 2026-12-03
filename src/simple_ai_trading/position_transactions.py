@@ -112,6 +112,11 @@ class PositionTransaction:
     connection: sqlite3.Connection | None
     before: tuple[bytes | None, bytes | None]
 
+    @property
+    def snapshot_sha256(self) -> str:
+        """Bind the exact open and closed projection visible in this transaction."""
+        return _digest(self.before)
+
     def read(self, path: Path) -> bytes | None:
         for index, name in enumerate(_FILES):
             if path.resolve() == (self.root / name).resolve():

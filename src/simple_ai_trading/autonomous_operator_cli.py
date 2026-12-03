@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
+import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -18,6 +20,7 @@ from .autonomous_control import (
 )
 from .binance_execution_storage import BinanceExecutionStorage
 from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
+from .position_transactions import position_transaction
 from .positions import (
     PositionsStore,
     render_learning_feedback,
@@ -100,6 +103,41 @@ def _write_local_control(control: AutonomousControl, state: str, *, note: str) -
     except OSError:
         return False
     return True
+
+
+def _finish_idle_paper_stop(
+    store: PositionsStore, control: AutonomousControl, journal_path: Path, receipt: str
+) -> int:
+    from .binance_paper import read_binance_paper_journal
+
+    try:
+        with read_binance_paper_journal(journal_path) as journal:
+            with position_transaction(
+                store.opening_intents, recover_prepared=False
+            ) as transaction:
+                positions, _ = store.snapshot_from_transaction(transaction)
+                report = journal.reconcile()
+                inventory = sum(
+                    item.remaining_quantity > 0 for item in report.inventory
+                )
+                blocking = len(report.blocking_intent_ids)
+                errors = len(report.integrity_errors) + len(report.ownership_errors)
+                if positions or inventory or blocking or errors:
+                    detail = (
+                        f"tracked_positions={len(positions)} "
+                        f"paper-journal=inventory:{inventory},blocking:{blocking},errors:{errors}"
+                    )
+                elif _write_local_control(
+                    control, STATE_STOPPED, note="CLI stop; verified paper flat"
+                ):
+                    print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
+                    return 0
+                else:
+                    detail = _LOCAL_CONTROL_WRITE_FAILED
+    except (OSError, ValueError):
+        detail = "paper journal unavailable or position recovery pending"
+    print(f"autonomous: STOPPING; close_incomplete {detail}{receipt}", file=sys.stderr)
+    return 2
 
 
 def command_autonomous_control(args: argparse.Namespace) -> int:
@@ -192,6 +230,21 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return 2
+        journal_path = default_paper_journal_path(store.root)
+        if (
+            not positions
+            and stop_epoch is None
+            and previous_state in {STATE_STOPPED, STATE_STOPPING}
+            and previous.get("execution") != "live"
+        ):
+            try:
+                has_paper_journal = journal_path.lstat() is not None
+            except FileNotFoundError:
+                has_paper_journal = False
+            except OSError:
+                has_paper_journal = True
+            if has_paper_journal or previous.get("execution") == "paper":
+                return _finish_idle_paper_stop(store, control, journal_path, receipt)
         if previous_state == STATE_STOPPED:
             if positions:
                 print(
@@ -250,12 +303,61 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report_paper_recovery(store: PositionsStore, market_type: str) -> int:
+    from .binance_paper import inspect_binance_paper_positions
+
+    try:
+        report = inspect_binance_paper_positions(
+            store, default_paper_journal_path(store.root), market_type=market_type
+        )
+    except (OSError, ValueError):
+        print(
+            json.dumps(
+                {
+                    "status": "unavailable",
+                    "message": "Paper execution journal is unavailable.",
+                }
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    if report.retained_close_evidence:
+        status = "retained_close_evidence"
+    elif report.ok and not report.journal.blocking_intent_ids:
+        status = "consistent"
+    else:
+        status = "unavailable"
+    payload = {
+        "status": status,
+        "data_dir": str(store.root),
+        "venue": report.venue,
+        "position_pair_sha256": report.position_pair_sha256,
+        "retained_closes": [asdict(item) for item in report.retained_close_evidence],
+        "position_errors": len(report.position_errors),
+        "position_recovery_pending": report.position_recovery_pending,
+        "journal_errors": len(report.journal.integrity_errors)
+        + len(report.journal.ownership_errors),
+        "pending_intents": len(report.journal.blocking_intent_ids),
+    }
+    print(
+        json.dumps(payload, indent=2),
+        file=sys.stderr if status == "unavailable" else sys.stdout,
+    )
+    return 2 if status == "unavailable" else 0
+
+
 def command_positions(args: argparse.Namespace) -> int:
     try:
         store = autonomous_profile_store(getattr(args, "data_dir", None))
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    paper_market = getattr(args, "paper_recovery", None)
+    if paper_market is not None:
+        if args.stats or getattr(args, "learning", False):
+            print("Select one position report.", file=sys.stderr)
+            return 2
+        return _report_paper_recovery(store, paper_market)
     try:
         snapshot = feedback = None
         if getattr(args, "learning", False):

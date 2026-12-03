@@ -647,12 +647,6 @@ The JUnit SHA-256 was
 `2db83ea72ce83583fa1e8daad31e247cf4d777f900e19618845bb86e5566de48`.
 [Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
 
-| Reviewed path | Boundary examined | Candidate Git blob |
-| --- | --- | --- |
-| `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |
-| `cli.py` | Configuration report and shared compact status | `f3a5f349457f43548aef2faa6598404c8da833bc` |
-| `entrypoint.py` | Shared deferred parsing and runtime command dispatch | `b5930cbe8f68c6288e04ce798f912468a540e856` |
-
 ## Polymarket local status ledger snapshot
 
 The previous installed status sampled orders and inventory through separate
@@ -1349,3 +1343,77 @@ original-input failures. The separately verified stale-position case was
 added after the full run started. Raw JUnit SHA-256
 `7347e9b2d8ab52c6b173e91da992a27d5b26b4c0ec4fcae1a74d07438ec5d2ca`.
 [Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+## Read-only retained paper close recovery
+
+The paired position writer now requires a paper close to carry the original
+opening intent and a unique closing intent. The duplicate-child check and
+the existing lot comparison run inside the same writer fence. A failure to
+write the startup or terminal control marker still releases the journal so
+the operator can reopen the original profile.
+
+`positions --paper-recovery` opens the selected paper journal read-only and
+keeps its verification queries in one transaction. One fenced position
+snapshot supplies both the projected quantities and their exact digest.
+Only a single retained child event whose quantity explains the discrepancy
+qualifies for display. Two plausible fills leave the close unresolved. The
+operator report supplies the event hash and filled quantity without making
+book requests or recording a close.
+
+Tests exercised missing and uninitialized journals, an existing writer,
+an interrupted position transaction, conflicting book outcomes, two retained
+fills and exact journal and position file preservation. The native command
+contract adds one option to `positions` and retains all existing routes.
+Its SHA-256 is
+`bcdac9b203c0b49dacdfce5e72117f9904f43bd670df14328eba987c1bf32aab`.
+[Operator command](../../../RUNTIME_CONTROL_STORAGE.md#inspect-a-retained-paper-close) · [DuckDB 2.0 source review](research.md#paper-journal-file-access-and-snapshots)
+
+Before integrating the Stop and journal changes below, the full Linux suite
+passed 11,761 tests, skipped 91 and reported zero errors. Its eight failed
+case identities match the original-input baseline. Raw JUnit SHA-256
+`085f6b0f01db753ee9fad4c3b73568d06b03d41f664f24764c4edcd5d0eb1be4`.
+Six additional cases exercised the active writer, valid report, option
+conflict and inconsistent positions separately. Locked Python 3.11 passed
+117 cases, and the final pre-integration wheel passed 161 installed tests.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+## Paper journal integrity and terminal Stop
+
+An empty position list can coexist with a retained paper intent or with
+executed inventory that has yet to reach the position projection. An
+ownerless paper Stop now verifies the original journal and position pair
+before marking the profile stopped. The read-only DuckDB handle remains
+open until that marker is saved. An unavailable journal, integrity errors,
+remaining inventory or blocking intents keep the profile in `STOPPING`.
+The worker applies the same blocking-intent check at shutdown.
+
+The journal verifies its intent and event hashes before deriving inventory.
+The integrity scan reads all intents, one ordered event result in batches
+of 1,024 and all settlements. It reports events with missing intents and
+derives settlement proofs from the verified latest event hashes. In a
+24-intent fixture, the scan dropped from 26 database queries to 3. A
+1,025-intent fixture exercised the next batch without increasing that
+query count. Malformed retained quantities fail the integrity gate before
+the cash and inventory calculation.
+[Paper journal file access and snapshots](research.md#paper-journal-file-access-and-snapshots)
+
+The integrated Linux source suite passed 11,776 tests, skipped 91 and reported
+zero errors. Its eight failed case identities match the original-input
+baseline. Raw JUnit SHA-256
+`c1267e0b7950cfd54e2de042e8c35f103025304649046811bd70c2fd8ecfc814`.
+The focused scope passed 613 cases, and five separately verified cases
+exercised the extra sequence, settlement, startup and identity assertions.
+The combined tests covered 268 of 274 changed executable lines.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)
+
+Locked Python 3.11 passed 133 checks. The final installed Python 3.14 wheel
+passed 181 checks with module byte parity. Its SHA-256 was
+`6eab6d0a416e9dee0f1025f7e7d37f274dc748e453376145aa9f491eaefa394a`.
+The source distribution SHA-256 was
+`e622c0eb6d7255f22aece3036c7aba20719e1f6020815b3915dea42549055e16`.
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `operator_status_cli.py` | Profile scope, controller state, heartbeat decoding and compact rendering | `0ec084dc5eb3b42fceaf5884e2b29ad35f1fc64e` |
+| `cli.py` | Configuration report and shared compact status | `f3a5f349457f43548aef2faa6598404c8da833bc` |
+| `entrypoint.py` | Shared deferred parsing and runtime command dispatch | `b5930cbe8f68c6288e04ce798f912468a540e856` |

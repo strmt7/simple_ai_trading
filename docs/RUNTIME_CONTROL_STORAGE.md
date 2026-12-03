@@ -176,6 +176,12 @@ local state file is the only Stop authority, a failed write returns
 an unavailable response.
 [Stop authority and marker verification](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting)
 
+An ownerless paper Stop also verifies the original journal before reporting
+`STOPPED`. Pending journal intents, positive inventory and unavailable journal
+evidence keep the profile in `STOPPING` even when the open position list is
+empty. The operator can inspect the original journal after the writer exits.
+[Paper journal and terminal Stop evidence](review/2026-12-02/runtime-architecture/review.md#paper-journal-integrity-and-terminal-stop)
+
 On Windows, the native app can bind an existing directory at launch.
 
 ```text
@@ -189,6 +195,22 @@ roundtrip. The direct loop uses the same position store, and the coordinator
 receives the same position root. A conflicting command argument returns an
 error before the operation. Reconciliation writes its default report inside
 the selected profile. Explicit report paths remain available.
+
+### Inspect a retained paper close
+
+After the original paper writer exits, read the selected profile with
+`simple-ai-trading positions --data-dir "<original-autonomous-directory>" --paper-recovery spot`.
+Choose `futures` for a futures paper profile. The command opens the existing
+paper database read-only and compares its retained inventory with the original
+position pair. It reports `consistent`, `retained_close_evidence` or `unavailable`.
+An unavailable report exits with status 2. A pending paired replacement is
+reported as `position_recovery_pending` and inspection leaves it untouched.
+
+A retained close includes the opening and closing intent IDs, the committed
+event SHA-256, its filled quantity and execution timestamp, and the SHA-256
+of the open and closed projection bytes. Retain the report together with the
+original profile. Inspection does not make book requests or apply a fill.
+[Paper recovery implementation](RELEASE_IMPLEMENTATION_GUIDE.md#paper-close-projection-recovery)
 
 ## Retained closing application
 

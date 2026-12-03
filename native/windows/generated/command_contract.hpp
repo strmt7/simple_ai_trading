@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"c35660cdfac78a2c0d3da62ff7a4cb20dcb1a954fadf45d884ddeddf35426f38";
+inline constexpr const wchar_t* kCommandContractSha256 = L"bcdac9b203c0b49dacdfce5e72117f9904f43bd670df14328eba987c1bf32aab";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1002,6 +1002,7 @@ inline constexpr CommandOptionSpec kOptions_polymarket_verify[] = {
 inline constexpr CommandOptionSpec kOptions_positions[] = {
     {L"--stats", L"stats", L"", L"false", L"also print realized + unrealized stats", L"0", false, false, false},
     {L"--learning", L"learning", L"", L"false", L"also print bounded post-trade learning feedback", L"0", false, false, false},
+    {L"--paper-recovery", L"paper_recovery", L"spot, futures", L"", L"inspect retained paper close evidence as JSON", L"1", false, true, false},
     {L"--data-dir", L"data_dir", L"", L"", L"autonomous state directory", L"1", false, true, false},
 };
 
@@ -1516,7 +1517,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"polymarket-round21-sidecar-terminal", L"After the independent public Binance sidecar reaches its scheduled end, bind every segment result into a terminal manifest. This command opens no capture payload, outcome, model, credential, account, Polymarket execution state, or order.", kOptions_polymarket_round21_sidecar_terminal, 5},
     {L"polymarket-round21-terminal", L"After the independent Polymarket capture reaches its scheduled end, bind every completed, degraded, interrupted, and failed segment into one hash-valid terminal transport manifest. This command opens no capture database, outcome, model, credential, account, or order.", kOptions_polymarket_round21_terminal, 6},
     {L"polymarket-verify", L"Independently rebuild features, the chronological split, deterministic model fit, held-out predictions, and every execution-latency scenario from the immutable recorder database. This command has no trading authority.", kOptions_polymarket_verify, 6},
-    {L"positions", L"usage: simple-ai-trading positions [-h] [--stats] [--learning] [--data-dir DATA_DIR]", kOptions_positions, 3},
+    {L"positions", L"usage: simple-ai-trading positions [-h] [--stats] [--learning] [--paper-recovery {spot,futures}] [--data-dir DATA_DIR]", kOptions_positions, 4},
     {L"prepare", L"usage: simple-ai-trading prepare [-h] [--historical HISTORICAL] [--model MODEL] [--limit LIMIT] [--batch-size BATCH_SIZE] [--preset {balanced,custom,quick,thorough}] [--epochs EPOCHS] [--learning-rate LEARNING_RATE] [--l2-penalty L2_PENALTY] [--seed SEED] [--start-cash START_CASH] [--walk-forward] [--no-walk-forward] [--walk-forward-train WALK_FORWARD_TRAIN] [--walk-forward-test WALK_FORWARD_TEST] [--walk-forward-step WALK_FORWARD_STEP] [--calibrate-threshold] [--no-calibrate-threshold] [--online-doctor]", kOptions_prepare, 18},
     {L"reconcile", L"usage: simple-ai-trading reconcile [-h] [--json] [--data-dir DATA_DIR] [--output OUTPUT] [--quantity-tolerance QUANTITY_TOLERANCE]", kOptions_reconcile, 4},
     {L"recover-close", L"usage: simple-ai-trading recover-close [-h] [--action {inspect,collect,apply}] --data-dir DATA_DIR (--client-order-id CLIENT_ORDER_ID | --list-pending) [--after-client-order-id AFTER_CLIENT_ORDER_ID] [--expected-scope-sha256 EXPECTED_SCOPE_SHA256] [--expected-recovery-sha256 EXPECTED_RECOVERY_SHA256] [--expected-request-sha256 EXPECTED_REQUEST_SHA256] [--read-timeout-seconds READ_TIMEOUT_SECONDS] [--runtime-control RUNTIME_CONTROL] [--runtime-enrollment RUNTIME_ENROLLMENT] [--execution-enrollment EXECUTION_ENROLLMENT] [--json]", kOptions_recover_close, 13},

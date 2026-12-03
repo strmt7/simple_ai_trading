@@ -2884,6 +2884,11 @@ def build_legacy_parser(
         action="store_true",
         help="also print bounded post-trade learning feedback",
     )
+    parser_positions.add_argument(
+        "--paper-recovery",
+        choices=["spot", "futures"],
+        help="inspect retained paper close evidence as JSON",
+    )
     parser_positions.add_argument("--data-dir", help="autonomous state directory")
     parser_positions.set_defaults(func=resolve_handler("command_positions"))
 

@@ -656,3 +656,80 @@ def test_settlement_inventory_proof_detects_late_order_history_mutation() -> Non
     assert any(
         error.startswith("settlement_inventory_proof_mismatch:") for error in errors
     )
+    connection.execute(
+        "DELETE FROM paper_order_event WHERE intent_id = ?", [opening.intent_id]
+    )
+    errors = journal.integrity_errors()
+    assert f"intent_has_no_events:{opening.intent_id}" in errors
+    assert "settlement_parent_missing:official-resolution" in errors
+
+
+@pytest.mark.parametrize("intent_count", [24, 1025])
+def test_integrity_scan_uses_constant_query_count_for_many_intents(intent_count):
+    from contextlib import closing
+
+    class CountingConnection:
+        def __init__(self, base):
+            self.base = base
+            self.query_count = 0
+
+        def execute(self, *args):
+            self.query_count += 1
+            return self.base.execute(*args)
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        for index in range(intent_count):
+            journal.record_intent(_intent(intent_id=f"paper-count-{index}"))
+        counted = CountingConnection(connection)
+        verifier = PaperOrderJournal(counted, initialize=False)
+
+        assert verifier.integrity_errors() == ()
+        assert counted.query_count == 3
+
+
+def test_integrity_scan_detects_an_event_detached_from_any_intent():
+    from contextlib import closing
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        journal.record_intent(_intent())
+        connection.execute(
+            """
+            INSERT INTO paper_order_event
+            SELECT 'detached-event', 'detached-intent', sequence_number,
+                   state, occurred_at_ms, cumulative_filled_quantity,
+                   average_fill_price, cumulative_fee_quote, reason, source,
+                   source_event_id, source_payload_sha256, previous_event_sha256,
+                   event_sha256
+            FROM paper_order_event
+            """
+        )
+        result = journal.reconcile()
+
+    assert result.integrity_errors == ("event_intent_missing:detached-intent",)
+    assert not result.can_open
+    assert not result.can_close
+    assert not result.inventory
+
+
+def test_integrity_scan_checks_sequence_and_previous_event_hash():
+    from contextlib import closing
+
+    with closing(duckdb.connect(":memory:")) as connection:
+        journal = PaperOrderJournal(connection)
+        intent = _intent()
+        journal.record_intent(intent)
+        connection.execute(
+            """
+            UPDATE paper_order_event
+            SET sequence_number = 3, previous_event_sha256 = ?
+            WHERE intent_id = ?
+            """,
+            ["0" * 64, intent.intent_id],
+        )
+        assert journal.reconcile().integrity_errors == (
+            f"event_sequence_gap:{intent.intent_id}:3",
+            f"event_chain_mismatch:{intent.intent_id}:3",
+            f"event_hash_mismatch:{intent.intent_id}:3",
+        )

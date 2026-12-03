@@ -402,6 +402,27 @@ evidence. The opening path checks that tip again before admitting a write.
 | Python 3.14 SQLite API | 200 | `23562563237954ba066c4aee64a10411c159a98ecfbbb2682d0da146f351becd` | Admitted with all required terms. |
 | SQLite PRAGMA reference | 200 | `6c64e4c15968fc52872a110e349db7f0e7351610d93758c07578838c6a53d5d1` | The extraction omitted the required phrase `different connections`. |
 
+## Paper journal file access and snapshots
+
+The December 3 DuckDB 2.0 documentation matches the locked `duckdb==2.0.0`.
+Its local file supports one writable process or multiple read-only processes.
+Connections to the same file within one Python process must agree on their
+configuration. The paper recovery command therefore reports an unavailable
+journal if the original writer holds the file. The journal's explicit read
+transaction keeps the evidence queries in the same snapshot. DuckDB's
+`fetchmany` reads successive bounded portions of one result until it is
+exhausted, which supports verification without a query for each intent.
+[Concurrency](https://duckdb.org/docs/2.0/connect/concurrency) · [Transactions](https://duckdb.org/docs/2.0/sql/statements/transactions) · [Python DB API](https://duckdb.org/docs/2.0/clients/python/dbapi)
+
+| Source | Native HTTP status | Retained result SHA-256 | Disposition |
+| --- | ---: | --- | --- |
+| Stable concurrency route | 308 to 200 | `2e523c7bd44101d2752eca08e95b54cbcf90addf4b0062e927fab5a114f745db` | Versioned redirect outside the declared targets. |
+| Stable transactions route | 308 to 200 | `c9088c48f9d6a40cd99222aed14e10b63c25243500c1b8f7b8df65d631a5ceb5` | Versioned redirect outside the declared targets. |
+| Stable Python reference route | 404 | `f212fe2ee957892211aede8b332392b5592b033e1f168f9b2a4d84f4f4bb14ad` | No documentation admitted. |
+| DuckDB 2.0 concurrency | 200 | `917c72068ed27be5c5195f170b071f6ca630976b8629775091131b9ce96377c3` | Admitted. |
+| DuckDB 2.0 transactions | 200 | `e68cbaadff000b90afe93e504b901f32324700da75eb3697c212d04242c0cc3d` | Admitted. |
+| DuckDB 2.0 Python DB API | 200 | `70c248d94237eb2d7ce29c7a6706fc6e8df4082170675b7425852e9e32f0709f` | Admitted. |
+
 ## Local provider request limits
 
 Ollama documents `num_ctx` as the context window and `num_predict` as the

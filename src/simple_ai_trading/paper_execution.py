@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -367,9 +369,12 @@ class PaperReconciliationReport:
 class PaperOrderJournal:
     """Hash-chained append-only intent journal usable by every venue adapter."""
 
-    def __init__(self, connection: duckdb.DuckDBPyConnection) -> None:
+    def __init__(
+        self, connection: duckdb.DuckDBPyConnection, *, initialize: bool = True
+    ) -> None:
         self.connection = connection
-        self._init_schema()
+        if initialize:
+            self._init_schema()
 
     def _init_schema(self) -> None:
         self.connection.execute(
@@ -716,6 +721,8 @@ class PaperOrderJournal:
 
     def integrity_errors(self) -> tuple[str, ...]:
         errors: list[str] = []
+        heads: dict[str, tuple[int, str]] = {}
+        parents: dict[str, str] = {}
         intents = self.connection.execute(
             """
             SELECT intent_id, schema_version, venue, market_id, asset_id, symbol,
@@ -745,26 +752,34 @@ class PaperOrderJournal:
             intent_sha = _canonical_sha256(payload)
             if intent_sha != str(row[15]):
                 errors.append(f"intent_hash_mismatch:{row[0]}")
-            events = self.connection.execute(
-                """
-                SELECT event_id, intent_id, sequence_number, state, occurred_at_ms,
-                       cumulative_filled_quantity, average_fill_price,
-                       cumulative_fee_quote, reason, source, source_event_id,
-                       source_payload_sha256, previous_event_sha256, event_sha256
-                FROM paper_order_event WHERE intent_id = ?
-                ORDER BY sequence_number
-                """,
-                [row[0]],
-            ).fetchall()
-            if not events:
-                errors.append(f"intent_has_no_events:{row[0]}")
-            previous_sha = intent_sha
-            for expected_sequence, event in enumerate(events, start=1):
+            intent_id = str(row[0])
+            heads[intent_id] = 1, intent_sha
+            parents[intent_id] = str(row[14])
+
+        events = self.connection.execute(
+            """
+            SELECT event_id, intent_id, sequence_number, state, occurred_at_ms,
+                   cumulative_filled_quantity, average_fill_price,
+                   cumulative_fee_quote, reason, source, source_event_id,
+                   source_payload_sha256, previous_event_sha256, event_sha256
+            FROM paper_order_event ORDER BY intent_id, sequence_number
+            """
+        )
+        detached: set[str] = set()
+        while batch := events.fetchmany(1024):
+            for event in batch:
+                intent_id = str(event[1])
+                head = heads.get(intent_id)
+                if head is None:
+                    detached.add(intent_id)
+                    continue
+                expected_sequence, previous_sha = head
+                sequence = int(event[2])
                 event_payload = {
                     "schema_version": PAPER_JOURNAL_SCHEMA_VERSION,
                     "event_id": str(event[0]),
-                    "intent_id": str(event[1]),
-                    "sequence_number": int(event[2]),
+                    "intent_id": intent_id,
+                    "sequence_number": sequence,
                     "state": str(event[3]),
                     "occurred_at_ms": int(event[4]),
                     "cumulative_filled_quantity": str(event[5]),
@@ -776,14 +791,27 @@ class PaperOrderJournal:
                     "source_payload_sha256": str(event[11]),
                     "previous_event_sha256": str(event[12]),
                 }
-                if int(event[2]) != expected_sequence:
-                    errors.append(f"event_sequence_gap:{row[0]}:{event[2]}")
+                if sequence != expected_sequence:
+                    errors.append(f"event_sequence_gap:{intent_id}:{sequence}")
                 if str(event[12]) != previous_sha:
-                    errors.append(f"event_chain_mismatch:{row[0]}:{event[2]}")
-                actual = _canonical_sha256(event_payload)
-                if actual != str(event[13]):
-                    errors.append(f"event_hash_mismatch:{row[0]}:{event[2]}")
-                previous_sha = str(event[13])
+                    errors.append(f"event_chain_mismatch:{intent_id}:{sequence}")
+                event_sha = str(event[13])
+                if _canonical_sha256(event_payload) != event_sha:
+                    errors.append(f"event_hash_mismatch:{intent_id}:{sequence}")
+                heads[intent_id] = expected_sequence + 1, event_sha
+        errors.extend(
+            f"event_intent_missing:{intent_id}" for intent_id in sorted(detached)
+        )
+
+        children: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for intent_id, (next_sequence, event_sha) in heads.items():
+            if next_sequence == 1:
+                errors.append(f"intent_has_no_events:{intent_id}")
+                continue
+            parent_id = parents[intent_id]
+            if parent_id:
+                children[parent_id].append((intent_id, event_sha))
+
         settlements = self.connection.execute(
             """
             SELECT settlement_id, schema_version, opening_intent_id, venue,
@@ -816,13 +844,16 @@ class PaperOrderJournal:
                 continue
             if _canonical_sha256(settlement) != str(row[11]):
                 errors.append(f"settlement_hash_mismatch:{row[0]}")
-            try:
-                inventory_proof = self._inventory_proof(str(row[2]))
-            except KeyError:
+            opening_id = str(row[2])
+            head = heads.get(opening_id)
+            if head is None or head[0] == 1:
                 errors.append(f"settlement_parent_missing:{row[0]}")
-            else:
-                if inventory_proof != str(row[10]):
-                    errors.append(f"settlement_inventory_proof_mismatch:{row[0]}")
+                continue
+            inventory_proof = self._inventory_proof_hash(
+                opening_id, [(opening_id, head[1]), *children.get(opening_id, [])]
+            )
+            if inventory_proof != str(row[10]):
+                errors.append(f"settlement_inventory_proof_mismatch:{row[0]}")
         return tuple(errors)
 
     @staticmethod
@@ -877,9 +908,15 @@ class PaperOrderJournal:
         ]
         if not any(intent_id == normalized for intent_id, _sha in related):
             raise KeyError(f"unknown paper intent: {normalized}")
+        return self._inventory_proof_hash(normalized, related)
+
+    @staticmethod
+    def _inventory_proof_hash(
+        opening_intent_id: str, related: list[tuple[str, str]]
+    ) -> str:
         return _canonical_sha256(
             {
-                "opening_intent_id": normalized,
+                "opening_intent_id": opening_intent_id,
                 "current_order_events": sorted(related),
             }
         )
@@ -1035,6 +1072,39 @@ class PaperOrderJournal:
             parent_inventory_id=str(row[13]),
         ).validated()
 
+    def unapplied_close_candidates(
+        self,
+        opening_intent_id: str,
+        *,
+        venue: str,
+        applied_intent_ids: Collection[str],
+    ) -> tuple[PaperOrderSnapshot, ...]:
+        """Read up to two distinct retained positive closes to detect ambiguity."""
+        parent = _identifier(opening_intent_id, name="opening_intent_id")
+        scope = _identifier(venue, name="venue")
+        rows = self.connection.execute(
+            """
+            WITH latest AS (
+                SELECT e.event_id, e.state, e.sequence_number, e.occurred_at_ms,
+                       e.cumulative_filled_quantity, e.average_fill_price,
+                       e.cumulative_fee_quote, e.event_sha256, i.intent_id
+                FROM paper_order_intent i
+                JOIN paper_order_event e ON e.intent_id = i.intent_id
+                WHERE i.parent_inventory_id = ? AND i.venue = ?
+                      AND NOT list_contains(CAST(? AS VARCHAR[]), i.intent_id)
+                QUALIFY row_number() OVER (
+                    PARTITION BY i.intent_id ORDER BY e.sequence_number DESC
+                ) = 1
+            )
+            SELECT * FROM latest
+            WHERE state IN ('FILLED', 'CLOSE_PENDING')
+                  AND regexp_matches(cumulative_filled_quantity, '[1-9]')
+            ORDER BY intent_id LIMIT 2
+            """,
+            [parent, scope, sorted(applied_intent_ids)],
+        ).fetchall()
+        return tuple(self._snapshot(row[:8], str(row[8])) for row in rows)
+
     def _current_rows(self, venue: str | None = None) -> list[tuple[object, ...]]:
         normalized_venue = None
         if venue is not None:
@@ -1067,6 +1137,16 @@ class PaperOrderJournal:
         normalized_venue = None
         if venue is not None:
             normalized_venue = _identifier(str(venue).lower(), name="venue")
+        report_venue = "*" if normalized_venue is None else normalized_venue
+        integrity_errors = self.integrity_errors()
+        if integrity_errors:
+            return PaperReconciliationReport(
+                venue=report_venue,
+                inventory=(),
+                blocking_intent_ids=(),
+                integrity_errors=integrity_errors,
+                ownership_errors=(),
+            )
         rows = self._current_rows(venue)
         by_id = {str(row[0]): row for row in rows}
         ownership_errors: list[str] = []
@@ -1169,12 +1249,11 @@ class PaperOrderJournal:
                 continue
             blocking_items.append(str(row[0]))
         blocking = tuple(blocking_items)
-        report_venue = "*" if venue is None else str(venue).lower()
         return PaperReconciliationReport(
             venue=report_venue,
             inventory=tuple(inventory),
             blocking_intent_ids=blocking,
-            integrity_errors=self.integrity_errors(),
+            integrity_errors=(),
             ownership_errors=tuple(sorted(set(ownership_errors))),
         )
 

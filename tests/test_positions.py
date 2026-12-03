@@ -795,3 +795,59 @@ def test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names(
     assert "unknown_fields=manual_override" in output.err
     assert len(output.err) < 1000
     assert store.open_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("opening_id", ["forged-paper-open", ""])
+def test_paper_close_requires_the_original_opening_intent(tmp_path, opening_id):
+    from simple_ai_trading.binance_owned_execution import close_trade_template
+
+    store = PositionsStore(tmp_path)
+    position = replace(
+        _long(id_="paper-position"), paper_open_intent_id="original-paper-open"
+    )
+    store.record_open(position)
+    original_open = store.open_path.read_bytes()
+    trade = replace(
+        close_trade_template(position, 111.0, "offline close"),
+        paper_open_intent_id=opening_id,
+        paper_close_intent_id="paper-close-source",
+    )
+
+    with pytest.raises(ValueError, match="paper close opening intent differs"):
+        store.record_close_result(position, trade)
+    if not opening_id:
+        with pytest.raises(ValueError, match="paper close intent is invalid"):
+            store.record_close(trade)
+
+    assert store.open_path.read_bytes() == original_open
+    assert not store.ledger_path.exists()
+
+
+def test_paper_close_intent_cannot_be_applied_to_two_lots(tmp_path):
+    from simple_ai_trading.binance_owned_execution import close_trade_template
+
+    store = PositionsStore(tmp_path)
+    first = replace(_long(id_="paper-first"), paper_open_intent_id="paper-open-first")
+    second = replace(
+        _long(id_="paper-second"), paper_open_intent_id="paper-open-second"
+    )
+    store.record_open(first)
+    store.record_open(second)
+    trade = replace(
+        close_trade_template(first, 111.0, "offline close"),
+        paper_open_intent_id=first.paper_open_intent_id,
+        paper_close_intent_id="paper-close-source",
+    )
+    store.record_close_result(first, trade)
+    original = (store.open_path.read_bytes(), store.ledger_path.read_bytes())
+    reused = replace(
+        close_trade_template(second, 111.0, "offline close"),
+        paper_open_intent_id=second.paper_open_intent_id,
+        paper_close_intent_id=trade.paper_close_intent_id,
+    )
+
+    with pytest.raises(ValueError, match="paper close intent is already recorded"):
+        store.record_close_result(second, reused)
+
+    assert (store.open_path.read_bytes(), store.ledger_path.read_bytes()) == original
+    assert store.load_snapshot(strict=True) == ([second], [trade])

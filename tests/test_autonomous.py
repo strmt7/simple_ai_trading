@@ -1762,6 +1762,71 @@ def test_run_loop_opens_position_when_flat_and_long_signal(tmp_path: Path) -> No
         assert broker.reconcile_positions(store).ok is True
 
 
+@pytest.mark.parametrize("failed_state", [STATE_RUNNING, STATE_STOPPED])
+def test_paper_worker_closes_its_journal_when_a_control_marker_cannot_be_saved(
+    tmp_path, monkeypatch, failed_state
+):
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+    captured = []
+    real_close = BinancePaperBroker.close
+    real_write = AutonomousControl.write
+
+    def close(broker):
+        real_close(broker)
+        captured.append(broker)
+
+    def write(control, state, **kwargs):
+        if state == failed_state:
+            raise PermissionError("synthetic control marker write failure")
+        real_write(control, state, **kwargs)
+
+    monkeypatch.setattr(BinancePaperBroker, "close", close)
+    monkeypatch.setattr(AutonomousControl, "write", write)
+    with pytest.raises(PermissionError, match="control marker write failure"):
+        run_loop(
+            FakeClient(),
+            _runtime(),
+            _strategy(),
+            cfg,
+            decision_fn=lambda *_: Decision(
+                side="FLAT", confidence=0.0, mark_price=100.0
+            ),
+            sleep=lambda _delay: None,
+            clock=_tick_clock(),
+        )
+
+    assert len(captured) == 1
+    assert captured[0]._closed
+    with BinancePaperBroker(
+        cfg.positions_root / "paper_execution.duckdb",
+        FakeClient(),
+        market_type="spot",
+        taker_fee_bps=_strategy().taker_fee_bps,
+    ) as reopened:
+        assert reopened.journal.reconcile(reopened.venue).ok
+
+
+def test_paper_worker_releases_journal_on_startup_read_failure(tmp_path, monkeypatch):
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+
+    def unavailable(*_args, **_kwargs):
+        raise OSError("synthetic paper journal read failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(BinancePaperBroker, "reconcile_positions_data", unavailable)
+        with pytest.raises(OSError, match="paper journal read failure"):
+            run_loop(FakeClient(), _runtime(), _strategy(), cfg)
+
+    with BinancePaperBroker(
+        cfg.positions_root / "paper_execution.duckdb",
+        FakeClient(),
+        market_type="spot",
+        taker_fee_bps=_strategy().taker_fee_bps,
+    ) as broker:
+        assert broker.journal.reconcile(broker.venue).ok
+    assert not cfg.control_path.exists()
+
+
 def test_paper_worker_refuses_to_start_with_an_unreadable_closed_projection(tmp_path):
     cfg = _make_config(tmp_path, stop_after_iterations=1)
     store = PositionsStore(root=cfg.positions_root)
@@ -2806,3 +2871,60 @@ def test_invalid_model_mark_retains_owned_inventory_and_stopping_state(tmp_path)
         len(store.load_open(strict=True)) == 1 and store.load_ledger(strict=True) == []
     )
     assert AutonomousControl(cfg.control_path).state() == STATE_STOPPING
+
+
+def test_paper_worker_keeps_pending_zero_fill_intent_in_stopping_state(
+    tmp_path, monkeypatch
+):
+    from decimal import Decimal
+
+    from simple_ai_trading.paper_execution import PaperOrderIntent
+
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+    original_write = AutonomousControl.write
+    active = []
+    original_init = BinancePaperBroker.__init__
+
+    def capture_broker(broker, *args, **kwargs):
+        original_init(broker, *args, **kwargs)
+        active.append(broker)
+
+    def simulate_interrupted_open(control, state, **kwargs):
+        original_write(control, state, **kwargs)
+        if state != STATE_RUNNING:
+            return
+        (broker,) = active
+        broker.journal.record_intent(
+            PaperOrderIntent(
+                intent_id="paper-interrupted-open",
+                venue=broker.venue,
+                market_id="BTCUSDT",
+                asset_id="BTCUSDT",
+                symbol="BTCUSDT",
+                outcome="LONG",
+                side="BUY",
+                order_type="FAK",
+                limit_price=Decimal("100"),
+                quantity=Decimal("1"),
+                created_at_ms=1_000,
+                expires_at_ms=10_000,
+            )
+        )
+
+    monkeypatch.setattr(BinancePaperBroker, "__init__", capture_broker)
+    monkeypatch.setattr(AutonomousControl, "write", simulate_interrupted_open)
+    client = FakeClient()
+    result = run_loop(
+        client,
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=lambda *_: Decision(side="FLAT", confidence=0, mark_price=100),
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+    )
+    assert result.final_state == STATE_STOPPING
+    assert result.opened_trades == result.closed_trades == 0
+    assert not client.orders
+    assert "blocking:1" in AutonomousControl(cfg.control_path).read()["note"]
+    assert PositionsStore(cfg.positions_root).load_snapshot() == ([], [])

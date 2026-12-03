@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 import math
 from pathlib import Path
 import time
-from typing import Mapping
+from typing import Iterator, Mapping
 
 import duckdb
 
@@ -22,7 +23,18 @@ from .paper_execution import (
     binance_book_ticker_snapshot,
     paper_intent_id,
 )
+from .position_transactions import PositionRecoveryPending, position_transaction
 from .positions import BOT_OWNER, ClosedTrade, OpenPosition, PositionsStore
+
+
+@dataclass(frozen=True)
+class RetainedPaperCloseEvidence:
+    position_id: str
+    opening_intent_id: str
+    close_intent_id: str
+    event_sha256: str
+    filled_quantity: str
+    occurred_at_ms: int
 
 
 @dataclass(frozen=True)
@@ -30,6 +42,9 @@ class PaperPositionReconciliation:
     venue: str
     journal: PaperReconciliationReport
     position_errors: tuple[str, ...]
+    retained_close_evidence: tuple[RetainedPaperCloseEvidence, ...] = ()
+    position_pair_sha256: str | None = None
+    position_recovery_pending: bool = False
 
     @property
     def ok(self) -> bool:
@@ -45,6 +60,11 @@ class PaperPositionReconciliation:
 
     def asdict(self) -> dict[str, object]:
         payload = asdict(self)
+        if not self.retained_close_evidence:
+            payload.pop("retained_close_evidence")
+            payload.pop("position_pair_sha256")
+        if not self.position_recovery_pending:
+            payload.pop("position_recovery_pending")
         payload["ok"] = self.ok
         payload["can_open"] = self.can_open
         payload["can_close"] = self.can_close
@@ -59,7 +79,176 @@ class _ObservedBook:
     submission_latency_ms: int
 
 
-class BinancePaperBroker:
+class BinancePaperPositionReader:
+    """Compare local positions with a previously opened paper journal."""
+
+    def __init__(self, journal: PaperOrderJournal, market_type: str) -> None:
+        self.journal = journal
+        self.market_type = market_type
+        self.venue = f"binance-{market_type}"
+
+    def reconcile_positions(
+        self, store: PositionsStore, *, recover_prepared: bool = True
+    ) -> PaperPositionReconciliation:
+        ledger_errors: tuple[str, ...] = ()
+        try:
+            with position_transaction(
+                store.opening_intents, recover_prepared=recover_prepared
+            ) as snapshot:
+                try:
+                    positions, closed = store.snapshot_from_transaction(snapshot)
+                except ValueError:
+                    _, errors = store.validated_open_from_transaction(snapshot)
+                    ledger_errors = errors or ("closed_ledger_unavailable",)
+                    positions, closed = [], []
+                position_pair_sha256 = snapshot.snapshot_sha256
+        except (OSError, ValueError) as exc:
+            return replace(
+                self.reconcile_positions_data(
+                    [], ledger_errors=("position_transaction_unresolved",)
+                ),
+                position_recovery_pending=isinstance(exc, PositionRecoveryPending),
+            )
+        report = self.reconcile_positions_data(positions, ledger_errors=ledger_errors)
+        if not report.position_errors or ledger_errors or not report.journal.ok:
+            return report
+
+        recorded_ids = [
+            trade.paper_close_intent_id
+            for trade in closed
+            if trade.paper_close_intent_id
+        ]
+        if len(set(recorded_ids)) != len(recorded_ids):
+            return report
+        evidence = self._retained_close_evidence(
+            positions, report.journal, applied_intent_ids=set(recorded_ids)
+        )
+        if not evidence:
+            return report
+        return replace(
+            report,
+            retained_close_evidence=evidence,
+            position_pair_sha256=position_pair_sha256,
+        )
+
+    def _retained_close_evidence(
+        self,
+        positions: list[OpenPosition],
+        journal: PaperReconciliationReport,
+        *,
+        applied_intent_ids: set[str],
+    ) -> tuple[RetainedPaperCloseEvidence, ...]:
+        inventory = {item.opening_intent_id: item for item in journal.inventory}
+        observed: list[RetainedPaperCloseEvidence] = []
+        for position in positions:
+            owned = inventory.get(position.paper_open_intent_id)
+            if (
+                not position.dry_run
+                or position.owner != BOT_OWNER
+                or position.market_type != self.market_type
+                or owned is None
+                or owned.symbol != position.symbol
+                or owned.outcome != position.side
+            ):
+                continue
+            quantity = Decimal(str(position.qty))
+            tolerance = max(Decimal("1e-12"), quantity * Decimal("1e-8"))
+            unprojected = quantity - owned.remaining_quantity
+            if unprojected <= tolerance:
+                continue
+            try:
+                candidates = self.journal.unapplied_close_candidates(
+                    owned.opening_intent_id,
+                    venue=self.venue,
+                    applied_intent_ids=applied_intent_ids,
+                )
+            except (duckdb.Error, ValueError):
+                continue
+            if len(candidates) != 1:
+                continue
+            (close,) = candidates
+            if abs(close.cumulative_filled_quantity - unprojected) > tolerance:
+                continue
+            observed.append(
+                RetainedPaperCloseEvidence(
+                    position_id=position.id,
+                    opening_intent_id=owned.opening_intent_id,
+                    close_intent_id=close.intent_id,
+                    event_sha256=close.event_sha256,
+                    filled_quantity=format(close.cumulative_filled_quantity, "f"),
+                    occurred_at_ms=close.occurred_at_ms,
+                )
+            )
+        return tuple(observed)
+
+    def reconcile_positions_data(
+        self,
+        positions: list[OpenPosition],
+        *,
+        ledger_errors: tuple[str, ...],
+    ) -> PaperPositionReconciliation:
+        journal_report = self.journal.reconcile(self.venue)
+        if ledger_errors:
+            return PaperPositionReconciliation(
+                venue=self.venue,
+                journal=journal_report,
+                position_errors=tuple(sorted(set(ledger_errors))),
+            )
+        errors: list[str] = []
+        for position in positions:
+            position_market = str(position.market_type).strip().lower()
+            if not position.dry_run:
+                errors.append(f"paper_mode_live_position_present:{position.id}")
+            elif position_market != self.market_type:
+                errors.append(
+                    f"paper_position_market_mismatch:{position.id}:{position_market}"
+                )
+        relevant = [
+            position
+            for position in positions
+            if position.dry_run
+            and str(position.market_type).lower() == self.market_type
+        ]
+        inventory = {
+            item.opening_intent_id: item
+            for item in journal_report.inventory
+            if item.remaining_quantity > 0
+        }
+        position_intents: set[str] = set()
+        for position in relevant:
+            intent_id = str(position.paper_open_intent_id or "").strip()
+            if position.owner != BOT_OWNER:
+                errors.append(f"paper_position_owner_unverified:{position.id}")
+                continue
+            if not intent_id:
+                errors.append(f"paper_position_intent_missing:{position.id}")
+                continue
+            if intent_id in position_intents:
+                errors.append(f"paper_position_intent_duplicated:{intent_id}")
+                continue
+            position_intents.add(intent_id)
+            owned = inventory.get(intent_id)
+            if owned is None:
+                errors.append(f"paper_position_without_inventory:{position.id}")
+                continue
+            if owned.symbol != position.symbol:
+                errors.append(f"paper_position_symbol_mismatch:{position.id}")
+            if owned.outcome != position.side:
+                errors.append(f"paper_position_outcome_mismatch:{position.id}")
+            quantity = Decimal(str(position.qty))
+            tolerance = max(Decimal("0.000000000001"), quantity * Decimal("1e-8"))
+            if abs(quantity - owned.remaining_quantity) > tolerance:
+                errors.append(f"paper_position_quantity_mismatch:{position.id}")
+        for intent_id in sorted(set(inventory) - position_intents):
+            errors.append(f"paper_inventory_without_position:{intent_id}")
+        return PaperPositionReconciliation(
+            venue=self.venue,
+            journal=journal_report,
+            position_errors=tuple(sorted(set(errors))),
+        )
+
+
+class BinancePaperBroker(BinancePaperPositionReader):
     """Execute Binance paper orders only against a freshly observed real BBO."""
 
     def __init__(
@@ -81,8 +270,6 @@ class BinancePaperBroker:
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
         self.client = client
-        self.market_type = normalized_market
-        self.venue = f"binance-{normalized_market}"
         self.maximum_book_age_ms = int(maximum_book_age_ms)
         self.order_ttl_ms = int(order_ttl_ms)
         if self.maximum_book_age_ms < 0 or self.maximum_book_age_ms > 60_000:
@@ -90,18 +277,22 @@ class BinancePaperBroker:
         if self.order_ttl_ms < 1_000 or self.order_ttl_ms > 300_000:
             raise ValueError("order_ttl_ms must lie in [1000, 300000]")
         self.connection = duckdb.connect(str(self.database))
-        self.connection.execute("SET memory_limit='512MB'")
-        self.connection.execute("SET threads=2")
-        self.connection.execute("SET TimeZone='UTC'")
-        self.connection.execute("SET preserve_insertion_order=false")
+        try:
+            self.connection.execute("SET memory_limit='512MB'")
+            self.connection.execute("SET threads=2")
+            self.connection.execute("SET TimeZone='UTC'")
+            self.connection.execute("SET preserve_insertion_order=false")
+            super().__init__(PaperOrderJournal(self.connection), normalized_market)
+            self.adapter = BinancePaperExecutionAdapter(
+                self.journal,
+                market_type=normalized_market,
+                maker_fee_bps=fee_bps,
+                taker_fee_bps=fee_bps,
+            )
+        except BaseException:
+            self.connection.close()
+            raise
         self._closed = False
-        self.journal = PaperOrderJournal(self.connection)
-        self.adapter = BinancePaperExecutionAdapter(
-            self.journal,
-            market_type=normalized_market,
-            maker_fee_bps=fee_bps,
-            taker_fee_bps=fee_bps,
-        )
 
     def close(self) -> None:
         if not self._closed:
@@ -316,73 +507,34 @@ class BinancePaperBroker:
         )
         return trade, result
 
-    def reconcile_positions(self, store: PositionsStore) -> PaperPositionReconciliation:
-        positions, ledger_errors = store.load_validated_open()
-        return self.reconcile_positions_data(positions, ledger_errors=ledger_errors)
 
-    def reconcile_positions_data(
-        self,
-        positions: list[OpenPosition],
-        *,
-        ledger_errors: tuple[str, ...],
-    ) -> PaperPositionReconciliation:
-        journal_report = self.journal.reconcile(self.venue)
-        if ledger_errors:
-            return PaperPositionReconciliation(
-                venue=self.venue,
-                journal=journal_report,
-                position_errors=tuple(sorted(set(ledger_errors))),
-            )
-        errors: list[str] = []
-        for position in positions:
-            position_market = str(position.market_type).strip().lower()
-            if not position.dry_run:
-                errors.append(f"paper_mode_live_position_present:{position.id}")
-            elif position_market != self.market_type:
-                errors.append(
-                    f"paper_position_market_mismatch:{position.id}:{position_market}"
-                )
-        relevant = [
-            position
-            for position in positions
-            if position.dry_run
-            and str(position.market_type).lower() == self.market_type
-        ]
-        inventory = {
-            item.opening_intent_id: item
-            for item in journal_report.inventory
-            if item.remaining_quantity > 0
-        }
-        position_intents: set[str] = set()
-        for position in relevant:
-            intent_id = str(position.paper_open_intent_id or "").strip()
-            if position.owner != BOT_OWNER:
-                errors.append(f"paper_position_owner_unverified:{position.id}")
-                continue
-            if not intent_id:
-                errors.append(f"paper_position_intent_missing:{position.id}")
-                continue
-            if intent_id in position_intents:
-                errors.append(f"paper_position_intent_duplicated:{intent_id}")
-                continue
-            position_intents.add(intent_id)
-            owned = inventory.get(intent_id)
-            if owned is None:
-                errors.append(f"paper_position_without_inventory:{position.id}")
-                continue
-            if owned.symbol != position.symbol:
-                errors.append(f"paper_position_symbol_mismatch:{position.id}")
-            quantity = Decimal(str(position.qty))
-            tolerance = max(Decimal("0.000000000001"), quantity * Decimal("1e-8"))
-            if abs(quantity - owned.remaining_quantity) > tolerance:
-                errors.append(f"paper_position_quantity_mismatch:{position.id}")
-        for intent_id in sorted(set(inventory) - position_intents):
-            errors.append(f"paper_inventory_without_position:{intent_id}")
-        return PaperPositionReconciliation(
-            venue=self.venue,
-            journal=journal_report,
-            position_errors=tuple(sorted(set(errors))),
-        )
+@contextmanager
+def read_binance_paper_journal(database: Path) -> Iterator[PaperOrderJournal]:
+    """Hold one read-only database snapshot without creating or migrating it."""
+    if not database.is_file():
+        raise ValueError("Paper execution journal is unavailable.")
+    try:
+        with closing(duckdb.connect(str(database), read_only=True)) as connection:
+            connection.begin()
+            yield PaperOrderJournal(connection, initialize=False)
+    except duckdb.Error:
+        raise ValueError("Paper execution journal is unavailable.") from None
 
 
-__all__ = ["BinancePaperBroker", "PaperPositionReconciliation"]
+def inspect_binance_paper_positions(
+    store: PositionsStore, database: Path, *, market_type: str
+) -> PaperPositionReconciliation:
+    """Inspect an existing paper journal using a read-only connection."""
+    if market_type not in {"spot", "futures"}:
+        raise ValueError("Binance paper market_type must be spot or futures")
+    with read_binance_paper_journal(database) as journal:
+        reader = BinancePaperPositionReader(journal, market_type)
+        return reader.reconcile_positions(store, recover_prepared=False)
+
+
+__all__ = [
+    "BinancePaperBroker",
+    "PaperPositionReconciliation",
+    "inspect_binance_paper_positions",
+    "read_binance_paper_journal",
+]

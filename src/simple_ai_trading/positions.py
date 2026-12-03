@@ -613,6 +613,10 @@ class PositionsStore:
         row = asdict(trade)
         if not _valid_closed_ledger_values(row):
             raise ValueError("closed ledger contains invalid record values")
+        if trade.paper_close_intent_id and (
+            trade.dry_run is not True or not trade.paper_open_intent_id
+        ):
+            raise ValueError("paper close intent is invalid")
         remainder = None if remaining is None else asdict(remaining)
         if remainder is not None and not _valid_open_ledger_values(remainder):
             raise ValueError("open ledger contains invalid record values")
@@ -635,6 +639,11 @@ class PositionsStore:
                 expected
             ]:
                 raise ValueError("close position changed before recording")
+            if trade.paper_close_intent_id and any(
+                item.paper_close_intent_id == trade.paper_close_intent_id
+                for item in existing
+            ):
+                raise ValueError("paper close intent is already recorded")
             if (
                 trade.dry_run is False
                 and trade.market_type == "spot"
@@ -684,12 +693,21 @@ class PositionsStore:
                 trade.dry_run != position.dry_run
                 and (
                     position.open_exchange_order_id
+                    or position.paper_open_intent_id
                     or trade.close_client_order_id
                     or trade.close_exchange_order_id
+                    or trade.paper_close_intent_id
                 )
             )
         ):
             raise ValueError("close fill does not match the selected position")
+        if position.dry_run and (
+            position.paper_open_intent_id != trade.paper_open_intent_id
+            or (position.paper_open_intent_id and not trade.paper_close_intent_id)
+        ):
+            raise ValueError(
+                "paper close opening intent differs or close intent is missing"
+            )
         native_net = native_spot_entry_net(position)
         if native_net is not None:
             native_spot_entry_net(trade)
@@ -786,15 +804,19 @@ class PositionsStore:
         _, errors = self.load_validated_open()
         return errors
 
+    def validated_open_from_transaction(
+        self, transaction: PositionTransaction
+    ) -> tuple[list[OpenPosition], tuple[str, ...]]:
+        """Validate already fenced open bytes and retain exact schema errors."""
+        return self._validated_open_bytes(transaction.read(self.open_path))
+
     def load_validated_open(
         self, *, verify_closed: bool = False
     ) -> tuple[list[OpenPosition], tuple[str, ...]]:
         """Read open positions and integrity issues from a fenced projection."""
         try:
             with position_transaction(self.opening_intents) as transaction:
-                positions, errors = self._validated_open_bytes(
-                    transaction.read(self.open_path)
-                )
+                positions, errors = self.validated_open_from_transaction(transaction)
                 if verify_closed and not errors:
                     try:
                         self._closed_entries(

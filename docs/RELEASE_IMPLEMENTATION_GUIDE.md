@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | The verified Stop and model-budget candidate passed 11,748 tests with 91 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
-| Hosted Linux | `4eabf883` passed 11,599 tests with 98 skips, eight exact original-input failures and zero errors. The changed-line check and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305199205) |
+| Local Linux | The integrated paper recovery and journal candidate passed 11,776 tests with 91 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#paper-journal-integrity-and-terminal-stop) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
+| Hosted Linux | `8f0328c8` passed 11,646 tests with 98 skips, eight exact original-input failures and zero errors. All 46 changed executable lines, the POSIX launcher and artifact upload passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332683587) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `4eabf883` passed the native smoke and recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305198560) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47118015693/job/144305199053) |
+| Native Windows | `8f0328c8` passed the native smoke and recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332684582) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47125775534/job/144332684311) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. Both reject the reproduced malformed candidates before ZIP assembly or wheel installation. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#embedded-package-identity-and-dependencies) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -312,15 +312,18 @@ build metadata, license and README. The inventory receipt SHA-256 was
 ### Paper close projection recovery
 
 1. Retain the broker journal and current position pair when a paper fill
-   exists and its position update is unavailable. Use the original opening
-   intent, the child close intent and the committed event hash to identify
-   the exact fill.
+   exists and its position update is unavailable. After the original writer
+   exits, run `simple-ai-trading positions --data-dir "$profile" --paper-recovery spot`
+   or select `futures` for the futures paper profile. Retain the exact
+   position-pair digest, original opening intent, child close intent,
+   committed event hash, quantity and occurrence timestamp from the JSON
+   report. [Paper recovery report](RUNTIME_CONTROL_STORAGE.md#inspect-a-retained-paper-close)
 2. Compare the journal's remaining inventory to the original lot and
    previously recorded close quantities. Require the child intent's
    original venue, symbol, side, quantity and native fee unit before
    reconstructing the aggregate. Keep the report unresolved when more than
    one retained fill could explain the discrepancy.
-3. Apply an explicit recovery under Stop. Reuse the paired position writer,
+3. Implement explicit recovery application under Stop. Reuse the paired position writer,
    bind publication to the reviewed original bytes and record the applied
    child intent so an interrupted retry leaves one accounting result.
 4. Exercise zero, partial and full paper fills, lost local projection,

@@ -983,7 +983,7 @@ def run_loop(
             unsafe_startup = not paper_startup.can_close or (
                 not startup_positions and not paper_startup.can_open
             )
-        except Exception:
+        except BaseException:
             paper_broker.close()
             raise
         if unsafe_startup:
@@ -1013,11 +1013,16 @@ def run_loop(
                 "Autonomous live mode refuses to start with unsafe execution lifecycle: "
                 f"{startup_lifecycle.asdict()}"
             )
-    control.write(
-        STATE_RUNNING,
-        note=f"objective={objective.name}",
-        execution="paper" if cfg.dry_run else "live",
-    )
+    try:
+        control.write(
+            STATE_RUNNING,
+            note=f"objective={objective.name}",
+            execution="paper" if cfg.dry_run else "live",
+        )
+    except BaseException:
+        if paper_broker is not None:
+            paper_broker.close()
+        raise
     poll = max(_MIN_INTERVAL_SECONDS, float(cfg.poll_seconds))
 
     iteration = 0
@@ -1764,7 +1769,11 @@ def run_loop(
                     item.remaining_quantity > 0
                     for item in paper_terminal.journal.inventory
                 )
-                if not paper_terminal.ok or remaining_inventory:
+                if (
+                    not paper_terminal.ok
+                    or remaining_inventory
+                    or paper_terminal.journal.blocking_intent_ids
+                ):
                     terminal_reasons.append(
                         "paper-terminal-exposure="
                         f"inventory:{remaining_inventory},"
@@ -1799,9 +1808,11 @@ def run_loop(
                 "autonomous exit remains STOPPING until exposure is reconciled: %s",
                 "; ".join(terminal_reasons),
             )
-        control.write(final_state, note=note)
-        if paper_broker is not None:
-            paper_broker.close()
+        try:
+            control.write(final_state, note=note)
+        finally:
+            if paper_broker is not None:
+                paper_broker.close()
 
     return LoopResult(
         iterations=iteration,

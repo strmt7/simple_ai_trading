@@ -1181,12 +1181,20 @@ def test_autonomous_pause_resume_reports_split_authority_after_a_marker_failure(
 def test_paper_stop_reports_when_only_the_final_flat_marker_cannot_be_saved(
     tmp_path, capsys, monkeypatch
 ):
+    from contextlib import closing
+
+    import duckdb
     from simple_ai_trading import entrypoint
+    from simple_ai_trading.paper_execution import PaperOrderJournal
     from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPED
 
     store = PositionsStore(tmp_path)
     marker = AutonomousControl(store.root / "state.json")
     marker.write(STATE_STOPPED, execution="paper")
+    with closing(
+        duckdb.connect(str(store.root / "paper_execution.duckdb"))
+    ) as connection:
+        PaperOrderJournal(connection)
     write = AutonomousControl.write
 
     def reject_flat_state(self, state, **kwargs):
