@@ -85,6 +85,54 @@ def test_broker_opens_and_closes_from_real_bbo_with_net_fees(tmp_path) -> None:
     assert reconciled.journal.inventory[0].remaining_quantity == 0
 
 
+def test_paper_stop_retains_a_fill_when_its_position_projection_cannot_be_written(
+    tmp_path, monkeypatch
+):
+    from simple_ai_trading.autonomous import close_tracked_open_positions
+
+    client = _BookClient(
+        [
+            _book(bid="99", bid_qty="4", ask="100", ask_qty="1"),
+            _book(bid="99", bid_qty="1", ask="100", ask_qty="4"),
+        ]
+    )
+    store = PositionsStore(root=tmp_path / "positions")
+    with BinancePaperBroker(
+        tmp_path / "paper.duckdb", client, market_type="futures", taker_fee_bps=10
+    ) as broker:
+        opened, _ = broker.open_position(_position())
+        assert opened is not None
+        store.record_open(opened)
+        original_open = store.open_path.read_bytes()
+
+        def failed_projection(*_args):
+            raise PermissionError("synthetic position write unavailable")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "record_close_result", failed_projection)
+            failed = close_tracked_open_positions(
+                store, None, "operator-stop", paper_broker=broker
+            )
+
+        assert (failed.closed, failed.failed) == (0, 1)
+        assert (
+            "paper close requires reconciliation of the retained fill"
+            in failed.failures[0]
+        )
+        assert (
+            broker.journal.reconcile(broker.venue).inventory[0].remaining_quantity == 0
+        )
+        assert store.open_path.read_bytes() == original_open
+        assert not store.ledger_path.exists()
+
+        retried = close_tracked_open_positions(
+            store, None, "operator-stop-retry", paper_broker=broker
+        )
+        assert (retried.closed, retried.failed) == (0, 1)
+        assert "paper-reconciliation-blocked" in retried.failures[0]
+        assert client.calls == ["BTCUSDT", "BTCUSDT"]
+
+
 def test_partial_close_remains_blocking_until_follow_up_close_fills(tmp_path) -> None:
     client = _BookClient(
         [

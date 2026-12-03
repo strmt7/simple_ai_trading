@@ -635,9 +635,11 @@ def _next_close_client_order_id(
     store: PositionsStore,
     position: OpenPosition,
 ) -> str:
-    prior_close_fills = sum(
-        1 for trade in store.load_ledger() if trade.id == position.id
-    )
+    try:
+        closed = store.load_ledger(strict=True)
+    except (OSError, ValueError):
+        raise OpenIntentError("closing requires a readable position pair") from None
+    prior_close_fills = sum(1 for trade in closed if trade.id == position.id)
     journal = store.opening_intents
     if journal.path.exists():
         from .binance_close_intents import unresolved_close_count

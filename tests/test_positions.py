@@ -769,3 +769,29 @@ def test_operator_stats_use_each_recorded_quote_and_preserve_unqualified_counts(
     empty = render_operator_stats(([], []))
     assert "Closed trades  : 0  (wins 0, losses 0)" in empty
     assert "Realized P&L   : +0.00 USDC  (+0.00%)" in empty
+
+
+def test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names(
+    tmp_path, capsys
+):
+    from simple_ai_trading import entrypoint
+
+    store = PositionsStore(tmp_path)
+    row = asdict(_long())
+    row["market_type"] = "private-market-content-" * 300
+    row["side"] = "private-side-content"
+    row["private-key-content\\n"] = "unused"
+    row["manual_override"] = False
+    original = json.dumps([row]).encode("utf-8")
+    store.open_path.write_bytes(original)
+
+    result = entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)])
+
+    assert result == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "private-" not in output.err
+    assert "invalid_market_type" in output.err and "invalid_side" in output.err
+    assert "unknown_fields=manual_override" in output.err
+    assert len(output.err) < 1000
+    assert store.open_path.read_bytes() == original

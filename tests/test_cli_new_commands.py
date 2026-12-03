@@ -1074,6 +1074,164 @@ def test_autonomous_stop_latches_before_reporting_an_unreadable_open_ledger(
     assert store.open_path.read_bytes() == damaged
 
 
+@pytest.mark.parametrize("signed", [False, True], ids=["paper", "enrolled"])
+def test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_stop(
+    tmp_path, enrolled_binance_runtime, monkeypatch, capsys, signed
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    store = PositionsStore(tmp_path)
+    marker = AutonomousControl(store.root / "state.json")
+    authority = None
+    if signed:
+        scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+        authority = enrolled_binance_runtime(store, scope)
+    marker.write(STATE_RUNNING, execution="live" if signed else "paper")
+    original = marker.path.read_bytes()
+
+    def unavailable(*_args, **_kwargs):
+        raise PermissionError("synthetic marker write unavailable")
+
+    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+    args = ["autonomous", "stop", "--data-dir", str(store.root)]
+
+    assert entrypoint.main(args) == (0 if signed else 2)
+
+    output = capsys.readouterr()
+    assert marker.path.read_bytes() == original
+    if authority is not None:
+        assert authority.control.snapshot().state == "stop_requested"
+        assert "Binance Stop latched at epoch" in output.out
+        assert "Local control state could not be saved" in output.out
+    else:
+        assert "Stop unavailable" in output.err
+        assert "Local control state could not be saved" in output.err
+        assert output.out == ""
+        assert not store.opening_intents.path.exists()
+
+
+def test_paper_stop_writes_its_authority_before_reading_positions(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    store = PositionsStore(tmp_path)
+    marker = AutonomousControl(store.root / "state.json")
+    marker.write(STATE_RUNNING, execution="paper")
+    original_read = PositionsStore.load_validated_open
+
+    def observe(selected, *, verify_closed):
+        assert marker.state() == "STOPPING"
+        assert verify_closed
+        return original_read(selected, verify_closed=verify_closed)
+
+    monkeypatch.setattr(PositionsStore, "load_validated_open", observe)
+
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 0
+    assert "STOPPING" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("signed", [False, True], ids=["paper", "enrolled"])
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_autonomous_pause_resume_reports_split_authority_after_a_marker_failure(
+    tmp_path, enrolled_binance_runtime, monkeypatch, capsys, signed, action
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import (
+        AutonomousControl,
+        STATE_PAUSED,
+        STATE_RUNNING,
+    )
+
+    store = PositionsStore(tmp_path)
+    marker = AutonomousControl(store.root / "state.json")
+    authority = None
+    if signed:
+        scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+        authority = enrolled_binance_runtime(store, scope)
+        if action == "resume":
+            authority.control.set_paused(True, reason="test")
+    marker.write(
+        STATE_PAUSED if action == "resume" else STATE_RUNNING,
+        execution="live" if signed else "paper",
+    )
+    original = marker.path.read_bytes()
+
+    def unavailable(*_args, **_kwargs):
+        raise PermissionError("synthetic marker write unavailable")
+
+    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+
+    assert entrypoint.main(["autonomous", action, "--data-dir", str(store.root)]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"{action} incomplete" in output.err
+    assert "Local control state could not be saved" in output.err
+    assert marker.path.read_bytes() == original
+    if authority is not None:
+        assert authority.control.snapshot().paused is (action == "pause")
+        assert f"Binance runtime control recorded {action}." in output.err
+    else:
+        assert "Binance runtime control recorded" not in output.err
+
+
+def test_paper_stop_reports_when_only_the_final_flat_marker_cannot_be_saved(
+    tmp_path, capsys, monkeypatch
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPED
+
+    store = PositionsStore(tmp_path)
+    marker = AutonomousControl(store.root / "state.json")
+    marker.write(STATE_STOPPED, execution="paper")
+    write = AutonomousControl.write
+
+    def reject_flat_state(self, state, **kwargs):
+        if state == STATE_STOPPED:
+            raise PermissionError("synthetic final state write unavailable")
+        write(self, state, **kwargs)
+
+    monkeypatch.setattr(AutonomousControl, "write", reject_flat_state)
+
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "STOPPING" in output.err
+    assert "Local control state could not be saved" in output.err
+    assert marker.state() == "STOPPING"
+
+
+def test_stop_reports_when_both_durable_and_legacy_control_are_unavailable(
+    tmp_path, monkeypatch, capsys
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    store = PositionsStore(tmp_path)
+    marker = AutonomousControl(store.root / "state.json")
+    marker.write(STATE_RUNNING, execution="live")
+    original = marker.path.read_bytes()
+
+    def unavailable(*_args, **_kwargs):
+        raise PermissionError("synthetic marker write unavailable")
+
+    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "Stop unavailable" in output.err
+    assert "durable Binance Stop unavailable" in output.err
+    assert "Local control state could not be saved" in output.err
+    assert marker.path.read_bytes() == original
+    assert not store.opening_intents.path.exists()
+
+
 def test_command_autonomous_stop_signals_single_worker_without_second_order(
     tmp_path,
     monkeypatch,
@@ -1196,6 +1354,26 @@ def test_command_autonomous_stop_retains_unknown_opening_with_empty_ledger(
 
     assert store.opening_intents.pending_position(scope=scope) == pending
     assert store.opening_intents.path.read_bytes() == journal_bytes
+    assert not store.open_path.exists()
+
+
+def test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable(
+    tmp_path, capsys
+):
+    from simple_ai_trading import entrypoint
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+
+    store = PositionsStore(tmp_path)
+    damaged = b'{"incomplete":'
+    store.ledger_path.write_bytes(damaged)
+
+    assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "closed_ledger_unavailable" in output.err
+    assert AutonomousControl(store.root / "state.json").state() == STATE_STOPPING
+    assert store.ledger_path.read_bytes() == damaged
     assert not store.open_path.exists()
 
 

@@ -1079,6 +1079,7 @@ def test_declared_model_batch_preload_is_provenance_bound_and_gpu_verified(
         provenance_resolver=lambda *_args: (MODEL_DIGEST, METADATA_DIGEST),
         residency_inspector=lambda *_args, **_kwargs: next(reports),
         provider_poster=post,
+        monotonic=lambda: 0.0,
     )
 
     assert result == loaded
@@ -1096,6 +1097,117 @@ def test_declared_model_batch_preload_is_provenance_bound_and_gpu_verified(
             120.0,
         )
     ]
+
+
+def _loaded_fino1():
+    return OllamaResidencyReport(
+        requested_model="fino1:8b",
+        status="gpu_resident",
+        loaded_model="fino1:8b",
+        digest=MODEL_DIGEST,
+        size_bytes=1_000,
+        size_vram_bytes=1_000,
+        vram_to_model_ratio=1.0,
+    )
+
+
+def test_declared_model_unload_charges_every_phase_and_caps_polling_sleep():
+    clock = [0.0]
+    loaded = _loaded_fino1()
+    inspections, posts, sleeps = [], [], []
+
+    def inspect(_endpoint, _model, timeout, **_kwargs):
+        inspections.append(timeout)
+        if len(inspections) > 2:
+            pytest.fail("residency polled after the operation deadline")
+        clock[0] += 0.5 if len(inspections) == 1 else 0.125
+        return loaded
+
+    def post(_endpoint, _payload, timeout):
+        posts.append(timeout)
+        clock[0] = 1.75
+        return {"done": True}
+
+    def sleep_with_clock(duration):
+        sleeps.append(duration)
+        clock[0] += duration
+
+    with pytest.raises(TimeoutError, match="declared model unload timed out"):
+        unload_round74_ai_model(
+            Round74AIRuntimeConfig(model_name="fino1:8b"),
+            _manifest(),
+            residency_inspector=inspect,
+            provider_poster=post,
+            monotonic=lambda: clock[0],
+            sleeper=sleep_with_clock,
+            timeout_seconds=2.0,
+        )
+
+    assert inspections == [2.0, 0.25]
+    assert posts == [1.5]
+    assert sleeps == [0.125]
+
+
+def test_declared_model_preload_charges_the_original_operation_window():
+    clock = [0.0]
+    budgets = []
+    loaded = _loaded_fino1()
+    reports = iter([_unloaded_residency("", "fino1:8b", 1.0), loaded])
+
+    def provenance(_endpoint, _model, timeout):
+        budgets.append(timeout)
+        clock[0] += 0.5
+        return MODEL_DIGEST, METADATA_DIGEST
+
+    def inspect(_endpoint, _model, timeout, **_kwargs):
+        budgets.append(timeout)
+        clock[0] += 0.25
+        return next(reports)
+
+    def capability(_config):
+        clock[0] += 0.25
+        return _capability()
+
+    def post(_endpoint, _payload, timeout):
+        budgets.append(timeout)
+        clock[0] = 3.5
+        return {"done": True, "model": "fino1:8b", "response": ""}
+
+    report = preload_round74_ai_model(
+        Round74AIRuntimeConfig(model_name="fino1:8b"),
+        _manifest(),
+        capability_detector=capability,
+        provenance_resolver=provenance,
+        residency_inspector=inspect,
+        provider_poster=post,
+        monotonic=lambda: clock[0],
+        timeout_seconds=4.0,
+    )
+
+    assert report == loaded
+    assert budgets == [3.0, 2.0, 3.0, 0.5]
+
+
+def test_declared_model_preload_expires_during_capability_without_generation():
+    clock = [0.0]
+
+    def capability(_config):
+        clock[0] = 2.0
+        return _capability()
+
+    with pytest.raises(TimeoutError, match="declared model preload timed out"):
+        preload_round74_ai_model(
+            Round74AIRuntimeConfig(model_name="fino1:8b"),
+            _manifest(),
+            capability_detector=capability,
+            provenance_resolver=lambda *_args: (MODEL_DIGEST, METADATA_DIGEST),
+            residency_inspector=lambda *_args, **_kwargs: _unloaded_residency(
+                "", "fino1:8b", 1.0
+            ),
+            provider_poster=lambda *_args: pytest.fail("generation started"),
+            monotonic=lambda: clock[0],
+            timeout_seconds=2.0,
+        )
 
 
 def test_declared_model_batch_preload_reports_capability_failure_detail() -> None:

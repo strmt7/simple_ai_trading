@@ -319,6 +319,88 @@ def test_worker_admits_only_complete_token_usage(
         assert residency_checks == []
 
 
+@pytest.mark.parametrize("generation_is_late", [False, True])
+def test_worker_provider_phases_share_one_operation_window(generation_is_late):
+    clock = [0.0]
+    budgets = []
+    envelope = replace(_envelope(), timeout_seconds=5.0)
+
+    def provenance(_endpoint, _model, timeout):
+        budgets.append(timeout)
+        clock[0] = 2.0
+        return MODEL_DIGEST, METADATA_DIGEST
+
+    def post(_endpoint, _payload, timeout):
+        budgets.append(timeout)
+        clock[0] = 5.0 if generation_is_late else 4.5
+        return _response()
+
+    def inspect(endpoint, model, timeout, digest):
+        budgets.append(timeout)
+        clock[0] += 0.25
+        return _residency(endpoint, model, timeout, digest)
+
+    def execute():
+        return execute_round74_ai_worker(
+            envelope,
+            post_json=post,
+            provenance_resolver=provenance,
+            residency_inspector=inspect,
+            monotonic=lambda: clock[0],
+        )
+
+    if generation_is_late:
+        with pytest.raises(TimeoutError, match="declared model review timed out"):
+            execute()
+        assert budgets == [5.0, 3.0]
+    else:
+        assert execute().decision.verdict == "reduce"
+        assert budgets == [5.0, 3.0, 0.5]
+
+
+@pytest.mark.parametrize("inventory_is_late", [False, True])
+def test_ollama_provenance_shares_budget_between_inventory_and_metadata(
+    monkeypatch, inventory_is_late
+):
+    from simple_ai_trading import impact_absorption_ai_worker as worker
+
+    clock = [0.0]
+    requests_seen = []
+    model_name = _envelope().model_name
+    metadata = {
+        "model_info": {"general.parameter_count": 2_000_000_000},
+        "details": {"parameter_size": "2B"},
+    }
+
+    def send(url, timeout, payload=None):
+        requests_seen.append(
+            (url.removeprefix(worker.ROUND74_AI_WORKER_ENDPOINT), timeout)
+        )
+        if payload is None:
+            clock[0] = 1.0 if inventory_is_late else 0.75
+            return {"models": [{"name": model_name, "digest": MODEL_DIGEST}]}
+        assert payload == {"model": model_name, "verbose": False}
+        return metadata
+
+    monkeypatch.setattr(worker, "_provider_json", send)
+
+    def resolve():
+        return worker._real_provenance(
+            worker.ROUND74_AI_WORKER_ENDPOINT,
+            model_name,
+            1.0,
+            monotonic=lambda: clock[0],
+        )
+
+    if inventory_is_late:
+        with pytest.raises(TimeoutError, match="declared model provenance timed out"):
+            resolve()
+        assert requests_seen == [("/api/tags", 1.0)]
+    else:
+        assert resolve() == (MODEL_DIGEST, worker._canonical_sha256(metadata))
+        assert requests_seen == [("/api/tags", 1.0), ("/api/show", 0.25)]
+
+
 def test_worker_rejects_artifact_drift_before_generation() -> None:
     generation_called = False
 

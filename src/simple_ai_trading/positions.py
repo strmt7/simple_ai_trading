@@ -786,11 +786,26 @@ class PositionsStore:
         _, errors = self.load_validated_open()
         return errors
 
-    def load_validated_open(self) -> tuple[list[OpenPosition], tuple[str, ...]]:
-        """Recover the current projection, then read its positions and issues together."""
+    def load_validated_open(
+        self, *, verify_closed: bool = False
+    ) -> tuple[list[OpenPosition], tuple[str, ...]]:
+        """Read open positions and integrity issues from a fenced projection."""
         try:
             with position_transaction(self.opening_intents) as transaction:
-                return self._validated_open_bytes(transaction.read(self.open_path))
+                positions, errors = self._validated_open_bytes(
+                    transaction.read(self.open_path)
+                )
+                if verify_closed and not errors:
+                    try:
+                        self._closed_entries(
+                            self._decode(
+                                transaction.read(self.ledger_path), strict=True
+                            ),
+                            strict=True,
+                        )
+                    except ValueError:
+                        errors = ("closed_ledger_unavailable",)
+                return positions, errors
         except (ValueError, OSError):
             return [], ("position_transaction_unresolved",)
 
@@ -875,11 +890,18 @@ class PositionsStore:
             errors.append(
                 f"open_positions_entry_{index}_missing_fields={','.join(missing)}"
             )
-        unknown = sorted(keys - _OPEN_KNOWN_FIELDS)
+        unknown = keys - _OPEN_KNOWN_FIELDS
         if unknown:
-            errors.append(
-                f"open_positions_entry_{index}_unknown_fields={','.join(unknown)}"
-            )
+            labels = sorted(
+                key
+                for key in unknown
+                if len(key) <= 64 and key.isascii() and key.isidentifier()
+            )[:8]
+            detail = ",".join(labels) if labels else "unavailable"
+            omitted = len(unknown) - len(labels)
+            if omitted:
+                detail += f" (+{omitted} omitted)"
+            errors.append(f"open_positions_entry_{index}_unknown_fields={detail}")
 
         for name in sorted(_OPEN_REQUIRED_TEXT_FIELDS):
             if name not in entry:
@@ -894,14 +916,17 @@ class PositionsStore:
             if name in entry and not isinstance(entry.get(name), str):
                 errors.append(f"open_positions_entry_{index}_non_string_field={name}")
 
-        market_type = str(entry.get("market_type") or "").lower()
-        if "market_type" in entry and market_type not in _OPEN_MARKET_TYPES:
-            errors.append(
-                f"open_positions_entry_{index}_invalid_market_type={market_type}"
-            )
-        side = str(entry.get("side") or "").upper()
-        if "side" in entry and side not in _OPEN_SIDES:
-            errors.append(f"open_positions_entry_{index}_invalid_side={side}")
+        market_type = entry.get("market_type")
+        if "market_type" in entry and (
+            not isinstance(market_type, str)
+            or market_type.lower() not in _OPEN_MARKET_TYPES
+        ):
+            errors.append(f"open_positions_entry_{index}_invalid_market_type")
+        side = entry.get("side")
+        if "side" in entry and (
+            not isinstance(side, str) or side.upper() not in _OPEN_SIDES
+        ):
+            errors.append(f"open_positions_entry_{index}_invalid_side")
 
         for name in sorted(_OPEN_REQUIRED_FINITE_FIELDS | _OPEN_OPTIONAL_FINITE_FIELDS):
             if name not in entry:

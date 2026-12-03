@@ -1125,6 +1125,49 @@ def test_close_tracked_live_verified_position_uses_reduce_only_order(
     assert trade.exchange_status == "FILLED"
 
 
+@pytest.mark.parametrize("filename", ["open_positions.json", "ledger.json"])
+def test_close_tracked_reports_a_damaged_position_pair_without_claiming_flatness(
+    tmp_path, filename
+):
+    store = PositionsStore(tmp_path)
+    broken = store.root / filename
+    original = b'{"incomplete":'
+    broken.write_bytes(original)
+
+    report = close_tracked_open_positions(store, None, "operator-stop")
+
+    assert not report.ok
+    assert (report.closed, report.failed) == (0, 1)
+    assert report.failures == ("position-ledger-unavailable",)
+    assert broken.read_bytes() == original
+    assert not store.opening_intents.path.exists()
+
+
+def test_paper_close_rechecks_the_position_after_the_reconciliation_probe(tmp_path):
+    from types import SimpleNamespace
+
+    store = PositionsStore(tmp_path)
+    position = _make_position("LONG", entry=100.0)
+    store.record_open(position)
+    updated = replace(position, entry_price=101.0)
+
+    def reconcile(selected):
+        selected.record_open(updated)
+        return SimpleNamespace(can_close=True)
+
+    broker = SimpleNamespace(
+        reconcile_positions=reconcile,
+        close_position=lambda *_args, **_kwargs: pytest.fail("broker close reached"),
+    )
+    report = close_tracked_open_positions(
+        store, None, "operator-stop", paper_broker=broker
+    )
+
+    assert (report.closed, report.failed) == (0, 1)
+    assert report.failures == (f"{position.id}:paper position changed before close",)
+    assert store.load_snapshot(strict=True) == ([updated], [])
+
+
 def test_close_tracked_live_ack_without_execution_preserves_open_position(
     tmp_path: Path, enrolled_binance_runtime
 ) -> None:
@@ -1719,6 +1762,57 @@ def test_run_loop_opens_position_when_flat_and_long_signal(tmp_path: Path) -> No
         assert broker.reconcile_positions(store).ok is True
 
 
+def test_paper_worker_refuses_to_start_with_an_unreadable_closed_projection(tmp_path):
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+    store = PositionsStore(root=cfg.positions_root)
+    store.root.mkdir(parents=True)
+    damaged = b'{"incomplete":'
+    store.ledger_path.write_bytes(damaged)
+
+    with pytest.raises(RuntimeError, match="closed_ledger_unavailable"):
+        run_loop(
+            FakeClient(),
+            _runtime(),
+            _strategy(),
+            cfg,
+            decision_fn=lambda *_: pytest.fail("worker started"),
+            clock=_tick_clock(),
+        )
+
+    assert store.ledger_path.read_bytes() == damaged
+    assert not cfg.control_path.exists()
+    assert not store.open_path.exists()
+
+
+def test_terminal_paper_worker_keeps_stopping_when_its_closed_projection_is_lost(
+    tmp_path,
+):
+    cfg = _make_config(tmp_path, stop_after_iterations=1)
+    store = PositionsStore(root=cfg.positions_root)
+    store.root.mkdir(parents=True)
+    damaged = b'{"incomplete":'
+
+    def decide(*_args):
+        store.ledger_path.write_bytes(damaged)
+        return Decision(side="FLAT", confidence=0.0, mark_price=100.0)
+
+    result = run_loop(
+        FakeClient(),
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+    )
+
+    assert result.final_state == STATE_STOPPING
+    state = AutonomousControl(cfg.control_path).read()
+    assert "closed-ledger-integrity-errors=1" in str(state["note"])
+    assert store.ledger_path.read_bytes() == damaged
+    assert not store.open_path.exists()
+
+
 def test_run_loop_paper_close_book_outage_preserves_retryable_position(
     tmp_path: Path,
 ) -> None:
@@ -1772,6 +1866,46 @@ def test_run_loop_paper_close_book_outage_preserves_retryable_position(
         report = broker.reconcile_positions(store)
         assert report.can_close is True
         assert report.journal.blocking_intent_ids == ()
+
+
+def test_run_loop_reports_a_paper_fill_waiting_for_its_local_projection(
+    tmp_path, monkeypatch
+):
+    cfg = _make_config(
+        tmp_path,
+        stop_after_iterations=1,
+        max_unrealized_close_pct=0.01,
+    )
+    client = FakeClient()
+    opened = _stage_paper_position(cfg, client, _make_position("LONG", entry=100.0))
+
+    def projection_unavailable(*_args):
+        raise PermissionError("synthetic position write unavailable")
+
+    monkeypatch.setattr(PositionsStore, "record_close_result", projection_unavailable)
+    result = run_loop(
+        client,
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=lambda *_: Decision(side="FLAT", confidence=0.0, mark_price=200.0),
+        sleep=lambda _delay: None,
+        clock=_tick_clock(),
+    )
+
+    store = PositionsStore(root=cfg.positions_root)
+    assert result.exit_reason == "paper-close-reconciliation-required"
+    assert result.closed_trades == 0
+    assert result.final_state == STATE_STOPPING
+    assert store.load_snapshot(strict=True) == ([opened], [])
+    with BinancePaperBroker(
+        cfg.positions_root / "paper_execution.duckdb",
+        client,
+        market_type="spot",
+        taker_fee_bps=_strategy().taker_fee_bps,
+    ) as broker:
+        inventory = broker.journal.reconcile(broker.venue).inventory
+        assert inventory[0].remaining_quantity == 0
 
 
 def test_run_loop_live_open_submits_bot_client_order_id(

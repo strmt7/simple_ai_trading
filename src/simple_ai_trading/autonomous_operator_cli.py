@@ -91,6 +91,17 @@ def command_autonomous(args: argparse.Namespace) -> int:
     return command_autonomous_control(args)
 
 
+_LOCAL_CONTROL_WRITE_FAILED = "Local control state could not be saved."
+
+
+def _write_local_control(control: AutonomousControl, state: str, *, note: str) -> bool:
+    try:
+        control.write(state, note=note)
+    except OSError:
+        return False
+    return True
+
+
 def command_autonomous_control(args: argparse.Namespace) -> int:
     action = args.action
     data_dir = getattr(args, "data_dir", None)
@@ -105,11 +116,13 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
     if action in {"pause", "resume"}:
         paused = action == "pause"
         execution = control.read().get("execution")
+        durable_applied = False
         try:
             if binance_control_required(controller, store, execution=execution) and (
                 execution != "paper" or controller.snapshot().state == "running"
             ):
                 controller.set_paused(paused, reason=f"operator_{action}")
+                durable_applied = True
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
             print(
                 f"autonomous: {action} blocked by Binance runtime control ({exc}){receipt}",
@@ -117,7 +130,18 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             )
             return 2
         state = STATE_PAUSED if paused else STATE_RUNNING
-        control.write(state, note=f"CLI {action}")
+        if not _write_local_control(control, state, note=f"CLI {action}"):
+            durable_note = (
+                f" Binance runtime control recorded {action}."
+                if durable_applied
+                else ""
+            )
+            print(
+                f"autonomous: {action} incomplete. {_LOCAL_CONTROL_WRITE_FAILED}"
+                f"{durable_note}{receipt}",
+                file=sys.stderr,
+            )
+            return 2
         print(f"autonomous: {state}{receipt if data_dir is not None else ''}")
         return 0
     if action == "stop":
@@ -130,17 +154,27 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             ):
                 stop_epoch = controller.request_stop().stop_epoch
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+            local_saved = _write_local_control(control, STATE_STOPPING, note="CLI stop")
+            state = STATE_STOPPING if local_saved else "Stop unavailable"
+            if not local_saved:
+                receipt += f"\n{_LOCAL_CONTROL_WRITE_FAILED}"
             print(
-                "autonomous: STOPPING; close_incomplete durable Binance Stop "
+                f"autonomous: {state}; close_incomplete durable Binance Stop "
                 f"unavailable ({exc}){receipt}",
                 file=sys.stderr,
             )
-            control.write(STATE_STOPPING, note="CLI stop")
             return 2
         if stop_epoch is not None:
             receipt += f"\nBinance Stop latched at epoch {stop_epoch}."
-        positions, ledger_errors = store.load_validated_open()
-        control.write(STATE_STOPPING, note="CLI stop")
+        if not _write_local_control(control, STATE_STOPPING, note="CLI stop"):
+            if stop_epoch is None:
+                print(
+                    f"autonomous: Stop unavailable. {_LOCAL_CONTROL_WRITE_FAILED}{receipt}",
+                    file=sys.stderr,
+                )
+                return 2
+            receipt += f"\n{_LOCAL_CONTROL_WRITE_FAILED}"
+        positions, ledger_errors = store.load_validated_open(verify_closed=True)
         if ledger_errors:
             print(
                 "autonomous: STOPPING; close_incomplete "
@@ -173,7 +207,14 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
                     f"tracked_positions=0{receipt}"
                 )
                 return 0
-            control.write(STATE_STOPPED, note="CLI stop; already flat")
+            if not _write_local_control(
+                control, STATE_STOPPED, note="CLI stop; already flat"
+            ):
+                print(
+                    f"autonomous: STOPPING. {_LOCAL_CONTROL_WRITE_FAILED}{receipt}",
+                    file=sys.stderr,
+                )
+                return 2
             print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
             return 0
         print(

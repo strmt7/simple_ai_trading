@@ -330,6 +330,51 @@ def test_owned_close_survives_opening_authority_loss(
     assert venue.writes == ["BUY", "SELL"]
 
 
+@pytest.mark.parametrize("request_only", [False, True])
+def test_native_close_requires_a_readable_closed_projection_before_submission(
+    tmp_path, enrolled_binance_runtime, request_only
+):
+    from simple_ai_trading.binance_close_intents import prepare_close
+    from simple_ai_trading.position_transactions import position_transaction
+
+    store = PositionsStore(tmp_path)
+    enrolled_binance_runtime(store, SCOPE, opening_policy_quote="USDT")
+    venue = Venue(store)
+    opened = submit_durable_open(venue, position(), store).position
+    original = b'{"incomplete":'
+    with position_transaction(
+        store.opening_intents, write=True, create=False
+    ) as transaction:
+        transaction.replace({store.ledger_path.name: original})
+    original_open = store.open_path.read_bytes()
+
+    with pytest.raises(
+        OpenIntentError, match="closing requires a readable position pair"
+    ):
+        if request_only:
+            prepare_close(
+                store,
+                opened,
+                client_id="sait-c-readablepair",
+                scope=SCOPE,
+                reduce_only=False,
+                create=False,
+            )
+        else:
+            submit_durable_close(
+                venue,
+                opened,
+                close_trade_template(opened, 50000, "test"),
+                store,
+                reduce_only=False,
+            )
+
+    assert venue.writes == ["BUY"]
+    assert store.opening_intents.entry_block_reason() is None
+    assert store.open_path.read_bytes() == original_open
+    assert store.ledger_path.read_bytes() == original
+
+
 def test_native_close_completes_when_learning_feedback_cannot_be_written(
     tmp_path, enrolled_binance_runtime, monkeypatch, caplog
 ):

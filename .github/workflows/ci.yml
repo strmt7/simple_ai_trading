@@ -178,6 +178,8 @@ jobs:
             tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send \
             tests/test_impact_absorption_ai_worker.py::test_round74_provider_admits_only_the_direct_local_response \
             tests/test_impact_absorption_ai_runtime.py::test_worker_session_rejects_unrepresentable_wait_before_starting \
+            tests/test_impact_absorption_ai_worker.py::test_worker_provider_phases_share_one_operation_window \
+            tests/test_impact_absorption_ai_runtime.py::test_declared_model_preload_charges_the_original_operation_window \
             tests/test_runtime_entrypoint_verification.py::test_cli_help_skips_numerical_handlers \
             tests/test_runtime_entrypoint_verification.py::test_configuration_status_is_local_and_redacts_credentials \
             tests/test_runtime_entrypoint_verification.py::test_risk_policy_without_model_evidence_skips_accelerator_and_model_modules \
@@ -193,6 +195,10 @@ jobs:
             tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection \
             tests/test_cli_new_commands.py::test_positions_report_rejects_boolean_cash_in_a_complete_record \
             tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost \
+            tests/test_cli_new_commands.py::test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_stop \
+            tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions \
+            tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable \
+            tests/test_positions.py::test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names \
             tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable \
             tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position \
             tests/test_signed_close_quantities.py::test_bound_position_rejects_cross_mode_close_without_close_ids \
@@ -318,6 +324,8 @@ jobs:
             "tests/test_impact_absorption_ai_runtime.py::test_worker_session_timeout_includes_startup_before_send"
             "tests/test_impact_absorption_ai_worker.py::test_round74_provider_admits_only_the_direct_local_response"
             "tests/test_impact_absorption_ai_runtime.py::test_worker_session_rejects_unrepresentable_wait_before_starting"
+            "tests/test_impact_absorption_ai_worker.py::test_worker_provider_phases_share_one_operation_window"
+            "tests/test_impact_absorption_ai_runtime.py::test_declared_model_preload_charges_the_original_operation_window"
             "tests/test_binance_opening_inventory.py"
             "tests/test_binance_closing_inventory.py"
             "tests/test_binance_recovery_reads.py"
@@ -355,6 +363,10 @@ jobs:
             "tests/test_cli_new_commands.py::test_positions_report_refuses_an_unreadable_projection"
             "tests/test_cli_new_commands.py::test_positions_report_rejects_boolean_cash_in_a_complete_record"
             "tests/test_cli_new_commands.py::test_positions_report_preserves_feedback_after_its_ledger_is_lost"
+            "tests/test_cli_new_commands.py::test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_stop"
+            "tests/test_cli_new_commands.py::test_paper_stop_writes_its_authority_before_reading_positions"
+            "tests/test_cli_new_commands.py::test_ownerless_stop_cannot_report_flat_when_the_closed_projection_is_unreadable"
+            "tests/test_positions.py::test_position_integrity_diagnostic_bounds_untrusted_values_and_field_names"
             "tests/test_positions.py::test_operator_stats_mark_overflowing_cash_unavailable"
             "tests/test_signed_close_quantities.py::test_close_result_rejects_a_fill_bound_to_a_different_position"
             "tests/test_signed_close_quantities.py::test_bound_position_rejects_cross_mode_close_without_close_ids"

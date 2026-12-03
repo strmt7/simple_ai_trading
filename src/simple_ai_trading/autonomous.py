@@ -73,6 +73,7 @@ from .autonomous_control import (
     default_paper_journal_path,
 )
 from .binance_paper import BinancePaperBroker
+from .paper_execution import PaperExecutionResult
 from .binance_runtime_control import RuntimeControlError, RuntimeLeaseInterlock
 from .execution_lifecycle import ExecutionLifecyclePlan, build_execution_lifecycle_plan
 from .intervals import interval_milliseconds
@@ -472,6 +473,33 @@ def close_all_open_positions(
     ).closed
 
 
+class _PaperCloseProjectionUnavailable(ValueError):
+    """The broker retained a paper fill that still needs local reconciliation."""
+
+
+def _close_paper_position(
+    store: PositionsStore,
+    broker: BinancePaperBroker | None,
+    position: OpenPosition,
+    *,
+    reason: str,
+) -> tuple[ClosedTrade | None, PaperExecutionResult]:
+    if broker is None:
+        raise ValueError("paper close requires shared execution broker")
+    opens, _ = store.load_snapshot(strict=True)
+    if position not in opens:
+        raise ValueError("paper position changed before close")
+    trade, result = broker.close_position(position, reason=reason)
+    if trade is not None:
+        try:
+            store.record_close_result(position, trade)
+        except (OSError, ValueError):
+            raise _PaperCloseProjectionUnavailable(
+                "paper close requires reconciliation of the retained fill"
+            ) from None
+    return trade, result
+
+
 def close_tracked_open_positions(
     store: PositionsStore,
     mark_price: float | None,
@@ -485,7 +513,12 @@ def close_tracked_open_positions(
 ) -> CloseAllReport:
     """Close bot-owned local ledger positions and preserve anything uncertain."""
 
-    positions = list(store.load_open())
+    try:
+        positions, _ = store.load_snapshot(strict=True)
+    except (OSError, ValueError):
+        return CloseAllReport(
+            closed=0, skipped=0, failed=1, failures=("position-ledger-unavailable",)
+        )
     paper_positions = [position for position in positions if position.dry_run]
     if paper_positions and paper_broker is not None:
         paper_reconciliation = paper_broker.reconcile_positions(store)
@@ -539,11 +572,8 @@ def close_tracked_open_positions(
                     taker_fee_bps=taker_fee_bps,
                 )
             else:
-                if paper_broker is None:
-                    raise ValueError("paper close requires shared execution broker")
-                paper_trade, paper_result = paper_broker.close_position(
-                    position,
-                    reason=reason,
+                paper_trade, paper_result = _close_paper_position(
+                    store, paper_broker, position, reason=reason
                 )
                 if paper_trade is None:
                     raise ValueError(
@@ -554,8 +584,6 @@ def close_tracked_open_positions(
             failed += 1
             failures.append(f"{position.id}:{exc}")
             continue
-        if position.dry_run:
-            store.record_close_result(position, trade)
         closed += 1
         if _is_partial_close(position, trade):
             partial += 1
@@ -946,7 +974,9 @@ def run_loop(
             taker_fee_bps=strategy.taker_fee_bps,
         )
         try:
-            startup_positions, ledger_errors = store.load_validated_open()
+            startup_positions, ledger_errors = store.load_validated_open(
+                verify_closed=True
+            )
             paper_startup = paper_broker.reconcile_positions_data(
                 startup_positions, ledger_errors=ledger_errors
             )
@@ -1439,13 +1469,8 @@ def run_loop(
                                 taker_fee_bps=strategy.taker_fee_bps,
                             )
                         else:
-                            if paper_broker is None:
-                                raise ValueError(
-                                    "paper close requires shared execution broker"
-                                )
-                            paper_trade, paper_result = paper_broker.close_position(
-                                position,
-                                reason=reason,
+                            paper_trade, paper_result = _close_paper_position(
+                                store, paper_broker, position, reason=reason
                             )
                             if paper_trade is None:
                                 logger.error(
@@ -1458,6 +1483,12 @@ def run_loop(
                                 exit_reason = f"{reason}:close-incomplete"
                                 break
                             trade = paper_trade
+                    except _PaperCloseProjectionUnavailable as exc:
+                        logger.error(
+                            "autonomous iter=%d id=%s %s", iteration, position.id, exc
+                        )
+                        exit_reason = "paper-close-reconciliation-required"
+                        break
                     except (BinanceAPIError, ValueError) as exc:
                         logger.error(
                             "autonomous iter=%d close-order-failed id=%s error=%s",
@@ -1467,8 +1498,6 @@ def run_loop(
                         )
                         exit_reason = "close-order-failed"
                         break
-                    if position.dry_run:
-                        store.record_close_result(position, trade)
                     closed += 1
                     logger.info(
                         "autonomous iter=%d close id=%s reason=%s pnl=%+.2f (%+.2f%%)",
@@ -1496,6 +1525,7 @@ def run_loop(
                 "close-reconciliation-failed",
                 "close-lifecycle-blocked",
                 "paper-close-lifecycle-blocked",
+                "paper-close-reconciliation-required",
             }:
                 break
 
@@ -1709,8 +1739,12 @@ def run_loop(
                         "autonomous AI shadow reviewer exceeded bounded shutdown; "
                         "daemon worker detached"
                     )
-        terminal_positions, ledger_errors = store.load_validated_open()
-        if ledger_errors:
+        terminal_positions, ledger_errors = store.load_validated_open(
+            verify_closed=True
+        )
+        if ledger_errors == ("closed_ledger_unavailable",):
+            terminal_reasons.append("closed-ledger-integrity-errors=1")
+        elif ledger_errors:
             terminal_reasons.append(
                 f"open-ledger-integrity-errors={len(ledger_errors)}"
             )

@@ -169,6 +169,13 @@ an unavailable local status while the enrolled controller remains readable
 and can latch Stop. Commands without an explicit selection use the
 installation-relative `data/autonomous` default.
 
+Paper Stop saves the local request before reading the position pair.
+When the Binance controller has latched Stop, the command includes the
+durable epoch even if the local state file could not be saved. If the
+local state file is the only Stop authority, a failed write returns
+an unavailable response.
+[Stop authority and marker verification](review/2026-12-02/runtime-architecture/review.md#shared-model-deadlines-and-verified-stop-reporting)
+
 On Windows, the native app can bind an existing directory at launch.
 
 ```text

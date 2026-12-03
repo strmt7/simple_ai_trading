@@ -1305,3 +1305,47 @@ original-input failures and zero errors. Its raw JUnit SHA-256 was
 `1bf151b8740c55b2b13abb1e0b53108ebb3fe9f283a018e463d9d85594f087a8`.
 The direct fixture used for changed-line coverage also passed in the
 rebuilt wheel after the full suite had started.
+
+## Shared model deadlines and verified stop reporting
+
+Model preload, unload and review each use one elapsed-time budget. The
+remaining time limits provenance, generation, residency checks and polling.
+A late response cannot satisfy a later phase. Simulated clocks verify the
+remaining allowance and prove that generation and residency checks are
+skipped when earlier work exhausts the operation budget.
+
+Paper Stop saves its local authority before it checks the position pair.
+The CLI distinguishes a durable Binance Stop from failure to write its
+local state. A failed Pause or Resume marker is reported alongside any
+committed durable change. Tests retain the original marker bytes and
+verify the controller separately.
+
+Close dispatch requires a readable position pair. A damaged closed
+projection blocks native close preparation with the original opening
+scope unchanged. A paper fill whose local projection fails remains in
+the original journal. The worker reports reconciliation required and
+retains a STOPPING state. A Stop retry checks existing paper inventory
+before consulting the book again. Position integrity reports retain short
+schema field names and bound unfamiliar diagnostic content.
+
+Paper startup and terminal state checks also verify the closed projection.
+An ownerless Stop preserves its STOPPING state when either side of the
+position pair is unreadable. In the fixed malformed-record fixture, the
+first diagnostic line decreased from 7,133 bytes to 202 bytes and retained
+the original schema field indicators.
+
+The focused Python 3.13 scope passed 710 cases with 2 skips. The
+separate stale-position check exercised the remaining branch and brought
+changed executable line coverage to 112 of 112. Locked Python 3.11 passed
+164 cases. The installed Python 3.14 wheel passed 62 tests with
+byte parity. The wheel SHA-256 was
+`798388221acbcce46e06203e5505c63df9b6fa4421a9b84657736723483ec970`.
+The source distribution SHA-256 was
+`0e072d10eb1dcf3f6c1b9aba76aa764bb6204aded84bc312229c509d9cbd55a9`.
+
+The full Linux source suite passed 11,748 tests, skipped 91 and reported
+zero errors. Its eight failed case identities exactly matched the historical
+original-input failures. The separately verified stale-position case was
+added after the full run started. Raw JUnit SHA-256
+`7347e9b2d8ab52c6b173e91da992a27d5b26b4c0ec4fcae1a74d07438ec5d2ca`.
+[Missing original inputs](../historical-input-restoration/missing-original-inputs.md)

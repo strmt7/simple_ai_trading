@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import socket
@@ -36,6 +35,7 @@ from .impact_absorption_ai_worker import (
     ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
     Round74AIWorkerEnvelope,
     Round74AIWorkerResult,
+    _model_operation_budget,
     _post_json as _post_provider_json,
     _real_provenance as _local_provenance,
     inspect_round74_ollama_residency,
@@ -583,16 +583,16 @@ def unload_round74_ai_model(
 
     config.validate()
     manifest.validate()
-    timeout = float(timeout_seconds)
-    if not math.isfinite(timeout) or timeout <= 0.0 or timeout > 30.0:
-        raise ValueError("Round 74 AI unload timeout differs")
-    inspection_timeout = min(timeout, 2.0)
+    remaining = _model_operation_budget(
+        timeout_seconds, maximum_seconds=30.0, monotonic=monotonic, operation="unload"
+    )
     current = residency_inspector(
         config.endpoint,
         config.model_name,
-        inspection_timeout,
+        min(remaining(), 2.0),
         expected_digest=manifest.model_artifact_sha256,
     ).validated()
+    remaining()
     if current.status == "unloaded":
         return False
     if current.digest != manifest.model_artifact_sha256 or _normalized_model_reference(
@@ -606,18 +606,18 @@ def unload_round74_ai_model(
             "keep_alive": 0,
             "stream": False,
         },
-        timeout,
+        remaining(),
     )
     if not isinstance(response, Mapping) or response.get("done") is not True:
         raise ValueError("Round 74 AI unload response differs")
-    deadline = monotonic() + timeout
     while True:
         current = residency_inspector(
             config.endpoint,
             config.model_name,
-            inspection_timeout,
+            min(remaining(), 2.0),
             expected_digest=manifest.model_artifact_sha256,
         ).validated()
+        available = remaining()
         if current.status == "unloaded":
             return True
         if (
@@ -626,9 +626,7 @@ def unload_round74_ai_model(
             != _normalized_model_reference(config.model_name)
         ):
             raise ValueError("Round 74 AI unload residency identity drifted")
-        if monotonic() >= deadline:
-            raise TimeoutError("Round 74 AI declared model unload timed out")
-        sleeper(0.25)
+        sleeper(min(0.25, available))
 
 
 def preload_round74_ai_model(
@@ -640,32 +638,32 @@ def preload_round74_ai_model(
     residency_inspector: ResidencyInspector = inspect_round74_ollama_residency,
     provider_poster: ProviderPoster = _post_provider_json,
     timeout_seconds: float = ROUND74_AI_RUNTIME_PRELOAD_TIMEOUT_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> OllamaResidencyReport:
     """Cold-load one pinned model before reviews and prove full GPU residency."""
 
     config.validate()
     manifest.validate()
-    timeout = float(timeout_seconds)
-    if (
-        not math.isfinite(timeout)
-        or timeout <= 0.0
-        or timeout > ROUND74_AI_RUNTIME_PRELOAD_TIMEOUT_SECONDS
-    ):
-        raise ValueError("Round 74 AI preload timeout differs")
+    remaining = _model_operation_budget(
+        timeout_seconds,
+        maximum_seconds=ROUND74_AI_RUNTIME_PRELOAD_TIMEOUT_SECONDS,
+        monotonic=monotonic,
+        operation="preload",
+    )
     digest, metadata_sha256 = provenance_resolver(
         config.endpoint,
         config.model_name,
-        min(timeout, 3.0),
+        min(remaining(), 3.0),
     )
     if digest != manifest.model_artifact_sha256 or not _is_sha256(metadata_sha256):
         raise ValueError("Round 74 AI preload provenance differs")
-    inspection_timeout = min(timeout, 2.0)
     current = residency_inspector(
         config.endpoint,
         config.model_name,
-        inspection_timeout,
+        min(remaining(), 2.0),
         expected_digest=digest,
     ).validated()
+    remaining()
     if current.status != "unloaded":
         if (
             not current.fully_gpu_resident
@@ -696,7 +694,7 @@ def preload_round74_ai_model(
             },
             "stream": False,
         },
-        timeout,
+        remaining(),
     )
     if (
         not isinstance(response, Mapping)
@@ -709,9 +707,10 @@ def preload_round74_ai_model(
     loaded = residency_inspector(
         config.endpoint,
         config.model_name,
-        inspection_timeout,
+        min(remaining(), 2.0),
         expected_digest=digest,
     ).validated()
+    remaining()
     if (
         not loaded.fully_gpu_resident
         or loaded.digest != digest

@@ -104,10 +104,12 @@ def prepare_close(
 
             if roundtrip_client_id_consumed(connection, client_id):
                 raise OpenIntentError("closing client identity belongs to a roundtrip")
-            opens = store._open_entries(
-                store._decode(transaction.read(store.open_path), strict=True),
-                strict=True,
-            )
+            try:
+                opens, _ = store.snapshot_from_transaction(transaction)
+            except ValueError:
+                raise OpenIntentError(
+                    "closing requires a readable position pair"
+                ) from None
             if [item for item in opens if item.id == position.id] != [position]:
                 raise OpenIntentError("closing position changed before submission")
             unresolved_close_count(connection)

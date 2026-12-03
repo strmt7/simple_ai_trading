@@ -10,6 +10,7 @@ from http.client import HTTPConnection, HTTPException
 import json
 from multiprocessing.connection import Connection
 import sys
+import time
 from urllib.parse import urlsplit
 
 from .ai_review import resolve_ollama_model_provenance
@@ -98,14 +99,40 @@ def _strict_json_object(raw_text: str, *, label: str) -> dict[str, object]:
     return parsed
 
 
-def _positive_timeout(value: object) -> float:
+def _positive_timeout(
+    value: object,
+    *,
+    maximum_seconds: float = ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
+    operation: str = "worker",
+) -> float:
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not 0 < value <= ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS
+        or not 0 < value <= maximum_seconds
     ):
-        raise ValueError("Round 74 AI worker timeout differs")
+        raise ValueError(f"Round 74 AI {operation} timeout differs")
     return value
+
+
+def _model_operation_budget(
+    timeout_seconds: float,
+    *,
+    maximum_seconds: float,
+    monotonic: Callable[[], float],
+    operation: str,
+) -> Callable[[], float]:
+    timeout = _positive_timeout(
+        timeout_seconds, maximum_seconds=maximum_seconds, operation=operation
+    )
+    deadline = monotonic() + timeout
+
+    def remaining() -> float:
+        available = deadline - monotonic()
+        if available <= 0:
+            raise TimeoutError(f"Round 74 AI declared model {operation} timed out")
+        return available
+
+    return remaining
 
 
 def _validate_model_name(value: object) -> str:
@@ -461,14 +488,24 @@ def _real_provenance(
     endpoint: str,
     model_name: str,
     timeout_seconds: float,
+    *,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> tuple[str, str]:
-    return resolve_ollama_model_provenance(
+    remaining = _model_operation_budget(
+        timeout_seconds,
+        maximum_seconds=ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
+        monotonic=monotonic,
+        operation="provenance",
+    )
+    identity = resolve_ollama_model_provenance(
         endpoint,
         model_name,
         timeout_seconds,
-        get_json=_provider_json,
-        post_json=_post_json,
+        get_json=lambda url, _timeout: _provider_json(url, remaining()),
+        post_json=lambda url, payload, _timeout: _post_json(url, payload, remaining()),
     )
+    remaining()
+    return identity
 
 
 def inspect_round74_ollama_residency(
@@ -622,14 +659,21 @@ def execute_round74_ai_worker(
     post_json: PostJson = _post_json,
     provenance_resolver: ProvenanceResolver = _real_provenance,
     residency_inspector: ResidencyInspector = _real_residency,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> Round74AIWorkerResult:
     """Run one local review and prove its exact model and GPU residency."""
 
     envelope.validate()
+    remaining = _model_operation_budget(
+        envelope.timeout_seconds,
+        maximum_seconds=ROUND74_AI_WORKER_MAXIMUM_TIMEOUT_SECONDS,
+        monotonic=monotonic,
+        operation="review",
+    )
     digest, metadata_sha256 = provenance_resolver(
         envelope.endpoint,
         envelope.model_name,
-        envelope.timeout_seconds,
+        remaining(),
     )
     _require_sha256(digest, "resolved model")
     _require_sha256(metadata_sha256, "model metadata")
@@ -639,8 +683,9 @@ def execute_round74_ai_worker(
     response = post_json(
         f"{envelope.endpoint.rstrip('/')}/api/chat",
         _ollama_payload(envelope, system_prompt, user_prompt),
-        envelope.timeout_seconds,
+        remaining(),
     )
+    remaining()
     if not isinstance(response, Mapping):
         raise ValueError("Round 74 AI provider response root differs")
     content = _response_content(response, envelope.model_name)
@@ -651,10 +696,11 @@ def execute_round74_ai_worker(
     residency = residency_inspector(
         envelope.endpoint,
         envelope.model_name,
-        min(envelope.timeout_seconds, 2.0),
+        min(remaining(), 2.0),
         digest,
     )
     residency.validated()
+    remaining()
     if not residency.fully_gpu_resident or residency.digest != digest:
         raise ValueError("Round 74 AI worker requires full GPU model residency")
     result = Round74AIWorkerResult(
