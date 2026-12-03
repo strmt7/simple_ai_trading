@@ -2069,6 +2069,40 @@ imports or cycles.
 | `paper_execution.py` | Exact depth, bounded journal, owned settlement and replay | `c4a8b1e800775c4f7f5fd29faa6c2984c10a9109` |
 | `shell.py` | Native quoting validation and parser cleanup | `26f4c47edc9e880b38c533dbe5a0df26e3a49575` |
 
+## Read Polymarket paper status from one snapshot
+
+The paper broker now verifies the journal, recorder evidence and order
+context in one DuckDB transaction. The position list uses that same
+reconciliation for every lot and reads its entry and context details from
+the same snapshot. The operator command returns the report and positions
+together. A borrowed transaction remains under its caller's control.
+[DuckDB snapshot reference](research.md#duckdb-batched-paper-journal-reads)
+· [Transaction isolation](https://duckdb.org/docs/current/sql/statements/transactions)
+· [Python transaction API](https://duckdb.org/docs/current/clients/python/dbapi)
+
+A second connection committed an intent after the paper inventory read.
+The first report retained its original view. The next report showed the
+new pending intent and its missing context. A second fixture settled an
+open lot while the CLI was building status. The current response listed
+the open lot coherently, and the next showed its settlement. The position
+view ran one inventory reconciliation for all its rows. The tests also
+verified that an unresolved report omits conflicting positions, settled
+inventory is unavailable to the individual position reader, and a failed
+read returns transaction ownership to the original caller or connection.
+
+The Python 3.13 replay and execution scope passed 53 offline tests and
+covered all 35 changed executable application lines. Six focused cases
+passed on each of locked Python 3.11 and the offline-installed Python 3.14
+wheel. The generated native command registry was byte-identical. The
+application payload matched between the source distribution and wheel.
+
+| Reviewed item | Identity |
+| --- | --- |
+| Paper broker Git blob | `dd795d5c07c0dfb7b91c38ec7fefb9a0c86112b6` |
+| CLI Git blob | `a9f885a3e43682662a7b30a38bd6ebd50ede33fe` |
+| Wheel SHA-256 | `aca40d797e45e857c04f89d62bdce912e4f391bd8f2976d64aeeeef9640ebd11` |
+| Source distribution SHA-256 | `e1a57e21bc5f10a3b931037d61f7eaec5dc343717cf0a4c86041b0d214af346d` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

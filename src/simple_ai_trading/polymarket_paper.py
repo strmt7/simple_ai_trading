@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -9,6 +10,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from typing import Iterator
 
 from .autonomous import (
     STATE_PAUSED,
@@ -19,6 +21,7 @@ from .autonomous import (
 )
 from .paper_execution import (
     PaperExecutionResult,
+    PaperInventory,
     PaperOrderIntent,
     PaperOrderJournal,
     PaperReconciliationReport,
@@ -1005,7 +1008,46 @@ class PolymarketPaperBroker:
                 errors.append(f"paper_settlement_payout_mismatch:{settlement_id}")
         return tuple(sorted(set(errors)))
 
+    @contextmanager
+    def _read_snapshot(self) -> Iterator[None]:
+        """Hold a consistent view of the recorder and its paper journal.
+
+        Yields:
+            One read snapshot. The caller retains ownership of an existing
+            transaction.
+
+        Raises:
+            duckdb.Error: The original database or read snapshot cannot be used.
+        """
+        connection = self.store.connect()
+        transaction_id = "SELECT current_transaction_id()"
+        observed = connection.execute(transaction_id).fetchone()
+        # Autocommit statements get separate IDs. A caller's transaction
+        # keeps its ID and already supplies the required snapshot boundary.
+        if observed == connection.execute(transaction_id).fetchone():
+            yield
+            return
+        connection.begin()
+        try:
+            yield
+        finally:
+            connection.rollback()
+
     def reconcile(self) -> PolymarketPaperReconciliation:
+        """Read the paper journal, recorder evidence and context in one snapshot.
+
+        Returns:
+            Inventory, unresolved orders and evidence diagnostics from one
+            database generation.
+
+        Raises:
+            duckdb.Error: The original database or read snapshot cannot be used.
+            ValueError: The retained execution evidence cannot be interpreted.
+        """
+        with self._read_snapshot():
+            return self._reconcile_snapshot()
+
+    def _reconcile_snapshot(self) -> PolymarketPaperReconciliation:
         journal_report = self.journal.reconcile(self.venue)
         evidence_errors = list(self.store.resume_integrity_errors(self.replay.run_id))
         run = (
@@ -1067,18 +1109,46 @@ class PolymarketPaperBroker:
             context_errors=self._context_errors(journal_report),
         )
 
+    def position_snapshot(
+        self,
+    ) -> tuple[PolymarketPaperReconciliation, tuple[PolymarketPaperPosition, ...]]:
+        """Read paper reconciliation and position details together.
+
+        Returns:
+            Reconciliation and owned positions from one journal and recorder
+            snapshot. An unresolved report has an empty position list.
+
+        Raises:
+            ValueError: The journal or a retained paper position conflicts.
+            duckdb.Error: The original database or read snapshot cannot be used.
+        """
+        with self._read_snapshot():
+            reconciliation = self.reconcile()
+            if not reconciliation.ok:
+                return reconciliation, ()
+            positions = tuple(
+                self._position_from_inventory(inventory)
+                for inventory in reconciliation.journal.inventory
+                if inventory.remaining_quantity > 0
+            )
+            return reconciliation, positions
+
     def positions(self) -> tuple[PolymarketPaperPosition, ...]:
-        reconciliation = self.reconcile()
+        """List open paper lots with their reconciled quantities and entry cash.
+
+        Returns:
+            Owned positions from one consistent journal and recorder snapshot.
+
+        Raises:
+            ValueError: The journal or a retained paper position conflicts.
+            duckdb.Error: The original database or read snapshot cannot be used.
+        """
+        reconciliation, positions = self.position_snapshot()
         if not reconciliation.ok:
             raise ValueError(
                 f"Polymarket paper positions are not reconcilable: {reconciliation.asdict()}"
             )
-        output: list[PolymarketPaperPosition] = []
-        for inventory in reconciliation.journal.inventory:
-            if inventory.remaining_quantity <= 0:
-                continue
-            output.append(self._position(inventory.opening_intent_id))
-        return tuple(output)
+        return positions
 
     def stop_all_positions(
         self,
@@ -1222,17 +1292,35 @@ class PolymarketPaperBroker:
         )
 
     def _position(self, opening_intent_id: str) -> PolymarketPaperPosition:
-        report = self.journal.reconcile(self.venue)
-        inventory = next(
-            (
-                item
-                for item in report.inventory
-                if item.opening_intent_id == opening_intent_id
-            ),
-            None,
-        )
-        if inventory is None or inventory.remaining_quantity <= 0:
-            raise ValueError("opening intent has no remaining inventory")
+        with self._read_snapshot():
+            report = self.journal.reconcile(self.venue)
+            inventory = next(
+                (
+                    item
+                    for item in report.inventory
+                    if item.opening_intent_id == opening_intent_id
+                ),
+                None,
+            )
+            if inventory is None or inventory.remaining_quantity <= 0:
+                raise ValueError("opening intent has no remaining inventory")
+            return self._position_from_inventory(inventory)
+
+    def _position_from_inventory(
+        self, inventory: PaperInventory
+    ) -> PolymarketPaperPosition:
+        """Project one owned lot using details from the same snapshot.
+
+        Args:
+            inventory: Reconciled positive inventory in the caller's transaction.
+
+        Returns:
+            The position with its original entry quantities, evidence and fees.
+
+        Raises:
+            ValueError: The original execution context is unavailable.
+        """
+        opening_intent_id = inventory.opening_intent_id
         intent = self.journal.intent(opening_intent_id)
         current = self.journal.current(opening_intent_id)
         context = (

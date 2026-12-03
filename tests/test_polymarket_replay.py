@@ -4791,6 +4791,190 @@ def test_polymarket_broker_opens_and_closes_on_post_latency_depth_with_fees(
             )
 
 
+def test_polymarket_paper_reconciliation_uses_one_committed_snapshot(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-snapshot.duckdb"
+    run_id = "paper-snapshot"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as broker,
+        PolymarketEvidenceStore(database) as writer,
+    ):
+        position, _ = broker.open_position(
+            position_id="snapshot-original",
+            decision=broker.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+        distinct_intent = replace(
+            broker.journal.intent(position.opening_intent_id),
+            intent_id="paper-later-intent",
+        )
+        original = broker.journal.reconcile
+
+        def observe_then_commit(*args, **kwargs):
+            report = original(*args, **kwargs)
+            assert writer.paper_journal is not None
+            writer.paper_journal.record_intent(distinct_intent)
+            return report
+
+        with monkeypatch.context() as patch:
+            patch.setattr(broker.journal, "reconcile", observe_then_commit)
+            original_report = broker.reconcile()
+        assert original_report.ok
+        assert not original_report.journal.blocking_intent_ids
+        next_report = broker.reconcile()
+        assert distinct_intent.intent_id in next_report.journal.blocking_intent_ids
+        assert next_report.context_errors == (
+            "paper_context_missing:paper-later-intent",
+        )
+        assert not next_report.ok
+        assert broker.position_snapshot() == (next_report, ())
+        with pytest.raises(ValueError, match="paper positions are not reconcilable"):
+            broker.positions()
+
+
+def test_polymarket_paper_reconciliation_keeps_the_callers_transaction(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-caller-snapshot.duckdb"
+    run_id = "paper-caller-snapshot"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        connection = broker.store.connect()
+        connection.execute("CREATE TEMP TABLE caller_write (value INTEGER)")
+        connection.begin()
+        connection.execute("INSERT INTO caller_write VALUES (1)")
+        assert broker.reconcile().ok
+        assert connection.execute("SELECT value FROM caller_write").fetchall() == [(1,)]
+        connection.rollback()
+        assert connection.execute("SELECT value FROM caller_write").fetchall() == []
+
+        def failed_report(*_args):
+            raise ValueError("synthetic report failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(broker, "_context_errors", failed_report)
+            with pytest.raises(ValueError, match="synthetic report failure"):
+                broker.reconcile()
+        connection.begin()
+        connection.rollback()
+        assert broker.reconcile().ok
+
+
+def test_polymarket_paper_positions_project_the_original_view_during_settlement(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-position-snapshot.duckdb"
+    run_id = "paper-position-snapshot"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as broker,
+        PolymarketPaperBroker(database, run_id=run_id) as writer,
+    ):
+        position, _ = broker.open_position(
+            position_id="snapshot-close",
+            decision=broker.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+        original = broker.journal.reconcile
+        scans = 0
+
+        def observe_then_settle(*args, **kwargs):
+            nonlocal scans
+            report = original(*args, **kwargs)
+            scans += 1
+            if scans == 1:
+                writer.settle_position(
+                    opening_intent_id=position.opening_intent_id,
+                    resolution=writer.replay.resolutions[0],
+                )
+            return report
+
+        with monkeypatch.context() as patch:
+            patch.setattr(broker.journal, "reconcile", observe_then_settle)
+            assert broker.positions() == (position,)
+        assert scans == 1
+        assert broker.positions() == ()
+        with pytest.raises(
+            ValueError, match="opening intent has no remaining inventory"
+        ):
+            broker._position(position.opening_intent_id)
+
+
+def test_polymarket_paper_cli_reports_positions_from_its_reconciliation_snapshot(
+    tmp_path, monkeypatch, capsys
+):
+    database = tmp_path / "paper-cli-snapshot.duckdb"
+    run_id = "paper-cli-snapshot"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as writer:
+        position, _ = writer.open_position(
+            position_id="snapshot-cli-position",
+            decision=writer.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+        published = False
+
+        def cli_broker(*args, **kwargs):
+            broker = PolymarketPaperBroker(*args, **kwargs)
+            original = broker.journal.reconcile
+
+            def observe_then_settle(*args, **kwargs):
+                nonlocal published
+                report = original(*args, **kwargs)
+                if not published:
+                    writer.settle_position(
+                        opening_intent_id=position.opening_intent_id,
+                        resolution=writer.replay.resolutions[0],
+                    )
+                    published = True
+                return report
+
+            monkeypatch.setattr(broker.journal, "reconcile", observe_then_settle)
+            return broker
+
+        monkeypatch.setattr(cli, "PolymarketPaperBroker", cli_broker)
+        args = [
+            "polymarket-paper",
+            "--database",
+            str(database),
+            "--run-id",
+            run_id,
+            "--json",
+        ]
+        assert cli.main(args) == 0
+        initial = json.loads(capsys.readouterr().out)
+        assert initial["reconciliation"]["journal"]["open_inventory_count"] == 1
+        assert [item["opening_intent_id"] for item in initial["positions"]] == [
+            position.opening_intent_id
+        ]
+        assert cli.main(args) == 0
+        later = json.loads(capsys.readouterr().out)
+        assert later["reconciliation"]["journal"]["open_inventory_count"] == 0
+        assert later["positions"] == []
+
+
 def test_polymarket_broker_binds_fok_ai_delay_and_submission_latency(
     tmp_path,
 ) -> None:

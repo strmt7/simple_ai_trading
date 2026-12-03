@@ -1567,8 +1567,6 @@ def _readiness_report(
     return all(ok for ok, _label, _detail in checks), lines
 
 
-
-
 def _runtime_quote_asset(runtime: RuntimeConfig) -> str:
     configured = str(getattr(runtime, "quote_asset", "") or "").strip().upper()
     symbol = str(getattr(runtime, "symbol", "") or "").strip().upper()
@@ -7441,12 +7439,7 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
             elif action != "status":
                 raise ValueError(f"unsupported Polymarket paper action: {action}")
 
-            reconciliation = broker.reconcile()
-            positions = (
-                [asdict(position) for position in broker.positions()]
-                if reconciliation.ok
-                else []
-            )
+            reconciliation, paper_positions = broker.position_snapshot()
             payload = {
                 "run_id": broker.replay.run_id,
                 "control": coordinator.status(),
@@ -7460,7 +7453,7 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                         getattr(args, "allow_segmented_gaps", False)
                     ),
                 ).asdict(),
-                "positions": positions,
+                "positions": [asdict(position) for position in paper_positions],
             }
     except Exception as exc:  # The CLI/UI boundary must return a stable failure code.
         print(
