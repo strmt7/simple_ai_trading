@@ -21,7 +21,6 @@ from .impact_absorption_event_sequence import (
     ROUND74_EVENT_PAYOFF_QUANTILES,
     ROUND74_EVENT_PAYOFF_SIDES,
 )
-from .impact_absorption_event_action_policy import ROUND74_ACTION_PROFILES
 from .impact_absorption_event_scaling import ROUND74_EVENT_BINARY_FEATURE_COUNT
 
 
@@ -394,7 +393,8 @@ class Round74AIReviewRequest:
         )
         if (
             self.schema_version != ROUND74_AI_REVIEW_REQUEST_SCHEMA_VERSION
-            or self.risk_profile not in ROUND74_ACTION_PROFILES
+            or not isinstance(self.risk_profile, str)
+            or self.risk_profile not in _RISK_PROFILE_INSTRUCTIONS
             or isinstance(self.asset_slot, bool)
             or not isinstance(self.asset_slot, int)
             or not 0 <= self.asset_slot < 3

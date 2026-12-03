@@ -39,6 +39,7 @@ from .impact_absorption_ai_worker import (
     Round74AIWorkerEnvelope,
     Round74AIWorkerResult,
     serve_round74_ai_worker_connection,
+    validate_round74_ai_worker_token_usage,
 )
 
 
@@ -1122,6 +1123,9 @@ def review_round74_ai_candidate(
         )
     try:
         result = _strict_worker_result(stdout)
+        validate_round74_ai_worker_token_usage(
+            result.prompt_eval_count, result.eval_count
+        )
         if (
             result.envelope_sha256 != envelope.envelope_sha256
             or result.request_sha256 != request.request_sha256

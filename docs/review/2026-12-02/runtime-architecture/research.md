@@ -7,8 +7,8 @@ The December 2 documentation pass used the isolated Crawl4AI provider
 Each distinct page had one navigation, robots checking and a 45-second page
 timeout. The provider's native results remain in ignored storage. The initial
 Chromium installation ran out of disk space. Installation and diagnostics passed
-after completed fixture directories were removed. The ledger covers 57
-distinct attempted pages, with 48 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
+after completed fixture directories were removed. The ledger covers 58
+distinct attempted pages, with 49 admitted. [Provider setup](https://github.com/strmt7/FlitzZip/blob/faec51ccacfba6fbe65bcc037a8767de1cb39cf7/docs/crawl4ai.md)
 
 The additional Spot status and commission documents returned HTTP 200 on
 December 2. Their retained result SHA-256 digests are
@@ -378,3 +378,15 @@ evidence. The opening path checks that tip again before admitting a write.
 | --- | ---: | --- | --- |
 | Python 3.14 SQLite API | 200 | `23562563237954ba066c4aee64a10411c159a98ecfbbb2682d0da146f351becd` | Admitted with all required terms. |
 | SQLite PRAGMA reference | 200 | `6c64e4c15968fc52872a110e349db7f0e7351610d93758c07578838c6a53d5d1` | The extraction omitted the required phrase `different connections`. |
+
+## Local provider request limits
+
+Ollama documents `num_ctx` as the context window and `num_predict` as the
+maximum generated token count. The current Round 74 worker sends the
+configured limits. Its CPU tests use the documented prompt and generation
+counters to qualify each fresh response in both the worker and parent.
+[Ollama model parameters](https://docs.ollama.com/modelfile)
+
+| Primary document | Native HTTP status | Retained result SHA-256 |
+| --- | ---: | --- |
+| Ollama model parameters | 200 | `8e2031c118ce629b28cfc74f6435f1432c5101a7989d947756e35ad3bed5b038` |

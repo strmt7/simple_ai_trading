@@ -141,7 +141,7 @@ jobs:
           verify_python_distribution_sources(root, wheel, sdist)
           PY
           uv pip install --offline --no-deps --python .venv/bin/python "$wheel_dir"/*.whl
-          .venv/bin/python -I -c 'import importlib.util, numpy, sqlite3; assert importlib.util.find_spec("hftbacktest") is None; print(numpy.__version__, sqlite3.sqlite_version)'
+          .venv/bin/python -I -c 'import importlib.util, numpy, sqlite3; assert importlib.util.find_spec("hftbacktest") is None; assert importlib.util.find_spec("torch") is None; print(numpy.__version__, sqlite3.sqlite_version)'
           .venv/bin/python -I -m simple_ai_trading --help
           .venv/bin/python -I -m simple_ai_trading polymarket-live --help
           .venv/bin/python -I -c '
@@ -182,6 +182,9 @@ jobs:
             tests/test_polymarket_live_cli.py::test_local_status_uses_one_snapshot_when_a_fill_arrives \
             tests/test_polymarket_live_cli.py::test_local_status_does_not_recreate_a_ledger_removed_after_probe \
             tests/test_polymarket_live.py::test_risk_read_binds_approval_to_its_snapshot_during_writer_commit \
+            tests/test_impact_absorption_ai_protocol.py::test_ai_review_worker_and_parent_do_not_load_training_stack \
+            tests/test_impact_absorption_ai_worker.py::test_worker_admits_only_complete_token_usage \
+            tests/test_impact_absorption_ai_runtime.py::test_runtime_rejects_fresh_over_budget_output_and_reads_legacy_result \
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:

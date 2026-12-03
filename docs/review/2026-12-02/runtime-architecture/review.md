@@ -907,3 +907,47 @@ formatting pass preserved its Python syntax tree.
 | `autonomous_operator_cli.py` | Truthful reporting and local close refusals | `ec2196b311771e08059d738c5d680ecfb1747539` |
 | `shell.py` | Shared totals and unavailable profile states | `3a3de665d97be8674d54d9077f20336965b3b0eb` |
 | `entrypoint.py` | Local close dispatch without strategy imports | `43e7c1dcccd4af5a0223def59328c4b188cbe374` |
+
+## Base runtime for fresh Round 74 review and token evidence
+
+The prospective worker and its parent require positive prompt and
+generation counts. Fresh proof is admitted up to the requested 256
+generation tokens and 4,096 combined context tokens. The worker checks
+these values before residency inspection, and the parent checks them
+before accepting the result into the current decision. A synthetic
+response at the exact limit passed. Missing, zero and excessive counts
+returned explicit budget failures.
+
+The review protocol validates risk profiles against the same instructions
+used to render its prompts. That removes its dependency on the action
+trainer and PyTorch. The protocol accepts the conservative, regular and
+aggressive profiles. Historical artifact readers resolve their recorded
+source. In the same Python 3.13 environment the cold parent
+import fell from 1,341 to 420 import timing entries. The current review
+loaded 487 modules, down from 1,426.
+
+Seventy-eight cases passed on Python 3.13 source, locked Python 3.11
+source without PyTorch and the Python 3.14 base wheel. All nine changed
+executable lines ran. The checks use synthetic provider replies and the
+existing result transport. The chosen accelerator, actual provider model
+and template, workload throughput and qualified economic value remain
+separate acceptance steps.
+
+The verified wheel SHA-256 was
+`5e4063f5853cd9a3cfe60a0cfc580560952f3c3245b5efa6192dd1151b9ba479`.
+The source distribution SHA-256 was
+`1420bbc821e7301a54356676b9459626dfb2b2451fd98f819d0ab9d5220f525d`.
+[Ollama model parameters](https://docs.ollama.com/modelfile)
+
+The full Python 3.13 suite passed 11,568 cases with 91 skips, eight
+original-input failures and zero errors. The eight case identities matched
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+The JUnit manifest SHA-256 was
+`4e961031a1f034b93c3bfb1ce9e951aa629550ee33298c76966dfa634c703d68`.
+[Original input restoration](../historical-input-restoration/missing-original-inputs.md)
+
+| Reviewed path | Boundary examined | Candidate Git blob |
+| --- | --- | --- |
+| `impact_absorption_ai_protocol.py` | Prompt profile validation with the base dependencies | `9d72cf98cb9bceb4ffd9c0422b81d99bf063be69` |
+| `impact_absorption_ai_worker.py` | Fresh provider count admission before residency | `6203057d2ee82f8455109ff8580ac5917ad2c565` |
+| `impact_absorption_ai_runtime.py` | Independent parent count validation | `34e6c282a08c774347b268a9fc4dd03b0e56257f` |

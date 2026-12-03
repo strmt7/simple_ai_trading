@@ -536,6 +536,24 @@ def _response_counter(
     return _nonnegative_int(value, field)
 
 
+def validate_round74_ai_worker_token_usage(
+    prompt_eval_count: int,
+    eval_count: int,
+) -> None:
+    """Admit current responses only within the requested Ollama token limits."""
+    prompt_tokens = _nonnegative_int(prompt_eval_count, "prompt_eval_count")
+    output_tokens = _nonnegative_int(eval_count, "eval_count")
+    if (
+        prompt_tokens == 0
+        or output_tokens == 0
+        or output_tokens > ROUND74_AI_WORKER_MAXIMUM_OUTPUT_TOKENS
+        or prompt_tokens + output_tokens > ROUND74_AI_WORKER_CONTEXT_TOKENS
+    ):
+        raise ValueError(
+            "Round 74 AI worker token usage is outside the requested budget"
+        )
+
+
 def _response_content(
     payload: Mapping[str, object],
     model_name: str,
@@ -584,6 +602,9 @@ def execute_round74_ai_worker(
     if not isinstance(response, Mapping):
         raise ValueError("Round 74 AI provider response root differs")
     content = _response_content(response, envelope.model_name)
+    prompt_eval_count = _response_counter(response, "prompt_eval_count")
+    eval_count = _response_counter(response, "eval_count")
+    validate_round74_ai_worker_token_usage(prompt_eval_count, eval_count)
     decision = Round74AIReviewDecision.from_generated_text(content)
     residency = residency_inspector(
         envelope.endpoint,
@@ -606,11 +627,8 @@ def execute_round74_ai_worker(
         raw_response_sha256=_canonical_sha256(response),
         decision=decision,
         residency=residency,
-        prompt_eval_count=_response_counter(
-            response,
-            "prompt_eval_count",
-        ),
-        eval_count=_response_counter(response, "eval_count"),
+        prompt_eval_count=prompt_eval_count,
+        eval_count=eval_count,
         total_duration_ns=_response_counter(response, "total_duration"),
         load_duration_ns=_response_counter(response, "load_duration"),
         prompt_eval_duration_ns=_response_counter(
@@ -737,5 +755,6 @@ __all__ = [
     "Round74AIWorkerEnvelope",
     "Round74AIWorkerResult",
     "execute_round74_ai_worker",
+    "validate_round74_ai_worker_token_usage",
     "serve_round74_ai_worker_connection",
 ]

@@ -265,6 +265,24 @@ def test_runtime_accepts_bound_worker_and_only_reduces_risk() -> None:
     assert outcome.as_dict()["execution_authority"] is False
 
 
+def test_runtime_rejects_fresh_over_budget_output_and_reads_legacy_result():
+    from dataclasses import replace
+
+    class OverBudgetWorker(_Process):
+        def communicate(self, input=None, timeout=None):
+            assert input is not None
+            envelope = Round74AIWorkerEnvelope.from_dict(json.loads(input))
+            receipt = replace(_worker_result(envelope), eval_count=257)
+            payload = receipt.as_dict()
+            assert Round74AIWorkerResult.from_dict(payload) == receipt
+            return json.dumps(payload), ""
+
+    outcome = _review(process=OverBudgetWorker())
+    assert outcome.status == "worker_output_invalid"
+    assert outcome.approved_risk_size_bps == 0
+    assert outcome.worker_result is None
+
+
 def test_runtime_accepts_hash_bound_persistent_worker_session() -> None:
     session = Round74AIWorkerSession()
 

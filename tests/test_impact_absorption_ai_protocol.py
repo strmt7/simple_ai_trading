@@ -3,9 +3,13 @@ from __future__ import annotations
 from dataclasses import replace
 import hashlib
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
+from simple_ai_trading import impact_absorption_ai_protocol
 from simple_ai_trading.impact_absorption_ai_protocol import (
     ROUND74_AI_REVIEW_DECISION_SCHEMA_VERSION,
     ROUND74_AI_REVIEW_MAXIMUM_VALIDITY_NS,
@@ -103,6 +107,31 @@ def _decision(
         confidence_bps=7_500,
         reason_codes=reasons,
     )
+
+
+def test_ai_review_worker_and_parent_do_not_load_training_stack() -> None:
+    source = Path(impact_absorption_ai_protocol.__file__).resolve().parents[1]
+    script = """
+import sys
+
+sys.path.insert(0, sys.argv[1])
+sys.modules["torch"] = None
+sys.modules["simple_ai_trading.impact_absorption_event_action_policy"] = None
+
+from simple_ai_trading.impact_absorption_ai_runtime import review_round74_ai_candidate
+from simple_ai_trading.impact_absorption_ai_worker import execute_round74_ai_worker
+
+assert callable(review_round74_ai_candidate)
+assert callable(execute_round74_ai_worker)
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", script, str(source)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_ai_manifest_is_multibillion_local_and_hash_bound() -> None:
@@ -315,6 +344,7 @@ def test_ai_risk_profile_is_hash_bound_and_changes_only_review_tolerance() -> No
     [
         {"horizon_seconds": 5},
         {"risk_profile": "reckless"},
+        {"risk_profile": ["conservative"]},
         {"expires_wall_ns": (WALL_NS + ROUND74_AI_REVIEW_MAXIMUM_VALIDITY_NS + 1)},
         {"proposed_risk_size_bps": 10_001},
         {"positive_payoff_probability": float("nan")},

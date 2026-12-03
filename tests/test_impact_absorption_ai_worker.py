@@ -270,6 +270,54 @@ def test_worker_accepts_only_pinned_fully_gpu_resident_result() -> None:
     assert request["messages"][1]["role"] == "user"
 
 
+@pytest.mark.parametrize(
+    ("prompt_count", "output_count", "allowed"),
+    [
+        (3840, 256, True),
+        (3841, 256, False),
+        (200, 257, False),
+        (0, 40, False),
+        (200, 0, False),
+        (None, 40, False),
+        (200, None, False),
+    ],
+)
+def test_worker_admits_only_complete_token_usage(
+    prompt_count, output_count, allowed
+) -> None:
+    response = _response()
+    for key, count in (
+        ("prompt_eval_count", prompt_count),
+        ("eval_count", output_count),
+    ):
+        if count is None:
+            response.pop(key)
+        else:
+            response[key] = count
+    residency_checks = []
+
+    def inspect(*args):
+        residency_checks.append(args)
+        return _residency(*args)
+
+    def execute():
+        return execute_round74_ai_worker(
+            _envelope(),
+            post_json=lambda *_: response,
+            provenance_resolver=lambda *_: (MODEL_DIGEST, METADATA_DIGEST),
+            residency_inspector=inspect,
+        )
+
+    if allowed:
+        result = execute()
+        assert (result.prompt_eval_count, result.eval_count) == (3840, 256)
+        assert len(residency_checks) == 1
+    else:
+        with pytest.raises(ValueError, match="token usage is outside"):
+            execute()
+        assert residency_checks == []
+
+
 def test_worker_rejects_artifact_drift_before_generation() -> None:
     generation_called = False
 
