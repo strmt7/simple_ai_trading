@@ -1616,6 +1616,69 @@ def test_run_loop_closes_position_via_auto_close(tmp_path: Path) -> None:
     assert result.iterations == 1
 
 
+def test_loss_streak_blocks_opening_and_preserves_owned_auto_close(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, stop_after_iterations=1, max_unrealized_close_pct=0.01)
+    client = FakeClient()
+    position = _stage_paper_position(cfg, client, _make_position("LONG", entry=100.0))
+    client._price = 110.0
+    store = PositionsStore(root=cfg.positions_root)
+    for index in range(2):
+        store.record_close(
+            ClosedTrade(
+                id=f"retained-loss-{index}",
+                symbol="BTCUSDC",
+                market_type="spot",
+                side="LONG",
+                qty=1,
+                entry_price=100,
+                exit_price=99.9,
+                leverage=1,
+                opened_at_ms=0,
+                closed_at_ms=100 + index,
+                realized_pnl=-0.1,
+                realized_pnl_pct=-0.001,
+            )
+        )
+    strategy = replace(
+        _strategy(),
+        max_consecutive_losses=2,
+        cooldown_minutes=0,
+        max_daily_loss_pct=0.05,
+        max_session_loss_pct=0.05,
+    )
+    decision = Decision(
+        side="LONG", confidence=0.95, mark_price=110.0, model_entry_ready=True
+    )
+
+    result = run_loop(
+        client,
+        _runtime(),
+        strategy,
+        cfg,
+        decision_fn=lambda *_args: decision,
+        sleep=lambda _delay: None,
+    )
+
+    assert result.closed_trades == 1
+    assert result.opened_trades == 0
+    assert store.load_open(strict=True) == []
+    reduction = store.load_ledger(strict=True)[-1]
+    assert reduction.id == position.id
+    assert reduction.realized_pnl > 0
+    assert _entry_gate(
+        store,
+        decision,
+        strategy,
+        cfg,
+        get_objective("default"),
+        now_ms_value=reduction.closed_at_ms + 1,
+        symbol="BTCUSDC",
+        market_type="spot",
+    ).allowed
+
+
 def test_run_loop_partial_auto_close_exits_incomplete(
     tmp_path: Path, enrolled_binance_runtime
 ) -> None:

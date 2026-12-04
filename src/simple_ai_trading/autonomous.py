@@ -779,15 +779,24 @@ def _loss_budget_guard(
 def _capital_blocks_owned_management(
     guard: CapitalGuard, store: PositionsStore
 ) -> bool:
-    """Keep qualified owned exits running when only new-entry policy is unavailable."""
+    """Decide whether to leave routine owned-position management.
+
+    Args:
+        guard: Observed capital decision for the current iteration.
+        store: Selected profile's position store.
+
+    Returns:
+        True when the loop should stop or enter the forced-reduction path.
+    """
     if guard.allowed:
         return False
     if guard.force_close:
         return True
-    return guard.reason not in {
+    owned_exits_allowed = guard.opening_only or guard.reason in {
         "risk-policy-activation-unqualified",
         "cash-valuation-paired-unqualified",
-    } or not store.load_open(strict=True)
+    }
+    return not owned_exits_allowed or not store.load_open(strict=True)
 
 
 def _last_activity_ms(store: PositionsStore) -> int:
@@ -1601,6 +1610,9 @@ def run_loop(
                 symbol=runtime.symbol,
                 market_type=runtime.market_type,
             )
+            # A reduction can reset the observed streak before this iteration ends.
+            if capital_guard.opening_only:
+                gate = replace(gate, allowed=False, reason=capital_guard.reason)
             # Revoked entry authority cannot suppress the owned exits above.
             if (
                 gate.allowed

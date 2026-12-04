@@ -249,6 +249,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    opening policy uses original close times and retains the loss lockout
    when one of the losses shares the gain's recorded timestamp.
    [Loss-streak verification](review/2026-12-02/paired-spot-cash/review.md#count-loss-streaks-by-recorded-close-time)
+   Trigger a loss lockout with owned inventory eligible for routine
+   reduction. Confirm the close can complete and the current iteration
+   retains its opening denial after the close updates the ledger.
+   [Owned reduction verification](review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout)
 
 [Capital architecture](CAPITAL_PROTECTION_ARCHITECTURE.md) · [Binance gateway](../src/simple_ai_trading/binance_owned_execution.py) · [Polymarket supervisor](../src/simple_ai_trading/polymarket_autonomous_runtime.py)
 

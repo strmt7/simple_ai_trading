@@ -15,7 +15,11 @@ from .positions import ClosedTrade, OpenPosition, compute_snapshot_stats
 
 @dataclass(frozen=True)
 class CapitalGuard:
-    """Hard local capital-at-risk decision for autonomous execution."""
+    """Local capital decision for autonomous execution.
+
+    An opening-only denial retains routine management of owned positions.
+    A forced close sends existing positions to the reduction path.
+    """
 
     allowed: bool
     reason: str
@@ -25,6 +29,7 @@ class CapitalGuard:
     force_close: bool = False
     realized_peak_drawdown: float | None = None
     capital_policy_sha256: str | None = None
+    opening_only: bool = False
 
 
 def finite_real_number(value: object) -> float | None:
@@ -248,6 +253,7 @@ def evaluate_capital_snapshot(
             force_close=False,
             realized_peak_drawdown=drawdown,
             capital_policy_sha256=policy_digest,
+            opening_only=True,
         )
     return CapitalGuard(
         not policy_blocked,

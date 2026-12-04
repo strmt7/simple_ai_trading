@@ -293,3 +293,34 @@ modules from the source distribution.
 | Capital evaluator blob | `3e9f02ab4f191f81ea40020cdebe0febabf2dfc2` |
 | Cash chronology blob | `78db3ee654d45b36e2cae726acddd4fb8a6a44f4` |
 | Record-order preview receipt | `e962da34d8ec1984f5bb3b7e907bb05f75e727491703ff4a783583eaaa5b88ee` |
+
+## Preserve owned reductions during a loss lockout
+
+A loss-streak decision blocks opening and keeps the existing position
+eligible for routine reduction. The loop retains that entry decision for
+the current iteration even when a profitable reduction clears the streak.
+A fresh evaluation uses the newly recorded close time and realized cash.
+
+1. Retain two earlier realized losses in the ledger and one open paper
+   position. Provide a qualifying take-profit observation and an eligible
+   opening signal in the same iteration.
+2. Verify the paper broker closes the existing position and records its
+   realized cash. Inspect the ledger and confirm the same iteration opens
+   no new position.
+3. Evaluate the opening gate again after the recorded close. Verify
+   the new cash history is available to the policy.
+
+The parent stopped with the owned position still open and awaiting
+reconciliation. The candidate exercised ordinary paper close, cash
+projection and opening admission through the autonomous loop.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 326 tests. All five changed executable lines were covered. The
+built wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `38202c038e3afa81d61605d5b56af9893b06bbe9d9fa682c04a81a11a14054f8` |
+| Source distribution SHA-256 | `2e8b227f60134b7397e0bb0fd873a3aba38e92bf4b6de2f886dbc357d12757f3` |
+| Autonomous loop blob | `bad01850bfb02c87d1fb611fe643d255e6bf84e1` |
+| Capital evaluator blob | `68c1e619a8e9978938e4e78fb87d7529bb172057` |
