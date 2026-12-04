@@ -41,6 +41,7 @@ from .binance_execution_scope import (
     parse_execution_id,
 )
 from .market_data import Candle as Candle
+from .market_data import parse_market_integer
 
 _PUBLIC_CANDLE_ENDPOINT = {"spot": "/api/v3/klines", "futures": "/fapi/v1/klines"}
 _PUBLIC_PRICE_ENDPOINT = {"spot": "/api/v3/ticker/price", "futures": "/fapi/v1/ticker/price"}
@@ -677,8 +678,22 @@ class BinanceClient:
 
     @staticmethod
     def _parse_required_int(value: Any, label: str) -> int:
-        parsed = BinanceClient._parse_required_float(value, label)
-        return int(parsed)
+        """Read an exact integer from a required Binance response field.
+
+        Args:
+            value: Recorded numeric value or integral numeric text.
+            label: Response field name used in API errors.
+
+        Returns:
+            The recorded integer within the supported storage range.
+
+        Raises:
+            BinanceAPIError: The response field contains an invalid integer.
+        """
+        try:
+            return parse_market_integer(value, field=label)
+        except ValueError as exc:
+            raise BinanceAPIError(f"Unexpected numeric value for {label}") from exc
 
     @staticmethod
     def _parse_filter(filters: Sequence[object], filter_type: str) -> JsonMap:

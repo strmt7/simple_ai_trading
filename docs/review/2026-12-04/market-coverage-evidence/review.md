@@ -417,3 +417,37 @@ application modules from the source distribution.
 | Source distribution SHA-256 | `688c2f6044b9a3289fbced17076f987eebb31b4ed2a769d643eabe226203d69c` |
 | Archive ingestion blob | `2198d18f7a1b27d6ecab69ac694faf22cbca51b0` |
 | SQLite market store blob | `62495f7377aa95f879d1462bfc0ff8507cfe282a` |
+
+## Read exact REST candle and snapshot clocks
+
+The Binance Spot REST reference identifies each kline by its open time.
+Its JSON example reports open and close timestamps and a trade count as
+integers. REST klines, ZIP archives and snapshot capture share an exact
+integer reader. Klines report malformed required fields as API errors.
+Snapshot capture keeps the original fallback for an invalid preferred
+exchange clock.
+[Binance REST kline reference](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#klinecandlestick-data)
+
+1. Return a fixture trade count of `9007199254740993` via Spot and Futures
+   `get_klines`. Verify exact identity in the public candle object.
+2. Replace a kline clock or count with a boolean, a fraction or an out-of-range
+   integer. Confirm the API error identifies the field.
+3. Use a valid large snapshot clock, then try a fraction, a boolean, infinity,
+   a negative clock and an integer outside SQLite bounds. Confirm malformed
+   clock values use the local fallback and preserve the clock priority.
+
+Eleven cases reproduced incorrect acceptance or precision loss on the
+parent revision. Python 3.13 source, locked Python 3.11 and installed
+Python 3.14 each passed all 105 tests, covering all 34 changed executable
+lines. The built wheel matched 615 application modules from the source
+distribution. The verified REST section has SHA-256
+`463b2f8b0f1243b51b6a1434b59c516ee6f7d37537a6b703fb5b510e33e94241`.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `df1834d3f545b2096384df7cc22c928101c50357add7ce0b8f46152dbbdf1bce` |
+| Source distribution SHA-256 | `1a7b84a0447a39b9784531b3b9454536420ab4c90b94a26bcb7366968284bd87` |
+| Shared market-data parser blob | `5be0a8b2bee432df43f036b1ebc387db0eddd629` |
+| Archive parser blob | `ebbdeacb5ccbe872d6cd62c515fd90fc7d95c03c` |
+| Snapshot downloader blob | `e20f13883fe9a83896283845db6bfd56951ccbf6` |
+| REST adapter blob | `420558428ba2066937d17e18e13eeca1daa6a1a4` |

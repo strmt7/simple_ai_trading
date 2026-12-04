@@ -10,7 +10,7 @@ from .api import BinanceAPIError, BinanceClient, Candle
 from .api_budget import build_api_budget_report
 from .assets import DEFAULT_SYMBOL, is_supported_major_symbol, normalize_symbol
 from .intervals import interval_milliseconds, max_limit, validate_interval
-from .market_data import clean_candles
+from .market_data import clean_candles, parse_market_integer
 from .market_store import MarketDataStore
 
 
@@ -68,14 +68,24 @@ class CandleChunkStats:
 
 
 def _snapshot_time(payload: object, fallback_ms: int | None) -> int | None:
+    """Read the preferred snapshot clock without rounding its identity.
+
+    Args:
+        payload: Native Binance snapshot payload.
+        fallback_ms: Local timestamp used when the preferred clock is unavailable.
+
+    Returns:
+        The exact nonnegative epoch timestamp, or the supplied fallback.
+    """
     if not isinstance(payload, dict):
         return fallback_ms
     for key in ("time", "closeTime", "openTime", "fundingTime"):
         if key in payload:
             try:
-                return int(float(payload[key]))
-            except (TypeError, ValueError):
+                timestamp = parse_market_integer(payload[key], field=key)
+            except ValueError:
                 return fallback_ms
+            return timestamp if timestamp >= 0 else fallback_ms
     return fallback_ms
 
 

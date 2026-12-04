@@ -6,6 +6,11 @@ import math
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+
+_MIN_MARKET_INTEGER = -(1 << 63)
+_MAX_MARKET_INTEGER = (1 << 63) - 1
+
 
 @dataclass(frozen=True)
 class Candle:
@@ -22,6 +27,36 @@ class Candle:
     trade_count: int = 0
     taker_buy_base_volume: float = 0.0
     taker_buy_quote_volume: float = 0.0
+
+
+def parse_market_integer(value: object, *, field: str = "market integer") -> int:
+    """Read an exact integer compatible with SQLite storage.
+
+    Args:
+        value: Market-data field containing an integer or its numeric text.
+        field: Field name used in validation errors.
+
+    Returns:
+        The signed 64-bit integer encoded by the field.
+
+    Raises:
+        ValueError: The field is malformed, fractional, or outside the storage range.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be numeric")
+    token = str(value).strip()
+    try:
+        numeric: int | Decimal = int(token)
+    except ValueError:
+        try:
+            numeric = Decimal(token)
+        except InvalidOperation as exc:
+            raise ValueError(f"{field} must be numeric") from exc
+        if not numeric.is_finite() or numeric != numeric.to_integral_value():
+            raise ValueError(f"{field} must be a finite integer")
+    if not _MIN_MARKET_INTEGER <= numeric <= _MAX_MARKET_INTEGER:
+        raise ValueError(f"{field} exceeds the signed 64-bit storage range")
+    return int(numeric)
 
 
 def _is_valid_ohlcv(candle: Candle) -> bool:

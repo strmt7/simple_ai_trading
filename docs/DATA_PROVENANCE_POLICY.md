@@ -148,6 +148,11 @@ retry for a legacy receipt with a blank period verifies the archive again
 and records the known period for bounded health checks.
 [Archive date verification](review/2026-12-04/market-coverage-evidence/review.md#retain-the-period-from-a-dated-archive)
 
+REST candle clocks, candle trade counts and archive integers use the same
+exact reader. Snapshot capture retains the recorded integer time when valid
+and uses its local fallback when the preferred exchange clock is malformed.
+[Market timestamp verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-rest-candle-and-snapshot-clocks)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

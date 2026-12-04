@@ -356,6 +356,39 @@ def test_get_klines_rejects_bad_symbol_and_payload_shape(monkeypatch) -> None:
         client.get_klines("BTCUSDC", "15m", limit=1)
 
 
+@pytest.mark.parametrize("market_type", ["spot", "futures"])
+def test_get_klines_retains_exact_trade_counts(
+    monkeypatch: pytest.MonkeyPatch, market_type: str
+) -> None:
+    client = BinanceClient(api_key="k", api_secret="s", market_type=market_type)
+    row = [1000, "100", "101", "99", "100", "1", 1999, "100", "9007199254740993.0"]
+    monkeypatch.setattr(client, "_request", lambda *_args, **_kwargs: [row])
+
+    candles = client.get_klines("BTCUSDC", "15m", limit=1)
+
+    assert candles[0].trade_count == 9_007_199_254_740_993
+    assert candles[0].open_time == 1000
+    assert candles[0].close_time == 1999
+
+
+@pytest.mark.parametrize(
+    ("index", "invalid", "field"),
+    [(0, True, "open_time"), (6, 2**63, "close_time"), (8, "2.5", "trade_count")],
+)
+def test_get_klines_rejects_malformed_clock_and_count_fields(
+    monkeypatch: pytest.MonkeyPatch, index: int, invalid: object, field: str
+) -> None:
+    client = BinanceClient(api_key="k", api_secret="s")
+    row: list[object] = [1000, "100", "101", "99", "100", "1", 1999, "100", 3]
+    row[index] = invalid
+    monkeypatch.setattr(client, "_request", lambda *_args, **_kwargs: [row])
+
+    with pytest.raises(
+        BinanceAPIError, match=f"Unexpected numeric value for kline {field}"
+    ):
+        client.get_klines("BTCUSDC", "15m", limit=1)
+
+
 def test_get_klines_passes_optional_range_filters(monkeypatch) -> None:
     client = BinanceClient(api_key="k", api_secret="s")
     started = {"value": False}

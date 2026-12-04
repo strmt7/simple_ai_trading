@@ -785,6 +785,24 @@ def test_sync_market_data_reports_snapshot_warnings_and_failures(tmp_path) -> No
     assert "warning:" in rendered
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (9_007_199_254_740_993, 9_007_199_254_740_993),
+        ("9.0", 9),
+        ("2.5", 17),
+        (True, 17),
+        (float("inf"), 17),
+        (2**63, 17),
+        (-1, 17),
+    ],
+)
+def test_snapshot_time_preserves_exact_values_and_falls_back_on_invalid_inputs(
+    value: object, expected: int
+) -> None:
+    assert _snapshot_time({"time": value, "closeTime": 500}, 17) == expected
+
+
 def test_sync_market_data_validates_symbol_interval_and_snapshot_time(tmp_path) -> None:
     assert _snapshot_time([{"x": 1}], 7) == 7
     assert _snapshot_time({"time": "bad"}, 8) == 8

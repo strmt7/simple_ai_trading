@@ -83,3 +83,14 @@ Locked Python 3.11.18 also parsed all 2,217 tracked Python files at that
 revision. Hosted Linux at `686064bd` reported 12,206 passes, 99 skips,
 zero errors and the same eight failed case identities.
 [Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47293233255/job/144909590785)
+
+The later `9fca8f286487e9bce66f9480c940b5923b2ccf03` CPU run collected 12,382
+cases from the same 1,012 tracked test files. All eight groups completed
+with 12,294 passes, 80 skips, zero errors and the same eight failed case
+identities. The combined JUnit receipt SHA-256 was
+`b8adf8fa7a3af652c68794929c7c06a85c02b39219366dc56c0eb291ddbc4230`.
+The ordered path and content inventory for all 2,218 Python files parsed
+with Python 3.11.18 has SHA-256
+`7a4b7afa5c51dd6f11e1cb56c48c2f12af0127d76af3b80da37181b78424ee49`.
+The top-level import edge inventory has SHA-256
+`b000a9401e88a60e1a5b30c4a8167d59748104fa17bcf96921d5578d9ec751ec`.

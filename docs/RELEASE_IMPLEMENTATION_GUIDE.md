@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `9c5946ca` passed 12,248 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
+| Local Linux | `9fca8f28` passed 12,294 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
 | Hosted Linux | `686064bd` passed 12,206 tests with 99 skips, eight exact original-input failures and zero errors. Its failure digest matches the local CPU checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47293233255/job/144909590785) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `686064bd` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47293233255/job/144909590914) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47293233255/job/144909590424) |
@@ -65,10 +65,10 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-The locked Python 3.11.18 compiler accepted all 2,206 tracked Python files
-in the operator diagnostics candidate. The top-level application import
-inventory found 604 modules with zero unresolved internal targets and
-zero cycles. The architecture targets cover independent observable control,
+Locked Python 3.11.18 parsed all 2,218 tracked Python files at `9fca8f28`.
+Its top-level application import inventory found 615 modules and 2,407
+dependency edges, with zero unresolved relative targets and zero cycles.
+The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
 Primary documentation identifies a linked SQLite version and checkpoint
 qualification step for the installed runtime control store.
@@ -589,6 +589,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    filename supplies the period, the ZIP is verified again and a bounded
    health check recognizes the resulting receipt.
    [Archive date verification](review/2026-12-04/market-coverage-evidence/review.md#retain-the-period-from-a-dated-archive)
+   Pass exact integer clocks and counts through REST klines, archive parsing
+   and snapshot storage. Exercise the fallback for a malformed preferred
+   snapshot clock. [Market timestamp verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-rest-candle-and-snapshot-clocks)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original
