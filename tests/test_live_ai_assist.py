@@ -984,11 +984,17 @@ def test_shadow_reviewer_defers_only_entry_then_preserves_ml_side_and_size(
     assert records[0]["case"]["prompt_contract"] == ("live-ai-entry-risk-review-v2")
 
 
+@pytest.mark.parametrize(
+    "failure_reason", ["provider deadline", "invalid decision type"]
+)
 def test_provider_failure_is_recorded_without_execution_authority(
     tmp_path: Path,
+    failure_reason: str,
 ) -> None:
     def failed_provider(_case):
-        raise TimeoutError("provider deadline")
+        if failure_reason == "provider deadline":
+            raise TimeoutError(failure_reason)
+        return object()
 
     path = tmp_path / "ai-entry.jsonl"
     reviewer = AsyncLiveAIEntryReviewer(failed_provider, audit_path=path)
@@ -998,7 +1004,11 @@ def test_provider_failure_is_recorded_without_execution_authority(
     assert failed.decision is not None
     assert failed.decision.action == "veto"
     assert failed.decision.valid is False
+    assert failure_reason in failed.reason
     assert reviewer.close(1.0)
+    closed = reviewer.review(case)
+    assert closed.status == "shadow_failure"
+    assert closed.reason == "reviewer closed"
 
     # A clean restart validates the full existing hash chain before accepting work.
     restarted = AsyncLiveAIEntryReviewer(_approval, audit_path=path)
@@ -1240,6 +1250,99 @@ def test_queue_saturation_is_explicit_and_never_overwrites_pending_case(
     _wait_for_review(reviewer, second, "shadow_approve")
     assert reviewer.close(1.0)
     assert provider_calls == [first.case_id, second.case_id]
+
+
+def test_shadow_audit_peer_skips_a_case_committed_after_startup(tmp_path: Path) -> None:
+    path = tmp_path / "entry-reviews.jsonl"
+    prior = _case(observed_at_ms=1_000)
+    fresh = _case(observed_at_ms=2_000)
+    calls: list[str] = []
+
+    def provider(case):
+        calls.append(case.case_id)
+        return _approval()
+
+    first = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    peer = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    try:
+        _wait_for_review(first, prior, "shadow_approve")
+        repeated = _wait_for_review(peer, prior, "shadow_failure")
+        assert repeated.reason == "review already recorded in the local audit"
+        _wait_for_review(peer, fresh, "shadow_approve")
+    finally:
+        assert first.close(1.0)
+        assert peer.close(1.0)
+
+    assert calls == [prior.case_id, fresh.case_id]
+    records = live_ai_assist_module.load_live_ai_entry_audit(path)
+    assert [record["case"]["case_id"] for record in records] == calls
+
+
+def test_shadow_audit_peer_does_not_dispatch_while_a_review_owns_the_log(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "entry-reviews.jsonl"
+    case = _case(observed_at_ms=1_000)
+    entered = threading.Event()
+    release = threading.Event()
+    peer_calls: list[str] = []
+
+    def provider(_case):
+        entered.set()
+        assert release.wait(3.0)
+        return _approval()
+
+    def peer_provider(selected):
+        peer_calls.append(selected.case_id)
+        return _approval()
+
+    first = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    peer = AsyncLiveAIEntryReviewer(peer_provider, audit_path=path)
+    try:
+        assert first.review(case).status == "shadow_pending"
+        assert entered.wait(1.0)
+        busy = _wait_for_review(peer, case, "shadow_failure")
+        assert busy.reason == "review audit is busy; case was not submitted"
+        release.set()
+        _wait_for_review(first, case, "shadow_approve")
+    finally:
+        release.set()
+        assert first.close(1.0)
+        assert peer.close(1.0)
+
+    assert peer_calls == []
+    assert len(live_ai_assist_module.load_live_ai_entry_audit(path)) == 1
+
+
+def test_shadow_audit_peer_stops_when_its_verified_tip_disappears(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "entry-reviews.jsonl"
+    prior = _case(observed_at_ms=1_000)
+    fresh = _case(observed_at_ms=2_000)
+    calls: list[str] = []
+
+    def provider(case):
+        calls.append(case.case_id)
+        return _approval()
+
+    original = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    try:
+        _wait_for_review(original, prior, "shadow_approve")
+    finally:
+        assert original.close(1.0)
+    retained = path.read_bytes()
+    peer = AsyncLiveAIEntryReviewer(provider, audit_path=path)
+    try:
+        path.write_bytes(b"")
+        failed = _wait_for_review(peer, fresh, "shadow_failure")
+        assert "lost its verified tip" in failed.reason
+        assert path.read_bytes() == b""
+    finally:
+        assert peer.close(1.0)
+        path.write_bytes(retained)
+
+    assert calls == [prior.case_id]
 
 
 def test_shadow_restart_preserves_completed_case_without_reusing_provider_tokens(

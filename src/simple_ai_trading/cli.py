@@ -14848,7 +14848,9 @@ def command_autonomous(
                     base_url=ai_base_url,
                     timeout_seconds=ai_timeout_seconds,
                 )
-                ai_reviewer = AsyncLiveAIEntryReviewer(ai_provider)
+                ai_reviewer = AsyncLiveAIEntryReviewer(
+                    ai_provider, audit_path=store.root / "ai-entry-reviews.jsonl"
+                )
                 decision_fn = AIAssistedDecisionFunction(
                     decision_fn,
                     ai_reviewer,

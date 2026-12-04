@@ -689,9 +689,9 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-04T11:05:00Z",
+  "updated_at_utc": "2026-12-04T12:30:00Z",
   "current_checkpoint": {
-    "inspected_production_source": "92a1b923c4de03a395a27496f528413f4e00574b",
+    "inspected_production_source": "bf325e27cd86707c93aa81f91eaed6a2221c64d4",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
@@ -700,8 +700,8 @@
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
     "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint",
     "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
-    "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#count-loss-streaks-by-recorded-close-time",
-    "scope": "Installed validation and retained execution controls link to the runtime review. The CPU integration baseline at fb22b440 passed 12,337 tests, with 80 skips, eight matching original-input failures and zero errors. Later scoped verification covers recorded close-time loss streaks, archive byte and row evidence, atomic series enrollment and closed inputs for Model Lab. The implementation guide links exact verification and remaining acceptance."
+    "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout",
+    "scope": "The CPU integration checkpoint at bf325e27 passed 12,409 tests, with 80 skips, eight matching original-input failures and zero errors. Hosted Windows and wheel smoke passed at 5ed137d9, whose Linux report matched the original-input failure identities. The implementation guide links exact archive paths, current candle proof, typed aggregate and snapshot storage, caller-level review and remaining profile acceptance."
   },
   "next_actions": [
     {

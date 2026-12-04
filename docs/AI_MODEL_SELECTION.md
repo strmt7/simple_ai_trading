@@ -220,13 +220,17 @@ paths retain order authority.
 `shadow_idle`, `shadow_pending`, `shadow_approve`, `shadow_veto`,
 `shadow_cooldown`, or `shadow_failure` without implying order authority.
 
-Completed reviews are stored locally in
-`data/autonomous/ai-entry-reviews.jsonl` as a flushed, append-only SHA-256 hash
-chain. The reader limits each text read before parsing JSON and validates the whole
-chain in order. Review startup retains the verified tip and case IDs. An
-already recorded case outside the in-memory result cache is reported without
-another provider call or audit entry. The original decision remains in the
-chain. [Audit and restart verification](review/2026-12-02/runtime-architecture/review.md#bounded-shadow-audit-and-recovery-errors)
+Completed reviews form a flushed, append-only SHA-256 chain in the selected
+profile's `ai-entry-reviews.jsonl`. The default profile uses
+`data/autonomous/ai-entry-reviews.jsonl`. Preserve the original journal when
+restarting or replacing a profile.
+
+The reader bounds each record before parsing JSON and verifies the chain
+in order. Review startup retains the verified tip and case IDs. Before
+calling the provider, the worker takes the journal's exclusive lock and
+verifies changed journal bytes. A case already recorded by another
+worker is reported from the audit. A busy journal leaves the case
+unsubmitted. [Concurrent audit verification](review/2026-12-02/runtime-architecture/review.md#coordinate-shadow-review-audit-writers)
 
 The recorded completion time must be at or after the original observation. A
 backward or invalid wall clock produces a shadow failure before the audit write.

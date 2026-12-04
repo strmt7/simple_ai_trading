@@ -2699,3 +2699,43 @@ the staged application source and project metadata.
 | `binance_close_recovery.py` | `505faee40542d6880b59c07b5e99fa7c3479ad20` |
 | Offline wheel | `d264658ef0941a88c85e54639729bbe843a37640d6ab7796c2c1df90a0d196d7` |
 | Offline source archive | `680c2a68099e4968ec75d3ac5a2d4092bf455ccd365c228a58a6e9bb2511c442` |
+
+## Coordinate shadow review audit writers
+
+The autonomous CLI keeps each shadow audit in its selected profile.
+Reviewers using the same journal share an exclusive nonblocking lock
+from case admission through the completed audit append. The worker
+verifies changes in order before submitting a case and requires the
+previously verified tip to remain in the journal.
+[Python file-locking source review](research.md#cross-process-ordering-for-local-stop)
+
+1. Start two reviewers against an empty journal. Let the first finish a
+   case while the second retains its initial state. Submit the same
+   case to the second reviewer and check that its provider gets no call.
+   Submit a fresh case and verify both records form one valid chain.
+2. Hold the journal interlock in a separate process. Check the reviewer
+   reports a busy journal without dispatching the case. Exercise a
+   fresh case once the process releases the lock.
+3. Remove a previously verified tip from a synthetic journal. Confirm
+   the next case fails before provider dispatch and the changed file
+   remains available for diagnosis.
+4. Start the CLI with its default and explicit profile selections. Check
+   that the shadow audit and position store use the same directory.
+
+The stale and contended parent fixtures recorded two provider calls for
+one case and wrote two records with the same zero predecessor. The
+separate-process prototype dispatched zero cases while another process
+held the interlock. One fresh case dispatched after release and its
+single-record journal passed verification.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 272 tests. All 68 measured changed lines were covered. Wheel and
+source distribution matched 615 application modules.
+
+| Verified source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| Independent-process proof SHA-256 | `73d74e67e29cb4122e5d36b805d2d45f845d82a864c2e675030d634000cf7890` |
+| Shadow audit and reviewer blob | `2c1632019607b751328b6ec89c439f4ed231eb23` |
+| Autonomous CLI blob | `015d1db0ccbc254f8122a5a915a0a8ada7b8e84a` |
+| Offline wheel | `c6f18b950244017e232bcbbc7e592928863a4b1fd54d2a8e7a01a6bc8513e5f1` |
+| Offline source archive | `bb571221a58dee39079f781cf4d55959ad77805339ac62f61342f10b20c02f67` |

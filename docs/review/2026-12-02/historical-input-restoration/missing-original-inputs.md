@@ -122,3 +122,24 @@ The ordered path and content inventory has SHA-256
 The 615 application modules had 2,419 direct local import edges, zero
 unresolved targets and zero cycles. The ordered edge SHA-256 was
 `9e9edf4955aeb3a16c79981d2891fbf40ea1b010a5ca0db931ec6cf69013cc7b`.
+
+The `bf325e27cd86707c93aa81f91eaed6a2221c64d4` CPU checkpoint completed
+12,497 cases from the same 1,012 tracked test files in eight groups. It
+reported 12,409 passes, 80 skips, eight matching original-input failures
+and zero errors. The combined JUnit receipt SHA-256 was
+`dfb73fbe50a6bfec063d2b477baa371d3ec31fe39cace927a69655c2a8f73273`.
+Each failed case matched the previous checkpoint's module and test name.
+
+CPython 3.11.18 compiled all 2,218 tracked Python files at that revision.
+The ordered path and content inventory has SHA-256
+`ef864c730fdd4460a47526563807f2ea57974890d5b85cac1c6f663ec8c9cea4`.
+The 615 application modules had 2,421 direct local import edges, zero
+unresolved targets and zero cycles. The ordered edge SHA-256 was
+`e609012483c40e15b62b49960a57be09c231bd182d7dceddca570519b1b28e5c`.
+
+The hosted Linux job for `5ed137d9` reported 12,408 passes, 98 skips, eight
+matching failures and zero errors in its pytest progress. Each of the
+eight reported identities matched the local JUnit. The changed-line job
+covered all five measured lines. The Windows native and installed wheel
+smoke jobs passed on the same revision.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173718)

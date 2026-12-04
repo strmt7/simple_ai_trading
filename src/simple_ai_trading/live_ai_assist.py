@@ -30,6 +30,7 @@ from .meta_label import (
     META_LABEL_EVIDENCE_SCHEMA_VERSION,
     META_LABEL_MINIMUM_ACTION_SAMPLES,
 )
+from .runtime_control import RuntimeControlBlocked, _CrossProcessFileLock
 from .transport_security import validate_local_http_base_url
 
 
@@ -1026,6 +1027,10 @@ def _failed_decision(reason: str) -> LiveAIEntryDecision:
     )
 
 
+def _failed_review(case_id: str, reason: str) -> LiveAIEntryReview:
+    return LiveAIEntryReview(case_id, "shadow_failure", _failed_decision(reason), 0.0)
+
+
 def _audit_case_and_decision(
     record: Mapping[str, object],
     *,
@@ -1244,14 +1249,49 @@ def load_live_ai_entry_audit(path: Path) -> tuple[dict[str, object], ...]:
 
 class _HashChainedReviewLog:
     def __init__(self, path: Path) -> None:
-        self.path = Path(path)
+        self.path = Path(path).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.interlock = _CrossProcessFileLock(
+            self.path.with_name(self.path.name + ".lock"), timeout_seconds=0.0
+        )
         self.previous_sha256 = _ZERO_SHA256
         self._case_ids: set[str] = set()
+        self._file_state: tuple[int, int, int, int, int] | None = None
+        self.refresh()
+
+    def _stat(self) -> tuple[int, int, int, int, int] | None:
+        try:
+            stat = self.path.stat()
+        except FileNotFoundError:
+            return None
+        return (
+            stat.st_dev,
+            stat.st_ino,
+            stat.st_size,
+            stat.st_mtime_ns,
+            stat.st_ctime_ns,
+        )
+
+    def refresh(self) -> None:
+        """Verify changed audit bytes and preserve the previously verified tip."""
+        state = self._stat()
+        if state == self._file_state:
+            return
+        case_ids: set[str] = set()
+        tip = _ZERO_SHA256
+        old_tip_present = self.previous_sha256 == _ZERO_SHA256
         for record in _iter_verified_live_ai_entry_audit(
-            _read_live_ai_entry_audit(self.path), case_ids=self._case_ids
+            _read_live_ai_entry_audit(self.path), case_ids=case_ids
         ):
-            self.previous_sha256 = str(record["record_sha256"])
+            tip = str(record["record_sha256"])
+            old_tip_present |= tip == self.previous_sha256
+        if not old_tip_present or state != self._stat():
+            raise ValueError(
+                "AI entry audit lost its verified tip or changed during verification"
+            )
+        self._case_ids = case_ids
+        self.previous_sha256 = tip
+        self._file_state = state
 
     def contains(self, case_id: str) -> bool:
         return case_id in self._case_ids
@@ -1261,6 +1301,7 @@ class _HashChainedReviewLog:
     ) -> None:
         if review.decision is None:
             raise ValueError("pending AI reviews cannot be audited as completed")
+        self.refresh()
         if self.contains(case.case_id):
             raise ValueError("AI review case is already recorded")
         unsigned = {
@@ -1281,6 +1322,7 @@ class _HashChainedReviewLog:
             os.fsync(handle.fileno())
         self.previous_sha256 = record_sha
         self._case_ids.add(case.case_id)
+        self._file_state = self._stat()
 
 
 class AsyncLiveAIEntryReviewer:
@@ -1294,6 +1336,18 @@ class AsyncLiveAIEntryReviewer:
         clock: Callable[[], float] = time.time,
         perf_counter: Callable[[], float] = time.perf_counter,
     ) -> None:
+        """Create a reviewer with a verified local audit and a lazy worker.
+
+        Args:
+            provider: Callable that supplies a decision for an exact case.
+            audit_path: JSON Lines journal shared by reviewers of this profile.
+            clock: Wall clock used for recorded completion times in seconds.
+            perf_counter: Monotonic clock used for elapsed provider time.
+
+        Raises:
+            OSError: The local audit cannot be read.
+            ValueError: A retained audit record or chain link is invalid.
+        """
         self._provider = provider
         self._clock = clock
         self._perf_counter = perf_counter
@@ -1317,22 +1371,20 @@ class AsyncLiveAIEntryReviewer:
         self._thread.start()
 
     def review(self, case: LiveAIEntryCase) -> LiveAIEntryReview:
+        """Submit or inspect an exact case without waiting for the provider.
+
+        Args:
+            case: Validated shadow evidence for one model proposal.
+
+        Returns:
+            The completed result, pending status, or reason the case was declined.
+        """
         case.validated()
         with self._condition:
             if self._closed:
-                return LiveAIEntryReview(
-                    case.case_id,
-                    "shadow_failure",
-                    _failed_decision("reviewer closed"),
-                    0.0,
-                )
+                return _failed_review(case.case_id, "reviewer closed")
             if self._fatal_reason:
-                return LiveAIEntryReview(
-                    case.case_id,
-                    "shadow_failure",
-                    _failed_decision(self._fatal_reason),
-                    0.0,
-                )
+                return _failed_review(case.case_id, self._fatal_reason)
             completed = self._completed.get(case.case_id)
             if completed is not None:
                 return completed
@@ -1341,23 +1393,68 @@ class AsyncLiveAIEntryReviewer:
             ):
                 return LiveAIEntryReview(case.case_id, "shadow_pending", None, 0.0)
             if self._audit.contains(case.case_id):
-                return LiveAIEntryReview(
-                    case.case_id,
-                    "shadow_failure",
-                    _failed_decision("review already recorded in the local audit"),
-                    0.0,
+                return _failed_review(
+                    case.case_id, "review already recorded in the local audit"
                 )
             if self._next_case is not None:
-                return LiveAIEntryReview(
-                    case.case_id,
-                    "shadow_failure",
-                    _failed_decision("review queue full; case was not submitted"),
-                    0.0,
+                return _failed_review(
+                    case.case_id, "review queue full; case was not submitted"
                 )
             self._next_case = case
             self._ensure_worker_locked()
             self._condition.notify_all()
             return LiveAIEntryReview(case.case_id, "shadow_pending", None, 0.0)
+
+    def _review_case(self, case: LiveAIEntryCase) -> tuple[LiveAIEntryReview, str]:
+        """Run one provider call and record its outcome under the audit lock."""
+        started = self._perf_counter()
+        try:
+            decision = self._provider(case)
+            if not isinstance(decision, LiveAIEntryDecision):
+                raise TypeError("AI entry provider returned an invalid decision type")
+            decision.validated_for(case)
+        except Exception as exc:  # noqa: BLE001 - provider failures are fail-closed evidence
+            decision = _failed_decision(f"{type(exc).__name__}: {exc}")
+        latency = max(0.0, float(self._perf_counter() - started))
+        status = (
+            "shadow_failure"
+            if not decision.valid
+            else {
+                "approve": "shadow_approve",
+                "veto": "shadow_veto",
+                "cooldown": "shadow_cooldown",
+            }[decision.action]
+        )
+        completed_at_ms = 0
+        try:
+            clock_ms = self._clock() * 1000
+            if not math.isfinite(clock_ms) or clock_ms < max(1, case.observed_at_ms):
+                raise ValueError("AI entry audit completion time is invalid")
+            completed_at_ms = int(clock_ms)
+            review = LiveAIEntryReview(
+                case.case_id,
+                status,
+                decision,
+                latency,
+                completed_at_ms,
+            )
+            self._audit.append(
+                case=case,
+                review=review,
+                completed_at_ms=completed_at_ms,
+            )
+        except Exception as exc:  # noqa: BLE001 - corrupt audit blocks further AI evidence
+            review = LiveAIEntryReview(
+                case.case_id,
+                "shadow_failure",
+                _failed_decision(f"audit:{type(exc).__name__}: {exc}"),
+                latency,
+                completed_at_ms,
+            )
+            fatal_reason = review.reason
+        else:
+            fatal_reason = ""
+        return review, fatal_reason
 
     def _worker(self) -> None:
         while True:
@@ -1372,57 +1469,25 @@ class AsyncLiveAIEntryReviewer:
                 if case is None:
                     continue
                 self._active_case_id = case.case_id
-            started = self._perf_counter()
+            fatal_reason = ""
             try:
-                decision = self._provider(case)
-                if not isinstance(decision, LiveAIEntryDecision):
-                    raise TypeError(
-                        "AI entry provider returned an invalid decision type"
-                    )
-                decision.validated_for(case)
-            except Exception as exc:  # noqa: BLE001 - provider failures are fail-closed evidence
-                decision = _failed_decision(f"{type(exc).__name__}: {exc}")
-            latency = max(0.0, float(self._perf_counter() - started))
-            status = (
-                "shadow_failure"
-                if not decision.valid
-                else {
-                    "approve": "shadow_approve",
-                    "veto": "shadow_veto",
-                    "cooldown": "shadow_cooldown",
-                }[decision.action]
-            )
-            completed_at_ms = 0
-            try:
-                clock_ms = self._clock() * 1000
-                if not math.isfinite(clock_ms) or clock_ms < max(
-                    1, case.observed_at_ms
-                ):
-                    raise ValueError("AI entry audit completion time is invalid")
-                completed_at_ms = int(clock_ms)
-                review = LiveAIEntryReview(
-                    case.case_id,
-                    status,
-                    decision,
-                    latency,
-                    completed_at_ms,
+                with self._audit.interlock:
+                    self._audit.refresh()
+                    if self._audit.contains(case.case_id):
+                        review = _failed_review(
+                            case.case_id, "review already recorded in the local audit"
+                        )
+                    else:
+                        review, fatal_reason = self._review_case(case)
+            except RuntimeControlBlocked:
+                review = _failed_review(
+                    case.case_id, "review audit is busy; case was not submitted"
                 )
-                self._audit.append(
-                    case=case,
-                    review=review,
-                    completed_at_ms=completed_at_ms,
-                )
-            except Exception as exc:  # noqa: BLE001 - corrupt audit blocks further AI evidence
-                review = LiveAIEntryReview(
-                    case.case_id,
-                    "shadow_failure",
-                    _failed_decision(f"audit:{type(exc).__name__}: {exc}"),
-                    latency,
-                    completed_at_ms,
+            except (OSError, ValueError) as exc:
+                review = _failed_review(
+                    case.case_id, f"audit:{type(exc).__name__}: {exc}"
                 )
                 fatal_reason = review.reason
-            else:
-                fatal_reason = ""
             with self._condition:
                 self._active_case_id = ""
                 self._completed[case.case_id] = review
@@ -1434,6 +1499,14 @@ class AsyncLiveAIEntryReviewer:
                 self._condition.notify_all()
 
     def close(self, timeout_seconds: float = 0.25) -> bool:
+        """Stop accepting cases and wait briefly for active work.
+
+        Args:
+            timeout_seconds: Maximum wait for the worker after dropping queued work.
+
+        Returns:
+            True when the worker has stopped.
+        """
         with self._condition:
             self._closed = True
             self._next_case = None

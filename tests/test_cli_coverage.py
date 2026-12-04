@@ -11766,6 +11766,77 @@ def test_command_autonomous_start_success_error_and_client_failure(
     assert "blocked by AI governance: review model differs" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("custom_profile", [False, True])
+def test_autonomous_shadow_audit_uses_the_selected_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, custom_profile: bool
+) -> None:
+    from simple_ai_trading import ai_start_gate, autonomous
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        lambda: RuntimeConfig(
+            testnet=True, dry_run=True, market_type="spot", interval="1m"
+        ),
+    )
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli,
+        "_build_autonomous_decision_fn",
+        lambda **_kwargs: (lambda *_args: None, None, None),
+    )
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(
+        ai_start_gate,
+        "evaluate_ai_start_gate",
+        lambda *_args, **_kwargs: ai_start_gate.AIStartGateReport(
+            status="active",
+            allowed=True,
+            active=True,
+            reason="synthetic readiness",
+            review_path="review.json",
+            review_sha256="b" * 64,
+            model="qwen3:8b",
+            model_digest="a" * 64,
+            model_metadata_sha256="c" * 64,
+            model_parameter_count=8_200_000_000,
+            model_parameter_size="8.2B",
+            terminal_model_fingerprint="d" * 64,
+        ),
+    )
+    selected = tmp_path / "selected" if custom_profile else None
+    expected = selected or tmp_path / "data" / "autonomous"
+    observed: list[Path] = []
+
+    def fake_run_loop(_client, _runtime, _strategy, config, *, decision_fn):
+        assert Path(config.positions_root).resolve() == expected
+        observed.append(decision_fn._reviewer._audit.path.resolve())
+        assert decision_fn.close()
+        return autonomous.LoopResult(
+            iterations=1,
+            final_state=autonomous.STATE_STOPPED,
+            heartbeats_written=0,
+            closed_trades=0,
+            opened_trades=0,
+            skipped_entries=0,
+            exit_reason="max-iterations",
+        )
+
+    monkeypatch.setattr(autonomous, "run_loop", fake_run_loop)
+    args = argparse.Namespace(
+        action="start",
+        objective="default",
+        paper=True,
+        data_dir=selected,
+        poll_seconds=1.0,
+        ai_timeout=0.1,
+        iterations=1,
+    )
+    assert cli.command_autonomous(args) == 0
+    assert observed == [expected / "ai-entry-reviews.jsonl"]
+
+
 def _owned_live_scenario(
     monkeypatch, root: Path, *, mode="open", partial=False, crash=False
 ):
