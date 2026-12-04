@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from decimal import Decimal
 from hashlib import sha256
 
@@ -72,6 +72,36 @@ def test_broker_closes_its_journal_when_connection_setup_fails(tmp_path, monkeyp
         )
 
     assert closed == [True]
+
+
+@pytest.mark.parametrize(
+    ("change", "diagnostic"),
+    [({"entry_price": 99.0}, "entry price"), ({"entry_fees": 0.0}, "entry fees")],
+)
+def test_paper_broker_refuses_close_against_a_different_opening_basis(
+    tmp_path,
+    change,
+    diagnostic,
+) -> None:
+    client = _BookClient(
+        [
+            _book(bid="99", bid_qty="4", ask="100", ask_qty="1"),
+            _book(bid="99", bid_qty="1", ask="100", ask_qty="4"),
+        ]
+    )
+    with BinancePaperBroker(
+        tmp_path / "paper.duckdb",
+        client,
+        market_type="futures",
+        taker_fee_bps=10,
+    ) as broker:
+        opened, _ = broker.open_position(_position())
+        assert opened is not None
+        before = broker.journal.reconcile(broker.venue)
+        with pytest.raises(ValueError, match=diagnostic):
+            broker.close_position(replace(opened, **change), reason="paper close")
+        assert broker.journal.reconcile(broker.venue) == before
+    assert client.calls == ["BTCUSDT"]
 
 
 def test_broker_opens_and_closes_from_real_bbo_with_net_fees(tmp_path) -> None:
@@ -717,6 +747,38 @@ def _retained_paper_close_fixture(tmp_path, quantity):
         expected_event_sha256=evidence.event_sha256,
     )
     return store, journal, client, expected, kwargs
+
+
+@pytest.mark.parametrize(
+    ("change", "diagnostic"),
+    [({"entry_price": 99.0}, "entry price"), ({"entry_fees": 0.0}, "entry fees")],
+)
+def test_retained_paper_close_application_qualifies_the_opening_basis(
+    tmp_path,
+    change,
+    diagnostic,
+) -> None:
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_STOPPING
+    from simple_ai_trading.binance_paper import inspect_binance_paper_positions
+    from simple_ai_trading.paper_close_recovery import apply_paper_close_recovery
+
+    store, journal, client, _, kwargs = _retained_paper_close_fixture(tmp_path, 2.0)
+    (position,), _ = store.load_snapshot(strict=True)
+    store.record_open(replace(position, **change))
+    review = inspect_binance_paper_positions(store, journal, market_type="futures")
+    assert review.position_pair_sha256
+    assert len(review.retained_close_evidence) == 1
+    kwargs["expected_position_pair_sha256"] = review.position_pair_sha256
+
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_STOPPING, execution="paper")
+    before = {path: path.read_bytes() for path in (journal, store.open_path)}
+    with pytest.raises(ValueError, match=diagnostic):
+        apply_paper_close_recovery(store, **kwargs)
+    assert {path: path.read_bytes() for path in before} == before
+    assert not store.ledger_path.exists()
+    assert marker.state() == STATE_STOPPING
+    assert client.calls == ["BTCUSDT", "BTCUSDT"]
 
 
 @pytest.mark.parametrize("quantity", [1.0, 2.0])

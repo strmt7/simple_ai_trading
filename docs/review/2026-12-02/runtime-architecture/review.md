@@ -3694,3 +3694,38 @@ The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `f8f3d4df829db1551310bf3a2b4f94d16d9fa06f478fe69b96ec20bf5d92c436` |
 | Wheel SHA-256 | `3fba1bb0c2f110f2c9ede900265fa38bf2192871f00adeaa1cf7c9535775115b` |
 | Source distribution SHA-256 | `ed841fff33194d7605463fedc75613ae5c7eff741b7423000776b626a7d7ff5d` |
+
+## Qualify the retained Binance paper opening basis
+
+Ordinary paper close verifies the lot's entry price and remaining share
+of the original entry fees against the verified opening fill before
+reading the next book. Explicit recovery verifies the same amounts before
+publishing the position pair. Partial reductions keep the proportional
+entry fee on the remaining quantity.
+
+1. Open a synthetic lot with a known price and fee. Change one amount in
+   the local position with its identity and quantity intact. Verify the
+   close reports the disagreement before reading another book or
+   appending a close intent.
+2. Keep a retained partial close. Select its exact event and fresh
+   position-pair digest after changing either entry field. Under paper
+   Stop, verify rejection preserves the position, journal and marker.
+3. Repeat with a qualified lot. Confirm the partial close retains its
+   correct remaining entry fee, the next close consumes that basis and a
+   retry of an already applied recovery preserves the original receipt.
+
+The parent accepted the altered local price or fee in all four cases.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 115 paper cases with zero failures, errors or skips. Ten more
+autonomous caller cases passed on both source Python versions. All ten
+changed executable lines had coverage and the wheel matched 617 source
+modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Binance paper broker Git blob | `53df6061df0bd7cd49510f9b0534fc2898ffd468` |
+| Paper recovery Git blob | `7376fc2f08ba4e2c56db8d63fcba2d0719fd60ec` |
+| Baseline JUnit SHA-256 | `2b9acc99da22d09dffc542f2dec453b25838243aa0f89a749853cbeffbddec0a` |
+| Source JUnit SHA-256 | `a04a533927fc122ee1aac31af8cbc95ca420d3e1b9310a46f67200be9f070c52` |
+| Wheel SHA-256 | `ea98ce7959b8fe87dd6339c6a1dd521b19878b044627e7d445fe79b5749aadd0` |
+| Source distribution SHA-256 | `626820036dc2cf986f3d91b6535b59fff6dfe667eedab6cb0c898abf3ccc1cc3` |

@@ -486,6 +486,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    original venue, symbol, side, quantity and native fee unit before
    reconstructing the aggregate. Keep the report unresolved when more than
    one retained fill could explain the discrepancy.
+   Change the local entry price or fee while retaining the same owned
+   quantity. Verify ordinary and recovered paper closes both require
+   the original journal's entry price and proportional remaining fee.
+   [Opening basis verification](review/2026-12-02/runtime-architecture/review.md#qualify-the-retained-binance-paper-opening-basis)
 3. Use `recover-paper-close --apply` under paper Stop with the reviewed child
    intent and both SHA-256 digests. The paired writer checks the open and
    closed bytes again before replacing them. Reapplying the same intent and

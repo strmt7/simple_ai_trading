@@ -16,6 +16,7 @@ from .binance_paper import (
     BinancePaperPositionReader,
     project_paper_close,
     read_binance_paper_journal,
+    validate_paper_close_basis,
 )
 from .paper_execution import PaperOrderIntent, PaperOrderSnapshot
 from .position_transactions import position_transaction
@@ -262,6 +263,9 @@ def apply_paper_close_recovery(
             raise ValueError(
                 "The retained paper close facts differ from their owned lot."
             )
+        validate_paper_close_basis(
+            position, journal.current(intent.parent_inventory_id)
+        )
         trade = project_paper_close(
             position,
             opening_intent_id=intent.parent_inventory_id,

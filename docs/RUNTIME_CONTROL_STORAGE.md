@@ -270,6 +270,12 @@ The command returns `applied` when it saves the reviewed fill or
 receipts bind its position identity, quantities, prices, fees and PnL.
 For an older receipt, recovery checks the retained fill, opening price
 and recorded cash arithmetic.
+Before a new projection, recovery checks the local entry price and
+remaining entry fees against the opening fill. The same check runs before
+a regular paper close reads its next book. A mismatch retains the
+original records for reconciliation.
+[Opening basis verification](review/2026-12-02/runtime-architecture/review.md#qualify-the-retained-binance-paper-opening-basis)
+
 An unavailable response exits with status 2. A different event, changed
 position pair, unresolved signed obligation or missing paper Stop
 retains the original close for reconciliation. The original paper journal

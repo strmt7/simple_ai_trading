@@ -19,6 +19,7 @@ from .paper_execution import (
     PaperExecutionResult,
     PaperOrderIntent,
     PaperOrderJournal,
+    PaperOrderSnapshot,
     PaperReconciliationReport,
     binance_book_ticker_snapshot,
     paper_intent_id,
@@ -473,6 +474,19 @@ class BinancePaperBroker(BinancePaperPositionReader):
         *,
         reason: str,
     ) -> tuple[ClosedTrade | None, PaperExecutionResult]:
+        """Simulate a close against the verified opening and current book.
+
+        Args:
+            position: Local projection of the owned paper opening.
+            reason: Operator or strategy reason attached to the close.
+
+        Returns:
+            Any closed fill and the paper order outcome.
+
+        Raises:
+            ValueError: The position, opening basis, book or execution is invalid.
+            OSError: Market evidence is unavailable.
+        """
         if not position.dry_run or position.owner != BOT_OWNER:
             raise ValueError("Binance paper close requires bot-owned paper position")
         if str(position.market_type).strip().lower() != self.market_type:
@@ -501,6 +515,7 @@ class BinancePaperBroker(BinancePaperPositionReader):
         tolerance = max(Decimal("0.000000000001"), position_quantity * Decimal("1e-8"))
         if abs(position_quantity - owned.remaining_quantity) > tolerance:
             raise ValueError("paper position quantity does not match owned inventory")
+        validate_paper_close_basis(position, self.journal.current(opening_intent_id))
         observed = self._capture_book(position.symbol)
         side = "SELL" if str(position.side).upper() == "LONG" else "BUY"
         levels = observed.book.bids if side == "SELL" else observed.book.asks
@@ -550,6 +565,32 @@ class BinancePaperBroker(BinancePaperPositionReader):
             reason=reason,
         )
         return trade, result
+
+
+def validate_paper_close_basis(
+    position: OpenPosition, opening: PaperOrderSnapshot
+) -> None:
+    """Check a local lot's basis against its retained Binance opening fill.
+
+    Args:
+        position: Owned Binance paper lot immediately before the close.
+        opening: Verified execution snapshot for the original opening order.
+
+    Raises:
+        ValueError: The opening has no fill, or its price or proportional
+            remaining fee disagrees with the local projection.
+    """
+    opened_quantity = float(opening.cumulative_filled_quantity)
+    if opened_quantity <= 0 or position.entry_price != float(
+        opening.average_fill_price
+    ):
+        raise ValueError("paper position entry price differs from the opening fill")
+    remaining_share = min(1.0, position.qty / opened_quantity)
+    expected_fees = float(opening.cumulative_fee_quote) * remaining_share
+    if not math.isclose(position.entry_fees, expected_fees):
+        raise ValueError(
+            "paper position entry fees differ from the remaining opening fees"
+        )
 
 
 def project_paper_close(
