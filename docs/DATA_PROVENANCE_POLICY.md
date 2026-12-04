@@ -115,6 +115,11 @@ milliseconds. A date-only upper bound includes the final millisecond of
 that UTC day. Each run publishes a separate report under `data/backtests`.
 [Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
 
+Tuning uses the same date, datetime and epoch formats to select candle
+opens. Its local data, window and row-count checks run before any optional
+futures leverage lookup.
+[Tuning window verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-tuning-windows-before-the-leverage-lookup)
+
 Backtest reports use strict JSON. A starting balance outside the finite
 numeric range fails before input loading. A nonfinite result fails before
 the report is published.

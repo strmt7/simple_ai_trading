@@ -633,6 +633,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candle readers discard it and the panel counts a gap in its otherwise
    continuous series.
    [Local candle integrity verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
+   Tune with an offset datetime and an epoch millisecond bound. Verify
+   the inclusive candle-open selection. Submit an invalid local input
+   and confirm the command exits before any futures leverage lookup.
+   [Tuning window verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-tuning-windows-before-the-leverage-lookup)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

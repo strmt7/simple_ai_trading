@@ -121,7 +121,7 @@ from .config import (
 )
 from .dashboard import DashboardSnapshot, load_artifact_preview, render_dashboard
 from . import data_workflows
-from .data_coverage import describe_candle_coverage
+from .data_coverage import describe_candle_coverage, parse_evidence_timestamp_ms
 from .data_downloader import MarketDataSyncConfig, render_sync_result, sync_market_data
 from .features import (
     FEATURE_NAMES,
@@ -2340,8 +2340,8 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
                 FormField("input", "Tune input path", "data/historical_market.json"),
                 FormField("window_mode", "Window mode [all/lookback/range]", "all"),
                 FormField("lookback_days", "Lookback days", "30"),
-                FormField("from_date", "From date YYYY-MM-DD", ""),
-                FormField("to_date", "To date YYYY-MM-DD", ""),
+                FormField("from_date", "From candle open (ISO date or time)", ""),
+                FormField("to_date", "To candle open (ISO date or time)", ""),
                 FormField("save_best", "Persist the best strategy [yes/no]", "no"),
                 FormField("min_risk", "Minimum risk", "0.002"),
                 FormField("max_risk", "Maximum risk", "0.02"),
@@ -3107,13 +3107,6 @@ def _load_rows_for_command(path: str, *, label: str) -> list[Candle] | None:
         return None
 
 
-def _parse_date_boundary(raw: str, *, end_of_day: bool) -> int:
-    dt = datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-    if end_of_day:
-        dt = dt + timedelta(days=1) - timedelta(milliseconds=1)
-    return int(dt.timestamp() * 1000)
-
-
 def _filter_candles_for_time_window(  # skipcq: PY-R1000
     candles: Sequence[Candle],
     *,
@@ -3121,17 +3114,27 @@ def _filter_candles_for_time_window(  # skipcq: PY-R1000
     from_date: str | None = None,
     to_date: str | None = None,
 ) -> list[Candle]:
+    """Select tuning candles by their inclusive open times.
+
+    Args:
+        candles: Source candles in their original order.
+        lookback_days: Optional whole-day window measured from the latest close.
+        from_date: Lower bound as an ISO date, datetime or epoch milliseconds.
+        to_date: Upper bound in the same formats. A date includes its entire UTC day.
+
+    Returns:
+        The candles inside the requested window in their original order.
+
+    Raises:
+        ValueError: The selected window is malformed, conflicting or reversed.
+    """
     if lookback_days is not None and lookback_days <= 0:
         raise ValueError("lookback_days must be > 0")
     if lookback_days is not None and (from_date or to_date):
         raise ValueError("lookback_days cannot be combined with from_date/to_date")
 
-    start_ms: int | None = None
-    end_ms: int | None = None
-    if from_date:
-        start_ms = _parse_date_boundary(from_date, end_of_day=False)
-    if to_date:
-        end_ms = _parse_date_boundary(to_date, end_of_day=True)
+    start_ms = parse_evidence_timestamp_ms(from_date)
+    end_ms = parse_evidence_timestamp_ms(to_date, end_of_day=True)
     if start_ms is not None and end_ms is not None and start_ms > end_ms:
         raise ValueError("from_date must be <= to_date")
 
@@ -10771,15 +10774,6 @@ def command_train(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     cfg = load_strategy()
     runtime = load_runtime()
-    max_leverage = MAX_AUTONOMOUS_LEVERAGE
-    if runtime.market_type == "futures" and runtime.api_key and runtime.api_secret:
-        try:
-            client = _build_client(runtime)
-            max_leverage = min(
-                MAX_AUTONOMOUS_LEVERAGE, float(client.get_max_leverage(runtime.symbol))
-            )
-        except BinanceAPIError:
-            max_leverage = MAX_AUTONOMOUS_LEVERAGE
     candles = _load_rows_for_command(args.input, label="Tune data load failed")
     if candles is None:
         return 2
@@ -10807,6 +10801,15 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     if len(rows) < 40:
         print("Need more data rows to run tuning")
         return 2
+    max_leverage = MAX_AUTONOMOUS_LEVERAGE
+    if runtime.market_type == "futures" and runtime.api_key and runtime.api_secret:
+        try:
+            client = _build_client(runtime)
+            max_leverage = min(
+                MAX_AUTONOMOUS_LEVERAGE, float(client.get_max_leverage(runtime.symbol))
+            )
+        except BinanceAPIError:
+            max_leverage = MAX_AUTONOMOUS_LEVERAGE
 
     split = max(10, int(len(rows) * 0.7))
     train_rows = rows[:split]

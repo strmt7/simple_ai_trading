@@ -1974,3 +1974,39 @@ The package archives agreed on 617 application modules.
 | Parse rehearsal SHA-256 | `7be41bff324a219fd9089073f9c2639eb5d4400f06247414e7dc06a57369c66f` |
 | Wheel SHA-256 | `145f95a2b84082dfb98fb5a57af5484a19192c8b1ecfa01505f002c8faf769ab` |
 | Source distribution SHA-256 | `43e197c53e94e8e1ae5ff9f6dd09cd391756dfb28f19cc2fda5f9e6dd9e0c139` |
+
+## Qualify tuning windows before the leverage lookup
+
+The tuning command applies inclusive bounds to candle opens with the
+shared UTC parser. It validates local data, bounds, compute settings and
+row count before an optional futures leverage lookup. The generated
+Windows command contract describes the same date formats and clock.
+
+1. Select the same candle open using an offset datetime and an integer
+   epoch millisecond boundary. Confirm its later close stays in the
+   selected dataset. Verify the last day of year 9999 parses as a
+   date-only upper bound.
+2. Provide an invalid file, invalid window, invalid compute name and too
+   few rows. Confirm each exit occurs before the mocked leverage lookup.
+   The parent performed the lookup in all four cases.
+3. Tune a valid synthetic series with a mocked venue cap. Confirm the
+   cap reaches the candidate strategy. Repeat with a failed lookup and
+   confirm the requested leverage remains subject to the local cap.
+
+The parent failed all five focused regression cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 17 selected cases
+with zero failures, errors or skips. All 21 changed executable lines had
+coverage. The package archives agreed on 617 application modules. The
+regenerated Windows header passed a C++17 syntax check.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `926e3ed601ed6b2d4e6e467473784bfffd3434e6` |
+| CLI parser Git blob | `6a289673c40b39f4ff389612150fe61bb1903ce9` |
+| Native command header Git blob | `1992ebc4c79c8c0804856c00e69b19dd399f12b3` |
+| Baseline JUnit SHA-256 | `f7b2fc98a5607c4c519783fb268c90e474800c3c3bca3ec3d8a1c07956446ffe` |
+| Source JUnit SHA-256 | `7e164d705ae0d5e4b66b6b4d5974e8271b800777ab2b855484bd85e74475d552` |
+| Locked Python JUnit SHA-256 | `d5c7fddd25fedcf3635449a3dfbb3640cdc83bb2d362245440376d1cf26835fa` |
+| Installed Python JUnit SHA-256 | `4de2b73dc06b31ba9f9b75338d3914f09a9b0c6e996012df3391b2e2bfc6d13c` |
+| Wheel SHA-256 | `299e8d16193a7fce21a7ade638eacd5411d28605a7d1e42fcf645f9838767855` |
+| Source distribution SHA-256 | `2947523e551671de41d555314168d9379ec1a89eb53ee938b1c35e9f5b43453d` |

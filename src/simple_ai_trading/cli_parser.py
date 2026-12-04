@@ -2013,12 +2013,12 @@ def build_legacy_parser(
     parser_tune.add_argument(
         "--from-date",
         default=None,
-        help="inclusive start date for tuning window (YYYY-MM-DD)",
+        help="inclusive candle open lower bound as ISO date, datetime or epoch milliseconds",
     )
     parser_tune.add_argument(
         "--to-date",
         default=None,
-        help="inclusive end date for tuning window (YYYY-MM-DD)",
+        help="inclusive candle open upper bound; an ISO date includes the full UTC day",
     )
     parser_tune.set_defaults(func=resolve_handler("command_tune"))
 

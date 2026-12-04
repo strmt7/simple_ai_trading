@@ -1416,6 +1416,31 @@ def test_filter_candles_for_time_window_handles_lookback_and_ranges() -> None:
     assert len(ranged) == 1
 
 
+def test_tuning_window_accepts_offset_and_epoch_bounds_on_candle_opens() -> None:
+    start = 1_704_067_200_000
+    candles = [
+        Candle(
+            open_time=start + index * 60_000,
+            close_time=start + (index + 1) * 60_000 - 1,
+            open=1.0,
+            high=1.0,
+            low=1.0,
+            close=1.0,
+            volume=1.0,
+        )
+        for index in range(3)
+    ]
+
+    selected = _filter_candles_for_time_window(
+        candles,
+        from_date="2023-12-31T19:01:00-05:00",
+        to_date=str(start + 60_000),
+    )
+
+    assert selected == candles[1:2]
+    assert _filter_candles_for_time_window(candles, to_date="9999-12-31") == candles
+
+
 def test_filter_candles_for_time_window_rejects_invalid_inputs() -> None:
     candles = []
     try:

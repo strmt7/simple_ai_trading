@@ -5804,6 +5804,96 @@ def test_command_backtest_rejects_bad_json_input(tmp_path, monkeypatch) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("data", "Tune data load failed"),
+        ("window", "Tune window invalid"),
+        ("settings", "Tune settings invalid"),
+        ("rows", "Need more data rows"),
+    ],
+)
+def test_tune_checks_local_inputs_before_futures_lookup(
+    tmp_path, monkeypatch, capsys, failure: str, message: str
+) -> None:
+    runtime = RuntimeConfig(
+        market_type="futures", api_key="fixture-key", api_secret="fixture-secret"
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    requests = []
+
+    class Client:
+        def get_max_leverage(self, symbol):
+            requests.append(symbol)
+            return 10.0
+
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: Client())
+
+    history = tmp_path / "history.json"
+    history.write_text("{}" if failure == "data" else "[]", encoding="utf-8")
+    args = argparse.Namespace(
+        input=str(history),
+        from_date="invalid" if failure == "window" else None,
+        compute_backend="invalid" if failure == "settings" else "cpu",
+    )
+    assert cli.command_tune(args) == 2
+    result = capsys.readouterr()
+    assert message in result.err + result.out
+    assert requests == []
+
+
+@pytest.mark.parametrize(("venue_cap", "expected"), [(3.0, 3.0), (None, 5.0)])
+def test_tune_uses_futures_leverage_for_eligible_local_data(
+    monkeypatch, venue_cap: float | None, expected: float
+) -> None:
+    runtime = RuntimeConfig(
+        market_type="futures", api_key="fixture-key", api_secret="fixture-secret"
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(240)
+    )
+    requests = []
+    leverage = []
+
+    class Client:
+        def get_max_leverage(self, symbol):
+            requests.append(symbol)
+            if venue_cap is None:
+                raise BinanceAPIError("fixture leverage lookup failed")
+            return venue_cap
+
+    def backtest(_rows, _model, strategy, **_kwargs):
+        leverage.append(strategy.leverage)
+        return SimpleNamespace(realized_pnl=1.0, total_fees=0.0, closed_trades=1)
+
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: Client())
+    monkeypatch.setattr(cli, "train", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(cli, "run_backtest", backtest)
+    args = argparse.Namespace(
+        input="history.json",
+        compute_backend="cpu",
+        save_best=False,
+        steps=1,
+        min_risk=0.002,
+        max_risk=0.002,
+        min_leverage=5.0,
+        max_leverage=5.0,
+        min_threshold=0.6,
+        max_threshold=0.6,
+        min_take=0.02,
+        max_take=0.02,
+        min_stop=0.01,
+        max_stop=0.01,
+    )
+
+    assert cli.command_tune(args) == 0
+    assert requests == [runtime.symbol]
+    assert leverage == [expected]
+
+
 def test_command_tune_needs_more_rows(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())

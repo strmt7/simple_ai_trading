@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"032f44f441cc20cad5ac24ba9cd5abf37d1cf765aa63394c4da56dfc3763f72d";
+inline constexpr const wchar_t* kCommandContractSha256 = L"5e596447c44ad61eb955f1064f0876f58b9c848df2e9f17adb1d3259cbfd8c30";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1439,8 +1439,8 @@ inline constexpr CommandOptionSpec kOptions_tune[] = {
     {L"--compute-backend", L"compute_backend", L"auto, cpu, cuda, rocm, xpu, mps, directml", L"", L"", L"1", false, true, false},
     {L"--batch-size", L"batch_size", L"", L"8192", L"mini-batch size for accelerated tuning", L"1", false, true, false},
     {L"--lookback-days", L"lookback_days", L"", L"", L"use only the most recent N days of candles for tuning", L"1", false, true, false},
-    {L"--from-date", L"from_date", L"", L"", L"inclusive start date for tuning window (YYYY-MM-DD)", L"1", false, true, false},
-    {L"--to-date", L"to_date", L"", L"", L"inclusive end date for tuning window (YYYY-MM-DD)", L"1", false, true, false},
+    {L"--from-date", L"from_date", L"", L"", L"inclusive candle open lower bound as ISO date, datetime or epoch milliseconds", L"1", false, true, false},
+    {L"--to-date", L"to_date", L"", L"", L"inclusive candle open upper bound; an ISO date includes the full UTC day", L"1", false, true, false},
 };
 
 inline constexpr CommandOptionSpec kOptions_universe[] = {
