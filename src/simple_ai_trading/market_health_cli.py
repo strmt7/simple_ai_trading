@@ -10,7 +10,7 @@ import sys
 
 from .config import load_runtime
 from .data_coverage import iso_utc
-from .intervals import interval_milliseconds, utc_month_window
+from .intervals import interval_milliseconds, utc_month_window, validate_interval
 from .market_data import parse_market_integer
 from .market_history_health import (
     archives_overlapping_window,
@@ -28,11 +28,12 @@ def command_data_health(
 
     Args:
         args: Parsed database, series, inclusive epoch millisecond bounds,
-            coverage threshold and output options.
+            native candle interval, coverage threshold and output options.
         runtime: Runtime preferences already loaded by a calling adapter.
 
     Returns:
         Zero when all selected series qualify, or two when health blocks.
+        An unsupported market or interval blocks before opening SQLite.
         A series with invalid retained values reports its own failure.
     """
     if runtime is None:
@@ -56,6 +57,8 @@ def command_data_health(
     end_ms = getattr(args, "end_ms", None)
 
     try:
+        if market_filter not in ("spot", "futures"):
+            raise ValueError("market must be spot or futures")
         if start_ms is not None:
             start_ms = parse_market_integer(start_ms, field="start-ms")
         if end_ms is not None:
@@ -68,6 +71,7 @@ def command_data_health(
             0.995 if requested_coverage is None else requested_coverage
         )
         step_ms = interval_milliseconds(interval_filter)
+        validate_interval(interval_filter, market_filter)
     except ValueError as exc:
         print(f"data-health failed: {exc}", file=sys.stderr)
         return 2

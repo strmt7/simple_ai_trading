@@ -7,8 +7,10 @@ free-form notes that future agents can easily miss.
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import asdict, dataclass
 import json
+import sys
 
 
 RISK_LEVELS = ("conservative", "regular", "aggressive")
@@ -974,7 +976,18 @@ def model_families(
     risk_level: str | None = None,
     include_research: bool = True,
 ) -> tuple[ModelFamilyBlueprint, ...]:
-    """Return model-family blueprints, optionally filtered by risk level."""
+    """Select model families from the published blueprint.
+
+    Args:
+        risk_level: A supported risk name or its alias, or None for every level.
+        include_research: Include research candidates, depth-blocked and sandbox families.
+
+    Returns:
+        The selected family records in blueprint order.
+
+    Raises:
+        ValueError: The supplied risk name or alias is unknown.
+    """
 
     normalized_risk = _normalize_risk(risk_level) if risk_level else None
     values: list[ModelFamilyBlueprint] = []
@@ -1010,7 +1023,18 @@ def blueprint_payload(
     risk_level: str | None = None,
     include_research: bool = True,
 ) -> dict[str, object]:
-    """Return a JSON-serializable blueprint payload."""
+    """Build the JSON-compatible model and training blueprint.
+
+    Args:
+        risk_level: An optional risk profile for the family and risk selections.
+        include_research: Include research candidates in the selected families.
+
+    Returns:
+        The selected families and risk profiles with all training lanes and sources.
+
+    Raises:
+        ValueError: The supplied risk name or alias is unknown.
+    """
 
     normalized_risk = _normalize_risk(risk_level) if risk_level else None
     risks = [
@@ -1042,10 +1066,22 @@ def render_blueprint(
     risk_level: str | None = None,
     include_research: bool = True,
 ) -> str:
-    """Render the blueprint as a concise operator-readable table."""
+    """Render the model blueprint as an operator-readable table.
 
-    payload = blueprint_payload(risk_level=risk_level, include_research=include_research)
-    families = model_families(risk_level=risk_level, include_research=include_research)
+    Args:
+        risk_level: An optional risk profile for the family and risk sections.
+        include_research: Include research candidates in the family table.
+
+    Returns:
+        The family table, risk focus, training lanes and source-use policy.
+
+    Raises:
+        ValueError: The supplied risk name or alias is unknown.
+    """
+    normalized_risk = _normalize_risk(risk_level) if risk_level else None
+    families = model_families(
+        risk_level=normalized_risk, include_research=include_research
+    )
     lines = [
         "Model training blueprint",
         "Purpose: research-guided roadmap; not a profitability claim.",
@@ -1059,11 +1095,11 @@ def render_blueprint(
         )
     lines.append("")
     lines.append("Risk-level training focus")
-    for risk in payload["risk_blueprints"]:
-        if not isinstance(risk, dict):
+    for risk in RISK_BLUEPRINTS:
+        if normalized_risk is not None and risk.name != normalized_risk:
             continue
-        lines.append(f"- {risk['name']}: {risk['primary_focus']}")
-        lines.append(f"  acceptance: {risk['acceptance_bias']}")
+        lines.append(f"- {risk.name}: {risk.primary_focus}")
+        lines.append(f"  acceptance: {risk.acceptance_bias}")
     lines.append("")
     lines.append("Training lanes and promotion gates")
     for lane in TRAINING_LANES:
@@ -1135,13 +1171,53 @@ def dumps_blueprint(
     risk_level: str | None = None,
     include_research: bool = True,
 ) -> str:
-    """Serialize the blueprint with stable formatting for artifacts or CLI JSON."""
+    """Serialize the blueprint with stable formatting for artifacts or CLI JSON.
+
+    Args:
+        risk_level: An optional profile for family and risk selection.
+        include_research: Include research candidates in the selected families.
+
+    Returns:
+        Indented JSON with sorted keys.
+
+    Raises:
+        ValueError: The supplied risk name or alias is unknown.
+    """
 
     return json.dumps(
         blueprint_payload(risk_level=risk_level, include_research=include_research),
         indent=2,
         sort_keys=True,
     )
+
+
+def command_model_blueprint(args: argparse.Namespace) -> int:
+    """Print the model blueprint from its local metadata.
+
+    Args:
+        args: Selected risk level, research visibility, and JSON output options.
+
+    Returns:
+        Zero for a valid blueprint, or two when the blueprint or selection fails.
+    """
+    errors = validate_blueprint_contract()
+    if errors:
+        for error in errors:
+            print(f"model blueprint invalid: {error}", file=sys.stderr)
+        return 2
+    include_research = not bool(getattr(args, "implemented_only", False))
+    render = dumps_blueprint if getattr(args, "json", False) else render_blueprint
+    try:
+        print(
+            render(
+                risk_level=getattr(args, "risk_level", None),
+                include_research=include_research,
+            )
+        )
+    except ValueError as err:
+        print(f"model blueprint failed: {err}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _normalize_risk(value: str | None) -> str:
@@ -1164,6 +1240,7 @@ __all__ = [
     "RiskTrainingBlueprint",
     "TrainingLaneBlueprint",
     "blueprint_payload",
+    "command_model_blueprint",
     "dumps_blueprint",
     "model_families",
     "research_sources",

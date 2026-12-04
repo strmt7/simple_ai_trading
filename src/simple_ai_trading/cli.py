@@ -13843,37 +13843,17 @@ def _print_execution_profile_evidence(evidence: object) -> None:
 
 
 def command_model_blueprint(args: argparse.Namespace) -> int:
-    from .model_blueprint import (
-        dumps_blueprint,
-        render_blueprint,
-        validate_blueprint_contract,
-    )
+    """Run the standalone model blueprint command for legacy callers.
 
-    errors = validate_blueprint_contract()
-    if errors:
-        for error in errors:
-            print(f"model blueprint invalid: {error}", file=sys.stderr)
-        return 2
-    include_research = not bool(getattr(args, "implemented_only", False))
-    try:
-        if getattr(args, "json", False):
-            print(
-                dumps_blueprint(
-                    risk_level=getattr(args, "risk_level", None),
-                    include_research=include_research,
-                )
-            )
-        else:
-            print(
-                render_blueprint(
-                    risk_level=getattr(args, "risk_level", None),
-                    include_research=include_research,
-                )
-            )
-    except ValueError as err:
-        print(f"model blueprint failed: {err}", file=sys.stderr)
-        return 2
-    return 0
+    Args:
+        args: Parsed blueprint output options.
+
+    Returns:
+        The standalone command's exit status.
+    """
+    from .model_blueprint import command_model_blueprint as show_blueprint
+
+    return show_blueprint(args)
 
 
 def command_train_suite(args: argparse.Namespace) -> int:  # skipcq: PY-R1000

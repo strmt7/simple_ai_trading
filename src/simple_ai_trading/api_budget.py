@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 import re
 import time
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from fractions import Fraction
-from typing import Mapping
 
 from .market_data import parse_market_integer
 
@@ -42,16 +42,23 @@ class ApiBudgetLine:
 
     @property
     def interval_label(self) -> str:
+        """Return the exchange window label, such as 1M."""
         return f"{self.interval_num}{self.interval_letter}"
 
     @property
     def interval_ms(self) -> int:
+        """Return the window duration in milliseconds, or zero if unknown."""
         multiplier = {"S": 1000, "M": 60_000, "H": 3_600_000, "D": 86_400_000}.get(
             self.interval_letter, 0
         )
         return max(0, self.interval_num * multiplier)
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the measured or unavailable counter.
+
+        Returns:
+            The counter fields and its formatted interval label and duration.
+        """
         payload = asdict(self)
         payload["interval_label"] = self.interval_label
         payload["interval_ms"] = self.interval_ms
@@ -68,14 +75,22 @@ class ApiBudgetReport:
     source: str = "binance_response_headers"
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained budget and derive its compact summary.
+
+        Returns:
+            The measured windows, epoch millisecond clock and summary text.
+        """
+        lines = [line.asdict() for line in self.lines]
         return {
             "status": self.status,
             "generated_at_ms": self.generated_at_ms,
             "market_type": self.market_type,
-            "lines": [line.asdict() for line in self.lines],
+            "lines": lines,
             "retry_after_seconds": self.retry_after_seconds,
             "source": self.source,
-            "summary": summarize_api_budget(self),
+            "summary": _summarize_budget_lines(
+                self.status, self.retry_after_seconds, lines
+            ),
         }
 
 
@@ -262,16 +277,35 @@ def summarize_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) 
     if isinstance(report, ApiBudgetReport):
         status = report.status
         retry_after = report.retry_after_seconds
-        lines = [line.asdict() for line in report.lines]
-    else:
-        status = str(report.get("status") or "unknown")
-        retry_after = _safe_float(report.get("retry_after_seconds"))
-        raw_lines = report.get("lines")
-        lines = (
-            [dict(item) for item in raw_lines if isinstance(item, Mapping)]
-            if isinstance(raw_lines, list)
-            else []
+        return _summarize_budget_lines(
+            status, retry_after, (line.asdict() for line in report.lines)
         )
+    status = str(report.get("status") or "unknown")
+    retry_after = _safe_float(report.get("retry_after_seconds"))
+    raw_lines = report.get("lines")
+    lines = (
+        (dict(item) for item in raw_lines if isinstance(item, Mapping))
+        if isinstance(raw_lines, list)
+        else ()
+    )
+    return _summarize_budget_lines(status, retry_after, lines)
+
+
+def _summarize_budget_lines(
+    status: str,
+    retry_after: float | None,
+    lines: Iterable[Mapping[str, object]],
+) -> str:
+    """Format a retry delay or the tightest measured counter.
+
+    Args:
+        status: Observed budget status.
+        retry_after: Requested retry delay in seconds when present.
+        lines: Serialized counters in their original order.
+
+    Returns:
+        The compact budget line for operator output.
+    """
     if retry_after is not None:
         return f"API budget: blocked retry_after={retry_after:.1f}s"
     measured = []

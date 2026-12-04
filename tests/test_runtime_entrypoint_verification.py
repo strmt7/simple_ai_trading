@@ -543,6 +543,62 @@ def test_data_health_uses_the_same_window_for_candles_and_archive_receipts(
     assert "BTCUSDC ok rows=1" in output.out
 
 
+def test_data_health_rejects_stored_candles_at_a_nonnative_product_interval(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    db_path = tmp_path / "market.sqlite"
+    opened = 1_767_225_600_000
+    candle = Candle(opened, 100, 101, 99, 100, 1, opened + 999)
+    with MarketDataStore(db_path) as store:
+        for market in ("spot", "futures"):
+            store.upsert_candles("BTCUSDC", market, "1s", [candle])
+    original = db_path.read_bytes()
+    args = [
+        "data-health",
+        "--db",
+        str(db_path),
+        "--symbol",
+        "BTCUSDC",
+        "--interval",
+        "1s",
+        "--json",
+    ]
+
+    assert entrypoint.main([*args, "--market", "spot"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+    assert entrypoint.main([*args, "--market", "futures"]) == 2
+    rejected = capsys.readouterr()
+    assert "Interval '1s' is not supported on futures" in rejected.err
+    assert rejected.out == ""
+    assert db_path.read_bytes() == original
+
+
+def test_data_health_rejects_an_unrecognized_saved_product(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from simple_ai_trading import market_health_cli
+    from simple_ai_trading.types import RuntimeConfig
+
+    path = tmp_path / "unopened.sqlite"
+    monkeypatch.setattr(
+        market_health_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(market_type="retained-unknown"),
+    )
+
+    assert entrypoint.main(["data-health", "--db", str(path)]) == 2
+    rejected = capsys.readouterr()
+    assert "market must be spot or futures" in rejected.err
+    assert rejected.out == ""
+    assert not path.exists()
+
+
 def test_data_health_rejects_reversed_window_before_opening_the_store(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -1217,6 +1273,27 @@ raise SystemExit(main(sys.argv[2:]))
         assert body["retained_evidence"] is True
         assert len(body["recovery_sha256"]) == 64
     assert journal.read_bytes() == before
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_model_blueprint_does_not_load_numerical_handlers(as_json: bool) -> None:
+    from simple_ai_trading.model_blueprint import dumps_blueprint, render_blueprint
+
+    arguments = ("model-blueprint", "--risk-level", "regular", "--implemented-only")
+    render = render_blueprint
+    if as_json:
+        arguments += ("--json",)
+        render = dumps_blueprint
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        arguments,
+    )
+
+    assert result.returncode == 0, result.stderr
+    expected = render(risk_level="regular", include_research=False)
+    assert result.stdout == expected + "\n"
+    assert result.stderr == ""
 
 
 def test_positions_report_does_not_load_strategy_handlers(tmp_path):

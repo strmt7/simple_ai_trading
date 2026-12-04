@@ -18,6 +18,12 @@ The same direction is also exposed as a tested CLI/Windows-app parity surface:
 simple-ai-trading model-blueprint --json
 ```
 
+The base installation can read the blueprint with the training
+libraries unavailable. Use `--risk-level` to select the profile and
+`--implemented-only` to narrow the model families. The training lanes
+and source policy remain available as reference.
+[Installed blueprint verification](review/2026-12-02/runtime-architecture/review.md#read-the-model-blueprint-in-the-base-installation)
+
 Future model work should update that structured blueprint whenever a model
 family moves from research to implemented evidence or from advisory evidence to
 execution gating. Do not treat roadmap entries as product capabilities: a

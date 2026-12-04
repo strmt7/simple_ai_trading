@@ -353,7 +353,10 @@ Use `--start-ms`, `--end-ms`, or both to check inclusive UTC
 millisecond bounds on candle opens. Archive receipts are selected by
 overlap with their documented UTC day or month, and current native ZIP
 links are counted only within the requested candle window. Monthly
-bounds must fall within Gregorian years 1 through 9999.
+bounds must fall within Gregorian years 1 through 9999. The market
+must support the requested native interval. Spot supports `1s` and
+USD-M starts at `1m`.
+[Native market health validation](review/2026-12-02/runtime-architecture/review.md#qualify-native-intervals-before-opening-market-health)
 [Market database lookup verification](review/2026-12-02/runtime-architecture/review.md#require-an-existing-market-database-for-health)
 [Read-only schema verification](review/2026-12-02/runtime-architecture/review.md#read-market-diagnostics-without-schema-upgrades)
 [Bounded market health verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)

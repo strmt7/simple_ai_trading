@@ -131,6 +131,9 @@ def _canonical_sha256(value: object) -> str:
     return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
+_AI_PROMPT_FEATURE_NAMES_SHA256 = _canonical_sha256(_AI_PROMPT_FEATURE_NAMES)
+
+
 def _require_sha256(value: object, label: str) -> str:
     selected = str(value)
     if _SHA256.fullmatch(selected) is None:
@@ -467,10 +470,21 @@ class Round74AIReviewRequest:
 
     @property
     def request_sha256(self) -> str:
-        self.validate()
+        """Return the canonical SHA-256 digest of the validated request."""
         return _canonical_sha256(self.as_dict(include_sha256=False))
 
     def as_dict(self, *, include_sha256: bool = True) -> dict[str, object]:
+        """Build the canonical request object.
+
+        Args:
+            include_sha256: Include the digest of the other fields.
+
+        Returns:
+            The request fields and optional digest.
+
+        Raises:
+            ValueError: The request fails its required contract.
+        """
         self.validate()
         payload: dict[str, object] = {
             "schema_version": self.schema_version,
@@ -691,7 +705,14 @@ class Round74AIReviewRequest:
         return selected
 
     def prompt_payload(self) -> dict[str, object]:
-        """Return only the anonymized numeric projection visible to the LLM."""
+        """Project the validated request into the numeric model input.
+
+        Returns:
+            The existing prompt schema and anonymized numeric feature values.
+
+        Raises:
+            ValueError: The request fails its feature or evidence contract.
+        """
 
         self.validate()
         feature_summary = {
@@ -711,9 +732,7 @@ class Round74AIReviewRequest:
             "horizon_seconds": self.horizon_seconds,
             "proposed_risk_size_bps": self.proposed_risk_size_bps,
             "feature_contract_sha256": (ROUND74_EVENT_FEATURE_NAMES_SHA256),
-            "anonymized_feature_names_sha256": _canonical_sha256(
-                list(_AI_PROMPT_FEATURE_NAMES)
-            ),
+            "anonymized_feature_names_sha256": _AI_PROMPT_FEATURE_NAMES_SHA256,
             "binary_feature_count": ROUND74_EVENT_BINARY_FEATURE_COUNT,
             "binary_feature_source_units": "zero_or_one_indicator_before_summary",
             "binary_feature_summary_units": {
@@ -907,10 +926,21 @@ class Round74AIReviewDecision:
 
     @property
     def decision_sha256(self) -> str:
-        self.validate()
+        """Return the canonical SHA-256 digest of the validated decision."""
         return _canonical_sha256(self.as_dict(include_sha256=False))
 
     def as_dict(self, *, include_sha256: bool = True) -> dict[str, object]:
+        """Build the canonical decision object.
+
+        Args:
+            include_sha256: Include the digest of the other fields.
+
+        Returns:
+            The validated verdict, risk limits, and optional digest.
+
+        Raises:
+            ValueError: The decision fails its required contract.
+        """
         self.validate()
         payload: dict[str, object] = {
             "schema_version": self.schema_version,
@@ -963,9 +993,18 @@ class Round74AIReviewDecision:
 def build_round74_ai_review_prompt(
     request: Round74AIReviewRequest,
 ) -> tuple[str, str]:
-    """Build a fixed instruction and canonical anonymized numeric payload."""
+    """Build the fixed risk instruction and its anonymized numeric input.
 
-    request.validate()
+    Args:
+        request: Review context with normalized features and causal evidence.
+
+    Returns:
+        The system instruction and canonical user JSON.
+
+    Raises:
+        ValueError: The request fails its feature or evidence contract.
+    """
+    payload = request.prompt_payload()
     system = (
         "You are a local market-risk reviewer operating under the frozen "
         f"{request.risk_profile} risk profile. "
@@ -1023,7 +1062,7 @@ def build_round74_ai_review_prompt(
         + ", ".join(ROUND74_AI_REVIEW_REASON_CODES)
         + ". Do not return markdown or free text."
     )
-    return system, _canonical_json(request.prompt_payload())
+    return system, _canonical_json(payload)
 
 
 def apply_round74_ai_risk_modifier(

@@ -4302,3 +4302,101 @@ coverage. The source distribution and wheel agreed on 618 modules.
 | `src/simple_ai_trading/backtest_panel.py` 236–284 | `4bac2d920a3376d4bc6fb744e78e2dbca9a4e7c9` | The optional model reader returns a neutral fallback after an I/O failure and retains the selected path. |
 | `tools/summarize_pytest_results.py` 18–77 | `61cb976790c2784056ca5d73de66a0ee28634e09` | Complete cases contribute identical counts and digests while their XML subtrees are released. |
 | `src/simple_ai_trading/market_store.py` 423–467, 2123–2192 | `9fca1e1da67311ed93bad785d56c1504167dedf8` | Budget admissions require finite JSON. The read-only diagnostic retains damaged original evidence. |
+
+## Reuse serialized API budget counters
+
+The budget export serializes each rate window once and uses those
+measured fields for its compact summary. A typed retry response can
+return its delay before serializing the counters for that summary.
+The exact remaining-ratio comparison, original window order and
+first equal-ratio match stay intact.
+
+Compare typed and mapping-based summaries, text reports, JSON and
+startup decisions. Include missing amounts, equal capacities, large
+exact counters, retry delays and empty reports. The 504 synthetic cases
+matched. A 12-window export reduced the serialization count from 24
+to 12. A standalone retry summary reduced it from 12 to zero. Across
+seven samples of 120 exports, median CPU time fell from 8.201 ms to
+4.762 ms.
+
+## Preserve canonical review prompts with one validation
+
+Prompt construction validates the request while building its numeric
+projection. The fixed anonymized feature digest is computed once.
+Request and decision fingerprints use the validation performed during
+canonical serialization.
+
+The 30 synthetic non-market prompt pairs were byte-identical across
+all three risk profiles. Validation and hash calls each went from
+60 to 30. Seven samples of 60 prompt pairs measured median CPU time
+of 41.310 ms before the change and 20.186 ms afterward. Ten request
+and three decision fingerprints matched exactly. The fingerprint
+probe reduced its validation calls from 26 to 13. Invalid inputs
+retained their validation errors.
+[Existing token and prompt admission](#base-runtime-for-fresh-round-74-review-and-token-evidence)
+
+## Qualify native intervals before opening market health
+
+The local health command validates the market and its native candle
+interval before acquiring a SQLite read snapshot. A one-second Spot
+series can qualify. A saved unknown market or a USD-M one-second
+query reports the input error before examining the stored data.
+[Existing interval contract](../../2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
+
+Seed the same candle time in separate Spot and futures series using
+`1s`. Confirm Spot produces a qualifying report, futures returns
+status two with the interval error, and the database retains its
+digest. Try an unrecognized saved market with a missing SQLite path.
+The previous code qualified the synthetic futures entry and treated
+the invalid saved market as an unavailable database.
+
+## Read the model blueprint in the base installation
+
+The installed command uses its metadata module directly. The legacy
+CLI delegates through the same validation and reporting function.
+JSON and text keep their existing selection rules and output.
+The text command reads the typed records for its family and risk
+sections without serializing the full blueprint.
+
+Block the general CLI and numerical modules in a fresh interpreter.
+Request implemented model metadata for the regular risk profile in
+text and JSON, and check the exact output. The previous route stopped
+during its import of the general CLI. A separate check preserves the
+legacy handler's invalid selection diagnostic and the standalone
+handler's invalid metadata diagnostic.
+
+Compare text and JSON output for the three risk levels, aliases, an
+open filter and an invalid filter. All 20 cases matched. The default
+text render went from 60 record serializations to zero. Seven samples
+of 90 renders measured median CPU time of 10.550 ms and 0.661 ms,
+respectively.
+
+The combined scope passed 73 cases each on source Python 3.13,
+locked Python 3.11 and installed Python 3.14. All 40 changed
+executable application lines had coverage. The wheel and source
+distribution agreed on 618 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f349ff96065898f542edebd9134f685d974a7cd383e41bc70d887f7f120db36e` |
+| Locked JUnit | `102cf26612044912756b9748c898c74322a06f9f40880aa18f205f877123d8f8` |
+| Installed JUnit | `ff28d0367890f2bdf3a13d825008ae5f77c67e6bf55d2d468d2dfd25d36cd6e5` |
+| Budget export parity receipt | `fb08dc7a484a8f52fc38db625e6268c9e706ef5b22b51ff040ddd21459a7b091` |
+| Review prompt parity receipt | `1fd07b6cd6290561e34fb3191e45bf7fb097d5ed1a866da123cbe9d89f21dfbb` |
+| Request and decision fingerprint receipt | `952ed21a9eb5a97cb7b242eb73ac47ae4626d5465541b724a22ea58b8ba25003` |
+| Previous market health JUnit | `40f87c556ba40837272e13af42be8012a7e6e51d3d213e902f06ed79661d9d2b` |
+| Previous blueprint dispatch JUnit | `c5b99fe4b2ae6b4d19946c9375997b528a62a5bb6e7b3a7f8a44059bd52ea913` |
+| Blueprint rendering parity receipt | `1b253d9f92b77af3f45ff456281e9316a7a4b9396e31c73fc7357a60af1f6c88` |
+| Wheel | `8b21da3e17f2064f1a6da78186b5b1c9d2555c756fe082a5b0491d7b0e31a968` |
+| Source distribution | `86cba2cff2120a1d37f3292eba2883783786396d6ef71b1693195d9a40374ef2` |
+
+## Budget prompt and diagnostic source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/api_budget.py` 31–95, 266–335 | `ac77ecc99dfaf2df90a4bf33ccf99004cefd1582` | Compact rendering reuses the measured counters and keeps the established order and exact ratio. |
+| `src/simple_ai_trading/impact_absorption_ai_protocol.py` 130–134, 472–493, 708–738, 928–950, 993–1062 | `01dd60a1a51e69754336944cd581060042c669fb` | Prompt bytes and canonical request and decision fingerprints remain identical across the synthetic support matrix. |
+| `src/simple_ai_trading/market_health_cli.py` 24–78 | `84bdaea2a86e1e667c6b5faa69959652192ccb1d` | Native market and interval checks precede the SQLite read. |
+| `src/simple_ai_trading/entrypoint.py` 37–49 | `c1c1db493e2feabe1e309ed121c121eebe014988` | Installed blueprint dispatch resolves the local metadata handler. |
+| `src/simple_ai_trading/cli.py` 13845–13856 | `7002a8eb864ab7a14310e5ce1da1f33435f9740b` | Legacy callers retain their wrapper and receive the same command exit status. |
+| `src/simple_ai_trading/model_blueprint.py` 982–1115, 1194–1218 | `cc39bf2249abdf3f2d8b76e0382e58a4a92bcbbc` | The selected text and JSON follow the same metadata contract with exact output parity. |

@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `27ef66b7` passed 12,797 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-local-json-and-feature-contract-changes) |
-| Hosted Linux | `6c8d39a9` passed 12,816 tests with 99 skips, eight matching original-input failures and zero errors. All 36 changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47436593801/job/145407699592) |
+| Local Linux | `bef3e110` passed 12,816 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-local-report-and-budget-refactors) |
+| Hosted Linux | `e0f9ebae` passed 12,823 tests with 99 skips, eight matching original-input failures and zero errors. All 25 changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47440032659/job/145421582614) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `e0f9ebae` passed the hosted Windows native UI and recovery job, including the portable candidate and installation teardown. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47440032659/job/145421583097) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47440032659/job/145421582916) |
+| Native Windows | `bef3e110` passed the hosted Windows native UI and recovery job, including the portable candidate and installation teardown. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47446935032/job/145440165218) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47446935032/job/145440165307) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -65,7 +65,7 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,222 tracked Python files at `27ef66b7`.
+Locked Python 3.11.18 compiled all 2,222 tracked Python files at `bef3e110`.
 Its top-level application import inventory found 618 modules and 2,443
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
@@ -81,7 +81,7 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `27ef66b7` documentation inventory found 5,014 publicly named module
+The `bef3e110` documentation inventory found 5,014 publicly named module
 functions and direct methods of public top-level classes across 611
 application modules. Of these, 3,213 had no docstring, 2,824 accepted
 arguments without an `Args` section and 4,105 annotated a value result
@@ -1015,6 +1015,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    row and verify an explicit refresh skips the old cache. Include a
    nonfinite amount and compare both retained rows after the read.
    [Finite budget snapshots](review/2026-12-02/runtime-architecture/review.md#require-finite-numbers-in-saved-api-budget-samples)
+   Compare typed and cached budget summaries with tied ratios and a
+   retry delay. Rehearse request validation and fingerprint comparisons
+   against the existing synthetic prompt cases.
+   [Budget rendering verification](review/2026-12-02/runtime-architecture/review.md#reuse-serialized-api-budget-counters) · [Canonical prompt verification](review/2026-12-02/runtime-architecture/review.md#preserve-canonical-review-prompts-with-one-validation)
    [Dashboard previews](review/2026-12-02/runtime-architecture/review.md#read-only-visible-dashboard-reports) · [Budget observations](review/2026-12-02/runtime-architecture/review.md#preserve-an-unreadable-api-budget-snapshot)
    Reopen a valid marked UTF-8 report in its catalogue and dashboard.
    Replay a marked candle file and confirm the readers preserve its stored
@@ -1022,6 +1026,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify the ordinary input diagnostic and the panel's neutral fallback.
    Start the installed configuration scope with feature construction blocked.
    Check feature order and the compatibility imports.
+   Run `model-blueprint` in text and JSON with the legacy CLI and
+   numerical modules unavailable. Compare the filtered metadata,
+   error diagnostics and exit status with the compatibility handler.
+   [Base model blueprint verification](review/2026-12-02/runtime-architecture/review.md#read-the-model-blueprint-in-the-base-installation)
    Pair a valid report with one containing structured display metadata.
    A malformed field should leave its neighbors readable. Check exact
    UTC report clocks near the supported calendar bounds. Select an
@@ -1062,7 +1070,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    remaining failure path. Reopen changed ranges and affected call sites.
    Cover tests and packaging assertions against the same implementation.
    Record provenance checks for retained evidence and artifact inspection
-   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges) · [Report metadata and budget ranges](review/2026-12-02/runtime-architecture/review.md#report-metadata-and-budget-source-ranges)
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges) · [Report metadata and budget ranges](review/2026-12-02/runtime-architecture/review.md#report-metadata-and-budget-source-ranges) · [Budget, prompt and diagnostic ranges](review/2026-12-02/runtime-architecture/review.md#budget-prompt-and-diagnostic-source-ranges)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 
@@ -1179,3 +1187,29 @@ report includes that committed close.
    independently when assessing the package for the user's release decision.
 
 [Compute portability](DIRECTML_GPU.md) · [Acceleration plan](DEVELOPMENT_PLAN.md#accel-01--useful-gpu-acceleration-and-throughput) · [Local model budget checks](review/2026-12-02/runtime-architecture/review.md#local-model-token-budgets)
+
+### Physical Windows keyboard and display acceptance
+
+1. With the candidate installed, record its ZIP and executable digests,
+   Windows version, both monitor scales, and the screen reader name and
+   version. Bind the installed executable and CLI to the same disposable
+   paper profile. Retain the profile path with the receipt.
+2. Run `tools/validate_native_windows_layout.ps1` with `-Exe` pointing
+   to the installed `SimpleAITrading.exe` and `-Out` pointing to the
+   candidate screenshot. Retain the script output, image and exit code.
+   [Layout script](../tools/validate_native_windows_layout.ps1) · [Automated layout evidence](review/2026-12-02/runtime-architecture/review.md#native-input-and-scaling-review)
+3. Visit Overview, Trading, Research, Risk, Data, System and Settings.
+   Record forward and reverse Tab order, the announced control name
+   and state, and whether focus is visible. Activate one available
+   action on each page by keyboard in the paper profile. In Settings,
+   confirm the screen reader identifies changed and applied values.
+4. Move the focused window between both monitors at their configured
+   scales. Resize to its minimum supported bounds and repeat navigation.
+   Check readable labels, reachable actions, retained focus and the
+   Activity Log scroll position. Repeat with delayed or unavailable
+   status data. Exit from the keyboard and confirm the owned process
+   terminates and the selected profile can be reopened.
+5. Record a pass or failure for each page, setup and expected result.
+   Include the exact action sequence and the first unexpected control
+   state for failures. Rerun affected cases on the next installed
+   candidate and link both receipts to their package revisions.

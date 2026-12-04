@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 
-from simple_ai_trading import cli
+import pytest
+
+from simple_ai_trading import cli, model_blueprint
 from simple_ai_trading.model_blueprint import (
     blueprint_payload,
     model_families,
@@ -109,3 +111,25 @@ def test_model_blueprint_parser_contract() -> None:
     assert args.risk_level == "regular"
     assert args.implemented_only is True
     assert args.func is cli.command_model_blueprint
+
+
+def test_model_blueprint_rejects_invalid_metadata_before_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        model_blueprint, "validate_blueprint_contract", lambda: ("fixture mismatch",)
+    )
+
+    assert model_blueprint.command_model_blueprint(argparse.Namespace(json=True)) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err == "model blueprint invalid: fixture mismatch\n"
+
+
+def test_legacy_blueprint_command_reports_invalid_risk(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.command_model_blueprint(argparse.Namespace(risk_level="invalid")) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err == "model blueprint failed: unknown risk level: invalid\n"

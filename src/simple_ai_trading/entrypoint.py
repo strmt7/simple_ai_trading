@@ -43,6 +43,7 @@ _LEGACY_HANDLER_MODULES = {
     "command_compute": "compute_cli",
     "command_data_health": "market_health_cli",
     "command_objectives": "objective",
+    "command_model_blueprint": "model_blueprint",
     "command_menu": "terminal_menu",
     "command_coordinator": "coordinator",
     "command_close": "autonomous_operator_cli",
