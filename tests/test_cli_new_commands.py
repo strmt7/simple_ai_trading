@@ -2165,6 +2165,139 @@ raise SystemExit(entrypoint.main(['status', '--compact']))
     assert not (tmp_path / "data").exists()
 
 
+def test_compact_status_distinguishes_empty_default_from_unreadable_marker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading import entrypoint, operator_status_cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    monkeypatch.setattr(
+        operator_status_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
+    )
+    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    marker = tmp_path / "data" / "autonomous" / "state.json"
+
+    assert entrypoint.main(["status", "--compact"]) == 0
+    assert "bot_state=stopped" in capsys.readouterr().out
+    assert not marker.parent.exists()
+
+    marker.parent.mkdir(parents=True)
+    damaged = b"unreadable autonomous marker"
+    marker.write_bytes(damaged)
+    assert entrypoint.main(["status", "--compact"]) == 0
+    assert "bot_state=unknown" in capsys.readouterr().out
+    assert marker.read_bytes() == damaged
+
+
+@pytest.mark.parametrize(
+    ("clock", "expected"),
+    [
+        pytest.param("legacy", "shadow_approve", id="legacy-no-clock"),
+        pytest.param(-1, "gated", id="before-control-marker"),
+        pytest.param(0, "shadow_approve", id="at-control-marker"),
+        pytest.param(5000, "gated", id="future"),
+        pytest.param(None, "gated", id="null"),
+        pytest.param(True, "gated", id="boolean"),
+    ],
+)
+def test_compact_status_uses_current_ai_heartbeat(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    clock: object,
+    expected: str,
+) -> None:
+    from simple_ai_trading import entrypoint, operator_status_cli
+    from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    monkeypatch.setattr(
+        operator_status_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(ai_enabled=True, ai_model="auto", compute_backend="cpu"),
+    )
+    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    control = AutonomousControl()
+    control.write(STATE_RUNNING, execution="paper")
+    marker_ms = int(control.read()["ts_ms"])
+    monkeypatch.setattr(
+        operator_status_cli,
+        "time_ns",
+        lambda: (marker_ms + 1000) * 1_000_000,
+        raising=False,
+    )
+    heartbeat: dict[str, object] = {"ai_assist_status": "shadow_approve"}
+    if clock != "legacy":
+        heartbeat["updated_at_ms"] = marker_ms + clock if type(clock) is int else clock
+    path = control.path.with_name("heartbeat.json")
+    original = json.dumps(heartbeat).encode("utf-8")
+    path.write_bytes(original)
+
+    assert entrypoint.main(["status", "--compact"]) == 0
+    assert f"ai_assist={expected}" in capsys.readouterr().out
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("stopping", "state"), [(False, "running"), (True, "stopping")]
+)
+@pytest.mark.parametrize(("offset", "expected"), [(-1, "gated"), (0, "shadow_veto")])
+def test_compact_status_uses_current_durable_worker_heartbeat(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    enrolled_binance_runtime,
+    stopping: bool,
+    state: str,
+    offset: int,
+    expected: str,
+) -> None:
+    from simple_ai_trading import entrypoint, operator_status_cli
+
+    profile = tmp_path / "live"
+    store = PositionsStore(profile)
+    scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
+    authority = enrolled_binance_runtime(store, scope)
+    if stopping:
+        authority.control.request_stop(reason="synthetic owned stop")
+    durable = authority.control.snapshot()
+    assert durable.started_at_ms > 0
+    assert not (profile / "state.json").exists()
+    (profile / "heartbeat.json").write_text(
+        json.dumps(
+            {
+                "ai_assist_status": "shadow_veto",
+                "updated_at_ms": durable.started_at_ms + offset,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        operator_status_cli,
+        "load_runtime",
+        lambda: RuntimeConfig(ai_enabled=True, ai_model="auto", compute_backend="cpu"),
+    )
+    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        operator_status_cli,
+        "time_ns",
+        lambda: (durable.started_at_ms + 1000) * 1_000_000,
+        raising=False,
+    )
+
+    assert entrypoint.main(["status", "--compact", "--data-dir", str(profile)]) == 0
+    report = capsys.readouterr().out
+    assert f"bot_state={state}" in report
+    assert f"ai_assist={expected}" in report
+    assert authority.control.snapshot() == durable
+
+
 @pytest.mark.parametrize("profile_source", ["native", "default"])
 @pytest.mark.parametrize(
     ("mode", "reconciled", "expected"),

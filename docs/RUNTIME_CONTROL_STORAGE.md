@@ -442,6 +442,14 @@ For paper execution, an ownerless retained live Stop leaves the running
 paper status visible.
 [Default profile status verification](review/2026-12-02/runtime-architecture/review.md#read-durable-stop-in-the-default-status-profile)
 
+With no durable runtime state, an empty default profile reports stopped
+and a damaged marker reports unknown. For an active session, compact
+status accepts a timestamped AI heartbeat at or after the retained
+control marker and the live worker start, through the current time.
+Invalid clocks leave AI assist gated. A legacy heartbeat without a
+timestamp retains its recorded status.
+[Heartbeat verification](review/2026-12-02/runtime-architecture/review.md#qualify-the-compact-status-heartbeat)
+
 Local configuration status and CPU compute can run from the locked base
 installation. If the profile has a known setting it cannot validate, the
 operator commands report that configuration is unavailable and preserve

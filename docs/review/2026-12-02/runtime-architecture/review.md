@@ -3287,3 +3287,36 @@ all 617 application modules matched staged source in the wheel.
 | Source JUnit SHA-256 | `6448197cea8088f01042d8ccb140384c5116c09839686ce71813e314e50a0fd1` |
 | Wheel SHA-256 | `ea105be1f7b5b2c08389f8dfe5026ddedec9692517f41dd39552a55340b9ad4c` |
 | Sdist SHA-256 | `814ea19a9c8f4ec0d92068dffccd39b181c66c1b870b937c1fef242b83041138` |
+
+## Qualify the compact status heartbeat
+
+Compact status distinguishes an empty default profile from a damaged
+marker when there is no usable durable runtime state. An active live
+worker retains its start clock through an owned Stop. Compact status
+uses that clock and the local marker to qualify optional AI telemetry.
+
+1. Read an empty default profile and verify the stopped projection.
+   Replace its absent marker with malformed bytes and verify unknown.
+   Confirm that the diagnostic preserves the original bytes.
+2. Check retained AI heartbeats before and at the local marker, then
+   check a future clock, null, a boolean and a clockless legacy record.
+   Verify that an eligible heartbeat at the marker remains visible.
+3. Enroll a synthetic live runtime without a local marker and test both
+   running and stopping. Confirm that a heartbeat from before worker
+   startup is gated and an exact startup timestamp remains visible.
+
+The baseline misreported the damaged default profile and showed stale
+or invalid clocks in the heartbeat tests. The final scope passed 25
+tests each on source Python 3.13, locked Python 3.11 and installed
+Python 3.14. All eight changed executable lines had coverage. The
+wheel matched all 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Operator status Git blob | `42233ef5da4e4cb1623ac9b699c7b43bd4feb370` |
+| Baseline damaged marker JUnit SHA-256 | `4d50cccff1579fa77f69a57edc2587d4ff05644458f5934629f9032517367c60` |
+| Baseline local clock JUnit SHA-256 | `5f9295a81d4e8040c8837d5f82fb23ea1e0e4f2ec9a57ddb0d1f13b8016149ac` |
+| Baseline owned Stop clock JUnit SHA-256 | `93dd6c0c6da3e66ce65f5a4242abce26556d55bcdf2364a80f0906ef25b1166b` |
+| Source JUnit SHA-256 | `29d913239b13d59ea246cdf92edcc31b27db96239edcc671d83506a0a64a840a` |
+| Wheel SHA-256 | `328926e3423d860aea845a24fbc0f6a29f3d9cfefc9848bd1b6597c9e0ae52eb` |
+| Sdist SHA-256 | `e7c54507d6b8bf6215fe4032fb99338b3a7b991cb59cc3b1381e6e33800cd2d8` |

@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 import json
 import sqlite3
 import sys
+from time import time_ns
 
 from .ai_runtime import inspect_ollama_model_residency
 from .compute import default_compute_backend, resolve_backend
@@ -51,6 +52,14 @@ def ai_provider_runtime_status(
 
 
 def command_status(args: argparse.Namespace) -> int:
+    """Render compact operator status or the configured settings.
+
+    Args:
+        args: Parsed status options with an optional compact profile.
+
+    Returns:
+        The exit status from the selected report.
+    """
     if getattr(args, "compact", False):
         return command_compact_status(args)
     return report_configuration(load_runtime, load_strategy)
@@ -60,6 +69,15 @@ def report_configuration(
     load_runtime_fn: Callable[[], RuntimeConfig],
     load_strategy_fn: Callable[[], StrategyConfig],
 ) -> int:
+    """Print the validated runtime and strategy settings as JSON.
+
+    Args:
+        load_runtime_fn: Loader for runtime settings.
+        load_strategy_fn: Loader for strategy settings.
+
+    Returns:
+        Zero after rendering the public settings, or two on a loader error.
+    """
     try:
         runtime, strategy = load_operator_configuration(
             load_runtime_fn, load_strategy_fn
@@ -84,7 +102,8 @@ def command_compact_status(args: argparse.Namespace) -> int:
 
     Returns:
         Zero after rendering status, or two if the selected profile or its
-        durable Binance control cannot be read.
+        durable Binance control cannot be read. A damaged local marker with
+        no usable control state renders unknown.
     """
     from .autonomous_control import (
         STATE_PAUSED,
@@ -117,7 +136,8 @@ def command_compact_status(args: argparse.Namespace) -> int:
     control = AutonomousControl(store.root / "state.json").read()
     state = str(control.get("state") or "UNKNOWN").lower()
     active_execution = str(control.get("execution") or "")
-    if data_dir is not None and not control.get("ts_ms"):
+    control_clock_ms = int(control.get("ts_ms") or 0)
+    if not control_clock_ms and (data_dir is not None or control.get("note")):
         state = "unknown"
     controller = BinanceRuntimeControl.for_positions_root(store.root)
     execution_hint = active_execution if data_dir is not None else None
@@ -133,6 +153,8 @@ def command_compact_status(args: argparse.Namespace) -> int:
                 state, active_execution = "stopping", "live"
             elif snapshot.state == "stopped" and active_execution == "live":
                 state = "stopped"
+            if active_execution == "live":
+                control_clock_ms = max(control_clock_ms, snapshot.started_at_ms)
     except (RuntimeControlError, OSError, sqlite3.Error) as exc:
         print(f"Binance runtime status unavailable ({exc})", file=sys.stderr)
         return 2
@@ -161,8 +183,13 @@ def command_compact_status(args: argparse.Namespace) -> int:
         except (OSError, ValueError, RecursionError):
             heartbeat_payload = {}
         if isinstance(heartbeat_payload, Mapping):
+            heartbeat_clock_ms = heartbeat_payload.get("updated_at_ms")
+            current_heartbeat = "updated_at_ms" not in heartbeat_payload or (
+                type(heartbeat_clock_ms) is int
+                and control_clock_ms <= heartbeat_clock_ms <= time_ns() // 1_000_000
+            )
             candidate_ai_status = str(heartbeat_payload.get("ai_assist_status") or "")
-            if candidate_ai_status in {
+            if current_heartbeat and candidate_ai_status in {
                 "shadow_idle",
                 "shadow_pending",
                 "shadow_approve",
