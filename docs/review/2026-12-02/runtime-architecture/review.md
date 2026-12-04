@@ -3320,3 +3320,34 @@ wheel matched all 617 source modules.
 | Source JUnit SHA-256 | `29d913239b13d59ea246cdf92edcc31b27db96239edcc671d83506a0a64a840a` |
 | Wheel SHA-256 | `328926e3423d860aea845a24fbc0f6a29f3d9cfefc9848bd1b6597c9e0ae52eb` |
 | Sdist SHA-256 | `e7c54507d6b8bf6215fe4032fb99338b3a7b991cb59cc3b1381e6e33800cd2d8` |
+
+## Keep backfilled trade buckets in the candle snapshot
+
+An allowed backfill completes before the optimization reader opens
+its next SQLite view. The reader measures coverage from the returned
+candles and keeps its snapshot open for the associated one-second
+trade bucket query. Standalone candle loading uses the same reader.
+
+1. Backfill a one-second candle and its aggregate trade in a synthetic
+   store. After reading the candle, commit a replacement trade from
+   a separate connection. Confirm that fitting receives the retained
+   candle and the original trade bucket.
+2. Repeat a candle-only read and verify the existing return contract.
+   Check a successful sync with no database, no rows in the selected
+   interval, and a retained gap. Each fails with its expected error.
+3. Run the prefilled admission and snapshot tests against the same
+   implementation.
+
+The baseline paired the original candle with the later trade price.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 200 cases with zero failures, errors or skips. All 23
+changed executable lines had coverage. The wheel matched all 617
+source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Optimization evidence Git blob | `ec8f903555ed6fdad2965cedbac682e1151a55ca` |
+| Baseline JUnit SHA-256 | `72708b14715f6c9e26f3979b6c1dd7fca2d77e016577112349d043a7a1e88a2f` |
+| Source JUnit SHA-256 | `cd63f4930f49ed48dc5680123600a84ba0ab940e52bd0944d8a040df2ca813e9` |
+| Wheel SHA-256 | `c8d497bbae34557b0aeb29d2a81594909e8c2a94a279108f1fb59b574cabb53a` |
+| Sdist SHA-256 | `37b5c4f18a33ea05a682017c1e962c3f271397d2bb61c552c8affa1e7f4f4328` |

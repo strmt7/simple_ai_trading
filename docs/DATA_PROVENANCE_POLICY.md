@@ -137,10 +137,11 @@ replacement committed by another writer becomes visible to the next
 admission check.
 [Optimization snapshot verification](review/2026-12-02/runtime-architecture/review.md#fit-the-candles-qualified-by-optimization-admission)
 
-For prefilled one-second rounds, the selected aggregate trade buckets
-are read from that same snapshot. A round with allowed backfill reads
-its retained tape after synchronization.
-[Trade tape snapshot verification](review/2026-12-02/runtime-architecture/review.md#keep-prefilled-trade-buckets-in-the-candle-snapshot)
+For one-second rounds, the selected aggregate trade buckets share the
+snapshot that supplies the candle rows. An allowed backfill completes
+before the subsequent read transaction opens. Retained candle coverage
+and trade buckets then come from the same view.
+[Prefilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-prefilled-trade-buckets-in-the-candle-snapshot) · [Backfilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-backfilled-trade-buckets-in-the-candle-snapshot)
 
 `data-health --min-coverage-ratio 0` sets a zero coverage floor for the
 selected audit. The row, gap and checksum settings apply independently.

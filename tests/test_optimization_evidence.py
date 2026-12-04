@@ -2180,6 +2180,47 @@ def test_full_history_checks_coverage_of_the_rows_it_returns(
         ]
 
 
+@pytest.mark.parametrize(
+    ("retained_slots", "end_ms", "message"),
+    [
+        pytest.param(None, None, "no candles available", id="no-synchronized-database"),
+        pytest.param((3,), 1000, "no candles available", id="outside-selection"),
+        pytest.param((0, 2), None, "market database has 1 gaps", id="gap-after-sync"),
+    ],
+)
+def test_full_history_rejects_failed_backfill_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    retained_slots: tuple[int, ...] | None,
+    end_ms: int | None,
+    message: str,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    retained = [_candle(index) for index in retained_slots or ()]
+
+    def backfill(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        if retained:
+            with MarketDataStore(db_path) as writer:
+                writer.upsert_candles("BTCUSDC", "spot", "1s", retained)
+        return SimpleNamespace(status="ok")
+
+    monkeypatch.setattr(oe, "sync_market_data", backfill)
+    with pytest.raises(ValueError, match=message):
+        oe.fetch_full_history(
+            _SelectionClient(),
+            "BTCUSDC",
+            "1s",
+            db_path=db_path,
+            end_ms=end_ms,
+        )
+
+    if retained:
+        with MarketDataStore(db_path, read_only=True) as reader:
+            assert reader.fetch_candles("BTCUSDC", "spot", "1s") == retained
+    else:
+        assert not db_path.exists()
+
+
 @pytest.mark.parametrize("with_legacy_schema", [False, True])
 def test_missing_optimization_tape_remains_unmodified(
     tmp_path: Path,
@@ -4191,12 +4232,21 @@ def test_round_loads_trade_tape_after_an_allowed_backfill(
     first = 1_767_225_600_000
     candle = Candle(first, 100, 101, 99, 100, 1, first + 999)
     trade = AggTrade("BTCUSDT", "spot", 1, 100, 1, 1, 1, first + 500, False)
+    replacement = replace(trade, price=100.5)
 
     def backfill(*_args: object, **_kwargs: object) -> SimpleNamespace:
         with MarketDataStore(db_path) as writer:
             writer.upsert_candles("BTCUSDT", "spot", "1s", [candle])
             writer.upsert_agg_trades("BTCUSDT", "spot", [trade])
         return SimpleNamespace(status="ok")
+
+    original_status = oe._write_round_status
+
+    def replace_before_bucket_read(paths, **status: object) -> None:
+        original_status(paths, **status)
+        if status["phase"] == "load_agg_trades_started":
+            with MarketDataStore(db_path) as writer:
+                writer.upsert_agg_trades("BTCUSDT", "spot", [replacement])
 
     received: list[oe.AggTradeBucket] = []
 
@@ -4211,6 +4261,7 @@ def test_round_loads_trade_tape_after_an_allowed_backfill(
         raise RuntimeError("fixture stops before fitting")
 
     monkeypatch.setattr(oe, "sync_market_data", backfill)
+    monkeypatch.setattr(oe, "_write_round_status", replace_before_bucket_read)
     monkeypatch.setattr(oe, "train_round_model", capture_training)
     oe.build_round_evidence(
         round_id="round-test-backfilled-tape",
@@ -4226,6 +4277,12 @@ def test_round_loads_trade_tape_after_an_allowed_backfill(
     (bucket,) = received
     assert bucket.open_time == first
     assert bucket.buy_notional == 100
+    (current,) = oe.fetch_aggregate_trade_buckets_for_window(
+        db_path=db_path,
+        symbol="BTCUSDT",
+        market_type="spot",
+    )
+    assert current.first_price == replacement.price
 
 
 def test_build_round_evidence_records_data_health_block_before_training(

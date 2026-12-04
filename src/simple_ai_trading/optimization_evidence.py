@@ -558,14 +558,65 @@ def fetch_full_history(
         BinanceAPIError: The permitted backfill fails.
         sqlite3.Error: The retained database cannot be read.
     """
-    path = Path(db_path)
-    if path.exists():
-        with MarketDataStore(path, read_only=True) as store:
+    with _read_candle_history(
+        client,
+        symbol,
+        interval,
+        db_path=db_path,
+        market_type=market_type,
+        batch_size=batch_size,
+        allow_network_backfill=allow_network_backfill,
+        start_ms=start_ms,
+        end_ms=end_ms,
+    ) as (candles, _store):
+        return candles
+
+
+@contextmanager
+def _read_candle_history(
+    client: BinanceClient,
+    symbol: str,
+    interval: str,
+    *,
+    db_path: Path,
+    market_type: str,
+    batch_size: int,
+    allow_network_backfill: bool,
+    start_ms: int | None,
+    end_ms: int | None,
+) -> Iterator[tuple[list[Candle], MarketDataStore]]:
+    """Hold the read view for the candle selection and any related reads.
+
+    Backfill writes complete before the returned snapshot opens.
+
+    Args:
+        client: Public market client used only for an allowed backfill.
+        symbol: Exchange market symbol.
+        interval: Binance candle interval.
+        db_path: Existing history database or destination for an allowed backfill.
+        market_type: Market type associated with the candles.
+        batch_size: Maximum requested candle count per backfill page.
+        allow_network_backfill: Let synchronization populate an empty selection.
+        start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+        end_ms: Optional inclusive latest candle open in UTC milliseconds.
+
+    Yields:
+        Chronological candles and the read-only store that supplied them.
+
+    Raises:
+        ValueError: Required prefill is absent or the synchronized selection
+            has no candles or has missing slots.
+        BinanceAPIError: The permitted backfill fails.
+        sqlite3.Error: The retained database cannot be read.
+    """
+    with _open_market_snapshot(db_path) as store:
+        if store is not None:
             candles = store.fetch_candles(
                 symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms
             )
-        if candles:
-            return candles
+            if candles:
+                yield candles, store
+                return
     if not allow_network_backfill:
         raise ValueError(f"market database has no prefilled candles for {symbol} {market_type} {interval}")
 
@@ -584,7 +635,11 @@ def fetch_full_history(
     )
     if result.status == "fail":
         raise BinanceAPIError("; ".join(result.errors) or f"failed to backfill {symbol} {interval}")
-    with MarketDataStore(path, read_only=True) as store:
+    with _open_market_snapshot(db_path) as store:
+        if store is None:
+            raise ValueError(
+                f"no candles available in market database for {symbol} {interval}"
+            )
         candles, quality = store.fetch_candles_with_coverage(
             symbol,
             market_type,
@@ -592,11 +647,15 @@ def fetch_full_history(
             start_ms=start_ms,
             end_ms=end_ms,
         )
-    if not candles:
-        raise ValueError(f"no candles available in market database for {symbol} {interval}")
-    if quality.gap_count:
-        raise ValueError(f"market database has {quality.gap_count} gaps for {symbol} {interval}")
-    return candles
+        if not candles:
+            raise ValueError(
+                f"no candles available in market database for {symbol} {interval}"
+            )
+        if quality.gap_count:
+            raise ValueError(
+                f"market database has {quality.gap_count} gaps for {symbol} {interval}"
+            )
+        yield candles, store
 
 
 def fetch_aggregate_trades_for_window(
@@ -4419,7 +4478,7 @@ def build_round_evidence(
         item: SelectedSymbol,
         selected_index: int,
         *,
-        store: MarketDataStore | None,
+        store: MarketDataStore,
     ) -> list[AggTradeBucket]:
         """Load the selected symbol's tape on its candle timeline.
 
@@ -4427,7 +4486,7 @@ def build_round_evidence(
             candles: Loaded candles in chronological order.
             item: Symbol and liquidity description for the current candidate.
             selected_index: One-based index reported in round progress.
-            store: Held source snapshot for prefills, or None after backfill.
+            store: Read snapshot used to load these candles.
 
         Returns:
             The retained aggregate buckets for a one-second series.
@@ -4453,19 +4512,13 @@ def build_round_evidence(
             start_ms=trade_start_ms,
             end_ms=trade_end_ms,
         )
-        query = dict(
+        buckets = store.fetch_agg_trade_buckets(
             symbol=item.symbol,
             market_type=market_type,
             bucket_ms=interval_milliseconds(interval),
             start_ms=trade_start_ms,
             end_ms=trade_end_ms,
         )
-        if store is None:
-            buckets = fetch_aggregate_trade_buckets_for_window(
-                db_path=paths.market_db_path, **query
-            )
-        else:
-            buckets = store.fetch_agg_trade_buckets(**query)
         write_status(
             "load_agg_trades_complete",
             symbol_count_requested=len(selected),
@@ -4551,10 +4604,7 @@ def build_round_evidence(
                             candles, item, selected_index, store=store
                         )
             if not candles:
-                candles = fetch_full_history(
-                    client,
-                    item.symbol,
-                    interval,
+                history_options = dict(
                     db_path=paths.market_db_path,
                     market_type=market_type,
                     batch_size=batch_size,
@@ -4562,9 +4612,17 @@ def build_round_evidence(
                     start_ms=data_start_ms,
                     end_ms=data_end_ms,
                 )
-                agg_trade_buckets = load_trade_buckets(
-                    candles, item, selected_index, store=None
-                )
+                if interval == "1s":
+                    with _read_candle_history(
+                        client, item.symbol, interval, **history_options
+                    ) as (candles, store):
+                        agg_trade_buckets = load_trade_buckets(
+                            candles, item, selected_index, store=store
+                        )
+                else:
+                    candles = fetch_full_history(
+                        client, item.symbol, interval, **history_options
+                    )
             write_status(
                 "load_candles_complete",
                 symbol_count_requested=len(selected),

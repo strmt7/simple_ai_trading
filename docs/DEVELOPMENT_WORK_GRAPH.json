@@ -701,7 +701,7 @@
     "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-snapshot-refactor",
     "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
     "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout",
-    "scope": "The CPU integration checkpoint at 68b69f31 passed 12,502 tests with 80 skips, eight matching original-input failures and zero errors. The repaired venue import map and cache test contracts passed in the full run. Candle coverage, archive proof and prefilled trade buckets share the admitted SQLite snapshot. Hosted Windows and wheel smoke passed at 5ed137d9. The implementation guide specifies original-input restoration, remaining source review and physical profile acceptance."
+    "scope": "The CPU integration checkpoint at 68b69f31 passed 12,502 tests with 80 skips, eight matching original-input failures and zero errors. The repaired venue import map and cache test contracts passed in the full run. Hosted Windows and wheel smoke passed on the same revision. Focused verification extends the candle and trade-bucket snapshot to allowed backfills. The implementation guide specifies original-input restoration, remaining source review and physical profile acceptance."
   },
   "next_actions": [
     {
