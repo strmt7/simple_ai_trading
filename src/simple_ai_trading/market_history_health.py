@@ -93,7 +93,7 @@ def assess_market_history(
     Args:
         quality: Candle count, span and slot statistics for the requested window.
         archives: Archive receipts that overlap the requested window.
-        min_rows: Minimum number of retained candles.
+        min_rows: Requested minimum records. An empty selection always blocks.
         min_coverage_ratio: Minimum fraction of expected candle slots present.
         max_gap_count: Maximum permitted number of missing slots.
         require_verified_checksum: Require a completed verified archive that supplied candles.
@@ -135,14 +135,18 @@ def assess_market_history(
     span_days = span_ms / _MS_PER_DAY
     span_years = span_days / 365.25
 
-    rows_ok = quality.coverage.count >= min_rows
+    rows_ok = quality.coverage.count >= max(1, min_rows)
     gaps_ok = quality.gap_count <= max_gap_count
     ratio_ok = quality.coverage_ratio >= min_coverage_ratio
     checksum_ok = not require_verified_checksum or completed_verified > 0
     reasons: list[str] = []
     warnings: list[str] = []
     if not rows_ok:
-        reasons.append(f"rows_below_min:{quality.coverage.count}/{min_rows}")
+        reasons.append(
+            f"rows_below_min:{quality.coverage.count}/{min_rows}"
+            if min_rows > 0
+            else "no_candles_in_window"
+        )
     if span_years < min_span_years:
         reasons.append(f"span_years_below_min:{span_years:.6f}/{min_span_years:.6f}")
     if not gaps_ok:

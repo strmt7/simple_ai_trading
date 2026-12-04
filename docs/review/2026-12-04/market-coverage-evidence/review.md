@@ -1184,3 +1184,32 @@ coverage. All 617 wheel modules matched the staged source.
 | Source JUnit SHA-256 | `1e8c4486b8e5c0340dbad8973cb5e27e8969c5b4c69fb5df892b7ce0a36bf013` |
 | Wheel SHA-256 | `433bff4154e777abfcc6376725847b256db2cad7a83af4d3431fa453bbdaa33f` |
 | Sdist SHA-256 | `e51f4558c60373f1997379bb786d0221ae38de1d90672031b79079e186f5f354` |
+
+## Require observed candles for market health
+
+A healthy window needs at least one retained candle. Independent row,
+coverage and gap thresholds still apply. A failed archive is superseded
+only when the retained window qualifies.
+
+1. Retain one candle outside the selected window. Request a window that
+   expects one candle with zero minimum rows, zero minimum coverage
+   and one permitted gap. Verify the optimization and CLI reports
+   block with zero rows, one expected slot and one gap.
+2. Repeat with a failed archive in the selected UTC period. Confirm
+   that the report retains the archive failure as a reason to block.
+3. Keep the existing positive controls for a sparse populated selection
+   and a failed archive superseded by qualifying retained candles.
+
+The parent reported an empty window as healthy in both test cases.
+The final scope passed 134 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel. Each run had zero
+failures, errors or skips. Both measured application lines had
+coverage. All 617 wheel modules matched the staged source.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Market history assessment Git blob | `ca7181e18af2ce55caf57caf840d1191c1f7162a` |
+| Baseline failed JUnit SHA-256 | `bac4a7a40773e84dfb791a169f0c936a19e9d8514a6afb52811d3f875a7e898a` |
+| Source JUnit SHA-256 | `468f0fe69d49ccfeca6736df9ae18ec21fc319d3cd21ba17305fab75cd343c75` |
+| Wheel SHA-256 | `df8440f438ff29ef88729a6b812330463faf6202ad037b1da0293a35e04c7552` |
+| Sdist SHA-256 | `f8ecf4738198bd2a9653df74263626efb6fdf8d87a41ea3ff0f1d8d7a1a8b36d` |

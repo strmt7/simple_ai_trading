@@ -124,8 +124,11 @@ A concurrent insert appears in the next selection and its coverage.
 
 `data-health --min-coverage-ratio 0` sets a zero coverage floor for the
 selected audit. The row, gap and checksum settings apply independently.
+An empty selection blocks health even when all thresholds allow zero
+coverage. With a zero row minimum it reports `no_candles_in_window`.
 Promotion-grade validation applies its own required floor.
 [Coverage threshold verification](review/2026-12-04/market-coverage-evidence/review.md#honor-explicit-market-coverage-thresholds)
+[Empty-window verification](review/2026-12-04/market-coverage-evidence/review.md#require-observed-candles-for-market-health)
 
 Incremental monthly sync resumes at the first UTC instant of the next
 calendar month. The 30-day planning value remains available for estimates.

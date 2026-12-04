@@ -1060,6 +1060,82 @@ def test_optimizer_health_reads_legacy_candles_without_schema_setup(
     assert db_path.read_bytes() == original
 
 
+@pytest.mark.parametrize("with_failed_archive", [False, True])
+def test_empty_health_windows_block_even_with_relaxed_thresholds(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    with_failed_archive: bool,
+) -> None:
+    from simple_ai_trading import entrypoint
+
+    db_path = tmp_path / "market.sqlite"
+    symbol, market_type, interval = "BTCUSDC", "spot", "1s"
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(symbol, market_type, interval, [_candle(1)])
+        if with_failed_archive:
+            url = "https://example.test/known-archive.zip"
+            assert store.begin_archive_file(
+                url=url,
+                symbol=symbol,
+                market_type=market_type,
+                interval=interval,
+                period="1970-01-01",
+            )
+            assert store.complete_archive_file(
+                url=url,
+                status="error",
+                rows_inserted=0,
+                bytes_downloaded=123,
+                sha256="a" * 64,
+            )
+    health = oe.market_data_health_for_symbol(
+        db_path=db_path,
+        symbol=symbol,
+        market_type=market_type,
+        interval=interval,
+        min_rows=0,
+        min_coverage_ratio=0,
+        max_gap_count=1,
+        start_ms=2000,
+        end_ms=2000,
+    )
+    result = entrypoint.main(
+        [
+            "data-health",
+            "--db",
+            str(db_path),
+            "--symbol",
+            symbol,
+            "--market",
+            market_type,
+            "--interval",
+            interval,
+            "--min-rows",
+            "0",
+            "--min-coverage-ratio",
+            "0",
+            "--max-gap-count",
+            "1",
+            "--start-ms",
+            "2000",
+            "--end-ms",
+            "2000",
+            "--json",
+        ]
+    )
+    assert result == 2
+    (item,) = json.loads(capsys.readouterr().out)["items"]
+    expected_reasons = ["no_candles_in_window"]
+    if with_failed_archive:
+        expected_reasons.append("archive_errors:1")
+    for report in (health, item):
+        assert report["status"] == "block"
+        assert report["rows"] == 0
+        assert report["expected_rows"] == report["gap_count"] == 1
+        assert report["reasons"] == expected_reasons
+        assert report["warnings"] == []
+
+
 @pytest.mark.parametrize(
     ("relative_url", "expected_status"),
     [
