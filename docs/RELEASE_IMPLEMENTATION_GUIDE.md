@@ -619,6 +619,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and across a year boundary. Verify the request starts at the next UTC
    monthly open and the resulting series reports full coverage.
    [Monthly sync verification](review/2026-12-04/market-coverage-evidence/review.md#advance-monthly-sync-to-the-next-utc-open)
+   Return a partially overlapping SQLite backfill page, then an entirely
+   out-of-range page. Check the row budget, retained data and operator
+   warning against the requested bounds.
+   [Backfill page verification](review/2026-12-04/market-coverage-evidence/review.md#bound-sqlite-backfill-pages-to-their-requests)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

@@ -664,3 +664,28 @@ tests, covering all four changed executable lines. The built wheel matched
 | Wheel SHA-256 | `42f9d6a96428b0a86a072394e431d39bc434a65239b6bd6881c775a2cfb608f8` |
 | Source distribution SHA-256 | `5c17c98c932eeb446a25f640140202f10b32d2beb8b2b6215e89b88dc74154f3` |
 | Market downloader blob | `7ab38ccfb80eec0999db531835dbec446110f1b6` |
+
+## Bound SQLite backfill pages to their requests
+
+SQLite backfill counts every received row in request diagnostics. Only
+candles at or before the requested upper bound can enter storage or count
+toward the target. A page entirely outside its bound ends the backfill
+with a warning when the database already contains candles.
+
+1. Return a full recent page and then a mixed page with one older
+   candle and one changed duplicate outside the request bound.
+2. Verify the recent candle stays intact and the remaining row budget
+   prompts one more request. Check the final four rows and the raw row count.
+3. Return a page entirely newer than its requested bound in full-history
+   sync. Confirm the valid first page remains available and the run warns.
+
+Both cases reproduced incorrect retention or completion on the parent.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 115 tests. All eight changed executable lines were covered. The built
+wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `7853f738823b97c82c130e6170bbe8848e7c591526b111047e657398ce870a1c` |
+| Source distribution SHA-256 | `e5ce2b151d837d733126b2c8140ff66980b8ac7e60664717d725a118294e8bf6` |
+| Market downloader blob | `4229bb410db0a8aefa840316f0a185760da55276` |

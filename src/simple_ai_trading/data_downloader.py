@@ -235,14 +235,22 @@ def _sync_backfill_candles(
             break
         if not chunk:
             break
-        rows_received += len(chunk)
+        received_count = len(chunk)
+        rows_received += received_count
+        if end_time is not None:
+            chunk = [candle for candle in chunk if candle.open_time <= end_time]
+            if not chunk:
+                errors.append(
+                    "klines: page has no opens at or before the requested end time"
+                )
+                break
         chunk_stats = _store_candle_chunk(store, symbol, market_type, interval, chunk, now_ms)
         rows_changed += chunk_stats.rows_changed
         if remaining_closed is not None:
             remaining_closed -= chunk_stats.closed_rows
         earliest_open = min(candle.open_time for candle in chunk)
         next_end = earliest_open - 1
-        if len(chunk) < request_limit or next_end == end_time or next_end < 0:
+        if received_count < request_limit or next_end < 0:
             break
         end_time = next_end
     return CandleSyncStats(rows_changed=rows_changed, requests=requests, rows_received=rows_received)

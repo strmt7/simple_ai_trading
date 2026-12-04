@@ -676,6 +676,60 @@ def test_sync_market_data_full_history_ignores_recent_row_target(tmp_path) -> No
     assert client.calls == 2
 
 
+@pytest.mark.parametrize("nonprogress", [False, True])
+def test_sync_backfill_only_counts_candles_inside_the_page_bound(
+    tmp_path, nonprogress
+) -> None:
+    initial = [_candle(120_000), _candle(180_000)]
+    older = [_candle(0), _candle(60_000)]
+    overlap = _candle(120_000, close=110.0)
+    if nonprogress:
+        pages = [initial, [overlap, _candle(240_000)]]
+    else:
+        pages = [initial, [older[1], overlap], older[:1]]
+
+    class OverlapClient(_SyncClient):
+        requests: list[tuple[int, int | None]]
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.requests = []
+
+        def get_klines(self, _symbol, _interval, *, limit, end_time=None):
+            self.requests.append((limit, end_time))
+            index = len(self.requests) - 1
+            return pages[index] if index < len(pages) else []
+
+    db = tmp_path / "overlap.sqlite"
+    client = OverlapClient()
+    result = sync_market_data(
+        client,
+        MarketDataSyncConfig(
+            db_path=db,
+            interval="1m",
+            rows=4,
+            batch_size=2,
+            now_ms=999_999,
+            full_history=nonprogress,
+            include_futures_metrics=False,
+        ),
+    )
+
+    expected_requests = [(2, None), (2, 119_999)]
+    if nonprogress:
+        assert result.status == "warn"
+        assert any("requested end time" in error for error in result.errors)
+    else:
+        expected_requests.append((1, 59_999))
+        assert result.status == "ok"
+    assert client.requests == expected_requests
+    expected_rows = initial if nonprogress else older + initial
+    assert result.candles_available == len(expected_rows)
+    assert result.kline_rows_received == sum(map(len, pages))
+    with MarketDataStore(db) as store:
+        assert store.fetch_candles("BTCUSDC", "spot", "1m") == expected_rows
+
+
 def test_sync_market_data_incremental_mode_skips_duplicate_candle_writes(tmp_path) -> None:
     class IncrementalClient(_SyncClient):
         def __init__(self, *, fail_incremental: bool = False) -> None:

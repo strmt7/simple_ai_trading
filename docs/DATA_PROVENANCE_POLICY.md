@@ -126,6 +126,11 @@ Incremental monthly sync resumes at the first UTC instant of the next
 calendar month. The 30-day planning value remains available for estimates.
 [Monthly sync verification](review/2026-12-04/market-coverage-evidence/review.md#advance-monthly-sync-to-the-next-utc-open)
 
+During SQLite backfill, a received candle must fall inside the request's
+upper time bound to enter storage or count toward the row target. The
+reported received count includes all returned candles.
+[Backfill page verification](review/2026-12-04/market-coverage-evidence/review.md#bound-sqlite-backfill-pages-to-their-requests)
+
 A strict health check requires a checksum-verified archive that completed
 ingestion and supplied at least one candle. The checksum status breakdown
 preserves each recorded ZIP verification result. The completed archive
