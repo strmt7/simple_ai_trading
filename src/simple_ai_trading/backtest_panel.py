@@ -15,7 +15,11 @@ from pathlib import Path
 from typing import Callable, Sequence
 from uuid import uuid4
 
-from .advanced_model import default_config_for, make_advanced_rows
+from .advanced_model import (
+    advanced_config_from_signature,
+    default_config_for,
+    make_advanced_rows,
+)
 from .api import Candle
 from .backtest import BacktestResult, run_backtest
 from .backtest_catalog import (
@@ -29,7 +33,7 @@ from .data_coverage import (
     parse_evidence_timestamp_ms,
 )
 from .execution_profiles import ExecutionProfileEvidence, load_top_of_book_execution_profile
-from .features import ModelRow, make_rows
+from .features import feature_signature, make_rows
 from .intervals import (
     describe_supported_intervals as describe_supported_intervals,
     estimate_candle_count,
@@ -232,20 +236,26 @@ def _zero_model(feature_dim: int) -> TrainedModel:
     )
 
 
-def _load_model_or_baseline(
+def _load_panel_model(
     path: str | None,
-    rows: Sequence[ModelRow],
     loader: Callable[[Path], TrainedModel],
-) -> tuple[TrainedModel, bool, str | None]:
+) -> tuple[TrainedModel | None, str | None]:
+    """Read the selected model before building its feature rows.
+
+    Args:
+        path: Requested artifact, or None for a neutral baseline.
+        loader: Reader for the selected artifact.
+
+    Returns:
+        The loaded model, if usable, and the requested path, if provided.
+    """
     if not path:
-        dim = len(rows[0].features) if rows else 1
-        return _zero_model(dim), False, None
+        return None, None
     resolved = Path(path)
     try:
-        return loader(resolved), True, resolved.as_posix()
+        return loader(resolved), resolved.as_posix()
     except (FileNotFoundError, ModelLoadError):
-        dim = len(rows[0].features) if rows else 1
-        return _zero_model(dim), False, resolved.as_posix()
+        return None, resolved.as_posix()
 
 
 def run_panel(
@@ -271,8 +281,8 @@ def run_panel(
         The completed report with its published filename.
 
     Raises:
-        ValueError: The request, input data, model dimensions or report amounts
-            are invalid.
+        ValueError: The request, input data, model feature contract or report
+            amounts are invalid.
         OSError: A required file cannot be read or the report cannot be saved.
     """
     interval = request.validated_interval()
@@ -293,13 +303,38 @@ def run_panel(
     started_ms = int(clock() * 1000)
     candles = list(candles_loader(request.data_path))
     filtered = filter_candles(candles, start_ms=request.start_ms, end_ms=request.end_ms)
-    # When the operator pins an objective, build the advanced feature rows tied
-    # to that objective so a pre-trained advanced model validates cleanly.  The
-    # base-feature path is preserved for operators backtesting the legacy model.
+    model, resolved = _load_panel_model(request.model_path, model_loader)
+    loaded = model is not None
+    signature = model.feature_signature if model is not None else None
     if objective is not None:
-        feature_cfg = default_config_for(objective.name, strategy.enabled_features)
-        rows = make_advanced_rows(filtered, feature_cfg, compute_backend=request.compute_backend)
+        if signature is None:
+            feature_cfg = default_config_for(objective.name, strategy.enabled_features)
+        else:
+            feature_cfg = advanced_config_from_signature(
+                signature, strategy.enabled_features
+            )
+            if feature_cfg is None:
+                raise ValueError(
+                    "unrecognized advanced model feature signature for this panel"
+                )
+            if feature_cfg.trade_tape_windows:
+                raise ValueError(
+                    "saved model requires aggregate trade inputs unavailable in the candle panel"
+                )
+        rows = make_advanced_rows(
+            filtered, feature_cfg, compute_backend=request.compute_backend
+        )
     else:
+        if signature is not None and signature != feature_signature(
+            strategy.feature_windows[0],
+            strategy.feature_windows[1],
+            strategy.label_threshold,
+            feature_version=strategy.feature_version,
+            enabled_features=strategy.enabled_features,
+        ):
+            raise ValueError(
+                "standard model feature signature must match the selected strategy"
+            )
         rows = make_rows(
             filtered,
             strategy.feature_windows[0],
@@ -309,8 +344,11 @@ def run_panel(
             enabled_features=strategy.enabled_features,
             compute_backend=request.compute_backend,
         )
-    model, loaded, resolved = _load_model_or_baseline(request.model_path, rows, model_loader)
-    effective_strategy = apply_model_strategy_overrides(strategy, model) if loaded else strategy
+    effective_strategy = strategy
+    if model is None:
+        model = _zero_model(len(rows[0].features) if rows else 1)
+    else:
+        effective_strategy = apply_model_strategy_overrides(strategy, model)
     if rows and int(getattr(model, "feature_dim", 0)) != len(rows[0].features):
         raise ValueError(
             "model feature dimension "

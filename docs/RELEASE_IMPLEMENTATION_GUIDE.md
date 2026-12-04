@@ -578,6 +578,12 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and ensembles. Verify the loader reports the rejected field before any
    score is produced. Check that finite legacy values produce the same score.
    [Linear model parameter verification](review/2026-12-04/market-coverage-evidence/review.md#validate-the-saved-linear-model-parameters)
+   Compare standard models with equal dimensions and different feature
+   signatures. Verify the panel rejects the mismatched model. Reconstruct
+   an advanced candidate with a non-default label horizon and compare its
+   row count with the training configuration. Check the diagnostic for
+   an advanced model that requires aggregate trades.
+   [Panel feature verification](review/2026-12-04/market-coverage-evidence/review.md#bind-backtest-rows-to-saved-model-features)
    For signed startup, exercise candle and L2 replay evidence with integer
    counts and finite timing metrics. Confirm the readiness report blocks
    fractional gaps, coverage above one and malformed warning lists.

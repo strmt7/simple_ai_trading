@@ -1794,3 +1794,41 @@ across the package archives.
 | Installed Python JUnit SHA-256 | `4720f269fc0934804efb3b3a59e4a5b25fa54df179803ccab851d0c23c901dfa` |
 | Wheel SHA-256 | `a4dcd1abcd9e58abf23914eb791f6024b2f543042a7543cb6c76df862b8a4c34` |
 | Source distribution SHA-256 | `2e6051368d92a5a77b4e0235ac7dc1855635639b8a9a49da74b0713517786a6f` |
+
+## Bind backtest rows to saved model features
+
+The standard panel checks a saved signature against the selected strategy.
+An advanced objective run rebuilds the supported configuration in the
+model's signature, including the candidate's label horizon. The candle
+panel requires an artifact whose features can be generated from candles.
+Legacy artifacts without a signature use the panel defaults and the
+existing dimension check. [Saved model feature contract](../../../MODEL_AND_SIGNAL_VALIDATION.md#saved-model-feature-contract)
+
+1. Select two saved standard models with equal feature dimensions. Change
+   the short window in one model's signature. Confirm the matching model
+   produces rows and the mismatched model produces a feature diagnostic
+   before a report is written. Repeat through the registered CLI.
+2. Save an advanced candidate with a label horizon of 19. Select the
+   `default` objective alias and compare the panel row count with the
+   candidate's training configuration. Check that the selected horizon
+   changes the count relative to the conservative defaults.
+3. Use an unrecognized advanced signature and a model that requires
+   aggregate trade data. Confirm both produce the relevant diagnostic and
+   leave the report directory absent.
+
+The parent failed four of five focused panel cases and the registered
+CLI case. Source Python 3.13, locked Python 3.11 and installed Python
+3.14 each passed 166 cases with zero failures, errors or skips. All 23
+changed executable lines had coverage. The packages contained matching
+copies of all 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Panel module Git blob | `2dc0ed891df50ef226751a06e9ca45d923fc3789` |
+| Panel baseline JUnit SHA-256 | `7dc904b2332cc11ddf32b4405a664e5bac7616fa7e34d43ec9b4e354c8662fd4` |
+| CLI baseline JUnit SHA-256 | `891a98530a2a559fe9f5f62567bdcaa8571277b23c1e9f442a3f0a5a8ed6b0a4` |
+| Source JUnit SHA-256 | `21fc7cb1da8245c04fd87654a44ca0799a4fd8428d6cb33985bbe33623dc9432` |
+| Locked Python JUnit SHA-256 | `fea19353c5ae5f5fdf01331c7e81c25e1a4789dfd33ad4f8302416aca64bb8d9` |
+| Installed Python JUnit SHA-256 | `ca6acccc4a2fce9757ca309ead02e100417ffe6122c63745ce076115c743594b` |
+| Wheel SHA-256 | `7606290384714e338c40298804d3f2326a7be5e747ab6718ec1d170492b0be90` |
+| Source distribution SHA-256 | `0b44de008bc125fb4707cdd5c00cf9e291eaba3580f5cf4480fe4421df46f8e2` |

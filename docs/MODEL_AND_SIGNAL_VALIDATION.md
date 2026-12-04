@@ -78,6 +78,13 @@ fails the loader's feature checks. Review the saved report's `model_loaded`
 field before comparing model performance. A false value records a neutral
 baseline run. [Backtest workflow](../README.md#run-a-bounded-backtest)
 
+For a standard backtest, the saved signature must match the selected
+strategy's feature order, windows and label threshold. Select an objective
+for an advanced model to recreate the feature configuration stored in the
+artifact. The candle panel rejects advanced artifacts that require
+aggregate trades. Legacy models without a signature use the panel's feature
+defaults and are checked against the generated row dimension.
+
 ## Financial Sanity Standard
 
 Model artifacts must pass the built-in financial sanity gate before they can be

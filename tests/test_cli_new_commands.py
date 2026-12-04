@@ -645,6 +645,53 @@ def test_command_backtest_panel_reports_a_requested_model_fallback(
     assert report["model_path_resolved"] == "selected-model.json"
 
 
+def test_command_backtest_panel_reports_incompatible_features(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    _write_candles(tmp_path / "candles.json", count=40)
+    count = len(StrategyConfig().enabled_features)
+    (tmp_path / "model.json").write_text(
+        json.dumps(
+            {
+                "weights": [0.0] * count,
+                "bias": 0.0,
+                "feature_dim": count,
+                "epochs": 0,
+                "feature_version": "v1",
+                "feature_signature": "v1",
+                "feature_means": [0.0] * count,
+                "feature_stds": [1.0] * count,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        cli.main(
+            [
+                "backtest-panel",
+                "--interval",
+                "1m",
+                "--market",
+                "spot",
+                "--compute-backend",
+                "cpu",
+                "--input",
+                "candles.json",
+                "--model",
+                "model.json",
+            ]
+        )
+        == 2
+    )
+
+    result = capsys.readouterr()
+    assert "standard model feature signature" in result.err
+    assert "backtest report" not in result.out
+    assert not (tmp_path / "data" / "backtests").exists()
+
+
 def test_command_backtest_panel_success(tmp_path, monkeypatch, capsys):
     input_path = tmp_path / "candles.json"
     _write_candles(input_path, count=10)

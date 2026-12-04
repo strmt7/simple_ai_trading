@@ -10,12 +10,18 @@ from typing import Sequence
 
 import pytest
 
+from simple_ai_trading.advanced_model import (
+    advanced_feature_dimension,
+    advanced_feature_signature,
+    default_config_for,
+    make_advanced_rows,
+)
 from simple_ai_trading.api import Candle
 from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.backtest_panel import (
     BacktestRequest,
     PanelListing,
-    _load_model_or_baseline,
+    _load_panel_model,
     _zero_model,
     build_report_filename,
     describe_supported_intervals,
@@ -26,8 +32,8 @@ from simple_ai_trading.backtest_panel import (
     parse_date_ms,
     run_panel,
 )
-from simple_ai_trading.features import ModelRow
-from simple_ai_trading.model import ModelLoadError, TrainedModel
+from simple_ai_trading.features import ModelRow, feature_signature
+from simple_ai_trading.model import ModelLoadError, TrainedModel, serialize_model
 from simple_ai_trading.types import StrategyConfig
 
 
@@ -289,58 +295,42 @@ def test_zero_model_shape() -> None:
     assert model.feature_stds == [1.0] * 4
 
 
-# ----- _load_model_or_baseline ---------------------------------------------
+# ----- _load_panel_model ---------------------------------------------------
 
 
-def test_load_model_or_baseline_no_path() -> None:
-    rows: list[ModelRow] = [
-        ModelRow(timestamp=1, close=1.0, features=(0.1, 0.2, 0.3), label=0),
-    ]
-    model, loaded, resolved = _load_model_or_baseline(None, rows, loader=lambda p: None)
-    assert loaded is False
+def test_load_panel_model_no_path() -> None:
+    model, resolved = _load_panel_model(None, loader=lambda p: None)
+    assert model is None
     assert resolved is None
-    assert model.feature_dim == 3
 
 
-def test_load_model_or_baseline_no_path_no_rows() -> None:
-    model, loaded, resolved = _load_model_or_baseline(None, [], loader=lambda p: None)
-    assert loaded is False
-    assert resolved is None
-    assert model.feature_dim == 1
-
-
-def test_load_model_or_baseline_loader_success() -> None:
+def test_load_panel_model_loader_success() -> None:
     expected = _zero_model(2)
 
     def loader(path: Path) -> TrainedModel:
         return expected
 
-    rows = [ModelRow(timestamp=1, close=1.0, features=(0.0, 0.0), label=0)]
-    model, loaded, resolved = _load_model_or_baseline("some/path.json", rows, loader=loader)
+    model, resolved = _load_panel_model("some/path.json", loader=loader)
     assert model is expected
-    assert loaded is True
     assert resolved == "some/path.json"
 
 
-def test_load_model_or_baseline_file_not_found() -> None:
+def test_load_panel_model_file_not_found() -> None:
     def loader(path: Path) -> TrainedModel:
         raise FileNotFoundError(path)
 
-    rows = [ModelRow(timestamp=1, close=1.0, features=(0.1, 0.2), label=0)]
-    model, loaded, resolved = _load_model_or_baseline("missing.json", rows, loader=loader)
-    assert loaded is False
+    model, resolved = _load_panel_model("missing.json", loader=loader)
+    assert model is None
     assert resolved == "missing.json"
-    assert model.feature_dim == 2
 
 
-def test_load_model_or_baseline_model_load_error_no_rows() -> None:
+def test_load_panel_model_unusable_artifact() -> None:
     def loader(path: Path) -> TrainedModel:
         raise ModelLoadError("bad model")
 
-    model, loaded, resolved = _load_model_or_baseline("bad.json", [], loader=loader)
-    assert loaded is False
+    model, resolved = _load_panel_model("bad.json", loader=loader)
+    assert model is None
     assert resolved == "bad.json"
-    assert model.feature_dim == 1
 
 
 # ----- run_panel end-to-end ------------------------------------------------
@@ -366,6 +356,102 @@ def _synthetic_candles(n: int = 250, base: float = 100.0) -> list[Candle]:
         ))
         price = close
     return candles
+
+
+@pytest.mark.parametrize("matching", [False, True])
+def test_run_panel_checks_same_size_standard_model_signature(
+    tmp_path: Path, matching: bool
+) -> None:
+    strategy = StrategyConfig()
+    short_window, long_window = strategy.feature_windows
+    names = strategy.enabled_features
+    model = _zero_model(len(names))
+    model.feature_signature = feature_signature(
+        short_window if matching else short_window + 1,
+        long_window,
+        strategy.label_threshold,
+        feature_version=strategy.feature_version,
+        enabled_features=names,
+    )
+    path = tmp_path / "standard.json"
+    serialize_model(model, path)
+    request = BacktestRequest(
+        interval="1m", model_path=str(path), compute_backend="cpu"
+    )
+    candles = _synthetic_candles()
+    reports = tmp_path / "reports"
+
+    if matching:
+        report = run_panel(
+            request, strategy, candles_loader=lambda _: candles, report_dir=reports
+        )
+        assert report.model_loaded
+        assert report.rows_used > 0
+    else:
+        with pytest.raises(ValueError, match="standard model feature signature"):
+            run_panel(
+                request, strategy, candles_loader=lambda _: candles, report_dir=reports
+            )
+        assert not reports.exists()
+
+
+@pytest.mark.parametrize("trade_tape", [False, True])
+def test_run_panel_uses_saved_advanced_candidate_config(
+    tmp_path: Path, trade_tape: bool
+) -> None:
+    strategy = StrategyConfig()
+    default = default_config_for("conservative", strategy.enabled_features)
+    candidate = replace(
+        default,
+        label_lookahead=19,
+        trade_tape_windows=(3,) if trade_tape else (),
+    )
+    candles = _synthetic_candles(n=300)
+    model = _zero_model(advanced_feature_dimension(candidate))
+    model.feature_signature = advanced_feature_signature(candidate)
+    path = tmp_path / "advanced.json"
+    serialize_model(model, path)
+    request = BacktestRequest(
+        interval="1m", model_path=str(path), compute_backend="cpu", objective="default"
+    )
+    reports = tmp_path / "reports"
+
+    if trade_tape:
+        with pytest.raises(ValueError, match="requires aggregate trade inputs"):
+            run_panel(
+                request, strategy, candles_loader=lambda _: candles, report_dir=reports
+            )
+        assert not reports.exists()
+    else:
+        expected = make_advanced_rows(candles, candidate, compute_backend="cpu")
+        original = make_advanced_rows(candles, default, compute_backend="cpu")
+        assert 0 < len(expected) < len(original)
+        report = run_panel(
+            request, strategy, candles_loader=lambda _: candles, report_dir=reports
+        )
+        assert report.model_loaded
+        assert report.rows_used == len(expected)
+
+
+def test_run_panel_rejects_an_unrecognized_advanced_signature(tmp_path: Path) -> None:
+    strategy = StrategyConfig()
+    config = default_config_for("conservative", strategy.enabled_features)
+    model = _zero_model(advanced_feature_dimension(config))
+    model.feature_signature = "advanced_version=unknown"
+    path = tmp_path / "unknown.json"
+    serialize_model(model, path)
+    request = BacktestRequest(
+        interval="1m", model_path=str(path), compute_backend="cpu", objective="default"
+    )
+    reports = tmp_path / "reports"
+    with pytest.raises(ValueError, match="advanced model feature signature"):
+        run_panel(
+            request,
+            strategy,
+            candles_loader=lambda _: _synthetic_candles(),
+            report_dir=reports,
+        )
+    assert not reports.exists()
 
 
 def test_run_panel_end_to_end_without_objective(tmp_path: Path) -> None:
