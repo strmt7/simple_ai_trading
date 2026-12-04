@@ -637,6 +637,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    the inclusive candle-open selection. Submit an invalid local input
    and confirm the command exits before any futures leverage lookup.
    [Tuning window verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-tuning-windows-before-the-leverage-lookup)
+   Tune a two-step grid and verify one fit produces all 32 candidate
+   replays. Compare each replay and the selected settings with the
+   previous CPU command.
+   [Tuning fit verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-the-fitted-model-across-the-tuning-grid)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

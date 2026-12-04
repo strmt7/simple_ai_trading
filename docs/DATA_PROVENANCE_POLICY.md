@@ -119,6 +119,10 @@ Tuning uses the same date, datetime and epoch formats to select candle
 opens. Its local data, window and row-count checks run before any optional
 futures leverage lookup.
 [Tuning window verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-tuning-windows-before-the-leverage-lookup)
+Tuning fits one model on the chronological training split. Each grid
+candidate replays its own execution settings on the same evaluation rows
+with that model.
+[Tuning fit verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-the-fitted-model-across-the-tuning-grid)
 
 Backtest reports use strict JSON. A starting balance outside the finite
 numeric range fails before input loading. A nonfinite result fails before

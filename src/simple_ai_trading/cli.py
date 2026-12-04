@@ -10772,6 +10772,14 @@ def command_train(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
 
 def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
+    """Compare execution settings on one fitted model and one evaluation window.
+
+    Args:
+        args: Local candle input, window, compute and candidate-grid options.
+
+    Returns:
+        Zero after selecting a candidate, or two when tuning cannot proceed.
+    """
     cfg = load_strategy()
     runtime = load_runtime()
     candles = _load_rows_for_command(args.input, label="Tune data load failed")
@@ -10800,6 +10808,9 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     rows = _build_model_rows(candles, cfg, compute_backend=compute_backend)
     if len(rows) < 40:
         print("Need more data rows to run tuning")
+        return 2
+    if args.steps <= 0:
+        print("No valid candidates evaluated.")
         return 2
     max_leverage = MAX_AUTONOMOUS_LEVERAGE
     if runtime.market_type == "futures" and runtime.api_key and runtime.api_secret:
@@ -10842,6 +10853,12 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     fallback_score = float("-inf")
     tuned = False
     best_score = float("-inf")
+    model = train(
+        train_rows,
+        epochs=max(50, cfg.training_epochs // 2),
+        compute_backend=compute_backend,
+        batch_size=batch_size,
+    )
 
     for risk in risks:
         for leverage in levs:
@@ -10859,12 +10876,6 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
                                 "take_profit_pct": max(0.0, min(0.99, take)),
                                 "stop_loss_pct": max(0.0, min(0.99, stop)),
                             },
-                        )
-                        model = train(
-                            train_rows,
-                            epochs=max(50, candidate.training_epochs // 2),
-                            compute_backend=compute_backend,
-                            batch_size=batch_size,
                         )
                         candidate_result = run_backtest(
                             test_rows,

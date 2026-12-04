@@ -2010,3 +2010,35 @@ regenerated Windows header passed a C++17 syntax check.
 | Installed Python JUnit SHA-256 | `4de2b73dc06b31ba9f9b75338d3914f09a9b0c6e996012df3391b2e2bfc6d13c` |
 | Wheel SHA-256 | `299e8d16193a7fce21a7ade638eacd5411d28605a7d1e42fcf645f9838767855` |
 | Source distribution SHA-256 | `2947523e551671de41d555314168d9379ec1a89eb53ee938b1c35e9f5b43453d` |
+
+## Reuse the fitted model across the tuning grid
+
+The tuning command fits one model on the common chronological training
+split. The grid changes execution settings for each evaluation replay.
+An empty grid exits before fitting.
+
+1. Tune a two-step grid across risk, leverage, threshold, take profit and
+   stop loss. Verify one fit and 32 replays with the same model.
+2. Tune an empty grid and verify zero fits and zero replays.
+3. Replay the parent and candidate on the same 200 synthetic candles.
+   The digests of all candidate configurations, complete backtest
+   results, selected settings and command output matched in five
+   CPU samples. Median command time fell from 0.557 to 0.058 seconds
+   as the fit count fell from 32 to one.
+
+The parent failed the one-fit case. Source Python 3.13, locked Python
+3.11 and installed Python 3.14 each passed 19 selected cases with zero
+failures, errors or skips. All four changed executable lines had coverage.
+The package archives agreed on 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `8e99efef934df05a0503e2a909af69352d539c13` |
+| Baseline JUnit SHA-256 | `03f401e23bcce4e46470979cce90b6a338c3098396575a30ca10f2bfa699faef` |
+| Source JUnit SHA-256 | `417f276a177ae86eea58cf935441d8450229162c44f098f701340cc756713493` |
+| Locked Python JUnit SHA-256 | `0dc9c0263c5490bd55721f45c80ffb7c06c9c5e02ac4947f9db035719622d7c0` |
+| Installed Python JUnit SHA-256 | `11d4b3ac4eaa76d179d17167c9af7872a959b25bb7ca3792783ff598aa19d598` |
+| CPU rehearsal SHA-256 | `060047bd87f668fe5160312cb9484e7a1be3dffbb0c8acb5f1b7f791b1259fe7` |
+| Exact replay result SHA-256 | `c20a81553cbdf698546c1365d9a50dd9c8b8310c8a44074be892513f1bee4e57` |
+| Wheel SHA-256 | `9c0f6ae58e13599403c511b15fb6b17d6f5c7f3c340e3a7faa5f257befb812b8` |
+| Source distribution SHA-256 | `da78422e8e297f702fa3c63ce0515e75b41e6c669409e71f2f94dea989b9b665` |

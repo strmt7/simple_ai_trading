@@ -5894,6 +5894,54 @@ def test_tune_uses_futures_leverage_for_eligible_local_data(
     assert leverage == [expected]
 
 
+@pytest.mark.parametrize(("steps", "expected_status"), [(0, 2), (2, 0)])
+def test_tune_fits_once_for_a_nonempty_candidate_grid(
+    monkeypatch, steps: int, expected_status: int
+) -> None:
+    monkeypatch.setattr(cli, "load_runtime", RuntimeConfig)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(240)
+    )
+    fits = []
+    replays = []
+
+    def train(_rows, *, epochs, **_kwargs):
+        model = object()
+        fits.append((model, epochs))
+        return model
+
+    def backtest(_rows, model, _strategy, **_kwargs):
+        replays.append(model)
+        return SimpleNamespace(realized_pnl=1.0, total_fees=0.0, closed_trades=1)
+
+    monkeypatch.setattr(cli, "train", train)
+    monkeypatch.setattr(cli, "run_backtest", backtest)
+    args = argparse.Namespace(
+        input="history.json",
+        compute_backend="cpu",
+        save_best=False,
+        steps=steps,
+        min_risk=0.002,
+        max_risk=0.003,
+        min_leverage=1.0,
+        max_leverage=2.0,
+        min_threshold=0.58,
+        max_threshold=0.65,
+        min_take=0.02,
+        max_take=0.03,
+        min_stop=0.01,
+        max_stop=0.02,
+    )
+
+    assert cli.command_tune(args) == expected_status
+    assert len(fits) == int(steps > 0)
+    assert len(replays) == steps**5
+    if fits:
+        assert fits[0][1] == max(50, StrategyConfig().training_epochs // 2)
+        assert all(model is fits[0][0] for model in replays)
+
+
 def test_command_tune_needs_more_rows(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())
