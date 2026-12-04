@@ -668,7 +668,10 @@ The response preserves `retained_evidence_at_inspection` and sets
 until another inspection verifies the receipt.
 
 `collection_outcome` distinguishes cached and newly retained evidence.
-An `unknown` outcome requires local inspection before another explicit read.
+A fresh collection rejected before a cached lookup or venue read starts
+reports `not_started`. An interrupted lookup, attempted venue read or
+collector completion that the command cannot verify reports `unknown`.
+Inspect the local journal before another explicit read after an unknown outcome.
 `order_read_state` and `trades_read_state` distinguish not started, attempted
 and response received. `account_queried` is false before a read attempt,
 null when only an attempt is known, and true after a response. Verify receipt

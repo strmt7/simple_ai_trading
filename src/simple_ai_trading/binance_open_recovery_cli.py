@@ -190,6 +190,7 @@ def run_open_recovery(
             progress=progress,
             reuse_retained_only=cached_at_inspection,
         )
+        mark_collection_unknown(payload)
         read_payload(payload, progress)
         retained = inspect_opening_recovery(
             store.opening_intents, client_id=inspected.client_order_id
@@ -219,11 +220,7 @@ def run_open_recovery(
         )
     read_payload(payload, progress)
     payload.update(status="unavailable", message=message)
-    if action == "collect" and (
-        progress.retained_lookup_started
-        or progress.retained_reused
-        or progress.order_state != "not_started"
-    ):
+    if action == "collect" and progress.collection_started:
         mark_collection_unknown(payload)
     return 2, payload
 

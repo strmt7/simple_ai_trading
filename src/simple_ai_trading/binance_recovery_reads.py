@@ -45,6 +45,16 @@ class RecoveryReadProgress:
     retained_reused: bool = False
     retained_lookup_started: bool = False
 
+    @property
+    def collection_started(self) -> bool:
+        """Return whether local receipt lookup or a venue read began."""
+        return (
+            self.retained_lookup_started
+            or self.retained_reused
+            or self.order_state != "not_started"
+            or self.trades_state != "not_started"
+        )
+
 
 class _RetainedScope:
     """Validate cached evidence without constructing an authenticated reader."""

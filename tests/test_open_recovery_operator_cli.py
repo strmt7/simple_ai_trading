@@ -417,6 +417,29 @@ def test_opening_collection_failures_preserve_uncertainty_and_close_the_worker(
     assert not store.open_path.exists() and not store.ledger_path.exists()
 
 
+def test_opening_collector_return_without_retained_evidence_reports_unknown(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime
+):
+    requested, scope, _, _ = _case()
+    store = PositionsStore(tmp_path)
+    store.opening_intents.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    collect = _collection_args(store, capsys)
+    monkeypatch.setattr(
+        binance_open_recovery_cli,
+        "collect_stopped_opening_recovery",
+        lambda *a, **kw: None,
+    )
+    stopped = control.snapshot()
+
+    assert cli.main(collect) == 2
+    result = json.loads(capsys.readouterr().err)
+    assert result["collection_outcome"] == "unknown"
+    assert result["retained_evidence"] is None
+    assert result["account_queried"] is False
+    assert control.snapshot() == stopped
+
+
 def test_opening_read_reports_uncertainty_after_a_local_retention_error(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads
 ):

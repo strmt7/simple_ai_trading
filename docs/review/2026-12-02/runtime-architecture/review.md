@@ -2617,6 +2617,32 @@ across 613 application modules.
 | Offline wheel | `b6a9afc2968d8ddc992b2b58ac295f83b5dd0223d32a7873c9b0bca28a84d7a0` |
 | Offline source archive | `e02b82cac5994a8871da8e3ae9d09b629c948a99db39bab30d6e9fc9c2d5115e` |
 
+Opening and closing now use the same progress predicate for failed
+collections. A fresh request that fails before any cached lookup or venue
+read keeps `collection_outcome=not_started` and its original inspection
+fields. A collector that reports completion enters an unknown state until
+the new local inspection corroborates the exact evidence. Cached evidence
+seen at the first inspection still requires verification through the
+guarded collection path.
+
+The regression cases covered stale request or enrollment binding, invalid
+private configuration, and an opening collector that completed without
+verified evidence. None needed a real account read.
+
+Five assertions reproduced the previous interface behavior. Source Python
+3.13, locked Python 3.11 and installed Python 3.14 each passed 486 tests
+with two Windows process-counter skips. All ten changed executable lines
+were covered. Wheel and source distribution matched across 613 application
+modules.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_open_recovery_cli.py` | `8afca98d0a3220b7d921ba6935a69fe7ae96ee4a` |
+| `binance_close_application_cli.py` | `22bd38343ace7fa4ce578ef5c5f262b027269a15` |
+| `binance_recovery_reads.py` | `039d70901cc644799e45fe24aba5159d5f828c51` |
+| Offline wheel | `4016bfef6648048d770767bb2ee46171f67788ecd65611e4e51e5085c47fc4a0` |
+| Offline source archive | `2e6879e9313cd37fc6912af6c787d7bfdc974d2edf52a7b2b6e68cb3e71b4c78` |
+
 ## Indexed continuation for pending closes
 
 Continuation now uses a direct range on the existing binary client-ID

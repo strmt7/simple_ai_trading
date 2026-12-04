@@ -520,6 +520,8 @@ def test_private_configuration_step_cannot_bypass_fresh_local_binding(
         selection(store), load_runtime_fn=changed
     )
     assert status == 2 and result["account_queried"] is False
+    assert result["collection_outcome"] == "not_started"
+    assert result["retained_evidence"] is False
     assert not native_reads[1]
 
 
@@ -567,6 +569,8 @@ def test_private_configuration_failures_never_echo_sensitive_values(
         )
     status, result = operator.run_close_recovery(selection(store), load_runtime_fn=load)
     assert status == 2 and result["account_queried"] is False
+    assert result["collection_outcome"] == "not_started"
+    assert result["retained_evidence"] is False
     assert "PRIVATE-SENTINEL" not in json.dumps(result)
     assert not native_reads[1]
 

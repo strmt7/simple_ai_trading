@@ -204,7 +204,8 @@ def run_close_recovery(
             control_path, enrollment_path=getattr(args, "runtime_enrollment", None)
         )
         if action == "collect":
-            mark_collection_unknown(payload)
+            if cached_at_inspection:
+                mark_collection_unknown(payload)
             collected = collect_stopped_closing_recovery(
                 store,
                 scope=scope,
@@ -219,6 +220,7 @@ def run_close_recovery(
                 progress=progress,
                 reuse_retained_only=cached_at_inspection,
             )
+            mark_collection_unknown(payload)
             _read_payload(payload, progress)
             retained = inspect_closing_recovery(store, scope=scope, client_id=client_id)
             if (
@@ -289,6 +291,8 @@ def run_close_recovery(
             status="blocked",
             message="Local recovery storage or scope is unavailable or malformed. Preserve the original files.",
         )
+    if action == "collect" and progress.collection_started:
+        mark_collection_unknown(payload)
     _read_payload(payload, progress)
     return 2, payload
 
