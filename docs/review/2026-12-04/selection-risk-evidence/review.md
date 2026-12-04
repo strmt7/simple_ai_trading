@@ -249,3 +249,33 @@ The accepted prompt and financial fingerprint fixtures passed.
 | Source distribution SHA-256 | `859a57fc257c381b4e737dd3c15879f28d7b1e5a74a3b8dd1b6fd6403db2c177` |
 | Model loader blob | `c81c6187fbeb115e733d7d5e5ec161bda69e1441` |
 | Readiness blob | `4770cb78a191ef5f0c6dace07238511fde209fda` |
+
+## Check review prompt size before provider preflight
+
+An eligible report can still exceed the complete prompt's character limit.
+Review now applies that limit before capability or model provenance checks.
+The blocked report records the size diagnostic and verifies against the
+original Model Lab report digest.
+
+1. Add 20,000 characters to the diagnostics of an otherwise eligible Model
+   Lab result. Count capability, provenance and generation calls. The
+   parent made one capability check and one provenance call. The candidate
+   made zero calls and wrote a blocked result.
+2. Load the blocked artifact with its expected original report and verify
+   its persisted digest. Run the existing admitted review, provider error
+   and financial precheck cases.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 51 cases with zero failures, errors or skips. All four changed
+executable lines had coverage, and 617 Python modules agreed across
+the package archives.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Review module Git blob | `caae65c9ef2f5b5dad396123f587a1459ff8a64f` |
+| Baseline JUnit SHA-256 | `ead720c6a32e82d09f7708f4cd1023642280297f34e024ab6cd48997ad93e22c` |
+| Source JUnit SHA-256 | `194993d237b3e6c00999021c18b719abe5cd31ab32c1935d711475b59a71af1b` |
+| Locked Python JUnit SHA-256 | `e71933ca5370e982fa4addf8cd245788b4c81b61e3c32376d62568f042de5b83` |
+| Installed Python JUnit SHA-256 | `db12b1747e17bec985b0d279081d6a1abeb992b97df23f39fc6e2d6cd097552f` |
+| Wheel SHA-256 | `a23c778c47fac10689081618e315ed4d16fcbfc0440f2fc801c465b500135ec4` |
+| Source distribution SHA-256 | `a0e60a01d94c52d6ef67457639e0624b949b515acb71d99a6d13a874f03bb73b` |

@@ -1644,6 +1644,17 @@ def _deterministic_precheck(
 
 
 def _prompt(compact: Mapping[str, object]) -> str:
+    """Build the complete risk-review request text within its size bound.
+
+    Args:
+        compact: Selected Model Lab evidence admitted by the precheck.
+
+    Returns:
+        The review instructions, response schema and compact evidence.
+
+    Raises:
+        ValueError: The complete prompt exceeds the character limit.
+    """
     payload = json.dumps(compact, sort_keys=True, separators=(",", ":"))
     schema = json.dumps(_AI_REVIEW_SCHEMA, sort_keys=True, separators=(",", ":"))
     prompt = (
@@ -1962,6 +1973,22 @@ def run_model_lab_ai_review(
     model_provenance: ModelProvenance | None = None,
     residency_inspector: ResidencyInspector | None = None,
 ) -> AIReviewReport:
+    """Review eligible Model Lab evidence and write a source-bound result.
+
+    Args:
+        report_path: Local Model Lab report containing the evidence to review.
+        runtime: Runtime configuration supplying model defaults and admission policy.
+        model: Optional provider model name overriding the runtime selection.
+        base_url: Provider base URL used for review and model inspection.
+        timeout_seconds: Timeout for model provenance and generation requests.
+        output_path: Result destination, defaulting to ai_risk_review.json beside the source.
+        post_json: Generation transport accepting the endpoint, request and timeout.
+        model_provenance: Optional provider model and metadata digest resolver.
+        residency_inspector: Optional reader for the provider's active model residency.
+
+    Returns:
+        The persisted review decision or a blocked report describing the failed check.
+    """
     context = _build_ai_review_context(
         report_path,
         runtime,
@@ -1977,6 +2004,13 @@ def run_model_lab_ai_review(
                 context,
                 _precheck_block_reason(context.precheck),
             ),
+        )
+    try:
+        prompt = _prompt(context.compact)
+    except ValueError as exc:
+        return _persist_ai_review_result(
+            context,
+            _blocked_review_result(context, f"AI review failed: {exc}"),
         )
     capability = _detect_review_capability(runtime, context.selected_model)
     if not capability.ok:
@@ -2002,19 +2036,6 @@ def run_model_lab_ai_review(
             _blocked_review_result(
                 context,
                 f"AI model provenance failed: {exc}",
-                capability=capability,
-                model_digest=model_digest,
-                model_metadata_sha256=model_metadata_sha256,
-            ),
-        )
-    try:
-        prompt = _prompt(context.compact)
-    except ValueError as exc:
-        return _persist_ai_review_result(
-            context,
-            _blocked_review_result(
-                context,
-                f"AI review failed: {exc}",
                 capability=capability,
                 model_digest=model_digest,
                 model_metadata_sha256=model_metadata_sha256,

@@ -12,7 +12,7 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | `009fa697` passed 12,625 CPU cases with 80 skips, eight matching original-input failures and zero errors. The generated Windows command contract matched. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-market-data-and-model-fallback-refactors) |
-| Hosted Linux | `1d87f943` passed 12,609 tests with 99 skips, eight matching original-input failures and zero errors. All eight changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194299) |
+| Hosted Linux | `9624c6c6` passed 12,634 tests with 99 skips, eight matching original-input failures and zero errors. All six changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940531) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `9624c6c6` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940698) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940023) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -592,6 +592,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Model Lab's financial check. Verify AI review reports those field paths
    before provider preflight.
    [Model Lab coverage acceptance](review/2026-12-04/market-coverage-evidence/review.md#model-lab-and-ai-review)
+   Submit otherwise eligible evidence that exceeds the complete review
+   prompt's character limit. Verify the review writes a blocked result,
+   binds the original report digest and performs zero provider checks.
+   [AI prompt size admission](review/2026-12-04/selection-risk-evidence/review.md#check-review-prompt-size-before-provider-preflight)
    Reproduce a bounded candle window with missing bars at both edges.
    Check its reported gap count, distinct-candle fraction and window clock.
    Include a duplicate close and an empty window.

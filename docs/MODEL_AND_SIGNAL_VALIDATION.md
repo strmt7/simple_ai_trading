@@ -85,6 +85,14 @@ artifact. The candle panel rejects advanced artifacts that require
 aggregate trades. Legacy models without a signature use the panel's feature
 defaults and are checked against the generated row dimension.
 
+## AI review admission
+
+After deterministic evidence checks, Model Lab review measures the complete
+prompt, including instructions, response schema and selected evidence. A
+prompt above the character limit produces a blocked result with the original
+report digest before any provider capability, provenance or generation call.
+[Review verification](review/2026-12-04/selection-risk-evidence/review.md#check-review-prompt-size-before-provider-preflight)
+
 ## Financial Sanity Standard
 
 Model artifacts must pass the built-in financial sanity gate before they can be

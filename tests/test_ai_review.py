@@ -1053,7 +1053,7 @@ def test_ai_review_rejects_noncanonical_structured_output(
     assert "AI review failed" in str(review.error)
 
 
-def test_ai_review_rejects_oversized_prompt_without_calling_model(
+def test_ai_review_rejects_oversized_prompt_before_provider_preflight(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
@@ -1062,26 +1062,39 @@ def test_ai_review_rejects_oversized_prompt_without_calling_model(
     payload = json.loads(report_path.read_text(encoding="utf-8"))
     payload["outcomes"][0]["diagnostics"] = {"unbounded": "x" * 20_000}
     report_path.write_text(json.dumps(payload), encoding="utf-8")
-    called = False
+    calls = []
+
+    def fake_capability(_config):
+        calls.append("capability")
+        return _capability()
+
+    def fake_provenance(_provider, _model, _timeout):
+        calls.append("provenance")
+        return "d" * 64, "e" * 64
 
     def fake_post(*_args, **_kwargs):
-        nonlocal called
-        called = True
+        calls.append("generation")
         raise AssertionError("oversized evidence must not reach the AI model")
 
     monkeypatch.setattr(
         "simple_ai_trading.ai_review.detect_ai_capabilities",
-        lambda _cfg: _capability(True),
+        fake_capability,
     )
     review = run_model_lab_ai_review(
         report_path,
-        RuntimeConfig(compute_backend="directml"),
+        RuntimeConfig(),
         post_json=fake_post,
+        model_provenance=fake_provenance,
     )
 
-    assert called is False
+    assert calls == []
+    assert review.status == "blocked"
     assert review.approved is False
     assert "exceeds AI prompt bound" in str(review.error)
+    persisted = load_ai_review_report(
+        tmp_path / "ai_risk_review.json", expected_source_report=report_path
+    )
+    assert persisted.report_sha256 == review.report_sha256
 
 
 def test_ai_review_loader_rejects_ambiguous_json_and_boolean_probability(
