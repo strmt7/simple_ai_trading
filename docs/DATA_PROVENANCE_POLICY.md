@@ -137,6 +137,11 @@ millisecond and microsecond sources to whole milliseconds. Fractional counts
 and nonfinite aggregate trade prices or quantities are rejected during parsing.
 [Archive number verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-exact-trade-ids-and-counts)
 
+When a Binance file has a known archive period, each candle open and raw
+aggregate trade timestamp must fall inside that UTC period. An out-of-period
+row stops ingestion and the receipt records any valid chunks already written.
+[Archive period verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-rows-to-their-utc-period)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

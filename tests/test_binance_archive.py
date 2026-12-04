@@ -811,3 +811,102 @@ def test_archive_timestamp_rejects_nonintegral_or_unsupported_values(
 ) -> None:
     with pytest.raises(ValueError, match="archive timestamp"):
         binance_archive.normalize_archive_timestamp_ms(value)
+
+
+@pytest.mark.parametrize(
+    ("data_type", "timestamp_ms", "expected_status"),
+    [
+        ("klines", 1_767_312_000_000, "error"),
+        ("klines", 1_767_225_540_000, "error"),
+        ("aggTrades", 1_767_312_000_000, "error"),
+        ("aggTrades", 1_767_311_999_999, "complete"),
+    ],
+)
+def test_ingest_archive_url_checks_the_stated_utc_period_before_writing_rows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    data_type: str,
+    timestamp_ms: int,
+    expected_status: str,
+) -> None:
+    path = tmp_path / "period.zip"
+    row = (
+        f"{timestamp_ms},100,101,99,100,1,{timestamp_ms + 999},100,1\n"
+        if data_type == "klines"
+        else f"1,100,1,10,11,{timestamp_ms * 1000},true,true\n"
+    )
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("records.csv", row)
+    size = path.stat().st_size
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda _url, *, timeout: (path, size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda _url, *, timeout: digest
+    )
+
+    with MarketDataStore(tmp_path / "archive-period.sqlite") as store:
+        result = ingest_archive_url(
+            store,
+            url=f"https://data.binance.vision/data/spot/daily/{data_type}/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip",
+            symbol="BTCUSDC",
+            interval="1s",
+            data_type=data_type,
+            period="2026-01-01",
+            require_checksum=True,
+            fill_period_edges=False,
+        )
+        candles = store.fetch_candles("BTCUSDC", "spot", "1s")
+        trades = store.fetch_agg_trades("BTCUSDC", "spot")
+        receipt = store.archive_files()[0]
+
+    assert result.status == receipt.status == expected_status
+    assert result.checksum_status == receipt.checksum_status == "verified"
+    if expected_status == "error":
+        assert "row timestamp is outside the archive UTC period" in result.error
+        assert candles == trades == []
+        assert result.rows_inserted == receipt.rows_inserted == 0
+    else:
+        assert candles[0].open_time == 1_767_311_999_000
+        assert trades[0].trade_time_ms == timestamp_ms
+
+
+def test_ingest_archive_url_reports_valid_chunks_before_an_out_of_period_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "period-with-valid-prefix.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "records.csv",
+            "1767225600000,100,101,99,100,1,1767225600999,100,1\n"
+            "1767312000000,100,101,99,100,1,1767312000999,100,1\n",
+        )
+    size = path.stat().st_size
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda _url, *, timeout: (path, size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda _url, *, timeout: digest
+    )
+
+    with MarketDataStore(tmp_path / "archive-valid-prefix.sqlite") as store:
+        result = ingest_archive_url(
+            store,
+            url="https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip",
+            symbol="BTCUSDC",
+            interval="1s",
+            require_checksum=True,
+            chunk_size=1,
+        )
+        receipt = store.archive_files()[0]
+        candles = store.fetch_candles("BTCUSDC", "spot", "1s")
+
+    assert result.status == receipt.status == "error"
+    assert result.rows_read == result.rows_inserted == receipt.rows_inserted == 1
+    assert [candle.open_time for candle in candles] == [1_767_225_600_000]

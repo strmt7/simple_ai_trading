@@ -345,6 +345,27 @@ def _period_ms_bounds(period: str) -> tuple[int, int] | None:
     return start_ms, end_ms
 
 
+def _validate_archive_row_timestamp(
+    timestamp_ms: int, period_bounds: tuple[int, int] | None
+) -> None:
+    """Check that an archived observation belongs to the expected UTC period.
+
+    Args:
+        timestamp_ms: Candle open or aggregate trade time in epoch milliseconds.
+        period_bounds: First and last whole-second opens in the archive period.
+
+    Raises:
+        ValueError: The observation is outside the supplied period.
+    """
+    if (
+        period_bounds is not None
+        and not period_bounds[0] <= timestamp_ms < period_bounds[1] + 1000
+    ):
+        raise ValueError(
+            f"row timestamp is outside the archive UTC period: {timestamp_ms}"
+        )
+
+
 def archive_period_in_range(
     period: str,
     *,
@@ -542,7 +563,18 @@ def _parse_archive_row(row: Sequence[str]) -> Candle | None:
         return None
 
 
-def _iter_zip_candles(path: Path) -> Iterable[Candle]:
+def _iter_zip_candles(
+    path: Path, *, period_bounds: tuple[int, int] | None = None
+) -> Iterable[Candle]:
+    """Stream kline CSV records scoped to the expected archive period.
+
+    Args:
+        path: Local kline ZIP.
+        period_bounds: Optional first and last whole-second opens in the period.
+
+    Yields:
+        Parsed candles whose open times belong to the supplied period.
+    """
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
         for name in sorted(names):
@@ -552,6 +584,7 @@ def _iter_zip_candles(path: Path) -> Iterable[Candle]:
                 for row in reader:
                     candle = _parse_archive_row(row)
                     if candle is not None:
+                        _validate_archive_row_timestamp(candle.open_time, period_bounds)
                         yield candle
 
 
@@ -661,8 +694,19 @@ def _iter_zip_agg_trades(
     *,
     symbol: str = "",
     market_type: str = "",
+    period_bounds: tuple[int, int] | None = None,
 ) -> Iterable[AggTrade]:
-    """Stream normalized Binance aggregate-trade archive rows."""
+    """Stream normalized Binance aggregate trades within the archive scope.
+
+    Args:
+        path: Local aggregate trade ZIP.
+        symbol: Exchange market symbol to attach to each trade.
+        market_type: Market type to attach to each trade.
+        period_bounds: Optional first and last whole-second opens in the period.
+
+    Yields:
+        Parsed trades belonging to the expected UTC period, if supplied.
+    """
 
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
@@ -674,6 +718,7 @@ def _iter_zip_agg_trades(
                     trade = _parse_agg_trade_row(row, symbol=symbol, market_type=market_type)
                     if trade is None:
                         continue
+                    _validate_archive_row_timestamp(trade.trade_time_ms, period_bounds)
                     yield trade
 
 
@@ -1033,6 +1078,7 @@ def ingest_archive_url(
                 raise ValueError(f"archive checksum sidecar missing for {url}")
             else:
                 checksum_status = "unavailable"
+        period_bounds = _period_ms_bounds(period or archive_url_period(url))
         batch: list[Candle] = []
         ingested_at_ms = int(time.time() * 1000)
         source = "binance_public_archive_aggTrades" if kind == "aggTrades" else "binance_public_archive"
@@ -1078,15 +1124,19 @@ def ingest_archive_url(
                         )
                         raw_batch.clear()
 
-            archive_trades = _iter_zip_agg_trades(zip_path, symbol=symbol, market_type=market_type)
+            archive_trades = _iter_zip_agg_trades(
+                zip_path,
+                symbol=symbol,
+                market_type=market_type,
+                period_bounds=period_bounds,
+            )
             trade_iterable = (
                 _store_trades_while_streaming(archive_trades)
                 if store_raw_agg_trades
                 else archive_trades
             )
             candle_iterable = _iter_agg_trade_candles(trade_iterable)
-            period_bounds = _period_ms_bounds(period or archive_url_period(url)) if fill_period_edges else None
-            if period_bounds is not None:
+            if fill_period_edges and period_bounds is not None:
                 period_start_ms, period_end_ms = period_bounds
                 prior_candles = store.fetch_candles(
                     symbol,
@@ -1107,7 +1157,7 @@ def ingest_archive_url(
                     prior_close=prior_close,
                 )
         else:
-            candle_iterable = _iter_zip_candles(zip_path)
+            candle_iterable = _iter_zip_candles(zip_path, period_bounds=period_bounds)
         archive_progress(
             "ingest_started",
             {"bytes_downloaded": bytes_downloaded, "rows_read": 0, "rows_inserted": 0},

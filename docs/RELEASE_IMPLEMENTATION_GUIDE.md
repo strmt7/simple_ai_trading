@@ -581,6 +581,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Rehearse incremental sync with a partially populated database and verify
    the latest-open query uses the requested series and its existing index.
    [Incremental lookup verification](review/2026-12-04/market-coverage-evidence/review.md#read-the-latest-open-through-the-series-index)
+   Import a checksum-matched ZIP whose candle open or aggregate trade time
+   falls outside the stated UTC archive period. Confirm the conflicting row
+   never reaches SQLite and the archive receipt records the failed import.
+   [Archive period verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-rows-to-their-utc-period)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

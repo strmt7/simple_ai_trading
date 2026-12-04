@@ -362,3 +362,31 @@ matched 615 application modules from the source distribution.
 | Source distribution SHA-256 | `70aea1fbd27bf1fe77c68e6588bb155fbf20cffcd3c96c1677fb7b07fafa82b9` |
 | SQLite market store blob | `57d2c8286dbe729ab11ab13140a0c238f86bee2e` |
 | Latest-open performance receipt | `2fa2cabd5afe2a6fc6b735de5391de0a18576c82be73c8cf26afe293f5fd8cee` |
+
+## Bind archive rows to their UTC period
+
+During ingestion, candle opens and raw aggregate trade timestamps must
+fall inside the known UTC archive period. Verification runs before the
+row enters a candle batch or the raw trade writer. The final millisecond
+of the period remains eligible. A mismatch produces an error receipt and
+records any earlier valid chunks already written.
+
+1. Import a verified ZIP with its first row just outside the requested
+   day. Repeat for klines and aggregate trades with carry-forward disabled.
+   Verify there are zero stored rows and an error receipt.
+2. Import an aggregate trade at the final millisecond of the requested day.
+   Verify its raw timestamp and the last one-second candle open both persist.
+3. Commit one valid kline chunk, then process an out-of-period row. Verify
+   the original valid candle remains, the conflicting row is absent and
+   the error receipt reports the exact committed count.
+
+Three out-of-period cases were accepted on the parent revision. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed all
+88 tests. All 10 changed executable lines were covered. The built wheel
+matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `3b2a443e80fcbe754c63a7462d46ca37483f0e4ce242371ce94b1e950e667b57` |
+| Source distribution SHA-256 | `db87278fb50977cee747242e6ebe258ccc07c98ca9d933498b2ef8869f579a4c` |
+| Archive ingestion blob | `8af93932f9b6e4fcc13fe5f26a22b28a732d9636` |
