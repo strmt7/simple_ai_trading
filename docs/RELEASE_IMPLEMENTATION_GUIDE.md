@@ -623,6 +623,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candle-open bounds. Confirm the archive checksum counts follow the
    selected dates and current native ZIP links follow the selected rows.
    [Bounded diagnostic verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
+   Verify that offset-equivalent ISO bounds select the same exact
+   milliseconds. Exercise fractional seconds near the calendar limit
+   and confirm a malformed or reversed window fails before the
+   optimization tool creates its startup artifacts.
+   [UTC evidence verification](review/2026-12-02/runtime-architecture/review.md#keep-utc-evidence-windows-exact)
    Repeat optimization admission with absent storage and a legacy
    candles-only database. Verify accurate missing slots, the blocked
    unavailable result and identical existing database bytes.

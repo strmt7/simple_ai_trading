@@ -21,6 +21,22 @@ def _candle(open_time: int, close_time: int) -> Candle:
     )
 
 
+@pytest.mark.parametrize(
+    ("timestamp_ms", "expected"),
+    [
+        (-62_135_596_800_000, "0001-01-01T00:00:00Z"),
+        (253_402_300_799_997, "9999-12-31T23:59:59Z"),
+        (2**63 - 1, None),
+        (None, None),
+    ],
+)
+def test_iso_utc_renders_representable_whole_seconds(
+    timestamp_ms: int | None,
+    expected: str | None,
+) -> None:
+    assert iso_utc(timestamp_ms) == expected
+
+
 def test_describe_candle_coverage_records_full_history_span_and_gaps() -> None:
     candles = [
         _candle(0, 60_000),

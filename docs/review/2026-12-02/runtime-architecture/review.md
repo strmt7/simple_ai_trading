@@ -3112,3 +3112,48 @@ venue graph, Polymarket activation and dispatch, parser discovery and
 | Cache capacity test Git blob | `3ee0e783561b57627fa683ed40b989daaae3cf4e` |
 | Source Python 3.13 JUnit SHA-256 | `3488ad57495317c0ae480315fbce8daf00f1c461c746e9270965bd1aa0e3ea0c` |
 | Locked Python 3.11 JUnit SHA-256 | `a23c2cbf5a6320c7e2d4c9f31bd5f23d321ddbd2644a021760a6a4b4e0f53856` |
+
+## Keep UTC evidence windows exact
+
+The optimization tool validates its bounds before creating a startup
+record or importing its execution handlers. The shared clock logic
+uses integer elapsed time for parsing and rendering. Market health
+shows fractional seconds where present, and optimization evidence
+retains its whole-second calendar fields and exact millisecond clocks.
+[Primary timing reference](research.md#exact-utc-evidence-clocks)
+
+1. Parse UTC and offset ISO datetimes from 2039 whose millisecond
+   bounds previously shifted down by one. Test the final millisecond
+   of December 31 in year 9999, signed integer clocks and a fractional
+   time before the epoch.
+2. Reject a boolean, a clock outside SQLite's signed storage range and
+   a timezone offset beyond the supported calendar. With client and
+   numerical imports unavailable, call the tool with malformed and
+   reversed bounds. Both invocations return a bounded diagnostic and
+   leave the startup directory absent.
+3. Use the installed health command to render a candle close to the
+   end of year 9999. Verify the original millisecond clock and exact
+   fractional UTC text. Check that an unrenderable clock retains the
+   numeric value and leaves its calendar field empty.
+
+The baseline had eight parser failures, four rendering failures and
+two tool preflight failures in the synthetic reproductions.
+
+The application scope passed 133 tests each on Python 3.13 source,
+locked Python 3.11 and the installed Python 3.14 wheel. All three
+runs had zero failures, errors or skips. All 40 measured application
+lines had coverage and all 617 wheel modules matched staged source.
+Three tool tests passed separately on Python 3.13 and locked Python
+3.11.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Shared evidence clocks Git blob | `d392a7a9cdd12774b4af2ed649c8f4196b97b163` |
+| Market health CLI Git blob | `306d41a01766ea8f290e521519d530f1e26d5f4b` |
+| Optimization evidence Git blob | `4dcc186ba4a32bb602950ce3c05ffbf396c114f0` |
+| Optimization tool Git blob | `49eb5a83446d2a362c47b581e234e4009e1723ee` |
+| Application source JUnit SHA-256 | `ab01af9c04ddb6c71355d158bf0967e262a3a177a479aabcafcf8f0225afb15d` |
+| Tool source JUnit SHA-256 | `25f26e31426782bec592d70f69561c96a1a97faf28661674a132feea5f8b3988` |
+| Tool locked Python 3.11 JUnit SHA-256 | `7469f2fcc4ad84819dd872455ff32e7cea86270d8b180b9ccfba16a420320176` |
+| Wheel SHA-256 | `3224fe60407a713ba9dcb8217b5ad74cb08f0d614f176b5c09a8706db39cae99` |
+| Sdist SHA-256 | `6e986486746b3b37895f06d99cc3bac2109292e3f3a2aeb536d934fbd0272814` |

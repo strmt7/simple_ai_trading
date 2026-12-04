@@ -13,7 +13,7 @@ import statistics
 from bisect import bisect_left, insort
 from collections import defaultdict, deque
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping, Sequence
 
@@ -47,7 +47,11 @@ from .backtest import (
     run_backtest,
 )
 from .compute import resolve_backend
-from .data_coverage import describe_candle_coverage, iso_utc
+from .data_coverage import (
+    describe_candle_coverage,
+    iso_utc,
+    parse_evidence_timestamp_ms,
+)
 from .data_downloader import MarketDataSyncConfig, sync_market_data
 from .execution_simulation import (
     EXECUTION_ACTIVITY_ESTIMATOR,
@@ -517,34 +521,6 @@ def _price_move_scale_for_market(strategy: StrategyConfig, market_type: str) -> 
 
     del strategy, market_type
     return 1.0
-
-
-def parse_evidence_timestamp_ms(value: object, *, end_of_day: bool = False) -> int | None:
-    """Parse an evidence-window boundary as UTC milliseconds."""
-
-    if value is None:
-        return None
-    if isinstance(value, int):
-        return int(value)
-    text = str(value).strip()
-    if not text:
-        return None
-    if text.isdigit():
-        return int(text)
-    date_only = len(text) == 10 and text[4] == "-" and text[7] == "-"
-    try:
-        if date_only:
-            parsed = datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            if end_of_day:
-                parsed = parsed + timedelta(days=1) - timedelta(milliseconds=1)
-        else:
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            parsed = parsed.astimezone(timezone.utc)
-    except ValueError as exc:
-        raise ValueError(f"invalid evidence timestamp: {text}") from exc
-    return int(parsed.timestamp() * 1000)
 
 
 def fetch_full_history(
@@ -1425,8 +1401,8 @@ def render_comparison_svg(
     baseline_poly = " ".join(f"{sx(point.index):.2f},{sy(point.equity):.2f}" for point in baseline)
     drawdown_poly = " ".join(f"{sx(point.index):.2f},{dy(point.drawdown):.2f}" for point in points)
     timestamps = [point.timestamp_ms for point in raw_points if point.timestamp_ms is not None]
-    start = iso_utc(min(timestamps))[:10] if timestamps else "sample"
-    end = iso_utc(max(timestamps))[:10] if timestamps else "index"
+    start = (iso_utc(min(timestamps, default=None)) or "sample")[:10]
+    end = (iso_utc(max(timestamps, default=None)) or "index")[:10]
     chart_note = f"Rendered {len(points):,}/{len(raw_points):,} strategy points; full-resolution graph data is in CSV."
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="{title}">
   <rect width="100%" height="100%" fill="#f8fafc"/>

@@ -196,14 +196,38 @@ def _write_startup_status(args: argparse.Namespace) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the optimization round for one valid data window.
+
+    Args:
+        argv: Tool arguments, or None to read the process arguments.
+
+    Returns:
+        Zero when the round accepts a symbol and its gates pass, or two
+        when the window or round is rejected.
+    """
     args = _parser().parse_args(argv)
+    from simple_ai_trading.data_coverage import parse_evidence_timestamp_ms
+
+    try:
+        data_start_ms = parse_evidence_timestamp_ms(args.data_start)
+        data_end_ms = parse_evidence_timestamp_ms(args.data_end, end_of_day=True)
+        if (
+            data_start_ms is not None
+            and data_end_ms is not None
+            and data_start_ms > data_end_ms
+        ):
+            raise ValueError("--data-start must be earlier than or equal to --data-end")
+    except ValueError as exc:
+        print(f"optimization round failed: {exc}", file=sys.stderr)
+        return 2
+
     status_path = _write_startup_status(args)
     print(f"startup status: {status_path}", flush=True)
 
     from simple_ai_trading.api import BinanceClient
     from simple_ai_trading.commission import apply_offline_commission_floor
     from simple_ai_trading.config import load_strategy
-    from simple_ai_trading.optimization_evidence import build_round_evidence, parse_evidence_timestamp_ms
+    from simple_ai_trading.optimization_evidence import build_round_evidence
     from simple_ai_trading.optimization_progress import build_optimization_progress_artifacts
     from simple_ai_trading.types import StrategyConfig
 
@@ -234,8 +258,6 @@ def main(argv: list[str] | None = None) -> int:
         if value.strip()
     ]
     try:
-        data_start_ms = parse_evidence_timestamp_ms(args.data_start, end_of_day=False)
-        data_end_ms = parse_evidence_timestamp_ms(args.data_end, end_of_day=True)
         report = build_round_evidence(
             round_id=args.round_id,
             client=client,

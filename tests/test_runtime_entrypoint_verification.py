@@ -192,13 +192,46 @@ def test_data_health_text_explains_blocked_rows_and_superseded_archives(
     assert "warning: ETHUSDC rows_below_min:0/1" in output.err
 
 
-def test_data_health_preserves_utc_precision_and_tolerates_unrenderable_clocks() -> (
-    None
-):
-    from simple_ai_trading.market_health_cli import _data_health_iso
+@pytest.mark.parametrize(
+    ("opened", "expected"),
+    [
+        (1_767_225_600_123, "2026-01-01T00:00:00.123000Z"),
+        (253_402_300_799_997, "9999-12-31T23:59:59.997000Z"),
+        (2**63 - 1, ""),
+    ],
+)
+def test_data_health_preserves_utc_precision_and_tolerates_unrenderable_clocks(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    opened: int,
+    expected: str,
+) -> None:
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.market_store import MarketDataStore
 
-    assert _data_health_iso(1_767_225_600_123) == "2026-01-01T00:00:00.123000Z"
-    assert _data_health_iso((1 << 63) - 1) == ""
+    db_path = tmp_path / "market.sqlite"
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            "BTCUSDC", "spot", "1s", [Candle(opened, 100, 101, 99, 100, 1, opened)]
+        )
+    result = entrypoint.main(
+        [
+            "data-health",
+            "--db",
+            str(db_path),
+            "--symbol",
+            "BTCUSDC",
+            "--market",
+            "spot",
+            "--interval",
+            "1s",
+            "--json",
+        ]
+    )
+    assert result == 0
+    (item,) = json.loads(capsys.readouterr().out)["items"]
+    assert item["first_open_time"] == item["last_open_time"] == opened
+    assert item["first_utc"] == item["last_utc"] == expected
 
 
 @pytest.mark.parametrize(

@@ -1366,6 +1366,56 @@ def test_promotion_grade_contract_requires_supported_archive_completion(
         assert contract["reasons"] == ["data_health_missing_verified_checksum:BTCUSDT"]
 
 
+@pytest.mark.parametrize(
+    ("value", "end_of_day", "expected_ms"),
+    [
+        ("2039-01-01T00:00:00.002Z", False, 2_177_452_800_002),
+        ("2039-01-01T00:00:00.002", False, 2_177_452_800_002),
+        ("2039-01-01T05:30:00.003+05:30", False, 2_177_452_800_003),
+        ("9999-12-31", True, 253_402_300_799_999),
+        ("1969-12-31T23:59:59.999500Z", False, 0),
+        (" -1000 ", False, -1000),
+        (" ", False, None),
+        (None, False, None),
+    ],
+)
+def test_evidence_timestamps_use_exact_utc_milliseconds(
+    value: object,
+    end_of_day: bool,
+    expected_ms: int | None,
+) -> None:
+    assert oe.parse_evidence_timestamp_ms(value, end_of_day=end_of_day) == expected_ms
+
+
+@pytest.mark.parametrize(
+    "value",
+    [True, 2**63, str(2**63), "1.5", "0001-01-01T00:00:00+01:00"],
+)
+def test_evidence_timestamps_reject_unsupported_values(value: object) -> None:
+    with pytest.raises(ValueError, match="evidence timestamp"):
+        oe.parse_evidence_timestamp_ms(value)
+
+
+def test_optimization_health_retains_unrenderable_request_clocks(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    with MarketDataStore(db_path):
+        pass
+    latest = 2**63 - 1
+    health = oe.market_data_health_for_symbol(
+        db_path=db_path,
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1s",
+        start_ms=latest,
+        end_ms=latest,
+    )
+    assert health["status"] == "block"
+    assert health["requested_start_ms"] == health["requested_end_ms"] == latest
+    assert health["requested_start_utc"] is health["requested_end_utc"] is None
+
+
 def test_market_data_health_supports_bounded_verified_window(tmp_path: Path) -> None:
     db_path = tmp_path / "market.sqlite"
     start_ms = oe.parse_evidence_timestamp_ms("2024-06-01")

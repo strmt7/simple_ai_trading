@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import pairwise
 from typing import Literal, Sequence
 
-from .api import Candle
 from .intervals import (
     fixed_candle_window_edges,
     interval_milliseconds,
@@ -16,8 +15,11 @@ from .intervals import (
     utc_month_window,
 )
 
+from .market_data import Candle, parse_market_integer
+
 _MS_PER_DAY = 24 * 60 * 60 * 1000
 _MS_PER_YEAR = int(365.25 * _MS_PER_DAY)
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -57,10 +59,72 @@ class DataCoverageReport:
         return asdict(self)
 
 
-def iso_utc(ts_ms: int | None) -> str | None:
+def parse_evidence_timestamp_ms(
+    value: object, *, end_of_day: bool = False
+) -> int | None:
+    """Parse one inclusive evidence-window boundary into UTC milliseconds.
+
+    Args:
+        value: An integer epoch clock, signed integer text or an ISO date or datetime.
+            An omitted value or blank text leaves the bound unset. ISO times
+            with no timezone use UTC.
+        end_of_day: For a date without a time, choose its last millisecond.
+
+    Returns:
+        A signed 64-bit epoch millisecond clock, or None for an unset bound.
+        Submillisecond time is truncated toward the epoch.
+
+    Raises:
+        ValueError: The clock is malformed or out of range.
+    """
+
+    if value is None:
+        return None
+    if isinstance(value, int):
+        return parse_market_integer(value, field="evidence timestamp")
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.lstrip("+-").isdigit():
+        return parse_market_integer(text, field="evidence timestamp")
+    date_only = len(text) == 10 and text[4] == "-" and text[7] == "-"
+    try:
+        if date_only:
+            parsed = datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            if end_of_day:
+                parsed = parsed.replace(
+                    hour=23, minute=59, second=59, microsecond=999_000
+                )
+        else:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"invalid evidence timestamp: {text}") from exc
+    elapsed = parsed - _UTC_EPOCH
+    millisecond = timedelta(milliseconds=1)
+    return -((-elapsed) // millisecond) if elapsed.days < 0 else elapsed // millisecond
+
+
+def iso_utc(ts_ms: int | None, *, include_subseconds: bool = False) -> str | None:
+    """Render a retained epoch clock as a UTC ISO timestamp.
+
+    Args:
+        ts_ms: Epoch milliseconds, or None when no clock was retained.
+        include_subseconds: Include a fractional second for nonzero milliseconds.
+
+    Returns:
+        A UTC timestamp ending in Z, or None for absent or unrenderable clocks.
+    """
     if ts_ms is None:
         return None
-    return datetime.fromtimestamp(int(ts_ms) / 1000.0, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        instant = _UTC_EPOCH + timedelta(milliseconds=int(ts_ms))
+    except (OverflowError, ValueError):
+        return None
+    timespec = "auto" if include_subseconds else "seconds"
+    return instant.isoformat(timespec=timespec).replace("+00:00", "Z")
 
 
 def _span(candles: Sequence[Candle]) -> tuple[int | None, int | None]:

@@ -592,3 +592,16 @@ ownership to the Win32 parser and `LocalFree`.
 | Primary source captured December 3 | HTTP | Retained response SHA-256 |
 | --- | --- | --- |
 | Microsoft Win32 command parsing reference | 200 | `cb96b462d1ad1195db31eb1f841cdcc116cbdf98d30fffbedc971980786614e2` |
+
+## Exact UTC evidence clocks
+
+The Python 3.14 reference documents exact normalization for integer
+`timedelta` inputs. Floor division by an elapsed time unit returns an
+integer. The evidence parser uses that arithmetic to retain its
+millisecond bounds. The UTC renderer adds the exact duration to the
+epoch and uses a calendar string only when Python can represent it.
+[Python datetime reference](https://docs.python.org/3.14/library/datetime.html#timedelta-objects)
+
+| Primary source captured December 4 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Python 3.14 datetime and timedelta reference | 200 | `7eb615c0eedb0d2c6648dc9864e30a098e782c3ba14075442cc2c0e8be731a62` |

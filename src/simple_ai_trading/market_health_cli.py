@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
 import sys
 
 from .config import load_runtime
+from .data_coverage import iso_utc
 from .intervals import interval_milliseconds, utc_month_window
 from .market_data import parse_market_integer
 from .market_history_health import (
@@ -19,19 +19,6 @@ from .market_history_health import (
 )
 from .market_store import MarketDataStore
 from .types import RuntimeConfig
-
-
-def _data_health_iso(ts_ms: int | None) -> str:
-    if ts_ms is None:
-        return ""
-    try:
-        return (
-            datetime.fromtimestamp(int(ts_ms) / 1000.0, tz=timezone.utc)
-            .isoformat()
-            .replace("+00:00", "Z")
-        )
-    except (OSError, OverflowError, ValueError):
-        return ""
 
 
 def command_data_health(
@@ -121,12 +108,15 @@ def command_data_health(
                             "expected_rows": quality.expected_count,
                             "first_open_time": quality.coverage.first_open_time,
                             "last_open_time": quality.coverage.last_open_time,
-                            "first_utc": _data_health_iso(
-                                quality.coverage.first_open_time
-                            ),
-                            "last_utc": _data_health_iso(
-                                quality.coverage.last_open_time
-                            ),
+                            "first_utc": iso_utc(
+                                quality.coverage.first_open_time,
+                                include_subseconds=True,
+                            )
+                            or "",
+                            "last_utc": iso_utc(
+                                quality.coverage.last_open_time, include_subseconds=True
+                            )
+                            or "",
                             "coverage_ratio": quality.coverage_ratio,
                             "gap_count": quality.gap_count,
                             "archive_status_counts": assessment.archive_status_counts,

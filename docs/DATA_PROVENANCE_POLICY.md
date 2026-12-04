@@ -102,6 +102,12 @@ and records the observed close span. Repeated closes count once in the
 coverage fraction. An empty window reports zero coverage and failed
 integrity. [Window verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
 
+Optimization window bounds accept exact epoch milliseconds and ISO
+dates or datetimes. Datetimes without an offset use UTC. A date-only
+end bound includes the last millisecond of that UTC day. Reports keep
+the exact numeric clock when its calendar representation is unavailable.
+[UTC window verification](review/2026-12-02/runtime-architecture/review.md#keep-utc-evidence-windows-exact)
+
 For `1M` reports, count Gregorian UTC months using candle opens as slot
 identities. Apply each bound on the selected open or close clock. A local
 file that consistently records the next month's open as its close uses
