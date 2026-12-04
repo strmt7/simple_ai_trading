@@ -25,6 +25,7 @@ from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
+    terminal_evidence_number,
     terminal_result_fingerprint,
     terminal_result_is_liquidation_free,
 )
@@ -1177,7 +1178,7 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 "rows": terminal_evidence_integer(terminal.get("rows")),
                 "start_timestamp": terminal_evidence_integer(terminal.get("start_timestamp")),
                 "end_timestamp": terminal_evidence_integer(terminal.get("end_timestamp")),
-                "score": _optional_finite(terminal.get("score")),
+                "score": terminal_evidence_number(terminal.get("score")),
                 "dataset_fingerprint": _bounded_text(
                     terminal.get("dataset_fingerprint"), limit=64
                 ),
@@ -1186,7 +1187,7 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 "result": (
                     {
                         "accepted": _optional_boolean(terminal_result.get("accepted")),
-                        "realized_pnl": _optional_finite(
+                        "realized_pnl": terminal_evidence_number(
                             terminal_result.get("realized_pnl")
                         ),
                         "stopped_by_liquidation": _optional_boolean(
@@ -1508,10 +1509,17 @@ def _selection_terminal_failed(terminal: object, *, objective: object) -> bool:
     if not isinstance(terminal, Mapping):
         return True
     result = terminal.get("result")
+    if not isinstance(result, Mapping):
+        return True
+    score = terminal_evidence_number(terminal.get("score"))
+    realized_pnl = terminal_evidence_number(result.get("realized_pnl"))
     return not (
         terminal.get("passed") is True
         and terminal_evidence_integer(terminal.get("evaluation_count")) == 1
-        and isinstance(result, Mapping)
+        and score is not None
+        and score > 0.0
+        and realized_pnl is not None
+        and realized_pnl > 0.0
         and result.get("accepted") is True
         and terminal_result_is_liquidation_free(result)
         and _selection_terminal_reservation_passed(terminal, objective=objective)

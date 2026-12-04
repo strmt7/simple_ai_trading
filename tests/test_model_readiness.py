@@ -579,6 +579,29 @@ def test_model_readiness_requires_an_explicit_integer_liquidation_count(count: o
     assert "terminal=False" in report.checks[0].detail
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("score", "inf"),
+        ("realized_pnl", "inf"),
+        ("realized_pnl", True),
+        ("score", 10**400),
+        ("result", None),
+    ],
+)
+def test_model_readiness_requires_finite_terminal_economics(field: str, value: object) -> None:
+    model = _model()
+    terminal = model.selection_risk["terminal_holdout"]
+    target = terminal["result"] if field == "realized_pnl" else terminal
+    target[field] = value
+    terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
+
+    report = build_model_readiness_report(model)
+
+    assert not report.allowed
+    assert "terminal=False" in report.checks[0].detail
+
+
 def test_model_readiness_blocks_missing_or_failed_execution_validation() -> None:
     missing = _model()
     missing.execution_validation = {}

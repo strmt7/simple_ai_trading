@@ -16,6 +16,7 @@ from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
     reservation_evidence_passed,
     terminal_evidence_integer,
+    terminal_evidence_number,
     terminal_model_fingerprint,
     terminal_result_fingerprint,
     terminal_result_is_liquidation_free,
@@ -131,16 +132,24 @@ def _terminal_holdout_passed(
     if not isinstance(raw, dict):
         return False
     result = raw.get("result")
+    if not isinstance(result, dict):
+        return False
     fingerprint = str(raw.get("dataset_fingerprint") or "").lower()
     evaluation_count = terminal_evidence_integer(raw.get("evaluation_count"))
     rows = terminal_evidence_integer(raw.get("rows"))
     first_timestamp = terminal_evidence_integer(raw.get("start_timestamp"))
     last_timestamp = terminal_evidence_integer(raw.get("end_timestamp"))
-    if rows is None or first_timestamp is None or last_timestamp is None:
+    score = terminal_evidence_number(raw.get("score"))
+    realized_pnl = terminal_evidence_number(result.get("realized_pnl"))
+    if (
+        rows is None
+        or first_timestamp is None
+        or last_timestamp is None
+        or score is None
+        or realized_pnl is None
+    ):
         return False
     try:
-        score = float(raw.get("score", 0.0) or 0.0)
-        realized_pnl = float(result.get("realized_pnl", 0.0)) if isinstance(result, dict) else 0.0
         model_fingerprint = terminal_model_fingerprint(model)
         result_fingerprint = terminal_result_fingerprint(raw)
     except (TypeError, ValueError, OverflowError):
@@ -170,7 +179,6 @@ def _terminal_holdout_passed(
         and realized_pnl > 0.0
         and len(fingerprint) == 64
         and all(character in "0123456789abcdef" for character in fingerprint)
-        and isinstance(result, dict)
         and result.get("accepted") is True
         and terminal_result_is_liquidation_free(result)
         and reservation_passed

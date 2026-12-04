@@ -132,3 +132,31 @@ fixture produced the same prompt SHA-256 shown above.
 | Model readiness blob | `d127f534771b93a71acaaf3459b03ecdbee5bb2f` |
 | Financial sanity blob | `1341f7e44c8b7419c27744e52cd169a00ad05291` |
 | AI review blob | `155dd27e4afaf5dd74b639ad2449d7a95be2812b` |
+
+## Finite terminal score and realized PnL
+
+Model readiness previously accepted the JSON string `"inf"` as a positive
+terminal score or realized PnL when the receipt digest matched. The financial
+check and the local AI precheck could also accept a boolean score or textual
+profit. Their conversions turned those values into positive numbers.
+
+The three checks now read score and realized PnL through a shared finite
+number validator. It admits numeric JSON values within the finite float range.
+Readiness and the AI review require a positive score and realized PnL, as the
+financial check already did. The compact review keeps valid numeric values
+and records invalid ones as unavailable. The accepted review fixture retains
+the same prompt bytes.
+
+Seven regression checks failed before this change. Python 3.13 passed 266
+source tests after it. The locked Python 3.11 and installed Python 3.14 suites
+each passed 174 tests. Diff coverage exercised all 18 identified executable
+lines. The wheel and source archive matched across 612 application modules.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `ce520f77fb857c1fca4a87d0e97aec151fb8c45a98d3287836a247c0bafe799b` |
+| Source distribution SHA-256 | `00ef0f3557982211db410dafe06434138e8140f6168bf43941fde91d9ad5d247` |
+| Terminal ledger blob | `0708c59890f7e934a9e65932ae2ae0f707596962` |
+| Model readiness blob | `df45b16e6ff7b2c0fe6d50c587b386cc08522767` |
+| Financial sanity blob | `cf2bd2c208af749723981718ae4532314a249df9` |
+| AI review blob | `876597d3a12a252722a622804f14934c52b70fbf` |

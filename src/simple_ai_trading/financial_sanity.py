@@ -11,6 +11,7 @@ from .model import TrainedModel
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
+    terminal_evidence_number,
     terminal_result_fingerprint,
     terminal_result_is_liquidation_free,
 )
@@ -1247,7 +1248,11 @@ class _TerminalHoldoutEvidence:
         return cls(
             payload=payload,
             result=result,
-            score=_finite(payload.get("score")) if payload is not None else None,
+            score=(
+                terminal_evidence_number(payload.get("score"))
+                if payload is not None
+                else None
+            ),
             rows=(
                 terminal_evidence_integer(payload.get("rows"))
                 if payload is not None
@@ -1264,7 +1269,9 @@ class _TerminalHoldoutEvidence:
                 else None
             ),
             realized_pnl=(
-                _finite(result.get("realized_pnl")) if result is not None else None
+                terminal_evidence_number(result.get("realized_pnl"))
+                if result is not None
+                else None
             ),
             dataset_fingerprint=(
                 str(payload.get("dataset_fingerprint") or "").lower()

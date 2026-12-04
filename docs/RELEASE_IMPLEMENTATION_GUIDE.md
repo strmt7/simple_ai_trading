@@ -505,6 +505,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and a boolean false liquidation flag. Exercise missing counts and wrong
    types against readiness, financial checks and AI review.
    [Liquidation evidence verification](review/2026-12-04/terminal-ledger-inspection/review.md#explicit-terminal-liquidation-evidence)
+   Require a finite, positive numeric terminal score and realized PnL.
+   Generate matching receipt fingerprints for test results containing text,
+   a boolean, or a value outside the finite float range. The acceptance
+   checks must reject those values before provider requests.
+   [Terminal economics verification](review/2026-12-04/terminal-ledger-inspection/review.md#finite-terminal-score-and-realized-pnl)
 4. Compare a simple economic baseline and any proposed model using the same
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-

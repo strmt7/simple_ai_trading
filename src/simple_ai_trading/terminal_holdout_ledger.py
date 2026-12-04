@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sqlite3
 import time
@@ -60,6 +61,24 @@ def terminal_evidence_integer(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
         return None
     return value if _SQLITE_INTEGER_MIN <= value <= _SQLITE_INTEGER_MAX else None
+
+
+def terminal_evidence_number(value: object) -> float | None:
+    """Read a finite numeric score or cash result from terminal evidence.
+
+    Args:
+        value: JSON value recorded for the score or cash result.
+
+    Returns:
+        The finite number as a float, or None if the value is invalid.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def terminal_result_is_liquidation_free(result: object) -> bool:
@@ -828,6 +847,7 @@ __all__ = [
     "default_terminal_holdout_ledger_path",
     "reservation_evidence_passed",
     "terminal_evidence_integer",
+    "terminal_evidence_number",
     "terminal_model_fingerprint",
     "terminal_result_fingerprint",
     "terminal_result_is_liquidation_free",

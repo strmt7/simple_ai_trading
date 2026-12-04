@@ -687,28 +687,31 @@ def test_ai_review_blocks_before_model_call_on_failed_selection_risk(
 
 
 @pytest.mark.parametrize(
-    "problem",
-    ["missing", "fractional count", "text receipt clock", "text liquidation count", "numeric liquidation flag"],
+    ("section", "field", "value"),
+    [
+        pytest.param(None, "", None, id="missing"),
+        pytest.param("terminal", "rows", 100.75, id="fractional count"),
+        pytest.param("reservation", "first_timestamp", "1000", id="text receipt clock"),
+        pytest.param("result", "liquidation_events", "0", id="text liquidation count"),
+        pytest.param("result", "stopped_by_liquidation", 0, id="numeric liquidation flag"),
+        pytest.param("terminal", "result", None, id="missing result"),
+        pytest.param("terminal", "score", True, id="boolean score"),
+        pytest.param("result", "realized_pnl", "1.25", id="text profit"),
+    ],
 )
 def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
-    tmp_path: Path, monkeypatch, problem: str
+    tmp_path: Path, monkeypatch, section: str | None, field: str, value: object
 ) -> None:
     report_path = tmp_path / "model_lab_report.json"
     _write_report(report_path, accepted=True)
     payload = json.loads(report_path.read_text(encoding="utf-8"))
     risk = payload["outcomes"][0]["selection_risk"]["regular"]
-    if problem == "missing":
+    if section is None:
         del risk["terminal_holdout"]
     else:
         terminal = risk["terminal_holdout"]
-        if problem == "fractional count":
-            terminal["rows"] = 100.75
-        elif problem == "text receipt clock":
-            terminal["reservation"]["first_timestamp"] = "1000"
-        elif problem == "text liquidation count":
-            terminal["result"]["liquidation_events"] = "0"
-        else:
-            terminal["result"]["stopped_by_liquidation"] = 0
+        target = terminal if section == "terminal" else terminal[section]
+        target[field] = value
         terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
     report_path.write_text(json.dumps(payload), encoding="utf-8")
     called = False
