@@ -3520,3 +3520,30 @@ A physical Windows timing exercise remains part of native acceptance.
 | Source JUnit SHA-256 | `f8cae0946f1888781bf2e196c87f4e7fe4c561dd88b02337818f3638cc869c74` |
 | Locked Python JUnit SHA-256 | `537060ae36e0fc462c39bca097522876861818ae49bb3da373997893fc05071a` |
 | Win32 reference capture SHA-256 | `f970fa8eb693bed2bffc2c01c3e113a61c5ffc52ce7defe78b6a9549abf414b1` |
+
+## Verify Polymarket order economics from exact wire units
+
+The adapter checks requested quantities and prices against the base-unit
+maker and taker amounts returned by the V2 SDK. The price comparison
+uses an exact ratio and retains the existing half-tick tolerance for
+a price improvement.
+
+1. Prepare synthetic buy and sell orders at 0.51 and 0.936 with
+   their respective market ticks. Verify the SDK quantities and prices.
+2. Repeat each case with a one-base-unit deterioration and reduced caller
+   decimal precision. Verify the adapter rejects the economics before
+   returning a prepared order.
+
+The baseline accepted all four deteriorated amounts because its
+conversion and division rounded away the difference. Source Python
+3.13, locked Python 3.11 and installed Python 3.14 each passed 311
+cases with zero failures, errors or skips. All nine changed executable
+lines had coverage, and 617 source modules matched the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| V2 adapter Git blob | `2ef0921bcd1041f27a9cffac5922153795f4c00b` |
+| Baseline JUnit SHA-256 | `86f8355edd374c847687e0fed23a78632e0ea3e4292c024ff8b86877a1f60969` |
+| Source JUnit SHA-256 | `717c60a5cd5b5740cc7831fcc4e4b3bddf02085c83f50de275460d060c4bc38f` |
+| Wheel SHA-256 | `f112103ccb30995f6a387d3c08e7d7c1c7a3c986abf4c331f8c66b6eb1491169` |
+| Sdist SHA-256 | `6fe44386711bbc8f33b7ce06844282c2e13a2fbff9e3c7d31871fcda3ec06cfa` |

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal, localcontext
 import json
 from pathlib import Path
@@ -242,9 +243,11 @@ def test_official_sdk_builds_exact_v2_hash_and_preserves_economics() -> None:
         (Decimal("0.936"), Decimal("0.001")),
     ],
 )
+@pytest.mark.parametrize("side", ["BUY", "SELL"])
 def test_official_sdk_nonbinary_prices_preserve_exact_limit_economics(
     price: Decimal,
     tick_size: Decimal,
+    side: str,
 ) -> None:
     clob = pytest.importorskip("py_clob_client_v2")
     credentials = _credentials()
@@ -265,11 +268,10 @@ def test_official_sdk_nonbinary_prices_preserve_exact_limit_economics(
     client.get_version = lambda: 2
     client.get_tick_size = lambda _token_id: format(tick_size, "f")
 
-    prepared = OfficialPolymarketV2Venue(
-        credentials,
-        client=client,
-    ).prepare_order(
-        _intent(limit_price=price),
+    venue = OfficialPolymarketV2Venue(credentials, client=client)
+    intent = _intent(limit_price=price, side=side)
+    prepared = venue.prepare_order(
+        intent,
         tick_size=tick_size,
         neg_risk=False,
     )
@@ -277,8 +279,22 @@ def test_official_sdk_nonbinary_prices_preserve_exact_limit_economics(
     maker = Decimal(str(signed.makerAmount))
     taker = Decimal(str(signed.takerAmount))
 
-    assert maker / taker == price
-    assert taker == Decimal("5000000")
+    if side == "BUY":
+        assert maker / taker == price
+        assert taker == Decimal("5000000")
+        worse = replace(signed, makerAmount=str(int(maker) + 1))
+    else:
+        assert taker / maker == price
+        assert maker == Decimal("5000000")
+        worse = replace(signed, takerAmount=str(int(taker) - 1))
+
+    client.create_order = lambda *_args, **_kwargs: worse
+    with localcontext() as context:
+        context.prec = 3
+        with pytest.raises(
+            PolymarketLiveBlocked, match="changed the requested limit economics"
+        ):
+            venue.prepare_order(intent, tick_size=tick_size, neg_risk=False)
 
 
 def test_official_sdk_deposit_wallet_binds_maker_signer_and_signature_type() -> None:

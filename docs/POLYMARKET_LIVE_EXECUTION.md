@@ -189,6 +189,9 @@ flowchart LR
   poll for up to 30 seconds after the CLOB has already accepted a matched order.
   The initial order ID returns immediately, while the authenticated user stream
   and exact-order reconciliation remain the only fill and settlement authority.
+  Prepared order quantities and limit prices are compared from the signed
+  integer maker and taker amounts with exact ratios.
+  [Wire economics verification](review/2026-12-02/runtime-architecture/review.md#verify-polymarket-order-economics-from-exact-wire-units)
 - The current unified SDK remains pinned for typed account and settlement work,
   but its high-level order helper performs automatic allowance-recovery and can
   issue a second POST after a proven balance/allowance rejection. Live order

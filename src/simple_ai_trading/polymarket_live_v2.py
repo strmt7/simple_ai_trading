@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 from importlib.metadata import PackageNotFoundError, version as package_version
 from contextvars import ContextVar
@@ -70,7 +71,6 @@ _SDK_OPEN_ORDER_CURSORS: ContextVar[set[str] | None] = ContextVar(
     "polymarket_sdk_open_order_cursors", default=None
 )
 _TOKEN_DECIMALS = 6
-_TOKEN_SCALE = Decimal(10**_TOKEN_DECIMALS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1043,6 +1043,20 @@ class OfficialPolymarketV2Venue:
         tick_size: Decimal,
         neg_risk: bool,
     ) -> PolymarketPreparedOrder:
+        """Prepare a local signed order and verify its venue wire quantities.
+
+        Args:
+            intent: Validated order request with quantity and limit price.
+            tick_size: Venue tick size in quote units per share.
+            neg_risk: Whether the market uses the negative-risk exchange.
+
+        Returns:
+            Prepared order bound to its retained intent and native order identity.
+
+        Raises:
+            ValueError: The SDK returned invalid identity or unit fields.
+            PolymarketLiveBlocked: The venue order economics differ from the request.
+        """
         try:
             from py_clob_client_v2 import (
                 OrderArgsV2,
@@ -1093,23 +1107,31 @@ class OfficialPolymarketV2Venue:
             or int(getattr(signed, "expiration", -1)) != expiration
         ):
             raise ValueError("official SDK changed signed order identity")
-        maker_amount = Decimal(str(getattr(signed, "makerAmount", ""))) / _TOKEN_SCALE
-        taker_amount = Decimal(str(getattr(signed, "takerAmount", ""))) / _TOKEN_SCALE
+        maker_amount = self._asset_amount(
+            getattr(signed, "makerAmount", ""), name="maker amount"
+        )
+        taker_amount = self._asset_amount(
+            getattr(signed, "takerAmount", ""), name="taker amount"
+        )
         if maker_amount <= 0 or taker_amount <= 0:
             raise ValueError("official SDK produced empty order economics")
+        requested_price = Fraction(intent.limit_price)
         if intent.side == "BUY":
             effective_quantity = taker_amount
-            effective_price = maker_amount / taker_amount
-            worse_price = effective_price > intent.limit_price
+            effective_price = Fraction(maker_amount) / Fraction(taker_amount)
+            worse_price = effective_price > requested_price
         else:
             effective_quantity = maker_amount
-            effective_price = taker_amount / maker_amount
-            worse_price = effective_price < intent.limit_price
+            effective_price = Fraction(taker_amount) / Fraction(maker_amount)
+            worse_price = effective_price < requested_price
         if effective_quantity != intent.quantity:
             raise PolymarketLiveBlocked(
                 "official SDK rounded the requested order quantity"
             )
-        if worse_price or abs(effective_price - intent.limit_price) >= tick_size / 2:
+        if (
+            worse_price
+            or abs(effective_price - requested_price) >= Fraction(tick_size) / 2
+        ):
             raise PolymarketLiveBlocked(
                 "official SDK changed the requested limit economics"
             )
