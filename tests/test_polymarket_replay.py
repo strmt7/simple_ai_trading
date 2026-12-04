@@ -19,6 +19,7 @@ from simple_ai_trading import (
     polymarket_continuity as continuity_module,
     polymarket_features as feature_module,
 )
+from simple_ai_trading.autonomous_control import AutonomousControl
 from simple_ai_trading.command_contract import command_specs
 from simple_ai_trading.polymarket import parse_polymarket_five_minute_market
 from simple_ai_trading.polymarket_action_value import (
@@ -5241,7 +5242,7 @@ def test_polymarket_paper_cli_checks_operator_control_at_publication(
     with PolymarketPaperBroker(database, run_id=run_id) as operator:
         coordinator = PolymarketPaperCoordinator(operator, control_path=control)
         if legacy:
-            coordinator.control.write("RUNNING")
+            AutonomousControl(control).write("RUNNING")
         else:
             assert coordinator.resume()["execution"] == "paper"
 
@@ -5308,6 +5309,102 @@ def test_polymarket_paper_cli_checks_operator_control_at_publication(
                     f"paper control blocks open while {ending_state}"
                     in capsys.readouterr().err
                 )
+
+
+@pytest.mark.parametrize("action", ["pause", "resume", "stop"])
+def test_polymarket_paper_cli_preserves_a_foreign_execution_marker(
+    tmp_path, capsys, action
+):
+    database = tmp_path / "paper-foreign-control.duckdb"
+    control = tmp_path / "foreign-control.json"
+    run_id = "paper-foreign-control"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+    AutonomousControl(control).write(
+        "RUNNING", note="other execution", execution="live"
+    )
+    original = control.read_bytes()
+
+    assert (
+        cli.main(
+            [
+                "polymarket-paper",
+                "--database",
+                str(database),
+                "--run-id",
+                run_id,
+                "--control-path",
+                str(control),
+                "--action",
+                action,
+                "--latency-ms",
+                "5",
+            ]
+        )
+        == 2
+    )
+    assert "execution mode" in capsys.readouterr().err
+    assert control.read_bytes() == original
+
+
+def test_polymarket_paper_resume_preserves_a_mode_changed_during_review(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-resume-mode-race.duckdb"
+    control = tmp_path / "competing-control.json"
+    run_id = "paper-resume-mode-race"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+    competing = AutonomousControl(control)
+    competing.write("PAUSED", execution="paper")
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        reconcile = broker.reconcile
+        original = None
+
+        def change_mode_during_review():
+            nonlocal original
+            reconciliation = reconcile()
+            competing.write("RUNNING", note="replacement execution", execution="live")
+            original = control.read_bytes()
+            return reconciliation
+
+        monkeypatch.setattr(broker, "reconcile", change_mode_during_review)
+        with pytest.raises(ValueError, match="execution mode"):
+            coordinator.resume()
+        assert original is not None
+        assert control.read_bytes() == original
+
+
+def test_polymarket_paper_stop_preserves_a_mode_changed_during_reduction(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-stop-mode-race.duckdb"
+    control = tmp_path / "competing-stop.json"
+    run_id = "paper-stop-mode-race"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+    competing = AutonomousControl(control)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        coordinator.resume()
+        stop = broker.stop_all_positions
+        original = None
+
+        def change_mode_during_reduction(*, submission_latency_ms):
+            nonlocal original
+            report = stop(submission_latency_ms=submission_latency_ms)
+            assert report.stopped
+            competing.write("STOPPED", note="replacement stop", execution="live")
+            original = control.read_bytes()
+            return report
+
+        monkeypatch.setattr(broker, "stop_all_positions", change_mode_during_reduction)
+        with pytest.raises(ValueError, match="execution mode"):
+            coordinator.stop_all_positions(submission_latency_ms=5)
+        assert original is not None
+        assert control.read_bytes() == original
 
 
 def test_polymarket_broker_binds_fok_ai_delay_and_submission_latency(

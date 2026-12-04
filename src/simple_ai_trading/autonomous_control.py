@@ -38,10 +38,14 @@ class PaperOpeningControlChanged(ValueError):
 
 
 class AutonomousControlUnavailable(OSError):
-    """An active request would replace an unreadable original marker."""
+    """The original marker required by an operation is unreadable."""
 
     def __init__(self) -> None:
         super().__init__("Local autonomous control marker is unavailable.")
+
+
+class AutonomousExecutionModeMismatch(ValueError):
+    """The marker belongs to another execution mode."""
 
 
 class _MalformedControlMarker(ValueError):
@@ -65,12 +69,15 @@ def default_paper_journal_path(
 
 @dataclass
 class AutonomousControl:
-    """Thin filesystem-backed state machine used to pause / resume / stop."""
+    """Filesystem-backed controls with an optional execution mode scope."""
 
     path: Path = field(default_factory=lambda: DEFAULT_AUTONOMOUS_DIR / "state.json")
+    execution_scope: str | None = None
 
     def __post_init__(self) -> None:
         self.path = Path(self.path)
+        if self.execution_scope not in (None, *_VALID_EXECUTION_MODES):
+            raise ValueError(f"Invalid execution mode {self.execution_scope!r}")
 
     def write(
         self,
@@ -86,7 +93,8 @@ class AutonomousControl:
         Args:
             state: One of RUNNING, PAUSED, STOPPING or STOPPED.
             note: Operator or worker explanation stored with the state.
-            execution: Paper or live. None preserves the existing mode.
+            execution: Paper or live. None uses the configured scope or
+                preserves the existing mode for an unscoped control.
 
         Returns:
             None after publishing the new marker.
@@ -96,25 +104,28 @@ class AutonomousControl:
                 with an active state.
             ValueError: The state, note or mode is invalid, or the encoded
                 marker exceeds its byte limit.
-            AutonomousControlUnavailable: An existing marker cannot be verified
-                before writing an active state.
+            AutonomousExecutionModeMismatch: The specified or stored mode
+                conflicts with the configured scope.
+            AutonomousControlUnavailable: The required original marker is unreadable.
             OSError: The marker or its interlock could not be written.
         """
         if state not in _VALID_STATES:
             raise ValueError(f"Invalid state {state!r}")
         if execution is not None and execution not in _VALID_EXECUTION_MODES:
             raise ValueError(f"Invalid execution mode {execution!r}")
+        self._check_execution_scope(execution)
         if not isinstance(note, str):
             raise ValueError("Local autonomous control note must be text")
         if len(note) > _CONTROL_MARKER_MAX_BYTES:
             raise ValueError("Local autonomous control marker exceeds its byte limit")
         with self._interlock():
-            previous = (
-                self._active_marker()
-                if state in (STATE_RUNNING, STATE_PAUSED)
-                else self.read()
-            )
-            mode = execution if execution is not None else previous.get("execution")
+            if state in (STATE_RUNNING, STATE_PAUSED):
+                previous = self._active_marker()
+            elif self.execution_scope is not None:
+                previous = self._verified_marker()
+            else:
+                previous = self.read()
+            mode = execution or self.execution_scope or previous.get("execution")
             payload = {"state": state, "note": note, "ts_ms": now_ms()}
             if isinstance(mode, str) and mode in _VALID_EXECUTION_MODES:
                 payload["execution"] = mode
@@ -128,6 +139,16 @@ class AutonomousControl:
                     "Local autonomous control marker exceeds its byte limit"
                 )
             write_bytes_atomic(self.path, body)
+
+    def _check_execution_scope(self, mode: object) -> None:
+        if self.execution_scope is not None and mode not in (
+            None,
+            self.execution_scope,
+        ):
+            raise AutonomousExecutionModeMismatch(
+                f"Local autonomous control has execution mode {mode!r}. "
+                f"This operation expects {self.execution_scope!r}."
+            )
 
     @contextmanager
     def _interlock(self) -> Iterator[None]:
@@ -156,6 +177,7 @@ class AutonomousControl:
         Raises:
             PaperOpeningControlChanged: The original running paper marker is
                 unavailable or has been replaced.
+            AutonomousExecutionModeMismatch: The current marker belongs to another mode.
             OSError: The local interlock could not be acquired.
         """
         with self._interlock():
@@ -238,11 +260,25 @@ class AutonomousControl:
                 return payload
         raise _MalformedControlMarker()
 
-    def _active_marker(self) -> dict[str, object]:
+    def _verified_marker(self) -> dict[str, object]:
+        """Read the original marker before a write that requires its provenance.
+
+        Returns:
+            Verified fields, or an empty mapping for a missing marker.
+
+        Raises:
+            AutonomousControlUnavailable: An existing marker could not be read.
+            AutonomousExecutionModeMismatch: The marker belongs to another mode.
+        """
         try:
             previous = self._read_marker() or {}
         except (OSError, ValueError, RecursionError) as exc:
             raise AutonomousControlUnavailable() from exc
+        self._check_execution_scope(previous.get("execution"))
+        return previous
+
+    def _active_marker(self) -> dict[str, object]:
+        previous = self._verified_marker()
         if previous.get("state") == STATE_STOPPING:
             raise AutonomousStopPending()
         return previous
@@ -259,6 +295,7 @@ class AutonomousControl:
         Raises:
             AutonomousStopPending: The marker contains an unresolved Stop.
             AutonomousControlUnavailable: An original marker could not be verified.
+            AutonomousExecutionModeMismatch: The marker belongs to another mode.
         """
         self._active_marker()
 
@@ -268,6 +305,9 @@ class AutonomousControl:
         Returns:
             Marker fields. The fallback uses a zero timestamp when local
             evidence is missing or invalid. Durable venue control is separate.
+
+        Raises:
+            AutonomousExecutionModeMismatch: The marker belongs to another mode.
         """
         try:
             payload = self._read_marker()
@@ -277,6 +317,7 @@ class AutonomousControl:
             note = "read-error"
         else:
             if payload is not None:
+                self._check_execution_scope(payload.get("execution"))
                 return payload
             note = ""
         return {"state": STATE_STOPPED, "note": note, "ts_ms": 0}
@@ -286,5 +327,8 @@ class AutonomousControl:
 
         Returns:
             The saved state, or STOPPED when local evidence is unavailable.
+
+        Raises:
+            AutonomousExecutionModeMismatch: The marker belongs to another mode.
         """
         return str(self.read().get("state") or STATE_STOPPED)

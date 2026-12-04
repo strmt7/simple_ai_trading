@@ -606,6 +606,9 @@ settlement with zero open inventory.
 Repeat an opening with Pause, Stop and Pause followed by Resume between
 preparation and publication. Verify the marker remains at the latest
 operator revision and the prepared opening leaves no journal rows.
+Exercise a custom paper control path that already contains another
+execution mode. Repeat with the replacement written during Resume or
+Stop and verify that the competing marker remains byte-for-byte intact.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -617,6 +620,7 @@ report includes that committed close.
 · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
 · [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
+· [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 
 ## First workstation qualification
 

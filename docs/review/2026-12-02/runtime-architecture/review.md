@@ -2211,6 +2211,22 @@ source. The combined Python 3.13 run covered 29 of 30 changed executable
 lines. The uncovered branch raises an admission failure when the marker
 changes and remains in a running state during a model plan.
 
+## Scope the Polymarket paper marker to paper execution
+
+The paper coordinator uses an execution-scoped control marker, including
+when an operator supplies a custom path. The shared interlock verifies
+the stored mode before a write and preserves a marker owned by another
+execution mode. A successful action can enroll a legacy mode-less marker
+as paper. Scoped Stop preserves unreadable originals until the operator
+can verify the selected file.
+
+Pause, Resume and Stop each preserved an existing marker for another mode
+byte-for-byte. Replacement during Resume review and during Stop reduction
+also preserved the competing writer's marker. The combined Python 3.13
+scope passed 146 paper tests and 19 shared control tests, covering all
+20 changed executable application lines. Ten focused source tests passed
+on each of Python 3.11 with locked dependencies and Python 3.14.
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

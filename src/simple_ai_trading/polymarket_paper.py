@@ -1471,7 +1471,8 @@ class PolymarketPaperCoordinator:
                 Path(control_path)
                 if control_path is not None
                 else default_polymarket_control_path(broker.store.path)
-            )
+            ),
+            execution_scope="paper",
         )
 
     def status(self) -> dict[str, object]:
@@ -1479,6 +1480,9 @@ class PolymarketPaperCoordinator:
 
         Returns:
             The marker fields with their control path and recorder run.
+
+        Raises:
+            ValueError: The control marker belongs to another execution mode.
         """
         payload = dict(self.control.read())
         payload["path"] = str(self.control.path)
@@ -1500,6 +1504,7 @@ class PolymarketPaperCoordinator:
 
         Raises:
             PaperOpeningControlChanged: The observed marker cannot admit an opening.
+            ValueError: The current marker read belongs to another execution mode.
         """
         observed = self.control.read() if marker is None else dict(marker)
         state = observed.get("state")
@@ -1537,7 +1542,7 @@ class PolymarketPaperCoordinator:
             Marker, control path and recorder run after Pause.
 
         Raises:
-            ValueError: The current state cannot enter Pause.
+            ValueError: The current state or execution mode cannot enter Pause.
             OSError: The control marker could not be published.
         """
         state = self.control.state()
@@ -1558,7 +1563,7 @@ class PolymarketPaperCoordinator:
             Marker, control path and recorder run after Resume.
 
         Raises:
-            ValueError: A pending Stop or unresolved journal blocks Resume.
+            ValueError: The execution mode, pending Stop or journal blocks Resume.
             OSError: The control marker could not be published.
             duckdb.Error: Recorder or journal evidence could not be read.
         """
@@ -1573,7 +1578,6 @@ class PolymarketPaperCoordinator:
         self.control.write(
             STATE_RUNNING,
             note=f"Polymarket run {self.broker.replay.run_id} resumed",
-            execution="paper",
         )
         return self.status()
 
@@ -1591,7 +1595,7 @@ class PolymarketPaperCoordinator:
             Owned-close and settlement outcomes with remaining obligations.
 
         Raises:
-            ValueError: The requested close latency is invalid.
+            ValueError: The close latency or control execution mode is invalid.
             OSError: The control marker could not be published.
             duckdb.Error: Recorder or journal evidence could not be read.
         """

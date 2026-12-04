@@ -12,6 +12,8 @@ from simple_ai_trading.autonomous_control import (
     STATE_RUNNING,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousControlUnavailable,
+    AutonomousExecutionModeMismatch,
 )
 from simple_ai_trading.entrypoint import main
 
@@ -276,6 +278,21 @@ def test_legacy_controls_preserve_an_unreadable_original_marker(
     assert main(["autonomous", action, "--data-dir", str(tmp_path)]) == 2
     assert "Local control state could not be saved" in capsys.readouterr().err
     assert marker.path.read_bytes() == original
+
+
+def test_scoped_control_stop_preserves_unverified_original_marker(tmp_path):
+    path = tmp_path / "state.json"
+    with pytest.raises(ValueError, match="Invalid execution mode"):
+        AutonomousControl(path, execution_scope="unknown")
+    marker = AutonomousControl(path, execution_scope="paper")
+    original = b'{"state":"RUNNING","execution":"live"'
+    path.write_bytes(original)
+
+    with pytest.raises(AutonomousExecutionModeMismatch, match="execution mode"):
+        marker.write(STATE_STOPPING, execution="live")
+    with pytest.raises(AutonomousControlUnavailable, match="marker is unavailable"):
+        marker.write(STATE_STOPPING)
+    assert path.read_bytes() == original
 
 
 def test_autonomous_start_preserves_an_unreadable_original_marker(
