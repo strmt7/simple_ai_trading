@@ -6289,6 +6289,85 @@ def test_command_live_spot_leverage_override_is_inactive(
     assert "Leverage override is spot-inactive" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("command", ["backtest", "backtest-chart"])
+@pytest.mark.parametrize("cash", ["nan", "inf", "-inf"])
+def test_backtest_cli_rejects_nonfinite_starting_cash_before_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    cash: str,
+) -> None:
+    def unexpected_reader(*_args, **_kwargs):
+        pytest.fail("the command read candles for invalid starting cash")
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_load_rows_for_command", unexpected_reader)
+    model = tmp_path / "model.json"
+    model.write_text("{}", encoding="utf-8")
+    args = [
+        command,
+        "--model",
+        str(model),
+        f"--start-cash={cash}",
+        "--compute-backend",
+        "cpu",
+    ]
+    output = tmp_path / "chart.svg"
+    if command == "backtest-chart":
+        args += ["--output", str(output)]
+
+    assert cli.main(args) == 2
+    assert "starting cash must be a finite number" in capsys.readouterr().err
+    assert not output.exists()
+    assert not list(tmp_path.glob("backtest_run_*.json"))
+
+
+@pytest.mark.parametrize("command", ["backtest", "backtest-chart"])
+def test_backtest_cli_rejects_nonfinite_output_before_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(interval="1m"))
+    model = TrainedModel(
+        weights=[0.0],
+        bias=0.0,
+        feature_dim=1,
+        epochs=1,
+        feature_means=[0.0],
+        feature_stds=[1.0],
+    )
+    row = cli.ModelRow(timestamp=60_000, close=100.0, features=(0.0,), label=0)
+    monkeypatch.setattr(cli, "_load_readiness_model", lambda *_args: (model,))
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(1)
+    )
+    monkeypatch.setattr(
+        cli, "_backtest_rows_for_model", lambda *_args, **_kwargs: [row]
+    )
+    simulated = cli.run_backtest([row], model, StrategyConfig(), compute_backend="cpu")
+    damaged = replace(
+        simulated,
+        realized_pnl=math.nan,
+        equity_curve=({"timestamp": 60_000, "equity": math.nan, "drawdown": 0.0},),
+    )
+    monkeypatch.setattr(cli, "run_backtest", lambda *_args, **_kwargs: damaged)
+    path = tmp_path / "model.json"
+    path.touch()
+    output = tmp_path / "chart.svg"
+    args = [command, "--model", str(path), "--compute-backend", "cpu"]
+    if command == "backtest-chart":
+        args += ["--output", str(output)]
+
+    assert cli.main(args) == 2
+    assert "publication failed" in capsys.readouterr().err
+    assert not output.exists()
+    assert not list(tmp_path.glob("backtest_run_*.json"))
+
+
 @pytest.mark.parametrize("command", ["backtest", "backtest_chart"])
 def test_backtest_commands_report_only_closed_unique_candles(
     tmp_path: Path,
@@ -6329,7 +6408,8 @@ def test_backtest_commands_report_only_closed_unique_candles(
     )
     artifact = {}
 
-    def record_artifact(kind, output_dir, payload):
+    def record_artifact(kind, output_dir, payload, *, allow_nan=True):
+        assert not allow_nan
         artifact.update(payload)
         return output_dir / f"{kind}.json"
 
@@ -6368,7 +6448,14 @@ def test_command_backtest_artifact_is_emitted(tmp_path, monkeypatch, capsys) -> 
     save_strategy(StrategyConfig())
     captured: list[tuple[str, str, dict[str, object]]] = []
 
-    def fake_persist(kind: str, output_dir: Path, payload: dict[str, object]) -> Path:
+    def fake_persist(
+        kind: str,
+        output_dir: Path,
+        payload: dict[str, object],
+        *,
+        allow_nan: bool = True,
+    ) -> Path:
+        assert not allow_nan
         captured.append((kind, str(output_dir), payload))
         return output_dir / "backtest.json"
 
@@ -6540,7 +6627,14 @@ def test_command_backtest_uses_top_of_book_execution_db(
             ts_ms=int(cli.time.time() * 1000),
         )
 
-    def fake_persist(kind: str, output_dir: Path, payload: dict[str, object]) -> Path:
+    def fake_persist(
+        kind: str,
+        output_dir: Path,
+        payload: dict[str, object],
+        *,
+        allow_nan: bool = True,
+    ) -> Path:
+        assert not allow_nan
         captured["artifact"] = payload
         return output_dir / f"{kind}.json"
 

@@ -93,6 +93,7 @@ from .assets import (
 from .backtest import (
     _backtest_probabilities,
     calibrate_threshold_for_backtest,
+    parse_backtest_starting_cash,
     precompute_backtest_liquidity_adjustments,
     precompute_backtest_regime_scores,
     risk_adjusted_backtest_score,
@@ -3153,10 +3154,25 @@ def _artifact_path(kind: str, *, output_dir: Path) -> Path:
 
 
 def _persist_run_artifact(
-    kind: str, output_dir: Path, payload: dict[str, object]
+    kind: str, output_dir: Path, payload: dict[str, object], *, allow_nan: bool = True
 ) -> Path:
+    """Publish a timestamped command report through the atomic JSON writer.
+
+    Args:
+        kind: Command used as the report filename prefix.
+        output_dir: Destination directory.
+        payload: Report fields to serialize.
+        allow_nan: Permit legacy nonfinite numeric spellings in the report.
+
+    Returns:
+        The completed report path.
+
+    Raises:
+        OSError: The report could not be published.
+        ValueError: The payload includes a nonfinite value in strict mode.
+    """
     path = _artifact_path(kind, output_dir=output_dir)
-    write_json_atomic(path, payload, indent=2, sort_keys=True)
+    write_json_atomic(path, payload, indent=2, sort_keys=True, allow_nan=allow_nan)
     return path
 
 
@@ -10953,6 +10969,13 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
 
 def command_backtest(args: argparse.Namespace) -> int:
+    try:
+        starting_cash = parse_backtest_starting_cash(
+            getattr(args, "start_cash", 1000.0)
+        )
+    except ValueError as exc:
+        print(f"Backtest settings invalid: {exc}.", file=sys.stderr)
+        return 2
     runtime = load_runtime()
     cfg = load_strategy()
     model_path = Path(args.model)
@@ -11000,7 +11023,7 @@ def command_backtest(args: argparse.Namespace) -> int:
         rows,
         model,
         cfg,
-        starting_cash=args.start_cash,
+        starting_cash=starting_cash,
         market_type=runtime.market_type,
         compute_backend=compute_backend,
         score_batch_size=score_batch_size,
@@ -11014,7 +11037,7 @@ def command_backtest(args: argparse.Namespace) -> int:
         "input": str(args.input),
         "model": str(model_path),
         "decision_threshold": float(decision_threshold),
-        "starting_cash": float(args.start_cash),
+        "starting_cash": starting_cash,
         "rows": len(rows),
         "data_coverage": data_coverage.asdict(),
         "market": runtime.market_type,
@@ -11054,7 +11077,11 @@ def command_backtest(args: argparse.Namespace) -> int:
             "max_consecutive_losses": int(getattr(result, "max_consecutive_losses", 0)),
         },
     }
-    _persist_run_artifact("backtest", model_path.parent, artifact)
+    try:
+        _persist_run_artifact("backtest", model_path.parent, artifact, allow_nan=False)
+    except (OSError, ValueError) as exc:
+        print(f"Backtest report publication failed: {exc}", file=sys.stderr)
+        return 2
 
     print(f"day-trading backtest {runtime.symbol}")
     print(f"market: {runtime.market_type}")
@@ -11456,6 +11483,13 @@ def command_microstructure_promote(args: argparse.Namespace) -> int:
 def command_backtest_chart(args: argparse.Namespace) -> int:
     from .performance_charts import EquityPoint, write_equity_svg
 
+    try:
+        starting_cash = parse_backtest_starting_cash(
+            getattr(args, "start_cash", 1000.0)
+        )
+    except ValueError as exc:
+        print(f"Backtest chart settings invalid: {exc}.", file=sys.stderr)
+        return 2
     runtime = load_runtime()
     cfg = load_strategy()
     model_path = Path(args.model)
@@ -11505,7 +11539,7 @@ def command_backtest_chart(args: argparse.Namespace) -> int:
         rows,
         model,
         cfg,
-        starting_cash=float(args.start_cash),
+        starting_cash=starting_cash,
         market_type=runtime.market_type,
         compute_backend=compute_backend,
         score_batch_size=max(1, int(getattr(args, "score_batch_size", 8192))),
@@ -11526,9 +11560,13 @@ def command_backtest_chart(args: argparse.Namespace) -> int:
             EquityPoint(0, float(result.starting_cash), 0.0),
             EquityPoint(1, float(result.ending_cash), float(result.max_drawdown)),
         ]
-    output = write_equity_svg(
-        points, args.output, title=f"{runtime.symbol} day-trading backtest"
-    )
+    try:
+        output = write_equity_svg(
+            points, args.output, title=f"{runtime.symbol} day-trading backtest"
+        )
+    except (OSError, ValueError) as exc:
+        print(f"Backtest chart publication failed: {exc}", file=sys.stderr)
+        return 2
     print(f"backtest chart saved to {output}")
     print(
         "data_span: "

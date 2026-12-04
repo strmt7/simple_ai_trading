@@ -80,6 +80,29 @@ def test_backtest_runs() -> None:
     assert result.equity_curve[0]["equity"] == pytest.approx(1000.0)
 
 
+@pytest.mark.parametrize("cash", [float("nan"), float("inf"), float("-inf")])
+def test_backtest_requires_finite_starting_cash_before_resolving_backend(
+    monkeypatch: pytest.MonkeyPatch, cash: float
+) -> None:
+    def unexpected_backend(_name):
+        pytest.fail("the simulator resolved a backend for invalid starting cash")
+
+    monkeypatch.setattr(backtest_module, "resolve_backend", unexpected_backend)
+    model = TrainedModel(
+        weights=[0.0],
+        bias=0.0,
+        feature_dim=1,
+        epochs=1,
+        feature_means=[0.0],
+        feature_stds=[1.0],
+    )
+
+    with pytest.raises(ValueError, match="starting cash must be a finite number"):
+        run_backtest(
+            [], model, StrategyConfig(), starting_cash=cash, compute_backend="cpu"
+        )
+
+
 def test_backtest_empty_rows_preserves_requested_scoring_backend() -> None:
     model = TrainedModel(
         weights=[0.0],

@@ -625,6 +625,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify input admission and report serialization reject the respective
    case before writing a report.
    [Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
+   Repeat through the CLI backtest and chart. Verify an invalid starting
+   balance prevents data loading, and a nonfinite result prevents either
+   output from being published. Inject a chart replacement failure and
+   verify the previous SVG remains byte-identical.
+   [Replay output verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-publish-backtest-reports)
    Run the README's bounded CPU command and select an unavailable model
    in a second run. Confirm the fallback warning and the report's model
    flag. Verify the candidate archives contain the revised README.

@@ -2225,3 +2225,50 @@ candidate had coverage. The archives agreed on 617 Python modules.
 | Final installed Python JUnit SHA-256 | `a173d4bf6779436a158be8795452ca4c06b833ad8e7e74678368e8cafee45959` |
 | Final wheel SHA-256 | `c7b72609d9d62fef50735dbf710301d5b6fbd388569c4ba987a7237f99617164` |
 | Final source distribution SHA-256 | `e4f7f984560f9ff99f90c61f0448e3c441d40a27865394324cd16e4607f9753b` |
+
+## Validate and publish backtest reports
+
+The replay engine, panel, CLI backtest and equity chart share a finite
+starting-balance parser. The commands validate the balance before reading
+candles. The CLI writes strict JSON and the chart checks its plotted
+values before rendering. If replacing a chart fails, the previous
+completed file remains available and the writer removes its temporary
+file. The chart keeps finite coordinates even when the difference between
+two finite equity values overflows the native floating-point range.
+
+The December 3 CPython 3.14 documentation describes the default JSON
+support for nonstandard NaN and infinity values and the serializer option
+that rejects them. The CLI opts into strict serialization for its backtest.
+[CPython JSON conformance](https://docs.python.org/3.14/library/json.html#infinite-and-nan-number-values)
+[Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+1. Pass NaN and both infinity signs to each CLI replay command and to the
+   engine. Confirm the commands read no candles and the direct engine
+   resolves no scoring backend.
+2. Inject nonfinite simulated output. Verify the CLI returns an error
+   without writing a JSON report or equity chart.
+3. Render a chart with equity changing from `-1.7e308` to `1.7e308`.
+   Confirm both vertical coordinates are finite and correctly ordered.
+4. Force a replacement failure while saving over an existing SVG.
+   Verify the original bytes remain and no temporary file is left.
+
+The starting-balance baseline failed nine focused cases. The chart and
+report baseline failed six of eight. Each final runtime collected 151
+cases with zero failures and errors. Source Python 3.13 passed 141 with
+ten existing optional backend skips. Locked Python 3.11 and installed
+Python 3.14 each passed 139 with twelve optional backend skips. All 43
+changed executable lines had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Replay engine Git blob | `72ba400c5d361ea953ba561f685062ed429a32ce` |
+| CLI module Git blob | `856f46f78ee361399957952b01c3316e2521102f` |
+| Chart module Git blob | `a192e553cb8a442403668879719828dcebd889bd` |
+| Panel module Git blob | `01489af51cb57ad1824bbefefb3f6e2a6ab6dafb` |
+| Balance baseline JUnit SHA-256 | `f7d25ac3bce6f8e88b6ff3bbe4d7f2f1404bcdc726d1dba06e31fe482a46ff06` |
+| Output baseline JUnit SHA-256 | `71f5b64bed517e411230d061a518137d36cfafe340ab2df8bb1d450d38c1a10d` |
+| Final source JUnit SHA-256 | `b3d300ff5c22eb957bf7b777ce9acb20f4978d8d87ce306bc4c92981d63fbeeb` |
+| Final locked Python JUnit SHA-256 | `105a54bf3dae10f17d7dfc1865f7ac30e2397052be3ebca64772e02e00bbba49` |
+| Final installed Python JUnit SHA-256 | `cdacfb474b6d8444391faa3e6f24e719fcae90e2d6a66101fe0c9bee608b9fb0` |
+| Final wheel SHA-256 | `a4df53f7d89d17306a98aa80e03d63c19bb3b3b844a2197e1a0b55762a91ad07` |
+| Final source distribution SHA-256 | `31076485f33593f4efccd84a28202e68c610f4b16dfa21acd70c7e7475b922b1` |

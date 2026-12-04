@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import math
 from pathlib import Path
 from typing import Iterable
+
+from .storage import write_bytes_atomic
 
 
 @dataclass(frozen=True)
@@ -23,7 +26,11 @@ def _polyline(points: list[tuple[float, float]]) -> str:
 def _scale(value: float, low: float, high: float, out_low: float, out_high: float) -> float:
     if high <= low:
         return (out_low + out_high) / 2.0
-    ratio = (value - low) / (high - low)
+    span = high - low
+    if math.isinf(span):
+        value, low, high = value * 0.5, low * 0.5, high * 0.5
+        span = high - low
+    ratio = (value - low) / span
     return out_low + ratio * (out_high - out_low)
 
 
@@ -49,6 +56,19 @@ def _timescale_label(data: list[EquityPoint]) -> tuple[str, str, str]:
 
 
 def render_equity_svg(points: Iterable[EquityPoint], *, title: str = "Backtest performance") -> str:
+    """Render a backtest equity and drawdown series as SVG.
+
+    Args:
+        points: Ordered sample indexes, quote balances, and fractional drawdowns.
+        title: Display name for the chart.
+
+    Returns:
+        SVG text with the available UTC date span or a sample index scale.
+        An empty series displays a zero-equity baseline.
+
+    Raises:
+        ValueError: A chart equity or drawdown is nonfinite.
+    """
     data = list(points)
     if not data:
         data = [EquityPoint(0, 0.0, 0.0)]
@@ -62,6 +82,8 @@ def render_equity_svg(points: Iterable[EquityPoint], *, title: str = "Backtest p
     chart_h = height - top - bottom
     equities = [point.equity for point in data]
     drawdowns = [point.drawdown for point in data]
+    if not (all(map(math.isfinite, equities)) and all(map(math.isfinite, drawdowns))):
+        raise ValueError("chart equity and drawdown values must be finite")
     min_equity = min(equities)
     max_equity = max(equities)
     max_drawdown = max(0.01, max(drawdowns))
@@ -93,7 +115,21 @@ def render_equity_svg(points: Iterable[EquityPoint], *, title: str = "Backtest p
 
 
 def write_equity_svg(points: Iterable[EquityPoint], path: str | Path, *, title: str = "Backtest performance") -> Path:
+    """Render and atomically publish a complete equity chart.
+
+    Args:
+        points: Ordered equity samples consumed by the chart renderer.
+        path: Destination for the UTF-8 SVG document.
+        title: Display name for the chart.
+
+    Returns:
+        Path of the complete chart.
+
+    Raises:
+        ValueError: The chart contains nonfinite data.
+        OSError: Temporary writing or final publication fails.
+    """
     output = Path(path)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render_equity_svg(points, title=title), encoding="utf-8")
+    payload = render_equity_svg(points, title=title).encode("utf-8")
+    write_bytes_atomic(output, payload)
     return output

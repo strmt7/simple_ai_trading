@@ -129,10 +129,12 @@ The command requires every generated grid value to be finite before
 any optional futures leverage lookup or model fit.
 [Tuning grid verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-enumerate-the-tuning-grid)
 
-Backtest reports use strict JSON. A starting balance outside the finite
-numeric range fails before input loading. A nonfinite result fails before
-the report is published.
+The CLI and panel backtests publish strict JSON. All replay commands
+reject a nonfinite starting balance before reading candles. The equity
+chart requires finite plotted values and publishes a complete SVG through
+an atomic replacement.
 [Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
+[Replay output verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-publish-backtest-reports)
 
 Optimization window bounds accept exact epoch milliseconds and ISO
 dates or datetimes. Datetimes without an offset use UTC. A date-only

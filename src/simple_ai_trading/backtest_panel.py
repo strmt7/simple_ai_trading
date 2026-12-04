@@ -21,7 +21,7 @@ from .advanced_model import (
     make_advanced_rows,
 )
 from .api import Candle
-from .backtest import BacktestResult, run_backtest
+from .backtest import BacktestResult, parse_backtest_starting_cash, run_backtest
 from .backtest_catalog import (
     DEFAULT_BACKTEST_REPORT_DIR as _REPORT_DIR,
     PanelListing as PanelListing,
@@ -39,7 +39,7 @@ from .intervals import (
     estimate_candle_count,
     validate_interval,
 )
-from .market_data import clean_candles, load_candle_json, parse_market_amount
+from .market_data import clean_candles, load_candle_json
 from .model import ModelLoadError, TrainedModel, load_model
 from .objective import ObjectiveSpec, get_objective
 from .storage import write_bytes_atomic
@@ -283,10 +283,7 @@ def run_panel(
         OSError: A required file cannot be read or the report cannot be saved.
     """
     interval = request.validated_interval()
-    try:
-        starting_cash = parse_market_amount(request.starting_cash)
-    except ValueError as exc:
-        raise ValueError("backtest starting cash must be a finite number") from exc
+    starting_cash = parse_backtest_starting_cash(request.starting_cash)
     if (
         request.start_ms is not None
         and request.end_ms is not None

@@ -37,6 +37,7 @@ from .execution_simulation import (
 from .features import ModelRow
 from .financial_sanity import blocking_reasons, build_backtest_financial_sanity_report
 from .liquidity_session import LiquiditySessionAdjustment, apply_liquidity_session_meta, liquidity_session_adjustment
+from .market_data import parse_market_amount
 from .meta_label import MetaLabelDecision, apply_meta_label_policy
 from .position_lifecycle import evaluate_position_exit
 from .model import (
@@ -2734,6 +2735,24 @@ def calibrate_threshold_for_backtest(
     )
 
 
+def parse_backtest_starting_cash(value: object) -> float:
+    """Read the opening quote balance for a historical replay.
+
+    Args:
+        value: Numeric amount supplied directly or by the operator.
+
+    Returns:
+        The finite opening balance in the market's quote currency.
+
+    Raises:
+        ValueError: The amount cannot be represented as a finite float.
+    """
+    try:
+        return parse_market_amount(value)
+    except ValueError as exc:
+        raise ValueError("backtest starting cash must be a finite number") from exc
+
+
 def run_backtest(
     rows: List[ModelRow],
     model: TrainedModel,
@@ -2750,6 +2769,32 @@ def run_backtest(
     precomputed_liquidity_adjustments: Sequence[tuple[float, float, bool, bool]]
     | None = None,
 ) -> BacktestResult:
+    """Simulate the strategy on chronological historical model rows.
+
+    Args:
+        rows: Chronological feature rows and market prices for the replay.
+        model: Model used to score rows when probabilities are unavailable.
+        cfg: Execution, risk and signal settings for this replay.
+        starting_cash: Opening balance in the market's quote currency.
+        market_type: Product whose financing and execution rules apply.
+        compute_backend: Scoring backend request, or None for the default.
+        score_batch_size: Model rows scored per batch where supported.
+        symbol_profile: Optional symbol-specific fill assumptions.
+        precomputed_probabilities: Optional model scores in row order.
+        precomputed_score_backend: Backend that produced the supplied scores.
+        precomputed_regime_scores: Optional regime scores in row order.
+        precomputed_liquidity_adjustments: Optional liquidity and session
+            adjustments from the threshold-neutral precomputation.
+
+    Returns:
+        Simulated fills, equity and performance with the scoring backend
+        recorded. An empty replay retains the starting balance.
+
+    Raises:
+        ValueError: Starting cash is nonfinite, model inputs are invalid,
+            or supplied arrays differ from the replay's row count.
+    """
+    starting_cash = parse_backtest_starting_cash(starting_cash)
     score_backend = (
         require_backend(precomputed_score_backend)
         if precomputed_probabilities is not None
@@ -2779,7 +2824,7 @@ def run_backtest(
             **_score_backend_payload(score_backend),
         )
 
-    cash = float(starting_cash)
+    cash = starting_cash
     equity_peak = cash
     max_drawdown = 0.0
     stopped_by_drawdown = False
