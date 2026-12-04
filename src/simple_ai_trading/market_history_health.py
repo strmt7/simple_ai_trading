@@ -6,9 +6,29 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
+from .market_data import parse_market_amount
 from .market_store import ArchiveFileRecord, CandleCoverageQuality
 
 _MS_PER_DAY = 86_400_000
+
+
+def normalize_coverage_threshold(value: object) -> float:
+    """Convert a numeric coverage floor to the supported fraction range.
+
+    Args:
+        value: Requested minimum coverage as a fraction of expected slots.
+
+    Returns:
+        A finite floor between zero and one, inclusive.
+
+    Raises:
+        ValueError: The supplied value does not represent a finite number.
+    """
+    try:
+        threshold = parse_market_amount(value)
+    except ValueError as exc:
+        raise ValueError("minimum coverage ratio must be finite") from exc
+    return max(0.0, min(1.0, threshold))
 
 
 @dataclass(frozen=True)

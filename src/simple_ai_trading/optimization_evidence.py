@@ -58,7 +58,7 @@ from .features import ModelRow
 from .hybrid_models import optimize_hybrid_model_zoo, path_net_edge_bps
 from .intervals import interval_milliseconds, validate_interval
 from .market_edge import build_market_edge_report
-from .market_history_health import assess_market_history
+from .market_history_health import assess_market_history, normalize_coverage_threshold
 from .market_store import AggTrade, AggTradeBucket, MarketDataStore
 from .market_universe import (
     _exchange_symbol_map,
@@ -704,8 +704,12 @@ def market_data_health_for_symbol(
 
     Returns:
         The health verdict, measured coverage and archive receipt diagnostics.
+
+    Raises:
+        ValueError: The interval or minimum coverage threshold is invalid.
     """
 
+    coverage_threshold = normalize_coverage_threshold(min_coverage_ratio)
     with MarketDataStore(db_path) as store:
         quality, archive_records = store.coverage_with_archives(
             symbol,
@@ -722,7 +726,7 @@ def market_data_health_for_symbol(
         quality,
         archives,
         min_rows=max(0, int(min_rows)),
-        min_coverage_ratio=max(0.0, min(1.0, float(min_coverage_ratio))),
+        min_coverage_ratio=coverage_threshold,
         max_gap_count=max(0, int(max_gap_count)),
         require_verified_checksum=require_verified_checksum,
         min_span_years=max(0.0, _finite(min_span_years, 0.0)),

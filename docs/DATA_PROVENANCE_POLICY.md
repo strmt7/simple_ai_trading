@@ -122,6 +122,11 @@ The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.
 [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
 
+`data-health --min-coverage-ratio 0` sets a zero coverage floor for the
+selected audit. The row, gap and checksum settings apply independently.
+Promotion-grade validation applies its own required floor.
+[Coverage threshold verification](review/2026-12-04/market-coverage-evidence/review.md#honor-explicit-market-coverage-thresholds)
+
 Incremental monthly sync resumes at the first UTC instant of the next
 calendar month. The 30-day planning value remains available for estimates.
 [Monthly sync verification](review/2026-12-04/market-coverage-evidence/review.md#advance-monthly-sync-to-the-next-utc-open)

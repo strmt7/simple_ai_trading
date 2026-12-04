@@ -3061,6 +3061,38 @@ def test_command_data_health_warns_when_archive_error_is_superseded_by_verified_
     assert payload["items"][0]["warnings"] == ["superseded_archive_errors:1"]
 
 
+def test_command_data_health_preserves_an_explicit_zero_floor(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1m", market_type="spot"))
+    db = tmp_path / "market.sqlite"
+    first, _, third = _simple_candles(3)
+    with MarketDataStore(db) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", [first, third])
+
+    args = argparse.Namespace(
+        db=str(db), min_coverage_ratio=0.0, max_gap_count=1, json=True
+    )
+    assert cli.command_data_health(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["min_coverage_ratio"] == 0.0
+    assert report["items"][0]["coverage_ratio"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize("threshold", [math.nan, math.inf, -math.inf])
+def test_command_data_health_rejects_nonfinite_coverage_before_opening_database(
+    tmp_path, monkeypatch, capsys, threshold
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1m", market_type="spot"))
+    db = tmp_path / "untouched.sqlite"
+    args = argparse.Namespace(db=str(db), min_coverage_ratio=threshold, json=True)
+    assert cli.command_data_health(args) == 2
+    assert "minimum coverage ratio must be finite" in capsys.readouterr().err
+    assert not db.exists()
+
+
 def test_command_data_health_blocks_missing_rows_gaps_and_checksum(
     tmp_path, monkeypatch, capsys
 ) -> None:

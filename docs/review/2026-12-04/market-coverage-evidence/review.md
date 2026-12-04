@@ -888,3 +888,31 @@ from the source distribution.
 | Source distribution SHA-256 | `1d1ba4bb4882a5bd47daefc481a9d2c4149e9b409ccd09534c186286942db231` |
 | Archive ingestion blob | `6bdaacd8eb1c8843ababba912d7a87e22f7c593f` |
 | SQLite market store blob | `6c4cf5d9f2b6827d510dc17a84bdce11954ec4fd` |
+
+## Honor explicit market coverage thresholds
+
+The operator and optimization readers use the same finite coverage
+threshold conversion. `data-health` applies a floor of zero when the
+operator explicitly requests it. Gap, row count and checksum checks
+continue to apply independently.
+
+1. Retain two out of three expected slots and allow one missing slot.
+   Request a zero coverage floor and verify the report passes with the
+   measured two-thirds ratio and an explicit zero threshold.
+2. Provide nonfinite thresholds through the CLI and optimizer input.
+   Verify each reader returns a validation error before opening the database.
+3. Use a valid strict floor with incomplete coverage. Verify the
+   coverage rejection and other applicable reasons remain present.
+
+Seven new cases failed on the parent. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 78 tests, covering
+all 12 changed executable lines. The built wheel matched 615
+application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `f2084364db4e9d1a92900b5409e565e26fd2f4eddbb4731654ccf1a65f46e157` |
+| Source distribution SHA-256 | `9cdf84fbde206936b08f7a192f00b4ea102c995c6208d4c0bc72477bbe17922b` |
+| Market history assessment blob | `e5d81c0062ca453a230f663052d0daf3496970f9` |
+| CLI route blob | `70920f0aeecb14e77521293aa65328676757023c` |
+| Optimization route blob | `4ba40abfc12f85d0c7bee34626f003a4d0af56a7` |

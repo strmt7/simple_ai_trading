@@ -987,6 +987,22 @@ def test_futures_one_second_optimization_requires_prefilled_agg_trades_data(tmp_
         )
 
 
+@pytest.mark.parametrize("threshold", [float("nan"), float("inf"), True])
+def test_market_data_health_rejects_invalid_coverage_threshold_before_read(
+    tmp_path: Path, threshold
+) -> None:
+    db_path = tmp_path / "untouched.sqlite"
+    with pytest.raises(ValueError, match="minimum coverage ratio must be finite"):
+        oe.market_data_health_for_symbol(
+            db_path=db_path,
+            symbol="BTCUSDC",
+            market_type="spot",
+            interval="1s",
+            min_coverage_ratio=threshold,
+        )
+    assert not db_path.exists()
+
+
 def test_market_data_health_reads_coverage_and_archives_from_one_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

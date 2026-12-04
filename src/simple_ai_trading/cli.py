@@ -194,7 +194,7 @@ from .liquidity_session import (
 )
 from .live_artifacts import build_live_run_payload
 from .market_data import clean_candles, parse_candle_rows
-from .market_history_health import assess_market_history
+from .market_history_health import assess_market_history, normalize_coverage_threshold
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
 from .microstructure_runtime import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
@@ -5308,14 +5308,15 @@ def command_data_health(args: argparse.Namespace) -> int:
     if not symbols and getattr(args, "symbol", None):
         symbols = [str(args.symbol).upper()]
     min_rows = max(0, int(getattr(args, "min_rows", 0) or 0))
-    min_coverage_ratio = max(
-        0.0, min(1.0, float(getattr(args, "min_coverage_ratio", 0.995) or 0.995))
-    )
+    requested_coverage = getattr(args, "min_coverage_ratio", None)
     max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
     require_verified_checksum = bool(getattr(args, "require_verified_checksum", False))
     db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
 
     try:
+        min_coverage_ratio = normalize_coverage_threshold(
+            0.995 if requested_coverage is None else requested_coverage
+        )
         step_ms = interval_milliseconds(interval_filter)
     except ValueError as exc:
         print(f"data-health failed: {exc}", file=sys.stderr)
