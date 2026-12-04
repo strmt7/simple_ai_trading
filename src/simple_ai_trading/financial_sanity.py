@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, SupportsFloat, SupportsIndex, cast
 
 from .model import TrainedModel
+from .model_evidence import WalkForwardEvidence
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
@@ -1007,30 +1008,14 @@ def _walk_forward_report_for_objective(
     return None
 
 
-def _positive_integer(value: float | None) -> bool:
-    return value is not None and value > 0.0 and float(value).is_integer()
-
-
-def _accepted_fold_count_valid(
-    accepted_folds: float | None,
-    fold_count: float | None,
-) -> bool:
-    return bool(
-        accepted_folds is not None
-        and accepted_folds >= 0.0
-        and float(accepted_folds).is_integer()
-        and fold_count is not None
-        and accepted_folds == fold_count
-    )
-
-
 def _walk_forward_objective_checks(
     report: Mapping[str, Any],
     *,
     report_path: str,
 ) -> list[FinancialSanityCheck]:
+    evidence = WalkForwardEvidence.from_report(report)
     checks: list[FinancialSanityCheck] = []
-    if report.get("passed") is not True:
+    if evidence.passed is not True:
         checks.append(
             _check(
                 "block",
@@ -1041,7 +1026,7 @@ def _walk_forward_objective_checks(
                 limit=True,
             )
         )
-    reason = report.get("reason")
+    reason = evidence.reason
     if reason not in (None, ""):
         checks.append(
             _check(
@@ -1053,9 +1038,9 @@ def _walk_forward_objective_checks(
                 limit="empty",
             )
         )
-    fold_count = _finite(report.get("fold_count"))
-    accepted_folds = _finite(report.get("accepted_folds"))
-    if not _positive_integer(fold_count):
+    fold_count = evidence.fold_count
+    accepted_folds = evidence.accepted_folds
+    if fold_count is None or fold_count <= 0:
         checks.append(
             _check(
                 "block",
@@ -1066,7 +1051,7 @@ def _walk_forward_objective_checks(
                 limit="positive integer",
             )
         )
-    if not _accepted_fold_count_valid(accepted_folds, fold_count):
+    if not evidence.accepted_folds_match:
         checks.append(
             _check(
                 "block",
@@ -1077,7 +1062,7 @@ def _walk_forward_objective_checks(
                 limit="accepted_folds==fold_count",
             )
         )
-    worst_score = _finite(report.get("worst_score"))
+    worst_score = evidence.worst_score
     checks.append(
         _check(
             "ok" if worst_score is not None and worst_score > 0.0 else "block",
@@ -1088,7 +1073,7 @@ def _walk_forward_objective_checks(
             limit=">0",
         )
     )
-    worst_pnl = _finite(report.get("worst_realized_pnl"))
+    worst_pnl = evidence.worst_realized_pnl
     checks.append(
         _check(
             "ok" if worst_pnl is not None and worst_pnl > 0.0 else "block",
@@ -1101,7 +1086,7 @@ def _walk_forward_objective_checks(
     )
     checks.append(
         _range_check(
-            report.get("worst_max_drawdown"),
+            evidence.worst_max_drawdown,
             path=f"{report_path}.worst_max_drawdown",
             label="purged walk-forward",
             low=0.0,

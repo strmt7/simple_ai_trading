@@ -670,6 +670,26 @@ def test_model_readiness_blocks_missing_or_skipped_walk_forward_validation() -> 
         assert_model_promoted(skipped)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("worst_score", "inf"),
+        ("worst_realized_pnl", "inf"),
+        ("fold_count", 3.75),
+        ("accepted_folds", "3"),
+        ("worst_max_drawdown", None),
+    ],
+)
+def test_model_readiness_rejects_malformed_walk_forward_evidence(
+    field: str, value: object
+) -> None:
+    model = _model()
+    model.execution_validation["walk_forward_gate"][field] = value
+
+    with pytest.raises(ModelPromotionError, match="walk_forward=False"):
+        assert_model_promoted(model)
+
+
 def test_model_readiness_blocks_legacy_and_observe_only_meta_policies() -> None:
     legacy = _model()
     legacy.meta_label_policy["evidence_schema_version"] = (

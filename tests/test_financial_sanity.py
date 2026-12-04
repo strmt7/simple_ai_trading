@@ -902,6 +902,27 @@ def test_model_lab_financial_sanity_blocks_failed_walk_forward_fold_counts() -> 
     assert "outcomes[0].walk_forward_gate.regular.worst_realized_pnl" in blocked_paths
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("fold_count", "3"), ("worst_score", True), ("worst_max_drawdown", "0.025")],
+)
+def test_model_lab_financial_sanity_rejects_coerced_walk_forward_evidence(
+    field: str, value: object
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    gate = _accepted_walk_forward_gate()
+    gate[field] = value
+    payload["outcomes"][0]["walk_forward_gate"] = {"regular": gate}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path == f"outcomes[0].walk_forward_gate.regular.{field}"
+        for check in report.checks
+    )
+
+
 def test_model_lab_financial_sanity_blocks_failed_selection_risk_evidence() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     risk = _accepted_selection_risk()

@@ -12,6 +12,7 @@ from .financial_sanity import build_model_financial_sanity_report
 from .microstructure_data import MICROSTRUCTURE_SCHEMA_VERSION
 from .meta_label import validate_enabled_meta_label_policy
 from .model import ModelLoadError, TrainedModel, load_model
+from .model_evidence import walk_forward_gate_passed
 from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
     reservation_evidence_passed,
@@ -97,28 +98,6 @@ def _is_accelerated_backend(kind: object, device: object) -> bool:
     backend_kind = str(kind or "").strip().lower()
     backend_device = str(device or "").strip().lower()
     return backend_kind in ACCELERATOR_COMPUTE_BACKENDS and backend_device not in {"", "cpu"}
-
-
-def _walk_forward_gate_passed(raw: object) -> bool:
-    if not isinstance(raw, dict) or raw.get("passed") is not True:
-        return False
-    if raw.get("reason") not in (None, ""):
-        return False
-    try:
-        fold_count = int(raw.get("fold_count", 0) or 0)
-        accepted_folds = int(raw.get("accepted_folds", 0) or 0)
-        worst_score = float(raw.get("worst_score", 0.0) or 0.0)
-        worst_pnl = float(raw.get("worst_realized_pnl", 0.0) or 0.0)
-        worst_drawdown = float(raw.get("worst_max_drawdown", 1.0) or 1.0)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    return (
-        fold_count > 0
-        and accepted_folds == fold_count
-        and worst_score > 0.0
-        and worst_pnl > 0.0
-        and 0.0 <= worst_drawdown <= 1.0
-    )
 
 
 def _terminal_holdout_passed(
@@ -609,7 +588,7 @@ def build_model_readiness_report(
             stress_passed = isinstance(stress, dict) and stress.get("accepted") is True
             temporal_passed = isinstance(temporal, dict) and temporal.get("accepted") is True
             portfolio_passed = isinstance(portfolio, dict) and portfolio.get("accepted") is True
-            walk_forward_passed = _walk_forward_gate_passed(walk_forward)
+            walk_forward_passed = walk_forward_gate_passed(walk_forward)
             symbol = str(execution_validation.get("symbol") or "").strip().upper()
             if passed and stress_passed and temporal_passed and portfolio_passed and walk_forward_passed and symbol:
                 checks.append(_check("ok", "execution validation", f"{symbol} walk-forward+stress+temporal+portfolio accepted"))

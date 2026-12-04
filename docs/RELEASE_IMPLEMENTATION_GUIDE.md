@@ -514,6 +514,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-
    sensitive choices before scoring the final role.
+   Verify the purged walk-forward summary through Model Lab promotion,
+   readiness, financial checks and AI review. Require exact fold counts,
+   finite metrics, positive worst-fold score and realized PnL, and a recorded
+   drawdown between zero and one.
+   [Walk-forward evidence](review/2026-12-04/walk-forward-evidence/review.md)
 5. Qualify CPU behavior and numerical parity first. On the GPU workstation,
    identify the real backend, precision and driver, then measure useful
    end-to-end throughput and decision latency under the intended load.

@@ -21,6 +21,7 @@ from .ai_runtime import (
     ollama_residency_from_mapping,
 )
 from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity_report
+from .model_evidence import WalkForwardEvidence
 from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
@@ -1231,15 +1232,15 @@ def _compact_walk_forward_map(raw_map: object) -> dict[str, dict[str, object]]:
     for objective, raw in list(raw_map.items())[:4]:
         if not isinstance(raw, Mapping):
             continue
-        raw_passed = raw.get("passed")
+        evidence = WalkForwardEvidence.from_report(raw)
         compact[str(objective)] = {
-            "passed": raw_passed if isinstance(raw_passed, bool) else None,
-            "reason": _bounded_text(raw.get("reason")),
-            "fold_count": int(_finite(raw.get("fold_count"))),
-            "accepted_folds": int(_finite(raw.get("accepted_folds"))),
-            "worst_score": _optional_finite(raw.get("worst_score")),
-            "worst_realized_pnl": _optional_finite(raw.get("worst_realized_pnl")),
-            "worst_max_drawdown": _optional_finite(raw.get("worst_max_drawdown")),
+            "passed": evidence.passed,
+            "reason": _bounded_text(evidence.reason),
+            "fold_count": evidence.fold_count,
+            "accepted_folds": evidence.accepted_folds,
+            "worst_score": evidence.worst_score,
+            "worst_realized_pnl": evidence.worst_realized_pnl,
+            "worst_max_drawdown": evidence.worst_max_drawdown,
         }
     return compact
 

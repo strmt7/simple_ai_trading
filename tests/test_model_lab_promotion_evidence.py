@@ -19,14 +19,14 @@ def _walk_forward():
     }
 
 
-def _outcome(tmp_path, reports, *, score=0.12):
+def _outcome(tmp_path, reports, *, score=0.12, walk_forward_overrides=None):
     suite = SimpleNamespace(
         outcomes=[
             SimpleNamespace(
                 objective=f"objective_{i}",
                 best_score=score,
                 hybrid_profile="base_only",
-                walk_forward_gate=_walk_forward(),
+                walk_forward_gate=_walk_forward() | (walk_forward_overrides or {}),
                 selection_risk=report,
             )
             for i, report in enumerate(reports)
@@ -81,6 +81,24 @@ def test_nonfinite_walk_forward_values_are_not_performance_evidence(field):
     report = _walk_forward()
     report[field] = float("inf")
     assert model_lab._walk_forward_gate_passed(report) is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "allowed"),
+    [
+        ("fold_count", 3.75, False),
+        ("worst_max_drawdown", None, False),
+        ("worst_max_drawdown", 0.0, True),
+    ],
+)
+def test_model_lab_promotion_requires_exact_walk_forward_evidence(
+    tmp_path, field, value, allowed
+):
+    passed = {"passed": True, "reason": None, "reasons": []}
+    outcome = _outcome(tmp_path, [passed], walk_forward_overrides={field: value})
+
+    assert outcome.accepted is allowed
+    assert outcome.error == (None if allowed else "purged_walk_forward_failed")
 
 
 def test_infinite_selected_score_does_not_promote(tmp_path):

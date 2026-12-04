@@ -740,6 +740,30 @@ def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
     )
 
 
+def test_ai_review_blocks_coerced_walk_forward_fold_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report_path = tmp_path / "model_lab_report.json"
+    _write_report(report_path, accepted=True)
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    payload["outcomes"][0]["walk_forward_gate"]["regular"]["fold_count"] = "3"
+    report_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def unexpected_capability_check(*_args, **_kwargs):
+        pytest.fail("Malformed walk-forward evidence must block provider preflight")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.ai_review.detect_ai_capabilities", unexpected_capability_check
+    )
+    review = run_model_lab_ai_review(report_path, RuntimeConfig())
+
+    assert not review.approved
+    assert any(
+        "walk_forward_gate.regular.fold_count" in warning
+        for warning in review.deterministic_precheck["financial_sanity_warnings"]
+    )
+
+
 def test_ai_review_blocks_before_model_call_when_ai_uplift_missing(
     tmp_path: Path, monkeypatch
 ) -> None:

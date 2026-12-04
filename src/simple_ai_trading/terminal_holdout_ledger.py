@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import sqlite3
 import time
@@ -13,6 +12,8 @@ from pathlib import Path
 from typing import Any, Mapping, cast
 
 from .assets import is_supported_major_symbol, normalize_symbol
+from .model_evidence import evidence_integer as terminal_evidence_integer
+from .model_evidence import evidence_number as terminal_evidence_number
 from .types import config_paths
 
 LEDGER_SCHEMA_VERSION = "terminal-holdout-ledger-v2"
@@ -23,8 +24,6 @@ _UNSPECIFIED_SOURCE_INTERVAL = object()
 SUPPORTED_RISK_OBJECTIVES = frozenset({"conservative", "regular", "aggressive"})
 _HEX_DIGITS = frozenset("0123456789abcdef")
 _RESULT_STATUSES = frozenset({"accepted", "rejected", "evaluation_error"})
-_SQLITE_INTEGER_MIN = -(1 << 63)
-_SQLITE_INTEGER_MAX = (1 << 63) - 1
 
 
 class TerminalHoldoutLedgerError(RuntimeError):
@@ -47,38 +46,6 @@ def _sha256(value: object, *, label: str) -> str:
     if len(digest) != 64 or any(character not in _HEX_DIGITS for character in digest):
         raise ValueError(f"{label} must be a SHA-256 digest")
     return digest
-
-
-def terminal_evidence_integer(value: object) -> int | None:
-    """Read an exact integer from terminal holdout evidence.
-
-    Args:
-        value: Timestamp or count from a reservation or result.
-
-    Returns:
-        The integer as recorded if SQLite can store it, otherwise None.
-    """
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value if _SQLITE_INTEGER_MIN <= value <= _SQLITE_INTEGER_MAX else None
-
-
-def terminal_evidence_number(value: object) -> float | None:
-    """Read a finite numeric score or cash result from terminal evidence.
-
-    Args:
-        value: JSON value recorded for the score or cash result.
-
-    Returns:
-        The finite number as a float, or None if the value is invalid.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        number = float(value)
-    except OverflowError:
-        return None
-    return number if math.isfinite(number) else None
 
 
 def terminal_result_is_liquidation_free(result: object) -> bool:

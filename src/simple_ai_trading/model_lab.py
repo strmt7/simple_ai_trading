@@ -15,6 +15,7 @@ from .market_store import MarketDataStore
 from .market_universe import MarketEligibility, rank_high_liquidity_universe
 from .market_data import clean_candles
 from .model import ModelLoadError, load_model, serialize_model
+from .model_evidence import walk_forward_gate_passed as _walk_forward_gate_passed
 from .portfolio_risk import PortfolioRiskReport, build_portfolio_risk_report
 from .positions import (
     LearningFeedbackReport,
@@ -188,31 +189,6 @@ def _report_metric(report: object, field: str) -> float:
         return float(value)
     except (AttributeError, TypeError, ValueError):
         return 0.0
-
-
-def _walk_forward_gate_passed(report: object) -> bool:
-    """Return True only for real, fully accepted purged walk-forward folds."""
-
-    if not isinstance(report, dict) or report.get("passed") is not True:
-        return False
-    if report.get("reason") not in (None, ""):
-        return False
-    try:
-        fold_count = int(report.get("fold_count", 0) or 0)
-        accepted_folds = int(report.get("accepted_folds", 0) or 0)
-        worst_score = float(report.get("worst_score", 0.0) or 0.0)
-        worst_pnl = float(report.get("worst_realized_pnl", 0.0) or 0.0)
-        worst_drawdown = float(report.get("worst_max_drawdown", 1.0) or 1.0)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    return (
-        fold_count > 0
-        and accepted_folds == fold_count
-        and all(isfinite(value) for value in (worst_score, worst_pnl, worst_drawdown))
-        and worst_score > 0.0
-        and worst_pnl > 0.0
-        and 0.0 <= worst_drawdown <= 1.0
-    )
 
 
 def _symbol_loss_count(report: LearningFeedbackReport, symbol: str) -> int:
