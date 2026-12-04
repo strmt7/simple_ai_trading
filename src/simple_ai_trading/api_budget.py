@@ -6,7 +6,10 @@ import math
 import re
 import time
 from dataclasses import asdict, dataclass
+from fractions import Fraction
 from typing import Mapping
+
+from .market_data import parse_market_integer
 
 
 _HEADER_PATTERN = re.compile(
@@ -81,9 +84,10 @@ def _now_ms() -> int:
 
 
 def _safe_int(value: object) -> int | None:
+    """Read an exact nonnegative exchange counter when available."""
     try:
-        parsed = int(float(str(value).strip()))
-    except (TypeError, ValueError, OverflowError):
+        parsed = parse_market_integer(value, field="API budget counter")
+    except ValueError:
         return None
     return parsed if parsed >= 0 else None
 
@@ -116,7 +120,7 @@ def _limits_by_key(
         if (
             not rate_type
             or interval_letter is None
-            or interval_num is None
+            or not interval_num
             or limit is None
         ):
             continue
@@ -140,7 +144,20 @@ def build_api_budget_report(
     request_info: Mapping[str, object] | None = None,
     generated_at_ms: int | None = None,
 ) -> ApiBudgetReport:
-    """Combine Binance exchange limits with last-response usage headers."""
+    """Combine Binance exchange limits with the last observed usage headers.
+
+    Args:
+        market_type: Market type associated with both observations.
+        exchange_info: Exchange response containing declared rate limits.
+        request_info: Metadata from the response that supplied usage counters.
+        generated_at_ms: Optional exact UTC millisecond observation clock.
+
+    Returns:
+        The budget status and available counters for each positive window.
+
+    Raises:
+        ValueError: The supplied generation clock is not an exact integer.
+    """
 
     limits = _limits_by_key(exchange_info)
     lines_by_key: dict[tuple[str, int, str], ApiBudgetLine] = {}
@@ -151,7 +168,9 @@ def build_api_budget_report(
             continue
         header_kind = match.group("kind").lower()
         rate_type = _TYPE_BY_HEADER_KIND[header_kind]
-        interval_num = int(match.group("num"))
+        interval_num = _safe_int(match.group("num"))
+        if not interval_num:
+            continue
         interval_letter = match.group("letter").upper()
         used = _safe_int(value)
         limit = limits.get((rate_type, interval_num, interval_letter))
@@ -218,7 +237,11 @@ def build_api_budget_report(
         status = "unknown"
     return ApiBudgetReport(
         status=status,
-        generated_at_ms=_now_ms() if generated_at_ms is None else int(generated_at_ms),
+        generated_at_ms=(
+            _now_ms()
+            if generated_at_ms is None
+            else parse_market_integer(generated_at_ms, field="budget generation time")
+        ),
         market_type=str(market_type or "spot"),
         lines=lines,
         retry_after_seconds=retry_after,
@@ -226,6 +249,14 @@ def build_api_budget_report(
 
 
 def summarize_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) -> str:
+    """Render the tightest measured budget or the available status.
+
+    Args:
+        report: The typed budget, retained mapping, or absence of a sample.
+
+    Returns:
+        One status line with the tightest known counter window.
+    """
     if report is None:
         return "API budget: no sample"
     if isinstance(report, ApiBudgetReport):
@@ -243,31 +274,27 @@ def summarize_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) 
         )
     if retry_after is not None:
         return f"API budget: blocked retry_after={retry_after:.1f}s"
-    measured = [
-        line
-        for line in lines
-        if line.get("remaining") is not None and line.get("limit") is not None
-    ]
+    measured = []
+    for line in lines:
+        remaining = _safe_int(line.get("remaining"))
+        limit = _safe_int(line.get("limit"))
+        if remaining is not None and limit:
+            measured.append((Fraction(remaining, limit), remaining, limit, line))
     if not measured:
         return f"API budget: {status} used weight unknown"
-    # Zero headroom is the tightest budget, not a missing observation.
-    measured.sort(
-        key=lambda line: (
-            float(line["remaining_pct"])
-            if line.get("remaining_pct") is not None
-            else 1.0
-        )
+    _, remaining, limit, tightest = min(
+        measured, key=lambda measurement: measurement[0]
     )
-    tightest = measured[0]
-    remaining = int(tightest.get("remaining") or 0)
-    limit = int(tightest.get("limit") or 0)
-    used = int(tightest.get("used") or 0)
+    used = _safe_int(tightest.get("used"))
     label = str(
         tightest.get("interval_label")
         or f"{tightest.get('interval_num', '')}{tightest.get('interval_letter', '')}"
     )
     rate_type = str(tightest.get("rate_limit_type") or "REQUEST_WEIGHT")
-    return f"API budget: {status} {rate_type} remaining={remaining}/{limit} used={used} window={label}"
+    return (
+        f"API budget: {status} {rate_type} remaining={remaining}/{limit} "
+        f"used={used if used is not None else 'unknown'} window={label}"
+    )
 
 
 def api_budget_startup_block_reason(
@@ -275,7 +302,17 @@ def api_budget_startup_block_reason(
     *,
     max_used_ratio: float = 0.80,
 ) -> str | None:
-    """Return a fail-closed live-startup reason when Binance budget is too tight."""
+    """Evaluate live startup against measured exchange budget use.
+
+    Args:
+        report: The typed budget, retained mapping, or absence of a sample.
+        max_used_ratio: Used fraction at which startup is blocked, clamped to
+            zero through one.
+
+    Returns:
+        The first measured reason to block startup, or None when no observed
+        window reaches the threshold.
+    """
 
     if report is None:
         return None
@@ -290,13 +327,14 @@ def api_budget_startup_block_reason(
         else []
     )
     threshold = max(0.0, min(1.0, float(max_used_ratio)))
+    threshold_fraction = Fraction(str(threshold))
     for line in lines:
         used = _safe_int(line.get("used"))
         limit = _safe_int(line.get("limit"))
         if used is None or limit is None or limit <= 0:
             continue
-        used_ratio = used / limit
-        if used_ratio >= threshold:
+        if Fraction(used, limit) >= threshold_fraction:
+            used_ratio = used / limit
             label = str(
                 line.get("interval_label")
                 or f"{line.get('interval_num', '')}{line.get('interval_letter', '')}"
@@ -311,6 +349,14 @@ def api_budget_startup_block_reason(
 
 
 def render_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) -> str:
+    """Render all available exchange budget windows and their status.
+
+    Args:
+        report: The typed budget, retained mapping, or absence of a sample.
+
+    Returns:
+        A multiline operator report with unknown counters labeled explicitly.
+    """
     if report is None:
         return (
             "API budget\nstatus=unknown\nwarning: no cached Binance rate-limit sample"
@@ -320,16 +366,17 @@ def render_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) -> 
         "API budget",
         f"status={payload.get('status') or 'unknown'} market={payload.get('market_type') or 'unknown'}",
     ]
-    if payload.get("retry_after_seconds") is not None:
-        lines.append(f"retry_after_seconds={float(payload['retry_after_seconds']):.1f}")
+    retry_after = _safe_float(payload.get("retry_after_seconds"))
+    if retry_after is not None:
+        lines.append(f"retry_after_seconds={retry_after:.1f}")
     for item in (
         payload.get("lines", []) if isinstance(payload.get("lines"), list) else []
     ):
         if not isinstance(item, Mapping):
             continue
-        remaining = item.get("remaining")
-        limit = item.get("limit")
-        used = item.get("used")
+        remaining = _safe_int(item.get("remaining"))
+        limit = _safe_int(item.get("limit"))
+        used = _safe_int(item.get("used"))
         label = (
             item.get("interval_label")
             or f"{item.get('interval_num', '')}{item.get('interval_letter', '')}"
@@ -340,9 +387,15 @@ def render_api_budget(report: ApiBudgetReport | Mapping[str, object] | None) -> 
             )
         else:
             lines.append(
-                f"{item.get('rate_limit_type')} {label}: remaining={remaining}/{limit} used={used} status={item.get('status')}"
+                f"{item.get('rate_limit_type')} {label}: remaining={remaining}/{limit} "
+                f"used={used if used is not None else 'unknown'} status={item.get('status')}"
             )
-    lines.append(str(payload.get("summary") or summarize_api_budget(payload)))
+    summary = (
+        payload["summary"]
+        if isinstance(report, ApiBudgetReport)
+        else summarize_api_budget(payload)
+    )
+    lines.append(str(summary))
     return "\n".join(lines)
 
 

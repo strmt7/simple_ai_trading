@@ -2974,3 +2974,37 @@ separate native parser contract tests passed.
 | Source JUnit SHA-256 | `05c961bfe59d8d578443013995494b864fe555a255a953376e59619039a98ba8` |
 | Wheel SHA-256 | `1b7389eb18094ef557a1e2102fac2032f2eb411e3db4ececb4ef945a3cf3adf3` |
 | Sdist SHA-256 | `e7db5a229d0243fb76c22638326ed188fd8e9c975bc23e1a1550a8559137f9a0` |
+
+## Preserve exact API rate counters
+
+The publisher describes limits in `exchangeInfo`, usage in the
+interval-qualified weight and order-count headers, and backoff in
+`Retry-After` seconds. The retained official documentation gives the
+window unit and multiplier used to match each header to its limit.
+[Binance REST limits](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#limits)
+
+1. Combine counters larger than the exact binary64 integer range.
+   Verify that used, limit and remaining counts keep their exact values.
+2. Supply fractional counts and a zero-width window. Check that the
+   invalid counts are unavailable and the zero-width window is omitted.
+   A fractional generation timestamp fails validation.
+3. Give the compact renderer two windows with fractions that round to
+   the same float. Verify it selects the smaller exact fraction. Check
+   that a startup count one unit below the threshold is allowed and the
+   exact boundary blocks.
+4. Read a cached mapping with unavailable fields and an older summary.
+   Check that both text views derive their display from the current
+   counters. The JSON path still returns the retained mapping.
+
+The scope passed 227 tests each on Python 3.13 source, locked Python
+3.11 and the installed Python 3.14 wheel, with zero failures, errors
+or skips. All 27 measured application lines had coverage. All 617
+application modules matched the staged source in the wheel.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| API budget Git blob | `54922975b86c98a922232463dd86fe06d3ab6bcc` |
+| Binance REST retained source SHA-256 | `69f5df0805b8377c4dd5d467e7560dd274684945c7fe02252cab9717667d5d0e` |
+| Source JUnit SHA-256 | `c93664579f654b83696a2a401ec59407fef8364943aa2a10fee7ec475397bb81` |
+| Wheel SHA-256 | `ba2394c3f37c28c9d110b58e9f9c376a52cd26b9d3cf28820fdbc67beef720ac` |
+| Sdist SHA-256 | `2fdeafc2c79811c6695cc1283330f59246f7f1a3dfbff1f8aeb318ada0dbf78f` |

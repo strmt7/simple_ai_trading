@@ -259,6 +259,14 @@ keeps its original bytes when a damaged database is
 present and a public refresh succeeds.
 [Installed API budget verification](review/2026-12-02/runtime-architecture/review.md#read-api-budget-snapshots-through-the-base-cli)
 
+Usage and limit counters keep their exact nonnegative integers. Each
+counter window has a positive interval. Compact output selects the
+tightest measured window by its exact remaining fraction. Unavailable
+cached values appear as unknown in the text report. The startup guard
+blocks at the exact configured threshold and honors a measured
+`Retry-After` delay.
+[Rate counter verification](review/2026-12-02/runtime-architecture/review.md#preserve-exact-api-rate-counters)
+
 Candle normalization validates integer clocks and trade counts together
 with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.
