@@ -544,6 +544,24 @@ def test_model_readiness_blocks_missing_or_tampered_terminal_holdout() -> None:
     assert "terminal=False" in result_tampered_report.checks[0].detail
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("rows", 100.75), ("start_timestamp", "1000"), ("evaluation_count", True)],
+)
+def test_model_readiness_rejects_noninteger_terminal_evidence_even_with_matching_digest(
+    field: str, value: object
+) -> None:
+    model = _model()
+    terminal = model.selection_risk["terminal_holdout"]
+    terminal[field] = value
+    terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
+
+    report = build_model_readiness_report(model)
+
+    assert not report.allowed
+    assert "terminal=False" in report.checks[0].detail
+
+
 def test_model_readiness_blocks_missing_or_failed_execution_validation() -> None:
     missing = _model()
     missing.execution_validation = {}

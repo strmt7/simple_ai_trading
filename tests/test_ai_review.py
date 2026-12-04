@@ -686,13 +686,23 @@ def test_ai_review_blocks_before_model_call_on_failed_selection_risk(
     )
 
 
-def test_ai_review_blocks_before_model_call_without_terminal_holdout(
-    tmp_path: Path, monkeypatch
+@pytest.mark.parametrize("problem", ["missing", "fractional count", "text receipt clock"])
+def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
+    tmp_path: Path, monkeypatch, problem: str
 ) -> None:
     report_path = tmp_path / "model_lab_report.json"
     _write_report(report_path, accepted=True)
     payload = json.loads(report_path.read_text(encoding="utf-8"))
-    del payload["outcomes"][0]["selection_risk"]["regular"]["terminal_holdout"]
+    risk = payload["outcomes"][0]["selection_risk"]["regular"]
+    if problem == "missing":
+        del risk["terminal_holdout"]
+    else:
+        terminal = risk["terminal_holdout"]
+        if problem == "fractional count":
+            terminal["rows"] = 100.75
+        else:
+            terminal["reservation"]["first_timestamp"] = "1000"
+        terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
     report_path.write_text(json.dumps(payload), encoding="utf-8")
     called = False
 

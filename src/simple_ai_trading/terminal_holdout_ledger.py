@@ -22,6 +22,8 @@ _UNSPECIFIED_SOURCE_INTERVAL = object()
 SUPPORTED_RISK_OBJECTIVES = frozenset({"conservative", "regular", "aggressive"})
 _HEX_DIGITS = frozenset("0123456789abcdef")
 _RESULT_STATUSES = frozenset({"accepted", "rejected", "evaluation_error"})
+_SQLITE_INTEGER_MIN = -(1 << 63)
+_SQLITE_INTEGER_MAX = (1 << 63) - 1
 
 
 class TerminalHoldoutLedgerError(RuntimeError):
@@ -46,10 +48,25 @@ def _sha256(value: object, *, label: str) -> str:
     return digest
 
 
-def _strict_int(value: object, *, label: str) -> int:
+def terminal_evidence_integer(value: object) -> int | None:
+    """Read an exact integer from terminal holdout evidence.
+
+    Args:
+        value: Timestamp or count from a reservation or result.
+
+    Returns:
+        The integer as recorded if SQLite can store it, otherwise None.
+    """
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{label} must be an integer")
-    return int(value)
+        return None
+    return value if _SQLITE_INTEGER_MIN <= value <= _SQLITE_INTEGER_MAX else None
+
+
+def _strict_int(value: object, *, label: str) -> int:
+    integer = terminal_evidence_integer(value)
+    if integer is None:
+        raise ValueError(f"{label} must be an integer in the SQLite range")
+    return integer
 
 
 def _source_bounds(
@@ -120,6 +137,24 @@ def reservation_evidence_passed(
     expected_objective: str | None = None,
     expected_source_interval: object = _UNSPECIFIED_SOURCE_INTERVAL,
 ) -> bool:
+    """Validate an accepted receipt against the supplied evaluation evidence.
+
+    Args:
+        raw: Candidate terminal reservation payload.
+        expected_dataset_fingerprint: SHA-256 of the scored rows, if supplied.
+        expected_model_fingerprint: SHA-256 of the selected model, if supplied.
+        expected_result_fingerprint: SHA-256 of the terminal result, if supplied.
+        expected_rows: Exact integer number of scored rows, if supplied.
+        expected_first_timestamp: Exact integer epoch milliseconds of the first scored row.
+        expected_last_timestamp: Exact integer epoch milliseconds of the last scored row.
+        expected_symbol: Market symbol to match, if supplied.
+        expected_market_type: Spot or futures market to match, if supplied.
+        expected_objective: Risk objective to match, if supplied.
+        expected_source_interval: Raw candle bounds to compare for a V2 receipt.
+
+    Returns:
+        True if the accepted receipt passes validation and the comparisons.
+    """
     if not isinstance(raw, Mapping):
         return False
     schema = raw.get("schema_version")
@@ -191,10 +226,10 @@ def reservation_evidence_passed(
         (first_timestamp, expected_first_timestamp),
         (last_timestamp, expected_last_timestamp),
     )
-    try:
-        if any(expected is not None and actual != int(expected) for actual, expected in expected_values):
-            return False
-    except (TypeError, ValueError, OverflowError):
+    if any(
+        expected is not None and actual != terminal_evidence_integer(expected)
+        for actual, expected in expected_values
+    ):
         return False
     if expected_symbol is not None and symbol != normalize_symbol(expected_symbol, default=""):
         return False
@@ -374,9 +409,9 @@ class TerminalHoldoutLedger:
         normalized_symbol = normalize_symbol(symbol, default="")
         normalized_market = str(market_type).strip().lower()
         normalized_objective = str(objective).strip().lower()
-        first = int(first_timestamp)
-        last = int(last_timestamp)
-        row_count = int(rows)
+        first = _strict_int(first_timestamp, label="first timestamp")
+        last = _strict_int(last_timestamp, label="last timestamp")
+        row_count = _strict_int(rows, label="rows")
         if not is_supported_major_symbol(normalized_symbol):
             raise ValueError(f"unsupported terminal holdout symbol: {normalized_symbol}")
         if normalized_market not in {"spot", "futures"}:
@@ -776,6 +811,7 @@ __all__ = [
     "TerminalHoldoutReuseError",
     "default_terminal_holdout_ledger_path",
     "reservation_evidence_passed",
+    "terminal_evidence_integer",
     "terminal_model_fingerprint",
     "terminal_result_fingerprint",
 ]

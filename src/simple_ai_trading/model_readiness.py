@@ -15,6 +15,7 @@ from .model import ModelLoadError, TrainedModel, load_model
 from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
     reservation_evidence_passed,
+    terminal_evidence_integer,
     terminal_model_fingerprint,
     terminal_result_fingerprint,
 )
@@ -130,11 +131,13 @@ def _terminal_holdout_passed(
         return False
     result = raw.get("result")
     fingerprint = str(raw.get("dataset_fingerprint") or "").lower()
+    evaluation_count = terminal_evidence_integer(raw.get("evaluation_count"))
+    rows = terminal_evidence_integer(raw.get("rows"))
+    first_timestamp = terminal_evidence_integer(raw.get("start_timestamp"))
+    last_timestamp = terminal_evidence_integer(raw.get("end_timestamp"))
+    if rows is None or first_timestamp is None or last_timestamp is None:
+        return False
     try:
-        evaluation_count = int(raw.get("evaluation_count", 0) or 0)
-        rows = int(raw.get("rows", 0) or 0)
-        first_timestamp = int(raw.get("start_timestamp", -1))
-        last_timestamp = int(raw.get("end_timestamp", -1))
         score = float(raw.get("score", 0.0) or 0.0)
         realized_pnl = float(result.get("realized_pnl", 0.0)) if isinstance(result, dict) else 0.0
         liquidation_events = int(result.get("liquidation_events", 0) or 0) if isinstance(result, dict) else 1

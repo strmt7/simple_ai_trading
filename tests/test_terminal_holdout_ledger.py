@@ -445,7 +445,12 @@ def test_reservation_reads_reject_missing_or_different_ledger_identity(
         ({"market_type": "margin"}, "market_type"),
         ({"objective": "experimental"}, "objective"),
         ({"first_timestamp": 3_000, "last_timestamp": 2_000}, "range"),
+        ({"first_timestamp": 1_000.75}, "first timestamp must be an integer"),
+        ({"last_timestamp": "2000"}, "last timestamp must be an integer"),
+        ({"last_timestamp": 2**63}, "last timestamp must be an integer in the SQLite range"),
         ({"rows": 0}, "rows"),
+        ({"rows": True}, "rows must be an integer"),
+        ({"rows": 2**63}, "rows must be an integer in the SQLite range"),
         ({"dataset_fingerprint": "bad"}, "SHA-256"),
         ({"model_fingerprint": "bad"}, "SHA-256"),
         ({"source_interval": {"start_timestamp": 900}}, "fields"),
@@ -456,6 +461,10 @@ def test_reservation_reads_reject_missing_or_different_ledger_identity(
         (
             {"source_interval": {"start_timestamp": 1_001, "end_timestamp": 2_100}},
             "enclose",
+        ),
+        (
+            {"source_interval": {"start_timestamp": 900, "end_timestamp": 2**63}},
+            "source end timestamp must be an integer in the SQLite range",
         ),
     ],
 )
@@ -476,8 +485,30 @@ def test_invalid_reservation_contract_fails_closed(
     }
     payload.update(updates)
 
+    path = tmp_path / "invalid.sqlite3"
     with pytest.raises(ValueError, match=message):
-        TerminalHoldoutLedger(tmp_path / "invalid.sqlite3").reserve(**payload)  # type: ignore[arg-type]
+        TerminalHoldoutLedger(path).reserve(**payload)  # type: ignore[arg-type]
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("offset", [0, 2**63 - 1 - 2_000])
+def test_reservation_evidence_compares_exact_integer_bounds(tmp_path: Path, offset: int) -> None:
+    ledger = TerminalHoldoutLedger(tmp_path / "terminal.sqlite3")
+    first = offset + 1_000
+    last = offset + 2_000
+    reserved = _reserve(ledger, first_timestamp=first, last_timestamp=last)
+    evidence = ledger.finalize(
+        str(reserved["reservation_id"]),
+        result_status="accepted",
+        result_fingerprint=_RESULT_SHA,
+    )
+
+    assert reservation_evidence_passed(
+        evidence, expected_rows=101, expected_first_timestamp=first, expected_last_timestamp=last
+    )
+    assert not reservation_evidence_passed(evidence, expected_rows=101.25)  # type: ignore[arg-type]
+    assert not reservation_evidence_passed(evidence, expected_first_timestamp=first + 0.1)  # type: ignore[arg-type]
+    assert not reservation_evidence_passed(evidence, expected_last_timestamp=str(last))  # type: ignore[arg-type]
 
 
 def test_finalize_rejects_missing_invalid_and_repeated_reservations(tmp_path: Path) -> None:

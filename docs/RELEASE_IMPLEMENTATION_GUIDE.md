@@ -495,6 +495,12 @@ build metadata, license and README. The inventory receipt SHA-256 was
    blocks readiness without creating a profile. Verify that inspecting a
    legacy ledger preserves its original bytes.
    [Ledger inspection procedure](review/2026-12-04/terminal-ledger-inspection/review.md)
+   Verify exact integer scored timestamps and counts through the ledger, model
+   readiness, financial sanity and local AI review. Exercise fractional bounds,
+   text timestamps, boolean counts and values outside SQLite's signed 64-bit
+   integer range. Invalid evidence must block before a reservation is written
+   or an AI provider is contacted.
+   [Integer evidence verification](review/2026-12-04/terminal-ledger-inspection/review.md#exact-scored-timestamps-and-counts)
 4. Compare a simple economic baseline and any proposed model using the same
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-

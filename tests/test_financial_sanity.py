@@ -5,6 +5,8 @@ import hashlib
 import json
 import math
 
+import pytest
+
 from simple_ai_trading.financial_sanity import (
     FinancialSanityReport,
     build_backtest_financial_sanity_report,
@@ -929,6 +931,36 @@ def test_model_lab_financial_sanity_blocks_missing_terminal_holdout() -> None:
     assert report.allowed is False
     assert any(
         check.label == "sealed terminal holdout" and check.status == "block"
+        for check in report.checks
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "stored_first", "allowed"),
+    [(1_000.25, 1_000, False), (2**53 + 1, 2**53 + 1, True)],
+)
+def test_model_lab_financial_sanity_compares_exact_terminal_bounds(
+    first: int | float, stored_first: int, allowed: bool
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    terminal = risk["terminal_holdout"]
+    assert isinstance(terminal, dict)
+    last = stored_first + 1_000
+    terminal.update(start_timestamp=first, end_timestamp=last)
+    terminal["reservation"].update(
+        first_timestamp=stored_first,
+        last_timestamp=last,
+        result_fingerprint=terminal_result_fingerprint(terminal),
+    )
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert report.allowed is allowed
+    assert any(
+        check.label == "sealed terminal holdout"
+        and check.status == ("ok" if allowed else "block")
         for check in report.checks
     )
 

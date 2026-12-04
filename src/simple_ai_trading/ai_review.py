@@ -24,6 +24,7 @@ from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity
 from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
+    terminal_evidence_integer,
     terminal_result_fingerprint,
 )
 from .types import RuntimeConfig
@@ -1124,9 +1125,13 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                         reservation.get("market_type"), limit=16
                     ),
                     "objective": _bounded_text(reservation.get("objective"), limit=32),
-                    "first_timestamp": int(_finite(reservation.get("first_timestamp"))),
-                    "last_timestamp": int(_finite(reservation.get("last_timestamp"))),
-                    "rows": int(_finite(reservation.get("rows"))),
+                    "first_timestamp": terminal_evidence_integer(
+                        reservation.get("first_timestamp")
+                    ),
+                    "last_timestamp": terminal_evidence_integer(
+                        reservation.get("last_timestamp")
+                    ),
+                    "rows": terminal_evidence_integer(reservation.get("rows")),
                     "dataset_fingerprint": _bounded_text(
                         reservation.get("dataset_fingerprint"),
                         limit=64,
@@ -1143,8 +1148,12 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                     "result_status": _bounded_text(
                         reservation.get("result_status"), limit=24
                     ),
-                    "reserved_at_ms": int(_finite(reservation.get("reserved_at_ms"))),
-                    "completed_at_ms": int(_finite(reservation.get("completed_at_ms"))),
+                    "reserved_at_ms": terminal_evidence_integer(
+                        reservation.get("reserved_at_ms")
+                    ),
+                    "completed_at_ms": terminal_evidence_integer(
+                        reservation.get("completed_at_ms")
+                    ),
                 }
                 if "source_interval" in reservation and reservation_evidence_passed(
                     reservation,
@@ -1159,10 +1168,12 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 if "passed" in terminal
                 else None,
                 "reason": _bounded_text(terminal.get("reason")),
-                "evaluation_count": int(_finite(terminal.get("evaluation_count"))),
-                "rows": int(_finite(terminal.get("rows"))),
-                "start_timestamp": int(_finite(terminal.get("start_timestamp"))),
-                "end_timestamp": int(_finite(terminal.get("end_timestamp"))),
+                "evaluation_count": terminal_evidence_integer(
+                    terminal.get("evaluation_count")
+                ),
+                "rows": terminal_evidence_integer(terminal.get("rows")),
+                "start_timestamp": terminal_evidence_integer(terminal.get("start_timestamp")),
+                "end_timestamp": terminal_evidence_integer(terminal.get("end_timestamp")),
                 "score": _optional_finite(terminal.get("score")),
                 "dataset_fingerprint": _bounded_text(
                     terminal.get("dataset_fingerprint"), limit=64
@@ -1474,13 +1485,18 @@ def _selection_terminal_reservation_passed(
 ) -> bool:
     if not isinstance(terminal, Mapping):
         return False
+    rows = terminal_evidence_integer(terminal.get("rows"))
+    first_timestamp = terminal_evidence_integer(terminal.get("start_timestamp"))
+    last_timestamp = terminal_evidence_integer(terminal.get("end_timestamp"))
+    if rows is None or first_timestamp is None or last_timestamp is None:
+        return False
     return reservation_evidence_passed(
         terminal.get("reservation"),
         expected_dataset_fingerprint=str(terminal.get("dataset_fingerprint") or ""),
         expected_result_fingerprint=str(terminal.get("result_fingerprint") or ""),
-        expected_rows=int(_finite(terminal.get("rows"))),
-        expected_first_timestamp=int(_finite(terminal.get("start_timestamp"))),
-        expected_last_timestamp=int(_finite(terminal.get("end_timestamp"))),
+        expected_rows=rows,
+        expected_first_timestamp=first_timestamp,
+        expected_last_timestamp=last_timestamp,
         expected_objective=str(objective),
     )
 
@@ -1493,7 +1509,7 @@ def _selection_terminal_failed(terminal: object, *, objective: object) -> bool:
     return not (
         isinstance(terminal, Mapping)
         and terminal.get("passed") is True
-        and int(_finite(terminal.get("evaluation_count"))) == 1
+        and terminal_evidence_integer(terminal.get("evaluation_count")) == 1
         and reservation_passed
     )
 

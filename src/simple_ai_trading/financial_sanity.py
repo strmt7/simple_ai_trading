@@ -10,6 +10,7 @@ from typing import Any, SupportsFloat, SupportsIndex, cast
 from .model import TrainedModel
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
+    terminal_evidence_integer,
     terminal_result_fingerprint,
 )
 
@@ -1225,9 +1226,9 @@ class _TerminalHoldoutEvidence:
     payload: Mapping[str, Any] | None
     result: Mapping[str, Any] | None
     score: float | None
-    rows: float | None
-    first_timestamp: float | None
-    last_timestamp: float | None
+    rows: int | None
+    first_timestamp: int | None
+    last_timestamp: int | None
     realized_pnl: float | None
     dataset_fingerprint: str
     result_fingerprint: str
@@ -1246,12 +1247,20 @@ class _TerminalHoldoutEvidence:
             payload=payload,
             result=result,
             score=_finite(payload.get("score")) if payload is not None else None,
-            rows=_finite(payload.get("rows")) if payload is not None else None,
+            rows=(
+                terminal_evidence_integer(payload.get("rows"))
+                if payload is not None
+                else None
+            ),
             first_timestamp=(
-                _finite(payload.get("start_timestamp")) if payload is not None else None
+                terminal_evidence_integer(payload.get("start_timestamp"))
+                if payload is not None
+                else None
             ),
             last_timestamp=(
-                _finite(payload.get("end_timestamp")) if payload is not None else None
+                terminal_evidence_integer(payload.get("end_timestamp"))
+                if payload is not None
+                else None
             ),
             realized_pnl=(
                 _finite(result.get("realized_pnl")) if result is not None else None
@@ -1270,15 +1279,15 @@ class _TerminalHoldoutEvidence:
             and self.payload.get("schema_version") == "terminal-holdout-v1"
             and self.payload.get("passed") is True
             and self.payload.get("reason") in (None, "")
-            and _finite(self.payload.get("evaluation_count")) == 1.0
+            and terminal_evidence_integer(self.payload.get("evaluation_count")) == 1
         )
 
     def interval_valid(self) -> bool:
         return bool(
             self.rows is not None
-            and self.rows > 0.0
+            and self.rows > 0
             and self.first_timestamp is not None
-            and self.first_timestamp >= 0.0
+            and self.first_timestamp >= 0
             and self.last_timestamp is not None
             and self.last_timestamp >= self.first_timestamp
         )
@@ -1297,14 +1306,22 @@ class _TerminalHoldoutEvidence:
         )
 
     def reservation_valid(self, *, objective: str) -> bool:
-        return _terminal_reservation_passed(
-            self.payload,
-            dataset_fingerprint=self.dataset_fingerprint,
-            result_fingerprint=self.result_fingerprint,
-            rows=self.rows,
-            first_timestamp=self.first_timestamp,
-            last_timestamp=self.last_timestamp,
-            objective=objective,
+        if (
+            self.payload is None
+            or self.rows is None
+            or self.first_timestamp is None
+            or self.last_timestamp is None
+        ):
+            return False
+        return reservation_evidence_passed(
+            self.payload.get("reservation"),
+            expected_dataset_fingerprint=self.dataset_fingerprint,
+            expected_result_fingerprint=self.result_fingerprint,
+            expected_rows=self.rows,
+            expected_first_timestamp=self.first_timestamp,
+            expected_last_timestamp=self.last_timestamp,
+            expected_objective=objective,
+            expected_source_interval=self.payload.get("source_interval"),
         )
 
     def valid(self, *, objective: str) -> bool:
@@ -1332,35 +1349,6 @@ def _terminal_holdout_check(
         path=f"{report_path}.terminal_holdout",
         metric=evidence.score if evidence.score is not None else "missing",
         limit="single accepted positive fingerprinted ledger-reserved evaluation",
-    )
-
-
-def _terminal_reservation_passed(
-    terminal: Mapping[str, Any] | None,
-    *,
-    dataset_fingerprint: str,
-    result_fingerprint: str,
-    rows: float | None,
-    first_timestamp: float | None,
-    last_timestamp: float | None,
-    objective: str,
-) -> bool:
-    if terminal is None or any(
-        value is None for value in (rows, first_timestamp, last_timestamp)
-    ):
-        return False
-    checked_rows = cast(float, rows)
-    checked_first_timestamp = cast(float, first_timestamp)
-    checked_last_timestamp = cast(float, last_timestamp)
-    return reservation_evidence_passed(
-        terminal.get("reservation"),
-        expected_dataset_fingerprint=dataset_fingerprint,
-        expected_result_fingerprint=result_fingerprint,
-        expected_rows=int(checked_rows),
-        expected_first_timestamp=int(checked_first_timestamp),
-        expected_last_timestamp=int(checked_last_timestamp),
-        expected_objective=objective,
-        expected_source_interval=terminal.get("source_interval"),
     )
 
 

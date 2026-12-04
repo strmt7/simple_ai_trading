@@ -45,9 +45,9 @@ Diff coverage covered all 38 executable lines it identified. The wheel and
 source distribution matched across all 612 application modules. The installed
 check imported the exact staged ledger and readiness modules.
 
-The connection and schema checks live at lines 214–276 of the ledger. Row
-selection and receipt serialization live at lines 405–465. Lookup and evidence
-comparison live at lines 683–767. The model readiness check passes the selected
+In the reviewed ledger blob, connection and schema checks span lines 214–276.
+Row selection and receipt serialization span lines 405–465. Lookup and evidence
+comparison span lines 683–767. The model readiness check passes the selected
 database through to `evidence_matches` and reports whether a record was found
 and verified. [Ledger](../../../../src/simple_ai_trading/terminal_holdout_ledger.py) · [Model readiness](../../../../src/simple_ai_trading/model_readiness.py)
 
@@ -60,3 +60,43 @@ and verified. [Ledger](../../../../src/simple_ai_trading/terminal_holdout_ledger
 | Model readiness blob | `e34b3bcb55d9b4a2b94e44aa52d91c87855df2d9` |
 | Ledger regression tests blob | `ccf0ccd0d17a7c50d6bea85fd354516da38c644e` |
 | Model readiness tests blob | `f2d0ef2bf756f4e784f2c1e60f11b49dbce67ae9` |
+
+## Exact scored timestamps and counts
+
+The earlier reservation writer accepted fractional timestamps, numeric strings
+and boolean row counts. It converted them to integers before recording the
+window. Readiness and financial sanity also accepted a fractional result bound
+when the result digest matched the receipt and the bound matched after
+truncation. AI review could send a report with a fractional count of scored rows to
+the provider after compaction converted the count to an integer.
+
+The writer and receipt verifier now use one exact-integer reader. The readiness
+and financial reports apply it before comparing the scored window and single
+evaluation count. The AI review preserves integer values in the compact
+report and treats invalid fields as unavailable before provider admission.
+Inputs must fit SQLite's signed 64-bit range. Larger values previously caused
+SQLite to reject the insert after creating the ledger file.
+Python's JSON decoder distinguishes integer, real, boolean and string values.
+[Python JSON decoder](https://docs.python.org/3.14/library/json.html#json.JSONDecoder) · [Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+Regression fixtures cover invalid values with freshly matching result digests,
+rejection before the ledger file is created, and rejection before an AI
+provider call. A valid timestamp above `2**53` retains its exact identity in
+the financial check. The writer and verifier round-trip the inclusive upper
+bound `2**63 - 1` exactly. The accepted review fixture produced identical prompt
+bytes before and after the change.
+
+Python 3.13 passed 246 source tests, and the locked Python 3.11 and installed
+Python 3.14 suites each passed 154 tests. Coverage exercised all 31 executable
+lines identified in the diff. The two Python archives matched across all 612
+application modules, and the installed tests loaded the four staged modules.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `12a271128b361c18d0b39d56220d1a0313dd6bdedf00f03612935e992fe9f447` |
+| Source distribution SHA-256 | `4e2778ef0bef2796097c9c94df78af2ee410d4a2ad1c7d4c646d580ac900e750` |
+| Accepted review prompt SHA-256 | `6e35a79e71cea206a5e02913443df85da853a8ad46ac0c8aa8f9c3d56c219981` |
+| Terminal ledger blob | `c921313bbce2012e25d17dd50b4f355d15dd980e` |
+| Model readiness blob | `4259890fd220f0c62cd2331da7204df6aee80e5b` |
+| Financial sanity blob | `c7b9d0feb2dd58a3c0d881a9a36638406e8d9524` |
+| AI review blob | `99cd8d18579b59c95f47f3c66779dab4165d4cb2` |
