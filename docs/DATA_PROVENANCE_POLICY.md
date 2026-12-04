@@ -375,8 +375,10 @@ writer rolls back the batch and leaves the connection ready to retry.
 
 Local candle JSON can carry quote volume, trade count, and taker-buy
 base and quote volumes. Backtests, evaluation and training preserve those
-fields when present. Omitted native fields default to zero in older files.
-[Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#decode-local-candle-files-consistently)
+fields when present. The reader discards candles with reversed clocks,
+inconsistent price bounds or negative volumes before calculating coverage.
+Omitted optional native fields default to zero in older files.
+[Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
 
 `fetch --output PATH` writes chronological, closed candle records with
 all native fields. Its limit counts retained records. Earlier pages can

@@ -1939,3 +1939,38 @@ modules.
 | Installed Python JUnit SHA-256 | `487821e136e4752c11bbcbf2ee0ff6cfa5174260e29e97ac0e9cbf26a3e76b79` |
 | Wheel SHA-256 | `9039994d8adc9209cc8dfc15b15e6f5012ea2cabff4d169a1ab8bbac2d65c9e6` |
 | Source distribution SHA-256 | `eb4b44662201679ebef5c320da567c0e9f45765c288c206718c6dfbbe868c1a3` |
+
+## Exclude inconsistent local candles from coverage
+
+The local JSON reader checks price bounds, clock order and volume signs
+after decoding numeric fields. The same consistency checks apply to
+candles admitted from exchange pages. The panel counts only the retained
+candles and reports the gap created by an invalid interior row.
+
+1. Read a mixed candle file through both CLI and panel loaders. Include
+   fractional clocks, reversed clocks, a close beyond its high and
+   negative primary or native volume. Verify the usable record retains
+   its original native fields, including its exact trade count.
+2. Put one candle with a negative quote volume in a 120-bar series.
+   The parent counted all 120. Verify the panel counts 119 candles,
+   one gap and failed integrity.
+3. Decode 25,000 valid records and compare each field before and after the
+   change. The fields matched. Median decode times across five local runs
+   were 83.9 and 91.0 milliseconds. Direct validation medians were 20.0
+   and 22.1 milliseconds.
+
+Both focused cases failed on the parent. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 148 cases with zero
+failures, errors or skips. All six changed executable lines had coverage.
+The package archives agreed on 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market data module Git blob | `dd323acded970a362f919ec60889ce8f08cfdc5a` |
+| Baseline JUnit SHA-256 | `4ad0d39c75f5090150cae19eadf6f45188af576ab16218f4970b24919d9f32a8` |
+| Source JUnit SHA-256 | `9164b145c64ea56614ea69f4a21d0be30456101c8a034dae4684167b5469a512` |
+| Locked Python JUnit SHA-256 | `536a7296e3eb40ad71d9dde3605620258ed4d5ab37cc8c0cccf16f6aaa4a23ac` |
+| Installed Python JUnit SHA-256 | `9127d11964597a0a7eec57d0d7f93dd90d7549b84ab03afb011066e9538b050c` |
+| Parse rehearsal SHA-256 | `7be41bff324a219fd9089073f9c2639eb5d4400f06247414e7dc06a57369c66f` |
+| Wheel SHA-256 | `145f95a2b84082dfb98fb5a57af5484a19192c8b1ecfa01505f002c8faf769ab` |
+| Source distribution SHA-256 | `43e197c53e94e8e1ae5ff9f6dd09cd391756dfb28f19cc2fda5f9e6dd9e0c139` |

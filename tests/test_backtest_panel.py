@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Sequence
 
@@ -206,7 +206,7 @@ def test_load_candles_from_json_not_a_list_raises(tmp_path: Path) -> None:
         load_candles_from_json(str(path))
 
 
-def test_json_candle_readers_keep_native_fields_and_reject_fractional_clocks(
+def test_json_candle_readers_preserve_valid_native_fields(
     tmp_path: Path,
 ) -> None:
     from simple_ai_trading import cli
@@ -232,6 +232,12 @@ def test_json_candle_readers_keep_native_fields_and_reject_fractional_clocks(
                 {**candle, "open_time": 0.5},
                 {**candle, "volume": True},
                 {**candle, "quote_volume": "NaN"},
+                {**candle, "close_time": 59_999},
+                {**candle, "close": 110.0},
+                {**candle, "volume": -1.0},
+                {**candle, "quote_volume": -1.0},
+                {**candle, "taker_buy_base_volume": -1.0},
+                {**candle, "taker_buy_quote_volume": -1.0},
             ]
         ),
         encoding="utf-8",
@@ -452,6 +458,22 @@ def test_run_panel_rejects_an_unrecognized_advanced_signature(tmp_path: Path) ->
             report_dir=reports,
         )
     assert not reports.exists()
+
+
+def test_panel_coverage_excludes_invalid_json_candles(tmp_path: Path) -> None:
+    candles = _synthetic_candles(n=120)
+    rows = [asdict(candle) for candle in candles]
+    rows[75]["quote_volume"] = -1.0
+    data = tmp_path / "candles.json"
+    data.write_text(json.dumps(rows), encoding="utf-8")
+    request = BacktestRequest(interval="1m", data_path=str(data), compute_backend="cpu")
+
+    report = run_panel(request, StrategyConfig(), report_dir=tmp_path / "reports")
+
+    assert report.candles_used == 119
+    assert report.data_coverage.candles_available == 119
+    assert report.data_coverage.gap_count == 1
+    assert report.data_coverage.integrity_status == "fail"
 
 
 def test_run_panel_rejects_nonfinite_computed_model_scores(tmp_path: Path) -> None:

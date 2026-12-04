@@ -140,8 +140,8 @@ def parse_candle_rows(
         require_volume: Require the primary volume field on every row.
 
     Returns:
-        Parsed candles in file order. Malformed records are skipped and
-        omitted optional amounts or trade counts default to zero.
+        Valid candles in file order. Malformed values and inconsistent
+        candles are skipped. Omitted optional fields default to zero.
     """
     candles: list[Candle] = []
     for row in rows:
@@ -174,8 +174,33 @@ def parse_candle_rows(
             )
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        candles.append(candle)
+        if _candle_values_are_consistent(candle):
+            candles.append(candle)
     return candles
+
+
+def _candle_values_are_consistent(candle: Candle) -> bool:
+    """Check time order, price bounds and volume signs.
+
+    Args:
+        candle: Candle whose numeric fields have passed type and range checks.
+
+    Returns:
+        True when the clocks are ordered, prices fit the range and volumes
+        are nonnegative.
+    """
+    volumes = (
+        candle.volume,
+        candle.quote_volume,
+        candle.taker_buy_base_volume,
+        candle.taker_buy_quote_volume,
+    )
+    return (
+        candle.open_time <= candle.close_time
+        and 0.0 < candle.low <= candle.open <= candle.high
+        and candle.low <= candle.close <= candle.high
+        and min(volumes) >= 0.0
+    )
 
 
 def candle_fields_are_valid(candle: Candle) -> bool:
@@ -201,7 +226,8 @@ def candle_fields_are_valid(candle: Candle) -> bool:
         ):
             return False
     if (
-        not 0 <= open_time <= close_time <= _MAX_MARKET_INTEGER
+        not 0 <= open_time <= _MAX_MARKET_INTEGER
+        or not 0 <= close_time <= _MAX_MARKET_INTEGER
         or not 0 <= trade_count <= _MAX_MARKET_INTEGER
     ):
         return False
@@ -216,11 +242,7 @@ def candle_fields_are_valid(candle: Candle) -> bool:
         values = prices + volumes
         if bool in map(type, values) or not all(map(math.isfinite, values)):
             return False
-        return (
-            0.0 < candle.low <= candle.open <= candle.high
-            and candle.low <= candle.close <= candle.high
-            and min(volumes) >= 0.0
-        )
+        return _candle_values_are_consistent(candle)
     except (TypeError, ValueError, OverflowError):
         return False
 
