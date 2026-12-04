@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `009fa697` passed 12,625 CPU cases with 80 skips, eight matching original-input failures and zero errors. The generated Windows command contract matched. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-market-data-and-model-fallback-refactors) |
+| Local Linux | `91be3cb2` passed 12,668 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-model-admission-and-prompt-checks) |
 | Hosted Linux | `9624c6c6` passed 12,634 tests with 99 skips, eight matching original-input failures and zero errors. All six changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940531) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `9624c6c6` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940698) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940023) |
@@ -586,6 +586,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    weights that overflow when added. Check the relevant diagnostic and
    compare ordinary finite proportions with their expected probability.
    [Hybrid weight verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-hybrid-weights-and-blends)
+   Apply an artifact with a fractional daily trade limit to a backtest
+   with an existing operator limit. Verify the operator limit remains in
+   effect. Repeat with saved risk and fee values outside the float range
+   and confirm the configured values reach the simulator.
+   [Saved override verification](review/2026-12-04/market-coverage-evidence/review.md#keep-configured-settings-when-saved-numbers-are-invalid)
    Compare standard models with equal dimensions and different feature
    signatures. Verify the panel rejects the mismatched model. Reconstruct
    an advanced candidate with a non-default label horizon and compare its

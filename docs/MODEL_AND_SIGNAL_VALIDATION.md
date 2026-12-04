@@ -76,6 +76,10 @@ CPU scoring also requires a finite linear score before converting it to a
 probability. A backtest with a nonfinite score fails before saving a report.
 Hybrid models require finite saved mixture weights and a finite weighted
 probability blend when the experts contribute a score.
+Saved strategy overrides use whole values for position and daily trade
+limits, cooldown minutes, and position hold or exit-grace bars. Rate
+overrides must fit the simulator's finite numeric range. An invalid
+override leaves the corresponding operator setting in effect.
 
 The backtest command identifies a requested model that is unavailable or
 fails the loader's feature checks. Review the saved report's `model_loaded`

@@ -690,6 +690,7 @@ def test_run_panel_applies_loaded_model_strategy_overrides(
         "risk_per_trade": 0.005,
         "signal_threshold": 0.64,
         "take_profit_pct": 0.04,
+        "max_trades_per_day": 0.9,
     }
     captured: dict[str, float] = {}
 
@@ -697,6 +698,7 @@ def test_run_panel_applies_loaded_model_strategy_overrides(
         captured["risk"] = strategy.risk_per_trade
         captured["threshold"] = strategy.signal_threshold
         captured["take"] = strategy.take_profit_pct
+        captured["trade_cap"] = strategy.max_trades_per_day
         return BacktestResult(
             starting_cash=1000.0,
             ending_cash=1001.0,
@@ -716,14 +718,19 @@ def test_run_panel_applies_loaded_model_strategy_overrides(
 
     run_panel(
         req,
-        StrategyConfig(risk_per_trade=0.02, signal_threshold=0.58, take_profit_pct=0.03),
+        StrategyConfig(
+            risk_per_trade=0.02,
+            signal_threshold=0.58,
+            take_profit_pct=0.03,
+            max_trades_per_day=4,
+        ),
         candles_loader=lambda _path: _synthetic_candles(n=300),
         model_loader=lambda _path: model,
         report_dir=tmp_path / "reports",
         clock=lambda: 1_700_000_000.0,
     )
 
-    assert captured == {"risk": 0.005, "threshold": 0.64, "take": 0.04}
+    assert captured == {"risk": 0.005, "threshold": 0.64, "take": 0.04, "trade_cap": 4}
 
 
 def test_run_panel_uses_execution_db_and_records_profile(

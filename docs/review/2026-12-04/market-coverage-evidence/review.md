@@ -1902,3 +1902,40 @@ Python modules agreed across the package archives.
 | Installed Python JUnit SHA-256 | `09eec807be0b37119611e84e9d30e4373da1253d9f292cbf72d6d62f85c40208` |
 | Wheel SHA-256 | `9ef6ccc697adc51044ad9e10582986b6193008c1821c5732beb693b54c3659ab` |
 | Source distribution SHA-256 | `e122ac8319f1d69b29f3087348015ff01cbb4e9a2773cacb850a75b5bda6257f` |
+
+## Keep configured settings when saved numbers are invalid
+
+The override contract requires whole values for position and trade limits,
+cooldown minutes and hold or exit-grace bars. Rates must fit the
+simulator's finite numeric range. Both checks apply when capturing
+settings from an evaluated strategy.
+
+1. Supply `0.9` for each of the six count and duration fields. Verify it
+   leaves the existing limit in effect and cannot enter saved overrides.
+2. Select a model with a fractional daily limit for a panel configured
+   to allow four trades per day. The parent truncated the limit to zero,
+   which disables the cap. The candidate passed the configured value of
+   four to the simulator while applying the other supported overrides.
+3. Use an integer outside the float range for risk per trade, the
+   drawdown limit and taker fees. The parent replaced 0.1% risk per
+   trade with its 0.3% default. Verify each invalid value preserves
+   the corresponding base strategy setting.
+4. Use explicit zero, an integer and an integral float. Verify the
+   intended daily limit, integer fee and fractional risk rate reach
+   the strategy.
+
+The parent failed ten of thirteen focused cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 72 cases
+with zero failures, errors or skips. All 18 changed executable lines
+had coverage. The wheel matched all 617 source distribution application
+modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Strategy override module Git blob | `756d761ea9c5629f554431125b9a7b3b107da96a` |
+| Baseline JUnit SHA-256 | `9a3f1561a23e7eccdd6915a7c62bd60696b735dceb631d872b5acb6a35192b84` |
+| Source JUnit SHA-256 | `1146a8f256d0ffe35695a2d432774db3a9ca2162f32fe9d9c7929b8bd3d3e67e` |
+| Locked Python JUnit SHA-256 | `af4189360dfda81386ea12e1c23a87be5b227fffa27c60feafbd85863560d5ff` |
+| Installed Python JUnit SHA-256 | `487821e136e4752c11bbcbf2ee0ff6cfa5174260e29e97ac0e9cbf26a3e76b79` |
+| Wheel SHA-256 | `9039994d8adc9209cc8dfc15b15e6f5012ea2cabff4d169a1ab8bbac2d65c9e6` |
+| Source distribution SHA-256 | `eb4b44662201679ebef5c320da567c0e9f45765c288c206718c6dfbbe868c1a3` |

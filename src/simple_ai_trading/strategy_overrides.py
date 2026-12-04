@@ -9,69 +9,115 @@ from .types import StrategyConfig
 
 StrategyOverrideValue = int | float
 
-EXECUTION_STRATEGY_OVERRIDE_KEYS: tuple[str, ...] = (
-    "leverage",
-    "risk_per_trade",
-    "max_position_pct",
-    "max_open_positions",
-    "stop_loss_pct",
-    "take_profit_pct",
-    "signal_threshold",
-    "cooldown_minutes",
-    "min_position_hold_bars",
-    "flat_signal_exit_grace_bars",
-    "max_position_hold_bars",
-    "max_trades_per_day",
-    "max_drawdown_limit",
-    "confidence_beta",
-    "taker_fee_bps",
-    "slippage_bps",
+_EXECUTION_STRATEGY_OVERRIDE_TYPES: dict[str, type[int] | type[float]] = {
+    "leverage": float,
+    "risk_per_trade": float,
+    "max_position_pct": float,
+    "max_open_positions": int,
+    "stop_loss_pct": float,
+    "take_profit_pct": float,
+    "signal_threshold": float,
+    "cooldown_minutes": int,
+    "min_position_hold_bars": int,
+    "flat_signal_exit_grace_bars": int,
+    "max_position_hold_bars": int,
+    "max_trades_per_day": int,
+    "max_drawdown_limit": float,
+    "confidence_beta": float,
+    "taker_fee_bps": float,
+    "slippage_bps": float,
+}
+EXECUTION_STRATEGY_OVERRIDE_KEYS: tuple[str, ...] = tuple(
+    _EXECUTION_STRATEGY_OVERRIDE_TYPES
 )
 
 
-def _clean_override_value(value: Any) -> StrategyOverrideValue | None:
+def _clean_override_value(
+    value: object, expected_type: type[int] | type[float]
+) -> StrategyOverrideValue | None:
+    """Qualify one decoded override against its configured numeric type.
+
+    Args:
+        value: Decoded field value or value captured from a strategy.
+        expected_type: Whether the field accepts whole or fractional values.
+
+    Returns:
+        The admitted numeric value, or None when the field is invalid.
+    """
     if isinstance(value, int) and not isinstance(value, bool):
-        return int(value)
-    if isinstance(value, float):
-        return float(value) if math.isfinite(value) else None
+        integer = int(value)
+        if expected_type is float:
+            try:
+                float(integer)
+            except OverflowError:
+                return None
+        return integer
+    if isinstance(value, float) and math.isfinite(value):
+        if expected_type is int and not value.is_integer():
+            return None
+        return float(value)
     return None
 
 
-def clean_strategy_overrides(raw: Any) -> dict[str, StrategyOverrideValue]:
-    """Return JSON-safe execution overrides from an untrusted model payload."""
+def clean_strategy_overrides(raw: object) -> dict[str, StrategyOverrideValue]:
+    """Read execution settings recorded in a model artifact.
+
+    Args:
+        raw: Decoded model override fields.
+
+    Returns:
+        Supported finite numeric overrides. Count and duration fields
+        require whole values.
+    """
 
     if not isinstance(raw, dict):
         return {}
-    allowed = set(EXECUTION_STRATEGY_OVERRIDE_KEYS)
     cleaned: dict[str, StrategyOverrideValue] = {}
     for key, value in raw.items():
         key_text = str(key)
-        if key_text not in allowed:
+        expected_type = _EXECUTION_STRATEGY_OVERRIDE_TYPES.get(key_text)
+        if expected_type is None:
             continue
-        clean_value = _clean_override_value(value)
+        clean_value = _clean_override_value(value, expected_type)
         if clean_value is not None:
             cleaned[key_text] = clean_value
     return cleaned
 
 
 def strategy_overrides_from_config(strategy: StrategyConfig) -> dict[str, StrategyOverrideValue]:
-    """Capture the execution fields needed to reproduce a model's backtest."""
+    """Capture the execution fields needed to reproduce a model's backtest.
+
+    Args:
+        strategy: Effective strategy used to evaluate the model.
+
+    Returns:
+        The supported numeric settings suitable for model persistence.
+    """
 
     payload = strategy.asdict()
     return {
         key: value
-        for key in EXECUTION_STRATEGY_OVERRIDE_KEYS
-        if (value := _clean_override_value(payload.get(key))) is not None
+        for key, expected_type in _EXECUTION_STRATEGY_OVERRIDE_TYPES.items()
+        if (value := _clean_override_value(payload.get(key), expected_type)) is not None
     }
 
 
 def apply_strategy_overrides(
     strategy: StrategyConfig,
-    overrides: Any,
+    overrides: object,
     *,
     protected_keys: set[str] | frozenset[str] | tuple[str, ...] = (),
 ) -> StrategyConfig:
-    """Return ``strategy`` with safe persisted execution overrides applied."""
+    """Apply valid persisted execution settings to the selected strategy.
+
+    Args:
+        strategy: Base execution settings selected by the operator.
+        overrides: Decoded model override fields.
+        protected_keys: Settings that must keep their selected values.
+
+    Returns:
+        The effective configuration with admitted overrides applied.
+    """
 
     cleaned = clean_strategy_overrides(overrides)
     protected = set(protected_keys)
@@ -90,7 +136,16 @@ def apply_model_strategy_overrides(
     *,
     protected_keys: set[str] | frozenset[str] | tuple[str, ...] = (),
 ) -> StrategyConfig:
-    """Apply execution overrides embedded in a trained model artifact."""
+    """Apply the execution overrides carried by a trained model.
+
+    Args:
+        strategy: Base execution settings selected by the operator.
+        model: Model carrying the saved strategy override fields.
+        protected_keys: Settings that must keep their selected values.
+
+    Returns:
+        The effective configuration with admitted overrides applied.
+    """
 
     return apply_strategy_overrides(
         strategy,
