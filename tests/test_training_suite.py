@@ -17,15 +17,15 @@ from simple_ai_trading.api import Candle
 from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.features import ModelRow
 from simple_ai_trading.model import TrainedModel
-from simple_ai_trading.model_evidence import (
-    selection_overfit_issues,
-    selection_risk_report_passed,
-    walk_forward_gate_passed,
-)
+from simple_ai_trading.model_evidence import walk_forward_gate_passed
 from simple_ai_trading.objective import (
     ObjectiveSpec,
     ObjectiveTraining,
     get_objective,
+)
+from simple_ai_trading.selection_risk_evidence import (
+    selection_overfit_issues,
+    selection_risk_report_passed,
 )
 from simple_ai_trading.training_suite import (
     CandidateParams,

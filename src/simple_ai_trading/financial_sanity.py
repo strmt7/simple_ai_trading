@@ -8,11 +8,8 @@ from dataclasses import asdict, dataclass
 from typing import Any, SupportsFloat, SupportsIndex, cast
 
 from .model import TrainedModel
-from .model_evidence import (
-    SelectionRiskEvidence,
-    WalkForwardEvidence,
-    selection_overfit_issues,
-)
+from .model_evidence import WalkForwardEvidence
+from .selection_risk_evidence import SelectionRiskEvidence, selection_overfit_issues
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,

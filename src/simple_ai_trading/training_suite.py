@@ -68,12 +68,6 @@ from .model import (
     evaluate_classification,
     serialize_model,
 )
-from .model_evidence import (
-    MAX_SELECTION_OVERFIT_PROBABILITY,
-    MIN_SELECTION_OVERFIT_CANDIDATES,
-    SELECTION_OVERFIT_METHOD,
-    SELECTION_RISK_METHOD,
-)
 from .model_evidence import evidence_number as _finite_number_or_none
 from .objective import (
     ObjectiveSpec,
@@ -81,6 +75,12 @@ from .objective import (
     available_objectives,
     get_objective,
     rank_candidates,
+)
+from .selection_risk_evidence import (
+    MAX_SELECTION_OVERFIT_PROBABILITY,
+    MIN_SELECTION_OVERFIT_CANDIDATES,
+    SELECTION_OVERFIT_METHOD,
+    SELECTION_RISK_METHOD,
 )
 from .strategy_overrides import strategy_overrides_from_config
 from .storage import write_json_atomic

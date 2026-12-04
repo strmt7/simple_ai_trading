@@ -12,11 +12,8 @@ from .financial_sanity import build_model_financial_sanity_report
 from .microstructure_data import MICROSTRUCTURE_SCHEMA_VERSION
 from .meta_label import validate_enabled_meta_label_policy
 from .model import ModelLoadError, TrainedModel, load_model
-from .model_evidence import (
-    SelectionRiskEvidence,
-    selection_overfit_issues,
-    walk_forward_gate_passed,
-)
+from .model_evidence import walk_forward_gate_passed
+from .selection_risk_evidence import SelectionRiskEvidence, selection_overfit_issues
 from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
     reservation_evidence_passed,

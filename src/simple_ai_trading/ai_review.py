@@ -21,12 +21,8 @@ from .ai_runtime import (
     ollama_residency_from_mapping,
 )
 from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity_report
-from .model_evidence import (
-    SelectionRiskEvidence,
-    WalkForwardEvidence,
-    evidence_integer,
-    evidence_number,
-)
+from .model_evidence import WalkForwardEvidence, evidence_integer, evidence_number
+from .selection_risk_evidence import SelectionRiskEvidence
 from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,

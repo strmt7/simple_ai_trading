@@ -15,7 +15,6 @@ from .market_store import MarketDataStore
 from .market_universe import MarketEligibility, rank_high_liquidity_universe
 from .market_data import clean_candles
 from .model import ModelLoadError, load_model, serialize_model
-from .model_evidence import selection_risk_report_passed
 from .model_evidence import walk_forward_gate_passed as _walk_forward_gate_passed
 from .portfolio_risk import PortfolioRiskReport, build_portfolio_risk_report
 from .positions import (
@@ -24,6 +23,7 @@ from .positions import (
     inspect_learning_feedback,
     load_learning_feedback_file,
 )
+from .selection_risk_evidence import selection_risk_report_passed
 from .robust_validation import (
     SuiteStressReport,
     SuiteTemporalRobustnessReport,

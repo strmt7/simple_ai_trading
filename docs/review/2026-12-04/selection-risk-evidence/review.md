@@ -11,7 +11,7 @@ positive selected and deflated scores. The deflated score must be at most the
 selected score, consistent with the training penalty and later terminal cap.
 The financial check reports the offending field. The AI summary preserves
 valid values and marks invalid numeric fields as unavailable.
-[Shared evidence](../../../../src/simple_ai_trading/model_evidence.py) · [Training report](../../../../src/simple_ai_trading/training_suite.py)
+[Shared selection-risk evidence](../../../../src/simple_ai_trading/selection_risk_evidence.py) · [Training report](../../../../src/simple_ai_trading/training_suite.py)
 
 The original selection-risk report carried the numeric fields and a scalar
 rejection reason. Readiness and review accept that report shape with an
@@ -192,3 +192,29 @@ The decisions matched the producer throughout.
 | Source distribution SHA-256 | `1d632bb9e92ea6eafbe003c719f4eb89b096d40ef35fd061cf14f6a3f4b77d42` |
 | Shared evidence blob | `e2bef87b9489dc1105908fff80fedb0260a3cdb9` |
 | Training suite blob | `4e846ec580b85806694c180d1e30fc9d73736cbb` |
+
+## Code ownership
+
+The selection-risk module owns the trial, score-cap and overfit contracts.
+Training, Model Lab, readiness, financial checks and AI review use it
+directly. The model evidence module supplies shared numeric readers,
+terminal result checks and walk-forward evidence. The terminal ledger can
+load that module independently of selection risk.
+[Selection risk](../../../../src/simple_ai_trading/selection_risk_evidence.py) · [Model evidence](../../../../src/simple_ai_trading/model_evidence.py)
+
+An AST comparison matched all 21 classes, functions and constants across
+the extraction. A separate import check verified the terminal ledger's
+independence and confirmed that readiness loads the selection-risk module.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed all 380 tests. The changed-line gate covered all 151 executable
+lines. Matching the wheel and source distribution verified 614
+application modules. The accepted prompt fingerprint and the financial
+fingerprint fixtures passed across the extraction.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `1a6a5382020465f58bf2e471a754dec35ccf404c144899c731654b683c361cd2` |
+| Source distribution SHA-256 | `29c0572799e5fecb77814d6c3b2e54139af5135201d85abc878bfaeb9dd33d96` |
+| Shared numeric and walk-forward evidence blob | `fc3f53c7633f279ea61f90d7b9b0fbb323602f4e` |
+| Selection-risk evidence blob | `984d620c840db8788b90e70165348ca97598991e` |
