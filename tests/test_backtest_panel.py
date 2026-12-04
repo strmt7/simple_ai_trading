@@ -6,6 +6,7 @@ import json
 import math
 from dataclasses import asdict, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Sequence
 
 import pytest
@@ -181,7 +182,8 @@ def test_build_report_filename_truncates_long_tags() -> None:
 # ----- load_candles_from_json ----------------------------------------------
 
 
-def test_load_candles_from_json_happy(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_load_candles_from_json_happy(tmp_path: Path, encoding: str) -> None:
     path = tmp_path / "candles.json"
     payload = [
         {
@@ -193,7 +195,7 @@ def test_load_candles_from_json_happy(tmp_path: Path) -> None:
             "open": 1.5, "high": 2.5, "low": 1.0, "close": 2.0, "volume": 20.0,
         },
     ]
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    path.write_text(json.dumps(payload), encoding=encoding)
     candles = load_candles_from_json(str(path))
     assert len(candles) == 2
     assert candles[0].close == 1.5
@@ -204,6 +206,36 @@ def test_load_candles_from_json_not_a_list_raises(tmp_path: Path) -> None:
     path.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
     with pytest.raises(ValueError):
         load_candles_from_json(str(path))
+
+
+def test_candle_readers_report_decoder_recursion(tmp_path, monkeypatch, capsys):
+    from simple_ai_trading import cli
+
+    path = tmp_path / "history.json"
+    body = "[" * 20_000 + "null" + "]" * 20_000
+    path.write_text(body, encoding="utf-8")
+
+    def nesting_limit(document, *, object_pairs_hook):
+        assert document == body
+        assert callable(object_pairs_hook)
+        raise RecursionError("synthetic candle JSON decoder recursion limit")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.market_data.json",
+        SimpleNamespace(loads=nesting_limit),
+    )
+
+    with pytest.raises(ValueError, match="Candle JSON nesting exceeds decoder limit"):
+        load_candles_from_json(str(path))
+
+    assert (
+        cli._load_rows_for_command(str(path), label="Backtest data load failed") is None
+    )
+    assert (
+        "Backtest data load failed: Candle JSON nesting exceeds decoder limit"
+        in capsys.readouterr().err
+    )
+    assert path.read_text(encoding="utf-8") == body
 
 
 def test_json_candle_readers_preserve_valid_native_fields(
@@ -569,11 +601,24 @@ def test_panel_coverage_counts_unique_candles_closed_at_start(tmp_path: Path) ->
     assert mixed.data_coverage.used_end_ms == last.close_time
 
 
-@pytest.mark.parametrize("contents", [b"{", b"\xff"])
+@pytest.mark.parametrize(
+    "contents", [b"{", b"\xff", None], ids=["syntax", "encoding", "depth"]
+)
 def test_run_panel_uses_neutral_baseline_for_corrupt_model_file(
-    tmp_path: Path, contents: bytes
+    tmp_path: Path, contents: bytes | None, monkeypatch
 ) -> None:
     path = tmp_path / "corrupt-model.json"
+    if contents is None:
+        contents = b"{}"
+
+        def reject_nesting(document):
+            assert document == "{}"
+            raise RecursionError("synthetic model JSON decoder recursion limit")
+
+        monkeypatch.setattr(
+            "simple_ai_trading.model.json",
+            SimpleNamespace(loads=reject_nesting),
+        )
     path.write_bytes(contents)
     request = BacktestRequest(
         interval="1m", model_path=str(path), compute_backend="cpu"
@@ -1033,7 +1078,8 @@ def test_list_reports_empty_dir(tmp_path: Path) -> None:
     assert list_reports(empty) == []
 
 
-def test_list_reports_valid_and_malformed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_list_reports_valid_and_malformed(tmp_path: Path, encoding: str) -> None:
     report_dir = tmp_path / "reports"
     report_dir.mkdir()
     valid = {
@@ -1041,7 +1087,8 @@ def test_list_reports_valid_and_malformed(tmp_path: Path) -> None:
         "finished_at_ms": 1_700_000_000_000,
     }
     (report_dir / "backtest_foo_spot_5m_20260101.json").write_text(
-        json.dumps(valid), encoding="utf-8",
+        json.dumps(valid),
+        encoding=encoding,
     )
     (report_dir / "backtest_bad.json").write_text("not json", encoding="utf-8")
     listings = list_reports(report_dir)

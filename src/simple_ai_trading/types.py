@@ -23,7 +23,7 @@ from .assets import (
 )
 from .ai_runtime import AIRuntimeConfig
 from .compute import SUPPORTED_COMPUTE_BACKENDS, default_compute_backend
-from .features import FEATURE_NAMES, FEATURE_VERSION, normalize_enabled_features
+from .feature_contract import FEATURE_NAMES, FEATURE_VERSION, normalize_enabled_features
 
 
 DEFAULT_SPOT_TAKER_FEE_BPS = 10.0

@@ -4123,3 +4123,79 @@ returned an empty cached budget and retained the database digest.
 | `src/simple_ai_trading/market_store.py` 423–439, 2053–2080, 2136–2163 | `d1aa2f4d505167456bda0b8cf8282fe94393a5c6` | The newest undecodable raw or budget payload produces an unavailable result and retains the original SQLite row. |
 
 [Single-snapshot health](#read-selected-market-series-from-one-snapshot) · [Account validation](#track-the-position-mode-once-per-usd-m-symbol) · [Retained decoding](#decode-retained-market-observations-at-one-boundary)
+
+## Read local JSON exports with a UTF-8 byte order mark
+
+The backtest catalogue, dashboard preview and shared candle reader accept
+ordinary UTF-8 and a leading UTF-8 byte order mark. The readers leave the
+original files intact and apply their existing report and candle checks.
+[Python codec reference](research.md#read-utf-8-signatures-on-local-json-imports)
+
+1. Write a valid report with a UTF-8 byte order mark. Confirm both the local
+   catalogue and dashboard preview show its stored metadata.
+2. Give the panel and CLI candle readers a marked fixture containing a valid
+   OHLCV row and native trade fields. Verify the parsed record and its
+   retained bytes. Repeat with malformed rows and check the original
+   admission outcomes.
+
+The previous readers rejected the three valid marked inputs.
+
+## Preserve candle and model diagnostics when the decoder stops
+
+The shared candle reader exposes a decoder recursion failure as a value
+error, which the local replay commands can report through their ordinary
+input handling. The saved model loader reports the same failure as a
+`ModelLoadError`. Syntactically malformed model JSON continues to raise
+`JSONDecodeError`. The backtest panel uses its neutral baseline and names
+the model failure in the report warning.
+[Supported decoder behavior](research.md#json-decoder-behavior-across-supported-python-versions)
+
+Inject `RecursionError` at the candle and model decoder calls. Check the
+expected exception and its cause. Drive the panel with the unreadable
+model and verify the neutral model flag and the operator warning. Keep
+the original files for diagnosis. The injected failure makes the test
+independent of the supported interpreters' different nesting limits.
+
+## Load feature configuration without feature construction
+
+The strategy configuration and saved model schema share the ordered
+feature names, version and selection rules through `feature_contract`.
+Existing callers of `features` receive the same objects through its
+public imports. Feature preparation keeps the existing index and reads
+the same ordered registry.
+
+Start an isolated interpreter that blocks imports of feature construction.
+Create the default runtime profile and a strategy with two ordered
+features. The previous package failed while importing the base types.
+The updated source and installed wheel both passed. Nine fresh process
+pairs confirm that configuration loads the feature contract without
+loading feature construction or market data. The comparison verifies
+the moved selection logic and legacy public import identities.
+
+The combined scope passed 90 cases each on source Python 3.13, locked
+Python 3.11 and installed Python 3.14. All 30 changed executable lines
+had coverage. The wheel and source distribution agreed on 618 application
+modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `7ca51f14ebd7bb7894afca503ab20860498ab452f4303ff6eda3cee403777f9a` |
+| Locked JUnit | `04055b8fdfa7a5bd06fc2f956f55d1594b16303d85b9595f98db77838825ec04` |
+| Installed JUnit | `0810083845cfc6136f65d0bb3050cc06f910f61241c3057c76e8838d5f72f3cb` |
+| Previous configuration import JUnit | `a0cdead221a1c8f5863b6ad598f1383fba938f28b99649d04993016677651d42` |
+| Isolated configuration import receipt | `c7f93975d5158753d1e613b53d37f49bfab485b543dba9383b75081f44e54e3f` |
+| Wheel | `87965bc9d90a43c5ca8ca2c89107b383acbcb535ac69984947e0d061a306cf45` |
+| Source distribution | `501c1a9a52f60e105c88d150795bab33cc9a4be634af1d12ec69734e14141fdc` |
+
+## Local JSON and configuration source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/backtest_catalog.py` 38–75 | `23b7694c2d8ad948ad04366288c7d18b176b4f2c` | Catalogue enumeration accepts marked UTF-8 and preserves report metadata. |
+| `src/simple_ai_trading/dashboard.py` 105–129 | `60745f5d1458143ce33a7836fdc4696e8f831c76` | Marked reports receive the ordinary artifact preview. Unreadable inputs retain a bounded label. |
+| `src/simple_ai_trading/market_data.py` 150–174 | `2b78268c0b1bb060fb72213f7ee5c8060f5eddc0` | Both candle readers accept marked UTF-8 and report decoder recursion as a value error. |
+| `src/simple_ai_trading/model.py` 3942–3973 | `f703c043cd9a7f7233283597223a79d9fb64bf96` | Decoder recursion and invalid UTF-8 are typed model failures. Invalid syntax retains its parser exception. |
+| `src/simple_ai_trading/feature_contract.py` 1–53 | `207d411a2045f9faf13c06827f2ab3cd3f12c471` | The ordered registry and version keep their existing values. Selection retains order, deduplication and invalid-input errors. |
+| `src/simple_ai_trading/features.py` 17–23 | `93225bb098bef352521011be7cc10d619b7dd654` | Existing public feature registry imports reference the same objects. |
+| `src/simple_ai_trading/config.py` line 18 | `d8ea7cf9c4a902452ea7c5364fc201ae328229b4` | Saved settings import the lightweight selection function. |
+| `src/simple_ai_trading/types.py` line 26 | `30bd9df2b4f55351b73026d8cfff47da5f984744` | Runtime and strategy types use the lightweight feature registry. |

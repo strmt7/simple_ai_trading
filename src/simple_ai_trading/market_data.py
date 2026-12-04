@@ -151,7 +151,7 @@ def load_candle_json(path: str | Path, *, require_volume: bool = False) -> list[
     """Load retained OHLCV records from a UTF-8 JSON candle list.
 
     Args:
-        path: Local candle file to read.
+        path: Local candle file in UTF-8 with an optional leading byte order mark.
         require_volume: Require the primary volume field on every row.
 
     Returns:
@@ -162,9 +162,13 @@ def load_candle_json(path: str | Path, *, require_volume: bool = False) -> list[
         OSError: The file could not be read.
         ValueError: The file is malformed or its top-level value is not a list.
     """
-    payload = json.loads(
-        Path(path).read_text(encoding="utf-8"), object_pairs_hook=_decode_candle_object
-    )
+    document = Path(path).read_text(encoding="utf-8-sig")
+    try:
+        payload = json.loads(document, object_pairs_hook=_decode_candle_object)
+    except RecursionError as exc:
+        raise ValueError(
+            f"Candle JSON nesting exceeds decoder limit in {path}"
+        ) from exc
     if not isinstance(payload, list):
         raise ValueError(f"Expected candle list in JSON file: {path}")
     return parse_candle_rows(payload, require_volume=require_volume)

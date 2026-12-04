@@ -51,11 +51,14 @@ def test_render_dashboard_includes_all_sections() -> None:
     assert "note a" in text
 
 
-def test_load_artifact_preview_handles_unreadable_and_valid_json(tmp_path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_load_artifact_preview_handles_unreadable_and_valid_json(
+    tmp_path, encoding: str
+) -> None:
     valid = tmp_path / "valid.json"
     valid.write_text(
         '{"command":"backtest","timestamp":123,"runtime":{"symbol":"BTCUSDC","market_type":"spot"}}',
-        encoding="utf-8",
+        encoding=encoding,
     )
     invalid = tmp_path / "invalid.json"
     invalid.write_text("{bad", encoding="utf-8")

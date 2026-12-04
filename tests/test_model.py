@@ -6,6 +6,7 @@ import pytest
 import simple_ai_trading.model as model_module
 from simple_ai_trading.features import ModelRow
 from pathlib import Path
+from types import SimpleNamespace
 
 from simple_ai_trading.model import (
     TrainedModel,
@@ -383,6 +384,25 @@ def test_load_model_distinguishes_utf8_and_json_syntax_failures(tmp_path: Path) 
     model_path.write_text("{", encoding="utf-8")
     with pytest.raises(json.JSONDecodeError):
         load_model(model_path)
+
+
+def test_load_model_reports_decoder_recursion(tmp_path: Path, monkeypatch) -> None:
+    path = tmp_path / "model.json"
+    path.write_text("{}", encoding="utf-8")
+
+    def reject_nesting(document):
+        assert document == "{}"
+        raise RecursionError("synthetic model JSON decoder recursion limit")
+
+    monkeypatch.setattr(model_module, "json", SimpleNamespace(loads=reject_nesting))
+
+    with pytest.raises(
+        ModelLoadError, match="Model JSON nesting exceeds decoder limit"
+    ) as error:
+        load_model(path)
+
+    assert isinstance(error.value.__cause__, RecursionError)
+    assert path.read_text(encoding="utf-8") == "{}"
 
 
 def test_load_model_backwards_compatibility(tmp_path: Path) -> None:

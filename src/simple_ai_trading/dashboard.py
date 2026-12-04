@@ -106,13 +106,13 @@ def load_artifact_preview(path: Path) -> str:
     """Read the local report fields shown in an artifact list.
 
     Args:
-        path: UTF-8 JSON report on the local filesystem.
+        path: Local UTF-8 JSON report, optionally beginning with a byte order mark.
 
     Returns:
         A formatted report summary or an unreadable or invalid-shape marker.
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, RecursionError, TypeError, ValueError):
         return f"{path.name} [unreadable]"
     if not isinstance(payload, dict):

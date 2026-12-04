@@ -2,9 +2,13 @@
 
 import json
 import math
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+import simple_ai_trading
 
 from simple_ai_trading.config import (
     _read_config_json,
@@ -18,6 +22,36 @@ from simple_ai_trading.config import (
     config_paths,
 )
 from simple_ai_trading.types import RuntimeConfig, StrategyConfig
+
+
+def test_configuration_import_works_without_feature_construction() -> None:
+    package_root = Path(simple_ai_trading.__file__).parent.parent
+    probe = """
+import importlib.abc
+import sys
+
+sys.path.insert(0, sys.argv[1])
+
+class NoFeatureBuilder(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "simple_ai_trading.features":
+            raise ImportError("the feature construction implementation is unavailable")
+
+sys.meta_path.insert(0, NoFeatureBuilder())
+from simple_ai_trading.config import RuntimeConfig, StrategyConfig
+
+assert RuntimeConfig().symbol == "BTCUSDC"
+assert StrategyConfig(enabled_features=("rsi", "momentum_1")).enabled_features == ("rsi", "momentum_1")
+assert "simple_ai_trading.features" not in sys.modules
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", probe, str(package_root)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_save_and_load_runtime(tmp_path: Path, monkeypatch) -> None:

@@ -413,9 +413,13 @@ base and quote volumes. Backtests, evaluation and training preserve those
 fields when present. The shared reader discards records with repeated
 field names, invalid clocks, inconsistent prices, negative trade counts
 or negative volumes before they contribute to coverage. Omitted
-optional native fields default to zero in older files.
+optional native fields default to zero in older files. UTF-8 files may
+begin with a byte order mark. The file stays intact when a decoder
+cannot read it.
 [Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
 [JSON candle field verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-json-candle-fields-before-retaining-the-record)
+[Local JSON compatibility](review/2026-12-02/runtime-architecture/review.md#read-local-json-exports-with-a-utf-8-byte-order-mark)
+
 Backtests and the equity chart use the sorted closed series in their
 coverage reports. The series keeps the last valid record for each open
 time. The panel qualifies closed candles at the run's start and applies

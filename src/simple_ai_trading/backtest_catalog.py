@@ -39,7 +39,7 @@ def list_reports(report_dir: Path = DEFAULT_BACKTEST_REPORT_DIR) -> list[PanelLi
     """List readable backtest reports from the selected local directory.
 
     Args:
-        report_dir: Directory containing the original report files.
+        report_dir: Directory containing UTF-8 reports with an optional byte order mark.
 
     Returns:
         Report metadata in reverse filename order. A missing directory is empty.
@@ -50,7 +50,7 @@ def list_reports(report_dir: Path = DEFAULT_BACKTEST_REPORT_DIR) -> list[PanelLi
     listings: list[PanelListing] = []
     for path in sorted(report_dir.glob("backtest_*.json"), reverse=True):
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(payload, dict):
                 continue
             request = payload.get("request", {})

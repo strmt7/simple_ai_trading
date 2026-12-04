@@ -15,7 +15,7 @@ from .assets import (
     normalize_symbol,
     normalize_symbols,
 )
-from .features import normalize_enabled_features
+from .feature_contract import normalize_enabled_features
 from .storage import write_json_atomic
 from .types import (
     RuntimeConfig,

@@ -629,3 +629,16 @@ the decoder behavior of those tested builds.
 | Capture receipt SHA-256 | `f7b888ab5a15c614493ecf8f30cd5bc1537d1ec2dfdf435e206edd0f0eaa5a23` |
 | Extracted Markdown SHA-256 | `a830bd99bfc4f7c37403a9122ff43cdbf8a39ace57086fa116d197fb949d02f3` |
 | Local decoder observations SHA-256 | `739d0a53adf613e6f14de1201d7dd258dc9c2ca57ac0bd451d877124f4ac0d23` |
+
+## Read UTF-8 signatures on local JSON imports
+
+The Python 3.14 codec reference describes `utf-8-sig` decoding as
+UTF-8 with an optional leading byte order mark removed. The JSON
+decoder receives the resulting text. The local catalogue, dashboard
+preview and candle loader use that decoding policy when opening
+operator files.
+[Python codec reference](https://docs.python.org/3.14/library/codecs.html#module-encodings.utf_8_sig)
+
+| Primary source captured December 4 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Python 3.14 codecs reference | 200 | `ad0480909f7736a234803944414cf54b2faea9434883d486915f9b323a8ab78f` |
