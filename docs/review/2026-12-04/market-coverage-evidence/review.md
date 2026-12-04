@@ -390,3 +390,30 @@ matched 615 application modules from the source distribution.
 | Wheel SHA-256 | `3b2a443e80fcbe754c63a7462d46ca37483f0e4ce242371ce94b1e950e667b57` |
 | Source distribution SHA-256 | `db87278fb50977cee747242e6ebe258ccc07c98ca9d933498b2ef8869f579a4c` |
 | Archive ingestion blob | `8af93932f9b6e4fcc13fe5f26a22b28a732d9636` |
+
+## Retain the period from a dated archive
+
+Ingestion derives the evidence period from a dated archive filename. The
+operator and optimizer can use that receipt for bounded health checks.
+When a legacy receipt has a blank period and verification is required,
+ingestion reads the ZIP and sidecar again before completing the receipt.
+
+1. Import a dated archive with the period argument omitted. Confirm the
+   result, SQLite receipt and bounded health check all use the same period.
+2. Repeat against a legacy completed receipt whose period is empty and
+   whose stored ZIP and sidecar SHA-256 values match. Verify ingestion
+   rechecks the ZIP and completes the dated receipt.
+3. Supply a period that conflicts with the filename. Confirm the error
+   occurs before the archive downloader runs or a receipt is created.
+
+All three cases failed on the parent revision. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed all 91 tests. All eight
+changed executable lines were covered. The built wheel matched 615
+application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `d2a931d02c92d22da073ce2f64d9720dd16eed2eb9cb244b7d9fc454017e0562` |
+| Source distribution SHA-256 | `688c2f6044b9a3289fbced17076f987eebb31b4ed2a769d643eabe226203d69c` |
+| Archive ingestion blob | `2198d18f7a1b27d6ecab69ac694faf22cbca51b0` |
+| SQLite market store blob | `62495f7377aa95f879d1462bfc0ff8507cfe282a` |

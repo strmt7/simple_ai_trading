@@ -585,6 +585,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    falls outside the stated UTC archive period. Confirm the conflicting row
    never reaches SQLite and the archive receipt records the failed import.
    [Archive period verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-rows-to-their-utc-period)
+   Retry a legacy verified receipt with an empty period. Confirm a dated
+   filename supplies the period, the ZIP is verified again and a bounded
+   health check recognizes the resulting receipt.
+   [Archive date verification](review/2026-12-04/market-coverage-evidence/review.md#retain-the-period-from-a-dated-archive)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

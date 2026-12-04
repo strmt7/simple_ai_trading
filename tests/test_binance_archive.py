@@ -22,6 +22,7 @@ from simple_ai_trading.binance_archive import (
     validate_archive_period_window,
 )
 from simple_ai_trading.market_store import MarketDataStore
+from simple_ai_trading.optimization_evidence import market_data_health_for_symbol
 
 
 def test_archive_download_reports_bounded_progress(monkeypatch) -> None:
@@ -910,3 +911,83 @@ def test_ingest_archive_url_reports_valid_chunks_before_an_out_of_period_row(
     assert result.status == receipt.status == "error"
     assert result.rows_read == result.rows_inserted == receipt.rows_inserted == 1
     assert [candle.open_time for candle in candles] == [1_767_225_600_000]
+
+
+@pytest.mark.parametrize("legacy_receipt", [False, True])
+def test_ingest_archive_url_records_the_period_in_its_filename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy_receipt: bool
+) -> None:
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    path = tmp_path / "source.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "records.csv", "1767225600000,100,101,99,100,1,1767225600999,100,1\n"
+        )
+    size = path.stat().st_size
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda _url, *, timeout: (path, size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda _url, *, timeout: digest
+    )
+
+    db_path = tmp_path / "dated-archive.sqlite"
+    with MarketDataStore(db_path) as store:
+        if legacy_receipt:
+            store.begin_archive_file(
+                url=url, symbol="BTCUSDC", market_type="spot", interval="1s", period=""
+            )
+            store.complete_archive_file(
+                url=url,
+                status="complete",
+                rows_inserted=1,
+                bytes_downloaded=size,
+                sha256=digest,
+                checksum_sha256=digest,
+                checksum_status="verified",
+            )
+        result = ingest_archive_url(
+            store, url=url, symbol="BTCUSDC", interval="1s", require_checksum=True
+        )
+        receipt = store.archive_files()[0]
+
+    report = market_data_health_for_symbol(
+        db_path=db_path,
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1s",
+        min_rows=1,
+        require_verified_checksum=True,
+        start_ms=1_767_225_600_000,
+        end_ms=1_767_225_600_000,
+    )
+
+    assert result.status == receipt.status == "complete"
+    assert result.period == receipt.period == "2026-01-01"
+    assert report["status"] == "ok"
+    assert report["completed_verified_archive_count"] == 1
+
+
+def test_ingest_archive_url_rejects_an_explicit_period_that_conflicts_with_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected_download(*_args, **_kwargs):
+        pytest.fail("A conflicting archive period reached the downloader")
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", unexpected_download)
+    with MarketDataStore(tmp_path / "conflicting-period.sqlite") as store:
+        with pytest.raises(
+            ValueError, match="archive period differs from its filename"
+        ):
+            ingest_archive_url(
+                store,
+                url="https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip",
+                symbol="BTCUSDC",
+                interval="1s",
+                period="2026-01-02",
+                require_checksum=True,
+            )
+        assert store.archive_files() == []

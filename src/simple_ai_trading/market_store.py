@@ -1521,6 +1521,7 @@ class MarketDataStore:
             VALUES (?, ?, ?, ?, ?, 'started', 0, 0, '', '', 'unverified', '', ?, NULL)
             ON CONFLICT(url) DO UPDATE SET
                 status='started',
+                period=COALESCE(NULLIF(archive_files.period, ''), excluded.period),
                 error='',
                 started_at_ms=excluded.started_at_ms,
                 completed_at_ms=NULL

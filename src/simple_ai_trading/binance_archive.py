@@ -941,7 +941,7 @@ def ingest_archive_url(
         interval: Destination candle interval.
         market_type: Destination market type.
         data_type: Archive product, klines or aggTrades.
-        period: Optional archive period associated with the receipt.
+        period: Optional archive period. A dated filename supplies its period.
         timeout: Request timeout in seconds.
         chunk_size: Number of rows to buffer per write.
         force: Download the archive again even if a completed receipt qualifies.
@@ -955,10 +955,16 @@ def ingest_archive_url(
         The ingestion or retained-skip receipt with counts and checksum status.
 
     Raises:
-        ValueError: The archive product or checksum options are inconsistent.
+        ValueError: The archive product, filename period or checksum options conflict.
     """
     if require_checksum and not verify_checksum:
         raise ValueError("required archive checksums need checksum verification")
+    filename_period = archive_url_period(url)
+    period = str(period or "").strip()
+    if filename_period:
+        if period and period != filename_period:
+            raise ValueError("archive period differs from its filename")
+        period = filename_period
     symbol = symbol.upper()
     kind = _normalize_archive_data_type(data_type)
     if kind not in {"klines", "aggTrades"}:
@@ -996,6 +1002,7 @@ def ingest_archive_url(
         )
     retained_verified = (
         prior is not None
+        and prior.period == period
         and prior.checksum_status == "verified"
         and _CHECKSUM_PATTERN.fullmatch(prior.sha256) is not None
         and prior.sha256.lower() == prior.checksum_sha256.lower()
@@ -1078,7 +1085,7 @@ def ingest_archive_url(
                 raise ValueError(f"archive checksum sidecar missing for {url}")
             else:
                 checksum_status = "unavailable"
-        period_bounds = _period_ms_bounds(period or archive_url_period(url))
+        period_bounds = _period_ms_bounds(period)
         batch: list[Candle] = []
         ingested_at_ms = int(time.time() * 1000)
         source = "binance_public_archive_aggTrades" if kind == "aggTrades" else "binance_public_archive"
@@ -1303,7 +1310,11 @@ def ingest_archive_urls(
         for file_index, url in enumerate(urls, start=1):
             stem = Path(url).stem
             prefix = f"{symbol.upper()}-aggTrades-" if kind == "aggTrades" else f"{symbol.upper()}-{interval}-"
-            period = stem[len(prefix):] if stem.startswith(prefix) else stem.rsplit("-", 1)[-1]
+            period = archive_url_period(url) or (
+                stem[len(prefix) :]
+                if stem.startswith(prefix)
+                else stem.rsplit("-", 1)[-1]
+            )
             kwargs = {
                 "url": url,
                 "symbol": symbol,

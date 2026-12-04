@@ -142,6 +142,12 @@ aggregate trade timestamp must fall inside that UTC period. An out-of-period
 row stops ingestion and the receipt records any valid chunks already written.
 [Archive period verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-rows-to-their-utc-period)
 
+A dated Binance filename supplies the receipt period when the caller omits
+it. An explicit period must agree with the filename. A required-checksum
+retry for a legacy receipt with a blank period verifies the archive again
+and records the known period for bounded health checks.
+[Archive date verification](review/2026-12-04/market-coverage-evidence/review.md#retain-the-period-from-a-dated-archive)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
