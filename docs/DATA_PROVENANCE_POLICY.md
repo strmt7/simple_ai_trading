@@ -228,6 +228,12 @@ exact reader. Snapshot capture retains the recorded integer time when valid
 and uses its local fallback when the preferred exchange clock is malformed.
 [Market timestamp verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-rest-candle-and-snapshot-clocks)
 
+SQLite snapshot writers require exact clocks for raw responses, normalized
+books and API rate-limit observations. Normalized books also require
+positive finite bid and ask amounts. Boolean wire values fail numeric
+validation before derived spread and depth reach the store.
+[Snapshot write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-snapshot-clocks-at-storage)
+
 Candle normalization validates integer clocks and trade counts together
 with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.

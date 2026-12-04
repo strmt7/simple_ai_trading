@@ -642,6 +642,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Pass exact integer clocks and counts through REST klines, archive parsing
    and snapshot storage. Exercise the fallback for a malformed preferred
    snapshot clock. [Market timestamp verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-rest-candle-and-snapshot-clocks)
+   Write raw, normalized and rate-limit snapshots using malformed explicit
+   clocks. Check that each write fails before changing the store. Exercise
+   boolean book quotes, missing fields and valid extreme finite values.
+   [Snapshot write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-snapshot-clocks-at-storage)
    Rehearse a malformed candle beside a valid duplicate. Check that the
    retained series keeps the valid row through normalization and storage.
    [Candle field verification](review/2026-12-04/market-coverage-evidence/review.md#validate-native-candle-fields-before-storage)

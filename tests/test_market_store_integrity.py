@@ -208,12 +208,14 @@ def test_market_data_store_reports_empty_bounded_coverage(tmp_path: Path) -> Non
         ("bidQty", float("-inf")),
         ("askQty", 0.0),
         ("askQty", -1.0),
+        ("bidPrice", True),
+        ("bidQty", True),
     ],
 )
 def test_market_data_store_rejects_non_finite_or_non_positive_top_of_book_values(
     tmp_path: Path,
     key: str,
-    value: float,
+    value: float | bool,
 ) -> None:
     payload = {
         "bidPrice": 99.0,
@@ -228,6 +230,44 @@ def test_market_data_store_rejects_non_finite_or_non_positive_top_of_book_values
         pytest.raises(ValueError, match=rf"{key} must be finite and positive"),
     ):
         store.insert_top_of_book_snapshot("binance", "BTCUSDT", "spot", payload)
+
+
+@pytest.mark.parametrize("clock", [True, 1_767_225_600_000.5])
+def test_snapshot_writers_reject_noninteger_clocks(
+    tmp_path: Path, clock: float | bool
+) -> None:
+    book = {"bidPrice": "100", "bidQty": "2", "askPrice": "101", "askQty": "3"}
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        with pytest.raises(ValueError, match="snapshot time"):
+            store.insert_snapshot(
+                "binance", "BTCUSDC", "spot", "book_ticker", book, ts_ms=clock
+            )
+        with pytest.raises(ValueError, match="rate-limit snapshot time"):
+            store.insert_api_rate_limit_snapshot(
+                "binance", "spot", {"weight": 1}, ts_ms=clock
+            )
+        with pytest.raises(ValueError, match="snapshot time"):
+            store.insert_top_of_book_snapshot(
+                "binance", "BTCUSDC", "spot", book, ts_ms=clock
+            )
+        with pytest.raises(ValueError, match="snapshot ingestion time"):
+            store.insert_top_of_book_snapshot(
+                "binance", "BTCUSDC", "spot", book, ingested_at_ms=clock
+            )
+        assert store.latest_snapshot("BTCUSDC", "spot", "book_ticker") is None
+        assert store.latest_api_rate_limit_snapshot() is None
+        assert store.latest_top_of_book("BTCUSDC", "spot") is None
+
+
+def test_top_of_book_requires_both_sides(tmp_path: Path) -> None:
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        with pytest.raises(ValueError, match="missing numeric askQty"):
+            store.insert_top_of_book_snapshot(
+                "binance",
+                "BTCUSDC",
+                "spot",
+                {"bidPrice": "100", "bidQty": "2", "askPrice": "101"},
+            )
 
 
 def test_market_data_store_keeps_extreme_top_of_book_metrics_finite(

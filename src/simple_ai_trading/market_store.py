@@ -23,6 +23,7 @@ from .intervals import (
 from .market_data import (
     parse_aggregate_trade_amounts,
     parse_aggregate_trade_flag,
+    parse_market_amount,
     parse_market_integer,
 )
 
@@ -1579,10 +1580,12 @@ class MarketDataStore:
     @staticmethod
     def _finite_positive(payload: Mapping[str, object], key: str) -> float:
         try:
-            value = float(cast(Any, payload[key]))
-        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            value = parse_market_amount(payload[key])
+        except KeyError as exc:
             raise ValueError(f"top-of-book missing numeric {key}") from exc
-        if not math.isfinite(value) or value <= 0.0:
+        except ValueError as exc:
+            raise ValueError(f"top-of-book {key} must be finite and positive") from exc
+        if value <= 0.0:
             raise ValueError(f"top-of-book {key} must be finite and positive")
         return value
 
@@ -1596,8 +1599,32 @@ class MarketDataStore:
         ts_ms: int | None = None,
         ingested_at_ms: int | None = None,
     ) -> int:
-        timestamp = self._now_ms() if ts_ms is None else int(ts_ms)
-        ingested = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
+        """Store a validated best bid and ask with their derived metrics.
+
+        Args:
+            provider: Venue or source identifier.
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the book.
+            payload: Book ticker with bid and ask amounts and prices.
+            ts_ms: Optional exact capture time in epoch milliseconds.
+            ingested_at_ms: Optional exact write time in epoch milliseconds.
+
+        Returns:
+            One for a new or changed snapshot, or zero for an exact replay.
+
+        Raises:
+            ValueError: A clock, quote or resulting depth is invalid.
+        """
+        timestamp = (
+            self._now_ms()
+            if ts_ms is None
+            else parse_market_integer(ts_ms, field="snapshot time")
+        )
+        ingested = (
+            self._now_ms()
+            if ingested_at_ms is None
+            else parse_market_integer(ingested_at_ms, field="snapshot ingestion time")
+        )
         bid_price = self._finite_positive(payload, "bidPrice")
         ask_price = self._finite_positive(payload, "askPrice")
         bid_qty = self._finite_positive(payload, "bidQty")
@@ -1683,6 +1710,18 @@ class MarketDataStore:
         end_ms: int | None = None,
         limit: int | None = None,
     ) -> list[TopOfBookSnapshot]:
+        """Read normalized book snapshots from the selected market window.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the book.
+            start_ms: Optional inclusive earliest snapshot time.
+            end_ms: Optional inclusive latest snapshot time.
+            limit: Optional maximum number of the newest matching rows.
+
+        Returns:
+            Retained book snapshots in capture-time order.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         rows = conn.execute(
@@ -1708,6 +1747,15 @@ class MarketDataStore:
         return [self._top_of_book_from_row(row) for row in reversed(rows)]
 
     def latest_top_of_book(self, symbol: str, market_type: str) -> TopOfBookSnapshot | None:
+        """Read the newest retained normalized book for a series.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the book.
+
+        Returns:
+            The newest book snapshot, or None when the series is empty.
+        """
         rows = self.fetch_top_of_book(symbol, market_type, limit=1)
         return rows[-1] if rows else None
 
@@ -1721,7 +1769,28 @@ class MarketDataStore:
         *,
         ts_ms: int | None = None,
     ) -> int:
-        timestamp = self._now_ms() if ts_ms is None else int(ts_ms)
+        """Write a raw market response under its source and capture clock.
+
+        Args:
+            provider: Venue or source identifier.
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the response.
+            kind: Market response type such as book ticker or trades.
+            payload: Mapping or sequence of records supplied by the source.
+            ts_ms: Optional exact capture time in epoch milliseconds.
+
+        Returns:
+            One when the snapshot is written or replaced.
+
+        Raises:
+            ValueError: The capture clock is invalid.
+            TypeError: The payload cannot be represented as JSON.
+        """
+        timestamp = (
+            self._now_ms()
+            if ts_ms is None
+            else parse_market_integer(ts_ms, field="snapshot time")
+        )
         self.connect().execute(
             """
             INSERT OR REPLACE INTO market_snapshots
@@ -1741,6 +1810,16 @@ class MarketDataStore:
         return 1
 
     def latest_snapshot(self, symbol: str, market_type: str, kind: str) -> dict[str, object] | list[object] | None:
+        """Read the newest raw market response of the selected type.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the response.
+            kind: Market response type to read.
+
+        Returns:
+            The latest retained mapping or list, or None when unavailable.
+        """
         row = self.connect().execute(
             """
             SELECT payload_json
@@ -1757,6 +1836,14 @@ class MarketDataStore:
         return payload if isinstance(payload, (dict, list)) else None
 
     def insert_sync_run(self, payload: Mapping[str, object]) -> int:
+        """Record one locally observed market-data synchronization run.
+
+        Args:
+            payload: Synchronization outcome and counters to persist.
+
+        Returns:
+            The new run's SQLite row ID.
+        """
         cursor = self.connect().execute(
             "INSERT INTO sync_runs (created_at_ms, payload_json) VALUES (?, ?)",
             (self._now_ms(), json.dumps(dict(payload), sort_keys=True)),
@@ -1772,7 +1859,26 @@ class MarketDataStore:
         *,
         ts_ms: int | None = None,
     ) -> int:
-        timestamp = self._now_ms() if ts_ms is None else int(ts_ms)
+        """Retain a venue rate-limit observation by capture time.
+
+        Args:
+            provider: Venue or source identifier.
+            market_type: Market type associated with the limits.
+            payload: Rate-limit fields reported by the provider.
+            ts_ms: Optional exact capture time in epoch milliseconds.
+
+        Returns:
+            One for a new or changed observation, or zero for an exact replay.
+
+        Raises:
+            ValueError: The capture clock is invalid.
+            TypeError: The payload cannot be represented as JSON.
+        """
+        timestamp = (
+            self._now_ms()
+            if ts_ms is None
+            else parse_market_integer(ts_ms, field="rate-limit snapshot time")
+        )
         before_changes = self.connect().total_changes
         self.connect().execute(
             """
@@ -1792,6 +1898,15 @@ class MarketDataStore:
         provider: str = "binance",
         market_type: str = "spot",
     ) -> dict[str, object] | None:
+        """Read the newest rate-limit response for a venue and market.
+
+        Args:
+            provider: Venue or source identifier.
+            market_type: Market type associated with the limits.
+
+        Returns:
+            The retained limit fields, or None when the series is empty.
+        """
         row = self.connect().execute(
             """
             SELECT payload_json

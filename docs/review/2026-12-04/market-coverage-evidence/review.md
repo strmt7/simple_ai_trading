@@ -1077,3 +1077,32 @@ methods now document arguments, window order and returned data.
 | Market data primitives blob | `5af3779421db2e58426dd3cded803e4c1a712b83` |
 | Market store blob | `25629f3ebee0da7f0a79fcb305244d1fd59195bd` |
 | Archive ingestion blob | `850661204b6a016f115c92899b54fb8417750df2` |
+
+## Validate snapshot clocks at storage
+
+The raw, normalized and rate-limit snapshot writers now validate the
+exact storage clock. The normalized book writer shares finite numeric
+validation for prices and quantities. It retains the existing checks
+for crossed books and representable depth.
+
+1. Provide boolean and fractional capture clocks to the raw, normalized
+   and rate-limit writers. Verify each raises a validation error before
+   creating a row.
+2. Provide the same malformed clock as the normalized book's ingestion
+   time and verify the row stays absent.
+3. Use a boolean bid price or size, then omit the ask size. Verify each
+   normalized write fails. Exercise existing valid numeric strings,
+   replay counts and extreme finite depth controls.
+
+Four new cases failed on the parent. Source Python 3.13, locked Python
+3.11 and installed Python 3.14 each passed 183 tests. Diff coverage
+covered all nine measured changed lines. Wheel and source distribution
+matched 615 application modules. Eight snapshot and sync methods now
+document their input, result and persistence behavior.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Synthetic reproduction SHA-256 | `06362984f787f257ccce777d8275f03eca8710a21cb1f09fbbe65a61cb83f007` |
+| Wheel SHA-256 | `2b8e56b5ca2dee8a4fa46373732d65eedfbf5ee83192689cbdc8c49149b55b18` |
+| Source distribution SHA-256 | `b2e485a0b3a85fb5de8b0b40f906d8d9b68fa2a20696bfd153351fd0f7ada792` |
+| Market store blob | `76c6b6ee01d1b01af99358ccd21b05b28ea4333f` |
