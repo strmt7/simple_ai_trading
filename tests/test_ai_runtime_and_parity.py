@@ -1066,9 +1066,10 @@ def test_native_window_initializes_hwnd_during_create() -> None:
     )[0]
     assert "presentation::settings_sample_action(" in settings_update
     assert "presentation::SettingsSampleAction::refresh" in settings_update
-    assert "settings_observed && !running_.load()" in settings_update
+    assert "presentation::pending_settings_edit(" in settings_update
+    assert "accepted = accepted_settings_edits_;" in settings_update
     assert settings_update.index("refresh_operator_status_async();") < (
-        settings_update.index("if (can_acknowledge_draft)")
+        settings_update.index("if (settings_observed)")
     )
     assert "controls_reconciled_revision_ = status_revision;" in settings_update
     assert 'compact_status_value(line, L"compute")' in source

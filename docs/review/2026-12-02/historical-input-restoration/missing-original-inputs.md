@@ -280,3 +280,33 @@ unresolved targets and cycles.
 | Ordered Python source manifest | `9198040a2379ca7c255ee2cec2c7094e9569e853de706c4f91625d807e4446f2` |
 | Ordered eager local import edges | `298e2713e31b54277cd1695b064253fc1848e908816e16bed1464257bbd1c7a6` |
 | Public function and method documentation inventory | `b851e1e64f59663d8607992c140fb1da454c10b560201cec15ba98b87dfad1cd` |
+
+## CPU verification after candle and background sync refactors
+
+The local Python 3.13 run at `7e1fbe7c264d868ea3d5b21c73664f96226fbbca`
+completed 12,654 selected cases in 8 groups.
+It recorded 12,566 passes, 80 skips,
+8 original-input failures and 0 errors.
+The Windows integration assertion passed. The failing case identities
+match the original-input checkpoint.
+
+The hosted Python 3.14 locked wheel smoke passed. The hosted Windows
+run built the native application and timed out during its operator control
+smoke. The submitted settings reconciliation repair has separate source
+and portable verification.
+[Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201814146) · [Native settings validation](../runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits)
+
+Locked Python 3.11.18 compiled 2,220 Python files
+with 1,086,794 total lines. The eager import inventory
+covered 617 application modules and
+2,435 local edges, with zero unresolved local
+targets or cycles.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `22c50999ade985a8bb597b3cb9b067e5ac7f311b4f231e197afd950b59bc27ac` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `87af18d55614eca5d8eb9bfa5a5ed35a24dcedc31ff9e32976cb3650469da984` |
+| Ordered Python source manifest | `6b803659bfd02ef7d6d529ed1399895e5e9d8e721723bc26356d9542a8de0949` |
+| Ordered eager local import edges | `298e2713e31b54277cd1695b064253fc1848e908816e16bed1464257bbd1c7a6` |
+| Public function and method documentation inventory | `06ef920bb575baa249474b78596d08a7a8ac90783dac068d38c4425103a37548` |

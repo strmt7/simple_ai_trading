@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -339,11 +340,9 @@ class MainWindow {
     bool persisted_reinvest_ = false;
     bool operator_settings_observed_ = false;
     bool operator_status_initialized_ = false;
-    bool profile_dirty_ = false;
-    bool leverage_dirty_ = false;
-    bool execution_dirty_ = false;
-    bool ai_dirty_ = false;
-    bool reinvest_dirty_ = false;
+    presentation::SettingsEdits settings_edits_;
+    std::uint64_t next_settings_edit_ = 0;
+    presentation::SettingsEdits accepted_settings_edits_;
     std::uint64_t operator_status_revision_ = 0;
     std::uint64_t controls_reconciled_revision_ = 0;
     bool ai_enabled_ = true;
@@ -1586,18 +1585,17 @@ class MainWindow {
             int profile = static_cast<int>(SendMessageW(profile_combo_, CB_GETCURSEL, 0, 0));
             const int leverage_index = profile == 1 ? 4 : (profile == 2 ? 5 : 3);
             SendMessageW(leverage_combo_, CB_SETCURSEL, leverage_index, 0);
-            profile_dirty_ = true;
-            leverage_dirty_ = true;
+            settings_edits_.profile = settings_edits_.leverage = ++next_settings_edit_;
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
         if (id == kLeverageComboId && notification == CBN_SELCHANGE) {
-            leverage_dirty_ = true;
+            settings_edits_.leverage = ++next_settings_edit_;
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
         if (id == kModeComboId && notification == CBN_SELCHANGE) {
-            execution_dirty_ = true;
+            settings_edits_.execution = ++next_settings_edit_;
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
@@ -1606,7 +1604,7 @@ class MainWindow {
         }
         if (id == kAiToggleId) {
             ai_enabled_ = !ai_enabled_;
-            ai_dirty_ = true;
+            settings_edits_.ai = ++next_settings_edit_;
             SendMessageW(ai_toggle_, BM_SETCHECK, ai_enabled_ ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(ai_toggle_, ai_enabled_ ? L"AI on (gated)" : L"AI off");
             InvalidateRect(ai_toggle_, nullptr, TRUE);
@@ -1626,7 +1624,9 @@ class MainWindow {
                     enabled = false;
                 }
             }
-            reinvest_dirty_ = reinvest_dirty_ || enabled != reinvest_enabled_;
+            if (enabled != reinvest_enabled_) {
+                settings_edits_.reinvest = ++next_settings_edit_;
+            }
             reinvest_enabled_ = enabled;
             SendMessageW(reinvest_toggle_, BM_SETCHECK, enabled ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(reinvest_toggle_, enabled ? L"Reinvest on" : L"Reinvest off");
@@ -1964,7 +1964,7 @@ class MainWindow {
             strategy_command,
             ai_enabled ? L"ai --enable" : L"ai --disable",
             L"autonomous start --objective " + profile + (testnet_live ? L" --live" : L" --paper"),
-        });
+        }, settings_edits_);
     }
 
     void run_polymarket_start() {
@@ -2156,7 +2156,9 @@ class MainWindow {
         }
     }
 
-    void run_sequence(std::vector<std::wstring> commands) {
+    void run_sequence(
+        std::vector<std::wstring> commands,
+        std::optional<presentation::SettingsEdits> submitted_edits = std::nullopt) {
         if (commands.empty()) {
             run_selected_help();
             return;
@@ -2183,7 +2185,7 @@ class MainWindow {
         const std::uint64_t generation = workflow_generation_.fetch_add(1) + 1;
         EnableWindow(run_selected_, FALSE);
         SetWindowTextW(output_label_, L"Output - running");
-        launch_worker(running_, WM_APP + 1, [this, commands = std::move(commands), generation] {
+        launch_worker(running_, WM_APP + 1, [this, commands = std::move(commands), generation, submitted_edits] {
             bool workflow_failed = false;
             for (const std::wstring& command : commands) {
                 if (workflow_generation_.load() != generation) {
@@ -2192,9 +2194,15 @@ class MainWindow {
                     break;
                 }
                 append_output(L"\r\n> simple-ai-trading " + command + L"\r\n");
-                const bool mutates_settings = mutates_operator_settings(command);
+                const bool mutates_settings = mutates_operator_settings(command) ||
+                    (submitted_edits && command.starts_with(L"autonomous start "));
                 CommandResult result = execute_cli(command);
                 if (mutates_settings) {
+                    std::lock_guard lock(operator_status_mutex_);
+                    if (submitted_edits && result.exit_code == 0) {
+                        presentation::accept_overview_settings(
+                            accepted_settings_edits_, *submitted_edits, command);
+                    }
                     settings_revision_.fetch_add(1);
                 }
                 append_output(result.output);
@@ -2486,6 +2494,7 @@ class MainWindow {
         bool ai = true;
         bool reinvest = false;
         bool settings_observed = false;
+        presentation::SettingsEdits accepted;
         std::uint64_t status_revision = 0;
         {
             std::lock_guard lock(operator_status_mutex_);
@@ -2495,10 +2504,11 @@ class MainWindow {
             ai = persisted_ai_enabled_;
             reinvest = persisted_reinvest_;
             settings_observed = operator_settings_observed_;
+            accepted = accepted_settings_edits_;
             status_revision = operator_status_revision_;
         }
-        // A sample taken while a workflow can still write may contain the old values.
-        const bool can_acknowledge_draft = settings_observed && !running_.load();
+        // During a workflow, a matching value alone may predate the write.
+        const bool compare_to_observed = !running_.load();
         const auto action = presentation::settings_sample_action(
             status_revision, settings_revision_.load(), controls_reconciled_revision_,
             operator_status_initialized_);
@@ -2506,34 +2516,43 @@ class MainWindow {
             refresh_operator_status_async();
             return;
         }
-        if (can_acknowledge_draft) {
-            profile_dirty_ = profile_dirty_ && combo_text(profile_combo_) != profile;
-            leverage_dirty_ = leverage_dirty_ && combo_text(leverage_combo_) != leverage;
-            execution_dirty_ = execution_dirty_ && combo_text(mode_combo_) != execution;
-            ai_dirty_ = ai_dirty_ && ai_enabled_ != ai;
-            reinvest_dirty_ = reinvest_dirty_ && reinvest_enabled_ != reinvest;
+        if (settings_observed) {
+            settings_edits_.profile = presentation::pending_settings_edit(
+                settings_edits_.profile, accepted.profile,
+                compare_to_observed && settings_edits_.profile && combo_text(profile_combo_) == profile);
+            settings_edits_.leverage = presentation::pending_settings_edit(
+                settings_edits_.leverage, accepted.leverage,
+                compare_to_observed && settings_edits_.leverage && combo_text(leverage_combo_) == leverage);
+            settings_edits_.execution = presentation::pending_settings_edit(
+                settings_edits_.execution, accepted.execution,
+                compare_to_observed && settings_edits_.execution && combo_text(mode_combo_) == execution);
+            settings_edits_.ai = presentation::pending_settings_edit(
+                settings_edits_.ai, accepted.ai, compare_to_observed && ai_enabled_ == ai);
+            settings_edits_.reinvest = presentation::pending_settings_edit(
+                settings_edits_.reinvest, accepted.reinvest,
+                compare_to_observed && reinvest_enabled_ == reinvest);
         }
-        if (!profile_dirty_) {
+        if (!settings_edits_.profile) {
             const int profile_index = static_cast<int>(SendMessageW(
                 profile_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(profile.c_str())));
             if (profile_index >= 0) SendMessageW(profile_combo_, CB_SETCURSEL, profile_index, 0);
         }
-        if (!leverage_dirty_) {
+        if (!settings_edits_.leverage) {
             const int leverage_index = static_cast<int>(SendMessageW(
                 leverage_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(leverage.c_str())));
             if (leverage_index >= 0) SendMessageW(leverage_combo_, CB_SETCURSEL, leverage_index, 0);
         }
-        if (!execution_dirty_) {
+        if (!settings_edits_.execution) {
             const int execution_index = static_cast<int>(SendMessageW(
                 mode_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(execution.c_str())));
             if (execution_index >= 0) SendMessageW(mode_combo_, CB_SETCURSEL, execution_index, 0);
         }
-        if (!ai_dirty_) {
+        if (!settings_edits_.ai) {
             ai_enabled_ = ai;
             SendMessageW(ai_toggle_, BM_SETCHECK, ai_enabled_ ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(ai_toggle_, ai_enabled_ ? L"AI on (gated)" : L"AI off");
         }
-        if (!reinvest_dirty_) {
+        if (!settings_edits_.reinvest) {
             reinvest_enabled_ = reinvest;
             SendMessageW(reinvest_toggle_, BM_SETCHECK, reinvest_enabled_ ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(reinvest_toggle_, reinvest_enabled_ ? L"Reinvest on" : L"Reinvest off");

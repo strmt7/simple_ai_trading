@@ -17,6 +17,34 @@ struct Status {
 
 enum class SettingsSampleAction { refresh, merge, reconcile };
 
+struct SettingsEdits {
+    std::uint64_t profile = 0;
+    std::uint64_t leverage = 0;
+    std::uint64_t execution = 0;
+    std::uint64_t ai = 0;
+    std::uint64_t reinvest = 0;
+};
+
+constexpr void accept_overview_settings(
+    SettingsEdits& accepted,
+    const SettingsEdits& submitted,
+    std::wstring_view command) {
+    if (command.starts_with(L"strategy ")) {
+        accepted.profile = submitted.profile;
+        accepted.leverage = submitted.leverage;
+        accepted.reinvest = submitted.reinvest;
+    } else if (command.starts_with(L"ai ")) {
+        accepted.ai = submitted.ai;
+    } else if (command.starts_with(L"autonomous start ")) {
+        accepted.execution = submitted.execution;
+    }
+}
+
+constexpr std::uint64_t pending_settings_edit(
+    std::uint64_t edit, std::uint64_t accepted, bool same_observed_value) {
+    return edit == accepted || same_observed_value ? 0 : edit;
+}
+
 constexpr SettingsSampleAction settings_sample_action(
     std::uint64_t sample_revision,
     std::uint64_t current_revision,

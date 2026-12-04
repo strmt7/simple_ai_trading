@@ -159,6 +159,7 @@ try {
     Assert-OutputContains $output $startCommand 5000
     Assert-OutputContains $output "simple-ai-trading strategy --profile regular --leverage 10 --reinvest-profits" 5000
     Assert-OutputContains $output "simple-ai-trading ai --disable" 5000
+    Select-Combo $window $leverage $LeverageId "20x"
     Click-Control (Get-Control $window $PolymarketStartId)
     Assert-OutputContains $output "simple-ai-trading polymarket-live --action autonomous --activation data/polymarket/live-activation.json" 3000
 
@@ -206,7 +207,7 @@ try {
     }
     Wait-Until {
         (Get-ControlText $profile) -eq "Conservative" -and
-        (Get-ControlText $leverage) -eq "5x" -and
+        (Get-ControlText $leverage) -eq "20x" -and
         (Get-ControlText $mode) -eq "Paper" -and
         (Get-ControlText $ai) -eq "AI on (gated)" -and
         (Get-ControlText $reinvest) -eq "Reinvest off"

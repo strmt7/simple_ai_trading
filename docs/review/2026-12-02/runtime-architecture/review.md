@@ -3584,3 +3584,41 @@ messages, focus, multiple monitors and assistive technology.
 | Exact reinvestment handler proof SHA-256 | `0abd6d979793ae2b75858a97c3dd4ccb649a50ed15feb0c0dd8f9ac722bd1d4a` |
 | Source JUnit SHA-256 | `b5655d61674ee25527437bf38acc2259023f11a79f5b3227e58facc4d9231328` |
 | Locked Python JUnit SHA-256 | `d5868056cc8b64506e7dc55a107f25927c1e5f2fb4e423a3241b7f065b9967b6` |
+
+## Reconcile submitted Windows settings while retaining newer edits
+
+A successful Overview workflow step acknowledges the revision of each
+setting it submitted. Strategy acknowledges profile, leverage and
+reinvestment. The AI step acknowledges the AI toggle. Start acknowledges
+execution mode. A complete current backend sample can then display the
+resulting values while a newer local edit stays visible.
+
+1. Select the Regular profile, live testnet mode and different AI and
+   reinvestment values in the dry-run UI. Start the workflow and change
+   leverage to 20x while Start is delayed.
+2. Complete the independent Pause and Stop controls. Verify the four
+   submitted controls show the current backend values and the newer
+   leverage edit remains at 20x.
+3. Fail the AI step after strategy succeeds. Verify the AI and execution
+   drafts remain pending and only strategy records an accepted write.
+4. Deliver an incomplete sample or superseded revision. Verify the
+   callback preserves pending edits until a complete current read.
+
+The hosted Windows smoke at `7e1fbe7c` built the application and timed
+out waiting for the controls to reconcile to backend state. The extracted
+parent callback reproduced the outstanding submitted edits. The revised
+exact callback, workflow and portable presentation tests passed. Source
+Python 3.13 and locked Python 3.11 each passed 260 selected
+cases with zero failures, errors or skips. The generated command header
+matched the CLI. The revised hosted smoke remains part of Windows acceptance.
+[Hosted Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201813502)
+
+| Verification artifact | Digest |
+| --- | --- |
+| Native main Git blob | `e977926184d206a944ddc7b1d786ffba49e9112d` |
+| Native presentation header Git blob | `4db48806b1b10661318324326617226e6aaf8f53` |
+| Exact callback proof source SHA-256 | `4bb3801b3cea58e3d824937ba61d8dacb4bc293a3041765b9ce8c6edd70f23d1` |
+| Exact workflow proof source SHA-256 | `f5dbb0d75a0a00846db41d7682e346bb38a56fa44806dcfb222bbb41648014fc` |
+| Portable presentation executable SHA-256 | `8a4bc90950acd17588141271c83558d2d3bbfb7a1360e995cdc205f5309d2be1` |
+| Source JUnit SHA-256 | `0d4fec906bf6b5e976c234f6a34960a50d8abb2ab8c678b394952999c68e3947` |
+| Locked Python JUnit SHA-256 | `d45d0b1bff84fa322d3093fb3e1bc1a011018aa4a0e8c73b029d2056274c2926` |

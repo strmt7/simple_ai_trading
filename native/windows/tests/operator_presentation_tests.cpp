@@ -44,6 +44,20 @@ int main() {
           L"first current settings observation initializes the controls");
     check(view::settings_sample_action(3, 3, 3, true) == SettingsAction::merge,
           L"repeat observations preserve local edits");
+    const view::SettingsEdits submitted{3, 3, 4, 5, 6};
+    view::SettingsEdits accepted;
+    view::accept_overview_settings(accepted, submitted, L"strategy --profile regular");
+    check(accepted.profile == 3 && accepted.leverage == 3 && accepted.reinvest == 6 &&
+          accepted.ai == 0 && accepted.execution == 0,
+          L"strategy completion acknowledges only the settings written by strategy");
+    view::accept_overview_settings(accepted, submitted, L"ai --disable");
+    view::accept_overview_settings(accepted, submitted, L"autonomous start --live");
+    check(accepted.ai == 5 && accepted.execution == 4,
+          L"AI and execution acknowledge their own successful step");
+    check(view::pending_settings_edit(3, accepted.profile, false) == 0 &&
+          view::pending_settings_edit(7, accepted.leverage, false) == 7 &&
+          view::pending_settings_edit(7, accepted.leverage, true) == 0,
+          L"authoritative read updates submitted edits and preserves newer differing edits");
     for (const auto venue : {L"Binance", L"Polymarket"}) {
         const auto simulated = view::runtime_display(venue, {L"Stopped state", view::Tone::observed}, true);
         check(simulated.label == std::wstring(venue) + L" simulated" && simulated.tone == view::Tone::simulation,
