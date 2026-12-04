@@ -549,6 +549,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Check its reported gap count, distinct-candle fraction and window clock.
    Include a duplicate close and an empty window.
    [Bounded candle verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
+   Reproduce a missing February in a monthly candle series. Check bounded
+   windows on the open and close clocks, including a leap year and a local
+   file that records each close at the next open.
+   [Monthly calendar verification](review/2026-12-04/market-coverage-evidence/review.md#utc-monthly-candles)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

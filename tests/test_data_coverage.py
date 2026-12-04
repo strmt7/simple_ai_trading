@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from typing import Literal
+
+import pytest
+
 from simple_ai_trading.api import Candle
 from simple_ai_trading.data_coverage import describe_candle_coverage, iso_utc
 
@@ -174,3 +179,86 @@ def test_describe_candle_coverage_marks_recent_api_limit_as_not_full_history() -
     assert report.source_scope == "binance_recent_limit"
     assert report.full_available_history_used is False
     assert "recent_api_limit_not_full_history" in report.integrity_warnings
+
+
+def _utc_ms(year: int, month: int, day: int = 1) -> int:
+    return int(datetime(year, month, day, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def _monthly_candle(year: int, month: int, *, exclusive_close: bool = False) -> Candle:
+    next_year, next_month = divmod(year * 12 + month, 12)
+    return _candle(
+        _utc_ms(year, month),
+        _utc_ms(next_year, next_month + 1) - int(not exclusive_close),
+    )
+
+
+def test_describe_monthly_coverage_counts_february_as_a_missing_slot() -> None:
+    candles = [_monthly_candle(2023, 3), _monthly_candle(2023, 1)]
+
+    report = describe_candle_coverage(
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1M",
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=1,
+    )
+
+    assert report.coverage_ratio == 2 / 3
+    assert report.gap_count == 1
+    assert report.largest_gap_intervals == 2.0
+    assert report.integrity_status == "fail"
+    assert "monthly_coverage_counted_from_utc_candle_open_month" in report.truth_basis
+
+
+def test_describe_monthly_coverage_blocks_an_empty_window() -> None:
+    report = describe_candle_coverage(
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1M",
+        available_candles=[_monthly_candle(2024, 1)],
+        used_candles=[],
+        rows_used=0,
+        requested_start_ms=_utc_ms(2024, 2),
+        requested_end_ms=_utc_ms(2024, 3) - 1,
+    )
+
+    assert report.coverage_ratio == 0.0
+    assert report.integrity_status == "fail"
+
+
+@pytest.mark.parametrize(
+    ("clock", "start", "end", "exclusive_close", "expected_gaps", "expected_ratio"),
+    [
+        ("close_time", _utc_ms(2024, 2), _utc_ms(2024, 5) - 1, False, 2, 1 / 3),
+        ("close_time", _utc_ms(2024, 3), _utc_ms(2024, 4) - 1, False, 0, 1.0),
+        ("open_time", _utc_ms(2024, 2, 2), _utc_ms(2024, 4), False, 1, 0.5),
+        ("close_time", _utc_ms(2024, 3), _utc_ms(2024, 4), True, 1, 0.5),
+    ],
+)
+def test_describe_monthly_coverage_counts_calendar_window_edges(
+    clock: Literal["open_time", "close_time"],
+    start: int,
+    end: int,
+    exclusive_close: bool,
+    expected_gaps: int,
+    expected_ratio: float,
+) -> None:
+    candles = [_monthly_candle(2024, 3, exclusive_close=exclusive_close)]
+
+    report = describe_candle_coverage(
+        symbol="ETHUSDC",
+        market_type="spot",
+        interval="1M",
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=1,
+        requested_start_ms=start,
+        requested_end_ms=end,
+        requested_window_clock=clock,
+    )
+
+    assert report.gap_count == expected_gaps
+    assert report.coverage_ratio == expected_ratio
+    assert report.used_end_ms == candles[0].close_time

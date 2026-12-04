@@ -8,7 +8,12 @@ from itertools import pairwise
 from typing import Literal, Sequence
 
 from .api import Candle
-from .intervals import interval_milliseconds
+from .intervals import (
+    interval_milliseconds,
+    utc_month_index,
+    utc_month_timestamp,
+    utc_month_window,
+)
 
 _MS_PER_DAY = 24 * 60 * 60 * 1000
 _MS_PER_YEAR = int(365.25 * _MS_PER_DAY)
@@ -125,6 +130,64 @@ def _gap_stats(
     return gap_count, largest_gap, largest_gap / expected_ms, coverage_ratio
 
 
+def _monthly_gap_stats(
+    candles: Sequence[Candle],
+    *,
+    requested_start_ms: int | None,
+    requested_end_ms: int | None,
+    requested_window_clock: Literal["open_time", "close_time"],
+) -> tuple[int, int, float, float]:
+    """Measure calendar coverage and elapsed time for one UTC monthly series.
+
+    Args:
+        candles: Monthly candles retained for evaluation inside the window.
+        requested_start_ms: Optional inclusive lower bound for edge counting.
+        requested_end_ms: Optional inclusive upper bound for edge counting.
+        requested_window_clock: Candle timestamp used to select the window.
+
+    Returns:
+        The gap count, largest gap in milliseconds and months, and coverage fraction.
+    """
+    if not candles:
+        return 0, 0, 0.0, 0.0
+    closes_by_month: dict[int, int] = {}
+    for candle in candles:
+        month = utc_month_index(int(candle.open_time))
+        close = int(candle.close_time)
+        closes_by_month[month] = max(closes_by_month.get(month, close), close)
+    months = sorted(closes_by_month)
+    first, last = months[0], months[-1]
+    on_close = requested_window_clock == "close_time"
+    if on_close and all(
+        close == utc_month_timestamp(month, on_close=True) + 1
+        for month, close in closes_by_month.items()
+    ):
+        # Some local candle files represent each close by the next month's open.
+        if requested_start_ms is not None:
+            requested_start_ms -= 1
+        if requested_end_ms is not None:
+            requested_end_ms -= 1
+    first_requested, last_requested = utc_month_window(
+        requested_start_ms, requested_end_ms, on_close=on_close
+    )
+    start = first if first_requested is None else min(first, first_requested)
+    end = last if last_requested is None else max(last, last_requested)
+    gap_count = int(start < first) + int(end > last)
+    longest_months = max(first - start, end - last)
+    longest_ms = max(
+        utc_month_timestamp(first, on_close=on_close)
+        - utc_month_timestamp(start, on_close=on_close),
+        utc_month_timestamp(end, on_close=on_close)
+        - utc_month_timestamp(last, on_close=on_close),
+    )
+    for left, right in pairwise(months):
+        distance = right - left
+        gap_count += distance > 1
+        longest_months = max(longest_months, distance)
+        longest_ms = max(longest_ms, closes_by_month[right] - closes_by_month[left])
+    return gap_count, longest_ms, float(longest_months), len(months) / (end - start + 1)
+
+
 def describe_candle_coverage(
     *,
     symbol: str,
@@ -177,13 +240,23 @@ def describe_candle_coverage(
         and len(available_candles) == len(used_candles)
     )
     duration_ms = max(0, int((used_end or 0) - (used_start or 0))) if used_start is not None and used_end is not None else 0
-    gap_count, largest_gap_ms, largest_gap_intervals, coverage_ratio = _gap_stats(
-        used_candles,
-        expected_ms,
-        requested_start_ms=requested_start_ms if interval != "1M" else None,
-        requested_end_ms=requested_end_ms if interval != "1M" else None,
-        requested_window_clock=requested_window_clock,
-    )
+    if interval == "1M":
+        gap_count, largest_gap_ms, largest_gap_intervals, coverage_ratio = (
+            _monthly_gap_stats(
+                used_candles,
+                requested_start_ms=requested_start_ms,
+                requested_end_ms=requested_end_ms,
+                requested_window_clock=requested_window_clock,
+            )
+        )
+    else:
+        gap_count, largest_gap_ms, largest_gap_intervals, coverage_ratio = _gap_stats(
+            used_candles,
+            expected_ms,
+            requested_start_ms=requested_start_ms,
+            requested_end_ms=requested_end_ms,
+            requested_window_clock=requested_window_clock,
+        )
     notes: list[str] = []
     if not used_candles:
         notes.append("no_candles_used")
@@ -221,6 +294,8 @@ def describe_candle_coverage(
     )
     if not full_requested:
         truth_basis += (f"requested_window_applied_to_candle_{requested_window_clock}",)
+    if interval == "1M":
+        truth_basis += ("monthly_coverage_counted_from_utc_candle_open_month",)
     return DataCoverageReport(
         symbol=str(symbol or "").upper(),
         market_type=str(market_type or "").lower(),

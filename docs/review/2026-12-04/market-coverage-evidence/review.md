@@ -89,7 +89,7 @@ Three regressions failed on the parent revision. Source Python 3.13,
 locked Python 3.11 and installed Python 3.14 each passed all 342 tests, with
 all 42 changed executable lines covered. The built wheel matched 614
 application modules from the source distribution. Monthly windows retain
-the previous nominal-cadence calculation pending calendar-aware coverage.
+the previous nominal-cadence calculation at this checkpoint.
 
 On 250,000 synthetic ordered one-second candles, the full-history report
 matched the parent field for field. On this host, median runtime across
@@ -104,3 +104,35 @@ describes coverage reporting on that input.
 | Coverage report blob | `9fac862d54c1c09cafd9ca0216d8dec55c6b0c53` |
 | Optimization evidence blob | `c532f8c289458cd4d8d32add58d307a320d67d7d` |
 | Allocation and runtime receipt | `4e12c3dbf734f96e6fe417057ab957fc8c1dc66c3e08db2a7be454f7b17bee51` |
+
+## UTC monthly candles
+
+Binance's dated Spot reference lists `1M` separately and distinguishes the
+candle start and close in its UTC stream. Its example uses an inclusive
+last-millisecond close. The report counts UTC months from the recorded
+opens, then applies bounds on the clock used to select the window. It also
+accepts local files whose retained close timestamps consistently equal the
+next month's open. The nominal 30-day duration remains a planning value.
+[Binance Spot stream reference](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/web-socket-streams.md#klinecandlestick-streams-for-utc)
+
+1. Retain January and March 2023. Verify that February contributes one
+   gap and the fraction is `2 / 3` despite the 59-day close-to-close change.
+2. Retain March 2024 inside a window covering the February through April
+   closes. Verify two missing slots and a fraction of `1 / 3`. Bound the
+   request to March and verify full coverage.
+3. Use a start on February 2 with open-time selection. Verify the February
+   open falls outside the request. Repeat with an exclusive-close file
+   and confirm the original close timestamp remains in the report.
+
+Four cases failed on the parent revision. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed all 364 tests. All 55
+changed executable lines were covered. The built wheel matched 614
+application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `e3eeb7f1866f1d476edd26ff99d568fc8bf8452a581d711a36e7c2c2f6acb4f3` |
+| Source distribution SHA-256 | `523bebde966d250169bade528d2923e7180c56b6d995b39466df3427865c401a` |
+| Coverage report blob | `535d60d35e0c69ac146b9e3f528ab5a7d17bf1e0` |
+| Interval helpers blob | `cf95b5729f917ca193bd7b9431e4fecd68b66b40` |
+| Official reference receipt | `57e09bad262091ab934f2d80778bc6868285c3a1c72cee95af2c9a7777c1e69a` |

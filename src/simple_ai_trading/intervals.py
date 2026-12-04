@@ -17,7 +17,12 @@ with ``-1120`` (invalid interval) and that is not a contract we want to tolerate
 
 from __future__ import annotations
 
+from calendar import monthrange
+from datetime import date, timedelta
 from typing import Iterable
+
+_UNIX_EPOCH = date(1970, 1, 1)
+_MS_PER_DAY = 86_400_000
 
 SPOT_INTERVALS: tuple[str, ...] = (
     "1s",
@@ -160,11 +165,76 @@ def interval_minutes(interval: str) -> int:
 
 
 def interval_milliseconds(interval: str) -> int:
-    """Exact millisecond duration for a Binance kline interval."""
+    """Return the nominal duration of a Binance candle interval.
+
+    Args:
+        interval: Case-sensitive Binance candle interval.
+
+    Returns:
+        Milliseconds per interval. Monthly candles use 30 days for planning.
+
+    Raises:
+        ValueError: The interval is unknown.
+    """
 
     if interval not in _MILLISECONDS_BY_INTERVAL:
         raise ValueError(f"Unknown interval: {interval!r}")
     return _MILLISECONDS_BY_INTERVAL[interval]
+
+
+def utc_month_index(timestamp_ms: int) -> int:
+    """Identify the Gregorian UTC month that contains an epoch timestamp.
+
+    Args:
+        timestamp_ms: Epoch milliseconds in the supported date range.
+
+    Returns:
+        A consecutive month index suitable for counting calendar slots.
+    """
+    day = _UNIX_EPOCH + timedelta(days=timestamp_ms // _MS_PER_DAY)
+    return day.year * 12 + day.month - 1
+
+
+def utc_month_timestamp(month_index: int, *, on_close: bool) -> int:
+    """Return the boundary timestamp for a UTC monthly candle slot.
+
+    Args:
+        month_index: Consecutive month index from utc_month_index.
+        on_close: Choose the last millisecond instead of the first millisecond.
+
+    Returns:
+        The requested month's open or inclusive close in epoch milliseconds.
+    """
+    year, month0 = divmod(month_index, 12)
+    month = month0 + 1
+    open_ms = (date(year, month, 1) - _UNIX_EPOCH).days * _MS_PER_DAY
+    return (
+        open_ms + monthrange(year, month)[1] * _MS_PER_DAY - 1 if on_close else open_ms
+    )
+
+
+def utc_month_window(
+    start_ms: int | None, end_ms: int | None, *, on_close: bool
+) -> tuple[int | None, int | None]:
+    """Project a timestamp window onto its included UTC monthly candle slots.
+
+    Args:
+        start_ms: Inclusive lower bound in epoch milliseconds, if supplied.
+        end_ms: Inclusive upper bound in epoch milliseconds, if supplied.
+        on_close: Use inclusive close timestamps when selecting slots.
+
+    Returns:
+        The first and last eligible month indexes. An omitted bound stays None.
+        If the last index precedes the first, the bounded window has no slot.
+    """
+    first = last = None
+    if start_ms is not None:
+        first = utc_month_index(start_ms)
+        first += utc_month_timestamp(first, on_close=on_close) < start_ms
+    if end_ms is not None:
+        last = utc_month_index(end_ms)
+        last -= utc_month_timestamp(last, on_close=on_close) > end_ms
+    return first, last
 
 
 def minutes_between(start_ms: int, end_ms: int) -> int:

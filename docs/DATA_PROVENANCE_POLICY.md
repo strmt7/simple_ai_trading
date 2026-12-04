@@ -102,6 +102,12 @@ and records the observed close span. Repeated closes count once in the
 coverage fraction. An empty window reports zero coverage and failed
 integrity. [Window verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
 
+For `1M` reports, count Gregorian UTC months using candle opens as slot
+identities. Apply each bound on the selected open or close clock. A local
+file that consistently records the next month's open as its close uses
+those recorded boundaries. The report retains the original timestamps.
+[Monthly verification](review/2026-12-04/market-coverage-evidence/review.md#utc-monthly-candles)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
