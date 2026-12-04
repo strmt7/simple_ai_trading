@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -158,6 +159,63 @@ def test_archive_receipt_rejects_an_unowned_outcome(tmp_path: Path) -> None:
         assert store.complete_archive_file(**outcome, attempt_id="import")
         assert not store.complete_archive_file(**outcome, attempt_id="import")
         assert store.archive_file_status(url) == "complete"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("open_time", 1_000.5),
+        ("close_time", 999),
+        ("trade_count", True),
+        ("quote_volume", -0.5),
+    ],
+)
+def test_market_data_store_rejects_an_invalid_candle_before_the_first_write(
+    tmp_path: Path,
+    field: str,
+    value: object,
+) -> None:
+    first = Candle(0, 100, 101, 99, 100, 1, 999)
+    second = replace(first, open_time=1000, close_time=1999)
+    malformed = replace(second, **{field: value})
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        with pytest.raises(ValueError, match="invalid candle row 2"):
+            store.upsert_candles("BTCUSDC", "spot", "1s", [first, malformed])
+        assert store.fetch_candles("BTCUSDC", "spot", "1s") == []
+
+
+def test_market_data_store_rejects_an_inexact_candle_ingestion_clock(
+    tmp_path: Path,
+) -> None:
+    candle = Candle(0, 100, 101, 99, 100, 1, 999)
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        with pytest.raises(ValueError, match="candle ingestion time"):
+            store.upsert_candles("BTCUSDC", "spot", "1s", [candle], ingested_at_ms=12.5)
+        assert store.fetch_candles("BTCUSDC", "spot", "1s") == []
+
+
+def test_market_data_store_rolls_back_a_failed_candle_batch(tmp_path: Path) -> None:
+    first = Candle(0, 100, 101, 99, 100, 1, 999)
+    rejected = replace(first, open_time=1000, close_time=1999)
+    later = replace(first, open_time=2000, close_time=2999)
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        connection = store.connect()
+        connection.executescript(
+            """
+            CREATE TRIGGER reject_test_candle BEFORE INSERT ON candles
+            WHEN NEW.open_time = 1000
+            BEGIN
+                SELECT RAISE(ABORT, 'fixture rejected the second candle');
+            END;
+            """
+        )
+        with pytest.raises(
+            sqlite3.IntegrityError, match="fixture rejected the second candle"
+        ):
+            store.upsert_candles("BTCUSDC", "spot", "1s", [first, rejected])
+        assert not connection.in_transaction
+        assert store.upsert_candles("BTCUSDC", "spot", "1s", [later]) == 1
+        assert store.fetch_candles("BTCUSDC", "spot", "1s") == [later]
 
 
 def test_market_data_store_null_open_time_does_not_change_coverage(

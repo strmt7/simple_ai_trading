@@ -1144,3 +1144,43 @@ errors or skips. All 21 measured application lines had coverage and all
 | Source JUnit SHA-256 | `30d1477cd5fe682e20e0207368f2238e3d0dce894bff5c1570a6a60d66ccde99` |
 | Wheel SHA-256 | `d2fcaf2d357f8acf7523f2150927a43520a705131ab4020e6fb4bc6a0759703f` |
 | Sdist SHA-256 | `e33ef808a6986889bebdd077119e70b210bc78f63fbef2de8064fe1a7e15c4be` |
+
+## Validate and commit candle batches atomically
+
+The SQLite candle writer validates its incoming rows before issuing
+SQL. The batch and any native archive links commit in the same
+transaction. The shared validator checks ordered candle clocks,
+coherent finite prices, nonnegative volumes and exact trade counts.
+An explicit ingestion timestamp uses the same integer storage bounds
+as archived clocks.
+[Python SQLite transaction control](https://docs.python.org/3.14/library/sqlite3.html#how-to-use-the-connection-context-manager)
+
+1. Place an invalid candle after a valid candle. Repeat with a
+   fractional open, a reversed close, a boolean trade count and
+   negative quote volume. Verify rejection before either row is stored.
+2. Supply a fractional ingestion time and verify it is rejected
+   before the candle is stored.
+3. Have SQLite reject the second insert after accepting the first.
+   Verify that the transaction is closed after the error. Write a new
+   valid candle through the same connection and check that only the
+   new candle is retained.
+
+The parent accepted the malformed fields and kept the failed insert's
+prefix pending on the connection. Five 15,000-row archive imports per
+version preserved the same stored counts. Median wall times were
+209 ms on the parent and 201 ms with batch validation, with overlapping
+samples.
+
+The final scope passed 268 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel. Each run had zero
+failures, errors or skips. All 11 measured application lines had
+coverage. All 617 wheel modules matched the staged source.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| SQLite market store Git blob | `22ecf51dee16a9271202ab55523f3c80eb1f4ce0` |
+| Python SQLite retained source SHA-256 | `bac434979547112da3fe9ff2f9346382a309a5c72970b7d85484016b693bb165` |
+| Synthetic timing SHA-256 | `8a10938d093cd56563bc2ec24872130611e858330daede5024f6b3e0c195fb80` |
+| Source JUnit SHA-256 | `1e8c4486b8e5c0340dbad8973cb5e27e8969c5b4c69fb5df892b7ce0a36bf013` |
+| Wheel SHA-256 | `433bff4154e777abfcc6376725847b256db2cad7a83af4d3431fa453bbdaa33f` |
+| Sdist SHA-256 | `e51f4558c60373f1997379bb786d0221ae38de1d90672031b79079e186f5f354` |

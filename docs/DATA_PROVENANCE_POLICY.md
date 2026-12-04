@@ -284,6 +284,11 @@ with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.
 [Candle field verification](review/2026-12-04/market-coverage-evidence/review.md#validate-native-candle-fields-before-storage)
 
+The SQLite candle writer validates the entire batch and its exact
+ingestion clock before writing. If SQLite rejects a later row, the
+writer rolls back the batch and leaves the connection ready to retry.
+[Atomic candle write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-commit-candle-batches-atomically)
+
 Local candle JSON can carry quote volume, trade count, and taker-buy
 base and quote volumes. Backtests, evaluation and training preserve those
 fields when present. Omitted native fields default to zero in older files.

@@ -21,6 +21,7 @@ from .intervals import (
     utc_month_window,
 )
 from .market_data import (
+    candle_fields_are_valid,
     parse_aggregate_trade_amounts,
     parse_aggregate_trade_flag,
     parse_market_amount,
@@ -870,94 +871,107 @@ class MarketDataStore:
         ingested_at_ms: int | None = None,
         archive_origin_id: int | None = None,
     ) -> int:
-        """Persist candle updates for one market series.
+        """Validate and persist one candle batch as a single SQLite write.
 
         Args:
             symbol: Exchange market symbol.
             market_type: Market type associated with the candles.
             interval: Binance candle interval.
-            candles: Normalized candle rows in epoch milliseconds.
+            candles: Candle rows with exact millisecond clocks and trade counts,
+                coherent finite prices and nonnegative volumes.
             source: Provenance label recorded with each changed row.
-            ingested_at_ms: Optional explicit clock for the retained write.
+            ingested_at_ms: Optional exact UTC millisecond clock for the write.
             archive_origin_id: Identity of the native ZIP producing these observations.
 
         Returns:
             The number of inserted or materially updated candle observations.
+
+        Raises:
+            ValueError: A candle or explicit ingestion clock is invalid.
+            sqlite3.Error: SQLite rejects the batch and rolls back its changes.
         """
         if not candles:
             return 0
-        ingested = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
-        rows = [
-            (
-                symbol.upper(),
-                market_type,
-                interval,
-                int(candle.open_time),
-                float(candle.open),
-                float(candle.high),
-                float(candle.low),
-                float(candle.close),
-                float(candle.volume),
-                int(candle.close_time),
-                float(candle.quote_volume),
-                int(candle.trade_count),
-                float(candle.taker_buy_base_volume),
-                float(candle.taker_buy_quote_volume),
-                source,
-                ingested,
+        ingested = (
+            self._now_ms()
+            if ingested_at_ms is None
+            else parse_market_integer(ingested_at_ms, field="candle ingestion time")
+        )
+        symbol = symbol.upper()
+        rows = []
+        for row_number, candle in enumerate(candles, start=1):
+            if not isinstance(candle, Candle) or not candle_fields_are_valid(candle):
+                raise ValueError(f"invalid candle row {row_number}")
+            rows.append(
+                (
+                    symbol,
+                    market_type,
+                    interval,
+                    int(candle.open_time),
+                    float(candle.open),
+                    float(candle.high),
+                    float(candle.low),
+                    float(candle.close),
+                    float(candle.volume),
+                    int(candle.close_time),
+                    float(candle.quote_volume),
+                    int(candle.trade_count),
+                    float(candle.taker_buy_base_volume),
+                    float(candle.taker_buy_quote_volume),
+                    source,
+                    ingested,
+                )
             )
-            for candle in candles
-        ]
         conn = self.connect()
         before_changes = conn.total_changes
-        conn.executemany(
-            """
-            INSERT INTO candles (
-                symbol, market_type, interval, open_time, open, high, low, close, volume,
-                close_time, quote_volume, trade_count, taker_buy_base_volume,
-                taker_buy_quote_volume, source, ingested_at_ms
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(symbol, market_type, interval, open_time) DO UPDATE SET
-                open=excluded.open,
-                high=excluded.high,
-                low=excluded.low,
-                close=excluded.close,
-                volume=excluded.volume,
-                close_time=excluded.close_time,
-                quote_volume=excluded.quote_volume,
-                trade_count=excluded.trade_count,
-                taker_buy_base_volume=excluded.taker_buy_base_volume,
-                taker_buy_quote_volume=excluded.taker_buy_quote_volume,
-                source=excluded.source,
-                archive_origin_id=NULL,
-                ingested_at_ms=excluded.ingested_at_ms
-            WHERE
-                candles.open IS NOT excluded.open OR
-                candles.high IS NOT excluded.high OR
-                candles.low IS NOT excluded.low OR
-                candles.close IS NOT excluded.close OR
-                candles.volume IS NOT excluded.volume OR
-                candles.close_time IS NOT excluded.close_time OR
-                candles.quote_volume IS NOT excluded.quote_volume OR
-                candles.trade_count IS NOT excluded.trade_count OR
-                candles.taker_buy_base_volume IS NOT excluded.taker_buy_base_volume OR
-                candles.taker_buy_quote_volume IS NOT excluded.taker_buy_quote_volume OR
-                candles.source IS NOT excluded.source
-            """,
-            rows,
-        )
-        changed_rows = max(0, conn.total_changes - before_changes)
-        if archive_origin_id is not None:
+        with conn:
             conn.executemany(
                 """
-                UPDATE candles SET archive_origin_id = ?
-                WHERE symbol = ? AND market_type = ? AND interval = ? AND open_time = ?
-                  AND archive_origin_id IS NOT ?
+                INSERT INTO candles (
+                    symbol, market_type, interval, open_time, open, high, low, close, volume,
+                    close_time, quote_volume, trade_count, taker_buy_base_volume,
+                    taker_buy_quote_volume, source, ingested_at_ms
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, market_type, interval, open_time) DO UPDATE SET
+                    open=excluded.open,
+                    high=excluded.high,
+                    low=excluded.low,
+                    close=excluded.close,
+                    volume=excluded.volume,
+                    close_time=excluded.close_time,
+                    quote_volume=excluded.quote_volume,
+                    trade_count=excluded.trade_count,
+                    taker_buy_base_volume=excluded.taker_buy_base_volume,
+                    taker_buy_quote_volume=excluded.taker_buy_quote_volume,
+                    source=excluded.source,
+                    archive_origin_id=NULL,
+                    ingested_at_ms=excluded.ingested_at_ms
+                WHERE
+                    candles.open IS NOT excluded.open OR
+                    candles.high IS NOT excluded.high OR
+                    candles.low IS NOT excluded.low OR
+                    candles.close IS NOT excluded.close OR
+                    candles.volume IS NOT excluded.volume OR
+                    candles.close_time IS NOT excluded.close_time OR
+                    candles.quote_volume IS NOT excluded.quote_volume OR
+                    candles.trade_count IS NOT excluded.trade_count OR
+                    candles.taker_buy_base_volume IS NOT excluded.taker_buy_base_volume OR
+                    candles.taker_buy_quote_volume IS NOT excluded.taker_buy_quote_volume OR
+                    candles.source IS NOT excluded.source
                 """,
-                ((archive_origin_id, *row[:4], archive_origin_id) for row in rows),
+                rows,
             )
-        conn.commit()
+            changed_rows = max(0, conn.total_changes - before_changes)
+            if archive_origin_id is not None:
+                conn.executemany(
+                    """
+                    UPDATE candles SET archive_origin_id = ?
+                    WHERE symbol = ? AND market_type = ? AND interval = ? AND open_time = ?
+                      AND archive_origin_id IS NOT ?
+                    """,
+                    ((archive_origin_id, *row[:4], archive_origin_id) for row in rows),
+                )
         return changed_rows
 
     def fetch_candles(

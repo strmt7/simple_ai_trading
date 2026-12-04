@@ -647,6 +647,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify that the receipt identifies its member and row, committed
    valid chunks survive, and strict health excludes the failed attempt.
    [Native kline row validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-native-kline-records-before-completion)
+   Repeat direct candle storage with invalid fields and with a SQLite
+   failure during the second row. Verify that both reject the batch and
+   a valid retry on the same connection retains only its intended rows.
+   [Atomic candle write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-commit-candle-batches-atomically)
    Replace an aggregate trade's maker or best-match flag with unrecognized
    text. Verify the record cannot alter inferred taker volume.
    [Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
