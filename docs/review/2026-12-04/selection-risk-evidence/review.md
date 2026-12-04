@@ -222,3 +222,30 @@ fingerprint fixtures passed across the extraction.
 | Source distribution SHA-256 | `29c0572799e5fecb77814d6c3b2e54139af5135201d85abc878bfaeb9dd33d96` |
 | Shared numeric and walk-forward evidence blob | `fc3f53c7633f279ea61f90d7b9b0fbb323602f4e` |
 | Selection-risk evidence blob | `984d620c840db8788b90e70165348ca97598991e` |
+
+## Candidate search metadata in saved models
+
+The candidate search check requires an integer candidate count, a text
+label identifying the selected candidate, and a finite numeric score.
+Loading a saved model uses legacy defaults for unavailable candidate
+evidence. Readiness applies the same type checks to a model already in
+memory. A policy that requires candidate search blocks when those fields
+cannot support it. An optional candidate search still reports a warning.
+
+The regression cases covered fractional and textual counts, a numeric
+candidate label, and boolean and textual scores. Each case was exercised
+both in memory and through the saved model path. The saved model cases
+started with verified terminal fingerprints from a valid model.
+
+All ten malformed cases reproduced incorrect acceptance on the parent
+revision. Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed all 393 tests, with all 11 changed executable lines covered.
+The built wheel matched 614 application modules from the source distribution.
+The accepted prompt and financial fingerprint fixtures passed.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `2e255982231bee788a4495497d10057737008683c7ba875e4c44ce7ed41b694a` |
+| Source distribution SHA-256 | `859a57fc257c381b4e737dd3c15879f28d7b1e5a74a3b8dd1b6fd6403db2c177` |
+| Model loader blob | `c81c6187fbeb115e733d7d5e5ec161bda69e1441` |
+| Readiness blob | `4770cb78a191ef5f0c6dace07238511fde209fda` |

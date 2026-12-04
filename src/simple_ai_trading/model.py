@@ -17,6 +17,7 @@ from .compute import (
     torch_device_for_backend,
 )
 from .features import FEATURE_VERSION, ModelRow, feature_dimension as _feature_dimension
+from .model_evidence import evidence_integer, evidence_number
 from .storage import write_json_atomic
 from .strategy_overrides import StrategyOverrideValue, clean_strategy_overrides
 from .threshold_counts import ThresholdCounts
@@ -3818,6 +3819,17 @@ def load_model(
     expected_feature_dim: int | None = None,
     expected_feature_signature: str | None = None,
 ) -> TrainedModel:
+    """Load a persisted model and check its feature contract.
+
+    Args:
+        path: File containing the serialized model JSON.
+        expected_feature_version: Required feature version, or None for any version.
+        expected_feature_dim: Required feature vector size, if specified.
+        expected_feature_signature: Required feature signature, if specified.
+
+    Returns:
+        The loaded model with legacy defaults for unavailable candidate evidence.
+    """
     payload = json.loads(path.read_text(encoding="utf-8"))
     model_version = payload.get("feature_version")
     if not isinstance(model_version, str) or not model_version:
@@ -3862,6 +3874,8 @@ def load_model(
     if len(weights) != dim:
         raise ModelLoadError("Model payload weights length does not match feature_dim")
 
+    candidate_count = evidence_integer(payload.get("model_candidate_count"))
+    candidate_name = payload.get("model_selected_candidate")
     return TrainedModel(
         weights=list(float(w) for w in weights),
         bias=float(payload["bias"]),
@@ -4023,13 +4037,13 @@ def load_model(
         feature_stats_backend_device=str(payload.get("feature_stats_backend_device", "cpu") or "cpu"),
         feature_stats_backend_reason=str(payload.get("feature_stats_backend_reason", "") or ""),
         model_family=str(payload.get("model_family", "advanced_logistic") or "advanced_logistic"),
-        model_candidate_count=max(1, int(payload.get("model_candidate_count", 1) or 1)),
-        model_selected_candidate=str(payload.get("model_selected_candidate", "default") or "default"),
-        model_selection_score=(
-            float(payload["model_selection_score"])
-            if payload.get("model_selection_score") is not None
-            else None
+        model_candidate_count=max(1, candidate_count or 1),
+        model_selected_candidate=(
+            candidate_name
+            if isinstance(candidate_name, str) and candidate_name
+            else "default"
         ),
+        model_selection_score=evidence_number(payload.get("model_selection_score")),
         round_candidate_diagnostics=[
             dict(item)
             for item in payload.get("round_candidate_diagnostics", [])

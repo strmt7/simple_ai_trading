@@ -12,7 +12,7 @@ from .financial_sanity import build_model_financial_sanity_report
 from .microstructure_data import MICROSTRUCTURE_SCHEMA_VERSION
 from .meta_label import validate_enabled_meta_label_policy
 from .model import ModelLoadError, TrainedModel, load_model
-from .model_evidence import walk_forward_gate_passed
+from .model_evidence import evidence_integer, evidence_number, walk_forward_gate_passed
 from .selection_risk_evidence import SelectionRiskEvidence, selection_overfit_issues
 from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
@@ -513,11 +513,15 @@ def build_model_readiness_report(
                 )
 
     required_candidates = _int_at_least(min_model_candidates, 2, 2)
-    candidate_count = _int_at_least(getattr(model, "model_candidate_count", 1), 1, 1)
-    selected_candidate = str(getattr(model, "model_selected_candidate", "") or "").strip()
-    selection_score = _finite(getattr(model, "model_selection_score", None))
+    candidate_count = evidence_integer(getattr(model, "model_candidate_count", None))
+    candidate_name = getattr(model, "model_selected_candidate", None)
+    selected_candidate = (
+        candidate_name.strip() if isinstance(candidate_name, str) else ""
+    )
+    selection_score = evidence_number(getattr(model, "model_selection_score", None))
     candidate_ok = (
-        candidate_count >= required_candidates
+        candidate_count is not None
+        and candidate_count >= required_candidates
         and selected_candidate
         and selected_candidate.lower() not in {"default", "single"}
         and selection_score is not None
@@ -535,7 +539,9 @@ def build_model_readiness_report(
         )
     else:
         reasons: list[str] = []
-        if candidate_count < required_candidates:
+        if candidate_count is None:
+            reasons.append("candidates=missing or invalid")
+        elif candidate_count < required_candidates:
             reasons.append(f"candidates={candidate_count}<{required_candidates}")
         if not selected_candidate or selected_candidate.lower() in {"default", "single"}:
             reasons.append(f"selected={selected_candidate or 'missing'}")
@@ -548,7 +554,7 @@ def build_model_readiness_report(
                 "single/default candidate evidence only"
                 if not reasons
                 else "insufficient candidate search evidence: " + ", ".join(reasons),
-                metric=candidate_count,
+                metric=candidate_count if candidate_count is not None else "missing",
                 limit=f">={required_candidates}",
             )
         )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from simple_ai_trading.model import TrainedModel, serialize_model
@@ -337,6 +339,67 @@ def test_model_readiness_can_require_multi_candidate_evidence() -> None:
     )
     with pytest.raises(ModelPromotionError, match="model candidate search"):
         assert_model_promoted(model, require_model_candidate_search=True, min_model_candidates=2)
+
+
+@pytest.mark.parametrize("saved", [False, True])
+@pytest.mark.parametrize(
+    ("field", "valid", "malformed"),
+    [
+        ("model_candidate_count", 3, 3.5),
+        ("model_candidate_count", 3, "3"),
+        ("model_selected_candidate", "17", 17),
+        ("model_selection_score", 1.0, True),
+        ("model_selection_score", 0.4, "0.4"),
+    ],
+)
+def test_required_candidate_search_preserves_evidence_types(
+    tmp_path, saved, field, valid, malformed
+) -> None:
+    model = _model()
+    setattr(model, field, valid)
+    terminal = model.selection_risk["terminal_holdout"]
+    terminal["reservation"]["model_fingerprint"] = terminal_model_fingerprint(model)
+    if saved:
+        path = tmp_path / "model.json"
+        serialize_model(model, path)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload[field] = malformed
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        report = load_model_readiness_report(path, require_model_candidate_search=True)
+    else:
+        setattr(model, field, malformed)
+        report = build_model_readiness_report(
+            model, require_model_candidate_search=True
+        )
+
+    assert not report.allowed
+    assert any(
+        check.label == "model candidate search" and check.status == "block"
+        for check in report.checks
+    )
+
+
+def test_legacy_model_with_no_candidate_search_loads_with_a_warning(tmp_path) -> None:
+    path = tmp_path / "model.json"
+    serialize_model(_model(promoted=False), path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    for field in (
+        "model_candidate_count",
+        "model_selected_candidate",
+        "model_selection_score",
+    ):
+        del payload[field]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    report = load_model_readiness_report(
+        path, require_selection_risk=False, require_execution_validation=False
+    )
+
+    assert report.allowed
+    assert any(
+        check.label == "model candidate search" and check.status == "warn"
+        for check in report.checks
+    )
 
 
 def test_model_readiness_can_require_accelerator_evidence() -> None:
