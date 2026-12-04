@@ -182,6 +182,31 @@ def interval_milliseconds(interval: str) -> int:
     return _MILLISECONDS_BY_INTERVAL[interval]
 
 
+def fixed_candle_window_edges(
+    first_ms: int,
+    last_ms: int,
+    *,
+    interval_ms: int,
+    start_ms: int | None,
+    end_ms: int | None,
+) -> tuple[int, int]:
+    """Count complete candle steps between observations and request bounds.
+
+    Args:
+        first_ms: Earliest observed timestamp in the window's clock.
+        last_ms: Latest observed timestamp in the same clock.
+        interval_ms: Positive fixed candle cadence in milliseconds.
+        start_ms: Inclusive lower bound in that clock, if supplied.
+        end_ms: Inclusive upper bound in that clock, if supplied.
+
+    Returns:
+        The numbers of missing candles at the leading and trailing edges.
+    """
+    leading = 0 if start_ms is None else max(0, (first_ms - start_ms) // interval_ms)
+    trailing = 0 if end_ms is None else max(0, (end_ms - last_ms) // interval_ms)
+    return leading, trailing
+
+
 def utc_month_index(timestamp_ms: int) -> int:
     """Identify the Gregorian UTC month that contains an epoch timestamp.
 

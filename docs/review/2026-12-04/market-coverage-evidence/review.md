@@ -136,3 +136,33 @@ application modules from the source distribution.
 | Coverage report blob | `535d60d35e0c69ac146b9e3f528ab5a7d17bf1e0` |
 | Interval helpers blob | `cf95b5729f917ca193bd7b9431e4fecd68b66b40` |
 | Official reference receipt | `57e09bad262091ab934f2d80778bc6868285c3a1c72cee95af2c9a7777c1e69a` |
+
+## SQLite history health
+
+SQLite computes fixed-cadence edge counts from the observed open-time
+phase. Its expected count includes whole missing edge slots. Monthly
+history uses UTC month opens, including windows with an eligible slot
+and no rows. The pre-training health report consumes these calculations.
+
+1. Retain one-minute opens at 120,000 and 180,000 ms. Request the inclusive
+   range from 90,000 to 210,000 ms. Verify two expected opens, zero missing
+   slots and full coverage.
+2. Retain January and March 2023 monthly opens. Verify three expected
+   months and one missing month. Repeat across February 2024 and confirm
+   the missing leap-month slot is counted.
+3. Request an empty February window from the first to February 29 and
+   confirm one missing open. Move the start to February 2 and verify the
+   expected slot count is zero.
+
+Three regressions failed on the parent revision. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed all 287 tests.
+All 27 changed executable lines were covered. The built wheel matched
+614 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `4988c379e41fc0da1b7aa71a9de4a1ec37177a05d049c985cbd5182ea7fa176a` |
+| Source distribution SHA-256 | `ccf204226465e4156570c99766bd63fe5cea195f3b1eb4bb8d43db8bf16639e5` |
+| SQLite market store blob | `58271f0ad9d4b7bdb3a442dc166cd04c714dbfc2` |
+| Coverage report blob | `df43a3c9057268275fcc3b97177d968cf74c2801` |
+| Interval helpers blob | `84525f40062d9e78354ffd3a2ba2f2fb73e7923a` |

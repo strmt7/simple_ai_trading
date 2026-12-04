@@ -9,6 +9,7 @@ from typing import Literal, Sequence
 
 from .api import Candle
 from .intervals import (
+    fixed_candle_window_edges,
     interval_milliseconds,
     utc_month_index,
     utc_month_timestamp,
@@ -106,15 +107,12 @@ def _gap_stats(
             first_in_window = min(int(candle.open_time) for candle in candles)
         if requested_end_ms is not None:
             last_in_window = max(int(candle.open_time) for candle in candles)
-    leading = (
-        0
-        if requested_start_ms is None
-        else max(0, (first_in_window - requested_start_ms) // expected_ms)
-    )
-    trailing = (
-        0
-        if requested_end_ms is None
-        else max(0, (requested_end_ms - last_in_window) // expected_ms)
+    leading, trailing = fixed_candle_window_edges(
+        first_in_window,
+        last_in_window,
+        interval_ms=expected_ms,
+        start_ms=requested_start_ms,
+        end_ms=requested_end_ms,
     )
     gap_count = int(leading > 0) + int(trailing > 0)
     largest_gap = max(leading, trailing) * expected_ms

@@ -553,6 +553,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    windows on the open and close clocks, including a leap year and a local
    file that records each close at the next open.
    [Monthly calendar verification](review/2026-12-04/market-coverage-evidence/review.md#utc-monthly-candles)
+   Repeat open-time boundary checks against SQLite before training. Include
+   partial fixed-cadence edges and a bounded monthly request with zero
+   eligible opens. [SQLite health verification](review/2026-12-04/market-coverage-evidence/review.md#sqlite-history-health)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

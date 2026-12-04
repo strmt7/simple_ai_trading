@@ -108,6 +108,10 @@ file that consistently records the next month's open as its close uses
 those recorded boundaries. The report retains the original timestamps.
 [Monthly verification](review/2026-12-04/market-coverage-evidence/review.md#utc-monthly-candles)
 
+SQLite history health counts each missing slot. The candle report counts
+contiguous interruptions. Both use whole fixed-cadence edge steps and
+Gregorian UTC month slots. [SQLite verification](review/2026-12-04/market-coverage-evidence/review.md#sqlite-history-health)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

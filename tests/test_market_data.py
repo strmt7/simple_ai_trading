@@ -2,6 +2,8 @@
 
 import json
 import os
+from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -327,6 +329,78 @@ def test_market_data_store_reports_coverage_gaps(tmp_path) -> None:
     assert quality.expected_count == 4
     assert quality.gap_count == 2
     assert quality.coverage_ratio == 0.5
+
+
+def test_market_data_store_excludes_partial_cadence_steps_at_window_edges(
+    tmp_path: Path,
+) -> None:
+    with MarketDataStore(tmp_path / "partial-edges.sqlite") as store:
+        store.upsert_candles(
+            "BTCUSDC", "spot", "1m", [_candle(120_000), _candle(180_000)]
+        )
+        quality = store.coverage_quality(
+            "BTCUSDC", "spot", "1m", 60_000, start_ms=90_000, end_ms=210_000
+        )
+
+    assert quality.expected_count == 2
+    assert quality.gap_count == 0
+    assert quality.coverage_ratio == 1.0
+
+
+def _utc_ms(year: int, month: int, day: int = 1) -> int:
+    return int(datetime(year, month, day, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def test_market_data_store_counts_missing_utc_month_slots(tmp_path: Path) -> None:
+    with MarketDataStore(tmp_path / "monthly.sqlite") as store:
+        store.upsert_candles(
+            "BTCUSDC",
+            "spot",
+            "1M",
+            [_candle(_utc_ms(2023, 1)), _candle(_utc_ms(2023, 3))],
+        )
+        quality = store.coverage_quality("BTCUSDC", "spot", "1M", 2_592_000_000)
+
+    assert quality.expected_count == 3
+    assert quality.gap_count == 1
+    assert quality.coverage_ratio == 2 / 3
+
+
+def test_market_data_store_projects_open_window_on_utc_month_boundaries(
+    tmp_path: Path,
+) -> None:
+    with MarketDataStore(tmp_path / "monthly-bounds.sqlite") as store:
+        store.upsert_candles("BTCUSDC", "spot", "1M", [_candle(_utc_ms(2024, 3))])
+        quality = store.coverage_quality(
+            "BTCUSDC",
+            "spot",
+            "1M",
+            2_592_000_000,
+            start_ms=_utc_ms(2024, 2),
+            end_ms=_utc_ms(2024, 3, 20),
+        )
+        empty_gap = store.coverage_quality(
+            "BTCUSDC",
+            "spot",
+            "1M",
+            2_592_000_000,
+            start_ms=_utc_ms(2024, 2),
+            end_ms=_utc_ms(2024, 2, 29),
+        )
+        empty_window = store.coverage_quality(
+            "BTCUSDC",
+            "spot",
+            "1M",
+            2_592_000_000,
+            start_ms=_utc_ms(2024, 2, 2),
+            end_ms=_utc_ms(2024, 2, 29),
+        )
+
+    assert quality.expected_count == 2
+    assert quality.gap_count == 1
+    assert quality.coverage_ratio == 0.5
+    assert (empty_gap.expected_count, empty_gap.gap_count) == (1, 1)
+    assert (empty_window.expected_count, empty_window.gap_count) == (0, 0)
 
 
 def test_market_data_store_streams_timestamps_for_coverage_quality(tmp_path) -> None:

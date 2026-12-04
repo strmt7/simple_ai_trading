@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence, cast
 
 from .api import Candle
+from .intervals import fixed_candle_window_edges, utc_month_index, utc_month_window
 
 
 _SQLITE_INTEGER_MIN = -(1 << 63)
@@ -65,6 +66,9 @@ def _empty_coverage_quality(
 ) -> CandleCoverageQuality:
     if interval_ms <= 0 or start_ms is None or end_ms is None:
         expected_count = 0
+    elif coverage.interval == "1M":
+        first, last = utc_month_window(int(start_ms), int(end_ms), on_close=False)
+        expected_count = max(0, cast(int, last) - cast(int, first) + 1)
     else:
         bounded_start = int(start_ms)
         bounded_end = int(end_ms)
@@ -85,12 +89,17 @@ def _missing_candle_count(
     rows: Iterable[Mapping[str, object]],
     *,
     interval_ms: int,
-    span_start: int,
-    span_end: int,
-    first_open_time: int,
-    last_open_time: int,
 ) -> int:
-    missing = max(0, (first_open_time - span_start) // interval_ms)
+    """Count missing fixed-cadence slots between SQLite observations.
+
+    Args:
+        rows: Observations ordered by ascending candle open time.
+        interval_ms: Positive fixed candle cadence in milliseconds.
+
+    Returns:
+        The number of missing candles between observed opens.
+    """
+    missing = 0
     previous: int | None = None
     for row in rows:
         if row["open_time"] is None:
@@ -99,8 +108,42 @@ def _missing_candle_count(
         if previous is not None:
             missing += max(0, ((current - previous) // interval_ms) - 1)
         previous = current
-    missing += max(0, (span_end - last_open_time) // interval_ms)
     return missing
+
+
+def _monthly_coverage_quality(
+    coverage: CandleCoverage,
+    rows: Iterable[Mapping[str, object]],
+    *,
+    start_ms: int | None,
+    end_ms: int | None,
+) -> CandleCoverageQuality:
+    """Measure calendar coverage for a nonempty SQLite monthly series.
+
+    Args:
+        coverage: Observed candle count and first and last open timestamps.
+        rows: Observed candle open timestamps in the requested window.
+        start_ms: Inclusive lower bound on opens, if supplied.
+        end_ms: Inclusive upper bound on opens, if supplied.
+
+    Returns:
+        Coverage with expected, missing and observed UTC month slots.
+    """
+    first = utc_month_index(cast(int, coverage.first_open_time))
+    last = utc_month_index(cast(int, coverage.last_open_time))
+    first_requested, last_requested = utc_month_window(start_ms, end_ms, on_close=False)
+    span_start = first if first_requested is None else min(first, first_requested)
+    span_end = last if last_requested is None else max(last, last_requested)
+    observed_months = {
+        utc_month_index(int(cast(Any, row["open_time"]))) for row in rows
+    }
+    expected_count = max(len(observed_months), span_end - span_start + 1)
+    return CandleCoverageQuality(
+        coverage,
+        expected_count=expected_count,
+        gap_count=expected_count - len(observed_months),
+        coverage_ratio=len(observed_months) / expected_count,
+    )
 
 
 @dataclass(frozen=True)
@@ -836,6 +879,19 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
     ) -> CandleCoverageQuality:
+        """Read SQLite candle coverage against the window's open-time slots.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles.
+            interval: Binance candle interval.
+            interval_ms: Nominal cadence in milliseconds for fixed intervals.
+            start_ms: Inclusive lower bound on opens, if supplied.
+            end_ms: Inclusive upper bound on opens, if supplied.
+
+        Returns:
+            Observed candle coverage, expected slots, missing slots and ratio.
+        """
         coverage = self.coverage(symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms)
         if coverage.count == 0:
             return _empty_coverage_quality(coverage, interval_ms, start_ms, end_ms)
@@ -861,21 +917,28 @@ class MarketDataStore:
             """,
             (symbol.upper(), market_type, interval, window_start, window_end),
         )
+        bounded_start = window_start if start_ms is not None else None
+        bounded_end = window_end if end_ms is not None else None
+        if interval == "1M":
+            return _monthly_coverage_quality(
+                coverage, rows, start_ms=bounded_start, end_ms=bounded_end
+            )
         first_open_time = cast(int, coverage.first_open_time)
         last_open_time = cast(int, coverage.last_open_time)
-        span_start = int(start_ms) if start_ms is not None else first_open_time
-        span_end = int(end_ms) if end_ms is not None else last_open_time
-        missing = _missing_candle_count(
-            rows,
+        leading, trailing = fixed_candle_window_edges(
+            first_open_time,
+            last_open_time,
             interval_ms=interval_ms,
-            span_start=span_start,
-            span_end=span_end,
-            first_open_time=first_open_time,
-            last_open_time=last_open_time,
+            start_ms=bounded_start,
+            end_ms=bounded_end,
         )
-
-        span = max(0, span_end - span_start)
-        expected_count = max(coverage.count, (span // interval_ms) + 1)
+        missing = (
+            _missing_candle_count(rows, interval_ms=interval_ms) + leading + trailing
+        )
+        observed_span = last_open_time - first_open_time
+        expected_count = (
+            max(coverage.count, observed_span // interval_ms + 1) + leading + trailing
+        )
         return CandleCoverageQuality(
             coverage,
             expected_count=expected_count,
