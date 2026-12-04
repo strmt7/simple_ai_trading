@@ -3099,7 +3099,7 @@ def _rows_from_json(path: str, *, require_volume: bool = True) -> list[Candle]:
     return parse_candle_rows(_load_json_candles(path), require_volume=require_volume)
 
 
-def _load_rows_for_command(path: str, *, label: str) -> list | None:
+def _load_rows_for_command(path: str, *, label: str) -> list[Candle] | None:
     try:
         return _rows_from_json(path)
     except (OSError, ValueError) as exc:
@@ -10244,7 +10244,7 @@ def _download_training_candles(
 
 def _load_training_candles(
     args: argparse.Namespace, runtime: RuntimeConfig
-) -> tuple[list | None, str]:
+) -> tuple[list[Candle] | None, str]:
     return data_workflows.load_training_candles(
         args,
         runtime,

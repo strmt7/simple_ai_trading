@@ -165,6 +165,12 @@ upper time bound to enter storage or count toward the row target. The
 reported received count includes all returned candles.
 [Backfill page verification](review/2026-12-04/market-coverage-evidence/review.md#bound-sqlite-backfill-pages-to-their-requests)
 
+`data-sync --background` returns the child PID after publishing it to
+`--pid-file`. The child sends output to `--log-file`. If PID publication
+fails, the launcher stops the owned child and reports the error. A cleanup
+failure reports the child PID so the operator can verify its exit.
+[Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child)
+
 A strict health check requires a checksum-verified archive that completed
 ingestion and supplied at least one candle. The checksum status breakdown
 preserves each recorded ZIP verification result. The completed archive

@@ -1315,3 +1315,39 @@ The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `074a5e25165d60a0643171bf57e61e1f3dc7657e311838f727240e85618156c7` |
 | Wheel SHA-256 | `4be581519d4456b2b9d16c53f591ee6bd784171896a5f66b870defbc7eb727c7` |
 | Source distribution SHA-256 | `40dcf1c2b65d60e730ba421bc333fb31d5482f97feca1765c5257a11bc941268` |
+
+## Publish the background data-sync PID or reap the child
+
+Background data sync publishes the child PID through an atomic local file
+write. If the launch or write fails, the CLI returns two with a diagnostic.
+When the PID cannot be published, the launcher stops and waits for the
+child it just created. A termination timeout triggers a bounded forced
+exit. If exit cannot be confirmed, the diagnostic includes the child PID.
+[Python process API](https://docs.python.org/3.13/library/subprocess.html#popen-objects)
+
+1. Launch a synthetic child with its output directed to the selected log
+   file. Verify the PID receipt contains the new process ID and a newline.
+2. Reject a launch before a child exists. Verify any prior PID receipt
+   stays readable and the launch error reaches the terminal.
+3. Make the receipt destination unwritable after a synthetic child starts.
+   Verify the CLI reaps the child, including the forced exit after a
+   timeout. Verify a cleanup failure includes the PID and error.
+4. Request training data in automatic mode with an absent local file.
+   Verify the database supplies the selected series. Provide a malformed
+   local file and verify its parse error remains visible.
+
+The baseline raised an unhandled error in all four launch and publication
+failure cases. An inert real POSIX subprocess exited and was reaped when
+PID publication failed. Source Python 3.13, locked Python 3.11 and
+installed Python 3.14 each passed 105 cases with zero failures,
+errors or skips. All 28 changed executable lines had coverage.
+The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Data workflows Git blob | `79eac48883e65541c49f319ed3a1775610c2d973` |
+| CLI Git blob | `1733c38963de97496f270f97ce81522360f8aaee` |
+| Baseline JUnit SHA-256 | `79454d2832e50952c5431b4626de796c5b1e7e2e11e97dcdf3255ea14a129745` |
+| Source JUnit SHA-256 | `6fa6ec66e445313943c57aaabedf091ad2f0bce3cb9638bdf67ab5ef5887068e` |
+| Wheel SHA-256 | `985f03a73a351e71b5e6d77ce1b7242fdb1d3729716be0d8c7fecc22f2d515f0` |
+| Source distribution SHA-256 | `95feb010ba0ff089cad267a5b61ab92247c0753b658130c96da80235bfc7bcbf` |

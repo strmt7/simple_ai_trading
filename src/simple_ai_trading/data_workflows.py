@@ -22,19 +22,61 @@ from .data_downloader import (
 )
 from .market_data import Candle, collect_closed_candles
 from .market_store import MarketDataStore
-from .storage import write_json_atomic
+from .storage import write_bytes_atomic, write_json_atomic
 from .types import RuntimeConfig
 
 
 class BackgroundProcess(Protocol):
+    """Direct child process owned by a background data-sync launch."""
+
     pid: int
+
+    def terminate(self) -> None:
+        """Ask the child to exit."""
+
+    def kill(self) -> None:
+        """Force the child to exit after a termination timeout."""
+
+    def wait(self, *, timeout: float) -> int:
+        """Wait for the child exit within a time budget.
+
+        Args:
+            timeout: Maximum wait in seconds.
+
+        Returns:
+            The child's exit code.
+
+        Raises:
+            subprocess.TimeoutExpired: The child did not exit within the budget.
+        """
 
 
 def runtime_with_market(runtime: RuntimeConfig, market_type: str) -> RuntimeConfig:
+    """Create a market-specific copy of the active runtime configuration.
+
+    Args:
+        runtime: Profile providing the existing runtime settings.
+        market_type: Market selected for the new client.
+
+    Returns:
+        A new configuration with the requested market type.
+    """
     return RuntimeConfig(**{**runtime.asdict(), "market_type": market_type})
 
 
 def data_sync_config_from_args(args: argparse.Namespace, runtime: RuntimeConfig) -> MarketDataSyncConfig:
+    """Resolve a data-sync request using the profile defaults.
+
+    Args:
+        args: Parsed market, interval, database and history options.
+        runtime: Profile supplying defaults for the market, symbol and interval.
+
+    Returns:
+        The requested series and its row and batch budgets.
+
+    Raises:
+        ValueError: The symbol is unsupported or a row budget is malformed.
+    """
     market_type = getattr(args, "market", None) or runtime.market_type
     symbol = normalize_symbol(getattr(args, "symbol", None) or runtime.symbol)
     if not is_supported_major_symbol(symbol):
@@ -57,6 +99,19 @@ def start_background_data_sync(
     python_executable: str = sys.executable,
     popen: Callable[..., BackgroundProcess] = subprocess.Popen,
 ) -> int:
+    """Launch a detached data-sync child and publish its PID atomically.
+
+    If writing the PID fails after launch, stop and reap the owned child.
+    If cleanup also fails, print the child's PID for operator follow-up.
+
+    Args:
+        args: Parsed data-sync arguments, including PID and log paths.
+        python_executable: Interpreter used to launch the installed CLI.
+        popen: Starts the owned child with the log attached.
+
+    Returns:
+        Zero after launch and PID publication, or two on failure.
+    """
     requested_symbol = getattr(args, "symbol", None)
     if requested_symbol and not is_supported_major_symbol(normalize_symbol(requested_symbol)):
         print(
@@ -67,8 +122,6 @@ def start_background_data_sync(
         return 2
     pid_file = Path(getattr(args, "pid_file", "data/market_data_sync.pid"))
     log_file = Path(getattr(args, "log_file", "data/market_data_sync.log"))
-    pid_file.parent.mkdir(parents=True, exist_ok=True)
-    log_file.parent.mkdir(parents=True, exist_ok=True)
     command = [
         python_executable,
         "-m",
@@ -97,13 +150,47 @@ def start_background_data_sync(
         command.append("--no-include-futures-metrics")
     if bool(getattr(args, "full_history", False)):
         command.append("--full-history")
-    with log_file.open("ab") as log_handle:
-        process = popen(command, stdout=log_handle, stderr=subprocess.STDOUT, start_new_session=True)
-    pid_file.write_text(f"{process.pid}\n", encoding="utf-8")
+    process: BackgroundProcess | None = None
+    try:
+        pid_file.parent.mkdir(parents=True, exist_ok=True)
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        with log_file.open("ab") as log_handle:
+            process = popen(
+                command,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        write_bytes_atomic(pid_file, f"{process.pid}\n".encode("ascii"))
+    except OSError as exc:
+        print(f"Market data sync failed: {exc}", file=sys.stderr)
+        if process is not None:
+            _reap_unpublished_data_sync(process)
+        return 2
     print(f"started market data downloader pid={process.pid}")
     print(f"pid_file={pid_file}")
     print(f"log_file={log_file}")
     return 0
+
+
+def _reap_unpublished_data_sync(process: BackgroundProcess) -> None:
+    """Stop the owned child after background launch could not publish its PID.
+
+    Args:
+        process: Child created by the current launch attempt.
+    """
+    try:
+        process.terminate()
+        try:
+            process.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2.0)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(
+            f"Market data sync could not confirm exit of downloader pid={process.pid}: {exc}",
+            file=sys.stderr,
+        )
 
 
 def command_data_sync(
@@ -117,6 +204,22 @@ def command_data_sync(
     python_executable: str = sys.executable,
     popen: Callable[..., BackgroundProcess] = subprocess.Popen,
 ) -> int:
+    """Run a foreground data sync or launch its detached CLI child.
+
+    Args:
+        args: Parsed series, output, loop and background options.
+        load_runtime_fn: Supplies the current profile configuration.
+        build_client_fn: Creates a public market-data client for the profile.
+        sync_market_data_fn: Fetches and stores data for one iteration.
+        render_sync_result_fn: Formats one human-readable sync result.
+        sleep_fn: Waits the configured seconds between loop iterations.
+        python_executable: Interpreter used for a background CLI child.
+        popen: Starts the owned child when background mode is selected.
+
+    Returns:
+        Zero after a successful sync or background launch, or two on a
+        configuration, sync or launch failure.
+    """
     if getattr(args, "background", False):
         return start_background_data_sync(args, python_executable=python_executable, popen=popen)
     runtime = load_runtime_fn()
@@ -249,6 +352,20 @@ def confirm_download_missing_training_data(
     stdin=sys.stdin,
     input_fn: Callable[[str], str] = input,
 ) -> bool:
+    """Ask the terminal operator whether to download missing training data.
+
+    Args:
+        symbol: Binance market symbol.
+        market_type: Binance spot or futures market family.
+        interval: Binance candle interval.
+        available: Number of stored candles.
+        required: Minimum number of candles needed by training.
+        stdin: Input stream supplying the terminal availability check.
+        input_fn: Reads an answer after displaying the prompt.
+
+    Returns:
+        True when an interactive operator answers yes.
+    """
     if not stdin.isatty():
         return False
     answer = input_fn(
@@ -266,13 +383,25 @@ def download_training_candles(
     market_type: str,
     command_fn: Callable[[argparse.Namespace], int],
 ) -> bool:
+    """Request a public data sync for the training series.
+
+    Args:
+        args: Training options with the local database and minimum row count.
+        runtime: Profile identifying the market symbol.
+        interval: Binance candle interval.
+        market_type: Binance spot or futures market family.
+        command_fn: Runs the data-sync command and returns its exit code.
+
+    Returns:
+        True when the sync exits successfully. The caller verifies the row count.
+    """
     min_rows = int(getattr(args, "min_rows", 120))
     sync_args = argparse.Namespace(
         db=getattr(args, "db", "data/market_data.sqlite"),
         symbol=runtime.symbol,
         interval=interval,
         market=market_type,
-        rows=max(min_rows, min_rows + 50),
+        rows=min_rows + 50,
         batch_size=1000,
         include_futures_metrics=True,
         full_history=False,
@@ -289,20 +418,31 @@ def load_training_candles(
     args: argparse.Namespace,
     runtime: RuntimeConfig,
     *,
-    load_rows_fn: Callable[..., list | None],
-    db_loader_fn: Callable[..., list | None],
+    load_rows_fn: Callable[..., list[Candle] | None],
+    db_loader_fn: Callable[..., list[Candle] | None],
     confirm_fn: Callable[..., bool],
     download_fn: Callable[..., bool],
-) -> tuple[list | None, str]:
+) -> tuple[list[Candle] | None, str]:
+    """Load candles from the selected input and identify their source.
+
+    Args:
+        args: Training options for the input file, database and row floor.
+        runtime: Profile supplying the default series.
+        load_rows_fn: Decodes the selected local JSON input.
+        db_loader_fn: Reads the training series from the market database.
+        confirm_fn: Requests operator consent to download missing rows.
+        download_fn: Tries to fill a missing series in the selected database.
+
+    Returns:
+        Candle records and a source of file, db or db_downloaded, or None
+        with a source of missing when the selected input cannot be loaded.
+    """
     source = str(getattr(args, "source", "file") or "file")
     input_path = Path(getattr(args, "input", "data/historical_market.json"))
     interval = getattr(args, "interval", None) or runtime.interval
     market_type = getattr(args, "market", None) or runtime.market_type
     min_rows = max(1, int(getattr(args, "min_rows", 120)))
-    if source in {"auto", "file"} and input_path.exists():
-        candles = load_rows_fn(str(input_path), label="Training data load failed")
-        return candles, "file" if candles is not None else "missing"
-    if source == "file":
+    if source == "file" or (source == "auto" and input_path.exists()):
         candles = load_rows_fn(str(input_path), label="Training data load failed")
         return candles, "file" if candles is not None else "missing"
 

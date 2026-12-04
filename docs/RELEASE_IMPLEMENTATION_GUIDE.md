@@ -740,6 +740,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify the earliest usable opening advances the request. Supply a
    page with unusable clocks only and check the SQLite diagnostic.
    [Candle cursor verification](review/2026-12-04/market-coverage-evidence/review.md#advance-candle-pages-with-valid-open-clocks)
+   Fail the PID receipt write after a background data sync launches.
+   Verify the child exits, the error is visible and a failed cleanup
+   reports the owned child PID. Repeat with the installed Windows CLI.
+   [Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

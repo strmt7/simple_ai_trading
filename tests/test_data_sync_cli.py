@@ -3,6 +3,7 @@
 import argparse
 import builtins
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -178,6 +179,84 @@ def test_command_data_sync_background_builds_detached_process(tmp_path, monkeypa
     assert "--full-history" in captured["command"]
 
 
+@pytest.mark.parametrize("cleanup", ["terminate", "kill", "unavailable"])
+def test_background_sync_reaps_child_when_pid_cannot_be_published(
+    tmp_path, monkeypatch, capsys, cleanup: str
+) -> None:
+    pid_file = tmp_path / "sync.pid"
+    pid_file.mkdir()
+    events = []
+
+    class Process:
+        pid = 4321
+
+        def terminate(self) -> None:
+            events.append("terminate")
+            if cleanup == "unavailable":
+                raise OSError("test child could not be signaled")
+
+        def wait(self, *, timeout: float) -> int:
+            assert 0 < timeout <= 5.0
+            events.append("wait")
+            if cleanup == "kill" and "kill" not in events:
+                raise subprocess.TimeoutExpired("data-sync", timeout)
+            return -1
+
+        def kill(self) -> None:
+            events.append("kill")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *_args, **_kwargs: Process())
+    assert (
+        cli.command_data_sync(
+            _sync_args(
+                background=True,
+                pid_file=str(pid_file),
+                log_file=str(tmp_path / "sync.log"),
+            )
+        )
+        == 2
+    )
+
+    assert pid_file.is_dir()
+    assert list(tmp_path.glob(".sync.pid.*.tmp")) == []
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "Market data sync failed" in output.err
+    expected_events = {
+        "terminate": ["terminate", "wait"],
+        "kill": ["terminate", "wait", "kill", "wait"],
+        "unavailable": ["terminate"],
+    }
+    assert events == expected_events[cleanup]
+    assert ("could not confirm exit of downloader pid=4321" in output.err) == (
+        cleanup == "unavailable"
+    )
+
+
+def test_background_sync_reports_launch_failure_without_replacing_pid(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    pid_file = tmp_path / "sync.pid"
+    pid_file.write_text("1234\n", encoding="utf-8")
+
+    def failed_popen(*_args, **_kwargs):
+        raise OSError("test interpreter unavailable")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", failed_popen)
+    assert (
+        cli.command_data_sync(
+            _sync_args(
+                background=True,
+                pid_file=str(pid_file),
+                log_file=str(tmp_path / "sync.log"),
+            )
+        )
+        == 2
+    )
+    assert pid_file.read_text(encoding="utf-8") == "1234\n"
+    assert "test interpreter unavailable" in capsys.readouterr().err
+
+
 def test_command_data_sync_background_rejects_non_major_symbols(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         cli.subprocess,
@@ -271,6 +350,30 @@ def test_training_data_loader_uses_db_and_download_prompt(tmp_path, monkeypatch)
     args.db = str(tmp_path / "still-empty.sqlite")
     monkeypatch.setattr(cli, "command_data_sync", no_write_sync)
     assert cli._load_training_candles(args, RuntimeConfig(market_type="spot", interval="15m")) == (None, "missing")
+
+
+def test_training_auto_uses_the_database_when_the_file_is_absent(
+    tmp_path, capsys
+) -> None:
+    db = tmp_path / "training.sqlite"
+    local_file = tmp_path / "training.json"
+    stored = _candle(0)
+    with MarketDataStore(db) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", [stored])
+    args = argparse.Namespace(
+        source="auto",
+        input=str(local_file),
+        db=str(db),
+        interval="1m",
+        min_rows=1,
+        download_missing=False,
+    )
+    runtime = RuntimeConfig(market_type="spot", interval="1m")
+
+    assert cli._load_training_candles(args, runtime) == ([stored], "db")
+    local_file.write_text("{", encoding="utf-8")
+    assert cli._load_training_candles(args, runtime) == (None, "missing")
+    assert "Training data load failed" in capsys.readouterr().err
 
 
 def test_training_db_loader_warns_about_coverage_gaps(tmp_path, capsys) -> None:
