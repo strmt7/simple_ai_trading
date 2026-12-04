@@ -419,3 +419,29 @@ lacked docstrings, 2,870 with inputs lacked an argument section and
 | Ordered Python source manifest | `4da8d1c3a4fa07f3b5d821fffc52b8cbed4fefa8278458b336b1866cc08d7f66` |
 | Ordered eager local import edges | `215983e9d11f27f3a1dc61fbf78e7a6d0a93d3ce9bea78a9a2cba28f9c79534f` |
 | Public function and method documentation inventory | `4d860e96097172c887c5e4579c17ef37ba191e359514c46a479789663147eceb` |
+
+## CPU verification after candle and tuning refactors
+
+Source Python 3.13 at `c3ced1251e17b3919a123d9132970f6d0156b27a`
+completed 12,804 cases across 1,013 paths and eight groups. It recorded
+12,716 passes, 80 skips, eight original-input failures and zero errors.
+The eight failed identities match the preceding checkpoint. The suite
+added the strategy override test module and retained all previous test
+paths. The generated Windows command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/c3ced1251e17b3919a123d9132970f6d0156b27a)
+
+Locked Python 3.11.18 compiled 2,221 Python files containing 1,089,508
+lines. Its eager application import inventory counted 617 modules and
+2,439 edges with zero unresolved targets or cycles. The public
+inventory found 5,011 functions and methods across 610 modules. Of those,
+3,241 lacked docstrings, 2,864 with inputs lacked an argument section and
+4,151 with an annotated value lacked a return or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `925133c35042a9d5cdcf3d50de8fc880d3036dd6bf4ea53a90b70dd705403033` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `ee87e7219bff84177942a57e34fbb4cf2b94eb7e4f928bebd8159624d92fe3fc` |
+| Ordered Python source manifest | `f60ba1b2693f1e88131ce3792372a92d4b1baee09f61d03af45cafc0f7a1ec24` |
+| Ordered eager local import edges | `215983e9d11f27f3a1dc61fbf78e7a6d0a93d3ce9bea78a9a2cba28f9c79534f` |
+| Public function and method documentation inventory | `af619e2d39b7f58e16d2e50a9ddfbae92fb19e4afb65d6fd9b930ad211fded19` |

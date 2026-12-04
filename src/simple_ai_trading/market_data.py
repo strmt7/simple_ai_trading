@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from numbers import Integral
+from pathlib import Path
 
 _MIN_MARKET_INTEGER = -(1 << 63)
 _MAX_MARKET_INTEGER = (1 << 63) - 1
@@ -130,6 +132,44 @@ def parse_aggregate_trade_flag(value: object) -> bool:
     raise ValueError("aggregate trade flag must be boolean")
 
 
+def _decode_candle_object(
+    pairs: list[tuple[str, object]],
+) -> dict[str, object] | None:
+    """Decode an ordered JSON object with unique field names.
+
+    Args:
+        pairs: Decoded field names and values in source order.
+
+    Returns:
+        The decoded object, or None when a field name appears twice.
+    """
+    fields = dict(pairs)
+    return fields if len(fields) == len(pairs) else None
+
+
+def load_candle_json(path: str | Path, *, require_volume: bool = False) -> list[Candle]:
+    """Load retained OHLCV records from a UTF-8 JSON candle list.
+
+    Args:
+        path: Local candle file to read.
+        require_volume: Require the primary volume field on every row.
+
+    Returns:
+        Valid candles in file order. Rows with repeated field names
+        or invalid candle fields are skipped.
+
+    Raises:
+        OSError: The file could not be read.
+        ValueError: The file is malformed or its top-level value is not a list.
+    """
+    payload = json.loads(
+        Path(path).read_text(encoding="utf-8"), object_pairs_hook=_decode_candle_object
+    )
+    if not isinstance(payload, list):
+        raise ValueError(f"Expected candle list in JSON file: {path}")
+    return parse_candle_rows(payload, require_volume=require_volume)
+
+
 def parse_candle_rows(
     rows: Iterable[object], *, require_volume: bool = False
 ) -> list[Candle]:
@@ -180,14 +220,14 @@ def parse_candle_rows(
 
 
 def _candle_values_are_consistent(candle: Candle) -> bool:
-    """Check time order, price bounds and volume signs.
+    """Check candle clocks, trade count, price bounds and volume signs.
 
     Args:
         candle: Candle whose numeric fields have passed type and range checks.
 
     Returns:
-        True when the clocks are ordered, prices fit the range and volumes
-        are nonnegative.
+        True when clocks are ordered, prices fit the range and clocks,
+        trade count and volumes are nonnegative.
     """
     volumes = (
         candle.volume,
@@ -196,7 +236,8 @@ def _candle_values_are_consistent(candle: Candle) -> bool:
         candle.taker_buy_quote_volume,
     )
     return (
-        candle.open_time <= candle.close_time
+        0 <= candle.open_time <= candle.close_time
+        and candle.trade_count >= 0
         and 0.0 < candle.low <= candle.open <= candle.high
         and candle.low <= candle.close <= candle.high
         and min(volumes) >= 0.0
@@ -226,9 +267,9 @@ def candle_fields_are_valid(candle: Candle) -> bool:
         ):
             return False
     if (
-        not 0 <= open_time <= _MAX_MARKET_INTEGER
-        or not 0 <= close_time <= _MAX_MARKET_INTEGER
-        or not 0 <= trade_count <= _MAX_MARKET_INTEGER
+        open_time > _MAX_MARKET_INTEGER
+        or close_time > _MAX_MARKET_INTEGER
+        or trade_count > _MAX_MARKET_INTEGER
     ):
         return False
     prices = (candle.open, candle.high, candle.low, candle.close)

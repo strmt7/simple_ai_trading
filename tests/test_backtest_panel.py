@@ -255,6 +255,53 @@ def test_json_candle_readers_preserve_valid_native_fields(
     assert (result.taker_buy_base_volume, result.taker_buy_quote_volume) == (0.25, 25.0)
 
 
+@pytest.mark.parametrize(
+    ("field", "earlier_value"),
+    [("open_time", "-1"), ("close", "0"), ("trade_count", "-1")],
+)
+def test_json_candle_readers_skip_duplicate_fields(
+    tmp_path: Path, field: str, earlier_value: str
+) -> None:
+    from simple_ai_trading import cli
+
+    first, ambiguous, last = _synthetic_candles(n=3)
+    repeated = f'{{"{field}": {earlier_value}, {json.dumps(asdict(ambiguous))[1:]}'
+    unaffected = (
+        json.dumps(asdict(last))[:-1] + ', "metadata": {"source": 1, "source": 2}}'
+    )
+    path = tmp_path / "duplicate-fields.json"
+    path.write_text(
+        f"[{json.dumps(asdict(first))}, {repeated}, {unaffected}]", encoding="utf-8"
+    )
+
+    assert load_candles_from_json(str(path)) == [first, last]
+    assert cli._rows_from_json(str(path)) == [first, last]
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"open_time": -1},
+        {"open_time": -2, "close_time": -1},
+        {"trade_count": -1},
+    ],
+)
+def test_json_candle_readers_skip_negative_integer_fields(
+    tmp_path: Path, updates: dict[str, int]
+) -> None:
+    from simple_ai_trading import cli
+
+    first, invalid, last = _synthetic_candles(n=3)
+    path = tmp_path / "negative-fields.json"
+    path.write_text(
+        json.dumps([asdict(first), {**asdict(invalid), **updates}, asdict(last)]),
+        encoding="utf-8",
+    )
+
+    assert load_candles_from_json(str(path)) == [first, last]
+    assert cli._rows_from_json(str(path)) == [first, last]
+
+
 def test_json_candle_readers_preserve_their_volume_defaults(tmp_path: Path) -> None:
     from simple_ai_trading import cli
 
@@ -460,12 +507,23 @@ def test_run_panel_rejects_an_unrecognized_advanced_signature(tmp_path: Path) ->
     assert not reports.exists()
 
 
-def test_panel_coverage_excludes_invalid_json_candles(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "damage", ["negative_volume", "duplicate_close", "negative_count"]
+)
+def test_panel_coverage_excludes_invalid_json_candles(
+    tmp_path: Path, damage: str
+) -> None:
     candles = _synthetic_candles(n=120)
-    rows = [asdict(candle) for candle in candles]
-    rows[75]["quote_volume"] = -1.0
+    rows = [json.dumps(asdict(candle)) for candle in candles]
+    invalid = candles[75]
+    if damage == "negative_volume":
+        rows[75] = json.dumps(asdict(replace(invalid, quote_volume=-1.0)))
+    elif damage == "duplicate_close":
+        rows[75] = '{"close": 0, ' + rows[75][1:]
+    else:
+        rows[75] = json.dumps(asdict(replace(invalid, trade_count=-1)))
     data = tmp_path / "candles.json"
-    data.write_text(json.dumps(rows), encoding="utf-8")
+    data.write_text("[" + ",".join(rows) + "]", encoding="utf-8")
     request = BacktestRequest(interval="1m", data_path=str(data), compute_backend="cpu")
 
     report = run_panel(request, StrategyConfig(), report_dir=tmp_path / "reports")
@@ -474,6 +532,41 @@ def test_panel_coverage_excludes_invalid_json_candles(tmp_path: Path) -> None:
     assert report.data_coverage.candles_available == 119
     assert report.data_coverage.gap_count == 1
     assert report.data_coverage.integrity_status == "fail"
+
+
+def test_panel_coverage_counts_unique_candles_closed_at_start(tmp_path: Path) -> None:
+    candles = _synthetic_candles(n=120)
+    last = candles[-1]
+    forming = replace(
+        last, open_time=last.close_time, close_time=last.close_time + 60_000
+    )
+    obsolete = replace(candles[75], quote_volume=200.0)
+    request = BacktestRequest(interval="1m", compute_backend="cpu")
+    strategy = StrategyConfig()
+
+    def clock() -> float:
+        return last.close_time / 1000
+
+    clean = run_panel(
+        request,
+        strategy,
+        candles_loader=lambda _: candles,
+        report_dir=tmp_path / "clean",
+        clock=clock,
+    )
+    mixed = run_panel(
+        request,
+        strategy,
+        candles_loader=lambda _: [forming, obsolete, *reversed(candles)],
+        report_dir=tmp_path / "mixed",
+        clock=clock,
+    )
+
+    assert mixed.candles_used == clean.candles_used == 120
+    assert mixed.data_coverage == clean.data_coverage
+    assert mixed.rows_used == clean.rows_used
+    assert mixed.result == clean.result
+    assert mixed.data_coverage.used_end_ms == last.close_time
 
 
 def test_run_panel_rejects_nonfinite_computed_model_scores(tmp_path: Path) -> None:

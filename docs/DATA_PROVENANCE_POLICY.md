@@ -389,10 +389,21 @@ writer rolls back the batch and leaves the connection ready to retry.
 
 Local candle JSON can carry quote volume, trade count, and taker-buy
 base and quote volumes. Backtests, evaluation and training preserve those
-fields when present. The reader discards candles with reversed clocks,
-inconsistent price bounds or negative volumes before calculating coverage.
-Omitted optional native fields default to zero in older files.
+fields when present. The shared reader discards records with repeated
+field names, invalid clocks, inconsistent prices, negative trade counts
+or negative volumes before they contribute to coverage. Omitted
+optional native fields default to zero in older files.
 [Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
+[JSON candle field verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-json-candle-fields-before-retaining-the-record)
+Backtests and the equity chart use the sorted closed series in their
+coverage reports. The series keeps the last valid record for each open
+time. The panel qualifies closed candles at the run's start and applies
+its selected close window to that same series.
+[Closed population verification](review/2026-12-04/market-coverage-evidence/review.md#report-the-closed-candle-population-used-for-replay)
+Standard feature preparation uses the shared OHLCV validation once.
+Labeled rows preserve their forward-return label. Inference rows use
+the available closed history through the latest retained candle.
+[Feature preparation verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-candle-admission-during-feature-preparation)
 
 `fetch --output PATH` writes chronological, closed candle records with
 all native fields. Its limit counts retained records. Earlier pages can

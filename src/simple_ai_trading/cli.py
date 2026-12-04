@@ -201,7 +201,7 @@ from .liquidity_session import (
     liquidity_session_adjustment,
 )
 from .live_artifacts import build_live_run_payload
-from .market_data import clean_candles, parse_candle_rows
+from .market_data import clean_candles, load_candle_json
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
 from .microstructure_runtime import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
@@ -3067,13 +3067,6 @@ def _menu_dashboard_snapshot(width: int = 72) -> str:
     return render_dashboard(_dashboard_snapshot(with_account=False), width=width)
 
 
-def _load_json_candles(path: str) -> list[Any]:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, list):
-        raise ValueError(f"Expected candle list in JSON file: {path}")
-    return payload
-
-
 def _clamp(value: float, low: float, high: float) -> float:
     if not math.isfinite(float(value)):
         return low
@@ -3100,7 +3093,7 @@ def _rows_from_json(path: str, *, require_volume: bool = True) -> list[Candle]:
     Returns:
         Parsed candles in file order with native fields retained.
     """
-    return parse_candle_rows(_load_json_candles(path), require_volume=require_volume)
+    return load_candle_json(path, require_volume=require_volume)
 
 
 def _load_rows_for_command(path: str, *, label: str) -> list[Candle] | None:
@@ -3177,7 +3170,16 @@ def _build_model_rows(
     *,
     compute_backend: str | None = None,
 ) -> list[ModelRow]:
-    candles = clean_candles(candles)
+    """Build the standard labeled rows requested by a strategy.
+
+    Args:
+        candles: Source candle history, which the feature builder normalizes.
+        strategy: Windows, feature selection and forward-return label threshold.
+        compute_backend: Requested feature backend, or None for CPU.
+
+    Returns:
+        Chronological labeled model rows, or an empty list for short history.
+    """
     return make_rows(
         candles,
         strategy.feature_windows[0],
@@ -3329,6 +3331,18 @@ def _backtest_rows_for_model(
     *,
     compute_backend: str | None = None,
 ) -> list[ModelRow]:
+    """Build model-compatible rows for a historical replay.
+
+    Args:
+        candles: OHLCV history in UTC millisecond intervals.
+        strategy: Settings used to resolve the model's feature contract.
+        model: Saved model supplying the standard or advanced signature.
+        compute_backend: Requested feature backend, or None for the default.
+
+    Returns:
+        Inference rows in chronological order. If no inference rows can be
+        built, returns the model-compatible labeled rows that are available.
+    """
     advanced = _advanced_objective_for_model(model, strategy)
     if advanced is not None:
         _objective_name, feature_cfg = advanced
@@ -10964,6 +10978,7 @@ def command_backtest(args: argparse.Namespace) -> int:
         print(f"Backtest settings invalid: {exc}.", file=sys.stderr)
         return 2
     cfg = apply_model_strategy_overrides(cfg, model)
+    candles = clean_candles(candles)
     rows = _backtest_rows_for_model(
         candles, cfg, model, compute_backend=compute_backend
     )
@@ -11467,6 +11482,7 @@ def command_backtest_chart(args: argparse.Namespace) -> int:
         print(f"Backtest chart settings invalid: {exc}.", file=sys.stderr)
         return 2
     cfg = apply_model_strategy_overrides(cfg, model)
+    candles = clean_candles(candles)
     rows = _backtest_rows_for_model(
         candles, cfg, model, compute_backend=compute_backend
     )

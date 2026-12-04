@@ -2082,7 +2082,7 @@ iterates their Cartesian product. Candidate configuration replaces just the
 five tuned fields. Grid values must be finite before any optional futures
 leverage lookup or model fit.
 
-1. Supply NaN risk, infinite take profit and finite stop-loss bounds
+1. Supply NaN risk, infinite leverage and finite take-profit bounds
    whose subtraction overflows. Verify each request identifies the
    affected parameter and exits before any lookup, fit or replay.
 2. Run an ordered two-step grid and verify its candidate order, tie
@@ -2106,3 +2106,122 @@ coverage. The package archives agreed on 617 Python modules.
 | Exact replay result SHA-256 | `c20a81553cbdf698546c1365d9a50dd9c8b8310c8a44074be892513f1bee4e57` |
 | Wheel SHA-256 | `61d1fe091c59a7155999c41765c4967ea18d4d99d7af49e7487e8fd442d89de7` |
 | Source distribution SHA-256 | `cdef6663377ff16b3edd89b6f92a4fb4a5df6e24d41173c1467d2bcfa14d68a5` |
+
+## Qualify JSON candle fields before retaining the record
+
+Training and backtests share one UTF-8 candle reader. A repeated field
+in the candle object makes that row ambiguous. The reader skips the row
+and retains usable neighbors. It also checks nonnegative clocks and trade
+counts at the same consistency boundary as price bounds and volume signs.
+The panel keeps its zero-volume default for older files without a primary
+volume field. The standard CLI reader still requires primary volume.
+
+The December 3 CPython 3.14 documentation states that the default
+decoder uses the final occurrence of a repeated name. The ordered
+object-pairs hook makes both occurrences available to the candle reader.
+[Duplicate JSON names](https://docs.python.org/3.14/library/json.html#repeated-names-within-an-object)
+[Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+1. Read a valid candle, a candle with a repeated open clock, close price
+   or trade count, and a second valid candle. Verify both loaders retain
+   only the first and last records. A duplicate inside unused metadata
+   leaves the surrounding candle usable.
+2. Repeat with a negative open clock, negative close clock and negative
+   trade count. Verify both loaders skip the invalid record.
+3. Put a repeated close field or a negative trade count at an interior
+   position in a 120-bar series. Verify the backtest reports 119 usable
+   candles, one gap and failed integrity.
+4. Read 25,000 valid records per run. All decoded fields matched across
+   five runs per version. Median elapsed time was 523 ms for the parent
+   and 558 ms for the candidate in the local rehearsal.
+
+The parent failed eight of nine focused cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 160 selected
+cases with zero failures, errors or skips. All 14 changed executable
+lines had coverage. The package archives agreed on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market data module Git blob | `7dae41055156ec69d2754e61d5b4f34bab823329` |
+| CLI module Git blob | `22cf7335ec56ad8f7232850b09cffb81ddf093f5` |
+| Backtest panel module Git blob | `59cdb37a6e872590efb8bfe7c77a97a138ab637e` |
+| Baseline JUnit SHA-256 | `809a4e31df334564245826403c62463b9c68f5a09423004c00cfc77a8d772b3d` |
+| Source JUnit SHA-256 | `5153c95b8af22d85b81c0f34f7927308368a3ac4cfea2194058936f545a98017` |
+| Locked Python JUnit SHA-256 | `709e8e98de07758cb937264f269c6aff544e10fb51a243cb92c35aa3ecc3c629` |
+| Installed Python JUnit SHA-256 | `be5eae2fd6983b4a7a82a1097087b3d6983646d195f1f0fc0940594dae007b82` |
+| CPU rehearsal SHA-256 | `58352e92a56a1129e57cba599ddd5af1e56cbd631ac5c97188a854bd2fc21e7b` |
+| Exact valid output SHA-256 | `90541bac86408a53573ed804228d776d46c5addab32de95ea4636a32f64c1ae0` |
+| Wheel SHA-256 | `fde62692d80486519282ec9e014f4d92fd6c81951c30697f2944637f7e5d193c` |
+| Source distribution SHA-256 | `ed2642c70609a62b3451002163ce91cafd0496985a456b76515ed1adca0bdd80` |
+
+## Report the closed candle population used for replay
+
+The CLI backtest, its equity chart and the panel qualify the closed
+candle population before calculating features and evidence. A repeated
+open time retains the last valid closed record. The panel selects its
+inclusive close window after normalizing the series. A candle closing at
+the run's start is eligible. Binance's retained UTC stream reference
+distinguishes candle start, close and finalization.
+[Binance source receipt](#utc-monthly-candles)
+
+1. Replay a 120-bar series in the panel. Compare its metrics, input row
+   counts and coverage with a reversed copy containing an older duplicate
+   and a bar that closes one interval after the request starts. The
+   candidate produced identical simulation and coverage results.
+2. Run the CLI backtest and chart with 220 usable bars, a repeated open
+   and a still-forming bar. The JSON reader alone still reported
+   222 available candles and the future close. Verify the JSON report and chart summary stop at the
+   last closed bar, report 220 candles and show a continuous window.
+
+The JSON-reader candidate failed all three focused cases before the
+coverage change. Source Python 3.13, locked Python 3.11 and installed
+Python 3.14 each passed 162 selected
+cases with zero failures, errors or skips. All seven changed executable
+lines had coverage. The package archives agreed on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `507f954a5f660e1b44c208c8ab661b4decd7fdf6` |
+| Backtest panel module Git blob | `ccf730bc097613b8a2fd8e2a9472938f1d825fdd` |
+| Baseline JUnit SHA-256 | `048872e21526c09db21561599312b3f74e79a278a321b9c4eb403456030f686b` |
+| Source JUnit SHA-256 | `a0acd5b4e038432c0f1ebc50950c8039605709745deacbd48da66f1214adb219` |
+| Locked Python JUnit SHA-256 | `1e1ff4435a3f2efc2597227267336cf2b169366e3847551399b503a086c96c1d` |
+| Installed Python JUnit SHA-256 | `0c879b6b791628e27b823320c54106cae40f59de8d57c00d9b3092eaa0415b59` |
+| Wheel SHA-256 | `1d4aabb79554d916dc74703ccb4cc92e3a202e9facc0061ab0813c4eb6ad6b32` |
+| Source distribution SHA-256 | `1fea139018bb5a59be563e03ac5c306b6aa78cbf52bd962658d440ffcf715122` |
+
+## Reuse candle admission during feature preparation
+
+The standard CLI feature builder delegates candle cleaning to the feature
+cache. The cache uses the common market-data validation and no longer
+rechecks the same price and volume bounds on retained candles. The model
+feature functions describe their inputs, return values and error conditions.
+The compatibility helper produces the full standard feature list.
+
+1. Append malformed copies of a valid candle. Include invalid price
+   bounds, a nonfinite price, negative volume and a reversed clock.
+   Confirm feature rows equal those from the clean series.
+2. Compare CPU preparation on 12,002 records, including a valid correction
+   and a malformed duplicate. All 11,958 labeled rows matched in five
+   samples per version. The preceding replay candidate performed two
+   normalization passes and inspected 24,002 candles. The final candidate
+   performed one pass and inspected 12,002. Median CPU time was 269 ms
+   before the change and 225 ms after.
+
+The combined candle-reader, replay-coverage and feature-preparation
+candidate passed 189 focused cases on source Python 3.13, locked
+Python 3.11 and installed Python 3.14. All runs had zero failures,
+errors and skips. All 21 changed executable lines in the combined
+candidate had coverage. The archives agreed on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Final CLI module Git blob | `59d2de4499731fe2a02ded5587b54305eb68e78a` |
+| Feature module Git blob | `4b12a6e3cbdfa69687e22425e0c8f9425f71859d` |
+| CPU rehearsal SHA-256 | `c95272fda310cf5e7a95af1746f94745d55588ea49269fdb344826b5432c6f4e` |
+| Exact feature rows SHA-256 | `4d477245144fa25dda55e7c84c1a1bd11d553566e60f3aa54f0764d3d44d351c` |
+| Final source JUnit SHA-256 | `fff66c6cc8b95d903a2388639c3346246bee4cbe3d79311780cae237c9a31daf` |
+| Final locked Python JUnit SHA-256 | `5bf184d9b3bd647959beaf2b2bb77402c2c985129d37371442208a90e628ebe8` |
+| Final installed Python JUnit SHA-256 | `a173d4bf6779436a158be8795452ca4c06b833ad8e7e74678368e8cafee45959` |
+| Final wheel SHA-256 | `c7b72609d9d62fef50735dbf710301d5b6fbd388569c4ba987a7237f99617164` |
+| Final source distribution SHA-256 | `e4f7f984560f9ff99f90c61f0448e3c441d40a27865394324cd16e4607f9753b` |

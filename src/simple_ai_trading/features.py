@@ -39,6 +39,17 @@ _FEATURE_INDEX = {name: index for index, name in enumerate(FEATURE_NAMES)}
 
 
 def normalize_enabled_features(enabled_features: Sequence[str] | None = None) -> tuple[str, ...]:
+    """Resolve the ordered feature selection used by a model.
+
+    Args:
+        enabled_features: Feature names in selection order, or None for all.
+
+    Returns:
+        Unique feature names in first-occurrence order.
+
+    Raises:
+        ValueError: A name is unknown or the explicit selection is empty.
+    """
     if enabled_features is None:
         return tuple(FEATURE_NAMES)
     normalized: list[str] = []
@@ -66,7 +77,21 @@ def feature_signature(
     feature_version: str = FEATURE_VERSION,
     enabled_features: Sequence[str] | None = None,
 ) -> str:
-    """Return a deterministic signature for a feature configuration."""
+    """Describe the ordered feature contract stored with a model.
+
+    Args:
+        short_window: Short rolling window in candles.
+        long_window: Long rolling window in candles.
+        label_threshold: Minimum fractional forward return for a positive label.
+        feature_version: Feature implementation version to record.
+        enabled_features: Ordered names to retain, or None for all features.
+
+    Returns:
+        A stable signature with the selected names, windows and label threshold.
+
+    Raises:
+        ValueError: A field cannot be converted or a feature selection is invalid.
+    """
     short_window = int(short_window)
     long_window = int(long_window)
     threshold = float(label_threshold)
@@ -81,24 +106,6 @@ def feature_signature(
             f"label_threshold={threshold:.10g}",
         ]
     )
-
-
-def _valid_ohlcv(candle: Candle) -> bool:
-    if not all(math.isfinite(value) for value in (candle.open, candle.high, candle.low, candle.close)):
-        return False
-    if candle.open <= 0.0 or candle.high <= 0.0 or candle.low <= 0.0 or candle.close <= 0.0:
-        return False
-    if candle.volume < 0.0 or candle.open_time < 0 or candle.close_time < 0:
-        return False
-    if candle.low > candle.high:
-        return False
-    if not (candle.low <= candle.open <= candle.high):
-        return False
-    if not (candle.low <= candle.close <= candle.high):
-        return False
-    if candle.close_time < candle.open_time:
-        return False
-    return True
 
 
 @dataclass(frozen=True)
@@ -122,6 +129,17 @@ class FeatureAccelerationError(RuntimeError):
 
 
 def feature_dimension(enabled_features: Sequence[str] | None = None) -> int:
+    """Count the ordered features supplied to a model.
+
+    Args:
+        enabled_features: Feature names to retain, or None for the full selection.
+
+    Returns:
+        The number of distinct selected features.
+
+    Raises:
+        ValueError: A name is unknown or the explicit selection is empty.
+    """
     return len(normalize_enabled_features(enabled_features))
 
 
@@ -263,7 +281,7 @@ def _causal_24h_activity_estimates(candles: Sequence[Candle]) -> tuple[array, ar
 
 
 def _build_feature_cache(candles: Sequence[Candle]) -> _FeatureCache:
-    cleaned = [candle for candle in clean_candles(candles) if _valid_ohlcv(candle)]
+    cleaned = clean_candles(candles)
     closes = array("d", (candle.close for candle in cleaned))
     volumes = array("d", (candle.volume for candle in cleaned))
     abs_changes = array("d", [0.0])
@@ -611,6 +629,27 @@ def make_rows(
     compute_backend: str | None = None,
     require_accelerated: bool = False,
 ) -> list[ModelRow]:
+    """Build labeled model rows from retained closed candles.
+
+    Args:
+        candles: OHLCV history, with duplicate opens resolved before use.
+        short_window: Short rolling window in candles.
+        long_window: Long rolling window in candles.
+        lookahead: Number of later candles used to determine the label.
+        label_threshold: Minimum fractional forward return for a positive label.
+        enabled_features: Ordered names to retain, or None for all features.
+        compute_backend: Requested feature backend, or None for CPU.
+        require_accelerated: Require the selected backend to produce rows without CPU fallback.
+
+    Returns:
+        Chronological feature rows with native volume fields and binary labels.
+        Insufficient retained history produces an empty list.
+
+    Raises:
+        ValueError: A rolling window, lookahead or feature selection is invalid.
+        BackendUnavailableError: The pinned feature backend is unavailable.
+        FeatureAccelerationError: The required feature execution path cannot run.
+    """
     if short_window <= 0 or long_window <= 0 or lookahead <= 0:
         raise ValueError("short_window, long_window, and lookahead must be positive")
     if long_window < short_window:
@@ -674,6 +713,25 @@ def make_inference_rows(
     compute_backend: str | None = None,
     require_accelerated: bool = False,
 ) -> list[ModelRow]:
+    """Build model inputs through the latest retained closed candle.
+
+    Args:
+        candles: OHLCV history, with duplicate opens resolved before use.
+        short_window: Short rolling window in candles.
+        long_window: Long rolling window in candles.
+        enabled_features: Ordered names to retain, or None for all features.
+        compute_backend: Requested feature backend, or None for CPU.
+        require_accelerated: Require the selected backend to produce rows without CPU fallback.
+
+    Returns:
+        Chronological feature rows with native volume fields and placeholder
+        labels set to zero. Insufficient retained history produces an empty list.
+
+    Raises:
+        ValueError: A rolling window or feature selection is invalid.
+        BackendUnavailableError: The pinned feature backend is unavailable.
+        FeatureAccelerationError: The required feature execution path cannot run.
+    """
     if short_window <= 0 or long_window <= 0:
         raise ValueError("short_window and long_window must be positive")
     if long_window < short_window:
@@ -726,5 +784,19 @@ def make_inference_rows(
 
 def make_rows_legacy(candles: Sequence[Candle], short_window: int, long_window: int,
                      lookahead: int = 1) -> list[ModelRow]:
-    """Compatibility helper for existing integrations expecting 5-feature rows."""
+    """Build labeled rows through the original positional interface.
+
+    Args:
+        candles: OHLCV history used to build the model rows.
+        short_window: Short rolling window in candles.
+        long_window: Long rolling window in candles.
+        lookahead: Number of later candles used to determine the label.
+
+    Returns:
+        Chronological rows with the full standard feature list and a label
+        threshold of 0.1 percent.
+
+    Raises:
+        ValueError: A rolling window or the lookahead is invalid.
+    """
     return make_rows(candles, short_window, long_window, lookahead=lookahead, label_threshold=0.001)

@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `91be3cb2` passed 12,668 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-model-admission-and-prompt-checks) |
+| Local Linux | `c3ced125` passed 12,716 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-candle-and-tuning-refactors) |
 | Hosted Linux | `9624c6c6` passed 12,634 tests with 99 skips, eight matching original-input failures and zero errors. All six changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940531) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `9624c6c6` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940698) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940023) |
+| Native Windows | `c3ced125` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811992) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811951) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -633,6 +633,20 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candle readers discard it and the panel counts a gap in its otherwise
    continuous series.
    [Local candle integrity verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
+   Repeat with a duplicate close field followed by a valid close, and
+   with a negative trade count. Verify the panel reports one gap in each
+   series and both file loaders keep the valid neighboring records.
+   [JSON candle field verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-json-candle-fields-before-retaining-the-record)
+   Give the CLI backtest, chart and panel a file with one repeated
+   candle open and one still-forming candle. Verify the replay and its
+   coverage retain the same closed series. A close exactly at panel
+   start remains eligible.
+   [Closed population verification](review/2026-12-04/market-coverage-evidence/review.md#report-the-closed-candle-population-used-for-replay)
+   Compare labeled feature rows before and after the shared validation
+   refactor. Verify a later malformed duplicate leaves the valid row
+   intact and a valid correction is retained. Compare the standard and
+   compatibility feature calls with the same window and threshold.
+   [Feature preparation verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-candle-admission-during-feature-preparation)
    Tune with an offset datetime and an epoch millisecond bound. Verify
    the inclusive candle-open selection. Submit an invalid local input
    and confirm the command exits before any futures leverage lookup.

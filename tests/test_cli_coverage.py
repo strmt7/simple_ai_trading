@@ -6289,6 +6289,77 @@ def test_command_live_spot_leverage_override_is_inactive(
     assert "Leverage override is spot-inactive" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("command", ["backtest", "backtest_chart"])
+def test_backtest_commands_report_only_closed_unique_candles(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    from dataclasses import asdict
+
+    from simple_ai_trading.model import serialize_model
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(interval="1m"))
+    strategy = StrategyConfig()
+    save_strategy(strategy)
+    candles = _simple_candles(n=220)
+    last = candles[-1]
+    future = replace(last, open_time=4_102_444_800_000, close_time=4_102_444_860_000)
+    duplicates = [replace(candles[10], quote_volume=10.0)]
+    source = tmp_path / "candles.json"
+    source.write_text(
+        json.dumps([asdict(c) for c in [future, *duplicates, *candles]]),
+        encoding="utf-8",
+    )
+    model_path = tmp_path / "model.json"
+    dimension = len(strategy.enabled_features)
+    serialize_model(
+        TrainedModel(
+            weights=[0.0] * dimension,
+            bias=0.0,
+            feature_dim=dimension,
+            epochs=1,
+            feature_means=[0.0] * dimension,
+            feature_stds=[1.0] * dimension,
+            feature_signature=cli._strategy_feature_signature(strategy),
+        ),
+        model_path,
+    )
+    artifact = {}
+
+    def record_artifact(kind, output_dir, payload):
+        artifact.update(payload)
+        return output_dir / f"{kind}.json"
+
+    monkeypatch.setattr(cli, "_persist_run_artifact", record_artifact)
+    output = tmp_path / "equity.svg"
+    args = argparse.Namespace(
+        input=str(source),
+        model=str(model_path),
+        output=str(output),
+        start_cash=1000.0,
+        compute_backend="cpu",
+        score_batch_size=16,
+    )
+
+    assert getattr(cli, f"command_{command}")(args) == 0
+    if command == "backtest":
+        coverage = artifact["data_coverage"]
+        assert coverage["candles_available"] == coverage["candles_used"] == 220
+        assert coverage["used_end_ms"] == last.close_time
+    else:
+        assert output.is_file()
+        coverage = next(
+            line
+            for line in capsys.readouterr().out.splitlines()
+            if line.startswith("data_span: ")
+        )
+        assert " -> 1970-01-01T03:40:00Z interval=1m candles=220 " in coverage
+        assert coverage.endswith("coverage=1.0000 gaps=0")
+
+
 def test_command_backtest_artifact_is_emitted(tmp_path, monkeypatch, capsys) -> None:
     from simple_ai_trading.model import serialize_model
 
@@ -8562,7 +8633,7 @@ def test_loaders_handle_invalid_inputs(tmp_path: Path) -> None:
     bad = tmp_path / "bad.json"
     bad.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="Expected candle list"):
-        cli._load_json_candles(str(bad))
+        cli._rows_from_json(str(bad))
 
     mixed = tmp_path / "mixed.json"
     mixed.write_text(

@@ -21,7 +21,6 @@ from simple_ai_trading.features import (
     _ema,
     _rsi,
     _true_range,
-    _valid_ohlcv,
 )
 from simple_ai_trading.compute import resolve_backend
 from simple_ai_trading import features as features_mod
@@ -423,14 +422,23 @@ def test_feature_edge_helpers_cover_short_and_nonfinite_inputs() -> None:
     ]
 
 
-def test_valid_ohlcv_rejects_invalid_shapes() -> None:
-    assert not _valid_ohlcv(Candle(0, float("nan"), 101.0, 99.0, 100.0, 1.0, 60_000))
-    assert not _valid_ohlcv(Candle(0, 100.0, 101.0, 102.0, 100.5, 1.0, 60_000))
-    assert not _valid_ohlcv(Candle(0, -1.0, 101.0, 99.0, 100.0, 1.0, 60_000))
-    assert not _valid_ohlcv(Candle(0, 100.0, 101.0, 99.0, 100.0, -1.0, 60_000))
-    assert not _valid_ohlcv(Candle(0, 98.0, 101.0, 99.0, 100.0, 1.0, 60_000))
-    assert not _valid_ohlcv(Candle(0, 100.0, 101.0, 99.0, 102.0, 1.0, 60_000))
-    assert not _valid_ohlcv(Candle(60_000, 100.0, 101.0, 99.0, 100.0, 1.0, 0))
+def test_feature_rows_discard_invalid_candles_before_deduplication() -> None:
+    candles = _fake_candles()
+    source = candles[60]
+    invalid = [
+        replace(source, open=math.nan),
+        replace(source, low=source.high + 1.0),
+        replace(source, open=-1.0),
+        replace(source, volume=-1.0),
+        replace(source, open=source.low - 1.0),
+        replace(source, close=source.high + 1.0),
+        replace(source, close_time=source.open_time - 1),
+    ]
+    clean = make_inference_rows(candles, short_window=10, long_window=30)
+    mixed = make_inference_rows([*candles, *invalid], short_window=10, long_window=30)
+
+    assert any(row.timestamp == source.close_time for row in clean)
+    assert mixed == clean
 
 
 def test_make_rows_sorts_input_and_applies_label_threshold() -> None:

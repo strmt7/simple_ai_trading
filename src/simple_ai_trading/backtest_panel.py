@@ -39,7 +39,7 @@ from .intervals import (
     estimate_candle_count,
     validate_interval,
 )
-from .market_data import parse_candle_rows, parse_market_amount
+from .market_data import clean_candles, load_candle_json, parse_market_amount
 from .model import ModelLoadError, TrainedModel, load_model
 from .objective import ObjectiveSpec, get_objective
 from .storage import write_bytes_atomic
@@ -213,10 +213,7 @@ def load_candles_from_json(path: str) -> list[Candle]:
         OSError: The file could not be read.
         ValueError: The file does not contain a JSON candle list.
     """
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, list):
-        raise ValueError(f"Expected candle list in {path}")
-    return parse_candle_rows(payload)
+    return load_candle_json(path)
 
 
 def _zero_model(feature_dim: int) -> TrainedModel:
@@ -275,7 +272,7 @@ def run_panel(
         candles_loader: Reader for the selected local data path.
         model_loader: Reader for a selected model path.
         report_dir: Directory receiving completed JSON reports.
-        clock: Callable returning UTC epoch seconds.
+        clock: UTC epoch seconds for candle admission and report timing.
 
     Returns:
         The completed report with its published filename.
@@ -301,8 +298,12 @@ def run_panel(
         objective = get_objective(request.objective)
 
     started_ms = int(clock() * 1000)
-    candles = list(candles_loader(request.data_path))
-    filtered = filter_candles(candles, start_ms=request.start_ms, end_ms=request.end_ms)
+    candles = clean_candles(candles_loader(request.data_path), now_ms=started_ms)
+    filtered = candles
+    if request.start_ms is not None or request.end_ms is not None:
+        filtered = filter_candles(
+            candles, start_ms=request.start_ms, end_ms=request.end_ms
+        )
     model, resolved = _load_panel_model(request.model_path, model_loader)
     loaded = model is not None
     signature = model.feature_signature if model is not None else None
