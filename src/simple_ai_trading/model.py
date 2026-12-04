@@ -6,6 +6,7 @@ import json
 import math
 import random
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from statistics import mean, pstdev
 from typing import Any, Iterable, List, Sequence, Tuple, cast
 
@@ -3542,7 +3543,13 @@ def walk_forward_report(
     }
 
 
-def serialize_model(model: TrainedModel, path) -> None:
+def serialize_model(model: TrainedModel, path: str | Path) -> None:
+    """Write a trained model as an atomic JSON artifact.
+
+    Args:
+        model: Model and retained training evidence to persist.
+        path: Destination for the complete model artifact.
+    """
     write_json_atomic(path, asdict(model), indent=2)
 
 
@@ -3813,7 +3820,7 @@ def _load_hybrid_experts(raw: Any, feature_dim: int) -> list[HybridExpert]:
 
 
 def load_model(
-    path,
+    path: Path,
     *,
     expected_feature_version: str | None = FEATURE_VERSION,
     expected_feature_dim: int | None = None,
@@ -3829,8 +3836,15 @@ def load_model(
 
     Returns:
         The loaded model with legacy defaults for unavailable candidate evidence.
+
+    Raises:
+        OSError: The model file cannot be read.
+        json.JSONDecodeError: The file contains invalid JSON syntax.
+        ModelLoadError: The decoded artifact fails its model or feature checks.
     """
     payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ModelLoadError("Model payload must be a JSON object")
     model_version = payload.get("feature_version")
     if not isinstance(model_version, str) or not model_version:
         raise ModelLoadError("Model metadata is missing `feature_version`; please retrain the model")
@@ -3848,7 +3862,19 @@ def load_model(
                 f"Feature signature mismatch: model={payload_signature} runtime={expected_feature_signature}"
             )
 
-    dim = int(payload["feature_dim"])
+    raw_dim = payload.get("feature_dim")
+    try:
+        dim = int(raw_dim)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelLoadError(
+            "Model payload feature_dim must be a positive integer"
+        ) from exc
+    if (
+        dim <= 0
+        or isinstance(raw_dim, bool)
+        or (isinstance(raw_dim, float) and raw_dim != dim)
+    ):
+        raise ModelLoadError("Model payload feature_dim must be a positive integer")
     means = payload.get("feature_means")
     stds = payload.get("feature_stds")
     if means is None:

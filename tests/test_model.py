@@ -475,6 +475,75 @@ def test_load_model_allows_subset_feature_dim_when_signature_matches(tmp_path: P
     assert model.feature_dim == 3
 
 
+@pytest.mark.parametrize("payload", [[], None, "model", 1])
+def test_load_model_requires_a_json_object(tmp_path: Path, payload: object) -> None:
+    model_path = tmp_path / "not_object.json"
+    model_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ModelLoadError, match="Model payload must be a JSON object"):
+        load_model(model_path)
+
+
+@pytest.mark.parametrize(
+    "dimension_fields",
+    [
+        {},
+        {"feature_dim": None},
+        {"feature_dim": True},
+        {"feature_dim": 1.5},
+        {"feature_dim": 0},
+        {"feature_dim": -1},
+        {"feature_dim": "1.5"},
+        {"feature_dim": float("inf")},
+        {"feature_dim": []},
+    ],
+)
+def test_load_model_requires_a_positive_exact_feature_dimension(
+    tmp_path: Path, dimension_fields: dict[str, object]
+) -> None:
+    model_path = tmp_path / "invalid_size.json"
+    model_path.write_text(
+        json.dumps(
+            {
+                "feature_version": "v1",
+                "weights": [0.1],
+                "bias": 0.01,
+                "epochs": 3,
+                "feature_means": [0.0],
+                "feature_stds": [1.0],
+                **dimension_fields,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ModelLoadError, match="feature_dim must be a positive integer"):
+        load_model(model_path)
+
+
+@pytest.mark.parametrize("dimension", [1, "1", 1.0])
+def test_load_model_preserves_exact_legacy_feature_dimensions(
+    tmp_path: Path, dimension: int | str | float
+) -> None:
+    model_path = tmp_path / "legacy_size.json"
+    model_path.write_text(
+        json.dumps(
+            {
+                "feature_version": "v1",
+                "weights": [0.1],
+                "bias": 0.01,
+                "feature_dim": dimension,
+                "epochs": 3,
+                "feature_means": [0.0],
+                "feature_stds": [1.0],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert load_model(model_path, expected_feature_dim=1).feature_dim == 1
+
+
 def test_evaluate_classification_report() -> None:
     rows = [
         ModelRow(timestamp=0, close=100.0, features=(1.0, 0.0), label=1),

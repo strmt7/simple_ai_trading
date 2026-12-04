@@ -61,6 +61,19 @@ original raw terminal reservation and compare later evaluations against
 that recorded window.
 [Data provenance](DATA_PROVENANCE_POLICY.md) · [Release verification steps](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
 
+## Saved model feature contract
+
+The model loader reads a JSON object with a feature version, a positive
+integer feature dimension and feature means, standard deviations and weights
+of that length. It accepts legacy integer strings and integral floats as
+dimensions. An expected feature version, signature or dimension supplied by
+the caller must match the artifact.
+
+The backtest command identifies a requested model that is unavailable or
+fails the loader's feature checks. Review the saved report's `model_loaded`
+field before comparing model performance. A false value records a neutral
+baseline run. [Backtest workflow](../README.md#run-a-bounded-backtest)
+
 ## Financial Sanity Standard
 
 Model artifacts must pass the built-in financial sanity gate before they can be

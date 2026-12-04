@@ -1722,3 +1722,39 @@ local report from 40 synthetic candles.
 | Source JUnit SHA-256 | `1c84fc935224a09ab506aef1a654854ea6d92cd9459ace17b1ffa499fdd09dd9` |
 | Wheel SHA-256 | `ce031bc63388a03e6bd58c87ea95412cba95029fbe84205d1effdd3f8027ace9` |
 | Source distribution SHA-256 | `6d08ecd05c72b964215d72b16add73cdb6f0d1790cb9e72017ecb26a57f5876a` |
+
+## Validate the model artifact header
+
+The loader checks that decoded JSON is an object and that its feature
+dimension is an exact positive integer. An invalid artifact reaches the
+backtest command's existing model-error path, which identifies the neutral
+fallback. Expected feature version, signature and dimension are still checked.
+CPython documents how the decoder maps top-level objects, arrays and scalars
+to different Python types. [Python JSON decoder](https://docs.python.org/3.14/library/json.html#json.JSONDecoder) · [Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+1. Load a JSON array, null, string and numeric scalar. Confirm each yields
+   the model-specific object diagnostic. Pass an array through the registered
+   backtest command and inspect its stderr and persisted false model flag.
+2. Load an otherwise usable model with a missing, null, fractional, boolean,
+   zero, negative, nonfinite or container feature dimension. Confirm the
+   diagnostic identifies the dimension. Repeat with an integer, integer
+   string and integral float, then verify the exact dimension of the model.
+3. Use the same tests with the original code, source, the locked CPU
+   environment and the installed candidate. Recheck feature mismatches,
+   backtest behavior and the model readiness callers.
+
+The parent failed 14 of the 19 focused cases. All 335 cases passed on source
+Python 3.13. Locked Python 3.11 and installed Python 3.14 each passed 334,
+with one existing Torch test skipped because the optional package was absent.
+The 11 changed executable lines had coverage, and 617 Python modules agreed
+across the package archives.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Model module Git blob | `671e6e731ac92dce560b562fa50f0621e6c7f969` |
+| Baseline JUnit SHA-256 | `0476b38d5de8333b14589aa1c4068c6c24a191ae85ed841633174abc37201497` |
+| Source JUnit SHA-256 | `8341576c33417937c927d7e57577e8b72f811f2b816545155694154541d7d31f` |
+| Locked Python JUnit SHA-256 | `77c821d63e6cce17ef072a05220ba77c772ce411c188a832c02ef5aa9eaf6848` |
+| Installed Python JUnit SHA-256 | `628d543b2b9221f17cf793f7a610e2fd9f78d669a3a0ce670f2dbd85e69adec7` |
+| Wheel SHA-256 | `fc1a32d1c74c2a3832aa0790e17d5c6067010bb0a7289c61d47aafd01787d35f` |
+| Source distribution SHA-256 | `fb7f654161658e52b5d520d5fe0c61623ebf27d085f27bed2c508aea42b84b84` |

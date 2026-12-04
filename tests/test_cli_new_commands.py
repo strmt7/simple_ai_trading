@@ -599,19 +599,19 @@ def test_command_backtest_panel_reports_missing_candle_file(
     assert not (tmp_path / "data" / "backtests").exists()
 
 
-@pytest.mark.parametrize("model_exists", [False, True])
+@pytest.mark.parametrize("model_payload", [None, "{}", "[]"])
 def test_command_backtest_panel_reports_a_requested_model_fallback(
     tmp_path,
     monkeypatch,
     capsys,
-    model_exists,
+    model_payload,
 ):
     monkeypatch.chdir(tmp_path)
     candles = tmp_path / "candles.json"
     _write_candles(candles, count=40)
     path = tmp_path / "selected-model.json"
-    if model_exists:
-        path.write_text("{}", encoding="utf-8")
+    if model_payload is not None:
+        path.write_text(model_payload, encoding="utf-8")
 
     assert (
         cli.main(
