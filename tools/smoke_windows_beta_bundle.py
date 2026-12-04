@@ -25,6 +25,19 @@ from tools.release_metadata import (
 )
 
 
+_BASE_REQUIREMENTS_EXPORT = (
+    "export",
+    "--project",
+    ".",
+    "--offline",
+    "--locked",
+    "--no-default-groups",
+    "--no-emit-project",
+    "--no-header",
+    "--format",
+    "requirements-txt",
+)
+
 # GitHub's Windows temp path may use an 8.3 alias while the installed launcher
 # resolves the long path. Verify that both names identify the bundled file.
 _LAUNCHER_DISCOVERY_PROBE = (
@@ -367,8 +380,35 @@ def _smoke_scoped_native_status(
 def _install_candidate(
     bundle: Path, *, uv: str, interpreter: str, package_version: str
 ) -> Path:
+    """Install the candidate from its bundled dependency lock and wheel.
+
+    Args:
+        bundle: Extracted candidate directory containing the lock and artifacts.
+        uv: Executable used to verify the lock and manage the installation.
+        interpreter: Python version request or absolute interpreter path.
+        package_version: Expected package version in beta SemVer.
+
+    Returns:
+        Path to the verified interpreter inside the candidate environment.
+
+    Raises:
+        RuntimeError: The lock projection, installed dependencies or package
+            version fail verification.
+    """
     dist = bundle / "python-dist"
     wheel, _ = python_distributions(dist, package_version=package_version)
+    requirements = dist / "base-requirements.txt"
+    locked = _checked(
+        [uv, *_BASE_REQUIREMENTS_EXPORT],
+        cwd=bundle,
+        label="bundled base dependency lock export",
+        timeout=60,
+    )
+    if (
+        not requirements.is_file()
+        or requirements.read_text(encoding="utf-8") != locked.stdout
+    ):
+        raise RuntimeError("bundled base requirements differ from the dependency lock")
     venv = bundle / ".venv"
     python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     _checked(
@@ -385,7 +425,7 @@ def _install_candidate(
             "--require-hashes",
             "--python",
             str(python),
-            str(dist / "base-requirements.txt"),
+            str(requirements),
         ],
         cwd=bundle,
         label="hash-locked candidate dependencies",
@@ -396,6 +436,12 @@ def _install_candidate(
         cwd=bundle,
         label="candidate wheel installation",
         timeout=60,
+    )
+    _checked(
+        [uv, "pip", "check", "--python", str(python)],
+        cwd=bundle,
+        label="installed candidate dependency check",
+        timeout=30,
     )
     result = _checked(
         [
@@ -718,6 +764,17 @@ def smoke_bundle(
 def _build_candidate(
     root: Path, candidate: Path, metadata: ReleaseMetadata, *, uv: str
 ) -> Path:
+    """Build both Python archives and export the locked base profile.
+
+    Args:
+        root: Checkout with the project manifest, lock and native executable.
+        candidate: Separate directory for this candidate's build artifacts.
+        metadata: Package identity and artifact name for this candidate.
+        uv: Executable used for the offline base requirements export.
+
+    Returns:
+        Path to the portable bundle containing the verified artifacts.
+    """
     dist = candidate / "python-dist"
     _checked(
         [
@@ -736,12 +793,7 @@ def _build_candidate(
     _checked(
         [
             uv,
-            "export",
-            "--locked",
-            "--no-default-groups",
-            "--no-emit-project",
-            "--format",
-            "requirements-txt",
+            *_BASE_REQUIREMENTS_EXPORT,
             "--output-file",
             str(dist / "base-requirements.txt"),
         ],

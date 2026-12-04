@@ -14,6 +14,10 @@ selected revision, then uploads a verified candidate for review. The
 2. Leave `publish_release` and `replace_existing` disabled. The Windows job
    runs the package tests and coverage gate, builds the native executable,
    checks both Python distributions and exercises the portable launcher.
+   The smoke re-exports the base requirements offline from the extracted lock
+   before installation. It runs `uv pip check` against the new environment after
+   installing the wheel. Repeat the dependency check before launching on Windows.
+   [Dependency verification](review/2026-12-02/release-distribution-identity/source-parity.md#portable-base-dependency-verification)
    The installed module and console script must produce identical command
    help. Use the exact managed Python version shown in the bundled notes
    when repeating installation on the physical Windows host.

@@ -167,6 +167,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
 6. Keep the native smoke isolated to synthetic profiles. Verify the extracted
    managed Python 3.13.17 environment and the Python 3.11 source checks
    independently. Select the same managed runtime in CI and release validation.
+   Regenerate the base dependency export offline from the extracted `uv.lock`.
+   Require a match with the shipped requirements before installing, then run
+   `uv pip check` against the installed candidate interpreter.
    Launch the installed module and console through the same command registry
    and keep the source checkout outside the installed application path.
 7. Record the version and source ID of SQLite in the installed interpreter.

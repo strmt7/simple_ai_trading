@@ -295,6 +295,7 @@ def test_portable_bundle_ships_only_expected_support_and_installed_launchers(
         notes = archive.read(prefix + "BETA-NOTES.txt")
         assert b"uv venv --managed-python --python 3.13.17 .venv" in notes
         assert b"uv pip sync --require-hashes" in notes
+        assert b"uv pip check --python .venv\\Scripts\\python.exe" in notes
         assert b"execution state is relative to the extracted directory" in notes
         assert b'run-gui.cmd --data-dir "absolute autonomous directory"' in notes
         assert b"Stop and reconcile its existing session" in notes
@@ -671,6 +672,7 @@ def test_portable_bundle_failure_leaves_no_candidate_archive(
     assert list(output.glob("*.zip")) == []
 
 
+@pytest.mark.parametrize("platform", ["posix", "nt"])
 @pytest.mark.parametrize(
     ("selector", "expected_python"),
     [
@@ -683,7 +685,7 @@ def test_portable_bundle_failure_leaves_no_candidate_archive(
     ],
 )
 def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
-    bundle_inputs, monkeypatch, selector, expected_python
+    bundle_inputs, monkeypatch, selector, expected_python, platform
 ):
     root, output, metadata = bundle_inputs
     archive = build_bundle(root, output, metadata)
@@ -691,12 +693,18 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
 
     def checked(arguments, **settings):
         invocations.append((arguments, settings))
+        if settings["label"] == "bundled base dependency lock export":
+            return subprocess.CompletedProcess(
+                arguments,
+                0,
+                stdout="requests==1 --hash=sha256:example\n",
+            )
         if settings["label"] == "candidate wheel installation":
             scripts = (
-                settings["cwd"] / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+                settings["cwd"] / ".venv" / ("Scripts" if platform == "nt" else "bin")
             )
             scripts.mkdir(parents=True)
-            name = "simple-ai-trading.exe" if os.name == "nt" else "simple-ai-trading"
+            name = "simple-ai-trading.exe" if platform == "nt" else "simple-ai-trading"
             (scripts / name).touch()
         if settings["label"] in {"installed CLI", "installed console launcher"}:
             return subprocess.CompletedProcess(
@@ -717,40 +725,83 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         return subprocess.CompletedProcess(arguments, 0, stdout="0.1.0b1\n")
 
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
-    monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_native", lambda *args: None)
+    native = Mock()
+    shared = Mock()
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_native", native)
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_smoke_shared_profile", shared)
     monkeypatch.setenv("PYTHONPATH", "unrelated-checkout")
+    monkeypatch.setenv("SYSTEMROOT", str(output / "Windows"))
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle,
+        "os",
+        SimpleNamespace(name=platform, environ=os.environ),
+    )
     smoke_windows_beta_bundle.smoke_bundle(archive, metadata, uv="uv", **selector)
 
-    assert [arguments[:4] for arguments, _ in invocations[:3]] == [
+    lock_export, venv, sync, install, check, *invocations = invocations
+    assert lock_export[0] == [
+        "uv",
+        "export",
+        "--project",
+        ".",
+        "--offline",
+        "--locked",
+        "--no-default-groups",
+        "--no-emit-project",
+        "--no-header",
+        "--format",
+        "requirements-txt",
+    ]
+    assert [arguments[:4] for arguments, _ in (venv, sync, install, check)] == [
         ["uv", "venv", "--python", expected_python],
         ["uv", "pip", "sync", "--require-hashes"],
         ["uv", "pip", "install", "--no-deps"],
+        ["uv", "pip", "check", "--python"],
     ]
-    assert invocations[3][1]["label"] == "installed package version"
-    assert "importlib.metadata" in invocations[3][0][-1]
-    assert invocations[4][0][-5:] == [
+    assert check[0][-1] == sync[0][-2] == install[0][-2]
+    assert invocations[0][1]["label"] == "installed package version"
+    assert "importlib.metadata" in invocations[0][0][-1]
+    assert invocations[1][0][-5:] == [
         "-I",
         "-m",
         "simple_ai_trading",
         "polymarket-live",
         "--help",
     ]
-    assert invocations[5][1]["label"] == "installed console launcher"
-    launcher, command, help_flag = invocations[5][0]
-    assert Path(launcher).parent == Path(invocations[4][0][0]).parent
+    assert invocations[2][1]["label"] == "installed console launcher"
+    launcher, command, help_flag = invocations[2][0]
+    assert Path(launcher).parent == Path(invocations[1][0][0]).parent
     assert (command, help_flag) == ("polymarket-live", "--help")
-    assert "find_native_executable()" in invocations[6][0][-1]
-    assert invocations[7][1]["label"] == "installed owned worker bootstrap"
-    assert "owned_worker_command" in invocations[7][0][-1]
-    assert invocations[8][1]["label"] == "installed Binance recovery HTTP worker"
+    assert "find_native_executable()" in invocations[3][0][-1]
+    assert invocations[4][1]["label"] == "installed owned worker bootstrap"
+    assert "owned_worker_command" in invocations[4][0][-1]
+    assert invocations[5][1]["label"] == "installed Binance recovery HTTP worker"
     assert (
-        invocations[8][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
+        invocations[5][0][-1] == smoke_windows_beta_bundle._BINANCE_RECOVERY_HTTP_PROBE
     )
-    assert invocations[9][1]["label"] == "installed SQLite engine"
-    assert invocations[9][0][-1] == smoke_windows_beta_bundle._SQLITE_ENGINE_PROBE
-    assert invocations[10][1]["label"] == "installed Stop with a held SQLite reader"
-    assert "PYTHONPATH" not in invocations[4][1]["environment"]
-    assert all(not settings["cwd"].exists() for _, settings in invocations)
+    assert invocations[6][1]["label"] == "installed SQLite engine"
+    assert invocations[6][0][-1] == smoke_windows_beta_bundle._SQLITE_ENGINE_PROBE
+    assert invocations[7][1]["label"] == "installed Stop with a held SQLite reader"
+    assert "PYTHONPATH" not in invocations[1][1]["environment"]
+    if platform == "nt":
+        native.assert_called_once()
+        shared.assert_called_once()
+        assert [settings["label"] for _, settings in invocations[8:]] == [
+            "bundled base dependency lock export",
+            "candidate virtual environment",
+            "hash-locked candidate dependencies",
+            "candidate wheel installation",
+            "installed candidate dependency check",
+            "installed package version",
+            "installed SQLite engine",
+        ]
+    else:
+        native.assert_not_called()
+        shared.assert_not_called()
+        assert len(invocations) == 8
+    assert all(
+        not settings["cwd"].exists() for _, settings in (lock_export, *invocations)
+    )
 
 
 @pytest.mark.parametrize(
@@ -818,24 +869,56 @@ def test_candidate_rejects_invalid_sqlite_reports(report):
         smoke_windows_beta_bundle._qualified_sqlite_engine(report)
 
 
-def test_candidate_rejects_an_installed_version_that_differs_from_its_wheel_filename(
-    candidate, monkeypatch
+@pytest.mark.parametrize(
+    ("problem", "message", "last_command"),
+    [
+        ("missing requirements", "requirements differ", "export"),
+        ("different requirements", "requirements differ", "export"),
+        ("stale lock", "dependency lock export exited", "export"),
+        ("incomplete installation", "dependency check exited", "pip check"),
+        ("different version", "installed wheel version differs", "version probe"),
+    ],
+)
+def test_candidate_rejects_unqualified_installation(
+    bundle_inputs, monkeypatch, problem, message, last_command
 ):
-    root, metadata, _ = candidate
-    monkeypatch.setattr(
-        smoke_windows_beta_bundle,
-        "_checked",
-        lambda arguments, **kwargs: subprocess.CompletedProcess(
-            arguments, 0, stdout="0.1.0b2\n"
-        ),
-    )
-    with pytest.raises(RuntimeError, match="installed wheel version differs"):
+    _, bundle, metadata = bundle_inputs
+    requirements = bundle / "python-dist/base-requirements.txt"
+    if problem == "missing requirements":
+        requirements.unlink()
+    elif problem == "different requirements":
+        requirements.write_text("requests==2 --hash=sha256:other\n", encoding="utf-8")
+
+    commands = []
+
+    def run(arguments, **settings):
+        assert settings["cwd"] == bundle
+        if arguments[1] == "export":
+            commands.append("export")
+            return subprocess.CompletedProcess(
+                arguments,
+                int(problem == "stale lock"),
+                stdout="requests==1 --hash=sha256:example\n",
+            )
+        if arguments[1:3] == ["pip", "check"]:
+            commands.append("pip check")
+            return subprocess.CompletedProcess(
+                arguments, int(problem == "incomplete installation")
+            )
+        if arguments[1] == "-I":
+            commands.append("version probe")
+            return subprocess.CompletedProcess(arguments, 0, stdout="0.1.0b2\n")
+        return subprocess.CompletedProcess(arguments, 0)
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "run_captured_process", run)
+    with pytest.raises(RuntimeError, match=message):
         smoke_windows_beta_bundle._install_candidate(
-            root,
+            bundle,
             uv="uv",
             interpreter=sys.executable,
             package_version=metadata.package_version,
         )
+    assert commands[-1] == last_command
 
 
 def test_candidate_cli_selects_install_python_with_existing_build_interpreter(

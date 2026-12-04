@@ -42,6 +42,16 @@ def _bundle_member(name: str) -> ZipInfo:
 
 
 def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path:
+    """Assemble the portable ZIP after verifying its Python distributions.
+
+    Args:
+        root: Source checkout with the native build and portable support files.
+        candidate: Build output containing the two distributions and lock export.
+        metadata: Package identity and artifact name for this candidate.
+
+    Returns:
+        Path to the completed portable ZIP.
+    """
     dist = candidate / "python-dist"
     wheel, sdist = python_distributions(dist, package_version=metadata.package_version)
     files = {path: root / path for path in SUPPORT_FILES}
@@ -66,6 +76,7 @@ From this directory, use uv 0.13.7 to install the locked base profile in PowerSh
 uv venv --managed-python --python 3.13.17 .venv
 uv pip sync --require-hashes --python .venv\Scripts\python.exe python-dist\base-requirements.txt
 uv pip install --no-deps --python .venv\Scripts\python.exe python-dist\{wheel.name}
+uv pip check --python .venv\Scripts\python.exe
 .\run-gui.cmd
 
 Use .\run-shell.cmd to open the terminal interface. The first install downloads

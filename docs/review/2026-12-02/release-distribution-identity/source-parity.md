@@ -233,3 +233,38 @@ also rejected the mismatch.
 | --- | --- |
 | Distribution verifier | `8bcba65cd9e8a492bac6794cf0906765751a9e5f` |
 | Workflow tests | `f54ed5de32ee041470b665e6cc0cf650dbeb0720` |
+
+## Portable base dependency verification
+
+A hash-checked installation accepted a base requirements export that omitted
+`zstandard`, even though the installed wheel declared it. The candidate smoke
+now runs the same header-free, offline `uv export --locked` command during
+assembly and from the extracted manifest and lock. It compares the exported
+text before creating the candidate environment. After installing the wheel it
+runs `uv pip check` with that same interpreter, then verifies the installed
+version. Both candidates in the Windows upgrade rehearsal follow these steps.
+The instructions shipped in the bundle include the installed dependency check.
+[Astral environment verification](https://docs.astral.sh/uv/pip/inspection/#verifying-an-environment)
+
+The release workflow suite passed 136 cases each on Python 3.13 and locked
+Python 3.11. Diff coverage reported all six changed executable lines covered.
+An offline Linux Python 3.14 run with `uv` 0.13.9 checked all 32 installed packages,
+both CLI entry points and the SQLite held-reader Stop probe. The `uv` 0.13.7
+used by hosted Windows produced the same export and agreed on the installed
+dependency checks. Its offline installer reported an unavailable cached
+dependency here. An export with `zstandard` removed failed before virtual
+environment creation. Manually installing from that export reproduced the
+incomplete environment, which both versions of `uv pip check` rejected.
+The Linux archive used a placeholder for the native executable. Hosted and
+physical Windows qualification require the actual native build.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Linux rehearsal ZIP SHA-256 | `a4e15fc6625ccfc0db670ebe2ff44a59c031960defdd718d4fa9c686315e20b5` |
+| Base requirements export SHA-256 | `8f290bc19041cb1457504d97bb089857c214606a7748e2b1f0e6227bdd934d83` |
+| Wheel SHA-256 | `9e6ece3babad2c85c9faad8641e9ac8e2d27e4b9e52aeaa8216594ca60d21945` |
+| Source distribution SHA-256 | `3376add25244ce553b20bdc660630232951f9c243fe2ba00337c344b8ea11d68` |
+| Astral source receipt SHA-256 | `070dd9292f05df0118bd687c0bd17b544e88b9c8c5f8edf27025b8509fa449e6` |
+| Bundle builder blob | `8c633e791c3c08907afa4e50e3a1c235ed191f4e` |
+| Installed smoke blob | `3bb5ad4568f6213b870d2d73b768a0144c206f4b` |
+| Workflow tests blob | `d8b211dca24f0ae5ca6708054efcfb606e624edc` |
