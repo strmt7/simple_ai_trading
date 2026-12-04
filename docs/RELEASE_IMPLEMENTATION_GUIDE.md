@@ -577,6 +577,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Check its reported gap count, distinct-candle fraction and window clock.
    Include a duplicate close and an empty window.
    [Bounded candle verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
+   Estimate a Spot `1s` backtest window spanning 5.750 seconds. Verify the
+   panel shows five complete periods and the USD-M product rejects `1s`.
+   [Planning verification](review/2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
    Reproduce a missing February in a monthly candle series. Check bounded
    windows on the open and close clocks, including a leap year and a local
    file that records each close at the next open.

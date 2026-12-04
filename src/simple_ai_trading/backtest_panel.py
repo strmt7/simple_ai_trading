@@ -34,7 +34,7 @@ from .execution_profiles import ExecutionProfileEvidence, load_top_of_book_execu
 from .features import ModelRow, make_rows
 from .intervals import (
     describe_supported_intervals as describe_supported_intervals,
-    interval_minutes,
+    estimate_candle_count,
     validate_interval,
 )
 from .model import ModelLoadError, TrainedModel, load_model
@@ -68,6 +68,14 @@ class BacktestRequest:
     notes: str = ""
 
     def validated_interval(self) -> str:
+        """Return the interval supported by the request's Binance product.
+
+        Returns:
+            The canonical candle interval.
+
+        Raises:
+            ValueError: The selected product cannot use the interval.
+        """
         return validate_interval(self.interval, self.market_type)
 
 
@@ -330,16 +338,21 @@ def run_panel(
 
 
 def estimated_candle_count(request: BacktestRequest) -> int:
-    """How many candles the request's time window should yield on the exchange.
+    """Estimate the candle count for a backtest request.
 
-    Returns ``0`` when either bound is open — the UI shows an unconstrained hint
-    in that case instead of a misleading number.
+    Args:
+        request: Backtest interval, product and optional UTC millisecond bounds.
+
+    Returns:
+        The number of complete periods in the requested span, or zero for an
+        open bound. Monthly estimates use a nominal 30-day cadence.
+
+    Raises:
+        ValueError: The bounded request uses an unsupported interval.
     """
 
     if request.start_ms is None or request.end_ms is None:
         return 0
-    minutes = (request.end_ms - request.start_ms) // 60_000
-    step = interval_minutes(request.validated_interval())
-    if step <= 0 or minutes <= 0:
-        return 0
-    return int(minutes // step)
+    return estimate_candle_count(
+        request.validated_interval(), request.start_ms, request.end_ms
+    )

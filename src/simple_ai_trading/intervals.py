@@ -1,18 +1,8 @@
-"""Canonical Binance-supported kline intervals and duration helpers.
+"""Binance candle intervals and time-window planning.
 
-The tuples in this module are the source of truth used by every user-facing
-interval prompt — CLI arguments, the backtest panel, the autonomous loop, and
-the TUI dropdowns.  Updating an interval here is the only change required to
-expose or retire an interval across the app.
-
-Interval strings mirror Binance's REST documentation verbatim (case-sensitive):
-
-    spot klines      (/api/v3/klines)   — includes ``1s`` and max limit 1000
-    usd-m futures    (/fapi/v1/klines)  — max limit 1500
-
-Both sets share the minute/hour/day/week/month cadence; only ``1s`` is spot-only.
-Do not introduce an interval that is not on the exchange; requests would fail
-with ``-1120`` (invalid interval) and that is not a contract we want to tolerate.
+The ordered millisecond registry supplies the Spot and USD-M interval lists.
+Monthly candles use calendar boundaries for coverage and 30 days for nominal
+duration estimates.
 """
 
 from __future__ import annotations
@@ -25,66 +15,6 @@ _UNIX_EPOCH = date(1970, 1, 1)
 _UNIX_EPOCH_ORDINAL = _UNIX_EPOCH.toordinal()
 _LAST_DATE_ORDINAL = date.max.toordinal()
 _MS_PER_DAY = 86_400_000
-
-SPOT_INTERVALS: tuple[str, ...] = (
-    "1s",
-    "1m",
-    "3m",
-    "5m",
-    "15m",
-    "30m",
-    "1h",
-    "2h",
-    "4h",
-    "6h",
-    "8h",
-    "12h",
-    "1d",
-    "3d",
-    "1w",
-    "1M",
-)
-
-FUTURES_INTERVALS: tuple[str, ...] = (
-    "1m",
-    "3m",
-    "5m",
-    "15m",
-    "30m",
-    "1h",
-    "2h",
-    "4h",
-    "6h",
-    "8h",
-    "12h",
-    "1d",
-    "3d",
-    "1w",
-    "1M",
-)
-
-MAX_LIMIT_SPOT = 1000
-MAX_LIMIT_FUTURES = 1500
-
-# canonical minute durations — used by fetch planning and P&L stat rollups
-_MINUTES_BY_INTERVAL: dict[str, int] = {
-    "1s": 1,  # stored as "1 minute equivalent" for budgeting; not a true minute
-    "1m": 1,
-    "3m": 3,
-    "5m": 5,
-    "15m": 15,
-    "30m": 30,
-    "1h": 60,
-    "2h": 120,
-    "4h": 240,
-    "6h": 360,
-    "8h": 480,
-    "12h": 720,
-    "1d": 1440,
-    "3d": 4320,
-    "1w": 10080,
-    "1M": 43200,
-}
 
 _MILLISECONDS_BY_INTERVAL: dict[str, int] = {
     "1s": 1_000,
@@ -105,9 +35,24 @@ _MILLISECONDS_BY_INTERVAL: dict[str, int] = {
     "1M": 2_592_000_000,
 }
 
+SPOT_INTERVALS: tuple[str, ...] = tuple(_MILLISECONDS_BY_INTERVAL)
+FUTURES_INTERVALS: tuple[str, ...] = tuple(
+    interval for interval in SPOT_INTERVALS if interval != "1s"
+)
+
+MAX_LIMIT_SPOT = 1000
+MAX_LIMIT_FUTURES = 1500
+
 
 def supported_intervals(market_type: str) -> tuple[str, ...]:
-    """Return the intervals Binance actually accepts for ``market_type``."""
+    """Return the native intervals available for the selected market.
+
+    Args:
+        market_type: Binance spot or futures product.
+
+    Returns:
+        Supported case-sensitive interval names in registry order.
+    """
 
     return SPOT_INTERVALS if market_type == "spot" else FUTURES_INTERVALS
 
@@ -125,16 +70,32 @@ def describe_supported_intervals(market_type: str) -> str:
 
 
 def is_supported(interval: str, market_type: str) -> bool:
-    """Return True when ``interval`` is valid on the given ``market_type``."""
+    """Check a candle interval against the native registry.
+
+    Args:
+        interval: Case-sensitive Binance candle interval.
+        market_type: Binance spot or futures product.
+
+    Returns:
+        True when the product supports the requested interval.
+    """
 
     return interval in supported_intervals(market_type)
 
 
 def validate_interval(interval: str, market_type: str) -> str:
-    """Return ``interval`` if valid, otherwise raise ``ValueError``.
+    """Validate a Binance candle interval for the selected product.
 
-    The error message names the full allowed set so operators never have to
-    guess a spelling.
+    Args:
+        interval: Case-sensitive Binance candle interval.
+        market_type: Binance spot or futures product.
+
+    Returns:
+        The validated interval.
+
+    Raises:
+        ValueError: The product cannot use the interval. The error lists
+            the accepted values.
     """
 
     if is_supported(interval, market_type):
@@ -147,23 +108,31 @@ def validate_interval(interval: str, market_type: str) -> str:
 
 
 def max_limit(market_type: str) -> int:
-    """Exchange cap on `limit` for a single klines request."""
+    """Read the row cap for a single Binance kline request.
+
+    Args:
+        market_type: Binance spot or futures product.
+
+    Returns:
+        The maximum number of rows allowed per request.
+    """
 
     return MAX_LIMIT_SPOT if market_type == "spot" else MAX_LIMIT_FUTURES
 
 
 def interval_minutes(interval: str) -> int:
-    """Approximate minute duration for ``interval`` — used for range planning.
+    """Return the historical whole-minute duration for an interval.
 
-    ``1s`` is reported as 1 minute for budgeting purposes because the caller
-    uses this value to estimate how many candles a time window will produce;
-    over-budgeting by a factor of 60 for 1-second feeds is the less-bad
-    approximation compared to rounding to zero.
+    Args:
+        interval: Case-sensitive Binance candle interval.
+
+    Returns:
+        Nominal whole minutes, rounded up to one for a one-second interval.
+
+    Raises:
+        ValueError: The interval is unknown.
     """
-
-    if interval not in _MINUTES_BY_INTERVAL:
-        raise ValueError(f"Unknown interval: {interval!r}")
-    return _MINUTES_BY_INTERVAL[interval]
+    return max(1, interval_milliseconds(interval) // 60_000)
 
 
 def interval_milliseconds(interval: str) -> int:
@@ -273,7 +242,15 @@ def utc_month_window(
 
 
 def minutes_between(start_ms: int, end_ms: int) -> int:
-    """Return the whole-minute span between two epoch-millisecond markers."""
+    """Count complete minutes in an elapsed time window.
+
+    Args:
+        start_ms: Beginning of the window in epoch milliseconds.
+        end_ms: End of the window in epoch milliseconds.
+
+    Returns:
+        Elapsed whole minutes, or zero when the window does not advance.
+    """
 
     if end_ms <= start_ms:
         return 0
@@ -281,16 +258,31 @@ def minutes_between(start_ms: int, end_ms: int) -> int:
 
 
 def estimate_candle_count(interval: str, start_ms: int, end_ms: int) -> int:
-    """Estimate how many candles exist in a time window — for fetch planning."""
+    """Estimate the number of complete candle periods in a time window.
 
-    step = interval_minutes(interval)
-    if step <= 0:
-        return 0
-    spans = minutes_between(start_ms, end_ms)
-    return max(0, spans // step)
+    Args:
+        interval: Case-sensitive Binance candle interval.
+        start_ms: Beginning of the window in epoch milliseconds.
+        end_ms: End of the window in epoch milliseconds.
+
+    Returns:
+        Complete intervals in the elapsed span. Monthly estimates use 30 days.
+
+    Raises:
+        ValueError: The interval is unknown.
+    """
+    step_ms = interval_milliseconds(interval)
+    return max(0, int(end_ms) - int(start_ms)) // step_ms
 
 
 def describe(intervals: Iterable[str]) -> str:
-    """Render an interval list as a human-readable string for help output."""
+    """Render a sequence of interval names for help output.
+
+    Args:
+        intervals: Candle intervals in display order.
+
+    Returns:
+        Comma-separated interval names, or an empty string when none are supplied.
+    """
 
     return ", ".join(intervals)

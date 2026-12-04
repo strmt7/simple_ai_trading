@@ -1384,3 +1384,33 @@ destination. Source Python 3.13, locked Python 3.11 and installed Python
 | Source JUnit SHA-256 | `0b15d1380ee5a7f964e391df6807cfceb1de75ca427178f9d23850f0ebe412c6` |
 | Wheel SHA-256 | `6a7084b297acf86bbbc63e93d4cf91eb9939374f7400ce8934fdcee7e9867153` |
 | Source distribution SHA-256 | `f042489f209a92190f0c13a5cf3836f5639276b53c6beb1832b0ada6f0fef2e3` |
+
+## Estimate backtest candles at the native cadence
+
+Binance Spot supports `1s` candles. The backtest panel uses one ordered
+millisecond registry for product intervals and counts complete periods in
+the elapsed span. A monthly planning estimate uses 30 days. The coverage
+report uses actual UTC month boundaries.
+[Binance Spot kline intervals](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#klinecandlestick-data)
+
+1. Estimate a 3.999-second Spot `1s` window through the shared helper and
+   a 5.750-second window through the backtest panel. Verify the results
+   are three and five complete periods, respectively.
+2. Verify an open bound or a reversed window returns zero. Verify the
+   USD-M request rejects `1s` and the exported native interval lists
+   retain their established order.
+
+The parent returned zero for both bounded one-second examples. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+148 cases with zero failures, errors or skips. All eight changed
+executable lines had coverage. The wheel matched 617 source modules and
+the generated native command contract matched the current parser.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Interval registry Git blob | `4a3264a03893edc8646a73bfbc6fbd235fad6948` |
+| Backtest panel Git blob | `aea9525f272fd91abcaf4924b15a08d2722e0012` |
+| Baseline JUnit SHA-256 | `739c36bf1d00d7dc9e887b73d29ff35074bfafc08b214bc8ab6f6a06c5fb6576` |
+| Source JUnit SHA-256 | `a20b49c1d088d8a931afed1648a4f022d79abf457dbe1f4b3bd9c47b426d89b6` |
+| Wheel SHA-256 | `16c1d95b08cd7ce292572be4d868497d677cc24a4201727993d9bd37b0fcd50e` |
+| Source distribution SHA-256 | `9cc61b0bee8879809a5994a811638f73d93d2d87dee82ab4bcdabadcc9fe2599` |

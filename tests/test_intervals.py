@@ -94,13 +94,15 @@ def test_estimate_candle_count_reasonable_span():
     assert intervals.estimate_candle_count("5m", 0, span_ms) == 12
 
 
-def test_estimate_candle_count_zero_step_guard(monkeypatch):
-    # Exercise the defensive ``step <= 0`` branch by injecting a 0 minute
-    # entry into the lookup table.  This is structurally unreachable through
-    # real intervals (all minute values are >= 1) but the branch exists as
-    # a belt-and-braces guard.
-    monkeypatch.setitem(intervals._MINUTES_BY_INTERVAL, "0x", 0)
-    assert intervals.estimate_candle_count("0x", 0, 10 * 60_000) == 0
+def test_estimate_candle_count_uses_second_cadence():
+    assert intervals.estimate_candle_count("1s", 10_000, 13_999) == 3
+    assert intervals.estimate_candle_count("1s", 0, 60_000) == 60
+    assert intervals.estimate_candle_count("1s", 10_000, 9_000) == 0
+
+
+def test_estimate_candle_count_rejects_unknown_intervals():
+    with pytest.raises(ValueError, match="0x"):
+        intervals.estimate_candle_count("0x", 0, 10 * 60_000)
 
 
 def test_describe_returns_comma_separated_string():

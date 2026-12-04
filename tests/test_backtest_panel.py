@@ -708,6 +708,13 @@ def test_estimated_candle_count_realistic_window() -> None:
     assert estimated_candle_count(req) == 12
 
 
+def test_estimated_candle_count_uses_one_second_windows() -> None:
+    request = BacktestRequest(
+        interval="1s", market_type="spot", start_ms=12_000, end_ms=17_750
+    )
+    assert estimated_candle_count(request) == 5
+
+
 def test_report_catalog_keeps_valid_reports_when_metadata_is_malformed(tmp_path):
     from simple_ai_trading import backtest_catalog
     from simple_ai_trading.intervals import (

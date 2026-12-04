@@ -105,6 +105,11 @@ and records the observed close span. Repeated closes count once in the
 coverage fraction. An empty window reports zero coverage and failed
 integrity. [Window verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
 
+The backtest planning estimate counts complete intervals in the requested
+millisecond span, including Spot `1s` candles. Open bounds show an
+unconstrained estimate. The planning estimate uses 30 days for `1M`.
+[Planning verification](review/2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
+
 Optimization window bounds accept exact epoch milliseconds and ISO
 dates or datetimes. Datetimes without an offset use UTC. A date-only
 end bound includes the last millisecond of that UTC day. Reports keep
