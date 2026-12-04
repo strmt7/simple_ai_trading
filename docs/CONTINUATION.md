@@ -70,6 +70,13 @@ evidence when those families are selected.
 
 ## Models and operator
 
+- [Model promotion evidence](review/2026-12-04/selection-risk-evidence/review.md)
+  records the trial, terminal cap and overfit checks shared by training and
+  review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
+  retains separate chronological and economic acceptance.
+- [Recovery receipt readback](review/2026-12-02/runtime-architecture/review.md#collection-receipt-readback)
+  reconciles the collected receipt with a fresh local inspection while
+  preserving the distinction between local lookup and a venue read.
 - The [Polymarket numerical workers](review/2026-12-02/runtime-architecture/review.md#numerical-worker-lifecycle-review)
   share bounded startup and teardown. Continue independent gateway and
   installed-profile qualification, including the intended accelerator.

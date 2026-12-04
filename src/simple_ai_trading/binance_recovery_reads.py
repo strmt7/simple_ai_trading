@@ -38,11 +38,12 @@ from .positions import PositionsStore
 
 @dataclass
 class RecoveryReadProgress:
-    """Conservative read observations, independent of retention or application."""
+    """Track venue reads and local receipt lookup separately from application."""
 
     order_state: str = "not_started"
     trades_state: str = "not_started"
     retained_reused: bool = False
+    retained_lookup_started: bool = False
 
 
 class _RetainedScope:
@@ -498,6 +499,7 @@ def collect_stopped_closing_recovery(
             symbol = pending[0].symbol
             cached = _record(connection, client_id) is not None
         if cached or reuse_retained_only:
+            progress.retained_lookup_started = True
             evidence = collect_closing_recovery(
                 _RetainedScope(scope),
                 store,
@@ -607,6 +609,7 @@ def collect_stopped_opening_recovery(
                 "opening request differs from the inspected collection digest"
             )
         if inspected.terminal_evidence is not None or reuse_retained_only:
+            progress.retained_lookup_started = True
             evidence = collect_opening_recovery(
                 _RetainedScope(scope),
                 journal,

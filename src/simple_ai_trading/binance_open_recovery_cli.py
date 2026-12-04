@@ -220,7 +220,9 @@ def run_open_recovery(
     read_payload(payload, progress)
     payload.update(status="unavailable", message=message)
     if action == "collect" and (
-        progress.retained_reused or progress.order_state != "not_started"
+        progress.retained_lookup_started
+        or progress.retained_reused
+        or progress.order_state != "not_started"
     ):
         mark_collection_unknown(payload)
     return 2, payload

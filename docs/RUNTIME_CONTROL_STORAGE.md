@@ -660,7 +660,9 @@ receipt becomes unavailable after inspection, the attempt ends locally.
 Before reporting collection success, both commands verify that a fresh local
 snapshot still contains the terminal evidence returned by the collector for
 the original request. If another receipt replaces it or a receipt that appeared
-during collection subsequently disappears, the outcome is `unknown`.
+during collection subsequently disappears, the outcome is `unknown`. This
+also covers a retained opening receipt that disappears during the guarded
+local lookup, before any venue read.
 The response preserves `retained_evidence_at_inspection` and sets
 `retained_evidence`, `recovery_sha256` and `terminal_observation` to null
 until another inspection verifies the receipt.

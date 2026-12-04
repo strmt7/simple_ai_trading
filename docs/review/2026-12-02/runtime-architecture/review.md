@@ -2599,6 +2599,24 @@ distribution contents matched across all 613 application modules.
 | Offline wheel | `9861e4f64f4c3b95f358f8e50e329af4375c7e0067230c7f9e5604c1bf2e802b` |
 | Offline source archive | `6396a2563f200ee32207e54e0ffdcc9f83c9477980975f0e870acea76c11863e` |
 
+The opening collector also records when its local retained lookup starts.
+If the lookup is interrupted before reuse completes, the command can
+report unknown retention while its order and trade read states remain
+`not_started`. A synthetic case inserted the receipt after initial
+inspection and removed it during the guarded lookup.
+
+The affected scope passed 485 tests with two Windows process-counter skips
+on each of the same three Python environments. All three executable lines
+in the changed-line gate were covered. Wheel and source distribution matched
+across 613 application modules.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_open_recovery_cli.py` | `edbcdaf9a9520999583810588d11acbd1ca4b332` |
+| `binance_recovery_reads.py` | `9ea1bad6d144f2089d94ec690d773a94d4f69a2d` |
+| Offline wheel | `b6a9afc2968d8ddc992b2b58ac295f83b5dd0223d32a7873c9b0bca28a84d7a0` |
+| Offline source archive | `e02b82cac5994a8871da8e3ae9d09b629c948a99db39bab30d6e9fc9c2d5115e` |
+
 ## Indexed continuation for pending closes
 
 Continuation now uses a direct range on the existing binary client-ID

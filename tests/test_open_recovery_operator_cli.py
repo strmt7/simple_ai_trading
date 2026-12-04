@@ -8,7 +8,7 @@ from hashlib import sha256
 
 import pytest
 
-from simple_ai_trading import binance_open_recovery_cli, cli
+from simple_ai_trading import binance_open_recovery_cli, binance_recovery_reads, cli
 from simple_ai_trading.binance_open_intents import OpenIntentError
 from simple_ai_trading.binance_open_recovery import (
     apply_opening_recovery,
@@ -309,7 +309,7 @@ def test_opening_collection_fails_locally_when_initial_cache_disappears(
     assert control.snapshot() == stopped
 
 
-@pytest.mark.parametrize("change", ["lost", "replaced"])
+@pytest.mark.parametrize("change", ["lost", "replaced", "lost_during_lookup"])
 def test_opening_collection_rechecks_a_cache_that_appeared_after_inspection(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime, change
 ):
@@ -321,11 +321,25 @@ def test_opening_collection_rechecks_a_cache_that_appeared_after_inspection(
     collect = _collection_args(store, capsys)
     collect_original = binance_open_recovery_cli.collect_stopped_opening_recovery
 
-    def collect_then_change(*args, **kwargs):
-        collect_opening_recovery(_Client(scope, order, trades), journal)
-        evidence = collect_original(*args, **kwargs)
+    def remove_receipt():
         with closing(sqlite3.connect(journal.path)) as connection, connection:
             connection.execute("DELETE FROM opening_recovery")
+
+    def collect_after_receipt_loss(*args, **kwargs):
+        remove_receipt()
+        return collect_opening_recovery(*args, **kwargs)
+
+    def collect_then_change(*args, **kwargs):
+        collect_opening_recovery(_Client(scope, order, trades), journal)
+        if change == "lost_during_lookup":
+            monkeypatch.setattr(
+                binance_recovery_reads,
+                "collect_opening_recovery",
+                collect_after_receipt_loss,
+            )
+            return collect_original(*args, **kwargs)
+        evidence = collect_original(*args, **kwargs)
+        remove_receipt()
         if change == "replaced":
             changed_order = dict(order, updateTime=order["updateTime"] + 1)
             replacement = collect_opening_recovery(
