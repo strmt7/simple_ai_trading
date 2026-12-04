@@ -324,3 +324,31 @@ built wheel matched 615 application modules from the source distribution.
 | Source distribution SHA-256 | `2e8b227f60134b7397e0bb0fd873a3aba38e92bf4b6de2f886dbc357d12757f3` |
 | Autonomous loop blob | `bad01850bfb02c87d1fb611fe643d255e6bf84e1` |
 | Capital evaluator blob | `68c1e619a8e9978938e4e78fb87d7529bb172057` |
+
+## Compare cash loss before reporting rounding
+
+The shared capital evaluator compares the cash fractions from its
+settled and marked valuation with each configured limit. Reporting values retain
+their existing numeric representation. Cash at or above an enabled
+daily, session or drawdown limit triggers the original reduction decision.
+
+1. Supply an exact paired settlement in USDC with a 1,000 USDC
+   reference. Set one limit at 1% at a time.
+2. Check losses just below, exactly at and just above 10 USDC. All
+   three cases display the same percentage. A decision to reduce is
+   eligible at and above the threshold.
+3. Exercise enrolled policy, exact paired fees and offline paired CLI
+   admission through the same evaluator.
+
+The baseline reduced for the below-limit case at all three thresholds.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 141 cases with zero failures, errors or skips. All 15 changed
+executable lines had coverage. The wheel matched all 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Capital state Git blob | `1b8293f6a82a310506ad6ce60ededd9b519899f7` |
+| Baseline JUnit SHA-256 | `be34f451245b2ce46ec69aec0d3306bab8ba5717ba899609679410c3f162824f` |
+| Source JUnit SHA-256 | `62e1c9f85509ee8d4787ae3f5d9af6f53f4f870e7ccc4313ad1ff126b81e9e5f` |
+| Wheel SHA-256 | `9761f093f6f56ad7f65157cb16ed8fb201dfed4e0c84a8a91dd43be65d347a4e` |
+| Sdist SHA-256 | `2a1e3eeaf1a53bd71746663da113c4e90aa7f69ba001c5c1db36015263c72927` |

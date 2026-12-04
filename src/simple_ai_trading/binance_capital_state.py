@@ -6,7 +6,7 @@ import math
 import sys
 from dataclasses import dataclass
 from fractions import Fraction
-from numbers import Real
+from numbers import Rational, Real
 
 from .binance_open_intents import OpenIntentError
 from .capital_drawdown import QuoteCashSettlement, settled_cash_drawdown
@@ -33,7 +33,14 @@ class CapitalGuard:
 
 
 def finite_real_number(value: object) -> float | None:
-    """Accept finite real decision values without boolean or string coercion."""
+    """Read a finite real decision value.
+
+    Args:
+        value: Candidate real number.
+
+    Returns:
+        The value as a finite float, or None for an unsupported value.
+    """
     if isinstance(value, bool) or not isinstance(value, Real):
         return None
     try:
@@ -52,6 +59,11 @@ class CapitalLossLimits:
     reference_cash_quote: float
 
     def loss_limits_valid(self) -> bool:
+        """Check that the configured fractions and loss-streak count are usable.
+
+        Returns:
+            Whether the loss limits are finite, nonnegative numbers.
+        """
         values = tuple(
             finite_real_number(v)
             for v in (
@@ -68,7 +80,31 @@ class CapitalLossLimits:
 
 
 def utc_day_index(timestamp_ms: int) -> int:
+    """Identify the UTC calendar day containing the supplied timestamp.
+
+    Args:
+        timestamp_ms: Epoch milliseconds in UTC.
+
+    Returns:
+        The day index relative to the Unix epoch.
+    """
     return int(timestamp_ms // (24 * 60 * 60 * 1000))
+
+
+def _reaches_loss_limit(loss: Fraction, threshold: float) -> bool:
+    """Compare an exact loss fraction with a configured cash limit.
+
+    Args:
+        loss: Nonnegative loss as a fraction of the reference cash.
+        threshold: Validated loss limit in the same units. Zero disables it.
+
+    Returns:
+        Whether the enabled limit was reached.
+    """
+    if threshold <= 0.0:
+        return False
+    limit = threshold if isinstance(threshold, Rational) else Fraction(str(threshold))
+    return loss >= limit
 
 
 def evaluate_capital_snapshot(
@@ -192,9 +228,16 @@ def evaluate_capital_snapshot(
             > sys.float_info.max
         ):
             raise OverflowError("settled cash exceeds runtime numeric bounds")
-        daily_loss = float(max(0, -cash_peak.current_day_pnl_quote) / reference_units)
-        session_loss = float(max(0, -cash_peak.current_pnl_quote) / reference_units)
-        drawdown = float(cash_peak.reference_fraction)
+        daily_fraction = (
+            max(Fraction(0), -cash_peak.current_day_pnl_quote) / reference_units
+        )
+        session_fraction = (
+            max(Fraction(0), -cash_peak.current_pnl_quote) / reference_units
+        )
+        drawdown_fraction = cash_peak.reference_fraction
+        daily_loss = float(daily_fraction)
+        session_loss = float(session_fraction)
+        drawdown = float(drawdown_fraction)
         consecutive_losses = cash_peak.maximum_trailing_losses
     except (ValueError, TypeError):
         return CapitalGuard(
@@ -204,7 +247,7 @@ def evaluate_capital_snapshot(
         return CapitalGuard(
             False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
         )
-    if limits.max_daily_loss_pct > 0.0 and daily_loss >= limits.max_daily_loss_pct:
+    if _reaches_loss_limit(daily_fraction, limits.max_daily_loss_pct):
         return CapitalGuard(
             False,
             f"daily-loss-lockout:{daily_loss:.2%}",
@@ -215,10 +258,7 @@ def evaluate_capital_snapshot(
             realized_peak_drawdown=drawdown,
             capital_policy_sha256=policy_digest,
         )
-    if (
-        limits.max_session_loss_pct > 0.0
-        and session_loss >= limits.max_session_loss_pct
-    ):
+    if _reaches_loss_limit(session_fraction, limits.max_session_loss_pct):
         return CapitalGuard(
             False,
             f"session-loss-lockout:{session_loss:.2%}",
@@ -229,7 +269,7 @@ def evaluate_capital_snapshot(
             realized_peak_drawdown=drawdown,
             capital_policy_sha256=policy_digest,
         )
-    if limits.max_drawdown_limit > 0.0 and drawdown >= limits.max_drawdown_limit:
+    if _reaches_loss_limit(drawdown_fraction, limits.max_drawdown_limit):
         return CapitalGuard(
             False,
             f"drawdown-lockout:{drawdown:.2%}",

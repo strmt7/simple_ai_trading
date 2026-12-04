@@ -127,6 +127,11 @@ owned reduction. This is not general portfolio/FX valuation, future exit-cost
 proof, native UI reporting, recovery/rearm or independent supervision. Older
 checkpoints below describe their original boundaries, not current completion.
 
+Daily loss, session loss and peak drawdown compare the accumulated cash
+fractions with the configured limits before presentation rounding.
+Cash exactly at a positive limit triggers the existing reduction path.
+[Cash limit verification](review/2026-12-02/paired-spot-cash/review.md#compare-cash-loss-before-reporting-rounding)
+
 The October 7 [native Spot cash repair](review/2026-10-07/spot-native-cash.md)
 binds new realized quote PnL to validated retained entry/close cash and native
 commissions, with rational partial allocations. It fixes a demonstrated false

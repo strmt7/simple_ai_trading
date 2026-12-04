@@ -130,6 +130,44 @@ def test_open_costs_require_nonnegative_exact_fees(fees):
     assert not guard.allowed and guard.reason == "cash-valuation-paired-unqualified"
 
 
+@pytest.mark.parametrize(
+    ("limit_field", "reason"),
+    [
+        ("max_daily_loss_pct", "daily-loss-lockout"),
+        ("max_session_loss_pct", "session-loss-lockout"),
+        ("max_drawdown_limit", "drawdown-lockout"),
+    ],
+)
+@pytest.mark.parametrize("delta", [-1, 0, 1], ids=["below", "at", "above"])
+def test_paired_cash_compares_exact_values_at_loss_limit(
+    limit_field: str,
+    reason: str,
+    delta: int,
+) -> None:
+    limits = replace(CapitalLossLimits(0, 0, 0, 0, 1000), **{limit_field: 0.01})
+    loss = Fraction(10) + Fraction(delta, 10**18)
+    settlement = QuoteCashSettlement("BTCUSDC", 1, 2, -loss)
+
+    guard = evaluate_capital_snapshot(
+        ([], []),
+        None,
+        limits,
+        now_ms_value=2,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+        paired_settlements=(settlement,),
+    )
+
+    assert (
+        guard.daily_loss == guard.session_loss == guard.realized_peak_drawdown == 0.01
+    )
+    if delta < 0:
+        assert guard.allowed and not guard.force_close
+    else:
+        assert not guard.allowed and guard.force_close
+        assert guard.reason.startswith(reason)
+
+
 def test_commission_report_rejects_an_unidentified_asset():
     with pytest.raises(OpenIntentError, match="commission asset"):
         intents.roundtrip_commissions(
