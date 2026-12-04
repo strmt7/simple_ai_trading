@@ -290,6 +290,36 @@ def test_training_db_loader_warns_about_coverage_gaps(tmp_path, capsys) -> None:
     assert "missing intervals" in capsys.readouterr().err
 
 
+def test_training_db_loader_measures_the_returned_rows(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    db = tmp_path / "concurrent.sqlite"
+    initial = [_candle(0), _candle(2)]
+    with MarketDataStore(db) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", initial)
+
+    original_fetch = MarketDataStore.fetch_candles
+
+    def fetch_then_fill_gap(store, *args, **kwargs):
+        selected = original_fetch(store, *args, **kwargs)
+        with MarketDataStore(db) as writer:
+            writer.upsert_candles("BTCUSDC", "spot", "1m", [_candle(1)])
+        return selected
+
+    monkeypatch.setattr(MarketDataStore, "fetch_candles", fetch_then_fill_gap)
+    runtime = RuntimeConfig(symbol="BTCUSDC", market_type="spot", interval="1m")
+    options = {"interval": "1m", "market_type": "spot", "min_rows": 2}
+
+    assert cli._load_training_candles_from_db(db, runtime, **options) == initial
+    assert "1 missing intervals (66.7% coverage)" in capsys.readouterr().err
+    assert cli._load_training_candles_from_db(db, runtime, **options) == [
+        _candle(0),
+        _candle(1),
+        _candle(2),
+    ]
+    assert capsys.readouterr().err == ""
+
+
 def test_command_signals_and_external_score_helpers(tmp_path, monkeypatch, capsys) -> None:
     save_runtime(RuntimeConfig())
     save_strategy(StrategyConfig())

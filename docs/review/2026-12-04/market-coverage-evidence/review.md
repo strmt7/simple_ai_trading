@@ -581,3 +581,35 @@ The built wheel matched 615 application modules from the source distribution.
 | Source distribution SHA-256 | `b39e43d047fb8d59c41875c8e5ce04e486b6bc657b7832696b7f403c764c957b` |
 | REST adapter blob | `fb3fed5a5d0f9706652fca73f7b2d62a31cdebbc` |
 | Shared numeric conversion blob | `159d0ccfe4d219ee8281bf303429b827f0b96e87` |
+
+## Measure the SQLite training selection
+
+The database training loader computes coverage from its candle selection.
+The inventory and training paths share fixed-cadence and UTC-month coverage
+logic. SQLite WAL snapshots apply to each read transaction. Once the candle
+query finishes, training uses the returned rows to calculate coverage.
+[Verified SQLite isolation and transaction references](../../2026-12-02/runtime-architecture/research.md#consistent-status-reads-during-a-writer-commit)
+
+1. Select two candles separated by one missing interval.
+2. Commit the missing row on a second SQLite connection immediately after
+   the candle query returns. The first training load still returns two
+   candles and reports one missing interval with 66.7% coverage.
+3. Repeat the load. It returns all three rows and emits no gap warning.
+
+The first load lost its warning on the parent revision. On a synthetic
+150,000-row series, the two routes returned equal candle and coverage
+records. The SQLite statement count fell from two to one and median load
+time over five calls on this host fell from 767.95 ms to 623.69 ms.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 188 tests, covering all 31 changed executable lines. The built
+wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `f4604c665de300d101e4267e25e78a0552fa93df93a40521486266499b0311bd` |
+| Source distribution SHA-256 | `3a85014b2891e5c1c3d100383e55df5083fc6543016983217db7bb2d38d12775` |
+| SQLite market store blob | `b9de5ba5aa17144f0cbde3469e7999998159d2cc` |
+| Training data workflow blob | `4e1abea4b821c1c40f8e2fed742163e81088271e` |
+| CLI route blob | `183f362a452d6b9a666a46d6a529dbf3bab835cd` |
+| Training selection benchmark receipt | `e05c6eed3f240fe9513464147b130cee16624e79908b52c8717dbc6a16ea1ae8` |

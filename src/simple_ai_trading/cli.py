@@ -10378,7 +10378,7 @@ def _load_training_candles_from_db(
     interval: str,
     market_type: str,
     min_rows: int,
-) -> list | None:
+) -> list[Candle] | None:
     return data_workflows.load_training_candles_from_db(
         db_path,
         runtime,

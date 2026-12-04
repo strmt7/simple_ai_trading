@@ -14,8 +14,12 @@ from typing import Protocol
 
 from .api import BinanceAPIError, BinanceClient
 from .assets import is_supported_major_symbol, normalize_symbol
-from .data_downloader import MarketDataSyncConfig, MarketDataSyncResult, render_sync_result, sync_market_data
-from .intervals import interval_milliseconds
+from .data_downloader import (
+    MarketDataSyncConfig,
+    MarketDataSyncResult,
+    render_sync_result,
+    sync_market_data,
+)
 from .market_data import Candle, clean_candles
 from .market_store import MarketDataStore
 from .storage import write_json_atomic
@@ -222,10 +226,23 @@ def load_training_candles_from_db(
     interval: str,
     market_type: str,
     min_rows: int,
-) -> list | None:
+) -> list[Candle] | None:
+    """Load training candles and report gaps in the selected rows.
+
+    Args:
+        db_path: Path to the market-data database.
+        runtime: Runtime configuration providing the market symbol.
+        interval: Binance candle interval.
+        market_type: Market type associated with the candles.
+        min_rows: Minimum number of candles needed by the caller.
+
+    Returns:
+        Chronological candles when the minimum is met, or None.
+    """
     with MarketDataStore(db_path) as store:
-        candles = store.fetch_candles(runtime.symbol, market_type, interval)
-        quality = store.coverage_quality(runtime.symbol, market_type, interval, interval_milliseconds(interval))
+        candles, quality = store.fetch_candles_with_coverage(
+            runtime.symbol, market_type, interval
+        )
     if len(candles) >= min_rows and quality.gap_count:
         print(
             f"warning: {runtime.symbol} {market_type} {interval} database coverage has "
