@@ -439,9 +439,8 @@ def test_model_readiness_can_require_live_data_evidence() -> None:
     assert any(check.label == "live data evidence" and check.status == "ok" for check in report.checks)
 
 
-def test_model_readiness_requires_substantial_hftbacktest_evidence_for_live_promotion() -> None:
-    model = _model()
-    model.execution_validation["microstructure_replay"] = {
+def _microstructure_replay() -> dict[str, object]:
+    return {
         "passed": True,
         "strategy_replay_passed": True,
         "replay_smoke_passed": True,
@@ -462,6 +461,98 @@ def test_model_readiness_requires_substantial_hftbacktest_evidence_for_live_prom
         "invalid_event_count": 0,
         "clock_sync_samples": 100,
     }
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("expected_interval_ms", "1000"),
+        ("expected_interval_ms", 1000.0),
+        ("rows_used", True),
+        ("candles_used", 2.5),
+        ("coverage_ratio", "1.0"),
+        ("coverage_ratio", True),
+        ("coverage_ratio", 1.01),
+        ("gap_count", 0.9),
+        ("gap_count", "0"),
+        ("gap_count", False),
+        ("gap_count", -1),
+        ("used_duration_years", "2.0"),
+        ("integrity_warnings", 7),
+        ("integrity_warnings", "coverage_gaps_detected"),
+        ("integrity_warnings", [False]),
+    ],
+)
+def test_model_readiness_blocks_malformed_live_data_evidence(
+    field: str, invalid: object
+) -> None:
+    model = _model()
+    model.execution_validation["data_coverage"][field] = invalid
+
+    report = build_model_readiness_report(model, require_live_data_evidence=True)
+
+    check = next(
+        check for check in report.checks if check.label == "live data evidence"
+    )
+    assert check.status == "block"
+    assert field in check.detail
+
+
+@pytest.mark.parametrize(
+    ("warnings", "status"),
+    [(None, "ok"), ((), "ok"), (("coverage_gaps_detected",), "block")],
+)
+def test_model_readiness_reports_live_data_warnings(
+    warnings: object, status: str
+) -> None:
+    model = _model()
+    model.execution_validation["data_coverage"]["integrity_warnings"] = warnings
+
+    report = build_model_readiness_report(model, require_live_data_evidence=True)
+
+    check = next(
+        check for check in report.checks if check.label == "live data evidence"
+    )
+    assert check.status == status
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("captured_seconds", "1728000"),
+        ("span_days", "400"),
+        ("unique_days", 20.25),
+        ("normalized_rows", 20_000_000.5),
+        ("sequence_gap_count", 0.75),
+        ("crossed_book_count", 0.5),
+        ("invalid_event_count", False),
+        ("clock_sync_samples", 3.5),
+        ("clock_sync_samples", "3"),
+    ],
+)
+def test_model_readiness_blocks_malformed_l2_replay_evidence(
+    field: str, invalid: object
+) -> None:
+    model = _model()
+    model.execution_validation["microstructure_replay"] = {
+        **_microstructure_replay(),
+        field: invalid,
+    }
+
+    report = build_model_readiness_report(model, require_microstructure_evidence=True)
+
+    check = next(
+        check for check in report.checks if check.label == "microstructure replay"
+    )
+    assert check.status == "block"
+    assert field in check.detail
+
+
+def test_model_readiness_requires_substantial_hftbacktest_evidence_for_live_promotion() -> (
+    None
+):
+    model = _model()
+    model.execution_validation["microstructure_replay"] = _microstructure_replay()
 
     report = build_model_readiness_report(
         model,

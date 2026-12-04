@@ -199,6 +199,20 @@ def _live_data_evidence_check(
     min_live_coverage_ratio: float,
     max_live_gap_count: int,
 ) -> ModelReadinessCheck:
+    """Check retained SQLite candle coverage against the live model policy.
+
+    Args:
+        execution_validation: Model evidence containing the data coverage report.
+        expected_symbol: Runtime symbol when the caller supplies one.
+        expected_market_type: Runtime market type when the caller supplies one.
+        expected_interval: Runtime candle interval when the caller supplies one.
+        min_live_data_years: Minimum duration of usable candle coverage in years.
+        min_live_coverage_ratio: Minimum fraction of expected candles present.
+        max_live_gap_count: Maximum permitted number of cadence gaps.
+
+    Returns:
+        A passing or blocking check with the observed coverage and reasons.
+    """
     if not isinstance(execution_validation, dict):
         return _check("block", "live data evidence", "missing execution validation")
     raw = execution_validation.get("data_coverage")
@@ -210,14 +224,14 @@ def _live_data_evidence_check(
     market_type = str(raw.get("market_type") or "").strip().lower()
     interval = str(raw.get("interval") or "").strip()
     integrity_status = str(raw.get("integrity_status") or "").strip().lower()
-    expected_interval_ms = _finite(raw.get("expected_interval_ms"))
-    rows_used = _finite(raw.get("rows_used"))
-    candles_used = _finite(raw.get("candles_used"))
-    coverage_ratio = _finite(raw.get("coverage_ratio"))
-    gap_count = _finite(raw.get("gap_count"))
-    years = _finite(raw.get("used_duration_years"))
+    expected_interval_ms = evidence_integer(raw.get("expected_interval_ms"))
+    rows_used = evidence_integer(raw.get("rows_used"))
+    candles_used = evidence_integer(raw.get("candles_used"))
+    coverage_ratio = evidence_number(raw.get("coverage_ratio"))
+    gap_count = evidence_integer(raw.get("gap_count"))
+    years = evidence_number(raw.get("used_duration_years"))
     full_available_history_used = raw.get("full_available_history_used") is True
-    warnings = tuple(str(item) for item in raw.get("integrity_warnings") or () if str(item))
+    warnings = raw.get("integrity_warnings")
 
     reasons: list[str] = []
     if source not in _LIVE_DATA_SOURCES:
@@ -236,22 +250,24 @@ def _live_data_evidence_check(
         reasons.append(f"runtime_interval={runtime_interval}!={required_interval}")
     if interval != required_interval:
         reasons.append(f"interval={interval or 'missing'}!={required_interval}")
-    if expected_interval_ms is None or expected_interval_ms != 1000.0:
+    if expected_interval_ms != 1000:
         reasons.append(f"expected_interval_ms={expected_interval_ms if expected_interval_ms is not None else 'missing'}")
     if integrity_status != "ok":
         reasons.append(f"integrity_status={integrity_status or 'missing'}")
-    if rows_used is None or rows_used <= 0.0:
+    if rows_used is None or rows_used <= 0:
         reasons.append(f"rows_used={rows_used if rows_used is not None else 'missing'}")
-    if candles_used is None or candles_used <= 0.0:
+    if candles_used is None or candles_used <= 0:
         reasons.append(f"candles_used={candles_used if candles_used is not None else 'missing'}")
     coverage_floor = max(0.0, min(1.0, float(min_live_coverage_ratio)))
-    if coverage_ratio is None or coverage_ratio < coverage_floor:
+    if coverage_ratio is None or not coverage_floor <= coverage_ratio <= 1.0:
+        observed_ratio = coverage_ratio if coverage_ratio is not None else "missing"
         reasons.append(
-            f"coverage_ratio={coverage_ratio if coverage_ratio is not None else 'missing'}<{coverage_floor:.4f}"
+            f"coverage_ratio={observed_ratio} outside [{coverage_floor:.4f}, 1.0000]"
         )
     gap_limit = max(0, int(max_live_gap_count))
-    if gap_count is None or int(gap_count) > gap_limit:
-        reasons.append(f"gap_count={gap_count if gap_count is not None else 'missing'}>{gap_limit}")
+    if gap_count is None or not 0 <= gap_count <= gap_limit:
+        observed_gaps = gap_count if gap_count is not None else "missing"
+        reasons.append(f"gap_count={observed_gaps} outside [0, {gap_limit}]")
     min_years = max(0.0, float(min_live_data_years))
     if years is None or years < min_years:
         reasons.append(f"used_duration_years={years if years is not None else 'missing'}<{min_years:.2f}")
@@ -264,9 +280,13 @@ def _live_data_evidence_check(
         "coverage_ratio_below_99_5_percent",
         "recent_api_limit_not_full_history",
     }
-    warning_hits = sorted(set(warnings).intersection(hard_warnings))
-    if warning_hits:
-        reasons.append("integrity_warnings=" + ",".join(warning_hits))
+    if warnings is not None:
+        if not isinstance(warnings, (tuple, list)) or not all(
+            isinstance(item, str) for item in warnings
+        ):
+            reasons.append("integrity_warnings must be a sequence of text values")
+        elif warning_hits := sorted(hard_warnings.intersection(warnings)):
+            reasons.append("integrity_warnings=" + ",".join(warning_hits))
 
     if reasons:
         return _check(
@@ -274,14 +294,14 @@ def _live_data_evidence_check(
             "live data evidence",
             "failed live data contract: " + "; ".join(reasons),
             metric=coverage_ratio if coverage_ratio is not None else "missing",
-            limit=f">={coverage_floor:.4f}, gaps<={gap_limit}, years>={min_years:.2f}",
+            limit=f"[{coverage_floor:.4f}, 1.0000], gaps=[0, {gap_limit}], years>={min_years:.2f}",
         )
     return _check(
         "ok",
         "live data evidence",
         f"{symbol} {market_type} {interval} sqlite coverage={coverage_ratio:.4f} years={years:.2f}",
         metric=coverage_ratio,
-        limit=f">={coverage_floor:.4f}",
+        limit=f"[{coverage_floor:.4f}, 1.0000]",
     )
 
 
@@ -294,6 +314,19 @@ def _microstructure_replay_evidence_check(
     min_unique_days: int,
     min_normalized_rows: int,
 ) -> ModelReadinessCheck:
+    """Check retained L2 replay evidence against the live model policy.
+
+    Args:
+        execution_validation: Model evidence containing the L2 replay report.
+        expected_symbol: Runtime symbol when the caller supplies one.
+        min_captured_seconds: Minimum aggregate duration of replayed captures.
+        min_span_days: Minimum elapsed days spanned by the captures.
+        min_unique_days: Minimum distinct days with capture coverage.
+        min_normalized_rows: Minimum number of normalized replay events.
+
+    Returns:
+        A passing or blocking check with the observed duration and reasons.
+    """
     if not isinstance(execution_validation, dict):
         return _check("block", "microstructure replay", "missing execution validation")
     raw = execution_validation.get("microstructure_replay")
@@ -311,14 +344,14 @@ def _microstructure_replay_evidence_check(
     symbol = str(raw.get("symbol") or "").strip().upper()
     queue_model = str(raw.get("queue_model") or "").strip()
     latency_model = str(raw.get("latency_model") or "").strip()
-    captured_seconds = _finite(raw.get("captured_seconds"))
-    span_days = _finite(raw.get("span_days"))
-    unique_days = _finite(raw.get("unique_days"))
-    normalized_rows = _finite(raw.get("normalized_rows"))
-    sequence_gaps = _finite(raw.get("sequence_gap_count"))
-    crossed_books = _finite(raw.get("crossed_book_count"))
-    invalid_events = _finite(raw.get("invalid_event_count"))
-    clock_samples = _finite(raw.get("clock_sync_samples"))
+    captured_seconds = evidence_number(raw.get("captured_seconds"))
+    span_days = evidence_number(raw.get("span_days"))
+    unique_days = evidence_integer(raw.get("unique_days"))
+    normalized_rows = evidence_integer(raw.get("normalized_rows"))
+    sequence_gaps = evidence_integer(raw.get("sequence_gap_count"))
+    crossed_books = evidence_integer(raw.get("crossed_book_count"))
+    invalid_events = evidence_integer(raw.get("invalid_event_count"))
+    clock_samples = evidence_integer(raw.get("clock_sync_samples"))
 
     seconds_floor = max(0.0, float(min_captured_seconds))
     span_floor = max(0.0, float(min_span_days))
@@ -353,19 +386,19 @@ def _microstructure_replay_evidence_check(
         )
     if span_days is None or span_days < span_floor:
         reasons.append(f"span_days={span_days if span_days is not None else 'missing'}<{span_floor:.1f}")
-    if unique_days is None or int(unique_days) < day_floor:
+    if unique_days is None or unique_days < day_floor:
         reasons.append(f"unique_days={unique_days if unique_days is not None else 'missing'}<{day_floor}")
-    if normalized_rows is None or int(normalized_rows) < row_floor:
+    if normalized_rows is None or normalized_rows < row_floor:
         reasons.append(
             f"normalized_rows={normalized_rows if normalized_rows is not None else 'missing'}<{row_floor}"
         )
-    if sequence_gaps is None or int(sequence_gaps) != 0:
+    if sequence_gaps != 0:
         reasons.append(f"sequence_gap_count={sequence_gaps if sequence_gaps is not None else 'missing'}")
-    if crossed_books is None or int(crossed_books) != 0:
+    if crossed_books != 0:
         reasons.append(f"crossed_book_count={crossed_books if crossed_books is not None else 'missing'}")
-    if invalid_events is None or int(invalid_events) != 0:
+    if invalid_events != 0:
         reasons.append(f"invalid_event_count={invalid_events if invalid_events is not None else 'missing'}")
-    if clock_samples is None or int(clock_samples) < 3:
+    if clock_samples is None or clock_samples < 3:
         reasons.append(f"clock_sync_samples={clock_samples if clock_samples is not None else 'missing'}<3")
 
     if reasons:
@@ -380,7 +413,7 @@ def _microstructure_replay_evidence_check(
         "ok",
         "microstructure replay",
         (
-            f"{symbol} hftbacktest={engine_version} rows={int(normalized_rows or 0)} "
+            f"{symbol} hftbacktest={engine_version} rows={normalized_rows} "
             f"captured_days={float(captured_seconds or 0.0) / 86400.0:.1f} span_days={float(span_days or 0.0):.1f}"
         ),
         metric=captured_seconds,

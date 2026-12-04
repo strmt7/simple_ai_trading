@@ -537,6 +537,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    ordinary model loader and readiness check. Required candidate search
    needs an integer count, a text label and a finite numeric score.
    [Candidate search metadata](review/2026-12-04/selection-risk-evidence/review.md#candidate-search-metadata-in-saved-models)
+   For signed startup, exercise candle and L2 replay evidence with integer
+   counts and finite timing metrics. Confirm the readiness report blocks
+   fractional gaps, coverage above one and malformed warning lists.
+   [Saved coverage evidence](DATA_PROVENANCE_POLICY.md#saved-model-coverage-evidence)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

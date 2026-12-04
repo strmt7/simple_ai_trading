@@ -69,6 +69,24 @@ paths in lineage and document the published byte-identical mapping.
   candle/model-row counts. A runtime interval other than `1s` blocks signed
   startup even if the model otherwise passes promotion checks.
 
+## Saved model coverage evidence
+
+Record candle cadence in integer milliseconds. Use integers for candle,
+model-row and gap counts. Record coverage as a finite fraction between zero
+and one and duration as finite numeric years. The readiness check applies
+the configured minimum coverage and duration, and the maximum gap count.
+When present, `integrity_warnings` is an array of text values in saved JSON.
+The candle producer supplies a tuple of text values in memory. An omitted or
+null warning list is readable for older artifacts. A malformed warning value
+or a recognized hard integrity warning blocks readiness.
+
+For a required USD-M L2 replay, record seconds and elapsed days as finite
+numbers. Use integer counts for distinct days, normalized events, sequence
+gaps, crossed books, invalid events and clock samples. Sequence gaps, crossed
+books and invalid events must each be zero. Confirm the capture and artifact
+provenance before using the stored report to qualify a live profile.
+[Readiness checks](../src/simple_ai_trading/model_readiness.py) · [Verification](review/2026-12-04/market-coverage-evidence/review.md)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
