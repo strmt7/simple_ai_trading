@@ -597,6 +597,12 @@ build metadata, license and README. The inventory receipt SHA-256 was
    invalid date in a fresh store. Confirm no download or enrollment occurs.
    List and ingest a monthly `1mo` ZIP into the `1M` series.
    [Canonical archive verification](review/2026-12-04/market-coverage-evidence/review.md#validate-canonical-archive-paths)
+   Replace values from a verified native kline ZIP in one bounded window
+   through the normal writer and an older SQL writer. Check that the
+   selected window loses its row-level proof and unchanged rows elsewhere
+   still qualify. Verify an incomplete attempt cannot qualify a written
+   prefix and opening the previous schema preserves its candles.
+   [Native candle verification](review/2026-12-04/market-coverage-evidence/review.md#verify-current-native-archive-candles)
    Replace an import with a same-scope attempt during its download and
    immediately before completion. Compare the retained raw trades,
    candles and receipt against the replacement's recorded bytes.

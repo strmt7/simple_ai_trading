@@ -1230,6 +1230,11 @@ def ingest_archive_url(
             else:
                 checksum_status = "unavailable"
         period_bounds = _period_ms_bounds(period)
+        native_origin_id = None
+        if kind == "klines" and checksum_status == "verified":
+            native_origin_id = store.register_native_archive_origin(
+                url, attempt_id, sha256, checksum_sha256
+            )
         batch_limit = max(1, int(chunk_size))
         batch: list[Candle] = []
         ingested_at_ms = int(time.time() * 1000)
@@ -1254,6 +1259,7 @@ def ingest_archive_url(
                     cleaned,
                     source=source,
                     ingested_at_ms=ingested_at_ms,
+                    archive_origin_id=native_origin_id,
                 )
             rows_validated += len(cleaned)
             batch.clear()
@@ -1363,6 +1369,7 @@ def ingest_archive_url(
             checksum_sha256=checksum_sha256,
             checksum_status=checksum_status,
             attempt_id=attempt_id,
+            native_origin_id=native_origin_id,
         ):
             raise RuntimeError("archive attempt was replaced before completion")
         archive_progress(

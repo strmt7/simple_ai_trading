@@ -40,6 +40,7 @@ class MarketHistoryHealth:
     completed_verified_archive_count: int
     reasons: tuple[str, ...]
     warnings: tuple[str, ...]
+    verified_native_archive_rows: int = 0
 
     @property
     def status(self) -> str:
@@ -76,6 +77,8 @@ def assess_market_history(
         Counter(item.checksum_status or "unknown" for item in archives)
     )
     completed_verified = 0
+    verified_native_archive_rows = 0
+    native_scope_has_no_rows = False
     mismatches = checksum_counts.get("mismatch", 0)
     for item in archives:
         if item.status != "complete" or item.checksum_status != "verified":
@@ -84,6 +87,9 @@ def assess_market_history(
             mismatches += 1
         elif item.has_candle_evidence:
             completed_verified += 1
+            verified_native_archive_rows += item.native_origin_rows or 0
+        elif item.native_origin_rows == 0:
+            native_scope_has_no_rows = True
     first = quality.coverage.first_open_time
     last = quality.coverage.last_open_time
     span_ms = max(0, last - first) if first is not None and last is not None else 0
@@ -110,6 +116,8 @@ def assess_market_history(
         reasons.append(f"checksum_mismatches:{mismatches}")
     if not checksum_ok:
         reasons.append("no_verified_archive_checksum")
+        if native_scope_has_no_rows:
+            reasons.append("no_current_native_archive_rows")
 
     errors = archive_counts.get("error", 0)
     if errors:
@@ -125,4 +133,5 @@ def assess_market_history(
         completed_verified,
         tuple(reasons),
         tuple(warnings),
+        verified_native_archive_rows=verified_native_archive_rows,
     )

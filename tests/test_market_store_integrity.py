@@ -48,6 +48,25 @@ def test_market_data_store_preserves_legacy_archive_counts(
         assert receipt.has_verified_checksum is with_checksums
 
 
+def test_native_archive_origin_migration_preserves_existing_candles(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "legacy-candles.sqlite"
+    candle = Candle(1_767_225_600_000, 100, 101, 99, 100, 1, 1_767_225_600_999)
+    with MarketDataStore(db_path) as store:
+        assert store.upsert_candles("BTCUSDC", "spot", "1s", [candle]) == 1
+        conn = store.connect()
+        conn.execute("DROP TRIGGER IF EXISTS clear_changed_candle_origin")
+        if "archive_origin_id" in store._table_columns(conn, "candles"):
+            conn.execute("ALTER TABLE candles DROP COLUMN archive_origin_id")
+        conn.commit()
+    with MarketDataStore(db_path) as store:
+        assert store.fetch_candles("BTCUSDC", "spot", "1s") == [candle]
+        conn = store.connect()
+        (origin,) = conn.execute("SELECT archive_origin_id FROM candles").fetchone()
+        assert origin is None
+
+
 def test_market_data_store_retries_after_schema_initialization_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -69,6 +88,27 @@ def test_market_data_store_retries_after_schema_initialization_fails(
         failed.execute("SELECT 1")
     with store:
         assert store.archive_files() == []
+
+
+@pytest.mark.parametrize(
+    ("actual", "sidecar"), [("invalid", "invalid"), ("a" * 64, "b" * 64)]
+)
+def test_native_archive_origin_requires_matching_sha256(
+    tmp_path: Path, actual: str, sidecar: str
+) -> None:
+    url = "https://data.binance.vision/native.zip"
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        assert store.begin_archive_file(
+            url=url,
+            symbol="BTCUSDC",
+            market_type="spot",
+            interval="1s",
+            period="2026-01-01",
+            attempt_id="active",
+        )
+        with pytest.raises(ValueError, match="requires matching SHA-256 digests"):
+            store.register_native_archive_origin(url, "active", actual, sidecar)
+        assert store.archive_files(url=url)[0].native_origin_id is None
 
 
 def test_archive_receipt_rejects_an_unowned_outcome(tmp_path: Path) -> None:

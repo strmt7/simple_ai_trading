@@ -9,7 +9,7 @@ import sqlite3
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence, cast
 
@@ -288,6 +288,8 @@ class ArchiveFileRecord:
     started_at_ms: int
     completed_at_ms: int | None
     rows_validated: int | None = None
+    native_origin_id: int | None = None
+    native_origin_rows: int | None = None
 
     @property
     def has_verified_checksum(self) -> bool:
@@ -301,6 +303,8 @@ class ArchiveFileRecord:
     @property
     def has_candle_evidence(self) -> bool:
         """Return whether the receipt records validated candles."""
+        if self.native_origin_rows is not None:
+            return self.native_origin_rows > 0
         count = (
             self.rows_inserted if self.rows_validated is None else self.rows_validated
         )
@@ -418,6 +422,7 @@ class MarketDataStore:
                 taker_buy_quote_volume REAL NOT NULL DEFAULT 0,
                 source TEXT NOT NULL,
                 ingested_at_ms INTEGER NOT NULL,
+                archive_origin_id INTEGER,
                 PRIMARY KEY (symbol, market_type, interval, open_time)
             );
             CREATE INDEX IF NOT EXISTS idx_candles_lookup
@@ -511,6 +516,14 @@ class MarketDataStore:
             );
             CREATE INDEX IF NOT EXISTS idx_archive_files_lookup
                 ON archive_files(symbol, market_type, interval, status);
+
+            CREATE TABLE IF NOT EXISTS candle_archive_origins (
+                id INTEGER PRIMARY KEY,
+                url TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                completed_at_ms INTEGER,
+                UNIQUE (url, sha256)
+            );
 
             CREATE TABLE IF NOT EXISTS derivatives_archive_files (
                 url TEXT PRIMARY KEY,
@@ -609,7 +622,33 @@ class MarketDataStore:
                 ON microstructure_capture_symbols(symbol, capture_id);
             """
         )
-        self._ensure_archive_file_columns(conn)
+        self._ensure_archive_columns(conn)
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS clear_changed_candle_origin
+            AFTER UPDATE OF symbol, market_type, interval, open_time,
+                            open, high, low, close, volume, close_time, quote_volume,
+                            trade_count, taker_buy_base_volume, taker_buy_quote_volume,
+                            source ON candles
+            WHEN NEW.archive_origin_id IS NOT NULL AND (
+                NEW.symbol IS NOT OLD.symbol OR NEW.market_type IS NOT OLD.market_type
+                OR NEW.interval IS NOT OLD.interval OR NEW.open_time IS NOT OLD.open_time
+                OR NEW.open IS NOT OLD.open OR NEW.high IS NOT OLD.high
+                OR NEW.low IS NOT OLD.low OR NEW.close IS NOT OLD.close
+                OR NEW.volume IS NOT OLD.volume OR NEW.close_time IS NOT OLD.close_time
+                OR NEW.quote_volume IS NOT OLD.quote_volume
+                OR NEW.trade_count IS NOT OLD.trade_count
+                OR NEW.taker_buy_base_volume IS NOT OLD.taker_buy_base_volume
+                OR NEW.taker_buy_quote_volume IS NOT OLD.taker_buy_quote_volume
+                OR NEW.source IS NOT OLD.source
+            )
+            BEGIN
+                UPDATE candles SET archive_origin_id = NULL
+                WHERE symbol = NEW.symbol AND market_type = NEW.market_type
+                  AND interval = NEW.interval AND open_time = NEW.open_time;
+            END
+            """
+        )
         conn.commit()
 
     @staticmethod
@@ -617,14 +656,16 @@ class MarketDataStore:
         rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
         return {str(row["name"]) for row in rows}
 
-    def _ensure_archive_file_columns(self, conn: sqlite3.Connection) -> None:
+    def _ensure_archive_columns(self, conn: sqlite3.Connection) -> None:
         required = {
             "checksum_sha256",
             "checksum_status",
             "rows_validated",
             "attempt_id",
         }
-        if required <= self._table_columns(conn, "archive_files"):
+        if required <= self._table_columns(
+            conn, "archive_files"
+        ) and "archive_origin_id" in self._table_columns(conn, "candles"):
             return
         with conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -643,6 +684,8 @@ class MarketDataStore:
                 )
             if "attempt_id" not in columns:
                 conn.execute("ALTER TABLE archive_files ADD COLUMN attempt_id TEXT")
+            if "archive_origin_id" not in self._table_columns(conn, "candles"):
+                conn.execute("ALTER TABLE candles ADD COLUMN archive_origin_id INTEGER")
 
     def record_microstructure_capture(self, payload: Mapping[str, object]) -> int:
         """Persist one immutable L2 capture manifest and its per-symbol evidence."""
@@ -778,6 +821,7 @@ class MarketDataStore:
         *,
         source: str = "binance",
         ingested_at_ms: int | None = None,
+        archive_origin_id: int | None = None,
     ) -> int:
         """Persist candle updates for one market series.
 
@@ -788,9 +832,10 @@ class MarketDataStore:
             candles: Normalized candle rows in epoch milliseconds.
             source: Provenance label recorded with each changed row.
             ingested_at_ms: Optional explicit clock for the retained write.
+            archive_origin_id: Identity of the native ZIP producing these observations.
 
         Returns:
-            The number of inserted or materially updated candle rows.
+            The number of inserted or materially updated candle observations.
         """
         if not candles:
             return 0
@@ -838,6 +883,7 @@ class MarketDataStore:
                 taker_buy_base_volume=excluded.taker_buy_base_volume,
                 taker_buy_quote_volume=excluded.taker_buy_quote_volume,
                 source=excluded.source,
+                archive_origin_id=NULL,
                 ingested_at_ms=excluded.ingested_at_ms
             WHERE
                 candles.open IS NOT excluded.open OR
@@ -854,8 +900,18 @@ class MarketDataStore:
             """,
             rows,
         )
+        changed_rows = max(0, conn.total_changes - before_changes)
+        if archive_origin_id is not None:
+            conn.executemany(
+                """
+                UPDATE candles SET archive_origin_id = ?
+                WHERE symbol = ? AND market_type = ? AND interval = ? AND open_time = ?
+                  AND archive_origin_id IS NOT ?
+                """,
+                ((archive_origin_id, *row[:4], archive_origin_id) for row in rows),
+            )
         conn.commit()
-        return max(0, conn.total_changes - before_changes)
+        return changed_rows
 
     def fetch_candles(
         self,
@@ -1133,6 +1189,28 @@ class MarketDataStore:
             archives = self.archive_files(
                 symbol=symbol, market_type=market_type, interval=interval
             )
+            if any(record.native_origin_id is not None for record in archives):
+                window_start, window_end = _sqlite_time_window(start_ms, end_ms)
+                rows = connection.execute(
+                    """
+                    SELECT archive_origin_id, COUNT(*)
+                    FROM candles
+                    WHERE symbol = ? AND market_type = ? AND interval = ?
+                      AND open_time BETWEEN ? AND ? AND archive_origin_id IS NOT NULL
+                    GROUP BY archive_origin_id
+                    """,
+                    (symbol.upper(), market_type, interval, window_start, window_end),
+                )
+                counts = {origin_id: count for origin_id, count in rows}
+                archives = [
+                    replace(
+                        record,
+                        native_origin_rows=counts.get(record.native_origin_id, 0),
+                    )
+                    if record.native_origin_id is not None
+                    else record
+                    for record in archives
+                ]
             return coverage, archives
         finally:
             if owns_snapshot:
@@ -1734,6 +1812,49 @@ class MarketDataStore:
             ).fetchone()
             yield row is not None
 
+    def register_native_archive_origin(
+        self, url: str, attempt_id: str, sha256: str, checksum_sha256: str
+    ) -> int:
+        """Allocate or reuse the immutable identity of checksum-matched ZIP bytes.
+
+        Args:
+            url: Exact URL of the native candle archive.
+            attempt_id: Current importer identity for the URL.
+            sha256: Digest computed from the downloaded archive.
+            checksum_sha256: Digest supplied by the source sidecar.
+
+        Returns:
+            Origin identity available for the importing route's candle rows.
+
+        Raises:
+            ValueError: The digests disagree or contain a malformed SHA-256.
+            RuntimeError: Another importer has replaced the attempt.
+        """
+        digest = sha256.lower()
+        if (
+            re.fullmatch(r"[a-f0-9]{64}", digest) is None
+            or digest != checksum_sha256.lower()
+        ):
+            raise ValueError("native candle archive requires matching SHA-256 digests")
+        with self.archive_write_transaction(url, attempt_id) as owned:
+            if not owned:
+                raise RuntimeError(
+                    "archive attempt was replaced before registering native evidence"
+                )
+            conn = self.connect()
+            conn.execute(
+                """
+                INSERT INTO candle_archive_origins(url, sha256)
+                VALUES (?, ?) ON CONFLICT(url, sha256) DO NOTHING
+                """,
+                (url, digest),
+            )
+            row = conn.execute(
+                "SELECT id FROM candle_archive_origins WHERE url = ? AND sha256 = ?",
+                (url, digest),
+            ).fetchone()
+            return int(row["id"])
+
     def complete_archive_file(
         self,
         *,
@@ -1748,6 +1869,7 @@ class MarketDataStore:
         error: str = "",
         completed_at_ms: int | None = None,
         attempt_id: str | None = None,
+        native_origin_id: int | None = None,
     ) -> bool:
         """Record the outcome and checksum evidence of an archive attempt.
 
@@ -1763,6 +1885,7 @@ class MarketDataStore:
             error: Error detail to retain with a failed attempt.
             completed_at_ms: Optional explicit completion in epoch milliseconds.
             attempt_id: Identity of the importer allowed to record this outcome.
+            native_origin_id: Native candle origin completed by this attempt.
 
         Returns:
             True when the receipt accepts the outcome, or False when ownership differs.
@@ -1797,7 +1920,23 @@ class MarketDataStore:
                 attempt_id,
             ),
         )
-        conn.commit()
+        with conn:
+            if (
+                cursor.rowcount == 1
+                and native_origin_id is not None
+                and status == "complete"
+                and checksum_status == "verified"
+                and rows_validated is not None
+                and rows_validated > 0
+            ):
+                conn.execute(
+                    """
+                    UPDATE candle_archive_origins
+                    SET completed_at_ms = COALESCE(completed_at_ms, ?)
+                    WHERE id = ? AND url = ? AND sha256 = ?
+                    """,
+                    (timestamp, native_origin_id, url, sha256.lower()),
+                )
         return cursor.rowcount == 1
 
     def archive_file_status(self, url: str) -> str | None:
@@ -1848,7 +1987,13 @@ class MarketDataStore:
         query = """
             SELECT url, symbol, market_type, interval, period, status, rows_inserted, rows_validated,
                    bytes_downloaded, sha256, checksum_sha256, checksum_status,
-                   error, started_at_ms, completed_at_ms
+                   error, started_at_ms, completed_at_ms,
+                   (
+                       SELECT origin.id FROM candle_archive_origins AS origin
+                       WHERE origin.url = archive_files.url
+                         AND origin.sha256 = lower(archive_files.sha256)
+                         AND origin.completed_at_ms IS NOT NULL
+                   ) AS native_origin_id
             FROM archive_files
             """
         if where:
@@ -1880,6 +2025,7 @@ class MarketDataStore:
                     if row["rows_validated"] is not None
                     else None
                 ),
+                native_origin_id=row["native_origin_id"],
             )
             for row in rows
         ]

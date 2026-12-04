@@ -153,6 +153,15 @@ qualification with zero writes. Legacy receipts use their recorded write
 count when the validated count is absent.
 [Archive replay verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-validated-evidence-on-archive-replay)
 
+A completed native kline import records its verified ZIP identity for
+each candle it supplied. A later change to the candle's identity,
+values or source clears that link. Health reports the number of current
+linked rows inside the selected window as `verified_native_archive_rows`.
+Older receipts and aggregate-derived candles use the receipt counts
+available to them. Recheck eligible old native ZIPs with
+`--force --require-checksum` to establish row-level proof.
+[Native candle verification](review/2026-12-04/market-coverage-evidence/review.md#verify-current-native-archive-candles)
+
 When `archive-sync` requires a checksum, it reuses a completed receipt
 only when the stored archive and checksum digests match. It checks prior
 unverified receipts again. Use `--force` to recheck a completed receipt

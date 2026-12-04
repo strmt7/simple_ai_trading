@@ -971,3 +971,47 @@ executable lines were covered. Wheel and source distribution matched
 | Wheel SHA-256 | `22140a3359a556326d45c056228dd6a69aa694380bea686391c4d7c6a8557044` |
 | Source distribution SHA-256 | `c98b1b4ec5fa1df02f82efaac3eb28bc27649833f524c1be192d5175cc0c2c04` |
 | Archive ingestion blob | `166a4590c484939013806492401cc3ecec9c3012` |
+
+## Verify current native archive candles
+
+A verified native kline ZIP supplies a row-level origin tied to its URL
+and exact SHA-256. The receipt and origin complete in the same SQLite
+transaction. The health query counts linked candles in the same snapshot
+as coverage and receipts. Candle stores created on the older schema open
+with their existing rows intact.
+[SQLite isolation](https://sqlite.org/isolation.html)
+
+1. Import a verified ZIP with three candles. Replay its exact bytes and
+   verify three linked rows and zero physical candle writes.
+2. Replace two candles through the regular writer and a direct SQL update
+   that keeps the archive source label. Check the bounded window blocks
+   while the one remaining native row qualifies elsewhere.
+3. Change the remaining row's series through SQL and verify its origin
+   clears. Check `data-health --json` and the optimization report for
+   `no_current_native_archive_rows` when their window has no linked rows.
+4. Fail a verified archive after one committed batch. Verify the retained
+   candle is visible and the incomplete origin contributes zero rows.
+5. Reopen the previous schema and verify the original candle. Exercise
+   invalid and disagreeing SHA-256 values before allocating an origin.
+
+A separate 100,000-row SQLite prototype measured a 21.07 ms median for
+grouping linked rows. It counted zero rows before completion, 100,000
+after completion and 99,999 after one legacy update. A two-row window
+with the updated row contained one linked candle.
+
+The retained-value regression reproduced a verified health result after
+the current candle values had changed. The new cases exercise that
+failure and preserve compatibility with the earlier schema and receipts.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 370 tests. Diff coverage reported all 45 measured changed lines
+covered. Wheel and source distribution matched 615 application modules.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| SQLite isolation capture SHA-256 | `4a997aac662fce62b18af6e3fe0e3fb3159e7166faac2f71c4a07caf70fa22ed` |
+| SQLite prototype result SHA-256 | `c2160d2c5b5f02cba7091836989c205c46ff5e421670b8a6d6eda3137bd8f8a1` |
+| Wheel SHA-256 | `b31a8cb52e70156e814fba2b2a64a4e781a8c7896e1dd59b0cc64c59ef548d90` |
+| Source distribution SHA-256 | `5ecc1e2e0e60cf5c99c3f89a9cc55cdb0b413fdf8c42c84b0e1e4cd5ef45f490` |
+| Market store blob | `b8287ef693f7fc92032a859c2ec152bcfd87ae46` |
+| Market health assessment blob | `5e3852bbce0d43dd9a5e77d7496ffea8f966bb8f` |
+| Archive ingestion blob | `168a4a59910d00fd02325b8a5a654f5a86362aec` |

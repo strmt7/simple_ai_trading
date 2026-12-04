@@ -5360,6 +5360,7 @@ def command_data_health(args: argparse.Namespace) -> int:
                     "archive_status_counts": assessment.archive_status_counts,
                     "checksum_status_counts": assessment.checksum_status_counts,
                     "completed_verified_archive_count": assessment.completed_verified_archive_count,
+                    "verified_native_archive_rows": assessment.verified_native_archive_rows,
                     "reasons": list(assessment.reasons),
                     "warnings": list(assessment.warnings),
                 }

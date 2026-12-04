@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
+import json
 import zipfile
 from pathlib import Path
 
@@ -1046,6 +1048,127 @@ def test_native_monthly_kline_paths_keep_the_exchange_interval(
         assert result.interval == "1M"
         assert result.period == "2026-01"
         assert store.coverage("BTCUSDC", "spot", "1M").count == 1
+
+
+def test_native_archive_health_follows_retained_candle_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading import cli
+
+    db_path = tmp_path / "native-archive-origin.sqlite"
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    fixture = tmp_path / "archive.zip"
+    start = 1_767_225_600_000
+    with zipfile.ZipFile(fixture, "w") as archive:
+        body = "".join(
+            f"{opened},100,101,99,100,1,{opened + 999},100,1\n"
+            for opened in range(start, start + 3000, 1000)
+        )
+        archive.writestr("candle.csv", body)
+    original = fixture.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+
+    def fake_download(_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        fixture.write_bytes(original)
+        return fixture, len(original), digest
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    series = dict(symbol="BTCUSDC", market_type="spot", interval="1s")
+    health_options = dict(
+        **series, db_path=db_path, require_verified_checksum=True, min_rows=1
+    )
+    with MarketDataStore(db_path) as store:
+        first = ingest_archive_url(store, url=url, **series, require_checksum=True)
+        assert first.rows_inserted == 3
+        replay = ingest_archive_url(
+            store, url=url, **series, require_checksum=True, force=True
+        )
+        assert replay.rows_inserted == 0
+        before = market_data_health_for_symbol(**health_options)
+        assert before["status"] == "ok"
+
+        conn = store.connect()
+        conn.execute("UPDATE candles SET close=100.5 WHERE open_time=?", (start,))
+        conn.commit()
+        changed_open = start + 1000
+        store.upsert_candles(
+            **series,
+            candles=[Candle(changed_open, 110, 111, 109, 110, 1, changed_open + 999)],
+        )
+        overwritten = market_data_health_for_symbol(
+            **health_options, start_ms=start, end_ms=changed_open
+        )
+        remaining = market_data_health_for_symbol(**health_options)
+        assert overwritten["status"] == "block"
+        assert overwritten["completed_verified_archive_count"] == 0
+        assert store.archive_files(url=url)[0].sha256 == digest
+        conn.execute(
+            "UPDATE candles SET symbol='ETHUSDC' WHERE open_time=?", (start + 2000,)
+        )
+        conn.commit()
+        (rekeyed_origin,) = conn.execute(
+            "SELECT archive_origin_id FROM candles WHERE symbol='ETHUSDC'"
+        ).fetchone()
+        assert rekeyed_origin is None
+
+    assert overwritten["verified_native_archive_rows"] == 0
+    assert "no_current_native_archive_rows" in overwritten["reasons"]
+    assert remaining["status"] == "ok"
+    assert remaining["verified_native_archive_rows"] == 1
+    assert before["verified_native_archive_rows"] == 3
+    monkeypatch.setattr(cli, "load_runtime", lambda: argparse.Namespace(**series))
+    args = argparse.Namespace(
+        db=db_path, json=True, require_verified_checksum=True, **series
+    )
+    assert cli.command_data_health(args) == 2
+    (item,) = json.loads(capsys.readouterr().out)["items"]
+    assert item["verified_native_archive_rows"] == 0
+    assert "no_current_native_archive_rows" in item["reasons"]
+
+
+def test_verified_native_archive_prefix_requires_completed_ingestion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "pending-origin.sqlite"
+    url = archive_file_url(
+        symbol="BTCUSDC", interval="1s", period="2026-01-01", cadence="daily"
+    )
+    fixture = tmp_path / "archive.zip"
+    first_open = 1_767_225_600_000
+    next_day = first_open + 86_400_000
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            "candle.csv",
+            f"{first_open},100,101,99,100,1,{first_open + 999},100,1\n"
+            f"{next_day},100,101,99,100,1,{next_day + 999},100,1\n",
+        )
+    digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda _url, *, timeout: (fixture, fixture.stat().st_size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    series = dict(symbol="BTCUSDC", market_type="spot", interval="1s")
+    with MarketDataStore(db_path) as store:
+        result = ingest_archive_url(
+            store, url=url, **series, require_checksum=True, chunk_size=1
+        )
+        assert result.status == "error"
+        assert result.rows_inserted == 1
+        (receipt,) = store.archive_files(url=url)
+        assert receipt.native_origin_id is None
+    report = market_data_health_for_symbol(
+        db_path=db_path, **series, require_verified_checksum=True, min_rows=1
+    )
+    assert report["rows"] == 1
+    assert report["status"] == "block"
+    assert report["verified_native_archive_rows"] == 0
 
 
 def test_ingest_archive_url_rejects_disabled_required_verification(
