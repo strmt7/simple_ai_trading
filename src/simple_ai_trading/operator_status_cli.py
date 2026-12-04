@@ -77,6 +77,15 @@ def report_configuration(
 
 
 def command_compact_status(args: argparse.Namespace) -> int:
+    """Print one compact status line for the selected operator profile.
+
+    Args:
+        args: Parsed options with an optional autonomous profile directory.
+
+    Returns:
+        Zero after rendering status, or two if the selected profile or its
+        durable Binance control cannot be read.
+    """
     from .autonomous_control import (
         STATE_PAUSED,
         STATE_RUNNING,
@@ -108,25 +117,25 @@ def command_compact_status(args: argparse.Namespace) -> int:
     control = AutonomousControl(store.root / "state.json").read()
     state = str(control.get("state") or "UNKNOWN").lower()
     active_execution = str(control.get("execution") or "")
-    if data_dir is not None:
-        if not control.get("ts_ms"):
-            state = "unknown"
-        controller = BinanceRuntimeControl.for_positions_root(store.root)
-        try:
-            if binance_control_required(controller, store, execution=active_execution):
-                snapshot = controller.snapshot()
-                if snapshot.state == "running":
-                    state = "paused" if snapshot.paused else "running"
-                    active_execution = "live"
-                elif snapshot.state == "stop_requested" and (
-                    snapshot.lease_id or active_execution != "paper"
-                ):
-                    state, active_execution = "stopping", "live"
-                elif snapshot.state == "stopped" and active_execution == "live":
-                    state = "stopped"
-        except (RuntimeControlError, OSError, sqlite3.Error) as exc:
-            print(f"Binance runtime status unavailable ({exc})", file=sys.stderr)
-            return 2
+    if data_dir is not None and not control.get("ts_ms"):
+        state = "unknown"
+    controller = BinanceRuntimeControl.for_positions_root(store.root)
+    execution_hint = active_execution if data_dir is not None else None
+    try:
+        if binance_control_required(controller, store, execution=execution_hint):
+            snapshot = controller.snapshot()
+            if snapshot.state == "running":
+                state = "paused" if snapshot.paused else "running"
+                active_execution = "live"
+            elif snapshot.state == "stop_requested" and (
+                snapshot.lease_id or active_execution != "paper"
+            ):
+                state, active_execution = "stopping", "live"
+            elif snapshot.state == "stopped" and active_execution == "live":
+                state = "stopped"
+    except (RuntimeControlError, OSError, sqlite3.Error) as exc:
+        print(f"Binance runtime status unavailable ({exc})", file=sys.stderr)
+        return 2
     execution = (
         active_execution
         if state.upper() in {STATE_RUNNING, STATE_PAUSED, STATE_STOPPING}

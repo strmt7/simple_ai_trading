@@ -2165,6 +2165,7 @@ raise SystemExit(entrypoint.main(['status', '--compact']))
     assert not (tmp_path / "data").exists()
 
 
+@pytest.mark.parametrize("profile_source", ["native", "default"])
 @pytest.mark.parametrize(
     ("mode", "reconciled", "expected"),
     [
@@ -2175,12 +2176,25 @@ raise SystemExit(entrypoint.main(['status', '--compact']))
     ],
 )
 def test_compact_status_observes_durable_stop_without_an_owner(
-    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, mode, reconciled, expected
+    tmp_path,
+    monkeypatch,
+    capsys,
+    enrolled_binance_runtime,
+    mode,
+    reconciled,
+    expected,
+    profile_source,
 ):
     from simple_ai_trading import entrypoint, operator_status_cli
     from simple_ai_trading.autonomous_control import AutonomousControl, STATE_RUNNING
 
-    store = PositionsStore(tmp_path / "original profile 100%")
+    monkeypatch.chdir(tmp_path)
+    if profile_source == "native":
+        store = PositionsStore(tmp_path / "original profile 100%")
+        monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(store.root))
+    else:
+        store = PositionsStore()
+        monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
     scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
     authority = enrolled_binance_runtime(store, scope, start=False)
     authority.control.request_stop(reason="synthetic prior stop")
@@ -2196,7 +2210,7 @@ def test_compact_status_observes_durable_stop_without_an_owner(
         "load_runtime",
         lambda: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
     )
-    monkeypatch.setenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", str(store.root))
+    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
 
     assert entrypoint.main(["status", "--compact"]) == 0
     line = capsys.readouterr().out

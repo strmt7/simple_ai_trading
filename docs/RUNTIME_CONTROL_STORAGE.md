@@ -435,6 +435,13 @@ Compact status leaves a prepared position replacement pending. Execution storage
 adoption also leaves that replacement to normal position recovery and requires
 the resulting applied snapshot. [Verification](review/2026-12-01/read-only-position-status/review.md)
 
+Compact status reads existing durable Binance control in the default
+profile as well as an explicitly selected profile. A latched live Stop
+appears as stopping or stopped according to its reconciliation state.
+For paper execution, an ownerless retained live Stop leaves the running
+paper status visible.
+[Default profile status verification](review/2026-12-02/runtime-architecture/review.md#read-durable-stop-in-the-default-status-profile)
+
 Local configuration status and CPU compute can run from the locked base
 installation. If the profile has a known setting it cannot validate, the
 operator commands report that configuration is unavailable and preserve

@@ -3257,3 +3257,33 @@ all 617 application modules matched staged source in the wheel.
 | Source JUnit SHA-256 | `2a0cccefa6cf70aaa26736a564f8b2570c894129d5352d3ea7b9eaffb67bb437` |
 | Wheel SHA-256 | `b1a7f6588c8ac9feb3d102bbb795213d83f0b5e88a02b5f99d8ee32af27ea009` |
 | Sdist SHA-256 | `1b5b770f4bd52aa3d314cbdd24096ecf796714f328ced7e1f3905ffd59f90747` |
+
+## Read durable Stop in the default status profile
+
+The compact status command checks retained Binance authority for the
+default position directory. An explicitly selected live profile
+requires durable authority. A default legacy profile displays its
+retained execution marker when the durable control files are absent.
+
+1. Prepare default and explicitly selected profiles with a stale
+   running live marker and an ownerless durable Stop. Verify that
+   both report stopping and show stopped after durable reconciliation.
+2. Repeat with a running paper marker and confirm the ownerless
+   live Stop leaves paper status visible. Compare the retained marker
+   bytes and durable snapshot before and after the read.
+3. Rerun the healthy legacy default profile and the unreadable
+   authority diagnostics through the compact command.
+
+The parent reported running for both stale live default cases.
+The final scope passed 17 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel, with zero failures,
+errors or skips. All 17 measured application lines had coverage and
+all 617 application modules matched staged source in the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Operator status Git blob | `0491e5dd489b280ad56282a738cad3ff81cec030` |
+| Baseline default profile JUnit SHA-256 | `0651b1953a7ef12ee2396630faa16b357d0ad382f56ae1032b1bb18ec5e9af87` |
+| Source JUnit SHA-256 | `6448197cea8088f01042d8ccb140384c5116c09839686ce71813e314e50a0fd1` |
+| Wheel SHA-256 | `ea105be1f7b5b2c08389f8dfe5026ddedec9692517f41dd39552a55340b9ad4c` |
+| Sdist SHA-256 | `814ea19a9c8f4ec0d92068dffccd39b181c66c1b870b937c1fef242b83041138` |
