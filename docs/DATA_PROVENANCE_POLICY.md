@@ -202,6 +202,12 @@ fails, the launcher stops the owned child and reports the error. A cleanup
 failure reports the child PID so the operator can verify its exit.
 [Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child)
 
+Foreground data sync reuses its selected market sessions until the
+command exits. A failed secondary client or SQLite operation releases
+every opened session. Candle export checks the native interval before
+opening its session and closes that session before saving the output.
+[Market client lifecycle](review/2026-12-04/market-coverage-evidence/review.md#release-public-market-data-sessions-after-each-command)
+
 A strict health check requires a checksum-verified archive that completed
 ingestion and supplied at least one candle. The checksum status breakdown
 preserves each recorded ZIP verification result. The completed archive

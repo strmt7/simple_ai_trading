@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import closing
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -112,6 +113,121 @@ def test_command_data_sync_foreground_json_loop_and_failure(tmp_path, monkeypatc
     )
     assert cli.command_data_sync(_sync_args(db=str(tmp_path / "m.sqlite"), market="futures", include_futures_metrics=True)) == 2
     assert "warning: empty" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [None, "second-client", "sqlite", "interrupted"],
+)
+def test_foreground_data_sync_releases_owned_market_sessions(
+    tmp_path,
+    monkeypatch,
+    capsys,
+    failure,
+) -> None:
+    save_runtime(RuntimeConfig(market_type="spot"))
+    opened: list[str] = []
+    closed: list[str] = []
+    requests: list[tuple[object, object]] = []
+
+    def build(runtime):
+        market = runtime.market_type
+        if market == "futures" and failure == "second-client":
+            raise OSError("futures transport unavailable")
+        opened.append(market)
+        return SimpleNamespace(
+            session=SimpleNamespace(close=lambda: closed.append(market)),
+        )
+
+    def sync(client, config, *, futures_client=None):
+        assert closed == []
+        requests.append((client, futures_client))
+        if failure == "sqlite":
+            raise sqlite3.OperationalError("market database locked")
+        if failure == "interrupted":
+            raise KeyboardInterrupt
+        return MarketDataSyncResult(
+            "ok",
+            str(config.db_path),
+            "BTCUSDC",
+            "15m",
+            "spot",
+            1,
+            1,
+            60_000,
+            1,
+            [],
+            {},
+        )
+
+    monkeypatch.setattr(cli, "_build_client", build)
+    monkeypatch.setattr(cli, "sync_market_data", sync)
+    args = _sync_args(db=str(tmp_path / "market.sqlite"), loop=True, iterations=2)
+    if failure == "interrupted":
+        with pytest.raises(KeyboardInterrupt):
+            cli.command_data_sync(args)
+    else:
+        assert cli.command_data_sync(args) == (0 if failure is None else 2)
+    assert closed == opened[::-1]
+    if failure is None:
+        assert opened == ["spot", "futures"]
+        assert len(requests) == 2 and requests[0] == requests[1]
+    elif failure == "second-client":
+        assert opened == ["spot"]
+        assert "futures transport unavailable" in capsys.readouterr().err
+    elif failure == "sqlite":
+        assert "market database locked" in capsys.readouterr().err
+
+
+def test_fetch_rejects_invalid_interval_before_opening_a_session(
+    tmp_path,
+    monkeypatch,
+    capsys,
+) -> None:
+    def build(_runtime):
+        pytest.fail("the fetch command built a transport for an invalid interval")
+
+    monkeypatch.setattr(cli, "_build_client", build)
+    args = argparse.Namespace(
+        symbol="BTCUSDC",
+        interval="7m",
+        output=str(tmp_path / "broken.json"),
+        limit=1,
+    )
+    assert cli.command_fetch(args) == 2
+    assert "not supported" in capsys.readouterr().err
+    assert not (tmp_path / "broken.json").exists()
+
+
+def test_fetch_closes_its_session_before_reporting_a_write_failure(
+    tmp_path,
+    monkeypatch,
+    capsys,
+) -> None:
+    from simple_ai_trading import data_workflows
+
+    closed: list[bool] = []
+    client = SimpleNamespace(
+        ensure_symbol=lambda _symbol: None,
+        get_klines=lambda *_args, **_kwargs: [_candle(0)],
+        session=SimpleNamespace(close=lambda: closed.append(True)),
+    )
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+
+    def fail_write(_path, _payload, **_kwargs):
+        assert closed == [True]
+        raise OSError("output folder unavailable")
+
+    monkeypatch.setattr(data_workflows, "write_json_atomic", fail_write)
+    args = argparse.Namespace(
+        symbol="BTCUSDC",
+        interval="1m",
+        output=str(tmp_path / "candles.json"),
+        limit=1,
+    )
+    assert cli.command_fetch(args) == 2
+    assert "output folder unavailable" in capsys.readouterr().err
+    assert not (tmp_path / "candles.json").exists()
 
 
 def test_command_data_sync_rejects_non_major_symbols_before_client_build(tmp_path, monkeypatch, capsys) -> None:

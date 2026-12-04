@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import subprocess  # nosec B404
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from dataclasses import fields
 from pathlib import Path
 from typing import Protocol
@@ -21,6 +23,7 @@ from .data_downloader import (
     render_sync_result,
     sync_market_data,
 )
+from .intervals import max_limit, validate_interval
 from .market_data import Candle, collect_closed_candles
 from .market_store import MarketDataStore
 from .storage import write_bytes_atomic, write_json_atomic
@@ -200,6 +203,21 @@ def _reap_unpublished_data_sync(process: BackgroundProcess) -> None:
         )
 
 
+@contextmanager
+def _owned_market_client(client: BinanceClient) -> Iterator[BinanceClient]:
+    """Keep the supplied market client alive and close its session on exit.
+
+    Args:
+        client: Client created for this command by the configured factory.
+
+    Yields:
+        The active client. Adapters without a session need no teardown.
+    """
+    session = getattr(client, "session", None)
+    with closing(session) if session is not None else nullcontext():
+        yield client
+
+
 def command_data_sync(
     args: argparse.Namespace,
     *,
@@ -232,35 +250,43 @@ def command_data_sync(
     runtime = load_runtime_fn()
     try:
         config = data_sync_config_from_args(args, runtime)
-    except ValueError as exc:
+        loop = bool(getattr(args, "loop", False))
+        iterations = max(0, int(getattr(args, "iterations", 1)))
+        completed = 0
+        exit_code = 0
+        with ExitStack() as sessions:
+            client = sessions.enter_context(
+                _owned_market_client(
+                    build_client_fn(runtime_with_market(runtime, config.market_type))
+                )
+            )
+            futures_client = None
+            if config.include_futures_metrics and config.market_type != "futures":
+                futures_client = sessions.enter_context(
+                    _owned_market_client(
+                        build_client_fn(runtime_with_market(runtime, "futures"))
+                    )
+                )
+            while (
+                True
+            ):  # pragma: no branch - loop exits through the iteration guard below
+                result = sync_market_data_fn(
+                    client, config, futures_client=futures_client
+                )
+                if getattr(args, "json", False):
+                    print(json.dumps(result.asdict(), indent=2, sort_keys=True))
+                else:
+                    print(render_sync_result_fn(result))
+                if result.status == "fail":
+                    exit_code = 2
+                completed += 1
+                if not loop or (iterations > 0 and completed >= iterations):
+                    break
+                sleep_fn(max(0, int(getattr(args, "sleep", 300))))
+        return exit_code
+    except (BinanceAPIError, OSError, sqlite3.Error, ValueError) as exc:
         print(f"Market data sync failed: {exc}", file=sys.stderr)
         return 2
-    client = build_client_fn(runtime_with_market(runtime, config.market_type))
-    futures_client = None
-    if config.include_futures_metrics and config.market_type != "futures":
-        futures_client = build_client_fn(runtime_with_market(runtime, "futures"))
-
-    loop = bool(getattr(args, "loop", False))
-    iterations = max(0, int(getattr(args, "iterations", 1)))
-    completed = 0
-    exit_code = 0
-    while True:  # pragma: no branch - loop exits through the iteration guard below
-        try:
-            result = sync_market_data_fn(client, config, futures_client=futures_client)
-        except (BinanceAPIError, ValueError, OSError) as exc:
-            print(f"Market data sync failed: {exc}", file=sys.stderr)
-            return 2
-        if getattr(args, "json", False):
-            print(json.dumps(result.asdict(), indent=2, sort_keys=True))
-        else:
-            print(render_sync_result_fn(result))
-        if result.status == "fail":
-            exit_code = 2
-        completed += 1
-        if not loop or (iterations > 0 and completed >= iterations):
-            break
-        sleep_fn(max(0, int(getattr(args, "sleep", 300))))
-    return exit_code
 
 
 def command_fetch(
@@ -277,41 +303,46 @@ def command_fetch(
         build_client_fn: Creates the public market-data client.
 
     Returns:
-        Zero after writing the available rows, or two on a market or API error.
+        Zero after writing the available rows, or two on a validation,
+        market-data or file error.
     """
     runtime = load_runtime_fn()
     symbol = normalize_symbol(args.symbol or runtime.symbol)
     if not is_supported_major_symbol(symbol):
         print(f"Error: unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported", file=sys.stderr)
         return 2
-    interval = args.interval or runtime.interval
     output = Path(args.output)
-    limit = max(1, int(args.limit))
-    max_batch_size = 1500 if runtime.market_type == "futures" else 1000
-    batch_size = max(1, min(max_batch_size, int(getattr(args, "batch_size", 1000))))
-
-    client = build_client_fn(runtime)
     try:
-        ensure_symbol = getattr(client, "ensure_symbol", None)
-        if callable(ensure_symbol):
-            ensure_symbol(symbol)
-        else:
-            client.ensure_btcusdc()
-        candles = collect_closed_candles(
-            lambda page_limit, end_time: client.get_klines(
-                symbol, interval, limit=page_limit, end_time=end_time
-            ),
-            batch_size=batch_size,
-            limit=limit,
+        interval = validate_interval(
+            args.interval or runtime.interval, runtime.market_type
         )
-    except BinanceAPIError as exc:
+        limit = max(1, int(args.limit))
+        batch_size = max(
+            1,
+            min(max_limit(runtime.market_type), int(getattr(args, "batch_size", 1000))),
+        )
+        with _owned_market_client(build_client_fn(runtime)) as client:
+            ensure_symbol = getattr(client, "ensure_symbol", None)
+            if callable(ensure_symbol):
+                ensure_symbol(symbol)
+            else:
+                client.ensure_btcusdc()
+            candles = collect_closed_candles(
+                lambda page_limit, end_time: client.get_klines(
+                    symbol, interval, limit=page_limit, end_time=end_time
+                ),
+                batch_size=batch_size,
+                limit=limit,
+            )
+        candle_fields = tuple(field.name for field in fields(Candle))
+        payload = [
+            {field: getattr(candle, field) for field in candle_fields}
+            for candle in candles
+        ]
+        write_json_atomic(output, payload, indent=2)
+    except (BinanceAPIError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-    candle_fields = tuple(field.name for field in fields(Candle))
-    payload = [
-        {field: getattr(candle, field) for field in candle_fields} for candle in candles
-    ]
-    write_json_atomic(output, payload, indent=2)
     print(f"saved {len(payload)} candles to {output}")
     return 0
 

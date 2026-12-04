@@ -1596,3 +1596,37 @@ bounded the validation cost on this run.
 | Candidate timing receipt SHA-256 | `c716b8a65db11ea808bce2561fdaa2b182e49a06089cdedb72c002df252ae824` |
 | Wheel SHA-256 | `21d07145799f8291536859a97a772c1e443a11c18888097214adf4ea7b8e63d8` |
 | Source distribution SHA-256 | `05d8c960f99d6bf883e9326761d10baf997716ff6b7ed6f8a37882d4856eaa6e` |
+
+## Release public market-data sessions after each command
+
+Foreground data sync owns the selected market's session and any separate
+USD-M metrics session. Both are reused across iterations and closed on exit. Candle export
+validates the interval and uses the product row cap before opening a
+session. It releases that session before writing the JSON file.
+[Requests session reuse and teardown](https://requests.readthedocs.io/en/stable/user/advanced/#session-objects)
+
+1. Run two sync iterations and verify both use the same owned sessions.
+   Stop the command during sync and verify both sessions close.
+2. Fail the second client's construction and verify the first closes.
+   Repeat with a SQLite failure after both clients are open and check
+   the command exits two with the underlying diagnostic.
+3. Ask the export command for an unsupported interval. Verify the
+   transport factory stays idle. Fail output publication after a valid
+   fetch and confirm the session has already closed and the command
+   returns two.
+
+In a ten-iteration rehearsal with real Requests sessions, both cached
+pools were released at command exit. The parent retained both pools.
+The rehearsal opened no network connections. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 41 cases with zero
+failures, errors or skips. All 44 changed application lines had coverage
+and the wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Data workflows Git blob | `8086263372f72bfa727f58cec37257ad0de623d4` |
+| Baseline JUnit SHA-256 | `6ef257e9b00df45ada3be4b5cfd7c9ccf7986992c1f13dfec6351e86206b2fa9` |
+| Source JUnit SHA-256 | `11a2473e9cf6bcf23c557b2173ccb6f486070faab258d5ae1843a6ec041a817f` |
+| Candidate Requests pool receipt SHA-256 | `378e72f532785d5d9fea893fc3d7aa95395ce5d797a8daac8b83fcb824560bdf` |
+| Wheel SHA-256 | `cf9b7fd49000b4bd103325751e89010486897f3532c313ff5942d9e3733eafe3` |
+| Source distribution SHA-256 | `9120a72452abb4a7934018fff5bcb7c3ac17414ea15622180affc7ea1c57c386` |
