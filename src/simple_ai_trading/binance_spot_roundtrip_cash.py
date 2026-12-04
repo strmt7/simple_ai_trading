@@ -32,7 +32,20 @@ if TYPE_CHECKING:
 def matched_cash_settlement(
     request: SpotRoundtripRequest, record: dict, movements: dict[str, Fraction]
 ) -> QuoteCashSettlement:
-    """Qualify cash when the pair restored every other explicitly allocated unit."""
+    """Qualify quote cash from a completed pair with restored inventory.
+
+    Args:
+        request: Original request with the exchange symbol and quote asset.
+        record: Validated completed pair with both native terminal legs.
+        movements: Verified signed cash and inventory movements by asset.
+
+    Returns:
+        The realized quote cash and original opening and closing clocks.
+
+    Raises:
+        OpenIntentError: The pair, inventory, fill identities or clocks are
+            insufficient to qualify the settlement.
+    """
     if record["phase"] != "COMPLETE":
         raise OpenIntentError("paired Spot cash requires a completed operation")
     if any(change for asset, change in movements.items() if asset != request.quote):
@@ -61,7 +74,20 @@ def paired_cash_history(
     *,
     pending: dict | None = None,
 ) -> tuple[QuoteCashSettlement, ...]:
-    """Bind each settlement once to the same journal, snapshot and native identities."""
+    """Qualify completed settlements and their unique native identities.
+
+    Args:
+        journal: Opening journal for the enrolled Binance execution scope.
+        transaction: Active read of that journal and its position files.
+        snapshot: Open positions and closed trades from the same transaction.
+        pending: Optional paired operation whose identities remain allocated.
+
+    Returns:
+        Completed quote settlements qualified against the supplied snapshot.
+
+    Raises:
+        OpenIntentError: A settlement or native identity cannot be qualified.
+    """
     connection = transaction.connection
     if connection is None:
         return ()
@@ -94,7 +120,21 @@ def paired_cash_for_policy(
     *,
     symbol: str,
 ) -> tuple[tuple[QuoteCashSettlement, ...], Fraction]:
-    """Reserve already paid quote fees while the pair is still open."""
+    """Read qualified settled cash and the retained fees of an active pair.
+
+    Args:
+        journal: Opening journal for the enrolled Binance execution scope.
+        transaction: Active read of that journal and its position files.
+        snapshot: Open positions and closed trades from the same transaction.
+        symbol: Exchange symbol identifying the capital policy's quote asset.
+
+    Returns:
+        Completed settlements and total verified active fees in the quote asset.
+
+    Raises:
+        OpenIntentError: A settlement, execution scope or active fee cannot
+            be qualified in the policy quote asset.
+    """
     connection = transaction.connection
     active = roundtrip_pending(connection) if connection is not None else None
     if active is not None and active["scope"] != asdict(

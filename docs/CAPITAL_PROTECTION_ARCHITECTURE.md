@@ -132,6 +132,11 @@ fractions with the configured limits before presentation rounding.
 Cash exactly at a positive limit triggers the existing reduction path.
 [Cash limit verification](review/2026-12-02/paired-spot-cash/review.md#compare-cash-loss-before-reporting-rounding)
 
+Verified native Spot marks preserve their receipt cash fractions through the
+loss gates. Settled cash needs a valid instrument with the policy quote asset.
+A damaged ledger symbol or an unrepresentable mark blocks cash qualification.
+[Native cash valuation](review/2026-12-02/paired-spot-cash/review.md#qualify-native-marks-and-settlement-quote-assets)
+
 The October 7 [native Spot cash repair](review/2026-10-07/spot-native-cash.md)
 binds new realized quote PnL to validated retained entry/close cash and native
 commissions, with rational partial allocations. It fixes a demonstrated false

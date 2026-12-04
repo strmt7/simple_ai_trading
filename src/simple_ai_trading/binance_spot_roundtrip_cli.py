@@ -143,7 +143,18 @@ def _quote_amount(info: Mapping, limit: Fraction, *, exact: bool) -> str:
 
 
 def parse_roundtrip_allocation(args: argparse.Namespace) -> tuple[str, Fraction]:
-    """Resolve explicit units without consulting a price, wallet or native service."""
+    """Resolve the explicit Spot allocation from local command options.
+
+    Args:
+        args: Parsed mode and exactly one decimal-string quantity or quote budget.
+
+    Returns:
+        The selected buy-sell or sell-buy mode and the positive exact amount
+        in that mode's quote or base asset.
+
+    Raises:
+        ValueError: The amount is invalid or disagrees with the requested mode.
+    """
     quantity, quote = (
         getattr(args, "quantity", None),
         getattr(args, "quote_budget", None),

@@ -14,7 +14,7 @@ from simple_ai_trading.autonomous import (
     _loss_budget_guard,
 )
 from simple_ai_trading.objective import get_objective
-from simple_ai_trading.positions import PositionsStore
+from simple_ai_trading.positions import ClosedTrade, PositionsStore
 from simple_ai_trading.types import StrategyConfig
 from test_autonomous_spot_cash import position, receipt
 
@@ -62,6 +62,35 @@ def test_closed_native_quote_must_match_current_admission_quote(tmp_path, symbol
     closed_native(store)
     value = guard(store, symbol=symbol)
     assert not value.allowed
+    assert value.reason == "cash-valuation-quote-unqualified"
+
+
+@pytest.mark.parametrize("symbol", ["USDC", "BTC!USDC"])
+def test_quote_suffix_alone_cannot_offset_a_native_cash_loss(tmp_path, symbol):
+    store = PositionsStore(tmp_path)
+    closed_native(store)
+    store.record_close(
+        ClosedTrade(
+            id="unqualified-cash",
+            symbol=symbol,
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            exit_price=102,
+            leverage=1,
+            opened_at_ms=1,
+            closed_at_ms=1000,
+            realized_pnl=2,
+            realized_pnl_pct=0.02,
+        )
+    )
+    assert [trade.realized_pnl for trade in store.load_ledger(strict=True)] == [-1, 2]
+
+    value = guard(store)
+
+    assert not value.allowed
+    assert not value.force_close
     assert value.reason == "cash-valuation-quote-unqualified"
 
 

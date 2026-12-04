@@ -3,6 +3,7 @@
 from dataclasses import asdict, replace
 from decimal import localcontext
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -132,6 +133,40 @@ def test_cash_mark_uses_actual_cost_not_modeled_entry_fee(asset, fee, expected) 
 
 
 @pytest.mark.parametrize(
+    ("fee", "allowed"),
+    [
+        ("9.999999999999999999", True),
+        ("10", False),
+        ("10.000000000000000001", False),
+    ],
+)
+def test_native_mark_keeps_exact_fees_at_the_loss_limit(
+    tmp_path: Path,
+    fee: str,
+    allowed: bool,
+) -> None:
+    opened = _apply_open_order(position(), receipt("BUY", "1", fee=fee))
+    mark = native_spot_cash_mark(opened, 100)
+    assert mark is not None and mark.pnl == -Fraction(fee)
+    store = PositionsStore(tmp_path)
+    store.record_open(opened)
+
+    guard = _loss_budget_guard(
+        store,
+        100,
+        replace(StrategyConfig(), max_daily_loss_pct=0.01),
+        AutonomousConfig(starting_reference_cash=1000),
+        now_ms_value=2000,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+    )
+
+    assert guard.daily_loss == 0.01
+    assert guard.allowed is allowed
+    assert guard.force_close is (not allowed)
+
+
+@pytest.mark.parametrize(
     "mark",
     [True, 0, -1, float("nan"), float("inf"), "100"],
     ids=["bool", "zero", "negative", "nan", "inf", "string"],
@@ -140,6 +175,49 @@ def test_native_cash_mark_rejects_invalid_marks(mark) -> None:
     opened = _apply_open_order(position(), receipt("BUY", "1"))
     with pytest.raises(OpenIntentError, match="finite and positive"):
         native_spot_cash_mark(opened, mark)
+
+
+def test_capital_guard_preserves_the_legacy_position_mark(tmp_path: Path) -> None:
+    store = PositionsStore(tmp_path)
+    store.record_open(replace(position(), dry_run=True, open_client_order_id=""))
+
+    guard = _loss_budget_guard(
+        store,
+        98,
+        StrategyConfig(),
+        AutonomousConfig(starting_reference_cash=1000),
+        now_ms_value=2000,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+    )
+
+    assert guard.allowed
+    assert guard.daily_loss == guard.session_loss == 0.002
+    assert guard.realized_peak_drawdown == 0.002
+
+
+def test_native_guard_rejects_marked_cash_outside_numeric_bounds(
+    tmp_path: Path,
+) -> None:
+    opened = _apply_open_order(
+        replace(position(), qty=2, notional=200),
+        receipt("BUY", "2"),
+    )
+    store = PositionsStore(tmp_path)
+    store.record_open(opened)
+
+    guard = _loss_budget_guard(
+        store,
+        1e308,
+        StrategyConfig(),
+        AutonomousConfig(),
+        now_ms_value=2000,
+        mark_symbol="BTCUSDC",
+        mark_market_type="spot",
+    )
+
+    assert not guard.allowed and not guard.force_close
+    assert guard.reason == "cash-valuation-nonfinite"
 
 
 def test_cash_mark_partial_allocation_conserves_entry_cost(tmp_path) -> None:

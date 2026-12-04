@@ -352,3 +352,42 @@ executable lines had coverage. The wheel matched all 617 source modules.
 | Source JUnit SHA-256 | `62e1c9f85509ee8d4787ae3f5d9af6f53f4f870e7ccc4313ad1ff126b81e9e5f` |
 | Wheel SHA-256 | `9761f093f6f56ad7f65157cb16ed8fb201dfed4e0c84a8a91dd43be65d347a4e` |
 | Sdist SHA-256 | `2a1e3eeaf1a53bd71746663da113c4e90aa7f69ba001c5c1db36015263c72927` |
+
+## Qualify native marks and settlement quote assets
+
+The capital evaluator adds native Spot marks using the receipt's cash
+fractions. Legacy marks keep their established price and quantity
+calculation. Settled rows qualify their instrument and policy quote
+asset before their amounts enter the cash total.
+
+1. Mark a verified native lot carrying an entry fee just below, at or
+   above the daily loss limit. Verify the decision follows the measured
+   fee, including when all displayed percentages are identical.
+2. Mark two units at a finite price whose full inventory value exceeds
+   the runtime's numeric range. Confirm the cash valuation reports
+   unavailable and leaves the original lot available for reconciliation.
+3. Pair a verified loss with apparent profits labeled with a bare quote
+   or a malformed symbol. Verify quote qualification blocks admission.
+   Check the same-quote and legacy mark fixtures.
+4. Replay 4,096 constructed closes through both revisions. The same
+   cash decision and reported metrics require three ledger traversals
+   after the change, compared with eight before it.
+
+The pinned Python reference explains the different values obtained from
+decimal text and a binary float when constructing a fraction. The
+focused source Python 3.13, locked Python 3.11 and installed Python
+3.14 scopes each passed 231 cases. All 19 changed executable lines
+had coverage. The wheel matched all 617 source modules.
+[Python fraction construction](https://docs.python.org/3.14/library/fractions.html#fractions.Fraction)
+
+| Verification artifact | Digest |
+| --- | --- |
+| Capital state Git blob | `9b8ae99f67da56df3117418a3016c07d5232d0ec` |
+| Baseline native mark JUnit SHA-256 | `5478a49adaa24f3522e977d1c8596e3146a207994b203bba3d5d311b8fef4141` |
+| Baseline mark range JUnit SHA-256 | `95389797a1f8e14972926ef8daf477221a6c6af2b5467c5b8d6d6637eef0b264` |
+| Baseline quote scope JUnit SHA-256 | `3a7b7dab268b918c785ee1a5786a72842788e06fbc49c71d8b744548dbabfaa3` |
+| Ledger traversal receipt SHA-256 | `9564a9dccc0634973e2511f3b2e3ecac8648b69a05c81ab1df78ae22fbab3c1f` |
+| Python fraction source SHA-256 | `5fb441065196dacfac3c785b49f9e5937c54169918e26785d6ce03998504b747` |
+| Source JUnit SHA-256 | `4700f9161fc35579d7edbe1ef35931f03e96472eeea3ba567aa1666f0cafb64e` |
+| Wheel SHA-256 | `4200f0ad9b348a26b943a7e2663e0ee7b5c363f7f567d946a6270258e3bb1bae` |
+| Sdist SHA-256 | `e6996a6a2e874a535cc385fca90425555556f670582c5ec76f1a91ed433d52a5` |

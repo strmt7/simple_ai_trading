@@ -211,3 +211,38 @@ Detailed caller review remains part of the implementation guide.
 The four original source objects and the shared snapshot population
 remain required for a clean run.
 [Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md)
+
+## CPU verification after the capital and market boundary refactors
+
+The local Python 3.13 run at `d33c05ac3db474bdb4f4379359ec30237b9cde24`
+completed all 12,618 selected cases in 8 groups. It recorded
+12,530 passes, 80 skips, eight failures and zero errors. The failing
+case identities match the original-input checkpoint, including the
+shared Polymarket snapshot population. Archive admission, compact status,
+trade tape and exact cash limit regressions passed in this run.
+
+The hosted Linux job for `68b69f31` recorded 12,535 passes, 99 skips,
+eight failures and zero errors. Its failed-case digest matched the local
+original-input digest. It covered all 17 changed lines and uploaded the
+summary and coverage. The Windows native and installed wheel jobs passed.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47356973430/job/145134384337)
+
+The pinned source tree is `3602aaf3fcc06a5ea3e023596c9e6c8d595aee7f`.
+Locked Python 3.11.18 compiled all 2,220 tracked Python files,
+covering 1,085,868 source lines. The top-level import inventory covered
+617 modules and 2,435 local edges, with zero unresolved local
+targets or cycles. The documentation inventory is a section count.
+Detailed caller review remains part of the implementation guide.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `4be64e5081649837202de2186c8877442f47d736a031a89234ae06b52dfec35d` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome summary | `88183807d1c1087aaf863e24dead305061440391d1e8a647ac132844dfd8fce4` |
+| Ordered Python source manifest | `b2ffe3526f3e0350529b12136786971ebd048728adcaafb830e8ef925064e72f` |
+| Ordered eager local import edges | `298e2713e31b54277cd1695b064253fc1848e908816e16bed1464257bbd1c7a6` |
+| Public function and method documentation inventory | `1a8e296f4a316131c50b3caaff304eb6b6ea5a320c59a2f96ae825e83c35814d` |
+
+The four original source objects and the shared snapshot population
+remain required for a clean run.
+[Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md)

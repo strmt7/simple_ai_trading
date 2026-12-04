@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import math
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Rational, Real
 
 from .binance_open_intents import OpenIntentError
 from .capital_drawdown import QuoteCashSettlement, settled_cash_drawdown
-from .positions import ClosedTrade, OpenPosition, compute_snapshot_stats
+from .positions import ClosedTrade, OpenPosition
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,38 @@ def _reaches_loss_limit(loss: Fraction, threshold: float) -> bool:
     return loss >= limit
 
 
+def _unrealized_cash_for_policy(
+    positions: Sequence[OpenPosition],
+    mark: float | None,
+) -> Fraction:
+    """Value verified native Spot cash and legacy position marks.
+
+    Args:
+        positions: Open positions belonging to the caller-qualified instrument.
+        mark: Mark price in the policy quote asset, when available.
+
+    Returns:
+        Total unrealized cash in the policy quote asset.
+
+    Raises:
+        OpenIntentError: A native receipt or its fees cannot be valued.
+        ValueError: A legacy mark cannot be represented as finite cash.
+    """
+    if mark is None or not positions:
+        return Fraction(0)
+    from .binance_spot_cash import native_spot_cash_mark
+
+    native_total = Fraction(0)
+    legacy_total = 0.0
+    for position in positions:
+        cash_mark = native_spot_cash_mark(position, mark)
+        if cash_mark is None:
+            legacy_total += position.unrealized_pnl(mark)
+        else:
+            native_total += cash_mark.pnl
+    return native_total + Fraction(str(legacy_total))
+
+
 def evaluate_capital_snapshot(
     snapshot: tuple[list[OpenPosition], list[ClosedTrade]],
     mark_price: float | None,
@@ -188,27 +221,27 @@ def evaluate_capital_snapshot(
 
         base = symbol_base_for_supported_quote(mark_symbol)
         quote = mark_symbol[len(base) :] if base else ""
-        if not quote or any(not trade.symbol.endswith(quote) for trade in settlements):
+        if not quote or any(
+            not symbol_base_for_supported_quote(symbol, quote)
+            for symbol in {trade.symbol for trade in settlements}
+        ):
             return CapitalGuard(
                 False, "cash-valuation-quote-unqualified", 0.0, 0.0, consecutive_losses
             )
     try:
-        stats = compute_snapshot_stats(
-            snapshot,
-            mark_price=mark,
-            starting_reference_cash=limits.reference_cash_quote,
-            include_native_entry_costs=True,
-        )
+        marking = _unrealized_cash_for_policy(opens, mark)
+        if abs(marking) > sys.float_info.max or not math.isfinite(
+            sum(trade.realized_pnl for trade in closed)
+        ):
+            raise OverflowError("marked cash exceeds runtime numeric bounds")
     except OpenIntentError:
         return CapitalGuard(
             False, "cash-valuation-fees-unqualified", 0.0, 0.0, consecutive_losses
         )
-    unrealized = float(stats.unrealized_pnl) if mark is not None else 0.0
-    if not all(math.isfinite(value) for value in (unrealized, stats.realized_pnl)):
+    except (ValueError, TypeError, OverflowError):
         return CapitalGuard(
             False, "cash-valuation-nonfinite", 0.0, 0.0, consecutive_losses
         )
-    marking = Fraction(str(unrealized))
     if active_quote_fees is not None:
         if not isinstance(active_quote_fees, Fraction) or active_quote_fees < 0:
             return CapitalGuard(
