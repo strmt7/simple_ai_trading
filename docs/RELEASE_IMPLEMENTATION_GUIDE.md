@@ -578,6 +578,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    timestamp and a malformed count. Check exact stored identity and confirm
    fractional counts and nonfinite trade values are rejected.
    [Exact archive numbers](review/2026-12-04/market-coverage-evidence/review.md#preserve-exact-trade-ids-and-counts)
+   Rehearse incremental sync with a partially populated database and verify
+   the latest-open query uses the requested series and its existing index.
+   [Incremental lookup verification](review/2026-12-04/market-coverage-evidence/review.md#read-the-latest-open-through-the-series-index)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

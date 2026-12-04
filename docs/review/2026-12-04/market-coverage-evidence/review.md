@@ -339,3 +339,26 @@ from 405.84 ms to 308.22 ms.
 | Source distribution SHA-256 | `c62d72021053e1822e8728df578d3d14c98daa0791d2babf5528ff32cba45be0` |
 | Archive parser blob | `b5c2e0305419b45e5ab5f9198e2d227854f1e264` |
 | Parser identity and latency receipt | `2d1488710333975f5d23108d47220868bbdefe2d0d94fad076980e64dbece9bc` |
+
+## Read the latest open through the series index
+
+Incremental candle sync reads the latest open with a one-row query on the
+existing symbol, market and interval index. Check a database containing
+later candles in another market, interval and symbol. The lookup must
+return the requested series' latest open. An empty series returns `None`.
+
+The bounded-query regression failed on the parent revision. On 120,000
+synthetic one-second candles, both implementations returned the same
+timestamp. SQLite used the existing covering index. Median latency across
+seven calls on this host fell from 13.8487 ms to 0.0035 ms.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+all 83 tests. Both changed executable lines were covered. The built wheel
+matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `e81da0cf79999e413fd689a78d26e77bf996db24956a9f5992030c6603c3afa3` |
+| Source distribution SHA-256 | `70aea1fbd27bf1fe77c68e6588bb155fbf20cffcd3c96c1677fb7b07fafa82b9` |
+| SQLite market store blob | `57d2c8286dbe729ab11ab13140a0c238f86bee2e` |
+| Latest-open performance receipt | `2fa2cabd5afe2a6fc6b735de5391de0a18576c82be73c8cf26afe293f5fd8cee` |

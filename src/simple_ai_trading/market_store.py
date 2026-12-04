@@ -982,7 +982,30 @@ class MarketDataStore:
                 connection.rollback()
 
     def latest_open_time(self, symbol: str, market_type: str, interval: str) -> int | None:
-        return self.coverage(symbol, market_type, interval).last_open_time
+        """Find the most recent stored candle open for one market series.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles.
+            interval: Binance candle interval.
+
+        Returns:
+            The latest open in epoch milliseconds, or None for an empty series.
+        """
+        row = (
+            self.connect()
+            .execute(
+                """
+            SELECT open_time
+            FROM candles
+            WHERE symbol = ? AND market_type = ? AND interval = ?
+            ORDER BY open_time DESC LIMIT 1
+            """,
+                (symbol.upper(), market_type, interval),
+            )
+            .fetchone()
+        )
+        return int(row["open_time"]) if row is not None else None
 
     def upsert_agg_trades(
         self,

@@ -331,6 +331,27 @@ def test_market_data_store_reports_coverage_gaps(tmp_path) -> None:
     assert quality.coverage_ratio == 0.5
 
 
+def test_market_data_store_latest_open_uses_a_bounded_series_lookup(
+    tmp_path: Path,
+) -> None:
+    with MarketDataStore(tmp_path / "latest-open.sqlite") as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", [_candle(0), _candle(60_000)])
+        store.upsert_candles("BTCUSDC", "spot", "5m", [_candle(600_000)])
+        store.upsert_candles("BTCUSDC", "futures", "1m", [_candle(700_000)])
+        store.upsert_candles("ETHUSDC", "spot", "1m", [_candle(800_000)])
+        queries: list[str] = []
+        store.connect().set_trace_callback(queries.append)
+
+        assert store.latest_open_time("btcusdc", "spot", "1m") == 60_000
+        assert store.latest_open_time("BTCUSDC", "spot", "1s") is None
+
+    assert len(queries) == 2
+    assert all(
+        "ORDER BY open_time DESC LIMIT 1" in " ".join(query.split())
+        for query in queries
+    )
+
+
 def test_market_data_store_excludes_partial_cadence_steps_at_window_edges(
     tmp_path: Path,
 ) -> None:
