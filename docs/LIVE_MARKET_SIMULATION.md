@@ -419,6 +419,12 @@ Autonomous network-interruption recovery:
 - A Binance/network exception does not trigger a new trade, and it does not
   assume the account is flat. The autonomous loop records a heartbeat that says
   `reconcile-before-resume` and keeps retrying at the configured cadence.
+- An autonomous run with `--iterations` counts failed market reads toward
+  that limit. If connectivity remains unavailable at the limit, the
+  command reports `market-recovery-pending` and returns two after its
+  terminal checks. Heartbeat cash or price fields outside the supported
+  numeric range are written as JSON null.
+  [Autonomous outage verification](review/2026-12-02/runtime-architecture/review.md#honor-bounded-autonomous-runs-during-network-outages)
 - After connectivity returns, the first successful market read is treated as a
   recovery transition. If the run is authenticated, signed account exposure is
   reconciled against the local autonomous ledger before any entry logic runs.

@@ -80,3 +80,17 @@ def test_atomic_writer_preserves_read_only_mode_through_replacement(
         assert not target.stat().st_mode & stat.S_IWRITE
     finally:
         target.chmod(0o600)
+
+
+def test_strict_json_write_preserves_the_previous_document_on_nonfinite_input(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "profile.json"
+    original = b'{"value": 10}\n'
+    target.write_bytes(original)
+
+    with pytest.raises(ValueError, match="Out of range float"):
+        storage.write_json_atomic(target, {"value": float("inf")}, allow_nan=False)
+
+    assert target.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [target]

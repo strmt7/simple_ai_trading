@@ -102,6 +102,7 @@ _MIN_INTERVAL_SECONDS = 1.0
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
 LOCAL_CONTROL_UNAVAILABLE = "local-control-unavailable"
 LOCAL_CONTROL_CHANGED = "local-control-changed"
+MARKET_RECOVERY_PENDING = "market-recovery-pending"
 
 
 @dataclass
@@ -123,7 +124,17 @@ class Heartbeat:
     ai_assist_case_id: str = ""
 
     def write(self, path: Path) -> None:
-        write_json_atomic(path, asdict(self), indent=2, sort_keys=True)
+        """Publish the current heartbeat as a JSON document.
+
+        Financial observations outside the supported numeric range are null.
+
+        Args:
+            path: Heartbeat destination in the active operator profile.
+        """
+        payload = asdict(self)
+        for metric in ("last_signal", "last_price", "realized_pnl", "unrealized_pnl"):
+            payload[metric] = _decision_number(payload[metric])
+        write_json_atomic(path, payload, indent=2, sort_keys=True, allow_nan=False)
 
 
 @dataclass
@@ -1239,6 +1250,12 @@ def run_loop(
                         ),
                     ).write(cfg.heartbeat_path)
                     heartbeats += 1
+                if (
+                    cfg.stop_after_iterations is not None
+                    and iteration >= cfg.stop_after_iterations
+                ):
+                    exit_reason = MARKET_RECOVERY_PENDING
+                    break
                 sleep(poll)
                 continue
 

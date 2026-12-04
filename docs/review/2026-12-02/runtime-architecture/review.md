@@ -3610,8 +3610,9 @@ parent callback reproduced the outstanding submitted edits. The revised
 exact callback, workflow and portable presentation tests passed. Source
 Python 3.13 and locked Python 3.11 each passed 260 selected
 cases with zero failures, errors or skips. The generated command header
-matched the CLI. The revised hosted smoke remains part of Windows acceptance.
-[Hosted Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201813502)
+matched the CLI. The hosted run at `3890098e` passed the revised UI smoke,
+portable candidate build and terminal regression step.
+[Earlier Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201813502) · [Revised Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47381160789/job/145223455594)
 
 | Verification artifact | Digest |
 | --- | --- |
@@ -3659,3 +3660,37 @@ matched all 617 source modules.
 | Source JUnit SHA-256 | `d7714c5245fe14ec05075bb1aac578bcaff6cba04cb868fa0b507c0dc419b0f7` |
 | Wheel SHA-256 | `98398c068730c41a5e9cf73e96eaca7ce7e0d79f0323f1c3746fcf8d56af5a9c` |
 | Source distribution SHA-256 | `a21055a9687f901c8322bf5673b0b4b04148929b40439a79733e460898a1e829` |
+
+## Honor bounded autonomous runs during network outages
+
+The autonomous worker counts failed market observations toward an
+explicit iteration limit. At that limit it exits the polling loop and
+runs the existing terminal checks. The command reports recovery pending
+and returns two.
+Python's default JSON encoder emits nonstandard NaN and infinity literals.
+The heartbeat uses strict serialization and writes unavailable values as null.
+[Python JSON encoding](https://docs.python.org/3.14/library/json.html#json.dump) · [Retained source receipt](research.md#independent-local-control-and-malformed-state)
+
+1. Run a synthetic two-iteration outage with a third market observation
+   available. Verify the worker reads the market twice, publishes the
+   outage heartbeat and performs terminal checks.
+2. Repeat with two individually representable ledger entries whose total
+   exceeds the supported finite float range. Verify the heartbeat remains readable
+   by a strict JSON consumer and marks realized cash as null.
+3. Run the normal finite start command against the recovery-pending
+   result. Verify the exit status reports the incomplete recovery.
+
+The parent polled a third time and emitted a nonstandard infinity for
+the overflowing total. Source Python 3.13, locked Python 3.11 and
+installed Python 3.14 each passed 201 cases with zero failures,
+errors or skips. All 10 changed executable lines had coverage.
+The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Autonomous runtime Git blob | `69087c4177649b8c3a72cd4cc6bd36b172d5c1af` |
+| CLI Git blob | `cdba40d1b2d46a3f1f5772fc9fb2bb43166a41c7` |
+| Baseline JUnit SHA-256 | `a7bab727c1ad7a3358cb29fd00652e51ccab80d2b343678992341881d8e4bf7e` |
+| Source JUnit SHA-256 | `f8f3d4df829db1551310bf3a2b4f94d16d9fa06f478fe69b96ec20bf5d92c436` |
+| Wheel SHA-256 | `3fba1bb0c2f110f2c9ede900265fa38bf2192871f00adeaa1cf7c9535775115b` |
+| Source distribution SHA-256 | `ed841fff33194d7605463fedc75613ae5c7eff741b7423000776b626a7d7ff5d` |

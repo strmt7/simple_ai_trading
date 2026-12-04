@@ -14433,6 +14433,7 @@ def command_autonomous(
         from .autonomous import (
             LOCAL_CONTROL_CHANGED,
             LOCAL_CONTROL_UNAVAILABLE,
+            MARKET_RECOVERY_PENDING,
             AutonomousConfig,
             run_loop,
         )
@@ -14731,7 +14732,11 @@ def command_autonomous(
             f"opened={result.opened_trades} closed={result.closed_trades} skipped={result.skipped_entries}"
             f"{receipt if data_dir is not None else ''}"
         )
-        if result.exit_reason in (LOCAL_CONTROL_CHANGED, LOCAL_CONTROL_UNAVAILABLE):
+        if result.exit_reason in (
+            LOCAL_CONTROL_CHANGED,
+            LOCAL_CONTROL_UNAVAILABLE,
+            MARKET_RECOVERY_PENDING,
+        ):
             return 2
         return 0
     return command_autonomous_control(args)

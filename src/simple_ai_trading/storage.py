@@ -30,8 +30,23 @@ def write_json_atomic(
     indent: int | None = 2,
     sort_keys: bool = False,
     mode: int | None = None,
+    allow_nan: bool = True,
 ) -> None:
-    """Write JSON through a same-directory temporary file, then replace."""
+    """Write JSON through a same-directory temporary file, then replace.
+
+    Args:
+        path: Destination of the serialized document.
+        payload: JSON-compatible content.
+        indent: Indentation width, or None for a compact document.
+        sort_keys: Write object keys in sorted order.
+        mode: Optional permissions for the completed file.
+        allow_nan: Permit Python's nonstandard NaN and infinity encodings.
+
+    Raises:
+        OSError: The temporary write or publication fails.
+        TypeError: The payload contains an unsupported JSON value.
+        ValueError: The payload is circular or contains a nonfinite number in strict mode.
+    """
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -41,7 +56,9 @@ def write_json_atomic(
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(payload, handle, indent=indent, sort_keys=sort_keys)
+            json.dump(
+                payload, handle, indent=indent, sort_keys=sort_keys, allow_nan=allow_nan
+            )
             handle.write("\n")
         if mode is not None:
             os.chmod(tmp_path, mode)

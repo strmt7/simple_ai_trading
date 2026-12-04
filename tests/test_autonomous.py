@@ -1369,6 +1369,69 @@ def test_run_loop_decision_binance_error_continues(tmp_path: Path) -> None:
     assert result.iterations == 2
 
 
+@pytest.mark.parametrize("profit", [1.0, 1e308])
+def test_finite_autonomous_outage_stops_at_cap_and_publishes_strict_heartbeat(
+    tmp_path: Path, profit: float
+) -> None:
+    cfg = _make_config(tmp_path, stop_after_iterations=2)
+    store = PositionsStore(cfg.positions_root)
+    for index in range(2):
+        store.record_close(
+            ClosedTrade(
+                id=f"retained-profit-{index}",
+                symbol="BTCUSDC",
+                market_type="spot",
+                side="LONG",
+                qty=1,
+                entry_price=100,
+                exit_price=101,
+                leverage=1,
+                opened_at_ms=0,
+                closed_at_ms=10 + index,
+                realized_pnl=profit,
+                realized_pnl_pct=0.01,
+            )
+        )
+    attempts = 0
+    waits = []
+
+    def decision(*_args):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 2:
+            raise BinanceAPIError("synthetic outage")
+        return Decision(side="FLAT", confidence=0.0, mark_price=100.0)
+
+    result = run_loop(
+        FakeClient(),
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decision,
+        sleep=waits.append,
+        clock=_tick_clock(),
+    )
+
+    assert result.iterations == attempts == 2
+    assert len(waits) == 1
+    assert result.exit_reason == "market-recovery-pending"
+    assert result.heartbeats_written == 2 and result.final_state == STATE_STOPPED
+    assert result.opened_trades == result.closed_trades == 0
+    assert len(store.load_ledger()) == 2
+
+    def reject_constant(token: str):
+        pytest.fail(f"non-standard JSON number: {token}")
+
+    heartbeat = json.loads(
+        cfg.heartbeat_path.read_text(encoding="utf-8"), parse_constant=reject_constant
+    )
+    assert heartbeat["iteration"] == 2
+    assert heartbeat["last_side"] == "NETWORK_ERROR"
+    assert heartbeat["realized_pnl"] == (2.0 if profit == 1.0 else None)
+    assert heartbeat["unrealized_pnl"] == 0.0
+    assert "reconcile-before-resume" in heartbeat["message"]
+
+
 def test_run_loop_live_startup_mismatch_never_publishes_running_state(
     tmp_path: Path,
 ) -> None:

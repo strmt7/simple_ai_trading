@@ -11867,6 +11867,8 @@ def test_command_autonomous_start_success_error_and_client_failure(
     def fake_decision(*_args, **_kwargs):
         return autonomous.Decision(side="FLAT", confidence=0.0, mark_price=100.0)
 
+    loop_exit_reason = "max-iterations"
+
     def fake_run_loop(client, runtime, strategy, cfg, *, decision_fn):
         assert cfg.dry_run is True
         return autonomous.LoopResult(
@@ -11876,7 +11878,7 @@ def test_command_autonomous_start_success_error_and_client_failure(
             closed_trades=0,
             opened_trades=0,
             skipped_entries=0,
-            exit_reason="max-iterations",
+            exit_reason=loop_exit_reason,
         )
 
     monkeypatch.setattr(
@@ -11891,6 +11893,10 @@ def test_command_autonomous_start_success_error_and_client_failure(
     captured = capsys.readouterr()
     assert "Model load failed; regenerating" in captured.err
     assert "autonomous: max-iterations iterations=1" in captured.out
+
+    loop_exit_reason = autonomous.MARKET_RECOVERY_PENDING
+    assert cli.command_autonomous(argparse.Namespace(**base_args)) == 2
+    assert "autonomous: market-recovery-pending iterations=1" in capsys.readouterr().out
 
     monkeypatch.setattr(
         cli,
