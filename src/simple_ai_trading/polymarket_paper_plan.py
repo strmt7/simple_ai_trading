@@ -17,6 +17,7 @@ from .autonomous import (
     STATE_STOPPING,
     PaperOpeningControlChanged,
 )
+from .autonomous_control import AutonomousControlChanged, AutonomousExecutionModeMismatch
 from .paper_execution import paper_intent_id
 from .polymarket_paper import PolymarketPaperBroker, PolymarketPaperCoordinator
 from .polymarket_publication import validate_polymarket_model_artifact
@@ -379,8 +380,22 @@ def run_polymarket_paper_plan(
     coordinator: PolymarketPaperCoordinator,
     plan: PolymarketPaperPlan,
 ) -> PolymarketPaperModelRun:
-    """Execute one verified historical plan through the owned paper lifecycle."""
+    """Execute a verified historical plan through the owned paper lifecycle.
 
+    Args:
+        broker: Broker bound to the plan's original reviewable replay.
+        coordinator: Local operator control for that paper broker.
+        plan: Source-bound paper simulation plan.
+
+    Returns:
+        The replay's attempted orders, settlements and final operator state.
+
+    Raises:
+        ValueError: Evidence, ownership or operator authority has changed.
+        OSError: Local operator state could not be read or published.
+    """
+
+    reviewed_control = coordinator.control.read()
     if plan.schema_version != POLYMARKET_PAPER_PLAN_SCHEMA_VERSION:
         raise ValueError("unsupported Polymarket paper plan schema")
     if plan.plan_sha256 != _canonical_sha256(_plan_identity(plan)):
@@ -452,7 +467,7 @@ def run_polymarket_paper_plan(
         item.remaining_quantity > 0 for item in reconciliation.journal.inventory
     ):
         raise ValueError("model paper run requires clean, flat reconciliation")
-    coordinator.resume()
+    coordinator.resume(expected_marker=reviewed_control)
 
     skipped_expired = 0
     attempted = 0
@@ -525,7 +540,7 @@ def run_polymarket_paper_plan(
                         order_type="FOK",
                         opening_guard=coordinator.opening_guard(marker),
                     )
-                except PaperOpeningControlChanged:
+                except PaperOpeningControlChanged as exc:
                     state = coordinator.control.state()
                     if state == STATE_PAUSED:
                         status = "PAUSED"
@@ -533,7 +548,7 @@ def run_polymarket_paper_plan(
                         status = "STOPPING"
                         errors.append("operator_stop_requested")
                     else:
-                        raise
+                        raise AutonomousControlChanged() from exc
                     break
                 attempted += 1
                 intent_id = paper_intent_id(
@@ -587,6 +602,8 @@ def run_polymarket_paper_plan(
                     realized += settlement.realized_pnl_quote
             if status != "COMPLETED":
                 break
+    except (AutonomousControlChanged, AutonomousExecutionModeMismatch):
+        raise
     except Exception as exc:  # The stop path below must preserve every failure.
         status = "FAILED"
         errors.append(f"{exc.__class__.__name__}:{exc}")
@@ -629,6 +646,8 @@ def run_polymarket_paper_plan(
         ):
             status = "FAILED"
             errors.append("final_flat_reconciliation_failed")
+    except (AutonomousControlChanged, AutonomousExecutionModeMismatch):
+        raise
     except Exception as finalization_exc:
         try:
             coordinator.stop_all_positions(

@@ -462,11 +462,15 @@ opening is rolled back.
 Select a paper marker when supplying `--control-path`. Paper controls
 preserve a marker for another execution mode. A successful control write
 adds the paper mode to an existing mode-less marker.
+Pause and Resume apply to the marker observed before review. Stop
+completion applies to its original request. If a newer action wins,
+read status for the current revision and its remaining obligations.
 An older journal that reports missing context requires its original replay
 evidence and separate reconciliation.
 [Paper status and publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context) · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes) · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
 · [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
+· [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)
 
 Use the original paper database, replay run, opening intent and official
 resolution event. The command returns the same paper receipt when those

@@ -48,6 +48,13 @@ class AutonomousExecutionModeMismatch(ValueError):
     """The marker belongs to another execution mode."""
 
 
+class AutonomousControlChanged(ValueError):
+    """A newer control marker replaced the reviewed marker."""
+
+    def __init__(self) -> None:
+        super().__init__("Local autonomous control changed before publication.")
+
+
 class _MalformedControlMarker(ValueError):
     """The local marker fields have an invalid shape."""
 
@@ -65,6 +72,10 @@ def default_paper_journal_path(
     """
 
     return Path(positions_root) / "paper_execution.duckdb"
+
+
+def _stopped_marker(note: str = "") -> dict[str, object]:
+    return {"state": STATE_STOPPED, "note": note, "ts_ms": 0}
 
 
 @dataclass
@@ -86,6 +97,27 @@ class AutonomousControl:
         note: str = "",
         execution: str | None = None,
     ) -> None:
+        """Publish a marker for an existing control caller.
+
+        Args:
+            state: One of RUNNING, PAUSED, STOPPING or STOPPED.
+            note: Operator or worker explanation stored with the state.
+            execution: Paper or live. None uses the configured or existing mode.
+
+        Raises:
+            ValueError: The requested state or execution mode is invalid.
+            OSError: A required marker or its interlock is unavailable.
+        """
+        self.publish(state, note=note, execution=execution)
+
+    def publish(
+        self,
+        state: str,
+        *,
+        note: str = "",
+        execution: str | None = None,
+        expected_marker: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         """Atomically record a local state after checking any pending Stop.
 
         Competing writers serialize on the same profile marker interlock.
@@ -95,11 +127,14 @@ class AutonomousControl:
             note: Operator or worker explanation stored with the state.
             execution: Paper or live. None uses the configured scope or
                 preserves the existing mode for an unscoped control.
+            expected_marker: Original marker observed before preparing the
+                state change. None accepts the current verified state.
 
         Returns:
-            None after publishing the new marker.
+            The exact marker written while holding the interlock.
 
         Raises:
+            AutonomousControlChanged: The observed marker has been replaced.
             AutonomousStopPending: The request would replace a pending Stop
                 with an active state.
             ValueError: The state, note or mode is invalid, or the encoded
@@ -121,10 +156,15 @@ class AutonomousControl:
         with self._interlock():
             if state in (STATE_RUNNING, STATE_PAUSED):
                 previous = self._active_marker()
-            elif self.execution_scope is not None:
+            elif self.execution_scope is not None or expected_marker is not None:
                 previous = self._verified_marker()
             else:
                 previous = self.read()
+            if (
+                expected_marker is not None
+                and (previous or _stopped_marker()) != expected_marker
+            ):
+                raise AutonomousControlChanged()
             mode = execution or self.execution_scope or previous.get("execution")
             payload = {"state": state, "note": note, "ts_ms": now_ms()}
             if isinstance(mode, str) and mode in _VALID_EXECUTION_MODES:
@@ -139,6 +179,7 @@ class AutonomousControl:
                     "Local autonomous control marker exceeds its byte limit"
                 )
             write_bytes_atomic(self.path, body)
+            return payload
 
     def _check_execution_scope(self, mode: object) -> None:
         if self.execution_scope is not None and mode not in (
@@ -320,7 +361,7 @@ class AutonomousControl:
                 self._check_execution_scope(payload.get("execution"))
                 return payload
             note = ""
-        return {"state": STATE_STOPPED, "note": note, "ts_ms": 0}
+        return _stopped_marker(note)
 
     def state(self) -> str:
         """Read the state projected by the local control marker.

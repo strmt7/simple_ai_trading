@@ -2227,6 +2227,34 @@ scope passed 146 paper tests and 19 shared control tests, covering all
 20 changed executable application lines. Ten focused source tests passed
 on each of Python 3.11 with locked dependencies and Python 3.14.
 
+## Preserve newer Polymarket paper control revisions
+
+Pause and Resume compare the full marker observed before their review
+with the marker under the write interlock. Stop begins by publishing
+its own marker and retains that exact value. The completion write
+applies only while that same Stop remains current.
+
+One operator completed Stop during another operator's Resume review.
+The older Resume preserved the completed Stop. A newer Stop arriving
+during reduction retained its own pending marker after the older
+operation finished. The model runner also preserves a completed Stop
+published during plan preparation and reports changed authority when
+an operator pauses and resumes during order preparation. If another
+request wins during model cleanup, the old cleanup reports the conflict
+without issuing a second Stop.
+
+The Python 3.13 scope passed 151 paper tests and 19 shared control tests,
+covering all 30 changed executable application lines. Seventeen focused
+tests passed on each of locked Python 3.11 and the offline-installed
+Python 3.14 wheel. The source distribution and wheel contained identical
+bytes for 612 application modules. The installed control, CLI, paper
+broker and paper plan modules matched their staged source.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `1de683b2c2e688aab1d837bbab78369c87e4ee28158db5166b17438bfbdf8a9f` |
+| Source distribution | `fac9fb57f3b762e256bfc59f7df50a75d41ec702a500851753f3bf20605f4c11` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

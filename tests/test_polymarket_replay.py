@@ -5407,6 +5407,72 @@ def test_polymarket_paper_stop_preserves_a_mode_changed_during_reduction(
         assert control.read_bytes() == original
 
 
+def test_polymarket_paper_resume_preserves_a_stop_completed_during_review(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-completed-stop.duckdb"
+    control = tmp_path / "paper-completed-stop.json"
+    run_id = "paper-completed-stop"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as broker,
+        PolymarketPaperBroker(database, run_id=run_id) as competing,
+    ):
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        other = PolymarketPaperCoordinator(competing, control_path=control)
+        coordinator.resume()
+        coordinator.pause()
+        reconcile = broker.reconcile
+        completed = None
+
+        def stop_during_review():
+            nonlocal completed
+            result = reconcile()
+            assert other.stop_all_positions(submission_latency_ms=5).stopped
+            completed = control.read_bytes()
+            return result
+
+        monkeypatch.setattr(broker, "reconcile", stop_during_review)
+        with pytest.raises(ValueError, match="control changed"):
+            coordinator.resume()
+        assert completed is not None
+        assert coordinator.control.state() == "STOPPED"
+        assert control.read_bytes() == completed
+
+
+def test_polymarket_paper_stop_completion_preserves_a_later_request(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-renewed-stop.duckdb"
+    control = tmp_path / "paper-renewed-stop.json"
+    run_id = "paper-renewed-stop"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        coordinator.resume()
+        stop = broker.stop_all_positions
+        replacement = None
+
+        def request_another_stop(*, submission_latency_ms):
+            nonlocal replacement
+            report = stop(submission_latency_ms=submission_latency_ms)
+            assert report.stopped
+            coordinator.control.write("STOPPING", note="replacement Stop")
+            replacement = control.read_bytes()
+            return report
+
+        monkeypatch.setattr(broker, "stop_all_positions", request_another_stop)
+        with pytest.raises(ValueError, match="control changed"):
+            coordinator.stop_all_positions(submission_latency_ms=5)
+        assert replacement is not None
+        assert coordinator.control.state() == "STOPPING"
+        assert control.read_bytes() == replacement
+
+
 def test_polymarket_broker_binds_fok_ai_delay_and_submission_latency(
     tmp_path,
 ) -> None:
@@ -5644,7 +5710,7 @@ def _single_trade_model_plan(
     return plan, research
 
 
-@pytest.mark.parametrize("action", ["pause", "stop"])
+@pytest.mark.parametrize("action", ["pause", "stop", "pause-resume"])
 def test_polymarket_model_plan_honors_control_during_opening_preparation(
     tmp_path, monkeypatch, action
 ):
@@ -5657,15 +5723,29 @@ def test_polymarket_model_plan_honors_control_during_opening_preparation(
             broker, control_path=tmp_path / "model-control.json"
         )
         select_execution = broker._select_execution
+        replacement = None
 
         def interrupt(*args, **kwargs):
-            if action == "pause":
-                coordinator.pause()
-            else:
+            nonlocal replacement
+            if action == "stop":
                 assert coordinator.stop_all_positions(submission_latency_ms=5).stopped
+            else:
+                coordinator.pause()
+                if action == "pause-resume":
+                    coordinator.resume()
+                    replacement = coordinator.control.path.read_bytes()
             return select_execution(*args, **kwargs)
 
         monkeypatch.setattr(broker, "_select_execution", interrupt)
+        if action == "pause-resume":
+            with pytest.raises(ValueError, match="control changed"):
+                run_polymarket_paper_plan(broker, coordinator, plan)
+            assert replacement is not None
+            assert not broker.reconcile().journal.inventory
+            assert coordinator.control.state() == "RUNNING"
+            assert coordinator.control.path.read_bytes() == replacement
+            return
+
         result = run_polymarket_paper_plan(broker, coordinator, plan)
         assert not broker.reconcile().journal.inventory
         if action == "pause":
@@ -5674,6 +5754,72 @@ def test_polymarket_model_plan_honors_control_during_opening_preparation(
         else:
             assert result.status == "STOPPING"
             assert result.final_control_state == "STOPPED"
+
+
+def test_polymarket_model_plan_preserves_a_stop_completed_during_preflight(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-plan-preflight-stop.duckdb"
+    control = tmp_path / "model-preflight-control.json"
+    run_id = "paper-plan-preflight-stop"
+    plan, _ = _single_trade_model_plan(database, run_id=run_id)
+
+    with (
+        PolymarketPaperBroker(database, run_id=run_id) as broker,
+        PolymarketPaperBroker(database, run_id=run_id) as competing,
+    ):
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        other = PolymarketPaperCoordinator(competing, control_path=control)
+        reconcile = broker.reconcile
+        completed = None
+
+        def stop_during_preflight():
+            nonlocal completed
+            report = reconcile()
+            if completed is None:
+                assert other.stop_all_positions(submission_latency_ms=5).stopped
+                completed = control.read_bytes()
+            return report
+
+        monkeypatch.setattr(broker, "reconcile", stop_during_preflight)
+        with pytest.raises(ValueError, match="control changed"):
+            run_polymarket_paper_plan(broker, coordinator, plan)
+        assert completed is not None
+        assert control.read_bytes() == completed
+        assert not reconcile().journal.inventory
+
+
+def test_polymarket_model_plan_preserves_a_stop_replaced_during_cleanup(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "paper-plan-cleanup-stop.duckdb"
+    control = tmp_path / "model-cleanup-control.json"
+    run_id = "paper-plan-cleanup-stop"
+    plan, _ = _single_trade_model_plan(database, run_id=run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        coordinator = PolymarketPaperCoordinator(broker, control_path=control)
+        select_execution = broker._select_execution
+        stop = broker.stop_all_positions
+        requests = []
+
+        def request_stop(*args, **kwargs):
+            coordinator.control.write("STOPPING", note="first operator Stop")
+            return select_execution(*args, **kwargs)
+
+        def request_another_stop(*, submission_latency_ms):
+            report = stop(submission_latency_ms=submission_latency_ms)
+            coordinator.control.write("STOPPING", note="replacement operator Stop")
+            requests.append(control.read_bytes())
+            return report
+
+        monkeypatch.setattr(broker, "_select_execution", request_stop)
+        monkeypatch.setattr(broker, "stop_all_positions", request_another_stop)
+        with pytest.raises(ValueError, match="control changed"):
+            run_polymarket_paper_plan(broker, coordinator, plan)
+        assert len(requests) == 1
+        assert control.read_bytes() == requests[0]
+        assert coordinator.control.state() == "STOPPING"
 
 
 def test_verified_model_plan_uses_owned_paper_lifecycle_and_recorder_identity(
