@@ -181,11 +181,14 @@ does not qualify a matching tag, other model families or every execution caller.
   ledger, ownership, and external-exposure failures block both opens and
   closes because they can cause the app to touch a stale or user-owned
   position.
-- `backtest`, `backtest-chart`, and `backtest-panel` can consume the latest
-  typed top-of-book row with `--execution-db data/market_data.sqlite`. The
-  loaded profile is written into run artifacts and panel reports, including
-  source, spread bps, top-level depth, snapshot timestamp, stale-data warning,
-  and the derived liquidity score.
+- `backtest`, `backtest-chart`, and `backtest-panel` can use
+  `--execution-db data/market_data.sqlite` for top-of-book stress assumptions.
+  The read-only lookup selects the latest book captured and ingested by the
+  observation time. The report records the source, spread, top-level depth,
+  timestamp, liquidity score and any availability or staleness warning.
+  Use the applicable replay dataset to qualify execution at individual
+  candle times.
+  [Execution profile verification](review/2026-12-04/market-coverage-evidence/review.md#read-execution-profiles-at-the-observation-time)
 - `exchangeInfo` proves the symbol exists and is trading.
 - Strategy thresholds decide if quote volume, trade count, spread, and liquidity score are acceptable.
 - Automatic universe ranking may derive volume and trade-count floors from the

@@ -585,6 +585,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    reads no candles. Save two runs with the same finish time and confirm
    both remain readable in the local catalog.
    [Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
+   Add future and late-ingested book rows to an execution database.
+   Verify the backtest uses the last available book and a read-only
+   diagnostic leaves older schemas unchanged.
+   [Execution profile verification](review/2026-12-04/market-coverage-evidence/review.md#read-execution-profiles-at-the-observation-time)
    Reproduce a missing February in a monthly candle series. Check bounded
    windows on the open and close clocks, including a leap year and a local
    file that records each close at the next open.

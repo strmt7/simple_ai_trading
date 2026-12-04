@@ -1809,6 +1809,7 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
         limit: int | None = None,
+        available_by_ms: int | None = None,
     ) -> list[TopOfBookSnapshot]:
         """Read normalized book snapshots from the selected market window.
 
@@ -1818,45 +1819,80 @@ class MarketDataStore:
             start_ms: Optional inclusive earliest snapshot time.
             end_ms: Optional inclusive latest snapshot time.
             limit: Optional maximum number of the newest matching rows.
+            available_by_ms: Inclusive cutoff for both the capture and ingestion
+                clocks in epoch milliseconds, or None for any retained row.
 
         Returns:
-            Retained book snapshots in capture-time order.
+            Retained book snapshots in capture-time order. An older database
+            without the optional book table yields an empty list.
+
+        Raises:
+            ValueError: The availability clock is malformed or out of range.
+            sqlite3.Error: Existing book storage cannot be read.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
+        availability_end = (
+            _SQLITE_INTEGER_MAX
+            if available_by_ms is None
+            else parse_market_integer(
+                available_by_ms, field="snapshot availability time"
+            )
+        )
         conn = self.connect()
-        rows = conn.execute(
-            """
-            SELECT provider, symbol, market_type, ts_ms, bid_price, bid_qty, ask_price, ask_qty,
-                   mid_price, spread, spread_bps, depth_notional, ingested_at_ms
-            FROM top_of_book_snapshots
-            WHERE symbol = ?
-              AND market_type = ?
-              AND ts_ms >= ?
-              AND ts_ms <= ?
-            ORDER BY ts_ms DESC
-            LIMIT ?
-            """,
-            (
-                symbol.upper(),
-                market_type,
-                window_start,
-                window_end,
-                _sqlite_limit(limit),
-            ),
-        ).fetchall()
+        try:
+            rows = conn.execute(
+                """
+                SELECT provider, symbol, market_type, ts_ms, bid_price, bid_qty, ask_price, ask_qty,
+                       mid_price, spread, spread_bps, depth_notional, ingested_at_ms
+                FROM top_of_book_snapshots
+                WHERE symbol = ?
+                  AND market_type = ?
+                  AND ts_ms >= ?
+                  AND ts_ms <= ?
+                  AND ingested_at_ms <= ?
+                ORDER BY ts_ms DESC
+                LIMIT ?
+                """,
+                (
+                    symbol.upper(),
+                    market_type,
+                    window_start,
+                    min(window_end, availability_end),
+                    availability_end,
+                    _sqlite_limit(limit),
+                ),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            if conn.execute("PRAGMA table_info(top_of_book_snapshots)").fetchone():
+                raise
+            return []
         return [self._top_of_book_from_row(row) for row in reversed(rows)]
 
-    def latest_top_of_book(self, symbol: str, market_type: str) -> TopOfBookSnapshot | None:
-        """Read the newest retained normalized book for a series.
+    def latest_top_of_book(
+        self,
+        symbol: str,
+        market_type: str,
+        *,
+        available_by_ms: int | None = None,
+    ) -> TopOfBookSnapshot | None:
+        """Read the newest qualifying normalized book for a series.
 
         Args:
             symbol: Exchange market symbol.
             market_type: Market type associated with the book.
+            available_by_ms: Inclusive capture and ingestion cutoff in epoch
+                milliseconds, or None for the newest retained observation.
 
         Returns:
-            The newest book snapshot, or None when the series is empty.
+            The newest eligible book, or None when the series has no match.
+
+        Raises:
+            ValueError: The availability clock is malformed or out of range.
+            sqlite3.Error: Existing book storage cannot be read.
         """
-        rows = self.fetch_top_of_book(symbol, market_type, limit=1)
+        rows = self.fetch_top_of_book(
+            symbol, market_type, limit=1, available_by_ms=available_by_ms
+        )
         return rows[-1] if rows else None
 
     def insert_snapshot(

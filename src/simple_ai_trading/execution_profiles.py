@@ -30,16 +30,28 @@ class ExecutionProfileEvidence:
     warning: str | None = None
 
     def asdict(self) -> dict[str, object]:
-        payload = asdict(self)
-        payload["profile"] = self.profile.asdict() if self.profile is not None else None
-        return payload
+        """Serialize the selected assumptions and their observation evidence.
+
+        Returns:
+            The profile fields and any diagnostic warning.
+        """
+        return asdict(self)
 
 
 def execution_profile_from_top_of_book(
     snapshot: TopOfBookSnapshot,
     strategy: StrategyConfig,
 ) -> SymbolExecutionProfile:
-    """Convert a typed top-of-book row into pessimistic fill assumptions."""
+    """Derive fill assumptions from a normalized retained book.
+
+    Args:
+        snapshot: Best bid and ask, with their spread in basis points and
+            their combined depth in quote currency.
+        strategy: Settings for liquidity scoring, simulated latency and haircuts.
+
+    Returns:
+        The symbol profile applied by backtest fill simulation.
+    """
 
     spread_bps = max(0.0, _finite(snapshot.spread_bps, 0.0))
     depth_notional = max(0.0, _finite(snapshot.depth_notional, 0.0))
@@ -67,11 +79,17 @@ def load_top_of_book_execution_profile(
     strategy: StrategyConfig,
     now_ms: int | None = None,
 ) -> ExecutionProfileEvidence:
-    """Load the latest top-of-book profile for ``symbol`` from SQLite.
+    """Read the latest execution profile available at an observation time.
 
-    Missing data is reported as evidence instead of silently creating a new
-    empty database. Existing file-based backtests can therefore remain fast,
-    while operators who pass an execution DB get explicit realism metadata.
+    Args:
+        db_path: Existing SQLite market data, or None to disable the override.
+        symbol: Exchange market symbol.
+        market_type: Market product associated with the book.
+        strategy: Settings for fill stress and liquidity scoring.
+        now_ms: Observation cutoff in UTC epoch milliseconds, or the current time.
+
+    Returns:
+        The selected profile and its age, or an explanation when unavailable.
     """
 
     if not db_path:
@@ -84,9 +102,12 @@ def load_top_of_book_execution_profile(
             db_path=str(path),
             warning=f"execution DB not found: {path}",
         )
+    current_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     try:
-        with MarketDataStore(path) as store:
-            snapshot = store.latest_top_of_book(symbol, market_type)
+        with MarketDataStore(path, read_only=True) as store:
+            snapshot = store.latest_top_of_book(
+                symbol, market_type, available_by_ms=current_ms
+            )
     except (OSError, sqlite3.Error, ValueError) as exc:
         return ExecutionProfileEvidence(
             profile=None,
@@ -99,11 +120,13 @@ def load_top_of_book_execution_profile(
             profile=None,
             source="top_of_book",
             db_path=str(path),
-            warning=f"no top-of-book snapshot for {symbol.upper()} {market_type}",
+            warning=(
+                f"no top-of-book snapshot for {symbol.upper()} {market_type} "
+                f"available by {current_ms}"
+            ),
         )
     profile = execution_profile_from_top_of_book(snapshot, strategy)
-    current_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    age_ms = max(0, current_ms - int(snapshot.ts_ms))
+    age_ms = current_ms - snapshot.ts_ms
     warning = None
     if age_ms > _STALE_TOP_OF_BOOK_MS:
         warning = f"top-of-book snapshot is stale: age_ms={age_ms}"

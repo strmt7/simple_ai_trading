@@ -1453,3 +1453,36 @@ command metadata.
 | Source JUnit SHA-256 | `6b646cb651191a38b22d6c1179d924263bcd0a47e0630224a916a2bc8c8f99e3` |
 | Wheel SHA-256 | `b60f71c38a98300e3d0602c433e8a6c470c0b2e2c5d3a51488c5849ece404205` |
 | Source distribution SHA-256 | `3db7f3770fba8d775c0546a8cd7b8b0c672754c6b6419ff487dd65b39b5a3aaa` |
+
+## Read execution profiles at the observation time
+
+The selected book supplies execution stress assumptions for the backtest.
+Both the capture and ingestion clocks must be at or before the observation
+time. The reader opens the existing database in read-only mode. An older
+database with no book table reports unavailable book evidence. A book table
+with an unreadable schema reports a database error.
+[Python SQLite URI modes](https://docs.python.org/3.14/library/sqlite3.html#how-to-work-with-sqlite-uris)
+
+1. Supply one available book, one newer book ingested after the cutoff
+   and one future capture. Verify the oldest eligible book supplies both
+   the reported depth and the age. Query before all three are available
+   and verify the evidence reports no qualifying snapshot.
+2. Read a legacy database with a valid archived book and an omitted candle
+   table. Verify the file's bytes are identical after the read. Repeat
+   with an absent or unreadable book table and verify both diagnostics.
+3. Repeat with an older eligible book and confirm its staleness warning.
+   Qualify candle-time execution separately with the applicable replay data.
+
+The parent selected the future book and modified the legacy database.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 154 cases with zero failures, errors or skips. All 14 changed
+executable lines had coverage. The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Execution profile Git blob | `6975498f16086a13702e42c3c40d506c72290a84` |
+| Market storage Git blob | `b3c85e0de51e58ccbbf31e92e501f7a2810613c4` |
+| Baseline JUnit SHA-256 | `006be7bb5e61fa60a229f0ce6e5cb991cb8059714146a820dc0b3ea2b180f92e` |
+| Source JUnit SHA-256 | `66a8d0e8236b0fd4ee4088a3b5464e303eab0ae54b0c2f0b1242b0c286121d0c` |
+| Wheel SHA-256 | `ae8e30d8bba00440795d78d1ba82256cce5f39e6f0c1a6b993b5de4f47717690` |
+| Source distribution SHA-256 | `87ef4a870f65b7d36713f73f684d3197045cdbe1900ec00b76f00cc6fc674854` |
