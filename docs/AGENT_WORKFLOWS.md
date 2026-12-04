@@ -597,11 +597,19 @@ When bundling PowerShell verification gates, join dependent commands with
 successful command can mask the nonzero exit status.
 
 ```powershell
-uv run --group test ruff check .
-uv run --group test ruff format --check path/to/changed.py
+uv sync --locked --group test --extra polymarket-live
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check path/to/changed.py
+uv run --no-sync python tools/update_readme_badges.py --check
+uv run --no-sync python -m pytest -q
+```
+
+The broad test scope needs the pinned Polymarket SDK for promotion and
+autonomous fixtures. Run focused base tests in an environment with the
+dependencies for that scope.
+
+```powershell
 uv run --with vulture==2.16 python tools/vulture_check.py
-uv run --group test python tools/update_readme_badges.py --check
-uv run --group test python -m pytest -q
 ```
 
 For 100% focused branch coverage of a newly isolated module, use the installed

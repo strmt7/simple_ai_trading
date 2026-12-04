@@ -195,12 +195,17 @@ rejected candidates and remaining qualification.
 
 ## Develop and verify
 
+The broad local suite includes Polymarket fixtures that check the pinned
+SDK package versions. Install the live extra for that test scope. The
+fixtures use local evidence and test doubles.
+
 ```text
-uv run --locked ruff check .
-uv run --locked ruff format --check path/to/changed.py
-uv run --locked python tools/update_readme_badges.py --check
-uv run --locked python -m tools.prepare_test_history
-uv run --locked python -m pytest -q
+uv sync --locked --group test --extra polymarket-live
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check path/to/changed.py
+uv run --no-sync python tools/update_readme_badges.py --check
+uv run --no-sync python -m tools.prepare_test_history
+uv run --no-sync python -m pytest -q
 ```
 
 Development takes place on `main`. Read the contribution standard and

@@ -43,10 +43,16 @@ At a shared-core or release verification boundary, collect the full results and 
 changed lines against the base SHA used for the proposed change. Set
 `base_sha` to that Git revision before running the coverage check.
 
+The Polymarket promotion and autonomous fixtures bind the installed
+SDK versions. Include `polymarket-live` in the broad test environment.
+Run with `--no-sync` after provisioning it so related checks use the
+same locked dependencies.
+
 ```bash
-uv run --locked --group test python -m coverage run -m pytest
-uv run --locked --group test python -m coverage xml --fail-under=0
-uv run --locked --group test diff-cover coverage.xml --compare-branch="$base_sha" --fail-under=95
+uv sync --locked --group test --extra polymarket-live
+uv run --no-sync python -m coverage run -m pytest
+uv run --no-sync python -m coverage xml --fail-under=0
+uv run --no-sync diff-cover coverage.xml --compare-branch="$base_sha" --fail-under=95
 ```
 
 The coverage configuration in `pyproject.toml` defines branch and source scope.
