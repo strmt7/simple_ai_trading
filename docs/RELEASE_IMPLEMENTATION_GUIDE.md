@@ -149,6 +149,15 @@ build metadata, license and README. The inventory receipt SHA-256 was
    identifies it. Keep program assets and model artifact paths explicit.
    Exercise the five legacy autonomous actions, compact status and recovery
    with that same directory from a separate working directory.
+   Rehearse profile loading with fractional feature windows and daily
+   trade limits and a boolean count. Verify the declared defaults apply,
+   exact legacy integers remain readable and the saved files retain their
+   original bytes.
+   [Profile settings verification](review/2026-12-02/runtime-architecture/review.md#preserve-whole-value-operator-settings)
+   Supply boolean values for risk, exposure, drawdown and fee settings.
+   Confirm the numeric defaults remain in effect and an ordinary boolean
+   feature flag still keeps its selected value.
+   [Numeric profile settings verification](review/2026-12-02/runtime-architecture/review.md#preserve-numeric-amounts-and-rates-in-operator-profiles)
 2. Route the same scope through Start, status, Pause, Resume and Stop, compact
    reconciliation, positions, capital policy, and exact opening and closing
    recovery. Identify each route and required argument in the generated
@@ -648,6 +657,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candle readers discard it and the panel counts a gap in its otherwise
    continuous series.
    [Local candle integrity verification](review/2026-12-04/market-coverage-evidence/review.md#exclude-inconsistent-local-candles-from-coverage)
+   Report a one-minute series with a fifteen-minute interval. Verify the
+   spacing warning appears with the measured coverage and gap count.
+   Repeat with the correct interval and inspect the same report fields.
+   [Spacing verification](review/2026-12-04/market-coverage-evidence/review.md#report-candle-spacing-below-the-interval-tolerance)
    Repeat with a duplicate close field followed by a valid close, and
    with a negative trade count. Verify the panel reports one gap in each
    series and both file loaders keep the valid neighboring records.

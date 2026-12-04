@@ -81,6 +81,15 @@ limits, cooldown minutes, and position hold or exit-grace bars. Rate
 overrides must fit the simulator's finite numeric range. An invalid
 override leaves the corresponding operator setting in effect.
 
+Local profile counts, feature windows and durations also require whole
+values. Integral legacy numbers and integer text remain readable. A
+fractional or boolean setting uses the declared profile default.
+[Profile settings verification](review/2026-12-02/runtime-architecture/review.md#preserve-whole-value-operator-settings)
+
+Local balances, risk rates and fee assumptions require finite numeric
+values. A boolean in one of those fields uses its numeric default.
+[Numeric profile settings verification](review/2026-12-02/runtime-architecture/review.md#preserve-numeric-amounts-and-rates-in-operator-profiles)
+
 The backtest panel warns when a requested model is missing or its file
 cannot be decoded as a usable model. A false `model_loaded` field records
 a neutral baseline run. The CLI backtest, equity chart and evaluation

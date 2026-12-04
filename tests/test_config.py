@@ -197,6 +197,88 @@ def test_load_strategy_feature_windows_conversion_fails_and_falls_back(tmp_path:
     assert loaded.risk_per_trade == 0.004
 
 
+def test_load_strategy_rejects_fractional_and_boolean_integer_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = config_paths()["strategy"]
+    path.parent.mkdir(parents=True)
+    original = (
+        '{"feature_windows": [6.5, 18], "max_trades_per_day": 0.75, '
+        '"max_consecutive_losses": true, "cooldown_minutes": 2.5}'
+    )
+    path.write_text(original, encoding="utf-8")
+
+    strategy = load_strategy()
+
+    assert strategy.feature_windows == (10, 40)
+    assert strategy.max_trades_per_day == 6
+    assert strategy.max_consecutive_losses == 2
+    assert strategy.cooldown_minutes == 20
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_load_strategy_keeps_exact_legacy_integer_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = config_paths()["strategy"]
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '{"feature_windows": [6.0, "18"], "max_trades_per_day": 0.0, '
+        '"max_consecutive_losses": "3", "cooldown_minutes": 15.0}',
+        encoding="utf-8",
+    )
+
+    strategy = load_strategy()
+
+    assert strategy.feature_windows == (6, 18)
+    assert strategy.max_trades_per_day == 0
+    assert strategy.max_consecutive_losses == 3
+    assert strategy.cooldown_minutes == 15
+
+
+def test_runtime_integer_settings_reject_fractional_and_boolean_values() -> None:
+    runtime = RuntimeConfig(max_rate_calls_per_minute=1.5, recv_window_ms=True)
+
+    assert runtime.max_rate_calls_per_minute == 1100
+    assert runtime.recv_window_ms == 5000
+    explicit = RuntimeConfig(max_rate_calls_per_minute=1500.0, recv_window_ms="4500")
+    assert explicit.max_rate_calls_per_minute == 1500
+    assert explicit.recv_window_ms == 4500
+
+
+def test_load_strategy_does_not_interpret_boolean_amounts_as_money_or_rates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = config_paths()["strategy"]
+    path.parent.mkdir(parents=True)
+    original = (
+        '{"risk_per_trade": true, "max_position_pct": true, "max_drawdown_limit": true, '
+        '"taker_fee_bps": false, "slippage_bps": false, "external_signals_enabled": true}'
+    )
+    path.write_text(original, encoding="utf-8")
+
+    strategy = load_strategy()
+    defaults = StrategyConfig()
+
+    assert strategy.risk_per_trade == defaults.risk_per_trade
+    assert strategy.max_position_pct == defaults.max_position_pct
+    assert strategy.max_drawdown_limit == defaults.max_drawdown_limit
+    assert strategy.taker_fee_bps == defaults.taker_fee_bps
+    assert strategy.slippage_bps == defaults.slippage_bps
+    assert strategy.external_signals_enabled
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_runtime_managed_cash_requires_a_numeric_amount() -> None:
+    runtime = RuntimeConfig(managed_usdc=True, managed_btc=True)
+    assert (runtime.managed_usdc, runtime.managed_btc) == (0.0, 0.0)
+    explicit = RuntimeConfig(managed_usdc="1.25", managed_btc=0.1)
+    assert (explicit.managed_usdc, explicit.managed_btc) == (1.25, 0.1)
+
+
 def test_load_strategy_recovers_from_an_overflowing_feature_window(
     tmp_path: Path, monkeypatch
 ) -> None:

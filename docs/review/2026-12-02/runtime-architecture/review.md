@@ -3729,3 +3729,71 @@ modules.
 | Source JUnit SHA-256 | `a04a533927fc122ee1aac31af8cbc95ca420d3e1b9310a46f67200be9f070c52` |
 | Wheel SHA-256 | `ea98ce7959b8fe87dd6339c6a1dd521b19878b044627e7d445fe79b5749aadd0` |
 | Source distribution SHA-256 | `626820036dc2cf986f3d91b6535b59fff6dfe667eedab6cb0c898abf3ccc1cc3` |
+
+## Preserve whole-value operator settings
+
+The profile loader uses the same integer parser for saved feature
+windows and whole-value runtime and strategy fields. Fractional numbers
+and boolean values use the field's declared fallback. Existing integer
+text and integral numeric values keep their meaning, including an
+explicit zero daily trade cap. Profile reads leave the original bytes
+available for inspection.
+
+1. Supply a fractional feature window, daily trade cap and cooldown,
+   together with a boolean count. Verify the profile uses the default
+   window pair and the corresponding count and duration defaults. The
+   fractional daily cap previously truncated to zero.
+2. Repeat with exact legacy integers supplied as numeric values and
+   text. Verify the window widths, counts and durations are retained.
+3. Construct a runtime profile with a fractional request count and
+   boolean receive-window duration. Verify each returns to its declared
+   default. Repeat with whole numeric and integer text inputs.
+
+The parent failed two of three focused cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 43 selected
+configuration, settings and strategy-override tests with zero failures,
+errors and skips. All ten changed executable lines had coverage.
+The archives agreed on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Configuration module Git blob | `bde8f9e6ce9fb33c439cd69b2018b2b77b6cf2b2` |
+| Profile types Git blob | `f06355ce0bf82339dbaa8161e01eb066b866da45` |
+| Baseline JUnit SHA-256 | `6025af91d90c9a78279530b715a479f33c045554feb4753cc086d40ee3672932` |
+| Source JUnit SHA-256 | `96b1b6b8c628214ff9090752a25e2b441637cd9c9f90f397ab82a2bbed7feef2` |
+| Locked Python JUnit SHA-256 | `f7d85c0ebb414ecf50536c0b8dd04a995bf2ce9498dd8f8342c1de25f40aba20` |
+| Installed Python JUnit SHA-256 | `a7b45e50994126ee844b88e22965fc9ff3e6e3f8d931b2dfc473a0564c17e7da` |
+| Wheel SHA-256 | `05c07ef28067e368ac8c6053a644b615c6081cf191b61df482e1e6dcef0b6d02` |
+| Source distribution SHA-256 | `dbeed50d74288f539c8223a7b66d8c5d5012bc0fe0bf0d614f53e11a2e341494` |
+
+## Preserve numeric amounts and rates in operator profiles
+
+Runtime balances and strategy amounts use finite numeric values. A
+boolean in a risk, position allocation, drawdown or fee field selects
+the numeric fallback. Boolean feature flags retain their regular
+behavior. Finite numeric text and numeric values remain readable.
+
+1. Load a strategy profile with boolean risk, position size, drawdown,
+   fee and slippage fields. Verify the app uses the numeric defaults,
+   keeps the enabled feature flag and preserves the profile bytes.
+   The preceding integer-settings candidate interpreted a true risk
+   value as a risk fraction of one.
+2. Construct a runtime profile with boolean managed balances. Verify
+   both balances remain zero. Confirm finite numeric text and numeric
+   amounts still select the requested balances.
+
+The integer-settings candidate failed both focused baseline cases.
+The final combined profile and candle-spacing candidate passed all 143
+cases on source Python 3.13, locked Python 3.11 and installed Python
+3.14. All runs had zero failures, errors and skips. All 21 changed
+executable lines had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Final profile types Git blob | `5aed574377c4e90be4efa381ae54427d23e3c5d9` |
+| Boolean amount baseline JUnit SHA-256 | `4615b82cefd434c6ee851dd6e7773efb5217ae4a5a1238838708292f11789a85` |
+| Final source JUnit SHA-256 | `9580b90b5c6e7f76e7875825a479720e892560086c40990f6aba85bdc7ab035b` |
+| Final locked Python JUnit SHA-256 | `735c2c55063b9cce05aab78fbb0b5e7c24b70237a7ff9a40625111fa13c7966f` |
+| Final installed Python JUnit SHA-256 | `7215ec916595b594ab1053ae7a55b5b5c17585a47212ce522b00c54c6fdacfaa` |
+| Final wheel SHA-256 | `eec9f8bebc36b3644062e61dac86713e1bdfac43cad1d8c96d11ca3f03a95d97` |
+| Final source distribution SHA-256 | `edcfb258613036b5879c89fcee2c499a5531e06d677e9455d85c4eaf46abb1d3` |

@@ -42,15 +42,56 @@ def _coerce_bool(value: object, default: bool) -> bool:
     return default
 
 
-def _coerce_int(value: Any, default: int) -> int:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
+def parse_configuration_integer(value: Any) -> int:
+    """Read an exact count or duration from a configuration field.
+
+    Args:
+        value: An integer, a whole numeric value or integer text.
+
+    Returns:
+        The whole value represented by the field.
+
+    Raises:
+        ValueError: The input is boolean, fractional or invalid integer text.
+        TypeError: The input cannot be converted to an integer.
+        OverflowError: The input is outside the representable numeric range.
+    """
+    if isinstance(value, bool):
+        raise ValueError("configuration value must be an integer")
+    parsed = int(value)
+    if not isinstance(value, (str, bytes, bytearray)) and value != parsed:
+        raise ValueError("configuration value must be an integer")
     return parsed
 
 
+def _coerce_int(value: Any, default: int) -> int:
+    """Read an exact integer or use the declared setting default.
+
+    Args:
+        value: Numeric field supplied by the profile or its caller.
+        default: Value used when the supplied field is unusable.
+
+    Returns:
+        The exact integer field or the fallback value.
+    """
+    try:
+        return parse_configuration_integer(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def _finite_float(value: Any, default: float) -> float:
+    """Read a finite numeric setting or use its declared default.
+
+    Args:
+        value: Amount or rate supplied by the profile or its caller.
+        default: Value used when the supplied field is unusable.
+
+    Returns:
+        The finite amount, or the fallback for a boolean or invalid value.
+    """
+    if isinstance(value, bool):
+        return default
     try:
         parsed = float(value)
     except (TypeError, ValueError, OverflowError):

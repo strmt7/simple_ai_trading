@@ -65,6 +65,39 @@ def test_describe_candle_coverage_records_full_history_span_and_gaps() -> None:
     assert "coverage_gaps_detected" in report.notes
 
 
+@pytest.mark.parametrize(
+    ("interval", "spacing_ms", "expects_warning"),
+    [
+        ("15m", 60_000, True),
+        ("1m", 60_000, False),
+        ("1m", 30_000, False),
+        ("1m", 29_999, True),
+        ("1m", 0, False),
+    ],
+)
+def test_coverage_identifies_spacing_below_interval_tolerance(
+    interval: str, spacing_ms: int, expects_warning: bool
+) -> None:
+    candles = [
+        _candle(index * spacing_ms, (index + 1) * spacing_ms) for index in range(5)
+    ]
+
+    report = describe_candle_coverage(
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval=interval,
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=3,
+    )
+
+    assert (
+        "candle_spacing_below_interval_tolerance" in report.integrity_warnings
+    ) == expects_warning
+    assert report.coverage_ratio == 1.0
+    assert report.gap_count == 0
+
+
 def test_describe_candle_coverage_marks_bounded_window() -> None:
     available = [_candle(0, 60_000), _candle(60_000, 120_000), _candle(120_000, 180_000)]
     used = available[1:]

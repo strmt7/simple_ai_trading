@@ -2401,3 +2401,40 @@ lines had coverage. The archives agreed on 617 modules.
 | Installed Python JUnit SHA-256 | `3d9b0f8179196946596b27c6a0b1c5029124bfcf5c07aa6493a96344ec010690` |
 | Wheel SHA-256 | `18f9a9d37abdfb4ca629bcb81251b4954c944c4822ddaacaff4157a2ef899f47` |
 | Source distribution SHA-256 | `4718cc0058a84a88d20c66d15e2fdd8b564db9960dbf4bedb14d98df9e436d1a` |
+
+## Report candle spacing below the interval tolerance
+
+A full-looking fixed-cadence coverage ratio can occur when the input
+spacing is much shorter than the declared interval. The report now adds
+a warning when a positive close spacing is below half a period. The
+existing unique-close count, coverage fraction and missing-period
+calculations remain the same. Monthly coverage uses its UTC calendar
+rules.
+[Binance source receipt](#utc-monthly-candles)
+
+1. Select one-minute candles with a fifteen-minute interval. Verify the
+   result carries a spacing warning even when the ratio is one and no
+   missing-period gaps are recorded.
+2. Check exact cadence, half-period spacing and a spacing one millisecond
+   below half a period. Verify only the last case adds the warning.
+   Repeated identical clocks retain their existing unique-close treatment.
+3. Compare 25,000 regularly spaced candles across seven runs per version.
+   The complete report fields matched. Median CPU time was 5.4 ms before
+   the change and 6.1 ms after.
+
+The parent failed two of five focused cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 98 cases
+with zero failures, errors or skips. All nine changed executable lines
+had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Coverage module Git blob | `962036f18dc923aa94a7ab1a4d8c32d36b687667` |
+| Baseline JUnit SHA-256 | `506cfbefa6b845226eb3ab60982b22ebc2f46b48cc8d995c45d37796c062b06f` |
+| Source JUnit SHA-256 | `7febb69e80ae18f2089a4218e81767abb2915761bf27da98f58370ade96bbabd` |
+| Locked Python JUnit SHA-256 | `bb4bde8a96dbd987c54039144362f561b3466e73b56f02f2009e345649462525` |
+| Installed Python JUnit SHA-256 | `5a1c4846bfc6308b2bb91ef19efac11618b1ff0134f41589bf7266920512e956` |
+| Cadence rehearsal SHA-256 | `099e547cb40dbf205116c030b332dc9d89334718c47da2413576bf9f00ff5b6d` |
+| Regular coverage report SHA-256 | `03bbba6cd9efb4329b8b417a4be22ff0a83fa33d40e2d19c83474c6ca3c87916` |
+| Wheel SHA-256 | `78c67474e069ed5e9404dbd211921a30232eeeaae1e9f981eb687a29ce373a03` |
+| Source distribution SHA-256 | `d544005cea5cf423a43b488d5ae0fbd4d93e01984286827c7b17d857557379f0` |

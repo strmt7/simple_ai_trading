@@ -19,7 +19,12 @@ from .assets import (
 )
 from .features import normalize_enabled_features
 from .storage import write_json_atomic
-from .types import RuntimeConfig, StrategyConfig, config_paths
+from .types import (
+    RuntimeConfig,
+    StrategyConfig,
+    config_paths,
+    parse_configuration_integer,
+)
 
 SUPPORTED_SYMBOL = DEFAULT_SYMBOL
 _RUNTIME_FIELD_NAMES = frozenset(field.name for field in fields(RuntimeConfig))
@@ -90,7 +95,9 @@ def load_strategy() -> StrategyConfig:
     windows = payload.get("feature_windows")
     if isinstance(windows, (list, tuple)) and len(windows) == 2:
         try:
-            payload["feature_windows"] = tuple(int(v) for v in windows)
+            payload["feature_windows"] = tuple(
+                parse_configuration_integer(value) for value in windows
+            )
         except (TypeError, ValueError, OverflowError):
             payload["feature_windows"] = (10, 40)
     else:

@@ -154,7 +154,7 @@ def _gap_stats(
     requested_start_ms: int | None,
     requested_end_ms: int | None,
     requested_window_clock: Literal["open_time", "close_time"],
-) -> tuple[int, int, float, float]:
+) -> tuple[int, int, float, float, bool]:
     """Measure close-time cadence and missing fixed-cadence window edges.
 
     Args:
@@ -165,10 +165,11 @@ def _gap_stats(
         requested_window_clock: Candle timestamp used to select the window.
 
     Returns:
-        The gap count, largest gap in milliseconds and cadence steps, and coverage fraction.
+        Gap count, longest gap in milliseconds and cadence steps, coverage
+        fraction, and whether a positive spacing falls below half a period.
     """
     if not candles:
-        return 0, 0, 0.0, 0.0
+        return 0, 0, 0.0, 0.0, False
     closes = sorted(int(candle.close_time) for candle in candles)
     start, end = closes[0], closes[-1]
     first_in_window, last_in_window = start, end
@@ -188,14 +189,23 @@ def _gap_stats(
     largest_gap = max(leading, trailing) * expected_ms
     observed_points = 1
     gap_threshold = 3 * expected_ms // 2
+    short_spacing_threshold = expected_ms // 2
+    has_short_spacing = False
     for left, right in pairwise(closes):
         gap = right - left
         largest_gap = max(largest_gap, gap)
         gap_count += gap > gap_threshold
         observed_points += gap > 0
+        has_short_spacing = has_short_spacing or 0 < gap < short_spacing_threshold
     expected_points = (end - start) // expected_ms + 1 + leading + trailing
     coverage_ratio = min(1.0, observed_points / expected_points)
-    return gap_count, largest_gap, largest_gap / expected_ms, coverage_ratio
+    return (
+        gap_count,
+        largest_gap,
+        largest_gap / expected_ms,
+        coverage_ratio,
+        has_short_spacing,
+    )
 
 
 def _monthly_gap_stats(
@@ -308,6 +318,7 @@ def describe_candle_coverage(
         and len(available_candles) == len(used_candles)
     )
     duration_ms = max(0, int((used_end or 0) - (used_start or 0))) if used_start is not None and used_end is not None else 0
+    has_short_spacing = False
     if interval == "1M":
         gap_count, largest_gap_ms, largest_gap_intervals, coverage_ratio = (
             _monthly_gap_stats(
@@ -318,7 +329,13 @@ def describe_candle_coverage(
             )
         )
     else:
-        gap_count, largest_gap_ms, largest_gap_intervals, coverage_ratio = _gap_stats(
+        (
+            gap_count,
+            largest_gap_ms,
+            largest_gap_intervals,
+            coverage_ratio,
+            has_short_spacing,
+        ) = _gap_stats(
             used_candles,
             expected_ms,
             requested_start_ms=requested_start_ms,
@@ -336,6 +353,8 @@ def describe_candle_coverage(
         notes.append("operator_requested_bounded_window")
     if gap_count:
         notes.append("coverage_gaps_detected")
+    if has_short_spacing:
+        notes.append("candle_spacing_below_interval_tolerance")
     if coverage_ratio < 0.995 and used_candles:
         notes.append("coverage_ratio_below_99_5_percent")
     if duration_ms and duration_ms < _MS_PER_YEAR:

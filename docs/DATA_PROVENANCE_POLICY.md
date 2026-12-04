@@ -98,8 +98,12 @@ provider preflight. [Model Lab verification](review/2026-12-04/market-coverage-e
 ## Bounded candle reports
 
 For fixed-cadence intervals, include missing candle steps at each requested
-boundary when the window contains an observation. Backtest panel windows
-use candle closes. Optimization history is selected by candle opens and
+boundary when the window contains an observation. A positive close-to-close
+spacing below half the declared interval adds an integrity warning.
+[Spacing verification](review/2026-12-04/market-coverage-evidence/review.md#report-candle-spacing-below-the-interval-tolerance)
+
+Backtest panel windows use candle closes. Optimization history is
+selected by candle opens and
 uses the open timestamp for its bounds. The report names the window clock
 and records the observed close span. Repeated closes count once in the
 coverage fraction. An empty window reports zero coverage and failed
