@@ -689,19 +689,19 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-04T15:41:17Z",
+  "updated_at_utc": "2026-12-04T16:26:43Z",
   "current_checkpoint": {
-    "inspected_production_source": "d33c05ac3db474bdb4f4379359ec30237b9cde24",
+    "inspected_production_source": "0ba9c04146c8cb6df9f92a241cdbdf4957c85fc4",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-capital-and-market-boundary-refactors",
+    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-native-settings-and-polymarket-refactors",
     "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
     "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout",
-    "scope": "The CPU integration checkpoint at d33c05ac passed 12,530 tests with 80 skips, eight matching original-input failures and zero errors. The run includes archive admission, compact status, trade tape and exact cash limit changes. Hosted verification at 68b69f31 had the same eight failed case identities and passed Windows and wheel smoke. The implementation guide specifies original-input restoration, remaining source review and physical profile acceptance."
+    "scope": "The CPU integration checkpoint at 0ba9c041 passed 12,550 cases with 80 skips, eight matching original-input failures, a stale Windows source assertion and zero errors. The revised assertion passes in the focused native and CLI suites. Hosted Windows native and wheel smoke passed at ccc3fb0d. The remaining acceptance includes restoring the exact original inputs and qualifying the physical profile."
   },
   "next_actions": [
     {

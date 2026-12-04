@@ -337,6 +337,7 @@ class MainWindow {
     std::wstring command_contract_state_{L"Contract checking"};
     bool persisted_ai_enabled_ = true;
     bool persisted_reinvest_ = false;
+    bool operator_settings_observed_ = false;
     bool operator_status_initialized_ = false;
     bool profile_dirty_ = false;
     bool leverage_dirty_ = false;
@@ -1625,7 +1626,7 @@ class MainWindow {
                     enabled = false;
                 }
             }
-            reinvest_dirty_ = enabled != reinvest_enabled_;
+            reinvest_dirty_ = reinvest_dirty_ || enabled != reinvest_enabled_;
             reinvest_enabled_ = enabled;
             SendMessageW(reinvest_toggle_, BM_SETCHECK, enabled ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(reinvest_toggle_, enabled ? L"Reinvest on" : L"Reinvest off");
@@ -2449,6 +2450,9 @@ class MainWindow {
                 ai_assist_state_ = ai_assist.empty() ? L"gated" : ai_assist;
                 if (!reinvest.empty()) persisted_reinvest_ = reinvest == L"on";
                 if (!execution.empty()) persisted_execution_ = execution == L"live" ? L"Testnet live" : L"Paper";
+                operator_settings_observed_ =
+                    !profile.empty() && !leverage.empty() && !execution.empty() &&
+                    !ai.empty() && !reinvest.empty();
                 const auto ledger_view = dry_run_enabled()
                     ? presentation::Status{L"Simulated ledger", presentation::Tone::simulation}
                     : presentation::ledger(ledger, positions);
@@ -2481,6 +2485,7 @@ class MainWindow {
         std::wstring execution;
         bool ai = true;
         bool reinvest = false;
+        bool settings_observed = false;
         std::uint64_t status_revision = 0;
         {
             std::lock_guard lock(operator_status_mutex_);
@@ -2489,8 +2494,11 @@ class MainWindow {
             execution = persisted_execution_;
             ai = persisted_ai_enabled_;
             reinvest = persisted_reinvest_;
+            settings_observed = operator_settings_observed_;
             status_revision = operator_status_revision_;
         }
+        // A sample taken while a workflow can still write may contain the old values.
+        const bool can_acknowledge_draft = settings_observed && !running_.load();
         const auto action = presentation::settings_sample_action(
             status_revision, settings_revision_.load(), controls_reconciled_revision_,
             operator_status_initialized_);
@@ -2498,38 +2506,39 @@ class MainWindow {
             refresh_operator_status_async();
             return;
         }
-        const bool force_reconcile = action == presentation::SettingsSampleAction::reconcile;
-        if (force_reconcile || !profile_dirty_) {
+        if (can_acknowledge_draft) {
+            profile_dirty_ = profile_dirty_ && combo_text(profile_combo_) != profile;
+            leverage_dirty_ = leverage_dirty_ && combo_text(leverage_combo_) != leverage;
+            execution_dirty_ = execution_dirty_ && combo_text(mode_combo_) != execution;
+            ai_dirty_ = ai_dirty_ && ai_enabled_ != ai;
+            reinvest_dirty_ = reinvest_dirty_ && reinvest_enabled_ != reinvest;
+        }
+        if (!profile_dirty_) {
             const int profile_index = static_cast<int>(SendMessageW(
                 profile_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(profile.c_str())));
             if (profile_index >= 0) SendMessageW(profile_combo_, CB_SETCURSEL, profile_index, 0);
         }
-        if (force_reconcile || !leverage_dirty_) {
+        if (!leverage_dirty_) {
             const int leverage_index = static_cast<int>(SendMessageW(
                 leverage_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(leverage.c_str())));
             if (leverage_index >= 0) SendMessageW(leverage_combo_, CB_SETCURSEL, leverage_index, 0);
         }
-        if (force_reconcile || !execution_dirty_) {
+        if (!execution_dirty_) {
             const int execution_index = static_cast<int>(SendMessageW(
                 mode_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(execution.c_str())));
             if (execution_index >= 0) SendMessageW(mode_combo_, CB_SETCURSEL, execution_index, 0);
         }
-        if (force_reconcile || !ai_dirty_) {
+        if (!ai_dirty_) {
             ai_enabled_ = ai;
             SendMessageW(ai_toggle_, BM_SETCHECK, ai_enabled_ ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(ai_toggle_, ai_enabled_ ? L"AI on (gated)" : L"AI off");
         }
-        if (force_reconcile || !reinvest_dirty_) {
+        if (!reinvest_dirty_) {
             reinvest_enabled_ = reinvest;
             SendMessageW(reinvest_toggle_, BM_SETCHECK, reinvest_enabled_ ? BST_CHECKED : BST_UNCHECKED, 0);
             SetWindowTextW(reinvest_toggle_, reinvest_enabled_ ? L"Reinvest on" : L"Reinvest off");
         }
-        if (force_reconcile) {
-            profile_dirty_ = false;
-            leverage_dirty_ = false;
-            execution_dirty_ = false;
-            ai_dirty_ = false;
-            reinvest_dirty_ = false;
+        if (action == presentation::SettingsSampleAction::reconcile) {
             controls_reconciled_revision_ = status_revision;
             operator_status_initialized_ = true;
         }

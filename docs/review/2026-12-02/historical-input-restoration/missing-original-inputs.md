@@ -246,3 +246,37 @@ Detailed caller review remains part of the implementation guide.
 The four original source objects and the shared snapshot population
 remain required for a clean run.
 [Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md)
+
+## CPU verification after the native settings and Polymarket refactors
+
+The local Python 3.13 run at `0ba9c04146c8cb6df9f92a241cdbdf4957c85fc4`
+completed 12,639 selected cases in 8 groups.
+It recorded 12,550 passes, 80 skips,
+9 failures and 0 errors. Eight failing case
+identities matched the original-input checkpoint. The other failure was a
+Windows source assertion that still expected a comparison moved into the
+portable settings presentation helper. The revised assertion follows
+the real callback into that helper and passes in the focused source and
+locked Python suites.
+[Native settings validation](../runtime-architecture/review.md#preserve-windows-settings-edits-during-a-workflow)
+
+The hosted Windows native and Python 3.14 locked wheel smoke jobs passed
+at `ccc3fb0d`. The current local findings still require the four exact
+source objects and shared snapshot population before release acceptance.
+[Hosted Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47371040438/job/145175901378) · [Hosted wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47371040438/job/145175902104)
+
+Locked Python 3.11.18 compiled 2,220 tracked
+Python files with 1,086,384 lines.
+The direct local import inventory covered 617
+application modules and 2,435 edges, with zero
+unresolved targets and cycles.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `02a37ee49ed28502759a7780b340a1280bd63d6af37b262d57e1849933b8a618` |
+| Exact original-input case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| All failed case identities | `4819b6df2f9b7a015be5d34932e558a3ca4567d1a58c43f331c04e7501899687` |
+| Reconciled outcome receipt | `368a88f2832a3ce7c52a8497f4e1e733570d4becaa407a285255ead868465721` |
+| Ordered Python source manifest | `9198040a2379ca7c255ee2cec2c7094e9569e853de706c4f91625d807e4446f2` |
+| Ordered eager local import edges | `298e2713e31b54277cd1695b064253fc1848e908816e16bed1464257bbd1c7a6` |
+| Public function and method documentation inventory | `b851e1e64f59663d8607992c140fb1da454c10b560201cec15ba98b87dfad1cd` |

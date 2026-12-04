@@ -1061,7 +1061,16 @@ def test_native_window_initializes_hwnd_during_create() -> None:
     assert 'has_command_switch(command, L"--disable-ai")' in source
     assert 'ai_enabled_ ? L" --enable-ai" : L" --disable-ai"' in source
     assert "settings_revision_.fetch_add(1)" in source
-    assert "status_revision > controls_reconciled_revision_" in source
+    settings_update = source.split("void sync_operator_status()", 1)[1].split(
+        "CommandResult execute_cli", 1
+    )[0]
+    assert "presentation::settings_sample_action(" in settings_update
+    assert "presentation::SettingsSampleAction::refresh" in settings_update
+    assert "settings_observed && !running_.load()" in settings_update
+    assert settings_update.index("refresh_operator_status_async();") < (
+        settings_update.index("if (can_acknowledge_draft)")
+    )
+    assert "controls_reconciled_revision_ = status_revision;" in settings_update
     assert 'compact_status_value(line, L"compute")' in source
     assert 'compact_status_value(line, L"ai_assist")' in source
     assert 'ai_state = L"AI shadow pending"' in source

@@ -3547,3 +3547,40 @@ lines had coverage, and 617 source modules matched the wheel.
 | Source JUnit SHA-256 | `717c60a5cd5b5740cc7831fcc4e4b3bddf02085c83f50de275460d060c4bc38f` |
 | Wheel SHA-256 | `f112103ccb30995f6a387d3c08e7d7c1c7a3c986abf4c331f8c66b6eb1491169` |
 | Sdist SHA-256 | `6fe44386711bbc8f33b7ce06844282c2e13a2fbff9e3c7d31871fcda3ec06cfa` |
+
+## Preserve Windows settings edits during a workflow
+
+A current settings sample updates fields without pending edits. A pending
+edit is acknowledged when a complete sample agrees with it and the
+workflow has finished writing. The five editable controls keep differing
+local values until the operator submits them or a later sample confirms them.
+
+1. Edit profile and AI while a workflow is active. Deliver its current
+   status with different persisted values. Verify both edits stay visible.
+2. While the workflow can still write, return matching values. Repeat
+   with an incomplete response backed by cached settings. Verify both
+   samples preserve the draft.
+3. Return a complete matching sample after completion. Verify the drafts
+   are acknowledged and a later sample can update the controls.
+4. Decline a reinvestment confirmation while the control holds a pending
+   change. Check that the existing pending change survives.
+
+The parent callback overwrote both differing edits and discarded the pending reinvestment change on
+refusal. The revised exact
+callback passed the portable C++20 proof for differing, in-flight,
+incomplete and matching samples. The exact checkbox handler preserved
+an existing draft after refusal and recorded an accepted change. The Python native entry-point test
+checks that the real window refreshes a superseded sample before
+updating controls. Source Python 3.13 and locked Python 3.11 each
+passed 260 cases with zero failures, errors or skips. Physical Windows
+testing covers queued completion
+messages, focus, multiple monitors and assistive technology.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Native main Git blob | `68d903decc6bb63d9e2ec895676b1983f35c431f` |
+| Exact callback proof source SHA-256 | `0be2f5ea28095a5203809f6f1ffe53211f211a18172fcce23e8fb062c1b96509` |
+| Portable callback executable SHA-256 | `bb9757c3af8df055fb31d787a9142237db46a68b77c8d2c6ad895005507b57b8` |
+| Exact reinvestment handler proof SHA-256 | `0abd6d979793ae2b75858a97c3dd4ccb649a50ed15feb0c0dd8f9ac722bd1d4a` |
+| Source JUnit SHA-256 | `b5655d61674ee25527437bf38acc2259023f11a79f5b3227e58facc4d9231328` |
+| Locked Python JUnit SHA-256 | `d5868056cc8b64506e7dc55a107f25927c1e5f2fb4e423a3241b7f065b9967b6` |
