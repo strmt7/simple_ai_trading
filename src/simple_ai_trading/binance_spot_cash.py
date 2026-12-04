@@ -7,7 +7,6 @@ existing float fields are checked projections, not an account balance ledger.
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
@@ -24,6 +23,7 @@ from .binance_spot_receipts import (
     native_spot_entry_net,
 )
 from .binance_terminal_fills import _decimal, execution_id
+from .positions import _finite_ledger_number
 
 if TYPE_CHECKING:
     from .position_transactions import PositionTransaction
@@ -46,7 +46,15 @@ _SELL_RECEIPT_STATUSES = SPOT_TERMINAL_FILL_STATUSES | {"PARTIALLY_FILLED"}
 
 
 def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Decimal]]:
-    """Return the identified fills of a validated native Spot cash receipt."""
+    """Return the identified fills of a validated native Spot cash receipt.
+
+    Args:
+        encoded: Canonical receipt JSON, or an empty string when absent.
+
+    Returns:
+        Fills keyed by native trade ID, with base quantity, quote price,
+        commission asset and commission amount for each fill.
+    """
     if not encoded:
         return {}
     return {
@@ -64,7 +72,14 @@ def spot_trade_facts(encoded: str) -> dict[str, tuple[Decimal, Decimal, str, Dec
 def recorded_spot_identities(
     inventory: Iterable[OpenPosition | ClosedTrade],
 ) -> set[tuple[str, str, str]]:
-    """Native order and trade identities on all ordinary Spot lots."""
+    """Collect native order and trade identities on ordinary live Spot lots.
+
+    Args:
+        inventory: Open positions and closed trades from the local projection.
+
+    Returns:
+        Tuples of symbol, identity kind and recorded exchange identifier.
+    """
     identities = set()
     for lot in inventory:
         if lot.dry_run is not False or lot.market_type.strip().lower() != "spot":
@@ -88,7 +103,17 @@ def verify_spot_open_identities(
     transaction: PositionTransaction,
     prior: OpenPosition | None = None,
 ) -> None:
-    """Reserve one native Spot BUY for one local lot across both ledgers."""
+    """Verify one native Spot buy is assigned to one local lot.
+
+    Args:
+        inventory: Existing open positions and closed trades to check.
+        opening: Opening position with the proposed order and fill identities.
+        transaction: Local transaction covering the paired ownership projections.
+        prior: Existing copy of the exact lot being reconciled, if present.
+
+    Raises:
+        OpenIntentError: A local or paired claim conflicts with the opening.
+    """
     from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
 
     symbol = opening.symbol.strip().upper()
@@ -138,7 +163,19 @@ def verify_spot_close_identities(
     trade_ids: Set[str],
     prior: ClosedTrade | None = None,
 ) -> None:
-    """Keep one exchange order and its fills attached to one local leg."""
+    """Verify one native Spot sell and its fills belong to one local leg.
+
+    Args:
+        inventory: Existing open positions and closed trades to check.
+        transaction: Local transaction covering the paired ownership projections.
+        symbol: Exchange instrument whose identity scope is being checked.
+        order_id: Native exchange order identifier.
+        trade_ids: Native identifiers of the fills in that order.
+        prior: Existing close record permitted to retain the same closing claim.
+
+    Raises:
+        OpenIntentError: A local or paired claim conflicts with the close.
+    """
     from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
     from .positions import ClosedTrade
 
@@ -188,6 +225,14 @@ class SpotCashReceipt:
     commissions: tuple[tuple[str, Fraction], ...]
 
     def fee(self, asset: str) -> Fraction:
+        """Return the exact commission in a native asset.
+
+        Args:
+            asset: Base, quote or other recorded commission asset code.
+
+        Returns:
+            Total commission in the requested asset, or zero when absent.
+        """
         return dict(self.commissions).get(asset, Fraction(0))
 
 
@@ -270,7 +315,22 @@ def encode_spot_cash_receipt(
     client_id: str,
     order_id: str,
 ) -> str:
-    """Retain only validated execution fields; never serialize arbitrary response data."""
+    """Serialize the validated native execution fields for the local ledger.
+
+    Args:
+        order: Native Spot market-order response carrying fill and cash fields.
+        symbol: Expected exchange market symbol.
+        side: Expected BUY or SELL order side.
+        client_id: Expected bot-owned client order identity.
+        order_id: Expected canonical native order identifier.
+
+    Returns:
+        Bounded canonical JSON containing the retained execution fields.
+
+    Raises:
+        OpenIntentError: The response conflicts with the expected identity
+            or lacks the evidence required to retain its cash.
+    """
     _receipt(order, symbol=symbol, side=side, client_id=client_id, order_id=order_id)
     return _encode_selected(order)
 
@@ -308,6 +368,18 @@ def _load(
 
 
 def entry_cash_receipt(record: OpenPosition | ClosedTrade) -> SpotCashReceipt | None:
+    """Read the retained entry receipt against its original inventory and price.
+
+    Args:
+        record: Open position or closed trade with optional native Spot cash.
+
+    Returns:
+        The validated entry receipt, or None when no native cash was retained.
+
+    Raises:
+        OpenIntentError: Entry evidence is inconsistent, unreadable or missing
+            from a close that claims native cash.
+    """
     text = getattr(record, "spot_entry_cash_receipt", "")
     if text == "":
         if getattr(record, "spot_close_cash_receipt", "") != "":
@@ -353,10 +425,20 @@ class SpotCashMark:
 
     @property
     def pnl(self) -> Fraction:
+        """Return the marked cash change in quote units.
+
+        Returns:
+            Marked position value less its allocated entry cash.
+        """
         return self.marked_value - self.entry_cost
 
     @property
     def return_fraction(self) -> Fraction:
+        """Return the marked cash change as a fraction of entry cost.
+
+        Returns:
+            Marked PnL divided by allocated entry cash.
+        """
         return self.pnl / self.entry_cost
 
 
@@ -380,12 +462,8 @@ def native_spot_cash_mark(
     entry = entry_cash_receipt(position)
     if entry is None:
         return None
-    if (
-        isinstance(mark_price, bool)
-        or not isinstance(mark_price, (int, float))
-        or not math.isfinite(mark_price)
-        or mark_price <= 0
-    ):
+    finite_mark = _finite_ledger_number(mark_price)
+    if finite_mark is None or finite_mark <= 0:
         raise OpenIntentError("native cash mark must be finite and positive")
     if any(
         fee and asset not in {entry.base, entry.quote}

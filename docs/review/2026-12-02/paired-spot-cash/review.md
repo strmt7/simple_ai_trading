@@ -391,3 +391,30 @@ had coverage. The wheel matched all 617 source modules.
 | Source JUnit SHA-256 | `4700f9161fc35579d7edbe1ef35931f03e96472eeea3ba567aa1666f0cafb64e` |
 | Wheel SHA-256 | `4200f0ad9b348a26b943a7e2663e0ee7b5c363f7f567d946a6270258e3bb1bae` |
 | Sdist SHA-256 | `e6996a6a2e874a535cc385fca90425555556f670582c5ec76f1a91ed433d52a5` |
+
+## Qualify the numeric range of native Spot marks
+
+Native Spot cash uses the position ledger's finite number check for
+marks. The receipt quantities, paid commissions and admitted mark
+remain exact during cash valuation. An out-of-range mark reports a
+native cash validation error.
+
+1. Value an original Spot receipt using a normal market mark. Compare
+   the resulting value and return fraction with exact quote cash.
+2. Supply a positive integer outside the supported numeric range.
+   Verify the receipt valuation rejects it through the documented
+   native cash error path.
+
+The parent raised an overflow during numeric conversion. Source Python
+3.13, locked Python 3.11 and installed Python 3.14 each passed 290
+cases with zero failures, errors or skips. All 3 changed
+executable lines had coverage. The wheel matched 617 source
+modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Native Spot cash Git blob | `4318951ed21e6910b18804d62122190644696d99` |
+| Baseline JUnit SHA-256 | `ab6feaae3baf1078f10f67009f886a48cfdbf161192ac84998f28aeed6aa5662` |
+| Source JUnit SHA-256 | `63560b444f90a0c9c6e15b3ddbcf1821fd1ddc3fcc9067d34ddc82cc16b646c1` |
+| Wheel SHA-256 | `689c8adcd8c77bb31f1544c4183f52c7cf25ffd3b982cad2ee5db7d73b124fb6` |
+| Source distribution SHA-256 | `9a742b3d1313524fd18de3944a5b6202c95b10ac3b8fdf8bbbbdcd13ea51a2eb` |

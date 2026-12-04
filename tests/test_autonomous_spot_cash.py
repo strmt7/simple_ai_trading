@@ -168,8 +168,8 @@ def test_native_mark_keeps_exact_fees_at_the_loss_limit(
 
 @pytest.mark.parametrize(
     "mark",
-    [True, 0, -1, float("nan"), float("inf"), "100"],
-    ids=["bool", "zero", "negative", "nan", "inf", "string"],
+    [True, 0, -1, float("nan"), float("inf"), 10**400, "100"],
+    ids=["bool", "zero", "negative", "nan", "inf", "overflowing-int", "string"],
 )
 def test_native_cash_mark_rejects_invalid_marks(mark) -> None:
     opened = _apply_open_order(position(), receipt("BUY", "1"))
