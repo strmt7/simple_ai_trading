@@ -654,6 +654,18 @@ def _no_trade_candle(open_time: int, price: float) -> Candle:
     )
 
 
+def _is_agg_trade_header(row: Sequence[str]) -> bool:
+    columns = tuple(
+        field.strip().lower().replace("_", "").replace(" ", "") for field in row[:6]
+    )
+    return columns == ("a", "p", "q", "f", "l", "t") or (
+        len(columns) == 6
+        and columns[0] in {"aggtradeid", "aggregatetradeid"}
+        and columns[1:5] == ("price", "quantity", "firsttradeid", "lasttradeid")
+        and columns[5] in {"timestamp", "transacttime", "time"}
+    )
+
+
 def _iter_zip_agg_trades(
     path: Path,
     *,
@@ -671,18 +683,30 @@ def _iter_zip_agg_trades(
 
     Yields:
         Parsed trades belonging to the expected UTC period, if supplied.
+
+    Raises:
+        ValueError: A data row is malformed or falls outside the stated period.
     """
 
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
         for name in sorted(names):
             with archive.open(name) as raw:
-                text = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+                text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
                 reader = csv.reader(text)
+                seen_record = False
                 for row in reader:
+                    if not row or (len(row) == 1 and not row[0].strip()):
+                        continue
                     trade = _parse_agg_trade_row(row, symbol=symbol, market_type=market_type)
                     if trade is None:
-                        continue
+                        if not seen_record and _is_agg_trade_header(row):
+                            seen_record = True
+                            continue
+                        raise ValueError(
+                            f"{name}:{reader.line_num}: malformed aggregate trade row"
+                        )
+                    seen_record = True
                     _validate_archive_row_timestamp(trade.trade_time_ms, period_bounds)
                     yield trade
 

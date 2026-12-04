@@ -717,3 +717,34 @@ application modules from the source distribution.
 | Archive ingestion blob | `108db7f22b644714c09d48e53429629a40f55ddd` |
 | Market history assessment blob | `b1ed4d519eaa2c84c8f8205a81823b83dce1c2a4` |
 | SQLite market store blob | `b3c05fe4160111bf171e6c6d18fcdc34d3d8e30f` |
+
+## Reject malformed aggregate trades before gap filling
+
+The aggregate trade reader accepts blank rows, a recognized header and
+the UTF-8 byte-order marker. An invalid data row stops ingestion before
+the gap filler can represent that interval as a zero-trade second. The
+receipt identifies the CSV member and row while retaining the ZIP
+checksum result and previously committed valid rows.
+[Binance Public Data aggregate trade columns](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#aggtrades)
+
+1. Import a checksum-matched ZIP with two valid aggregate trades, an
+   invalid quantity and a later valid record. Repeat with and without a header.
+2. Verify the receipt records the malformed row, the first two raw
+   trades remain and the previously completed candle is retained.
+3. Check that the invalid interval produces no carry-forward candle.
+   Repeat with a valid archive containing a genuine idle interval and verify
+   its zero-trade candle is retained.
+
+On the parent, the invalid row yielded a zero-trade candle and strict
+health reported no gaps for the three observed slots. Both import
+regressions reproduced the erroneous completion. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 99 tests. All
+12 changed executable lines were covered. The built wheel matched 615
+application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `af51f1c43a4b23715f6a542253d123d4d3ad0fc8d8b5e466ef57237b66c94632` |
+| Source distribution SHA-256 | `c0a52fff9454a6ad63c0c80f82cf228c1d9b82dce3aba538da6c86446a907725` |
+| Archive ingestion blob | `556b3a87d59e0458fa409b7719100ada9a504b50` |
+| Prior gap-reproduction receipt | `b7b52d1643283d834aced77c9d0dcff9fee7b263e6c1da97d3c4da31c59965b7` |

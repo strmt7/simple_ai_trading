@@ -585,6 +585,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    timestamp and a malformed count. Check exact stored identity and confirm
    fractional counts and nonfinite trade values are rejected.
    [Exact archive numbers](review/2026-12-04/market-coverage-evidence/review.md#preserve-exact-trade-ids-and-counts)
+   Place a malformed trade inside a checksum-matched archive. Confirm the
+   failed receipt identifies the row and the importer preserves committed
+   valid chunks. Verify genuine idle intervals still produce carry-forward
+   candles in a valid archive.
+   [Aggregate trade validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-aggregate-trades-before-gap-filling)
    Rehearse incremental sync with a partially populated database and verify
    the latest-open query uses the requested series and its existing index.
    [Incremental lookup verification](review/2026-12-04/market-coverage-evidence/review.md#read-the-latest-open-through-the-series-index)

@@ -397,6 +397,65 @@ def test_ingest_agg_trades_archive_aggregates_real_trades_to_one_second_candles(
     assert raw_sources == ["binance_public_archive_aggTrades"]
 
 
+@pytest.mark.parametrize("with_header", [False, True])
+def test_agg_trades_archive_stops_before_turning_a_bad_trade_into_a_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_header: bool
+) -> None:
+    url = "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2024-06-01.zip"
+    zip_path = tmp_path / "aggregate-records.zip"
+    start = 1_717_200_000_000
+    member = "BTCUSDT-aggTrades-2024-06-01.csv"
+    body = [
+        f"1,100,1,1,1,{start + 100},false",
+        f"2,101,1,2,2,{start + 1100},false",
+        f"3,102,NaN,3,3,{start + 2100},false",
+        f"4,103,1,4,4,{start + 3100},false",
+    ]
+    if with_header:
+        body[:0] = [
+            "\ufeff",
+            "agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker",
+        ]
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr(member, "\n".join(body))
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda *_args, **_kwargs: (zip_path, zip_path.stat().st_size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+
+    with MarketDataStore(tmp_path / "archive.sqlite") as store:
+        result = ingest_archive_url(
+            store,
+            url=url,
+            symbol="BTCUSDT",
+            interval="1s",
+            market_type="futures",
+            data_type="aggTrades",
+            require_checksum=True,
+            fill_period_edges=False,
+            chunk_size=1,
+        )
+        candles = store.fetch_candles("BTCUSDT", "futures", "1s")
+        raw_trades = store.fetch_agg_trades("BTCUSDT", "futures")
+        (receipt,) = store.archive_files(url=url)
+
+    assert result.status == receipt.status == "error"
+    assert result.checksum_status == receipt.checksum_status == "verified"
+    error_line = 5 if with_header else 3
+    assert f"{member}:{error_line}: malformed aggregate trade row" in result.error
+    assert receipt.error == result.error
+    assert result.rows_read == result.rows_inserted == receipt.rows_inserted == 1
+    assert [(candle.open_time, candle.trade_count) for candle in candles] == [
+        (start, 1)
+    ]
+    assert [trade.agg_trade_id for trade in raw_trades] == [1, 2]
+
+
 def test_spot_agg_trades_archive_normalizes_documented_microsecond_timestamps(
     tmp_path, monkeypatch
 ) -> None:

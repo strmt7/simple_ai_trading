@@ -155,6 +155,11 @@ millisecond and microsecond sources to whole milliseconds. Fractional counts
 and nonfinite aggregate trade prices or quantities are rejected during parsing.
 [Archive number verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-exact-trade-ids-and-counts)
 
+An unparseable aggregate trade row ends the archive import and is recorded
+as an ingestion failure. Carry-forward candles require a valid source
+sequence through the idle interval.
+[Aggregate trade validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-aggregate-trades-before-gap-filling)
+
 When a Binance file has a known archive period, each candle open and raw
 aggregate trade timestamp must fall inside that UTC period. An out-of-period
 row stops ingestion and the receipt records any valid chunks already written.
