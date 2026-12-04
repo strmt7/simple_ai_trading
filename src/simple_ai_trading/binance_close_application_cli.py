@@ -205,7 +205,7 @@ def run_close_recovery(
         )
         if action == "collect":
             mark_collection_unknown(payload)
-            collect_stopped_closing_recovery(
+            collected = collect_stopped_closing_recovery(
                 store,
                 scope=scope,
                 client_id=client_id,
@@ -224,9 +224,10 @@ def run_close_recovery(
             if (
                 retained.recovery_sha256 is None
                 or retained.request_sha256 != request_digest
+                or retained.terminal_evidence != collected
             ):
                 raise OpenIntentError(
-                    "collection returned without exact request-bound terminal evidence"
+                    "Collected closing evidence changed or is unavailable. Inspect the original journal."
                 )
             payload.update(
                 status="collected",

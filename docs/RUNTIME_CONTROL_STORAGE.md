@@ -656,8 +656,12 @@ This command must be run only with separate authority for that account read.
 
 Already retained evidence is validated locally without credential loading or a
 reader child. This rule applies to opening and closing collection. If a cached
-receipt becomes unavailable after inspection, the attempt ends locally. The
-response preserves `retained_evidence_at_inspection` and sets
+receipt becomes unavailable after inspection, the attempt ends locally.
+Before reporting collection success, both commands verify that a fresh local
+snapshot still contains the terminal evidence returned by the collector for
+the original request. If another receipt replaces it or a receipt that appeared
+during collection subsequently disappears, the outcome is `unknown`.
+The response preserves `retained_evidence_at_inspection` and sets
 `retained_evidence`, `recovery_sha256` and `terminal_observation` to null
 until another inspection verifies the receipt.
 
@@ -667,7 +671,7 @@ An `unknown` outcome requires local inspection before another explicit read.
 and response received. `account_queried` is false before a read attempt,
 null when only an attempt is known, and true after a response. Verify receipt
 retention and application separately using the same original client order ID.
-[Cached collection verification](review/2026-12-02/runtime-architecture/review.md#cached-collections-after-receipt-loss)
+[Cached collection verification](review/2026-12-02/runtime-architecture/review.md#cached-collections-after-receipt-loss) · [Receipt readback verification](review/2026-12-02/runtime-architecture/review.md#collection-receipt-readback)
 
 To apply, use the same directory/client selection with `--action apply` and pass
 those exact values through `--expected-scope-sha256` and

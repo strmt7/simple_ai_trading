@@ -454,6 +454,49 @@ def test_post_retention_failure_does_not_claim_absence_or_apply(
     assert control.snapshot().state == "stop_requested"
 
 
+def test_close_collection_rechecks_the_exact_returned_terminal_evidence(
+    tmp_path, enrolled_binance_runtime, native_reads, monkeypatch
+):
+    from simple_ai_trading.binance_close_recovery import collect_closing_recovery
+    from test_binance_close_recovery import _Client
+
+    store, control, _, order, trades = pending(tmp_path, enrolled_binance_runtime)
+    scope, _ = operator._original_scope(store)
+    marker = native_reads[0](order, trades, api_key="offline-application")
+    real_collect = operator.collect_stopped_closing_recovery
+
+    def collect_then_replace(*args, **kwargs):
+        evidence = real_collect(*args, **kwargs)
+        with sqlite3.connect(store.opening_intents.path) as connection:
+            connection.execute(
+                "DELETE FROM closing_recovery WHERE client_id=?", (CLIENT_ID,)
+            )
+        changed_order = dict(order, updateTime=order["updateTime"] + 1)
+        replacement = collect_closing_recovery(
+            _Client(changed_order, trades, scope=scope), store, client_id=CLIENT_ID
+        )
+        assert replacement != evidence
+        return evidence
+
+    monkeypatch.setattr(
+        operator, "collect_stopped_closing_recovery", collect_then_replace
+    )
+    stopped = control.snapshot()
+    status, result = operator.run_close_recovery(
+        selection(store), load_runtime_fn=runtime
+    )
+
+    assert status == 2
+    assert result["collection_outcome"] == "unknown"
+    assert result["retained_evidence"] is None
+    assert result["recovery_sha256"] is result["terminal_observation"] is None
+    assert result["account_queried"] is True
+    assert result["application_outcome"] == "not_requested"
+    assert len(marker.read_text().splitlines()) == 2
+    assert control.snapshot() == stopped
+    assert operator.run_close_recovery(args(store))[1]["retained_evidence"] is True
+
+
 @pytest.mark.parametrize("mutation", ["request", "enrollment"])
 def test_private_configuration_step_cannot_bypass_fresh_local_binding(
     tmp_path, enrolled_binance_runtime, native_reads, mutation

@@ -309,6 +309,55 @@ def test_opening_collection_fails_locally_when_initial_cache_disappears(
     assert control.snapshot() == stopped
 
 
+@pytest.mark.parametrize("change", ["lost", "replaced"])
+def test_opening_collection_rechecks_a_cache_that_appeared_after_inspection(
+    tmp_path, monkeypatch, capsys, enrolled_binance_runtime, change
+):
+    requested, scope, order, trades = _case()
+    store = PositionsStore(tmp_path)
+    journal = store.opening_intents
+    journal.prepare(requested, scope=scope)
+    control = enrolled_binance_runtime(store, scope, start=False).control
+    collect = _collection_args(store, capsys)
+    collect_original = binance_open_recovery_cli.collect_stopped_opening_recovery
+
+    def collect_then_change(*args, **kwargs):
+        collect_opening_recovery(_Client(scope, order, trades), journal)
+        evidence = collect_original(*args, **kwargs)
+        with closing(sqlite3.connect(journal.path)) as connection, connection:
+            connection.execute("DELETE FROM opening_recovery")
+        if change == "replaced":
+            changed_order = dict(order, updateTime=order["updateTime"] + 1)
+            replacement = collect_opening_recovery(
+                _Client(scope, changed_order, trades), journal
+            )
+            assert replacement != evidence
+        return evidence
+
+    monkeypatch.setattr(
+        binance_open_recovery_cli,
+        "collect_stopped_opening_recovery",
+        collect_then_change,
+    )
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: pytest.fail("cached evidence loaded credentials")
+    )
+    stopped = control.snapshot()
+
+    assert cli.main(collect) == 2
+    result = json.loads(capsys.readouterr().err)
+    assert result["retained_evidence_at_inspection"] is False
+    assert result["collection_outcome"] == "unknown"
+    assert result["retained_evidence"] is None
+    assert result["recovery_sha256"] is result["terminal_observation"] is None
+    assert result["account_queried"] is False
+    assert control.snapshot() == stopped
+    assert journal.pending_position(scope=scope) == requested
+    assert (inspect_opening_recovery(journal).terminal_evidence is not None) is (
+        change == "replaced"
+    )
+
+
 @pytest.mark.parametrize("failure", ["read_error", "changed_request"])
 def test_opening_collection_failures_preserve_uncertainty_and_close_the_worker(
     tmp_path, monkeypatch, capsys, enrolled_binance_runtime, native_reads, failure

@@ -288,6 +288,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    application. Require verified flatness and independent policy checks for
    any later rearm.
    [Operator results after interruption](review/2026-12-02/runtime-architecture/review.md#opening-and-closing-operator-results-after-interruption)
+   Replace or remove the retained receipt after collection and before the
+   final local read. Require an unknown collection outcome and a null
+   current receipt until a fresh inspection verifies the original request.
+   [Collection receipt readback](review/2026-12-02/runtime-architecture/review.md#collection-receipt-readback)
 
 [Operator recovery](RUNTIME_CONTROL_STORAGE.md) · [USD-M cash evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md) · [Crash and digest fence](review/2026-12-01/close-application-digest-fence/review.md)
 

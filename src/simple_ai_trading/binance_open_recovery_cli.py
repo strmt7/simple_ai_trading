@@ -175,7 +175,7 @@ def run_open_recovery(
             raise OpenIntentError("collect requires the exact opening request digest")
         if cached_at_inspection:
             mark_collection_unknown(payload)
-        collect_stopped_opening_recovery(
+        collected = collect_stopped_opening_recovery(
             store,
             scope=inspected.scope,
             expected_request_sha256=inspected.request_sha256,
@@ -198,9 +198,10 @@ def run_open_recovery(
             retained.scope != inspected.scope
             or retained.request_sha256 != inspected.request_sha256
             or retained.recovery_sha256 is None
+            or retained.terminal_evidence != collected
         ):
             raise OpenIntentError(
-                "collection returned without exact request-bound opening evidence"
+                "Collected opening evidence changed or is unavailable. Inspect the original journal."
             )
         payload.update(_inspection_payload(retained))
         payload.update(
@@ -218,7 +219,9 @@ def run_open_recovery(
         )
     read_payload(payload, progress)
     payload.update(status="unavailable", message=message)
-    if action == "collect" and progress.order_state != "not_started":
+    if action == "collect" and (
+        progress.retained_reused or progress.order_state != "not_started"
+    ):
         mark_collection_unknown(payload)
     return 2, payload
 

@@ -2568,6 +2568,37 @@ The installed console script and module returned identical recovery help.
 | Offline wheel | `5c27b38f37dd8e291ffe22ebea8730fc21f269d3484b3f20ea5346bf466790a0` |
 | Offline source archive | `47e6fde4fd10b2c1d7aafe64a255b3dc61dfa2c77b7e014184070976032780ba` |
 
+## Collection receipt readback
+
+The opening and closing commands now compare the terminal evidence returned
+by the collector with the result of the final read on the original request.
+Each inspection observes one committed SQLite snapshot. A different valid
+receipt for the same request triggers an unknown outcome.
+If an opening receipt arrived after the first inspection and disappears
+after local reuse, the result also reports unknown retention with no account
+read. The output preserves the initial retained flag and any observed order
+or trade-read states so a subsequent inspection can establish what survived.
+[Operator collection procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command) · [SQLite transaction snapshots](https://www.sqlite.org/lang_transaction.html)
+
+Synthetic interleavings replaced a newly collected closing receipt and
+removed or replaced an opening receipt that appeared after inspection.
+They preserved the original pending intent and Stop. The opening paths
+used no credentials or reader. The closing path observed its original
+order response and trade page.
+
+All three cases failed on the parent revision. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 484 tests and
+skipped two Windows process-counter checks. The test scope covered all
+three changed executable lines in the coverage gate. Wheel and source
+distribution contents matched across all 613 application modules.
+
+| Reviewed source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| `binance_open_recovery_cli.py` | `1d6716d3c7440851b698247163d42d790d216b18` |
+| `binance_close_application_cli.py` | `21a42d38f2964062bf4bfb160d22eebb3a921e40` |
+| Offline wheel | `9861e4f64f4c3b95f358f8e50e329af4375c7e0067230c7f9e5604c1bf2e802b` |
+| Offline source archive | `6396a2563f200ee32207e54e0ffdcc9f83c9477980975f0e870acea76c11863e` |
+
 ## Indexed continuation for pending closes
 
 Continuation now uses a direct range on the existing binary client-ID
