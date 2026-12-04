@@ -1861,7 +1861,7 @@ class TrainedModel:
             The calibrated probability after blending any active experts.
 
         Raises:
-            ValueError: The feature vector has the wrong size or the linear score is nonfinite.
+            ValueError: The feature dimension, computed score or expert blend is invalid.
         """
         base_probability = self._base_probability(features)
         if not self.hybrid_experts:
@@ -1878,6 +1878,8 @@ class TrainedModel:
                 continue
             weighted += expert_weight * probability
             total += expert_weight
+        if not math.isfinite(weighted) or not math.isfinite(total):
+            raise ValueError("model hybrid blend must be finite")
         probability = weighted / total if total > 0.0 else base_probability
         return _clamp(1.0 - probability if self.probability_inverted else probability, 0.0, 1.0)
 
@@ -3617,15 +3619,15 @@ def _optional_float(raw: Any) -> float | None:
     return value
 
 
-def _load_finite_linear_value(raw: Any, field: str) -> float:
-    """Read one persisted linear model parameter.
+def _load_finite_model_value(raw: Any, field: str) -> float:
+    """Read one persisted model coefficient or mixture weight.
 
     Args:
         raw: Decoded JSON value, including legacy numeric strings.
         field: Parameter location to identify in a load error.
 
     Returns:
-        The finite parameter used by the model scorer.
+        The finite numeric value used by the model scorer.
 
     Raises:
         ModelLoadError: The parameter is missing or cannot be read as a finite number.
@@ -3695,16 +3697,16 @@ def _load_ensemble_members(raw: Any, feature_dim: int) -> list[EnsembleMember]:
         members.append(
             EnsembleMember(
                 weights=[
-                    _load_finite_linear_value(value, f"{context} weights")
+                    _load_finite_model_value(value, f"{context} weights")
                     for value in weights
                 ],
-                bias=_load_finite_linear_value(entry.get("bias"), f"{context} bias"),
+                bias=_load_finite_model_value(entry.get("bias"), f"{context} bias"),
                 feature_means=[
-                    _load_finite_linear_value(value, f"{context} feature_means")
+                    _load_finite_model_value(value, f"{context} feature_means")
                     for value in means
                 ],
                 feature_stds=[
-                    _load_finite_linear_value(value, f"{context} feature_stds")
+                    _load_finite_model_value(value, f"{context} feature_stds")
                     for value in stds
                 ],
                 seed=seed,
@@ -3861,6 +3863,18 @@ def _validate_action_value_hurdle_params(params: dict[str, Any], expert_index: i
 
 
 def _load_hybrid_experts(raw: Any, feature_dim: int) -> list[HybridExpert]:
+    """Read the expert definitions stored in a model artifact.
+
+    Args:
+        raw: Decoded expert definitions, or None when no experts were saved.
+        feature_dim: Expected dimension of an expert's inputs and prototypes.
+
+    Returns:
+        The validated experts in their stored order.
+
+    Raises:
+        ModelLoadError: A definition contains invalid weights or expert metadata.
+    """
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -3869,11 +3883,17 @@ def _load_hybrid_experts(raw: Any, feature_dim: int) -> list[HybridExpert]:
     for index, entry in enumerate(raw):
         if not isinstance(entry, dict):
             raise ModelLoadError(f"Model payload hybrid expert {index} is not an object")
+        raw_weight = entry.get("weight")
+        weight = (
+            0.0
+            if raw_weight is None or raw_weight == ""
+            else _load_finite_model_value(raw_weight, f"hybrid expert {index} weight")
+        )
         try:
             expert = HybridExpert(
                 name=str(entry.get("name", f"expert_{index}") or f"expert_{index}"),
                 kind=str(entry["kind"]),
-                weight=max(0.0, float(entry.get("weight", 0.0) or 0.0)),
+                weight=max(0.0, weight),
                 prototypes=_load_hybrid_prototypes(entry.get("prototypes", []), feature_dim),
                 k=max(1, int(entry.get("k", 21) or 21)),
                 bandwidth=max(1e-6, float(entry.get("bandwidth", 1.0) or 1.0)),
@@ -4002,9 +4022,10 @@ def load_model(
 
     candidate_count = evidence_integer(payload.get("model_candidate_count"))
     candidate_name = payload.get("model_selected_candidate")
+    raw_base_weight = payload.get("hybrid_base_weight")
     return TrainedModel(
-        weights=[_load_finite_linear_value(value, "weights") for value in weights],
-        bias=_load_finite_linear_value(payload.get("bias"), "bias"),
+        weights=[_load_finite_model_value(value, "weights") for value in weights],
+        bias=_load_finite_model_value(payload.get("bias"), "bias"),
         feature_dim=dim,
         epochs=int(payload["epochs"]),
         feature_version=str(model_version),
@@ -4012,10 +4033,10 @@ def load_model(
         if payload_signature is not None
         else None,
         feature_means=[
-            _load_finite_linear_value(value, "feature_means") for value in means
+            _load_finite_model_value(value, "feature_means") for value in means
         ],
         feature_stds=[
-            _load_finite_linear_value(value, "feature_stds") for value in stds
+            _load_finite_model_value(value, "feature_stds") for value in stds
         ],
         learning_rate=float(payload.get("learning_rate", 0.05)),
         l2_penalty=float(payload.get("l2_penalty", 1e-4)),
@@ -4181,13 +4202,12 @@ def load_model(
             for item in payload.get("round_candidate_diagnostics", [])
             if isinstance(item, dict)
         ],
-        hybrid_base_weight=max(
-            0.0,
-            float(
-                payload["hybrid_base_weight"]
-                if payload.get("hybrid_base_weight") is not None
-                else 1.0
-            ),
+        hybrid_base_weight=(
+            1.0
+            if raw_base_weight is None
+            else max(
+                0.0, _load_finite_model_value(raw_base_weight, "hybrid_base_weight")
+            )
         ),
         hybrid_experts=_load_hybrid_experts(payload.get("hybrid_experts", []), dim),
         hybrid_profile=str(payload.get("hybrid_profile", "") or ""),

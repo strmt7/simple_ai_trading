@@ -11,6 +11,7 @@ from simple_ai_trading.model import (
     TrainedModel,
     EnsembleMember,
     HybridExpert,
+    HybridPrototype,
     ClassificationReport,
     calibrate_probability_temperature,
     confidence_adjusted_probability,
@@ -973,6 +974,89 @@ def test_load_model_preserves_finite_legacy_linear_values(
     model_path.write_text(json.dumps(payload), encoding="utf-8")
 
     assert load_model(model_path).predict_proba((1.0,)) == pytest.approx(0.7310585786)
+
+
+@pytest.fixture
+def hybrid_artifact(tmp_path: Path) -> Path:
+    model = TrainedModel(
+        weights=[0.0],
+        bias=0.0,
+        feature_dim=1,
+        epochs=1,
+        feature_means=[0.0],
+        feature_stds=[1.0],
+        hybrid_experts=[
+            HybridExpert(
+                name="nearest",
+                kind="lorentzian_knn",
+                weight=2.0,
+                prototypes=[HybridPrototype(features=[1.0], label=1)],
+            )
+        ],
+    )
+    path = tmp_path / "hybrid.json"
+    serialize_model(model, path)
+    return path
+
+
+@pytest.mark.parametrize("expert", [False, True])
+@pytest.mark.parametrize(
+    "weight",
+    [float("nan"), float("inf"), float("-inf"), True, "bad", 10**400],
+    ids=[
+        "nan",
+        "positive-infinity",
+        "negative-infinity",
+        "boolean",
+        "text",
+        "large-integer",
+    ],
+)
+def test_load_model_rejects_invalid_hybrid_weights(
+    hybrid_artifact: Path, weight: object, expert: bool
+) -> None:
+    payload = json.loads(hybrid_artifact.read_bytes())
+    if expert:
+        payload["hybrid_experts"][0]["weight"] = weight
+        field = "hybrid expert 0 weight"
+    else:
+        payload["hybrid_base_weight"] = weight
+        field = "hybrid_base_weight"
+    hybrid_artifact.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(
+        ModelLoadError, match=f"{field} must contain finite numeric values"
+    ):
+        load_model(hybrid_artifact)
+
+
+@pytest.mark.parametrize("weight", [1e308, 1.7e308])
+def test_saved_hybrid_model_rejects_overflowing_weight_blend(
+    hybrid_artifact: Path, weight: float
+) -> None:
+    payload = json.loads(hybrid_artifact.read_bytes())
+    payload["hybrid_base_weight"] = weight
+    payload["hybrid_experts"][0]["weight"] = weight
+    hybrid_artifact.write_text(json.dumps(payload), encoding="utf-8")
+    model = load_model(hybrid_artifact)
+
+    with pytest.raises(ValueError, match="model hybrid blend must be finite"):
+        model.predict_proba((1.0,))
+
+
+@pytest.mark.parametrize(
+    ("base_weight", "expert_weight", "expected"),
+    [(None, "2", 5 / 6), ("1", None, 0.5), ("1", "", 0.5), ("1", -1, 0.5)],
+)
+def test_load_model_preserves_legacy_hybrid_weight_defaults(
+    hybrid_artifact: Path, base_weight: object, expert_weight: object, expected: float
+) -> None:
+    payload = json.loads(hybrid_artifact.read_bytes())
+    payload["hybrid_base_weight"] = base_weight
+    payload["hybrid_experts"][0]["weight"] = expert_weight
+    hybrid_artifact.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert load_model(hybrid_artifact).predict_proba((1.0,)) == pytest.approx(expected)
 
 
 def test_load_model_rejects_oversized_lightgbm_tree_payload(tmp_path: Path) -> None:

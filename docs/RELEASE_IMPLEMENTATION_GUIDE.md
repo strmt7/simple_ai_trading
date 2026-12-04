@@ -582,6 +582,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    standalone and ensemble inference raise a score diagnostic, and the
    candle panel leaves its report directory absent.
    [CPU score verification](review/2026-12-04/market-coverage-evidence/review.md#reject-nonfinite-computed-cpu-scores)
+   Load nonfinite hybrid weights and run a blend with individually finite
+   weights that overflow when added. Check the relevant diagnostic and
+   compare ordinary finite proportions with their expected probability.
+   [Hybrid weight verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-hybrid-weights-and-blends)
    Compare standard models with equal dimensions and different feature
    signatures. Verify the panel rejects the mismatched model. Reconstruct
    an advanced candidate with a non-default label horizon and compare its

@@ -1868,3 +1868,37 @@ Python modules agreed across the package archives.
 | Score rehearsal SHA-256 | `352f57a7f145d99a9c9bee0b096d8de13b2b86f8ca506b042c57c77e9ee1364f` |
 | Wheel SHA-256 | `68bb9bd3e85fc61b9dfe767341ac1940e467bae77018b9e0defada3fc8c63c24` |
 | Source distribution SHA-256 | `b9708e39df1889c43fdfe065162ec3670dc3468f3df2488e0f9df565cc453703` |
+
+## Require finite hybrid weights and blends
+
+The loader checks the saved base and expert mixture weights as finite
+numeric values. CPU prediction validates the accumulated weight and blend
+before producing the probability. Legacy defaults and finite numeric
+strings remain readable. A negative stored weight continues to inactivate
+that expert.
+
+1. Replace the base or expert weight with a nonfinite number, boolean,
+   unparseable string or an integer outside the float range. Verify the
+   loader reports the corresponding field.
+2. Load two finite weights large enough to overflow when added. Exercise
+   both an overflowing denominator alone and a blend with overflow in the
+   weighted sum. Confirm each yields a scoring diagnostic.
+3. Use a valid mixture with one known expert and a neutral base. Verify the
+   predicted probability from finite string weights and the legacy default
+   values, including an inactive expert.
+
+The parent failed 14 of 18 focused cases. Source Python 3.13 passed all
+170 selected cases. Locked Python 3.11 and installed Python 3.14 each
+passed 169, with the existing Torch test skipped because its optional
+package was absent. All six changed executable lines had coverage, and 617
+Python modules agreed across the package archives.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Model module Git blob | `0c1b531c7c2a5631de8d000a05b6420f13697943` |
+| Baseline JUnit SHA-256 | `259812cf4cc706af651c3929a7456147cb1b4d7a8bb52852017e74ea894b5d10` |
+| Source JUnit SHA-256 | `eef5d53cb6d72d29e18bc6a59e03fe8e13400e3dbf7c6f11beb7aefbce9efb51` |
+| Locked Python JUnit SHA-256 | `97f15a76e8195032b22bc832b8a093c70c8f0b7912d746fd018842545aa3af6f` |
+| Installed Python JUnit SHA-256 | `09eec807be0b37119611e84e9d30e4373da1253d9f292cbf72d6d62f85c40208` |
+| Wheel SHA-256 | `9ef6ccc697adc51044ad9e10582986b6193008c1821c5732beb693b54c3659ab` |
+| Source distribution SHA-256 | `e122ac8319f1d69b29f3087348015ff01cbb4e9a2773cacb850a75b5bda6257f` |
