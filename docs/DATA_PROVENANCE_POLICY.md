@@ -159,6 +159,11 @@ The archive start write rechecks the existing series and period. An
 enrollment committed during the earlier lookup remains authoritative.
 [Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
 
+Each import owns its raw and candle batches and completion through a
+stored attempt identity. A newer same-scope attempt takes ownership of
+subsequent writes and the receipt for that URL.
+[Import ownership verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-batches-to-the-current-import-attempt)
+
 Binance aggregate trade IDs and candle trade counts retain exact nonnegative
 integers within SQLite's signed 64-bit range. Archive timestamps normalize
 millisecond and microsecond sources to whole milliseconds. Fractional counts

@@ -859,3 +859,32 @@ built wheel matched 615 application modules from the source distribution.
 | Model Lab blob | `ef1c2ca12fd02a75b6f8f4ef3fd4faff4bee564d` |
 | Training suite blob | `acdf31fe5688415dbfdfd1bc1dda8aee8630ceed` |
 | AST comparison receipt | `dc6cc8b8f0120e80e150280fc816455ff4898288e2af35d779b8a1eae047d987` |
+
+## Bind archive batches to the current import attempt
+
+Each import reserves a distinct attempt identity for its URL. The
+ownership check and each candle or aggregate-trade batch write share
+one SQLite reservation. Completion also checks the attempt identity.
+A replaced importer reports the interruption while the newer import
+owns subsequent writes and the final receipt.
+
+1. Start a same-scope import on a second SQLite connection during the
+   first download. Verify the replacement's candles, raw trades and
+   checksum survive the first import's return.
+2. Repeat immediately before the first importer publishes completion.
+   Verify only the replacement can finish the receipt.
+3. Try to complete a managed import without its current identity.
+   Verify the original attempt keeps ownership until its owner finishes.
+
+All four same-scope races reproduced incorrect storage or receipt
+publication on the parent. Source Python 3.13, locked Python 3.11 and
+installed Python 3.14 each passed 117 tests. All 49 changed executable
+lines were covered. The built wheel matched 615 application modules
+from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `a3e35d49825e42abc8cc4d0a40662691645548e603c6c53ac23cb0805d45f809` |
+| Source distribution SHA-256 | `1d1ba4bb4882a5bd47daefc481a9d2c4149e9b409ccd09534c186286942db231` |
+| Archive ingestion blob | `6bdaacd8eb1c8843ababba912d7a87e22f7c593f` |
+| SQLite market store blob | `6c4cf5d9f2b6827d510dc17a84bdce11954ec4fd` |

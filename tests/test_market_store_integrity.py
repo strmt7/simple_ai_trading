@@ -71,6 +71,29 @@ def test_market_data_store_retries_after_schema_initialization_fails(
         assert store.archive_files() == []
 
 
+def test_archive_receipt_rejects_an_unowned_outcome(tmp_path: Path) -> None:
+    url = "https://data.binance.vision/owned.zip"
+    scope = dict(
+        url=url, symbol="BTCUSDC", market_type="spot", interval="1s", period=""
+    )
+    outcome = dict(
+        url=url,
+        status="complete",
+        rows_inserted=2,
+        bytes_downloaded=123,
+        sha256="a" * 64,
+    )
+    with MarketDataStore(tmp_path / "owned-archive.sqlite") as store:
+        assert store.begin_archive_file(**scope, attempt_id="import")
+        assert not store.begin_archive_file(**scope)
+        assert not store.complete_archive_file(**outcome, attempt_id="other")
+        assert not store.complete_archive_file(**outcome)
+        assert store.archive_file_status(url) == "started"
+        assert store.complete_archive_file(**outcome, attempt_id="import")
+        assert not store.complete_archive_file(**outcome, attempt_id="import")
+        assert store.archive_file_status(url) == "complete"
+
+
 def test_market_data_store_null_open_time_does_not_change_coverage(
     tmp_path: Path,
 ) -> None:

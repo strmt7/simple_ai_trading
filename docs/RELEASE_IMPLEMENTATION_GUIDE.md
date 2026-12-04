@@ -589,6 +589,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    initial lookup. Verify a conflicting symbol or period stops before a
    download and retains the completed receipt.
    [Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
+   Replace an import with a same-scope attempt during its download and
+   immediately before completion. Compare the retained raw trades,
+   candles and receipt against the replacement's recorded bytes.
+   [Import ownership verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-batches-to-the-current-import-attempt)
    Ingest representative archive rows with a high trade ID, a microsecond
    timestamp and a malformed count. Check exact stored identity and confirm
    fractional counts and nonfinite trade values are rejected.

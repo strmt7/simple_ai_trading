@@ -18,6 +18,7 @@ from typing import Callable, Iterable, Mapping, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import urlopen
+from uuid import uuid4
 
 from defusedxml import ElementTree
 
@@ -1004,12 +1005,14 @@ def ingest_archive_url(
             checksum_status="verified" if require_checksum else "skipped",
         )
 
+    attempt_id = uuid4().hex
     if not scope_matches or not store.begin_archive_file(
         url=url,
         symbol=symbol,
         market_type=market_type,
         interval=interval,
         period=period,
+        attempt_id=attempt_id,
     ):
         error = "retained archive receipt belongs to a different series or period"
         _emit_progress(
@@ -1082,50 +1085,67 @@ def ingest_archive_url(
             else:
                 checksum_status = "unavailable"
         period_bounds = _period_ms_bounds(period)
+        batch_limit = max(1, int(chunk_size))
         batch: list[Candle] = []
         ingested_at_ms = int(time.time() * 1000)
-        source = "binance_public_archive_aggTrades" if kind == "aggTrades" else "binance_public_archive"
-        if kind == "aggTrades":
-            raw_trades_inserted = 0
+        source = (
+            "binance_public_archive_aggTrades"
+            if kind == "aggTrades"
+            else "binance_public_archive"
+        )
 
-            def _store_trades_while_streaming(trades: Iterable[AggTrade]) -> Iterable[AggTrade]:
-                nonlocal raw_trades_inserted
+        def store_candle_batch() -> None:
+            nonlocal rows_inserted, rows_validated
+            cleaned = clean_candles(batch, drop_unclosed=False)
+            with store.archive_write_transaction(url, attempt_id) as owned:
+                if not owned:
+                    raise RuntimeError(
+                        "archive attempt was replaced before storing candles"
+                    )
+                rows_inserted += store.upsert_candles(
+                    symbol,
+                    market_type,
+                    interval,
+                    cleaned,
+                    source=source,
+                    ingested_at_ms=ingested_at_ms,
+                )
+            rows_validated += len(cleaned)
+            batch.clear()
+
+        if kind == "aggTrades":
+
+            def _store_trades_while_streaming(
+                trades: Iterable[AggTrade],
+            ) -> Iterable[AggTrade]:
                 raw_batch: list[AggTrade] = []
-                try:
-                    for trade in trades:
-                        normalized = AggTrade(
-                            symbol=symbol,
-                            market_type=market_type,
-                            agg_trade_id=trade.agg_trade_id,
-                            price=trade.price,
-                            quantity=trade.quantity,
-                            first_trade_id=trade.first_trade_id,
-                            last_trade_id=trade.last_trade_id,
-                            trade_time_ms=trade.trade_time_ms,
-                            is_buyer_maker=trade.is_buyer_maker,
-                            best_match=trade.best_match,
-                        )
-                        raw_batch.append(normalized)
-                        if len(raw_batch) >= max(1, int(chunk_size)):
-                            raw_trades_inserted += store.upsert_agg_trades(
-                                symbol,
-                                market_type,
-                                raw_batch,
-                                source=source,
-                                ingested_at_ms=ingested_at_ms,
-                            )
+
+                def store_raw_batch() -> bool:
+                    with store.archive_write_transaction(url, attempt_id) as owned:
+                        if not owned:
                             raw_batch.clear()
-                        yield normalized
-                finally:
-                    if raw_batch:
-                        raw_trades_inserted += store.upsert_agg_trades(
+                            return False
+                        store.upsert_agg_trades(
                             symbol,
                             market_type,
                             raw_batch,
                             source=source,
                             ingested_at_ms=ingested_at_ms,
                         )
-                        raw_batch.clear()
+                    raw_batch.clear()
+                    return True
+
+                try:
+                    for trade in trades:
+                        raw_batch.append(trade)
+                        if len(raw_batch) >= batch_limit and not store_raw_batch():
+                            raise RuntimeError(
+                                "archive attempt was replaced before storing raw trades"
+                            )
+                        yield trade
+                finally:
+                    if raw_batch:
+                        store_raw_batch()
 
             archive_trades = _iter_zip_agg_trades(
                 zip_path,
@@ -1168,18 +1188,8 @@ def ingest_archive_url(
         for candle in candle_iterable:
             rows_read += 1
             batch.append(candle)
-            if len(batch) >= max(1, int(chunk_size)):
-                cleaned = clean_candles(batch, drop_unclosed=False)
-                rows_inserted += store.upsert_candles(
-                    symbol,
-                    market_type,
-                    interval,
-                    cleaned,
-                    source=source,
-                    ingested_at_ms=ingested_at_ms,
-                )
-                rows_validated += len(cleaned)
-                batch.clear()
+            if len(batch) >= batch_limit:
+                store_candle_batch()
                 observed = time.monotonic()
                 if (
                     observed - last_ingest_progress_at >= 5.0
@@ -1197,17 +1207,8 @@ def ingest_archive_url(
                     last_ingest_progress_at = observed
                     last_ingest_progress_rows = rows_read
         if batch:
-            cleaned = clean_candles(batch, drop_unclosed=False)
-            rows_inserted += store.upsert_candles(
-                symbol,
-                market_type,
-                interval,
-                cleaned,
-                source=source,
-                ingested_at_ms=ingested_at_ms,
-            )
-            rows_validated += len(cleaned)
-        store.complete_archive_file(
+            store_candle_batch()
+        if not store.complete_archive_file(
             url=url,
             status="complete",
             rows_inserted=rows_inserted,
@@ -1216,7 +1217,9 @@ def ingest_archive_url(
             sha256=sha256,
             checksum_sha256=checksum_sha256,
             checksum_status=checksum_status,
-        )
+            attempt_id=attempt_id,
+        ):
+            raise RuntimeError("archive attempt was replaced before completion")
         archive_progress(
             "archive_complete",
             {
@@ -1253,6 +1256,7 @@ def ingest_archive_url(
             checksum_sha256=checksum_sha256,
             checksum_status=checksum_status,
             error=str(exc)[:500],
+            attempt_id=attempt_id,
         )
         archive_progress(
             "archive_error",

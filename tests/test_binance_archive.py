@@ -861,6 +861,81 @@ def test_archive_reverification_preserves_candle_admission(
         assert health["completed_verified_archive_count"] == int(valid_candle)
 
 
+@pytest.mark.parametrize("data_type", ["klines", "aggTrades"])
+@pytest.mark.parametrize("at_completion", [False, True])
+def test_replaced_archive_attempt_leaves_the_new_generation_intact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, data_type: str, at_completion: bool
+) -> None:
+    db_path = tmp_path / "overlapping-archive.sqlite"
+    url = "https://data.binance.vision/fixture.zip"
+    start = 1_767_225_600_000
+    files = [tmp_path / "older.zip", tmp_path / "newer.zip"]
+    for path, price in zip(files, (100, 110), strict=True):
+        body = (
+            f"1,{price},1,1,1,{start + 100},false\n"
+            if data_type == "aggTrades"
+            else f"{start},{price},{price + 1},{price - 1},{price},1,{start + 999},{price},1\n"
+        )
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("market.csv", body)
+    digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
+    request = dict(
+        url=url,
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1s",
+        data_type=data_type,
+        period="2026-01-01",
+        require_checksum=True,
+        fill_period_edges=False,
+        chunk_size=1,
+    )
+    winners = []
+    downloads = []
+    active_digest = ""
+
+    def finish_newer_import() -> None:
+        with MarketDataStore(db_path) as writer:
+            winners.append(ingest_archive_url(writer, **request))
+
+    def fake_download(_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        nonlocal active_digest
+        index = len(downloads)
+        path = files[index]
+        downloads.append(path)
+        if index == 0 and not at_completion:
+            finish_newer_import()
+        active_digest = digests[index]
+        return path, path.stat().st_size, active_digest
+
+    class OlderStore(MarketDataStore):
+        def complete_archive_file(self, **fields):
+            if at_completion and fields["status"] == "complete" and not winners:
+                finish_newer_import()
+            return super().complete_archive_file(**fields)
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: active_digest
+    )
+    with OlderStore(db_path) as store:
+        older = ingest_archive_url(store, **request)
+        candles = store.fetch_candles("BTCUSDC", "spot", "1s")
+        raw_trades = store.fetch_agg_trades("BTCUSDC", "spot")
+        (receipt,) = store.archive_files(url=url)
+
+    (newer,) = winners
+    assert newer.status == receipt.status == "complete"
+    assert receipt.sha256 == receipt.checksum_sha256 == digests[1]
+    assert older.status == "error"
+    assert "archive attempt was replaced" in older.error
+    assert older.rows_inserted == int(at_completion)
+    assert [candle.close for candle in candles] == [110.0]
+    assert [trade.price for trade in raw_trades] == (
+        [110.0] if data_type == "aggTrades" else []
+    )
+
+
 def test_ingest_archive_url_rejects_disabled_required_verification(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

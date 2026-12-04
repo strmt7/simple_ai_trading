@@ -7,7 +7,8 @@ import math
 import re
 import sqlite3
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence, cast
@@ -499,6 +500,7 @@ class MarketDataStore:
                 status TEXT NOT NULL,
                 rows_inserted INTEGER NOT NULL DEFAULT 0,
                 rows_validated INTEGER,
+                attempt_id TEXT,
                 bytes_downloaded INTEGER NOT NULL DEFAULT 0,
                 sha256 TEXT NOT NULL DEFAULT '',
                 checksum_sha256 TEXT NOT NULL DEFAULT '',
@@ -616,7 +618,12 @@ class MarketDataStore:
         return {str(row["name"]) for row in rows}
 
     def _ensure_archive_file_columns(self, conn: sqlite3.Connection) -> None:
-        required = {"checksum_sha256", "checksum_status", "rows_validated"}
+        required = {
+            "checksum_sha256",
+            "checksum_status",
+            "rows_validated",
+            "attempt_id",
+        }
         if required <= self._table_columns(conn, "archive_files"):
             return
         with conn:
@@ -634,6 +641,8 @@ class MarketDataStore:
                 conn.execute(
                     "ALTER TABLE archive_files ADD COLUMN rows_validated INTEGER"
                 )
+            if "attempt_id" not in columns:
+                conn.execute("ALTER TABLE archive_files ADD COLUMN attempt_id TEXT")
 
     def record_microstructure_capture(self, payload: Mapping[str, object]) -> int:
         """Persist one immutable L2 capture manifest and its per-symbol evidence."""
@@ -1657,6 +1666,7 @@ class MarketDataStore:
         interval: str,
         period: str,
         started_at_ms: int | None = None,
+        attempt_id: str | None = None,
     ) -> bool:
         """Record an archive attempt within its retained series and period.
 
@@ -1667,9 +1677,11 @@ class MarketDataStore:
             interval: Destination candle interval.
             period: Known archive date or month.
             started_at_ms: Optional explicit attempt start in epoch milliseconds.
+            attempt_id: Optional identity used to fence later writes for this import.
 
         Returns:
-            True when the attempt starts. False leaves a conflicting receipt intact.
+            True when the attempt starts. False leaves a conflicting or owned
+            receipt intact.
         """
         timestamp = self._now_ms() if started_at_ms is None else int(started_at_ms)
         conn = self.connect()
@@ -1678,25 +1690,49 @@ class MarketDataStore:
             INSERT INTO archive_files(
                 url, symbol, market_type, interval, period, status, rows_inserted,
                 bytes_downloaded, sha256, checksum_sha256, checksum_status, error,
-                started_at_ms, completed_at_ms
+                started_at_ms, completed_at_ms, attempt_id
             )
-            VALUES (?, ?, ?, ?, ?, 'started', 0, 0, '', '', 'unverified', '', ?, NULL)
+            VALUES (?, ?, ?, ?, ?, 'started', 0, 0, '', '', 'unverified', '', ?, NULL, ?)
             ON CONFLICT(url) DO UPDATE SET
                 status='started',
                 period=COALESCE(NULLIF(archive_files.period, ''), excluded.period),
                 error='',
                 started_at_ms=excluded.started_at_ms,
-                completed_at_ms=NULL
+                completed_at_ms=NULL,
+                attempt_id=excluded.attempt_id
             WHERE archive_files.symbol = excluded.symbol
               AND archive_files.market_type = excluded.market_type
               AND archive_files.interval = excluded.interval
               AND (archive_files.period = '' OR excluded.period = ''
                    OR archive_files.period = excluded.period)
+              AND (archive_files.status <> 'started' OR archive_files.attempt_id IS NULL
+                   OR excluded.attempt_id IS NOT NULL)
             """,
-            (url, symbol.upper(), market_type, interval, period, timestamp),
+            (url, symbol.upper(), market_type, interval, period, timestamp, attempt_id),
         )
         conn.commit()
         return cursor.rowcount == 1
+
+    @contextmanager
+    def archive_write_transaction(self, url: str, attempt_id: str) -> Iterator[bool]:
+        """Check archive ownership under the same reservation as the next write.
+
+        Args:
+            url: Exact archive ZIP URL used by the receipt.
+            attempt_id: Identity supplied when the importer started.
+
+        Yields:
+            Whether the attempt owns the current started receipt. One guarded
+            write may commit the reservation.
+        """
+        conn = self.connect()
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT 1 FROM archive_files WHERE url = ? AND attempt_id = ? AND status = 'started'",
+                (url, attempt_id),
+            ).fetchone()
+            yield row is not None
 
     def complete_archive_file(
         self,
@@ -1711,7 +1747,8 @@ class MarketDataStore:
         checksum_status: str = "unverified",
         error: str = "",
         completed_at_ms: int | None = None,
-    ) -> None:
+        attempt_id: str | None = None,
+    ) -> bool:
         """Record the outcome and checksum evidence of an archive attempt.
 
         Args:
@@ -1725,9 +1762,14 @@ class MarketDataStore:
             checksum_status: Outcome of the ZIP checksum comparison.
             error: Error detail to retain with a failed attempt.
             completed_at_ms: Optional explicit completion in epoch milliseconds.
+            attempt_id: Identity of the importer allowed to record this outcome.
+
+        Returns:
+            True when the receipt accepts the outcome, or False when ownership differs.
         """
         timestamp = self._now_ms() if completed_at_ms is None else int(completed_at_ms)
-        self.connect().execute(
+        conn = self.connect()
+        cursor = conn.execute(
             """
             UPDATE archive_files
             SET status = ?,
@@ -1739,7 +1781,7 @@ class MarketDataStore:
                 checksum_status = ?,
                 error = ?,
                 completed_at_ms = ?
-            WHERE url = ?
+            WHERE url = ? AND attempt_id IS ? AND (attempt_id IS NULL OR status = 'started')
             """,
             (
                 status,
@@ -1752,9 +1794,11 @@ class MarketDataStore:
                 str(error or ""),
                 timestamp,
                 url,
+                attempt_id,
             ),
         )
-        self.connect().commit()
+        conn.commit()
+        return cursor.rowcount == 1
 
     def archive_file_status(self, url: str) -> str | None:
         row = self.connect().execute(
