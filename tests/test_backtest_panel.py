@@ -637,6 +637,30 @@ def test_run_panel_uses_neutral_baseline_for_corrupt_model_file(
     assert path.read_bytes() == contents
 
 
+def test_run_panel_uses_neutral_baseline_when_model_path_is_a_directory(
+    tmp_path: Path,
+) -> None:
+    model_dir = tmp_path / "selected-model.json"
+    model_dir.mkdir()
+    retained = model_dir / "retained.txt"
+    retained.write_text("operator data", encoding="utf-8")
+    reports = tmp_path / "reports"
+    report = run_panel(
+        BacktestRequest(
+            interval="1m", model_path=str(model_dir), compute_backend="cpu"
+        ),
+        StrategyConfig(),
+        candles_loader=lambda _: _synthetic_candles(),
+        report_dir=reports,
+    )
+
+    assert report.model_loaded is False
+    assert report.model_path_resolved == model_dir.as_posix()
+    assert report.rows_used > 0
+    assert (reports / report.filename).is_file()
+    assert retained.read_text(encoding="utf-8") == "operator data"
+
+
 def test_run_panel_rejects_nonfinite_computed_model_scores(tmp_path: Path) -> None:
     strategy = StrategyConfig()
     model = _zero_model(len(strategy.enabled_features))
@@ -1142,6 +1166,37 @@ def test_estimated_candle_count_uses_one_second_windows() -> None:
         interval="1s", market_type="spot", start_ms=12_000, end_ms=17_750
     )
     assert estimated_candle_count(request) == 5
+
+
+@pytest.mark.parametrize(
+    ("epoch_ms", "expected"),
+    [
+        (-62135596799999, "0001-01-01T00:00:00.001000+00:00"),
+        (-1, "1969-12-31T23:59:59.999000+00:00"),
+        (1.25, "1970-01-01T00:00:00.001250+00:00"),
+        (1796424000001, "2026-12-04T22:40:00.001000+00:00"),
+        (253402300799999, "9999-12-31T23:59:59.999000+00:00"),
+    ],
+)
+def test_report_catalog_formats_retained_epoch_milliseconds_exactly(
+    tmp_path: Path, epoch_ms: int | float, expected: str
+) -> None:
+    path = tmp_path / "backtest_clock.json"
+    path.write_text(json.dumps({"finished_at_ms": epoch_ms}), encoding="utf-8")
+
+    assert [listing.created_at for listing in list_reports(tmp_path)] == [expected]
+
+
+@pytest.mark.parametrize("field", ["tag", "interval", "market_type"])
+def test_report_catalog_skips_container_metadata(tmp_path: Path, field: str) -> None:
+    valid = tmp_path / "backtest_01.json"
+    malformed = tmp_path / "backtest_02.json"
+    valid.write_text(json.dumps({"request": {"tag": "retained"}}), encoding="utf-8")
+    original = json.dumps({"request": {field: {"value": "invalid"}}})
+    malformed.write_text(original, encoding="utf-8")
+
+    assert [listing.path for listing in list_reports(tmp_path)] == [valid]
+    assert malformed.read_text(encoding="utf-8") == original
 
 
 def test_report_catalog_keeps_valid_reports_when_metadata_is_malformed(tmp_path):

@@ -124,6 +124,11 @@ def load_artifact_preview(path: Path) -> str:
         return f"{path.name} [invalid runtime]"
     symbol = payload.get("symbol") or runtime.get("symbol", "-")
     market = payload.get("market") or runtime.get("market_type", "-")
+    if any(
+        isinstance(value, (dict, list))
+        for value in (command, timestamp, symbol, market)
+    ):
+        return f"{path.name} [invalid metadata]"
     return (
         f"{path.name} command={command} symbol={symbol} market={market} ts={timestamp}"
     )

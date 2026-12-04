@@ -92,6 +92,28 @@ def test_artifact_preview_rejects_nonobject_runtime(tmp_path, runtime) -> None:
     assert load_artifact_preview(path) == "malformed.json [invalid runtime]"
 
 
+@pytest.mark.parametrize("field", ["command", "symbol", "market", "timestamp"])
+def test_artifact_preview_rejects_container_metadata(tmp_path, field: str) -> None:
+    path = tmp_path / "malformed.json"
+    original = json.dumps({field: ["invalid"]})
+    path.write_text(original, encoding="utf-8")
+
+    assert load_artifact_preview(path) == "malformed.json [invalid metadata]"
+    assert path.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("field", ["symbol", "market_type"])
+def test_artifact_preview_rejects_container_runtime_metadata(
+    tmp_path, field: str
+) -> None:
+    path = tmp_path / "malformed.json"
+    path.write_text(
+        json.dumps({"runtime": {field: {"value": "invalid"}}}), encoding="utf-8"
+    )
+
+    assert load_artifact_preview(path) == "malformed.json [invalid metadata]"
+
+
 @pytest.mark.parametrize(
     ("runtime", "environment"),
     [

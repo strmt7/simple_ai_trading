@@ -642,3 +642,16 @@ operator files.
 | Primary source captured December 4 | HTTP | Retained response SHA-256 |
 | --- | --- | --- |
 | Python 3.14 codecs reference | 200 | `ad0480909f7736a234803944414cf54b2faea9434883d486915f9b323a8ab78f` |
+
+## Read complete test cases incrementally
+
+The Python 3.14 ElementTree reference says incremental parsing can
+report a start event before the children of an element are populated.
+A complete JUnit case is available on its end event. The CI summary
+counts that completed case and removes its element from the parent.
+This retains all outcome fields while releasing the parsed subtree.
+[Python ElementTree reference](https://docs.python.org/3.14/library/xml.etree.elementtree.html#xml.etree.ElementTree.iterparse)
+
+| Primary source captured December 4 | HTTP | Retained response SHA-256 |
+| --- | --- | --- |
+| Python 3.14 ElementTree reference | 200 | `7dc59f99e63f4e5f0ea406e09500d4268356f345166a8aa7a6444eb6df328874` |

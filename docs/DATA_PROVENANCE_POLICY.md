@@ -390,6 +390,11 @@ keeps its original bytes when a damaged database is
 present and a public refresh succeeds.
 [Installed API budget verification](review/2026-12-02/runtime-architecture/review.md#read-api-budget-snapshots-through-the-base-cli)
 
+Saved API budget samples require finite JSON values. A damaged newest
+sample is unavailable and remains in the store for diagnosis. A rejected
+new sample leaves an unopened database untouched.
+[Finite budget verification](review/2026-12-02/runtime-architecture/review.md#require-finite-numbers-in-saved-api-budget-samples)
+
 Usage and limit counters keep their exact nonnegative integers. Each
 counter window has a positive interval. Compact output selects the
 tightest measured window by its exact remaining fraction. Unavailable

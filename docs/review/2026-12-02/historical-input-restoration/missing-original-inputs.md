@@ -658,3 +658,30 @@ or yield section.
 | Ordered Python source manifest | `e294ec43342ce6c5266e93116a0c75903976641bf47254e845d30f0477543f00` |
 | Ordered eager local import edges | `f06b93cb3ffece920439c82e10fdc783c53c49162d63c6631dc67763ca2b1c50` |
 | Public function and method documentation inventory | `7dcdee9dc905baac6bc4f973ee65d234a2b448220ec297eb1f421b84002ca939` |
+
+## CPU verification after local JSON and feature contract changes
+
+Source Python 3.13 at `27ef66b777669188050a4ae62340d5d3612a68cc`
+completed 12,885 cases across 1,013 test paths and eight groups. It
+reported 12,797 passes, 80 skips, eight original-input failures and
+zero errors. The failed identities and the ordered test paths matched
+the preceding local checkpoint. The generated Windows command
+contract matched the CLI parser.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/27ef66b777669188050a4ae62340d5d3612a68cc)
+
+Locked Python 3.11.18 compiled 2,222 files with 1,091,588 Python
+lines. The eager import inventory found 618 application modules
+and 2,443 edges with zero unresolved targets or cycles. The public
+inventory counted 5,014 functions and methods across 611 modules.
+Of these, 3,213 lacked docstrings, 2,824 with inputs lacked an
+argument section and 4,105 with an annotated value lacked a return
+or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `3fe6e00cfaf5b54f11ff8ab75cf8359aa9c71e63fbc74eacc4c3058a66f97c96` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `822ce2134413f09a410667202e8a393624e6ffa72aedcf20f5806873e075b2a7` |
+| Ordered Python source manifest | `ba23678db8db5ef66c32b9857b4de5d6ec7405727128057899026a19c785d385` |
+| Ordered eager local import edges | `407dfc2a33731320cb5959a1b4f2d1fe25859dc535fdf987303cb6c25ebec551` |
+| Public function and method documentation inventory | `c50278a4e5f51effab72f7b5537ed0f78315c91719c0fe3ccc3a51ffc688b108` |

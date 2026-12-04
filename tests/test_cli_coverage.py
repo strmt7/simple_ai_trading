@@ -2236,14 +2236,20 @@ def test_api_budget_refresh_survives_an_unreadable_cache(
     assert db.read_bytes() == damaged
 
 
-@pytest.mark.parametrize("damage", ["invalid-json", "nested-array"])
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param("{broken", id="invalid-json"),
+        pytest.param("[" * 20_000 + "null" + "]" * 20_000, id="nested-array"),
+        pytest.param('{"retry_after_seconds":NaN}', id="nan"),
+        pytest.param('{"lines":[{"remaining":-Infinity}]}', id="infinity"),
+        pytest.param('{"retry_after_seconds":1e400}', id="overflow"),
+    ],
+)
 def test_api_budget_cached_only_skips_the_unusable_latest_snapshot(
-    tmp_path: Path, monkeypatch, capsys, damage
+    tmp_path: Path, monkeypatch, capsys, broken: str
 ) -> None:
     db = tmp_path / "market.sqlite"
-    broken = (
-        "{broken" if damage == "invalid-json" else "[" * 20_000 + "null" + "]" * 20_000
-    )
     with MarketDataStore(db) as store:
         store.insert_api_rate_limit_snapshot(
             "binance", "spot", {"generated_at_ms": 1}, ts_ms=1

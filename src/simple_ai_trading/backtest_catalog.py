@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 
 DEFAULT_BACKTEST_REPORT_DIR = Path("data/backtests")
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 @dataclass
@@ -43,6 +44,7 @@ def list_reports(report_dir: Path = DEFAULT_BACKTEST_REPORT_DIR) -> list[PanelLi
 
     Returns:
         Report metadata in reverse filename order. A missing directory is empty.
+        Timestamps use UTC and retain integer milliseconds exactly.
         An unreadable or malformed report leaves other reports available.
     """
     if not report_dir.exists():
@@ -60,15 +62,20 @@ def list_reports(report_dir: Path = DEFAULT_BACKTEST_REPORT_DIR) -> list[PanelLi
                 float,
             ):
                 continue
-            created_at = datetime.fromtimestamp(finished_at_ms / 1000, tz=timezone.utc)
+            created_at = _UTC_EPOCH + timedelta(milliseconds=finished_at_ms)
         except (OSError, ValueError, OverflowError, RecursionError):
+            continue
+        tag = request.get("tag")
+        interval = request.get("interval")
+        market = request.get("market_type")
+        if any(isinstance(value, (dict, list)) for value in (tag, interval, market)):
             continue
         listings.append(
             PanelListing(
                 path=path,
-                tag=str(request.get("tag") or ""),
-                interval=str(request.get("interval") or ""),
-                market=str(request.get("market_type") or ""),
+                tag=str(tag or ""),
+                interval=str(interval or ""),
+                market=str(market or ""),
                 created_at=created_at.isoformat(),
             )
         )

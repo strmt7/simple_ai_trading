@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `e0f9ebae` passed 12,790 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-consistent-market-health-reads) |
+| Local Linux | `27ef66b7` passed 12,797 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-local-json-and-feature-contract-changes) |
 | Hosted Linux | `6c8d39a9` passed 12,816 tests with 99 skips, eight matching original-input failures and zero errors. All 36 changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47436593801/job/145407699592) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `e0f9ebae` passed the hosted Windows native UI and recovery job, including the portable candidate and installation teardown. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47440032659/job/145421583097) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47440032659/job/145421582916) |
@@ -65,8 +65,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,221 tracked Python files at `e0f9ebae`.
-Its top-level application import inventory found 617 modules and 2,442
+Locked Python 3.11.18 compiled all 2,222 tracked Python files at `27ef66b7`.
+Its top-level application import inventory found 618 modules and 2,443
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -81,8 +81,8 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `e0f9ebae` documentation inventory found 5,014 publicly named module
-functions and direct methods of public top-level classes across 610
+The `27ef66b7` documentation inventory found 5,014 publicly named module
+functions and direct methods of public top-level classes across 611
 application modules. Of these, 3,213 had no docstring, 2,824 accepted
 arguments without an `Args` section and 4,105 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
@@ -135,6 +135,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    terminology and the staged portable-path check. For broad acceptance retain
    the exact JUnit counts, changed-line gate and the CI job for the published
    revision. Inspect direct failures in the full artifacts as needed.
+   Reconcile the compact summary against the full report and the previous
+   exact failure identities.
+   [Streaming summary verification](review/2026-12-02/runtime-architecture/review.md#stream-completed-test-cases-into-the-ci-summary)
    For a failed manual Windows beta validation, retrieve the dedicated
    evidence artifact when a report was generated. Compare its failure
    identity digest with the known historical set and inspect the Windows job
@@ -1009,7 +1012,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Check the dashboard reads the visible report summaries only and
    continues to display an unreadable label for a failed decode.
    Rehearse cached-only API budget reporting with a damaged newest
-   row and verify an explicit refresh skips the old cache.
+   row and verify an explicit refresh skips the old cache. Include a
+   nonfinite amount and compare both retained rows after the read.
+   [Finite budget snapshots](review/2026-12-02/runtime-architecture/review.md#require-finite-numbers-in-saved-api-budget-samples)
    [Dashboard previews](review/2026-12-02/runtime-architecture/review.md#read-only-visible-dashboard-reports) · [Budget observations](review/2026-12-02/runtime-architecture/review.md#preserve-an-unreadable-api-budget-snapshot)
    Reopen a valid marked UTF-8 report in its catalogue and dashboard.
    Replay a marked candle file and confirm the readers preserve its stored
@@ -1017,6 +1022,12 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify the ordinary input diagnostic and the panel's neutral fallback.
    Start the installed configuration scope with feature construction blocked.
    Check feature order and the compatibility imports.
+   Pair a valid report with one containing structured display metadata.
+   A malformed field should leave its neighbors readable. Check exact
+   UTC report clocks near the supported calendar bounds. Select an
+   unreadable optional model and confirm the installed command warns
+   and records the neutral baseline.
+   [Metadata verification](review/2026-12-02/runtime-architecture/review.md#qualify-displayed-metadata-before-formatting-retained-reports) · [Exact report clocks](review/2026-12-02/runtime-architecture/review.md#preserve-exact-utc-milliseconds-in-the-report-catalogue) · [Optional model rehearsal](review/2026-12-02/runtime-architecture/review.md#keep-the-panel-available-when-an-optional-model-cannot-be-read)
    [Local JSON verification](review/2026-12-02/runtime-architecture/review.md#read-local-json-exports-with-a-utf-8-byte-order-mark) · [Model fallback](review/2026-12-02/runtime-architecture/review.md#preserve-candle-and-model-diagnostics-when-the-decoder-stops) · [Configuration import verification](review/2026-12-02/runtime-architecture/review.md#load-feature-configuration-without-feature-construction)
 2. Exercise all operator pages with intended configuration and profile
    bindings. Check clear states for stale or unavailable telemetry, pending
@@ -1051,7 +1062,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    remaining failure path. Reopen changed ranges and affected call sites.
    Cover tests and packaging assertions against the same implementation.
    Record provenance checks for retained evidence and artifact inspection
-   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges)
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges) · [Report metadata and budget ranges](review/2026-12-02/runtime-architecture/review.md#report-metadata-and-budget-source-ranges)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 

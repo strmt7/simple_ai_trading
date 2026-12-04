@@ -244,14 +244,15 @@ def _load_panel_model(
         loader: Reader for the selected artifact.
 
     Returns:
-        The loaded model, if usable, and the requested path, if provided.
+        The loaded model and requested path. An unavailable model returns
+        None for the model and retains the path for the operator warning.
     """
     if not path:
         return None, None
     resolved = Path(path)
     try:
         return loader(resolved), resolved.as_posix()
-    except (FileNotFoundError, ModelLoadError, json.JSONDecodeError):
+    except (OSError, ModelLoadError, json.JSONDecodeError):
         return None, resolved.as_posix()
 
 
@@ -275,7 +276,8 @@ def run_panel(
         clock: UTC epoch seconds for candle admission and report timing.
 
     Returns:
-        The completed report with its published filename.
+        The completed report with its published filename. An unavailable
+        optional model uses the neutral baseline and leaves model_loaded false.
 
     Raises:
         ValueError: The request, input data, model feature contract or report

@@ -4199,3 +4199,106 @@ modules.
 | `src/simple_ai_trading/features.py` 17–23 | `93225bb098bef352521011be7cc10d619b7dd654` | Existing public feature registry imports reference the same objects. |
 | `src/simple_ai_trading/config.py` line 18 | `d8ea7cf9c4a902452ea7c5364fc201ae328229b4` | Saved settings import the lightweight selection function. |
 | `src/simple_ai_trading/types.py` line 26 | `30bd9df2b4f55351b73026d8cfff47da5f984744` | Runtime and strategy types use the lightweight feature registry. |
+
+## Qualify displayed metadata before formatting retained reports
+
+The dashboard formats scalar command, time, symbol and market fields.
+A selected object or array receives an invalid metadata label. The
+backtest catalogue skips a report with an object or array in its tag,
+interval or market field and keeps the other listings accessible.
+
+The previous implementation failed nine focused cases. On Python
+3.14.10, a synthetic value nested 20,000 levels produced 40,049
+characters in one preview and 40,004 in one catalogue tag. The
+updated dashboard returned its 32-character diagnostic. The
+catalogue retained the neighboring valid report. A separate report
+with the same deeply nested value in an unrelated field remained
+readable. All original bytes kept their digest.
+
+## Preserve exact UTC milliseconds in the report catalogue
+
+The catalogue adds the stored millisecond value to the UTC epoch.
+Integer clocks retain their millisecond value at the limits of the
+supported calendar. Legacy fractional values retain their supported
+subsecond precision and the timestamp keeps its UTC offset notation.
+[Python datetime evidence](research.md#exact-utc-evidence-clocks)
+
+Verify epoch-adjacent clocks, a recent timestamp, a fractional
+millisecond and bounded timestamps in years 1 and 9999. The previous
+float-seconds conversion shifted both distant clocks. The original
+report payloads remain available for review.
+
+## Keep the panel available when an optional model cannot be read
+
+The panel uses its neutral baseline after an operating-system read
+failure for an explicitly selected optional model. It retains the
+selected path and sets `model_loaded` to false. The command warns the
+operator before displaying the report. Candle and report I/O still
+follow the ordinary command failure path.
+
+Point the installed command at a directory in place of a model.
+Confirm the report is emitted, the warning names the requested path,
+and the original directory and its files stay intact. The old panel
+raised `IsADirectoryError` on this fixture. The installed command
+published a neutral report using 38 feature rows.
+[Decoder failure rehearsal](#preserve-candle-and-model-diagnostics-when-the-decoder-stops)
+
+## Stream completed test cases into the CI summary
+
+The CI summary consumes complete test case elements and discards
+each processed subtree. Counts, failure groups and the digest of
+exact case identities stay byte-identical. The failure digest
+still sorts every failed identity before hashing.
+[Python incremental XML evidence](research.md#read-complete-test-cases-incrementally)
+
+Rehearse the summary on the retained 12,878-case CPU report.
+On source Python 3.13, seven alternating samples measured median
+peak traced allocations of 7,451,577 bytes before the change and
+148,369 bytes afterward. Locked Python 3.11 and Python 3.14 emitted
+the exact same console JSON and report file as the preceding tool.
+
+## Require finite numbers in saved API budget samples
+
+An API budget snapshot writer rejects nonfinite amounts before
+opening the database. When the newest retained budget contains
+nonfinite constants or a float outside the finite range, cached-only
+reporting returns its empty result. The original row stays available
+for reconciliation. Raw provider observations retain their existing
+decoding policy.
+[Python JSON number handling](https://docs.python.org/3.14/library/json.html#infinite-and-nan-number-values)
+
+Write a usable prior budget. Insert the newest budget and substitute
+a retained NaN, negative infinity, or `1e400` value at the SQLite
+boundary. Verify the cached-only command returns an empty object and
+both rows retain their original values. Attempt a new nonfinite
+write on an unopened file and verify it raises before creating the
+database. Follow with a finite sample and confirm it round-trips.
+
+The combined scope passed 63 cases each on source Python 3.13 and
+locked Python 3.11, and 61 application cases on installed Python
+3.14. All 35 changed executable application and tool lines had
+coverage. The source distribution and wheel agreed on 618 modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f9b459789116adefef294f12bea59cb820b26bf9c83a6e7f2c67ab760907e2f8` |
+| Locked JUnit | `516bd6e1824027b4591e2cdd2fe3459ea6e0f045c380e0c4243365c9b5ba8c92` |
+| Installed JUnit | `a2e57501805dda68898cbcecdb5bb862dc58df53d5a1bdc1b930e694fc28c52d` |
+| Installed directory-as-model rehearsal | `35d0df390a215e2979ea9e0cf21a7670cf14fd46676303ad32fac96f038f435a` |
+| Python 3.14 nested report rehearsal | `33514395f50c7a3445f86c0f94c308f1ae09f4ae0d836ed4dd4f00e0cd7e9d7f` |
+| Streaming summary receipt | `dfe105036342d54e312181c11ada239e62d80198419b4fa84de5dd1ae051bbc8` |
+| Byte-identical CI summary | `926088cea0c7785e31f47b86028a81b6d2cbb1327412435e62e7b0975cced454` |
+| Previous API budget behavior JUnit | `003456205b4f4a547a685a67be448d32fecd14edb1ff035afe447eb3e33b96f2` |
+| Installed cached-only budget rehearsal | `6c51ede4ba037ff748d47aa7d27920db6ebc1571db4516241df1bfc9857fc189` |
+| Wheel | `8cc195f8bc504bdd4035aaa5622379e5cd25948f8d64fad541c318e6c333ab5c` |
+| Source distribution | `5375ea8115995d8974a7298fda24f0bd8af7c436b6b4216853d1226d02cf5a0d` |
+
+## Report metadata and budget source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/dashboard.py` 105–134 | `ada0ead5e08ba2830b827919d0eb3c3a8efb87e7` | The preview labels invalid selected metadata before interpolating a display field. |
+| `src/simple_ai_trading/backtest_catalog.py` 10–82 | `5d36bf159fd10b4e3e0a5884572736acb9274791` | Listings retain exact UTC milliseconds and skip invalid metadata independently per report. |
+| `src/simple_ai_trading/backtest_panel.py` 236–284 | `4bac2d920a3376d4bc6fb744e78e2dbca9a4e7c9` | The optional model reader returns a neutral fallback after an I/O failure and retains the selected path. |
+| `tools/summarize_pytest_results.py` 18–77 | `61cb976790c2784056ca5d73de66a0ee28634e09` | Complete cases contribute identical counts and digests while their XML subtrees are released. |
+| `src/simple_ai_trading/market_store.py` 423–467, 2123–2192 | `9fca1e1da67311ed93bad785d56c1504167dedf8` | Budget admissions require finite JSON. The read-only diagnostic retains damaged original evidence. |

@@ -404,6 +404,28 @@ def test_snapshot_writers_reject_noninteger_clocks(
         assert store.latest_top_of_book("BTCUSDC", "spot") is None
 
 
+def test_budget_snapshot_rejects_nonfinite_amounts_before_opening_database(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "unopened.sqlite"
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError):
+            store.insert_api_rate_limit_snapshot(
+                "binance", "spot", {"lines": [{"remaining": float("inf")}]}, ts_ms=1
+            )
+
+        assert not path.exists()
+        finite = {"retry_after_seconds": 0.5, "lines": [{"remaining": 1200}]}
+        assert (
+            store.insert_api_rate_limit_snapshot("binance", "spot", finite, ts_ms=1)
+            == 1
+        )
+        assert store.latest_api_rate_limit_snapshot() == finite
+    finally:
+        store.close()
+
+
 def test_top_of_book_requires_both_sides(tmp_path: Path) -> None:
     with MarketDataStore(tmp_path / "market.sqlite") as store:
         with pytest.raises(ValueError, match="missing numeric askQty"):

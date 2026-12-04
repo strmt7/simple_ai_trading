@@ -420,11 +420,32 @@ class DerivativesArchiveFileRecord:
         return asdict(self)
 
 
-def _decode_snapshot_payload(row: sqlite3.Row | None) -> object:
+def _finite_snapshot_number(text: str) -> float:
+    """Decode a numeric token from an API budget snapshot.
+
+    Args:
+        text: A JSON float or nonstandard numeric constant.
+
+    Returns:
+        The finite floating-point value.
+
+    Raises:
+        ValueError: The value is invalid or outside the finite float range.
+    """
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("API budget snapshot numbers must be finite")
+    return value
+
+
+def _decode_snapshot_payload(
+    row: sqlite3.Row | None, *, finite_numbers: bool = False
+) -> object:
     """Decode the latest retained JSON observation.
 
     Args:
         row: Selected SQLite row with a payload_json value, or None.
+        finite_numbers: Reject nonfinite values and overflowing decimal numbers.
 
     Returns:
         The decoded value or None when the observation is missing or undecodable.
@@ -432,7 +453,15 @@ def _decode_snapshot_payload(row: sqlite3.Row | None) -> object:
     if row is None:
         return None
     try:
-        return json.loads(str(row["payload_json"]))
+        options = (
+            {
+                "parse_float": _finite_snapshot_number,
+                "parse_constant": _finite_snapshot_number,
+            }
+            if finite_numbers
+            else {}
+        )
+        return json.loads(str(row["payload_json"]), **options)
     except (ValueError, RecursionError):
         return None
 
@@ -2111,14 +2140,15 @@ class MarketDataStore:
             One for a new or changed observation, or zero for an exact replay.
 
         Raises:
-            ValueError: The capture clock is invalid.
-            TypeError: The payload cannot be represented as JSON.
+            ValueError: The clock is invalid or the payload is not finite JSON.
+            TypeError: The payload contains a value that JSON cannot represent.
         """
         timestamp = (
             self._now_ms()
             if ts_ms is None
             else parse_market_integer(ts_ms, field="rate-limit snapshot time")
         )
+        encoded = json.dumps(dict(payload), sort_keys=True, allow_nan=False)
         before_changes = self.connect().total_changes
         self.connect().execute(
             """
@@ -2128,7 +2158,7 @@ class MarketDataStore:
                 payload_json=excluded.payload_json
             WHERE api_rate_limit_snapshots.payload_json IS NOT excluded.payload_json
             """,
-            (provider, market_type, timestamp, json.dumps(dict(payload), sort_keys=True)),
+            (provider, market_type, timestamp, encoded),
         )
         self.connect().commit()
         return max(0, self.connect().total_changes - before_changes)
@@ -2146,7 +2176,7 @@ class MarketDataStore:
 
         Returns:
             The retained limit fields, or None when the latest observation
-            is missing or its JSON payload cannot be decoded as an object.
+            is missing or its payload cannot be decoded as a finite JSON object.
         """
         row = self.connect().execute(
             """
@@ -2158,7 +2188,7 @@ class MarketDataStore:
             """,
             (provider, market_type),
         ).fetchone()
-        payload = _decode_snapshot_payload(row)
+        payload = _decode_snapshot_payload(row, finite_numbers=True)
         return payload if isinstance(payload, dict) else None
 
     def begin_archive_file(
