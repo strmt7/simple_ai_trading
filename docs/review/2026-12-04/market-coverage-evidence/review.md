@@ -941,3 +941,33 @@ modules from the source distribution.
 | Wheel SHA-256 | `ed2a4d5541b66b602f8941dfb5d3cb0efcb4a902c7c1de40a608427f50b5b8f7` |
 | Source distribution SHA-256 | `cf5a529865611cc16ef6db4aa2f4df35feb3fc370d508eccf7b6bebcec4622a6` |
 | Archive ingestion blob | `e3fdc8689bce5aa75224e478080e3737ae858dfb` |
+
+## Validate canonical archive paths
+
+A first import of a canonical Binance ZIP checks its market, symbol,
+product, interval and calendar period against the request before
+enrolling a receipt or downloading bytes. A published monthly kline
+uses `1mo` in its archive directory and filename while retaining the
+exchange interval `1M` in the store.
+[Binance Public Data kline naming](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#klines)
+
+1. Use a fresh store and request the same verified ZIP with a different
+   symbol, market, interval or product. Confirm no download, receipt or
+   candle reaches the store.
+2. Verify that a missing date and an impossible calendar date are both
+   rejected before download.
+3. Use a local bucket listing and matching monthly ZIP to verify the
+   `1mo` listing prefix, filename and checksum. Inspect the retained
+   `1M` series and archived calendar month.
+
+All seven cases failed on the parent. Source Python 3.13, locked Python
+3.11 and installed Python 3.14 each passed 165 tests. All 19 changed
+executable lines were covered. Wheel and source distribution matched
+615 application modules.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Binance documentation capture SHA-256 | `f8203ebe91881c2903ed9470b983194d8a73618db687c5a3c2b8621fe47a410c` |
+| Wheel SHA-256 | `22140a3359a556326d45c056228dd6a69aa694380bea686391c4d7c6a8557044` |
+| Source distribution SHA-256 | `c98b1b4ec5fa1df02f82efaac3eb28bc27649833f524c1be192d5175cc0c2c04` |
+| Archive ingestion blob | `166a4590c484939013806492401cc3ecec9c3012` |

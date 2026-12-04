@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `fb22b440` passed 12,337 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
+| Local Linux | `5ed137d9` passed 12,375 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
 | Hosted Linux | `fb22b440` passed 12,370 tests with 99 skips, eight exact original-input failures and zero errors. Its failure digest matches the local CPU checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47315923648/job/144989133027) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `fb22b440` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47315923648/job/144989133433) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47315923648/job/144989133352) |
@@ -593,6 +593,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    initial lookup. Verify a conflicting symbol or period stops before a
    download and retains the completed receipt.
    [Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
+   Request a canonical archive with a different series, product or
+   invalid date in a fresh store. Confirm no download or enrollment occurs.
+   List and ingest a monthly `1mo` ZIP into the `1M` series.
+   [Canonical archive verification](review/2026-12-04/market-coverage-evidence/review.md#validate-canonical-archive-paths)
    Replace an import with a same-scope attempt during its download and
    immediately before completion. Compare the retained raw trades,
    candles and receipt against the replacement's recorded bytes.

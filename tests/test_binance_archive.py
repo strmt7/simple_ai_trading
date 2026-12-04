@@ -947,6 +947,107 @@ def test_replaced_archive_attempt_leaves_the_new_generation_intact(
     )
 
 
+@pytest.mark.parametrize(
+    ("filename", "overrides"),
+    [
+        ("BTCUSDC-1s-2026-01-01.zip", {"symbol": "ETHUSDC"}),
+        ("BTCUSDC-1s-2026-01-01.zip", {"interval": "1m"}),
+        ("BTCUSDC-1s-2026-01-01.zip", {"market_type": "futures"}),
+        ("BTCUSDC-1s-2026-01-01.zip", {"data_type": "aggTrades"}),
+        ("BTCUSDC-1s.zip", {}),
+        ("BTCUSDC-1s-2026-02-30.zip", {}),
+    ],
+    ids=[
+        "symbol",
+        "interval",
+        "market",
+        "archive-kind",
+        "missing-date",
+        "invalid-date",
+    ],
+)
+def test_ingest_rejects_initial_canonical_archive_scope_conflict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    overrides: dict[str, str],
+) -> None:
+    url = f"https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/{filename}"
+    fixture = tmp_path / "source.zip"
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            "BTCUSDC-1s-2026-01-01.csv",
+            "1767225600000,100,101,99,100,1,1767225600999,100,1\n",
+        )
+    checksum = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    downloads: list[str] = []
+
+    def fake_download(archive_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        downloads.append(archive_url)
+        return fixture, fixture.stat().st_size, checksum
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: checksum
+    )
+    request = {
+        "symbol": "BTCUSDC",
+        "interval": "1s",
+        "market_type": "spot",
+        "data_type": "klines",
+        **overrides,
+    }
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        assert store.archive_files() == []
+        result = ingest_archive_url(store, url=url, require_checksum=True, **request)
+        assert downloads == []
+        assert result.status == "error"
+        assert "archive URL belongs to a different series or period" in result.error
+        assert store.archive_files() == []
+        assert store.candle_series() == []
+
+
+def test_native_monthly_kline_paths_keep_the_exchange_interval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = "data/spot/monthly/klines/BTCUSDC/1mo/BTCUSDC-1mo-2026-01.zip"
+    url = f"https://data.binance.vision/{key}"
+    requests: list[str] = []
+
+    def load_listing(listing_url: str) -> str:
+        requests.append(listing_url)
+        return f"<ListBucketResult><Contents><Key>{key}</Key></Contents></ListBucketResult>"
+
+    series = {"symbol": "BTCUSDC", "interval": "1M"}
+    assert archive_file_url(**series, period="2026-01") == url
+    (item,) = list_archive_items(**series, html_loader=load_listing)
+    assert item.url == url
+    assert requests[0].endswith("BTCUSDC%2F1mo%2F")
+    fixture = tmp_path / "monthly.zip"
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            "BTCUSDC-1mo-2026-01.csv",
+            "1767225600000,100,101,99,100,1,1769903999999,100,1\n",
+        )
+    digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda _url, *, timeout: (fixture, fixture.stat().st_size, digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        result = ingest_archive_url(
+            store, url=item.url, require_checksum=True, **series
+        )
+        assert result.status == "complete"
+        assert result.interval == "1M"
+        assert result.period == "2026-01"
+        assert store.coverage("BTCUSDC", "spot", "1M").count == 1
+
+
 def test_ingest_archive_url_rejects_disabled_required_verification(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1148,7 +1249,13 @@ def test_ingest_archive_url_checks_the_stated_utc_period_before_writing_rows(
     with MarketDataStore(tmp_path / "archive-period.sqlite") as store:
         result = ingest_archive_url(
             store,
-            url=f"https://data.binance.vision/data/spot/daily/{data_type}/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip",
+            url=archive_file_url(
+                symbol="BTCUSDC",
+                interval="1s",
+                data_type=data_type,
+                cadence="daily",
+                period="2026-01-01",
+            ),
             symbol="BTCUSDC",
             interval="1s",
             data_type=data_type,

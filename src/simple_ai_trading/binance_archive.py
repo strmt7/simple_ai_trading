@@ -113,6 +113,18 @@ def _normalize_archive_data_type(data_type: str = "klines") -> str:
     raise ValueError(f"data_type must be one of: {choices}")
 
 
+def _archive_interval_name(interval: str) -> str:
+    """Map the exchange candle interval to its public archive spelling.
+
+    Args:
+        interval: Exchange candle interval.
+
+    Returns:
+        The interval segment used in archive directories and filenames.
+    """
+    return "1mo" if interval == "1M" else interval
+
+
 def archive_directory_url(
     *,
     symbol: str,
@@ -122,6 +134,19 @@ def archive_directory_url(
     data_type: str = "klines",
     base_url: str = BINANCE_ARCHIVE_BASE_URL,
 ) -> str:
+    """Build the public directory for one archive product and series.
+
+    Args:
+        symbol: Exchange market symbol.
+        interval: Exchange candle interval for klines.
+        market_type: Spot or USD-M Futures.
+        cadence: Daily or monthly archive publication cadence.
+        data_type: Archive product name.
+        base_url: Public archive base URL.
+
+    Returns:
+        The slash-terminated directory URL.
+    """
     cadence = str(cadence or "monthly").lower()
     if cadence not in {"daily", "monthly"}:
         raise ValueError("cadence must be 'daily' or 'monthly'")
@@ -129,7 +154,7 @@ def archive_directory_url(
     kind = _normalize_archive_data_type(data_type)
     if kind != "klines":
         return f"{base_url.rstrip('/')}/{segment}/{cadence}/{kind}/{symbol.upper()}/"
-    return f"{base_url.rstrip('/')}/{segment}/{cadence}/klines/{symbol.upper()}/{interval}/"
+    return f"{base_url.rstrip('/')}/{segment}/{cadence}/klines/{symbol.upper()}/{_archive_interval_name(interval)}/"
 
 
 def archive_listing_url(
@@ -142,6 +167,20 @@ def archive_listing_url(
     base_url: str = BINANCE_ARCHIVE_BASE_URL,
     marker: str | None = None,
 ) -> str:
+    """Build the public bucket listing request for one series.
+
+    Args:
+        symbol: Exchange market symbol.
+        interval: Exchange candle interval for klines.
+        market_type: Spot or USD-M Futures.
+        cadence: Daily or monthly archive publication cadence.
+        data_type: Archive product name.
+        base_url: Archive base URL accepted for compatibility with the URL builders.
+        marker: Optional object key that precedes the requested page.
+
+    Returns:
+        The public listing URL with its series prefix and optional marker.
+    """
     cadence = str(cadence or "monthly").lower()
     if cadence not in {"daily", "monthly"}:
         raise ValueError("cadence must be 'daily' or 'monthly'")
@@ -150,7 +189,7 @@ def archive_listing_url(
     if kind != "klines":
         prefix = f"data/{segment}/{cadence}/{kind}/{symbol.upper()}/"
     else:
-        prefix = f"data/{segment}/{cadence}/klines/{symbol.upper()}/{interval}/"
+        prefix = f"data/{segment}/{cadence}/klines/{symbol.upper()}/{_archive_interval_name(interval)}/"
     params = {"delimiter": "/", "prefix": prefix}
     if marker:
         params["marker"] = marker
@@ -167,6 +206,20 @@ def archive_file_url(
     data_type: str = "klines",
     base_url: str = BINANCE_ARCHIVE_BASE_URL,
 ) -> str:
+    """Build the archive ZIP URL for one series and period.
+
+    Args:
+        symbol: Exchange market symbol.
+        interval: Exchange candle interval for klines.
+        period: Archive date or month.
+        market_type: Spot or USD-M Futures.
+        cadence: Daily or monthly archive publication cadence.
+        data_type: Archive product name.
+        base_url: Public archive base URL.
+
+    Returns:
+        The ZIP URL using the archive's published interval spelling.
+    """
     directory = archive_directory_url(
         symbol=symbol,
         interval=interval,
@@ -178,7 +231,9 @@ def archive_file_url(
     kind = _normalize_archive_data_type(data_type)
     if kind != "klines":
         return f"{directory}{symbol.upper()}-{kind}-{period}.zip"
-    return f"{directory}{symbol.upper()}-{interval}-{period}.zip"
+    return (
+        f"{directory}{symbol.upper()}-{_archive_interval_name(interval)}-{period}.zip"
+    )
 
 
 def list_archive_urls(
@@ -235,6 +290,21 @@ def list_archive_items(
     timeout: int = 20,
     html_loader: Callable[[str], str] | None = None,
 ) -> list[ArchiveListingItem]:
+    """List dated archive ZIPs and available sidecar metadata for a series.
+
+    Args:
+        symbol: Exchange market symbol.
+        interval: Exchange candle interval for klines.
+        market_type: Spot or USD-M Futures.
+        cadence: Daily or monthly archive publication cadence.
+        data_type: Archive product name.
+        base_url: Base URL used for returned objects.
+        timeout: Request timeout in seconds for each listing page.
+        html_loader: Optional callable that reads a listing URL.
+
+    Returns:
+        Unique ZIP metadata sorted by URL.
+    """
     origin = base_url.rstrip("/").removesuffix("/data")
     entries_by_key: dict[str, _ListingEntry] = {}
     marker: str | None = None
@@ -265,7 +335,7 @@ def list_archive_items(
     expected_prefix = (
         f"{symbol.upper()}-{kind}-"
         if kind != "klines"
-        else f"{symbol.upper()}-{interval}-"
+        else f"{symbol.upper()}-{_archive_interval_name(interval)}-"
     )
     period_pattern = (
         re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -308,11 +378,60 @@ def list_archive_items(
 
 
 def archive_url_period(url: str) -> str:
-    """Extract the official archive period from a Binance archive URL."""
+    """Extract the date or month written in an archive filename.
+
+    Args:
+        url: Archive ZIP URL.
+
+    Returns:
+        The filename's period text, or an empty string when absent.
+    """
 
     filename = Path(urlparse(str(url)).path).stem
     match = _ARCHIVE_PERIOD_PATTERN.search(filename)
     return match.group("period") if match else ""
+
+
+def _archive_url_matches_scope(
+    url: str,
+    *,
+    symbol: str,
+    interval: str,
+    market_type: str,
+    data_type: str,
+    period: str,
+) -> bool:
+    """Match canonical archive URLs to the requested product and UTC period.
+
+    Args:
+        url: Archive ZIP URL.
+        symbol: Exchange market symbol.
+        interval: Destination candle interval.
+        market_type: Exchange market type.
+        data_type: Archive product name.
+        period: Dated archive period.
+
+    Returns:
+        Whether the canonical path agrees with the request. Custom origins use
+        their retained store scope.
+    """
+    location = urlparse(url)
+    canonical = urlparse(BINANCE_ARCHIVE_BASE_URL)
+    if location.hostname != canonical.hostname or not location.path.startswith(
+        canonical.path + "/"
+    ):
+        return True
+    if _period_date_bounds(period) is None:
+        return False
+    expected = archive_file_url(
+        symbol=symbol,
+        interval=interval,
+        market_type=market_type,
+        data_type=data_type,
+        period=period,
+        cadence="daily" if len(period) == 10 else "monthly",
+    )
+    return location.path == urlparse(expected).path
 
 
 def _period_date_bounds(period: str) -> tuple[date, date] | None:
@@ -974,7 +1093,15 @@ def ingest_archive_url(
         raise ValueError("aggTrades archive ingestion currently emits 1s candles; interval must be '1s'")
     records = store.archive_files(url=url)
     prior = records[0] if records else None
-    scope_matches = prior is None or (
+    url_matches = _archive_url_matches_scope(
+        url,
+        symbol=symbol,
+        interval=interval,
+        market_type=market_type,
+        data_type=kind,
+        period=period,
+    )
+    retained_scope_matches = prior is None or (
         (prior.symbol, prior.market_type, prior.interval)
         == (symbol, market_type, interval)
         and (not prior.period or not period or prior.period == period)
@@ -986,7 +1113,8 @@ def ingest_archive_url(
         and (prior.rows_validated is not None or prior.has_candle_evidence)
     )
     if (
-        scope_matches
+        url_matches
+        and retained_scope_matches
         and not force
         and prior is not None
         and prior.status == "complete"
@@ -1015,15 +1143,23 @@ def ingest_archive_url(
         )
 
     attempt_id = uuid4().hex
-    if not scope_matches or not store.begin_archive_file(
-        url=url,
-        symbol=symbol,
-        market_type=market_type,
-        interval=interval,
-        period=period,
-        attempt_id=attempt_id,
+    if (
+        not url_matches
+        or not retained_scope_matches
+        or not store.begin_archive_file(
+            url=url,
+            symbol=symbol,
+            market_type=market_type,
+            interval=interval,
+            period=period,
+            attempt_id=attempt_id,
+        )
     ):
-        error = "retained archive receipt belongs to a different series or period"
+        error = (
+            "archive URL belongs to a different series or period"
+            if not url_matches and retained_scope_matches
+            else "retained archive receipt belongs to a different series or period"
+        )
         _emit_progress(
             progress,
             "archive_error",
@@ -1322,7 +1458,11 @@ def ingest_archive_urls(
     with MarketDataStore(db_path) as store:
         for file_index, url in enumerate(urls, start=1):
             stem = Path(url).stem
-            prefix = f"{symbol.upper()}-aggTrades-" if kind == "aggTrades" else f"{symbol.upper()}-{interval}-"
+            prefix = (
+                f"{symbol.upper()}-aggTrades-"
+                if kind == "aggTrades"
+                else f"{symbol.upper()}-{_archive_interval_name(interval)}-"
+            )
             period = archive_url_period(url) or (
                 stem[len(prefix) :]
                 if stem.startswith(prefix)

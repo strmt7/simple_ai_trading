@@ -164,6 +164,12 @@ The archive start write rechecks the existing series and period. An
 enrollment committed during the earlier lookup remains authoritative.
 [Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
 
+Before downloading a canonical Binance ZIP, the importer checks its
+product, symbol, market, candle interval and dated period against the
+requested series. Monthly klines use Binance's `1mo` spelling in public
+archive paths and `1M` in the local series.
+[Canonical archive verification](review/2026-12-04/market-coverage-evidence/review.md#validate-canonical-archive-paths)
+
 Each import owns its raw and candle batches and completion through a
 stored attempt identity. A newer same-scope attempt takes ownership of
 subsequent writes and the receipt for that URL.

@@ -108,3 +108,17 @@ The ordered path and content inventory has SHA-256
 The 615 application modules had 2,418 direct local import edges, zero
 unresolved targets and zero cycles. The ordered edge SHA-256 was
 `17b924f13c7a1ac24ccd89c1ba3cfd7305c7546bddf9ecf18b609b2f5967f496`.
+
+The `5ed137d9751a2b148ada649d786d6b92d84d4b2f` CPU checkpoint completed
+12,463 cases from the same 1,012 tracked test files in eight groups. It
+reported 12,375 passes, 80 skips, eight matching original-input failures
+and zero errors. The combined JUnit receipt SHA-256 was
+`7faf0248e9cfcfb3af3b3c3355daea5ce7f2b0669fc5abb9fbf746c04adf6d90`.
+The original-input identities retained their previous digest.
+
+CPython 3.11.18 compiled all 2,218 tracked Python files at that revision.
+The ordered path and content inventory has SHA-256
+`7ba0b6feef2056f887df87fceb2290aaa4a1ce485e0be62503569912685c5a6c`.
+The 615 application modules had 2,419 direct local import edges, zero
+unresolved targets and zero cycles. The ordered edge SHA-256 was
+`9e9edf4955aeb3a16c79981d2891fbf40ea1b010a5ca0db931ec6cf69013cc7b`.
