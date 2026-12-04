@@ -478,3 +478,23 @@ the additional checks and 155.30 ms with all checks enabled.
 | Source distribution SHA-256 | `a27de0123655179d34d34de424252e20c67f3fab8b9583e0c3d4180527a25255` |
 | Market-data normalization blob | `9089d803815c800c4113a2c5c0997b73c32f9fe4` |
 | Candle validation performance receipt | `867b44cf9a905cb3a5548852ccedb3af41d02e7ebbca21a0c33d136bbeb0fcbb` |
+
+## Market-data API documentation
+
+The downloader documents its client, sync configuration, coverage counters
+and terminal output. The SQLite store documents candle writes, ordered
+queries, coverage, archive attempt metadata and checksum completion.
+[Downloader](../../../../src/simple_ai_trading/data_downloader.py) · [SQLite market store](../../../../src/simple_ai_trading/market_store.py)
+
+The executable syntax of both modules matched the parent revision after
+excluding nine updated docstrings. Source Python 3.13, locked Python 3.11
+and installed Python 3.14 each passed all 96 tests. The built wheel matched
+615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `455e9b341626678c5d091e1272d6d89f6b5e154a5ecd16e29b6a84b34d8cdb6f` |
+| Source distribution SHA-256 | `f2d1bc0d0ef34846e974a2deed57e0e40cfd1c89d5a50f42bbafb3bc0a73b82e` |
+| SQLite market store blob | `1a9d0d64b773b260c62aab0fbb2551c99a3168dc` |
+| Downloader blob | `a2b34c7c10271da12ee9a6cdb378f84ae30e0f76` |
+| AST comparison receipt | `a520612a2664319345441589fa61623769c6fbd94e0440515c29a2b704480b3e` |

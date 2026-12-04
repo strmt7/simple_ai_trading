@@ -657,6 +657,19 @@ class MarketDataStore:
         source: str = "binance",
         ingested_at_ms: int | None = None,
     ) -> int:
+        """Persist candle updates for one market series.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles.
+            interval: Binance candle interval.
+            candles: Normalized candle rows in epoch milliseconds.
+            source: Provenance label recorded with each changed row.
+            ingested_at_ms: Optional explicit clock for the retained write.
+
+        Returns:
+            The number of inserted or materially updated candle rows.
+        """
         if not candles:
             return 0
         ingested = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
@@ -732,6 +745,19 @@ class MarketDataStore:
         end_ms: int | None = None,
         limit: int | None = None,
     ) -> list[Candle]:
+        """Read a candle series in ascending open-time order.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles.
+            interval: Binance candle interval.
+            start_ms: Optional inclusive lower bound on candle opens.
+            end_ms: Optional inclusive upper bound on candle opens.
+            limit: Maximum number of the latest eligible rows, when supplied.
+
+        Returns:
+            The selected candles in chronological order.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         rows = conn.execute(
@@ -782,6 +808,18 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
     ) -> CandleCoverage:
+        """Read the retained row count and open span of a candle window.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles.
+            interval: Binance candle interval.
+            start_ms: Optional inclusive lower bound on candle opens.
+            end_ms: Optional inclusive upper bound on candle opens.
+
+        Returns:
+            The series identity, row count and first and last observed opens.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         row = conn.execute(
@@ -811,6 +849,15 @@ class MarketDataStore:
         market_type: str | None = None,
         interval: str | None = None,
     ) -> list[CandleCoverage]:
+        """List populated candle series that match the supplied filters.
+
+        Args:
+            market_type: Market type to include, when supplied.
+            interval: Binance candle interval to include, when supplied.
+
+        Returns:
+            Coverage counts and observed open spans for matching series.
+        """
         where: list[str] = []
         params: list[object] = []
         if market_type is not None:
@@ -1510,6 +1557,16 @@ class MarketDataStore:
         period: str,
         started_at_ms: int | None = None,
     ) -> None:
+        """Record the start of an archive import attempt.
+
+        Args:
+            url: Exact archive ZIP URL used by the receipt.
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the archive.
+            interval: Destination candle interval.
+            period: Known archive date or month.
+            started_at_ms: Optional explicit attempt start in epoch milliseconds.
+        """
         timestamp = self._now_ms() if started_at_ms is None else int(started_at_ms)
         self.connect().execute(
             """
@@ -1543,6 +1600,19 @@ class MarketDataStore:
         error: str = "",
         completed_at_ms: int | None = None,
     ) -> None:
+        """Record the outcome and checksum evidence of an archive attempt.
+
+        Args:
+            url: Exact archive ZIP URL used by the existing receipt.
+            status: Final ingestion status recorded by the caller.
+            rows_inserted: Number of inserted or updated candle rows.
+            bytes_downloaded: Size of the downloaded ZIP in bytes.
+            sha256: SHA-256 digest calculated for the ZIP.
+            checksum_sha256: Digest supplied by the checksum sidecar, when available.
+            checksum_status: Outcome of the ZIP checksum comparison.
+            error: Error detail to retain with a failed attempt.
+            completed_at_ms: Optional explicit completion in epoch milliseconds.
+        """
         timestamp = self._now_ms() if completed_at_ms is None else int(completed_at_ms)
         self.connect().execute(
             """

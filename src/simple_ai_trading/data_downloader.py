@@ -51,6 +51,7 @@ class MarketDataSyncResult:
     latest_depth_notional: float | None = None
 
     def asdict(self) -> dict[str, object]:
+        """Return the counters, coverage and diagnostics for JSON output."""
         return asdict(self)
 
 
@@ -247,6 +248,19 @@ def sync_market_data(
     *,
     futures_client: BinanceClient | None = None,
 ) -> MarketDataSyncResult:
+    """Refresh a local Binance series and report the resulting coverage.
+
+    Args:
+        client: Public Binance market-data client for the selected market.
+        config: Series, local database, batch size and requested history scope.
+        futures_client: Optional futures client for auxiliary futures snapshots.
+
+    Returns:
+        The sync mode, observed coverage, request counts and any failures.
+
+    Raises:
+        ValueError: The configured symbol or interval is unsupported.
+    """
     symbol = normalize_symbol(config.symbol)
     if not is_supported_major_symbol(symbol):
         raise ValueError(f"unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported")
@@ -411,6 +425,14 @@ def sync_market_data(
 
 
 def render_sync_result(result: MarketDataSyncResult) -> str:
+    """Render a market-data sync report for a terminal operator.
+
+    Args:
+        result: Completed market-data sync report.
+
+    Returns:
+        Human-readable coverage, counters and warnings.
+    """
     lines = [
         "Market data sync",
         (
