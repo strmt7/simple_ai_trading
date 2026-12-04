@@ -2363,3 +2363,41 @@ combined patch had coverage.
 | Combined source JUnit | `b5b81756c7741729962cac14bfce348b5d14874b3d8d2a5457e7117085d491a4` |
 | Combined locked Python JUnit | `67c5652be766d91da10fc1e9d2b06255d4c1a1fbde1fece1e4a87b85693fb8aa` |
 | Combined installed Python JUnit | `32f53e89d45ce55e7239894637d60ddc66e38c7ec9a37aa8c4166b13f25de681` |
+
+## Share CLI replay preparation and retain each report
+
+The JSON backtest and equity chart commands share model loading,
+effective strategy settings, closed-candle selection, feature rows and
+coverage. Preparation returns only the rows and evidence needed for
+replay. The timestamped CLI report writer adds a unique run identifier,
+so another result written during the same clock tick keeps its own path.
+Existing report discovery accepts both filename forms.
+
+1. Rehearse each CLI command with ordinary candles, an empty series,
+   invalid candle JSON, a corrupt model, a missing model and nonfinite
+   cash. Prior and candidate returned identical statuses, messages,
+   JSON report fields and SVG content in all 12 cases. The parity
+   comparison omits the JSON publication timestamp.
+2. Supply an unsupported backend setting. Verify the JSON and chart
+   commands retain their respective diagnostic labels.
+3. Publish two JSON reports under the same command and frozen clock.
+   Confirm the ordinary report glob finds both original payloads.
+   The timestamp-only writer overwrote the first result.
+
+Each runtime collected 162 focused cases. Source Python 3.13 passed
+152 with ten existing optional backend skips. Locked Python 3.11 and
+installed Python 3.14 passed 150 with twelve optional backend skips.
+All runs had zero failures and errors, and all 42 changed executable
+lines had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `057a2288c6924f9728bb3a8bf9c8b0473078525e` |
+| Same-instant baseline JUnit SHA-256 | `cf8b1f0fddc30c3a67d22873ffe7fe5ad613d0e7bbe36a129b16408706f72fb2` |
+| Operator parity receipt SHA-256 | `888db6b7f93942a151332aa2027ba9ce25b57670071ac6bcccaab17939ebc95b` |
+| Exact replay parity SHA-256 | `dd0805aad27505c8344b18a89d1cfd194065ca12dbaceb7661c67426f01ff66d` |
+| Source JUnit SHA-256 | `f6a62b0fecd4cebdd7d5c6ef37d29130038d141c7f66116a5a4689d002356bdf` |
+| Locked Python JUnit SHA-256 | `ac532986785b572428fe030a97752cb7e17741875c4491fbc16623a76fae6789` |
+| Installed Python JUnit SHA-256 | `3d9b0f8179196946596b27c6a0b1c5029124bfcf5c07aa6493a96344ec010690` |
+| Wheel SHA-256 | `18f9a9d37abdfb4ca629bcb81251b4954c944c4822ddaacaff4157a2ef899f47` |
+| Source distribution SHA-256 | `4718cc0058a84a88d20c66d15e2fdd8b564db9960dbf4bedb14d98df9e436d1a` |

@@ -22,6 +22,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence, TypeVar, cast
+from uuid import uuid4
 
 from .autonomous_control import (
     AutonomousControl,
@@ -126,7 +127,11 @@ from .config import (
 )
 from .dashboard import DashboardSnapshot, load_artifact_preview, render_dashboard
 from . import data_workflows
-from .data_coverage import describe_candle_coverage, parse_evidence_timestamp_ms
+from .data_coverage import (
+    DataCoverageReport,
+    describe_candle_coverage,
+    parse_evidence_timestamp_ms,
+)
 from .data_downloader import MarketDataSyncConfig, render_sync_result, sync_market_data
 from .features import (
     FEATURE_NAMES,
@@ -3150,14 +3155,23 @@ def _filter_candles_for_time_window(  # skipcq: PY-R1000
 
 
 def _artifact_path(kind: str, *, output_dir: Path) -> Path:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir / f"{kind}_run_{int(time.time() * 1_000_000)}.json"
+    """Choose a report filename that distinguishes runs at the same clock tick.
+
+    Args:
+        kind: Command used as the report filename prefix.
+        output_dir: Report destination directory.
+
+    Returns:
+        A timestamped JSON path with a unique run identifier.
+    """
+    stamp = int(time.time() * 1_000_000)
+    return output_dir / f"{kind}_run_{stamp}_{uuid4().hex}.json"
 
 
 def _persist_run_artifact(
     kind: str, output_dir: Path, payload: dict[str, object], *, allow_nan: bool = True
 ) -> Path:
-    """Publish a timestamped command report through the atomic JSON writer.
+    """Publish a distinct timestamped report through the atomic JSON writer.
 
     Args:
         kind: Command used as the report filename prefix.
@@ -10980,38 +10994,65 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     return 0
 
 
-def command_backtest(args: argparse.Namespace) -> int:
+@dataclass(frozen=True)
+class _CliBacktestInputs:
+    """Prepared market rows, model and evidence shared by both replay outputs."""
+
+    runtime: RuntimeConfig
+    strategy: StrategyConfig
+    model: TrainedModel
+    model_path: Path
+    starting_cash: float
+    compute_backend: str
+    rows: list[ModelRow]
+    coverage: DataCoverageReport
+
+
+def _prepare_cli_backtest(
+    args: argparse.Namespace, *, workflow: str
+) -> _CliBacktestInputs | None:
+    """Qualify the local model and closed market data for a CLI replay.
+
+    Args:
+        args: Parsed input path, model, opening cash and backend request.
+        workflow: Backtest command name used in operator diagnostics.
+
+    Returns:
+        The selected model, effective strategy, replay rows and coverage.
+        A rejected request prints its diagnostic and returns None.
+    """
+    label = workflow.capitalize()
     try:
         starting_cash = parse_backtest_starting_cash(
             getattr(args, "start_cash", 1000.0)
         )
     except ValueError as exc:
-        print(f"Backtest settings invalid: {exc}.", file=sys.stderr)
-        return 2
+        print(f"{label} settings invalid: {exc}.", file=sys.stderr)
+        return None
     runtime = load_runtime()
     cfg = load_strategy()
     model_path = Path(args.model)
     if not model_path.exists():
         print(f"Model file not found: {model_path}")
-        return 2
+        return None
 
-    candles = _load_rows_for_command(args.input, label="Backtest data load failed")
+    candles = _load_rows_for_command(args.input, label=f"{label} data load failed")
     if candles is None:
-        return 2
+        return None
     try:
         model = _load_readiness_model(model_path, cfg)[0]
     except (OSError, json.JSONDecodeError, ModelLoadError) as exc:
         print(f"Model load failed: {exc}", file=sys.stderr)
-        return 2
+        return None
     try:
         compute_backend, _backend_info = _workflow_compute_backend(
             runtime,
             getattr(args, "compute_backend", None),
-            workflow="backtest scoring",
+            workflow=f"{workflow} scoring",
         )
     except ValueError as exc:
-        print(f"Backtest settings invalid: {exc}.", file=sys.stderr)
-        return 2
+        print(f"{label} settings invalid: {exc}.", file=sys.stderr)
+        return None
     cfg = apply_model_strategy_overrides(cfg, model)
     candles = clean_candles(candles)
     rows = _backtest_rows_for_model(
@@ -11026,6 +11067,37 @@ def command_backtest(args: argparse.Namespace) -> int:
         rows_used=len(rows),
         source_scope="json_file_loaded_candles",
     )
+    return _CliBacktestInputs(
+        runtime=runtime,
+        strategy=cfg,
+        model=model,
+        model_path=model_path,
+        starting_cash=starting_cash,
+        compute_backend=compute_backend,
+        rows=rows,
+        coverage=data_coverage,
+    )
+
+
+def command_backtest(args: argparse.Namespace) -> int:
+    """Run a local historical replay and publish its metrics in JSON.
+
+    Args:
+        args: Parsed replay inputs, execution options and model location.
+
+    Returns:
+        Zero after successful publication or two for a rejected request.
+    """
+    inputs = _prepare_cli_backtest(args, workflow="backtest")
+    if inputs is None:
+        return 2
+    runtime = inputs.runtime
+    cfg = inputs.strategy
+    model = inputs.model
+    model_path = inputs.model_path
+    starting_cash = inputs.starting_cash
+    rows = inputs.rows
+    data_coverage = inputs.coverage
     decision_threshold = model_decision_threshold(model, cfg.signal_threshold)
     score_batch_size = max(1, int(getattr(args, "score_batch_size", 8192) or 8192))
     execution_profile = _load_cli_execution_profile(
@@ -11037,7 +11109,7 @@ def command_backtest(args: argparse.Namespace) -> int:
         cfg,
         starting_cash=starting_cash,
         market_type=runtime.market_type,
-        compute_backend=compute_backend,
+        compute_backend=inputs.compute_backend,
         score_batch_size=score_batch_size,
         symbol_profile=execution_profile.profile,
     )
@@ -11493,54 +11565,23 @@ def command_microstructure_promote(args: argparse.Namespace) -> int:
 
 
 def command_backtest_chart(args: argparse.Namespace) -> int:
+    """Run a local historical replay and publish its equity chart.
+
+    Args:
+        args: Parsed replay inputs, execution options and chart destination.
+
+    Returns:
+        Zero after writing the chart or two when replay or publication fails.
+    """
     from .performance_charts import EquityPoint, write_equity_svg
 
-    try:
-        starting_cash = parse_backtest_starting_cash(
-            getattr(args, "start_cash", 1000.0)
-        )
-    except ValueError as exc:
-        print(f"Backtest chart settings invalid: {exc}.", file=sys.stderr)
+    inputs = _prepare_cli_backtest(args, workflow="backtest chart")
+    if inputs is None:
         return 2
-    runtime = load_runtime()
-    cfg = load_strategy()
-    model_path = Path(args.model)
-    if not model_path.exists():
-        print(f"Model file not found: {model_path}")
-        return 2
-    candles = _load_rows_for_command(
-        args.input, label="Backtest chart data load failed"
-    )
-    if candles is None:
-        return 2
-    try:
-        model = _load_readiness_model(model_path, cfg)[0]
-    except (OSError, json.JSONDecodeError, ModelLoadError) as exc:
-        print(f"Model load failed: {exc}", file=sys.stderr)
-        return 2
-    try:
-        compute_backend, _backend_info = _workflow_compute_backend(
-            runtime,
-            getattr(args, "compute_backend", None),
-            workflow="backtest chart scoring",
-        )
-    except ValueError as exc:
-        print(f"Backtest chart settings invalid: {exc}.", file=sys.stderr)
-        return 2
-    cfg = apply_model_strategy_overrides(cfg, model)
-    candles = clean_candles(candles)
-    rows = _backtest_rows_for_model(
-        candles, cfg, model, compute_backend=compute_backend
-    )
-    data_coverage = describe_candle_coverage(
-        symbol=runtime.symbol,
-        market_type=runtime.market_type,
-        interval=runtime.interval,
-        available_candles=candles,
-        used_candles=candles,
-        rows_used=len(rows),
-        source_scope="json_file_loaded_candles",
-    )
+    runtime = inputs.runtime
+    cfg = inputs.strategy
+    rows = inputs.rows
+    data_coverage = inputs.coverage
     if not rows:
         print("Backtest chart failed: no rows available.", file=sys.stderr)
         return 2
@@ -11549,11 +11590,11 @@ def command_backtest_chart(args: argparse.Namespace) -> int:
     )
     result = run_backtest(
         rows,
-        model,
+        inputs.model,
         cfg,
-        starting_cash=starting_cash,
+        starting_cash=inputs.starting_cash,
         market_type=runtime.market_type,
-        compute_backend=compute_backend,
+        compute_backend=inputs.compute_backend,
         score_batch_size=max(1, int(getattr(args, "score_batch_size", 8192))),
         symbol_profile=execution_profile.profile,
     )

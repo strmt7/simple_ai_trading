@@ -461,3 +461,29 @@ jobs passed on the same commit.
 | Exact failed case identities SHA-256 | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Hosted result artifact | `15890291223` |
 | Hosted result artifact SHA-256 | `8c343851213cbb7b91fede5321ea1d9bac4ec63da43683f3d10dc7cd91b9bed7` |
+
+## CPU verification after replay and model input checks
+
+Source Python 3.13 at `735709aa8e3c18c55b9c8c082a5f744dac0ec117`
+completed 12,838 cases across 1,013 paths and eight groups. It recorded
+12,750 passes, 80 skips, eight original-input failures and zero errors.
+The eight failed identities match the preceding checkpoint. The test
+paths and their order matched the previous run. The generated Windows
+command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/735709aa8e3c18c55b9c8c082a5f744dac0ec117)
+
+Locked Python 3.11.18 compiled 2,221 Python files containing 1,090,245
+lines. Its eager application import inventory counted 617 modules and
+2,441 edges with zero unresolved targets or cycles. The public
+inventory found 5,013 functions and methods across 610 modules. Of those,
+3,234 lacked docstrings, 2,855 with inputs lacked an argument section and
+4,142 with an annotated value lacked a return or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `86ce5c63a46db1c2d80b386da2afb76ac8c0f48c752ed97892fcb58899379780` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `17ca4b360d802878cc17d6b71816938367d257b6995eac4240c4e2a84cb4d094` |
+| Ordered Python source manifest | `18991c2519580ba9ad79718fd68762441570162c7b957cc5259194b8dee71063` |
+| Ordered eager local import edges | `12a5bfa45a1c32b97ce0a75b1e20b4d8073ff416299c75e47c6fa14666fe2cba` |
+| Public function and method documentation inventory | `8840662e3878065f5d4de909a1855677204b4d67184b17adb87ee4b0fc897a4e` |

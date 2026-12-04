@@ -6446,6 +6446,41 @@ def test_backtest_cli_rejects_nonfinite_output_before_publication(
     assert not list(tmp_path.glob("backtest_run_*.json"))
 
 
+@pytest.mark.parametrize(
+    ("command", "diagnostic"),
+    [("backtest", "Backtest"), ("backtest_chart", "Backtest chart")],
+)
+def test_backtest_commands_keep_their_invalid_backend_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    diagnostic: str,
+) -> None:
+    monkeypatch.setattr(cli, "load_runtime", RuntimeConfig)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(1)
+    )
+    monkeypatch.setattr(
+        cli, "_load_readiness_model", lambda *_args: (object(), "runtime")
+    )
+    model = tmp_path / "model.json"
+    model.touch()
+
+    status = getattr(cli, f"command_{command}")(
+        argparse.Namespace(
+            input="candles.json", model=str(model), compute_backend="unknown"
+        )
+    )
+
+    assert status == 2
+    assert (
+        f"{diagnostic} settings invalid: unknown compute backend 'unknown'."
+        in capsys.readouterr().err
+    )
+
+
 @pytest.mark.parametrize("command", ["backtest", "backtest_chart"])
 def test_backtest_commands_report_only_closed_unique_candles(
     tmp_path: Path,
@@ -6516,6 +6551,21 @@ def test_backtest_commands_report_only_closed_unique_candles(
         )
         assert " -> 1970-01-01T03:40:00Z interval=1m candles=220 " in coverage
         assert coverage.endswith("coverage=1.0000 gaps=0")
+
+
+def test_same_instant_cli_artifacts_remain_independently_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli.time, "time", lambda: 1_700_000_000.0)
+    first = cli._persist_run_artifact("backtest", tmp_path, {"run": 1}, allow_nan=False)
+    second = cli._persist_run_artifact(
+        "backtest", tmp_path, {"run": 2}, allow_nan=False
+    )
+
+    assert set(tmp_path.glob("backtest_run_*.json")) == {first, second}
+    assert first != second
+    assert json.loads(first.read_text(encoding="utf-8")) == {"run": 1}
+    assert json.loads(second.read_text(encoding="utf-8")) == {"run": 2}
 
 
 def test_command_backtest_artifact_is_emitted(tmp_path, monkeypatch, capsys) -> None:

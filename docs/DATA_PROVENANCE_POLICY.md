@@ -139,6 +139,10 @@ chart requires finite plotted values and publishes a complete SVG through
 an atomic replacement.
 [Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
 [Replay output verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-publish-backtest-reports)
+The CLI backtest and chart prepare the same model, strategy, closed
+candles and replay rows. Each timestamped CLI report uses a distinct
+run identifier, including when two reports finish at the same instant.
+[CLI replay and report verification](review/2026-12-04/market-coverage-evidence/review.md#share-cli-replay-preparation-and-retain-each-report)
 
 Optimization window bounds accept exact epoch milliseconds and ISO
 dates or datetimes. Datetimes without an offset use UTC. A date-only
