@@ -90,7 +90,10 @@ from .assets import (
     symbol_base_for_supported_quote,
 )
 from .backtest import (
+    _backtest_probabilities,
     calibrate_threshold_for_backtest,
+    precompute_backtest_liquidity_adjustments,
+    precompute_backtest_regime_scores,
     risk_adjusted_backtest_score,
     run_backtest,
 )
@@ -10859,6 +10862,12 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
         compute_backend=compute_backend,
         batch_size=batch_size,
     )
+    probabilities, score_backend = _backtest_probabilities(
+        test_rows, model, compute_backend=compute_backend, batch_size=batch_size
+    )
+    # Grid candidates share the model, test rows and liquidity configuration.
+    regime_scores = precompute_backtest_regime_scores(test_rows, cfg)
+    liquidity_adjustments = precompute_backtest_liquidity_adjustments(test_rows, cfg)
 
     for risk in risks:
         for leverage in levs:
@@ -10885,6 +10894,10 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
                             starting_cash=1000.0,
                             compute_backend=compute_backend,
                             score_batch_size=batch_size,
+                            precomputed_probabilities=probabilities,
+                            precomputed_score_backend=score_backend,
+                            precomputed_regime_scores=regime_scores,
+                            precomputed_liquidity_adjustments=liquidity_adjustments,
                         )
                         score = _tune_score(candidate_result, starting_cash=1000.0)
                         candidate_stopped = bool(

@@ -641,6 +641,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    replays. Compare each replay and the selected settings with the
    previous CPU command.
    [Tuning fit verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-the-fitted-model-across-the-tuning-grid)
+   Count probability evaluations across the same grid and compare the
+   replay inputs. Verify each evaluation row is scored once and all
+   candidates reuse the window's regime and liquidity data.
+   [Replay input verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-prepared-inputs-across-tuning-replays)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

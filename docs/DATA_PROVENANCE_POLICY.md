@@ -121,8 +121,10 @@ futures leverage lookup.
 [Tuning window verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-tuning-windows-before-the-leverage-lookup)
 Tuning fits one model on the chronological training split. Each grid
 candidate replays its own execution settings on the same evaluation rows
-with that model.
+with that model. Probabilities, regime scores and threshold-neutral
+liquidity adjustments are prepared once for that evaluation window.
 [Tuning fit verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-the-fitted-model-across-the-tuning-grid)
+[Replay input verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-prepared-inputs-across-tuning-replays)
 
 Backtest reports use strict JSON. A starting balance outside the finite
 numeric range fails before input loading. A nonfinite result fails before

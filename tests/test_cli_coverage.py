@@ -5870,7 +5870,11 @@ def test_tune_uses_futures_leverage_for_eligible_local_data(
         return SimpleNamespace(realized_pnl=1.0, total_fees=0.0, closed_trades=1)
 
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: Client())
-    monkeypatch.setattr(cli, "train", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(
+        cli,
+        "train",
+        lambda *_args, **_kwargs: SimpleNamespace(predict_proba=lambda _features: 0.5),
+    )
     monkeypatch.setattr(cli, "run_backtest", backtest)
     args = argparse.Namespace(
         input="history.json",
@@ -5895,7 +5899,7 @@ def test_tune_uses_futures_leverage_for_eligible_local_data(
 
 
 @pytest.mark.parametrize(("steps", "expected_status"), [(0, 2), (2, 0)])
-def test_tune_fits_once_for_a_nonempty_candidate_grid(
+def test_tune_reuses_the_fit_and_scored_rows_for_each_candidate(
     monkeypatch, steps: int, expected_status: int
 ) -> None:
     monkeypatch.setattr(cli, "load_runtime", RuntimeConfig)
@@ -5905,14 +5909,19 @@ def test_tune_fits_once_for_a_nonempty_candidate_grid(
     )
     fits = []
     replays = []
+    scored = []
+
+    def predict_proba(features):
+        scored.append(features)
+        return 0.5
 
     def train(_rows, *, epochs, **_kwargs):
-        model = object()
+        model = SimpleNamespace(predict_proba=predict_proba)
         fits.append((model, epochs))
         return model
 
-    def backtest(_rows, model, _strategy, **_kwargs):
-        replays.append(model)
+    def backtest(rows, model, _strategy, **kwargs):
+        replays.append((model, len(rows), kwargs))
         return SimpleNamespace(realized_pnl=1.0, total_fees=0.0, closed_trades=1)
 
     monkeypatch.setattr(cli, "train", train)
@@ -5939,7 +5948,19 @@ def test_tune_fits_once_for_a_nonempty_candidate_grid(
     assert len(replays) == steps**5
     if fits:
         assert fits[0][1] == max(50, StrategyConfig().training_epochs // 2)
-        assert all(model is fits[0][0] for model in replays)
+        assert all(model is fits[0][0] for model, _, _ in replays)
+        assert len(scored) == replays[0][1]
+        for field in (
+            "precomputed_probabilities",
+            "precomputed_regime_scores",
+            "precomputed_liquidity_adjustments",
+        ):
+            expected = replays[0][2][field]
+            assert len(expected) == len(scored)
+            assert all(kwargs[field] is expected for _, _, kwargs in replays)
+        assert replays[0][2]["precomputed_score_backend"].kind == "cpu"
+    else:
+        assert scored == []
 
 
 def test_command_tune_needs_more_rows(tmp_path, monkeypatch, capsys) -> None:
