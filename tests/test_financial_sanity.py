@@ -986,12 +986,15 @@ def test_model_lab_financial_sanity_blocks_invalid_selection_risk_summary(
 
     assert not report.allowed
     assert any(
-        check.status == "block" and check.path == f"outcomes[0].selection_risk.regular.{field}"
+        check.status == "block"
+        and check.path == f"outcomes[0].selection_risk.regular.{field}"
         for check in report.checks
     )
 
 
-def test_model_lab_financial_sanity_preserves_exact_large_selection_trial_count() -> None:
+def test_model_lab_financial_sanity_preserves_exact_large_selection_trial_count() -> (
+    None
+):
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     risk = _accepted_selection_risk()
     trials = 2**53 + 1
@@ -1000,12 +1003,41 @@ def test_model_lab_financial_sanity_preserves_exact_large_selection_trial_count(
 
     report = build_model_lab_financial_sanity_report(payload)
     count_check = next(
-        check for check in report.checks
+        check
+        for check in report.checks
         if check.path == "outcomes[0].selection_risk.regular.effective_trials"
     )
 
     assert report.allowed
     assert count_check.metric == trials
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "blocked_field"),
+    [
+        ("finite_candidate_scores", 25, "finite_candidate_scores"),
+        ("finite_candidate_scores", 1.5, "finite_candidate_scores"),
+        ("trial_penalty", -0.04, "trial_penalty"),
+        ("trial_penalty", "0.04", "trial_penalty"),
+        ("development_selected_score", 0.15, "selected_score"),
+    ],
+)
+def test_model_lab_financial_sanity_rejects_inconsistent_selection_details(
+    field: str, value: object, blocked_field: str
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    risk[field] = value
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block"
+        and check.path == f"outcomes[0].selection_risk.regular.{blocked_field}"
+        for check in report.checks
+    )
 
 
 def test_model_lab_financial_sanity_blocks_missing_terminal_holdout() -> None:

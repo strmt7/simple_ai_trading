@@ -68,6 +68,7 @@ from .model import (
     evaluate_classification,
     serialize_model,
 )
+from .model_evidence import evidence_number as _finite_number_or_none
 from .objective import (
     ObjectiveSpec,
     ObjectiveTraining,
@@ -739,16 +740,6 @@ def _gate_result_payload(result: BacktestResult, objective: ObjectiveSpec | None
         payload["reject_reason"] = "; ".join(reasons) if reasons else None
         payload["market_edge"] = build_market_edge_report(result, objective).asdict()
     return payload
-
-
-def _finite_number_or_none(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        parsed = float(value)
-    except OverflowError:
-        return None
-    return parsed if math.isfinite(parsed) else None
 
 
 def _model_rows_fingerprint(rows: Sequence[ModelRow]) -> str:

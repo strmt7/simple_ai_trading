@@ -54,3 +54,46 @@ recorded value.
 | Model Lab blob | `57ad7e55492857afb4acfca62dfa39f5ce701373` |
 | Financial sanity blob | `99702f81228ddb649b1c80a08dc73bf3aca897ec` |
 | AI review blob | `2d8c5142ebe0981048c4f89cc153bc160d715c66` |
+
+## Recorded trials and terminal score caps
+
+An accepted header could previously conceal more scored candidates than
+effective trials, a negative penalty, or a score that disagreed with the
+stored development and terminal results. The validator now checks a recorded
+finite candidate count against the trial total and requires any reported
+penalty to be finite and nonnegative.
+
+When a report records the development score, readiness, Model Lab and
+financial checks verify both caps. The selected score is the lower of the
+development and terminal scores. The deflated score is the lower of the
+penalized development score and the terminal score. Reports from before
+the development field was added continue through their applicable checks.
+The AI precheck verifies the original report and keeps the existing compact
+prompt for a complete accepted fixture.
+[Terminal score cap introduction](https://github.com/strmt7/simple_ai_trading/commit/e418a8299) · [Current producer](../../../../src/simple_ai_trading/training_suite.py)
+
+Hosted CI on `2ed60a991` passed 12,144 Linux tests, skipped 99 and reported
+eight failures for the previously recorded historical inputs. Its failure
+identity digest matches the known set. The hosted changed-line coverage,
+Windows native smoke and Python 3.14 wheel smoke passed. The separate Ruff
+job flagged a changed formatting range. The ranges were corrected and the
+same Ruff formatter comparison passed locally against both parent revisions.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47252211609/job/144778277903) · [Ruff job](https://github.com/strmt7/simple_ai_trading/actions/runs/47252211579/job/144770530748)
+
+Fourteen regression checks reproduced acceptance of contradictory details on
+the parent revision. Source Python 3.13, locked Python 3.11 and installed
+Python 3.14 each passed all 348 tests. The checks exercised all 37 changed
+executable lines. The wheel matched 613 application modules from the source
+archive, including the six changed modules. The accepted prompt retained the
+SHA-256 recorded above, and the financial fingerprint fixtures passed.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `96341f498e1d1b614d2618dc34547ad66da57508b929b3585ec39bb339f2edfc` |
+| Source distribution SHA-256 | `3ede6d12c6f62dd7dfea2821ed81aa78fe1199c3beedbe8d7b238d66184e2c02` |
+| Shared evidence blob | `fc03e8bf86e964cd1b3cae8674ee174d63116f1a` |
+| Model readiness blob | `37ca544f35e2e891324db804d13a550462df16af` |
+| Model Lab blob | `a24050206f1f13aede61b0b3296ef7a8704caf7a` |
+| Financial sanity blob | `f70c93735eeca7d2b26fa0869dc4d8203bd82600` |
+| AI review blob | `8ac906382d7fc87f835bbb69ac87f224d6fc7edb` |
+| Training suite blob | `0948cbfcc4769752630ca2ed5c2d5400643e65e3` |

@@ -21,7 +21,12 @@ from .ai_runtime import (
     ollama_residency_from_mapping,
 )
 from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity_report
-from .model_evidence import SelectionRiskEvidence, WalkForwardEvidence
+from .model_evidence import (
+    SelectionRiskEvidence,
+    WalkForwardEvidence,
+    evidence_integer,
+    evidence_number,
+)
 from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
@@ -1209,12 +1214,14 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
             if isinstance(raw.get("reasons"), list)
             else [],
             "effective_trials": evidence.effective_trials,
-            "finite_candidate_scores": int(_finite(raw.get("finite_candidate_scores"))),
+            "finite_candidate_scores": evidence_integer(
+                raw.get("finite_candidate_scores")
+            ),
             "selected_score": evidence.selected_score,
             "runner_up_score": _optional_finite(raw.get("runner_up_score")),
             "median_score": _optional_finite(raw.get("median_score")),
             "score_iqr": _optional_finite(raw.get("score_iqr")),
-            "trial_penalty": _optional_finite(raw.get("trial_penalty")),
+            "trial_penalty": evidence_number(raw.get("trial_penalty")),
             "deflated_score": evidence.deflated_score,
             "score_margin_to_runner_up": _optional_finite(
                 raw.get("score_margin_to_runner_up")

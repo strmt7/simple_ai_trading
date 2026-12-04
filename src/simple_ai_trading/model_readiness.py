@@ -421,6 +421,11 @@ def build_model_readiness_report(
             deflated_score = evidence.deflated_score
             selected_score = evidence.selected_score
             effective_trials = evidence.effective_trials
+            details_error = (
+                evidence.recorded_details_error(selection_risk)
+                if evidence.accepted
+                else None
+            )
             terminal_holdout = selection_risk.get("terminal_holdout")
             expected_objective = str(selection_risk.get("objective") or "") or None
             terminal_holdout_passed = _terminal_holdout_passed(
@@ -458,6 +463,7 @@ def build_model_readiness_report(
                 )
             if (
                 evidence.accepted
+                and details_error is None
                 and terminal_holdout_passed
                 and terminal_ledger_record_passed
             ):
@@ -480,8 +486,13 @@ def build_model_readiness_report(
                             f"passed={evidence.passed} selected_score={selected_score} "
                             f"deflated_score={deflated_score} trials={effective_trials} "
                             f"terminal={terminal_holdout_passed} ledger={terminal_ledger_record_passed}"
+                        )
+                        + (
+                            f". {details_error[1]}" if details_error is not None else ""
                         ),
-                        metric=deflated_score if deflated_score is not None else "missing",
+                        metric=deflated_score
+                        if deflated_score is not None
+                        else "missing",
                         limit=">0",
                     )
                 )

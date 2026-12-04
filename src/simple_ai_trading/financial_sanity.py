@@ -1223,7 +1223,9 @@ def _selection_risk_header_checks(
     trial_metric: str | int | float = "missing"
     if effective_trials is not None:
         float_count = float(effective_trials)
-        trial_metric = float_count if float_count == effective_trials else effective_trials
+        trial_metric = (
+            float_count if float_count == effective_trials else effective_trials
+        )
     checks.append(
         _check(
             "ok" if evidence.trial_count_valid else "block",
@@ -1234,6 +1236,20 @@ def _selection_risk_header_checks(
             limit=">=1",
         )
     )
+    details_error = (
+        evidence.recorded_details_error(report) if evidence.accepted else None
+    )
+    if details_error is not None:
+        field, detail = details_error
+        checks.append(
+            _check(
+                "block",
+                "selection risk",
+                detail,
+                path=f"{report_path}.{field}",
+                limit="consistent selection-risk evidence",
+            )
+        )
     return checks
 
 

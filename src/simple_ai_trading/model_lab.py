@@ -15,7 +15,7 @@ from .market_store import MarketDataStore
 from .market_universe import MarketEligibility, rank_high_liquidity_universe
 from .market_data import clean_candles
 from .model import ModelLoadError, load_model, serialize_model
-from .model_evidence import SelectionRiskEvidence
+from .model_evidence import selection_risk_report_passed
 from .model_evidence import walk_forward_gate_passed as _walk_forward_gate_passed
 from .portfolio_risk import PortfolioRiskReport, build_portfolio_risk_report
 from .positions import (
@@ -314,7 +314,7 @@ def _outcome_from_suite(
     )
     selection_risk_accepted = all(
         isinstance(report, dict)
-        and SelectionRiskEvidence.from_report(report).accepted
+        and selection_risk_report_passed(report)
         and report.get("reasons") == []
         for outcome in suite.outcomes
         for report in [getattr(outcome, "selection_risk", None)]

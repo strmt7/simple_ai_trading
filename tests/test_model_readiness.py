@@ -530,12 +530,49 @@ def test_model_readiness_blocks_missing_or_failed_selection_risk() -> None:
         ("reasons", ["overfit"]),
     ],
 )
-def test_model_readiness_rejects_invalid_selection_risk_summary(field: str, value: object) -> None:
+def test_model_readiness_rejects_invalid_selection_risk_summary(
+    field: str, value: object
+) -> None:
     model = _model()
     model.selection_risk[field] = value
 
     with pytest.raises(ModelPromotionError, match="selection risk"):
         assert_model_promoted(model)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "allowed"),
+    [
+        ("finite_candidate_scores", 20, True),
+        ("finite_candidate_scores", 21, False),
+        ("trial_penalty", -0.08, False),
+        ("trial_penalty", None, False),
+        ("development_selected_score", "0.15", False),
+        ("terminal_holdout", None, False),
+        ("selected_score", 0.09, False),
+        ("deflated_score", 0.08, False),
+    ],
+)
+def test_model_readiness_reconciles_recorded_selection_risk_details(
+    field: str, value: object, allowed: bool
+) -> None:
+    model = _model()
+    model.selection_risk.update(
+        development_selected_score=0.15,
+        selected_score=0.10,
+        trial_penalty=0.08,
+        deflated_score=0.15 - 0.08,
+    )
+    model.selection_risk[field] = value
+
+    report = build_model_readiness_report(model)
+
+    assert report.allowed is allowed
+    assert any(
+        check.label == "selection risk"
+        and check.status == ("ok" if allowed else "block")
+        for check in report.checks
+    )
 
 
 def test_model_readiness_blocks_missing_or_tampered_terminal_holdout() -> None:

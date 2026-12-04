@@ -300,3 +300,80 @@ class SelectionRiskEvidence:
             and self.trial_count_valid
             and self.deflated_score_valid
         )
+
+    def recorded_details_error(
+        self, raw: Mapping[str, object]
+    ) -> tuple[str, str] | None:
+        """Reconcile recorded candidate counts and terminal score caps.
+
+        Args:
+            raw: Original report used to construct the typed summary.
+
+        Returns:
+            The first inconsistent field and its explanation, or None.
+        """
+        if "finite_candidate_scores" in raw:
+            finite_scores = evidence_integer(raw["finite_candidate_scores"])
+            if (
+                finite_scores is None
+                or finite_scores <= 0
+                or (
+                    self.effective_trials is not None
+                    and finite_scores > self.effective_trials
+                )
+            ):
+                return (
+                    "finite_candidate_scores",
+                    "finite candidate count must be a positive integer within the trial count",
+                )
+
+        has_development_score = "development_selected_score" in raw
+        if not has_development_score and "trial_penalty" not in raw:
+            return None
+        penalty = evidence_number(raw.get("trial_penalty"))
+        if penalty is None or penalty < 0.0:
+            return "trial_penalty", "trial penalty must be finite and nonnegative"
+        if not has_development_score:
+            return None
+
+        development_score = evidence_number(raw.get("development_selected_score"))
+        if development_score is None or development_score <= 0.0:
+            return (
+                "development_selected_score",
+                "development score must be finite and positive",
+            )
+        terminal = raw.get("terminal_holdout")
+        terminal_score = (
+            evidence_number(terminal.get("score"))
+            if isinstance(terminal, Mapping)
+            else None
+        )
+        if terminal_score is None or terminal_score <= 0.0:
+            return (
+                "terminal_holdout.score",
+                "terminal score is required to verify the reported cap",
+            )
+        if self.selected_score != min(development_score, terminal_score):
+            return (
+                "selected_score",
+                "selected score does not match the recorded terminal cap",
+            )
+        if self.deflated_score != min(development_score - penalty, terminal_score):
+            return (
+                "deflated_score",
+                "deflated score does not match the recorded penalty and terminal cap",
+            )
+        return None
+
+
+def selection_risk_report_passed(raw: Mapping[str, object]) -> bool:
+    """Check a complete selection-risk report at a model admission boundary.
+
+    Args:
+        raw: Selection-risk report for one training objective.
+
+    Returns:
+        True when the accepted summary and recorded details agree.
+    """
+    evidence = SelectionRiskEvidence.from_report(raw)
+    return evidence.accepted and evidence.recorded_details_error(raw) is None

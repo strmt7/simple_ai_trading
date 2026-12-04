@@ -75,6 +75,8 @@ def _outcome(tmp_path, reports, *, score=0.12, walk_forward_overrides=None):
         {"passed": True, "reason": None, "reasons": ["overfit"]},
         _selection_risk(deflated_score=True),
         _selection_risk(effective_trials=3.75),
+        _selection_risk(finite_candidate_scores=4),
+        _selection_risk(trial_penalty=-0.01),
         "unknown",
     ],
 )
