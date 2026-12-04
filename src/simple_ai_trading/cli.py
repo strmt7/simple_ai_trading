@@ -16,6 +16,7 @@ import json
 import math
 import random
 import subprocess  # nosec B404
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -60,8 +61,11 @@ from .api import (
 from .api_budget import (
     api_budget_startup_block_reason,
     build_api_budget_report,
-    render_api_budget,
     summarize_api_budget,
+)
+from .api_budget_cli import (
+    api_budget_snapshot_is_fresh as _api_budget_snapshot_is_fresh,
+    read_api_budget_cache as _latest_api_budget_snapshot,
 )
 from .ai_runtime import (
     AIRuntimeConfig,
@@ -193,7 +197,7 @@ from .liquidity_session import (
     liquidity_session_adjustment,
 )
 from .live_artifacts import build_live_run_payload
-from .market_data import clean_candles, parse_candle_rows, parse_market_integer
+from .market_data import clean_candles, parse_candle_rows
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
 from .microstructure_runtime import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
@@ -446,46 +450,6 @@ def _validate_configured_connection(runtime: RuntimeConfig) -> None:
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
 
 
-def _latest_api_budget_snapshot(
-    db_path: str | Path, market_type: str
-) -> dict[str, object] | None:
-    try:
-        path = Path(db_path)
-        if not path.is_file():
-            return None
-        with MarketDataStore(path) as store:
-            return store.latest_api_rate_limit_snapshot("binance", market_type)
-    except OSError:
-        return None
-
-
-def _api_budget_snapshot_age_ms(
-    payload: Mapping[str, object], *, now_ms: int | None = None
-) -> int | None:
-    try:
-        generated_at = parse_market_integer(
-            payload.get("generated_at_ms"), field="API budget snapshot time"
-        )
-        current = (
-            int(time.time() * 1000)
-            if now_ms is None
-            else parse_market_integer(now_ms, field="API budget observation time")
-        )
-    except ValueError:
-        return None
-    return current - generated_at if 0 <= generated_at <= current else None
-
-
-def _api_budget_snapshot_is_fresh(
-    payload: Mapping[str, object],
-    *,
-    now_ms: int | None = None,
-    max_age_ms: int = 90_000,
-) -> bool:
-    age = _api_budget_snapshot_age_ms(payload, now_ms=now_ms)
-    return age is not None and 0 <= age <= max(1, int(max_age_ms))
-
-
 def _store_api_budget_snapshot(
     db_path: str | Path,
     market_type: str,
@@ -499,7 +463,7 @@ def _store_api_budget_snapshot(
                 payload,
                 ts_ms=int(payload.get("generated_at_ms") or time.time() * 1000),
             )
-    except OSError:
+    except (OSError, sqlite3.Error):
         return
 
 
@@ -5294,67 +5258,17 @@ def command_data_health(args: argparse.Namespace) -> int:
 
 
 def command_api_budget(args: argparse.Namespace) -> int:
-    """Report a retained API budget sample or refresh its public counters.
+    """Run API budget reporting through the legacy CLI interface.
 
     Args:
         args: Parsed market, cache policy, freshness and output options.
 
     Returns:
-        Zero on a completed report, or two on conflicting options or failed refresh.
+        The API budget command's exit status.
     """
-    cached_only = bool(getattr(args, "cached_only", False))
-    force_refresh = bool(getattr(args, "refresh", False))
-    if cached_only and force_refresh:
-        print(
-            "API budget: --cached-only and --refresh cannot be combined.",
-            file=sys.stderr,
-        )
-        return 2
-    runtime = load_runtime()
-    market_type = getattr(args, "market", None) or runtime.market_type
-    runtime = _runtime_with_market(runtime, market_type)
-    db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
-    report: object | None
-    cached = _latest_api_budget_snapshot(db_path, market_type)
-    max_age_seconds = max(60, min(120, int(getattr(args, "max_age_seconds", 90) or 90)))
-    should_refresh = force_refresh or (
-        not cached_only
-        and (
-            cached is None
-            or not _api_budget_snapshot_is_fresh(
-                cached, max_age_ms=max_age_seconds * 1000
-            )
-        )
-    )
-    if should_refresh:
-        try:
-            client = _build_client(runtime)
-            report = _refresh_api_budget_report(runtime, client, db_path=db_path)
-        except (BinanceAPIError, OSError, ValueError) as exc:
-            if cached is None or force_refresh:
-                print(f"API budget refresh failed: {exc}", file=sys.stderr)
-                return 2
-            print(
-                f"API budget refresh failed; using cached sample: {exc}",
-                file=sys.stderr,
-            )
-            report = cached
-    else:
-        report = cached
+    from .api_budget_cli import command_api_budget as report_api_budget
 
-    if getattr(args, "json", False):
-        payload = (
-            report.asdict()
-            if hasattr(report, "asdict")
-            else (dict(report) if isinstance(report, Mapping) else {})
-        )
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 0
-    if getattr(args, "compact", False):
-        print(summarize_api_budget(report if isinstance(report, Mapping) else report))
-        return 0
-    print(render_api_budget(report if isinstance(report, Mapping) else report))
-    return 0
+    return report_api_budget(args, runtime_loader=load_runtime)
 
 
 def command_polymarket_record(args: argparse.Namespace) -> int:

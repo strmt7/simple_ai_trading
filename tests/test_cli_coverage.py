@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from simple_ai_trading import cli
+from simple_ai_trading import api_budget_cli, cli
 from simple_ai_trading.advanced_model import (
     advanced_feature_signature,
     default_config_for,
@@ -2116,10 +2116,12 @@ def test_build_client_forwards_runtime_request_window(monkeypatch) -> None:
 @pytest.mark.parametrize("clock", ["1000.5", 1_001, str(1 << 63)])
 def test_api_budget_rejects_an_invalid_or_future_cache_clock(clock: object) -> None:
     assert (
-        cli._api_budget_snapshot_age_ms({"generated_at_ms": clock}, now_ms=1_000)
+        api_budget_cli.api_budget_snapshot_age_ms(
+            {"generated_at_ms": clock}, now_ms=1_000
+        )
         is None
     )
-    assert not cli._api_budget_snapshot_is_fresh(
+    assert not api_budget_cli.api_budget_snapshot_is_fresh(
         {"generated_at_ms": clock}, now_ms=1_000
     )
 
@@ -2127,7 +2129,7 @@ def test_api_budget_rejects_an_invalid_or_future_cache_clock(clock: object) -> N
 def test_api_budget_cache_age_retains_large_exact_clocks() -> None:
     observed = 9_007_199_254_740_993
     assert (
-        cli._api_budget_snapshot_age_ms(
+        api_budget_cli.api_budget_snapshot_age_ms(
             {"generated_at_ms": observed}, now_ms=observed + 1
         )
         == 1
@@ -2136,7 +2138,7 @@ def test_api_budget_cache_age_retains_large_exact_clocks() -> None:
 
 def test_api_budget_cache_lookup_preserves_a_missing_database(tmp_path: Path) -> None:
     db = tmp_path / "market.sqlite"
-    assert cli._latest_api_budget_snapshot(db, "spot") is None
+    assert api_budget_cli.read_api_budget_cache(db, "spot") is None
     assert not db.exists()
 
 
@@ -2194,6 +2196,43 @@ def test_api_budget_refresh_failure_preserves_the_original_cache(
         assert "using cached sample" in result.err
     with MarketDataStore(db) as store:
         assert store.latest_api_rate_limit_snapshot() == cached
+
+
+def test_api_budget_refresh_survives_an_unreadable_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "market.sqlite"
+    damaged = b"unreadable sqlite data"
+    db.write_bytes(damaged)
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    requests: list[bool] = []
+
+    class PublicBudgetClient:
+        last_request_info = {"rate_limit_headers": {"X-MBX-USED-WEIGHT-1M": "12"}}
+
+        def get_exchange_info(self):
+            requests.append(True)
+            return {
+                "rateLimits": [
+                    {
+                        "rateLimitType": "REQUEST_WEIGHT",
+                        "interval": "MINUTE",
+                        "intervalNum": 1,
+                        "limit": 1_200,
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: PublicBudgetClient())
+    assert (
+        cli.command_api_budget(argparse.Namespace(db=db, refresh=True, json=True)) == 0
+    )
+    (line,) = json.loads(capsys.readouterr().out)["lines"]
+    assert line["remaining"] == 1_188
+    assert requests == [True]
+    assert db.read_bytes() == damaged
 
 
 def test_command_api_budget_auto_refreshes_stale_cache(

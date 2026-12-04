@@ -2835,3 +2835,30 @@ distribution matched 616 application modules.
 | Market data store blob | `0feee9e26f64a3cc4d37b044086dc726d2d32351` |
 | Offline wheel | `524845e0fa18e0863af6bacf5289e10166e196f6c6680cabb214b3712ed0b255` |
 | Offline source archive | `4f95c108249b06fbf962ac49070948445a6e5d591d80ff6f482054442676b603` |
+
+## Read API budget snapshots through the base CLI
+
+The installed API-budget command reads, qualifies and renders retained
+samples through the base command registry. A required refresh loads the
+existing public market client on demand. A corrupt cache is unavailable
+as a source of counters, and a successful refresh can report the new
+sample while preserving the original cache bytes.
+
+1. Block the general CLI and numerical handlers in a fresh process.
+   Read the exact cached JSON sample through `api-budget --cached-only`.
+2. Select a missing cache and compare the text output with the established
+   unknown-sample result. Confirm the cache path stays absent.
+3. Use a damaged cache with an injected public refresh. Verify the
+   response counters, exactly one refresh and identical original bytes.
+
+The first and third cases failed on the parent. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 218 tests. Diff
+coverage covered all 74 measured changed lines. Wheel and source
+distribution matched 617 application modules.
+
+| Verified source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| API budget handler blob | `b2800d70b68b0f56cb0c29c543585afe19928c6e` |
+| Installed entrypoint blob | `3fc6672dc7e23fd18315a369ef86ca5205ec76aa` |
+| Offline wheel | `76c971e456154caa0f7e95c0cfc7562a61127368c92ff5495dc4d63e06b25865` |
+| Offline source archive | `d0e7746f63872cfef24f286961d32f0ecf9e3e7bbebba0d6143d559d2a114521` |

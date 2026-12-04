@@ -205,6 +205,41 @@ def test_data_health_text_reports_a_missing_database(
     assert not db_path.exists()
 
 
+def test_cached_api_budget_runs_without_numerical_handlers(tmp_path: Path) -> None:
+    from simple_ai_trading.market_store import MarketDataStore
+
+    db_path = tmp_path / "market.sqlite"
+    sample = {"status": "ok", "generated_at_ms": 1, "market_type": "spot", "lines": []}
+    with MarketDataStore(db_path) as store:
+        store.insert_api_rate_limit_snapshot("binance", "spot", sample, ts_ms=1)
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        (
+            "api-budget",
+            "--db",
+            str(db_path),
+            "--market",
+            "spot",
+            "--cached-only",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == sample
+
+
+def test_cached_api_budget_formats_an_unknown_sample(tmp_path: Path, capsys) -> None:
+    db_path = tmp_path / "market.sqlite"
+    args = ["api-budget", "--db", str(db_path), "--market", "spot", "--cached-only"]
+    assert entrypoint.main(args) == 0
+    result = capsys.readouterr()
+    assert "status=unknown" in result.out
+    assert "warning: no cached Binance rate-limit sample" in result.out
+    assert result.err == ""
+    assert not db_path.exists()
+
+
 def _run_without_numerical_handlers(
     code: str, arguments: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:

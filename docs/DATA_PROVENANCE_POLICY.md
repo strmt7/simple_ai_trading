@@ -246,6 +246,11 @@ Choose one cache policy per invocation. Automatic refresh measures
 freshness from an exact, nonfuture UTC millisecond clock.
 [API budget verification](review/2026-12-02/runtime-architecture/review.md#validate-api-budget-cache-policy)
 
+The base CLI can inspect a cached API budget before the market client
+loads. The cache keeps its original bytes when a damaged database is
+present and a public refresh succeeds.
+[Installed API budget verification](review/2026-12-02/runtime-architecture/review.md#read-api-budget-snapshots-through-the-base-cli)
+
 Candle normalization validates integer clocks and trade counts together
 with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.
