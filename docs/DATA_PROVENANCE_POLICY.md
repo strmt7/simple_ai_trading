@@ -162,6 +162,12 @@ available to them. Recheck eligible old native ZIPs with
 `--force --require-checksum` to establish row-level proof.
 [Native candle verification](review/2026-12-04/market-coverage-evidence/review.md#verify-current-native-archive-candles)
 
+A malformed native kline row stops the import and records its CSV
+member and line. The error receipt retains the ZIP checksum result and
+previously committed chunks. The archive qualifies for strict health
+after a complete valid import.
+[Native archive row verification](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-native-kline-records-before-completion)
+
 When `archive-sync` requires a checksum, it reuses a completed receipt
 only when the stored archive and checksum digests match. It checks prior
 unverified receipts again. Use `--force` to recheck a completed receipt

@@ -877,13 +877,89 @@ def test_archive_reverification_preserves_candle_admission(
         repeated_health = market_data_health_for_symbol(**health_options)
         (receipt,) = store.archive_files(url=url)
 
-    assert repeated.status == "complete"
-    assert repeated.rows_read == 1
+    expected_ingest_status = "complete" if valid_candle else "error"
+    assert first.status == repeated.status == receipt.status == expected_ingest_status
+    assert (
+        first.checksum_status
+        == repeated.checksum_status
+        == receipt.checksum_status
+        == "verified"
+    )
+    assert repeated.rows_read == int(valid_candle)
     assert repeated.rows_inserted == receipt.rows_inserted == 0
     assert receipt.rows_validated == int(valid_candle)
     for health in (first_health, repeated_health):
         assert health["status"] == expected_status
         assert health["completed_verified_archive_count"] == int(valid_candle)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "with_header"),
+    [
+        pytest.param(8, "2.5", False, id="fractional-count"),
+        pytest.param(2, "NaN", True, id="nonfinite-price"),
+        pytest.param(5, "-1", True, id="negative-volume"),
+    ],
+)
+def test_native_archive_keeps_malformed_rows_out_of_completed_receipts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    field: int,
+    value: str,
+    with_header: bool,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    fixture = tmp_path / "fixture.zip"
+    member = "BTCUSDC-1s-2026-01-01.csv"
+    url = f"https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/{member[:-4]}.zip"
+    series = dict(symbol="BTCUSDC", market_type="spot", interval="1s")
+    start = 1_767_225_600_000
+    records = [
+        [str(opened), "100", "101", "99", "100", "1", str(opened + 999), "100", "1"]
+        for opened in range(start, start + 3000, 1000)
+    ]
+    records[1][field] = value
+    prefix = "\ufeff\nOpen time,Open,High,Low,Close,Volume,Close time,Quote asset volume,Number of trades\n"
+    body = (prefix if with_header else "") + "\n".join(",".join(row) for row in records)
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(member, body)
+    raw = fixture.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda *_a, **_k: (fixture, len(raw), digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+
+    with MarketDataStore(db_path) as store:
+        result = ingest_archive_url(
+            store,
+            url=url,
+            **series,
+            require_checksum=True,
+            chunk_size=1,
+        )
+        (receipt,) = store.archive_files(url=url)
+        candles = store.fetch_candles("BTCUSDC", "spot", "1s")
+
+    assert result.status == receipt.status == "error"
+    assert result.checksum_status == receipt.checksum_status == "verified"
+    line = 4 if with_header else 2
+    assert f"{member}:{line}: malformed kline row" in result.error
+    assert result.error == receipt.error
+    assert result.rows_read == result.rows_inserted == receipt.rows_validated == 1
+    assert [candle.open_time for candle in candles] == [start]
+    health = market_data_health_for_symbol(
+        **series,
+        db_path=db_path,
+        min_rows=1,
+        require_verified_checksum=True,
+    )
+    assert health["status"] == "block"
+    assert health["completed_verified_archive_count"] == 0
 
 
 @pytest.mark.parametrize("data_type", ["klines", "aggTrades"])
@@ -1072,7 +1148,7 @@ def test_native_archive_health_follows_retained_candle_values(
     fixture = tmp_path / "archive.zip"
     start = 1_767_225_600_000
     with zipfile.ZipFile(fixture, "w") as archive:
-        body = "".join(
+        body = f"\ufeff{start},100,101,99,100.25,1,{start + 999},100,1\n" + "".join(
             f"{opened},100,101,99,100,1,{opened + 999},100,1\n"
             for opened in range(start, start + 3000, 1000)
         )
@@ -1099,6 +1175,8 @@ def test_native_archive_health_follows_retained_candle_values(
     with MarketDataStore(db_path) as store:
         first = ingest_archive_url(store, url=url, **series, require_checksum=True)
         assert first.rows_inserted == 3
+        assert first.rows_read == 4
+        assert store.fetch_candles("BTCUSDC", "spot", "1s")[0].close == 100.0
         replay = ingest_archive_url(
             store, url=url, **series, require_checksum=True, force=True
         )

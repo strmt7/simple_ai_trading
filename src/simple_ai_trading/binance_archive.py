@@ -23,7 +23,9 @@ from defusedxml import ElementTree
 
 from .api import Candle
 from .market_data import (
+    candle_fields_are_valid,
     clean_candles,
+    deduplicate_candles,
     parse_aggregate_trade_amounts,
     parse_aggregate_trade_flag,
     parse_market_integer,
@@ -708,7 +710,8 @@ def _parse_archive_row(row: Sequence[str]) -> Candle | None:
         row: Kline fields in the archive column order.
 
     Returns:
-        The parsed candle, or None for a header or malformed record.
+        The parsed candle before field validation, or None when fields
+        cannot be decoded.
     """
     if len(row) < 7:
         return None
@@ -733,6 +736,21 @@ def _parse_archive_row(row: Sequence[str]) -> Candle | None:
         return None
 
 
+def _is_kline_header(row: Sequence[str]) -> bool:
+    columns = tuple(
+        field.strip().lower().replace("_", "").replace(" ", "") for field in row[:7]
+    )
+    return columns == (
+        "opentime",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "closetime",
+    )
+
+
 def _iter_zip_candles(
     path: Path, *, period_bounds: tuple[int, int] | None = None
 ) -> Iterable[Candle]:
@@ -743,19 +761,32 @@ def _iter_zip_candles(
         period_bounds: Optional first and last whole-second opens in the period.
 
     Yields:
-        Parsed candles whose open times belong to the supplied period.
+        Valid candles whose open times belong to the supplied period.
+
+    Raises:
+        ValueError: A data row is malformed or falls outside the stated period.
     """
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
         for name in sorted(names):
             with archive.open(name) as raw:
-                text = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+                text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
                 reader = csv.reader(text)
+                seen_record = False
                 for row in reader:
+                    if not row or (len(row) == 1 and not row[0].strip()):
+                        continue
+                    is_header = not seen_record and _is_kline_header(row)
+                    seen_record = True
+                    if is_header:
+                        continue
                     candle = _parse_archive_row(row)
-                    if candle is not None:
-                        _validate_archive_row_timestamp(candle.open_time, period_bounds)
-                        yield candle
+                    if candle is None or not candle_fields_are_valid(candle):
+                        raise ValueError(
+                            f"{name}:{reader.line_num}: malformed kline row"
+                        )
+                    _validate_archive_row_timestamp(candle.open_time, period_bounds)
+                    yield candle
 
 
 @dataclass
@@ -1315,7 +1346,12 @@ def ingest_archive_url(
 
         def store_candle_batch() -> None:
             nonlocal rows_inserted, rows_validated
-            cleaned = clean_candles(batch, drop_unclosed=False)
+            # The native ZIP iterator validates each row before it enters the batch.
+            cleaned = (
+                deduplicate_candles(batch)
+                if kind == "klines"
+                else clean_candles(batch, drop_unclosed=False)
+            )
             with store.archive_write_transaction(url, attempt_id) as owned:
                 if not owned:
                     raise RuntimeError(

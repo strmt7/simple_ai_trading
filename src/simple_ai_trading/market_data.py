@@ -178,7 +178,7 @@ def parse_candle_rows(
     return candles
 
 
-def _is_valid_ohlcv(candle: Candle) -> bool:
+def candle_fields_are_valid(candle: Candle) -> bool:
     """Check the clock, prices, volumes and trade count of a candle.
 
     Args:
@@ -225,6 +225,19 @@ def _is_valid_ohlcv(candle: Candle) -> bool:
         return False
 
 
+def deduplicate_candles(candles: Iterable[Candle]) -> list[Candle]:
+    """Keep the last normalized candle for each open time.
+
+    Args:
+        candles: Candles with validated fields in their ingestion order.
+
+    Returns:
+        One candle per open time in ascending order.
+    """
+    candle_by_open = {int(candle.open_time): candle for candle in candles}
+    return [candle_by_open[opened] for opened in sorted(candle_by_open)]
+
+
 def clean_candles(
     candles: Iterable[Candle],
     *,
@@ -252,16 +265,13 @@ def clean_candles(
     if now_ms is None:
         now_ms = int(time.time() * 1000)
 
-    by_open_time: dict[int, Candle] = {}
-    for candle in candles:
-        if not isinstance(candle, Candle):
-            continue
-        if not _is_valid_ohlcv(candle):
-            continue
-        if drop_unclosed and candle.close_time > now_ms:
-            continue
-        by_open_time[int(candle.open_time)] = candle
-    return [by_open_time[key] for key in sorted(by_open_time)]
+    return deduplicate_candles(
+        candle
+        for candle in candles
+        if isinstance(candle, Candle)
+        and candle_fields_are_valid(candle)
+        and not (drop_unclosed and candle.close_time > now_ms)
+    )
 
 
 def collect_closed_candles(

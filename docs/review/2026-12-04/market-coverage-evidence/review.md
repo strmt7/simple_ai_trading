@@ -1106,3 +1106,41 @@ document their input, result and persistence behavior.
 | Wheel SHA-256 | `2b8e56b5ca2dee8a4fa46373732d65eedfbf5ee83192689cbdc8c49149b55b18` |
 | Source distribution SHA-256 | `b2e485a0b3a85fb5de8b0b40f906d8d9b68fa2a20696bfd153351fd0f7ada792` |
 | Market store blob | `76c6b6ee01d1b01af99358ccd21b05b28ea4333f` |
+
+## Reject malformed native kline records before completion
+
+The native kline stream applies the same field validation as market-data
+normalization. A recognized first header and the UTF-8 byte-order marker
+are accepted. A malformed data row records its ZIP member and CSV line
+and stops the import. The failed receipt retains the matching ZIP
+checksum and the count of earlier committed rows.
+[Binance Public Data kline columns](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#klines)
+
+1. Insert a fractional trade count, a nonfinite high price or negative
+   volume after a valid candle in checksum-matched ZIP fixtures.
+2. Verify the initial valid chunk remains, the following valid row stays
+   absent, and the failed receipt contributes zero strict archive evidence.
+3. Replay an otherwise valid ZIP with a byte-order marker and two valid
+   versions of one open time. Verify the last version survives, replay
+   writes zero changed rows, and three current candle links qualify.
+
+All three malformed cases completed on the parent. The current native
+stream validates each row once and shares sorted deduplication with the
+ordinary candle cleaner. Five synthetic 15,000-row imports per version
+preserved the same output counts. The median wall times were 204 ms on
+the parent and 190 ms with the current stream, with overlapping samples.
+
+The final scope passed 168 tests on Python 3.13 source, locked Python
+3.11 and the installed Python 3.14 wheel. Each run had zero failures,
+errors or skips. All 21 measured application lines had coverage and all
+617 wheel application modules matched the staged source.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Archive ingestion Git blob | `81c2a5802821c23706f5c082640178303dcc1ff5` |
+| Candle normalization Git blob | `c26b2b400ea7ee65fa95fff3c5cf1394bae71a26` |
+| Binance Public Data retained source SHA-256 | `f8203ebe91881c2903ed9470b983194d8a73618db687c5a3c2b8621fe47a410c` |
+| Synthetic timing SHA-256 | `13ab27b0988be60d278ebde61c88d3e87eb494235f4649372c4e16168e96b851` |
+| Source JUnit SHA-256 | `30d1477cd5fe682e20e0207368f2238e3d0dce894bff5c1570a6a60d66ccde99` |
+| Wheel SHA-256 | `d2fcaf2d357f8acf7523f2150927a43520a705131ab4020e6fb4bc6a0759703f` |
+| Sdist SHA-256 | `e33ef808a6986889bebdd077119e70b210bc78f63fbef2de8064fe1a7e15c4be` |

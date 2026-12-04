@@ -639,6 +639,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    valid chunks. Verify genuine idle intervals still produce carry-forward
    candles in a valid archive.
    [Aggregate trade validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-aggregate-trades-before-gap-filling)
+   Place a malformed candle inside a checksum-matched native kline ZIP.
+   Verify that the receipt identifies its member and row, committed
+   valid chunks survive, and strict health excludes the failed attempt.
+   [Native kline row validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-native-kline-records-before-completion)
    Replace an aggregate trade's maker or best-match flag with unrecognized
    text. Verify the record cannot alter inferred taker volume.
    [Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
