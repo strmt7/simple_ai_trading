@@ -1689,3 +1689,36 @@ executable lines had coverage. The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `95e79f1278a80a6e9fdd378f90769e6b6c37ee32de798a7cf830963d4d489d7f` |
 | Wheel SHA-256 | `5dbd595604847d3c9721abdf257e28590eddcacd79af25043a00d3cd21979cf2` |
 | Source distribution SHA-256 | `9726949f8e87574e66a88a9c77d6851e9cf23c44130cf502b49e0d5cef47877a` |
+
+## Identify the neutral backtest fallback in the CLI
+
+The backtest command identifies a requested model that falls back to the
+neutral baseline. The report retains the requested model path and records
+`model_loaded` as false. The root guide includes a complete CPU backtest
+command, supported date units and report discovery.
+[Backtest quick start](../../../../README.md#run-a-bounded-backtest)
+
+1. Select a missing model file and repeat with a JSON model missing the
+   required feature metadata. Verify the command reports the path and
+   neutral fallback, then prints the completed report filename.
+2. Read the report for the same model path and the false load flag.
+   Run the README command on matching synthetic candles and verify its
+   bounded report opens in the catalog.
+3. Check both package archives against the README bytes, description
+   media type, embedded identity and declared launcher metadata.
+
+The parent used the neutral model in both cases without the CLI warning.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 78 cases with zero failures, errors or skips. Both changed
+executable lines had coverage. The wheel matched 617 source modules and
+both archives matched the revised README. The README command saved a
+local report from 40 synthetic candles.
+
+| Verification artifact | Digest |
+| --- | --- |
+| README Git blob | `595a8969aa81080347630ac134e02a437bb33e04` |
+| CLI Git blob | `1c085e8b6084a7ec609ecbddeb427314929f54fe` |
+| Baseline JUnit SHA-256 | `4420a928dbc2f527936ffd71f59a3b022e2afc43580b9617c198ee20f718cd3a` |
+| Source JUnit SHA-256 | `1c84fc935224a09ab506aef1a654854ea6d92cd9459ace17b1ffa499fdd09dd9` |
+| Wheel SHA-256 | `ce031bc63388a03e6bd58c87ea95412cba95029fbe84205d1effdd3f8027ace9` |
+| Source distribution SHA-256 | `6d08ecd05c72b964215d72b16add73cdb6f0d1790cb9e72017ecb26a57f5876a` |

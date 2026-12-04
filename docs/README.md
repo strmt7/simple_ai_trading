@@ -7,6 +7,7 @@
 | Install from source and verify the local runtime | [Getting started](../README.md#install-from-source) |
 | Open the terminal console or inspect local reports in the plain shell | [Local diagnostics](../README.md#local-diagnostics-and-profile-selection) |
 | Export closed candles, inspect coverage and select training inputs | [Market data for research](../README.md#prepare-market-data-for-research) |
+| Run and inspect a bounded CPU backtest | [Backtest workflow](../README.md#run-a-bounded-backtest) |
 | Select CPU, GPU or DirectML | [Compute portability](DIRECTML_GPU.md) |
 | Configure Binance paper, testnet or Demo Trading | [Binance runbook](../LIVE_TESTNET_RUNBOOK.md) |
 | Reopen the original profile, Stop and inspect retained obligations | [Runtime control and storage](RUNTIME_CONTROL_STORAGE.md) |

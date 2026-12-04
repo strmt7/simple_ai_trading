@@ -149,6 +149,26 @@ ranks symbols using public market data. It can train on recent closed
 exchange candles, `--full-history` or an existing `--market-db`.
 [Data provenance](docs/DATA_PROVENANCE_POLICY.md) · [Evaluation procedure](docs/MODEL_AND_SIGNAL_VALIDATION.md#source-selection-and-terminal-reservations)
 
+## Run a bounded backtest
+
+Use a local candle file and choose dates covered by that file. This
+example uses the Spot market and runs on the CPU.
+
+```text
+simple-ai-trading backtest-panel --market spot --interval 1m --input data/btc-1m.json --from-date 2026-01-01 --to-date 2026-01-02 --tag btc-check --compute-backend cpu
+```
+
+The bounds include candle closes. A date-only end includes the last
+millisecond of its UTC day. You can also supply ISO datetimes with
+offsets or integer epoch milliseconds.
+
+Omit `--model` for the neutral baseline, or provide a compatible saved
+model. The CLI identifies a fallback to the neutral baseline and the
+report records `model_loaded` as false. Each run writes
+its own JSON file under `data/backtests`. Use `/backtests` in the plain
+shell to find local reports.
+[Window and report evidence](docs/review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
+
 ## Native Windows application
 
 Build with installed Visual Studio C++ Build Tools, then launch the

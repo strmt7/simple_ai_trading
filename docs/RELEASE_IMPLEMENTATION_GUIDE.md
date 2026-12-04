@@ -593,6 +593,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify input admission and report serialization reject the respective
    case before writing a report.
    [Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
+   Run the README's bounded CPU command and select an unavailable model
+   in a second run. Confirm the fallback warning and the report's model
+   flag. Verify the candidate archives contain the revised README.
+   [Backtest quick-start verification](review/2026-12-04/market-coverage-evidence/review.md#identify-the-neutral-backtest-fallback-in-the-cli)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

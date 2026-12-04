@@ -599,6 +599,52 @@ def test_command_backtest_panel_reports_missing_candle_file(
     assert not (tmp_path / "data" / "backtests").exists()
 
 
+@pytest.mark.parametrize("model_exists", [False, True])
+def test_command_backtest_panel_reports_a_requested_model_fallback(
+    tmp_path,
+    monkeypatch,
+    capsys,
+    model_exists,
+):
+    monkeypatch.chdir(tmp_path)
+    candles = tmp_path / "candles.json"
+    _write_candles(candles, count=40)
+    path = tmp_path / "selected-model.json"
+    if model_exists:
+        path.write_text("{}", encoding="utf-8")
+
+    assert (
+        cli.main(
+            [
+                "backtest-panel",
+                "--interval",
+                "1m",
+                "--market",
+                "spot",
+                "--compute-backend",
+                "cpu",
+                "--input",
+                "candles.json",
+                "--model",
+                "selected-model.json",
+                "--tag",
+                "retained-fallback",
+            ]
+        )
+        == 0
+    )
+
+    result = capsys.readouterr()
+    assert "model unavailable" in result.err
+    assert "selected-model.json" in result.err
+    assert "neutral baseline" in result.err
+    (report_path,) = (tmp_path / "data" / "backtests").glob("backtest_*.json")
+    assert report_path.name in result.out
+    report = json.loads(report_path.read_bytes())
+    assert report["model_loaded"] is False
+    assert report["model_path_resolved"] == "selected-model.json"
+
+
 def test_command_backtest_panel_success(tmp_path, monkeypatch, capsys):
     input_path = tmp_path / "candles.json"
     _write_candles(input_path, count=10)

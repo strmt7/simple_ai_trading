@@ -56,6 +56,12 @@ class DataCoverageReport:
     notes: tuple[str, ...] = ()
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the data coverage and clock evidence for a report.
+
+        Returns:
+            Coverage, integrity findings, source scope and the observed and
+            requested candle bounds in their recorded units.
+        """
         return asdict(self)
 
 

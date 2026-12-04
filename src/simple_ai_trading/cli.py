@@ -14043,6 +14043,12 @@ def command_backtest_panel(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as err:
         print(f"backtest-panel: {err}", file=sys.stderr)
         return 2
+    if request.model_path and not report.model_loaded:
+        print(
+            f"backtest-panel: model unavailable at {request.model_path}. "
+            "Used the neutral baseline.",
+            file=sys.stderr,
+        )
     print(f"backtest report -> data/backtests/{report.filename}")
     coverage = getattr(report, "data_coverage", None)
     if coverage is not None:

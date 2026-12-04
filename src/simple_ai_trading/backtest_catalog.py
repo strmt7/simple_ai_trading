@@ -21,6 +21,11 @@ class PanelListing:
     created_at: str
 
     def asdict(self) -> dict[str, str]:
+        """Serialize the local report listing for operator output.
+
+        Returns:
+            The file path, tag, interval, market and ISO UTC creation time.
+        """
         return {
             "path": str(self.path),
             "tag": self.tag,
