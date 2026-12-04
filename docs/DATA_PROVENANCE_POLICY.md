@@ -128,6 +128,12 @@ The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.
 [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
 
+Prefilled optimization admission holds one SQLite snapshot for candle
+coverage, archive proof and the candle rows delivered to fitting. A
+replacement committed by another writer becomes visible to the next
+admission check.
+[Optimization snapshot verification](review/2026-12-02/runtime-architecture/review.md#fit-the-candles-qualified-by-optimization-admission)
+
 `data-health --min-coverage-ratio 0` sets a zero coverage floor for the
 selected audit. The row, gap and checksum settings apply independently.
 An empty selection blocks health even when all thresholds allow zero

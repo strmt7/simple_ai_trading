@@ -4068,6 +4068,94 @@ def test_build_round_evidence_require_gpu_rejects_holdout_scoring_fallback(
     assert "gpu_required_but_holdout_scoring_fell_back_to_cpu" in str(report["metrics"][0]["reason"])
 
 
+def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    first = 1_767_225_600_000
+    scope = dict(symbol="BTCUSDT", market_type="spot", interval="1s")
+    receipt_url = (
+        "https://data.binance.vision/data/spot/daily/klines/"
+        "BTCUSDT/1s/BTCUSDT-1s-2026-01-01.zip"
+    )
+    digest = "a" * 64
+    original = Candle(first, 100, 101, 99, 100, 1, first + 999)
+    replacement = replace(original, close=100.5)
+    with MarketDataStore(db_path) as store:
+        assert store.begin_archive_file(
+            url=receipt_url,
+            period="2026-01-01",
+            attempt_id="fixture",
+            **scope,
+        )
+        origin = store.register_native_archive_origin(
+            receipt_url, "fixture", digest, digest
+        )
+        assert origin is not None
+        store.upsert_candles(**scope, candles=[original], archive_origin_id=origin)
+        assert store.complete_archive_file(
+            url=receipt_url,
+            status="complete",
+            rows_inserted=1,
+            rows_validated=1,
+            bytes_downloaded=123,
+            sha256=digest,
+            checksum_sha256=digest,
+            checksum_status="verified",
+            attempt_id="fixture",
+            native_origin_id=origin,
+        )
+
+    original_status = oe._write_round_status
+
+    def replace_before_candle_read(paths, **status: object) -> None:
+        original_status(paths, **status)
+        if status["phase"] == "load_candles_started":
+            with MarketDataStore(db_path) as writer:
+                writer.upsert_candles(**scope, candles=[replacement])
+
+    received: list[Candle] = []
+
+    def capture_training(
+        candles: list[Candle], *_args: object, **_kwargs: object
+    ) -> None:
+        received.extend(candles)
+        raise RuntimeError("fixture stops before fitting")
+
+    monkeypatch.setattr(oe, "_write_round_status", replace_before_candle_read)
+    monkeypatch.setattr(oe, "train_round_model", capture_training)
+    report = oe.build_round_evidence(
+        round_id="round-test-history-snapshot",
+        client=_SelectionClient(),
+        strategy=StrategyConfig(),
+        symbols=["BTCUSDT"],
+        interval="1s",
+        compute_backend="cpu",
+        data_root=tmp_path / "data",
+        docs_root=tmp_path / "docs",
+        db_path=db_path,
+        require_prefilled_data=True,
+        require_verified_checksum=True,
+        min_data_rows=1,
+        data_start_ms=first,
+        data_end_ms=first,
+    )
+
+    (admission,) = report["data_health"]
+    assert (
+        admission["status"] == "ok" and admission["verified_native_archive_rows"] == 1
+    )
+    assert received == [original]
+    later = oe.market_data_health_for_symbol(
+        **scope,
+        db_path=db_path,
+        require_verified_checksum=True,
+        min_rows=1,
+    )
+    assert later["status"] == "block" and later["verified_native_archive_rows"] == 0
+
+
 def test_build_round_evidence_records_data_health_block_before_training(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

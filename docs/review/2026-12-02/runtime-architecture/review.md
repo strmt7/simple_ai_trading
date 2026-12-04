@@ -3193,3 +3193,38 @@ all 617 application modules matched the staged source in the wheel.
 | Source JUnit SHA-256 | `8a9cbce02ef311af79e05b8faceb50f6b5f7b7f16247b1709eaed1ad1722d833` |
 | Wheel SHA-256 | `485b073397b9434826bc985415fc13d299ab6f88b802740f71398865f61b8d80` |
 | Sdist SHA-256 | `b733046fd27f0cd06b953df89c9ca03bb2e0f9c243453b67a3d448a7b98004fe` |
+
+## Fit the candles qualified by optimization admission
+
+The optimization round opens one read-only SQLite snapshot per prefilled
+symbol. It qualifies the coverage and archive receipt links, then loads
+the candles that fitting will receive. Fitting begins after the snapshot
+closes. The shared store context releases the transactions it opens and
+respects ownership of an enclosing transaction.
+[SQLite isolation and WAL](https://sqlite.org/isolation.html)
+
+1. Retain a synthetic candle with a linked completed native archive.
+   Commit its replacement from a separate connection after health
+   qualifies the archive and before the round loads the candles.
+2. Verify that fitting receives the original candle. Compare the health
+   result's linked row count with the original snapshot. A fresh
+   evaluation sees the replacement with zero native archive links.
+3. Rerun absent and legacy database inspections, a replacement during
+   archive diagnostics, and the snapshot error cases for owned and
+   borrowed transactions.
+
+The parent reported an eligible archive while passing the replacement
+candle to fitting. Python 3.13 source, locked Python 3.11 and the
+installed Python 3.14 wheel each passed 294 tests with zero failures,
+errors or skips. All 38 measured application lines had coverage and
+all 617 application modules matched the staged source in the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market store Git blob | `e3942a1e53961f497971ecd4b00ee99f8c420dac` |
+| Optimization evidence Git blob | `8d3feacfe53f449e650b9ca1f4d93b04f674c47d` |
+| Matched SQLite isolation source SHA-256 | `4a997aac662fce62b18af6e3fe0e3fb3159e7166faac2f71c4a07caf70fa22ed` |
+| Baseline round JUnit SHA-256 | `25f90cf352a36a41325e8ba06ea003c72ddc9f73bd2609f20ac3e1cccb95ac67` |
+| Source JUnit SHA-256 | `26ccf9a325ca9fe865685ca7908e3a87866a01d3856e4b99a73db18672fccb98` |
+| Wheel SHA-256 | `af9075e6dacd712ebd264d744f2993f5c895d05f75b96e64e58a8475fd93a0ec` |
+| Sdist SHA-256 | `0fee0c91b960e263b94c4edd0b06147ed013b9e993bcbfb966b865711d03b143` |

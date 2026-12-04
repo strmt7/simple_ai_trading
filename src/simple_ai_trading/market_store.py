@@ -1239,6 +1239,24 @@ class MarketDataStore:
             end_ms=bounded_end,
         )
 
+    @contextmanager
+    def read_snapshot(self) -> Iterator[sqlite3.Connection]:
+        """Hold one SQLite snapshot across a group of reads.
+
+        Yields:
+            The connection in a transaction. The caller's existing transaction
+            remains owned by the caller.
+        """
+        connection = self.connect()
+        owns_snapshot = not connection.in_transaction
+        if owns_snapshot:
+            connection.execute("BEGIN")
+        try:
+            yield connection
+        finally:
+            if owns_snapshot:
+                connection.rollback()
+
     def coverage_with_archives(
         self,
         symbol: str,
@@ -1262,11 +1280,7 @@ class MarketDataStore:
         Returns:
             Candle coverage for the requested window and archive records for the series.
         """
-        connection = self.connect()
-        owns_snapshot = not connection.in_transaction
-        if owns_snapshot:
-            connection.execute("BEGIN")
-        try:
+        with self.read_snapshot() as connection:
             coverage = self.coverage_quality(
                 symbol,
                 market_type,
@@ -1301,9 +1315,6 @@ class MarketDataStore:
                     for record in archives
                 ]
             return coverage, archives
-        finally:
-            if owns_snapshot:
-                connection.rollback()
 
     def latest_open_time(self, symbol: str, market_type: str, interval: str) -> int | None:
         """Find the most recent stored candle open for one market series.

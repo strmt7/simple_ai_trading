@@ -12,10 +12,11 @@ import math
 import statistics
 from bisect import bisect_left, insort
 from collections import defaultdict, deque
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Sequence
+from typing import Callable, Iterable, Iterator, Mapping, Sequence
 
 from .advanced_model import (
     AdvancedFeatureConfig,
@@ -677,6 +678,24 @@ def fetch_aggregate_trade_buckets_for_window(
         )
 
 
+@contextmanager
+def _open_market_snapshot(db_path: Path) -> Iterator[MarketDataStore | None]:
+    """Keep the original read view open while a caller inspects market data.
+
+    Args:
+        db_path: SQLite market-data database to read if it exists.
+
+    Yields:
+        The read-only store in one transaction, or None for absent storage.
+    """
+    path = Path(db_path)
+    if not path.exists():
+        yield None
+        return
+    with MarketDataStore(path, read_only=True) as store, store.read_snapshot():
+        yield store
+
+
 def market_data_health_for_symbol(
     *,
     db_path: Path,
@@ -717,9 +736,58 @@ def market_data_health_for_symbol(
 
     coverage_threshold = normalize_coverage_threshold(min_coverage_ratio)
     interval_ms = interval_milliseconds(interval)
-    path = Path(db_path)
-    database_missing = not path.exists()
-    if database_missing:
+    with _open_market_snapshot(db_path) as store:
+        return _market_data_health_in_snapshot(
+            store,
+            symbol=symbol,
+            market_type=market_type,
+            interval=interval,
+            interval_ms=interval_ms,
+            min_rows=min_rows,
+            min_coverage_ratio=coverage_threshold,
+            max_gap_count=max_gap_count,
+            require_verified_checksum=require_verified_checksum,
+            min_span_years=min_span_years,
+            start_ms=start_ms,
+            end_ms=end_ms,
+        )
+
+
+def _market_data_health_in_snapshot(
+    store: MarketDataStore | None,
+    *,
+    symbol: str,
+    market_type: str,
+    interval: str,
+    interval_ms: int,
+    min_rows: int,
+    min_coverage_ratio: float,
+    max_gap_count: int,
+    require_verified_checksum: bool,
+    min_span_years: float,
+    start_ms: int | None,
+    end_ms: int | None,
+) -> dict[str, object]:
+    """Assess one series from the market store selected by the caller.
+
+    Args:
+        store: Open market snapshot, or None when the database is absent.
+        symbol: Exchange market symbol.
+        market_type: Market type associated with the candles and archive receipts.
+        interval: Binance candle interval.
+        interval_ms: Cadence in milliseconds for fixed intervals.
+        min_rows: Required number of candles.
+        min_coverage_ratio: Required fraction of expected slots in the window.
+        max_gap_count: Maximum permitted number of missing slots.
+        require_verified_checksum: Require a completed verified archive with candles.
+        min_span_years: Minimum duration spanned by the retained opens.
+        start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+        end_ms: Optional inclusive latest candle open in UTC milliseconds.
+
+    Returns:
+        One health verdict with coverage and archive diagnostics for the snapshot.
+    """
+    if store is None:
         archive_records = []
         quality = empty_coverage_quality(
             CandleCoverage(symbol.upper(), market_type, interval, 0, None, None),
@@ -728,15 +796,14 @@ def market_data_health_for_symbol(
             end_ms,
         )
     else:
-        with MarketDataStore(path, read_only=True) as store:
-            quality, archive_records = store.coverage_with_archives(
-                symbol,
-                market_type,
-                interval,
-                interval_ms,
-                start_ms=start_ms,
-                end_ms=end_ms,
-            )
+        quality, archive_records = store.coverage_with_archives(
+            symbol,
+            market_type,
+            interval,
+            interval_ms,
+            start_ms=start_ms,
+            end_ms=end_ms,
+        )
     archives = archives_overlapping_window(
         archive_records, start_ms=start_ms, end_ms=end_ms
     )
@@ -744,13 +811,13 @@ def market_data_health_for_symbol(
         quality,
         archives,
         min_rows=max(0, int(min_rows)),
-        min_coverage_ratio=coverage_threshold,
+        min_coverage_ratio=min_coverage_ratio,
         max_gap_count=max(0, int(max_gap_count)),
         require_verified_checksum=require_verified_checksum,
         min_span_years=max(0.0, _finite(min_span_years, 0.0)),
     )
     return {
-        "status": "block" if database_missing else assessment.status,
+        "status": "block" if store is None else assessment.status,
         "symbol": symbol.upper(),
         "market_type": market_type,
         "interval": interval,
@@ -770,7 +837,7 @@ def market_data_health_for_symbol(
         "checksum_status_counts": assessment.checksum_status_counts,
         "completed_verified_archive_count": assessment.completed_verified_archive_count,
         "verified_native_archive_rows": assessment.verified_native_archive_rows,
-        "reasons": (["database_unavailable"] if database_missing else [])
+        "reasons": (["database_unavailable"] if store is None else [])
         + list(assessment.reasons),
         "warnings": list(assessment.warnings),
     }
@@ -4369,52 +4436,65 @@ def build_round_evidence(
                 current_symbol=item.symbol,
                 current_symbol_index=selected_index,
             )
-            health = market_data_health_for_symbol(
-                db_path=paths.market_db_path,
-                symbol=item.symbol,
-                market_type=market_type,
-                interval=interval,
-                min_rows=min_data_rows,
-                min_coverage_ratio=min_coverage_ratio,
-                max_gap_count=max_gap_count,
-                require_verified_checksum=require_verified_checksum,
-                min_span_years=min_promotion_data_years if promotion_grade else 0.0,
-                start_ms=data_start_ms,
-                end_ms=data_end_ms,
-            )
-            data_health.append(health)
-            write_status(
-                "data_health_complete",
-                symbol_count_requested=len(selected),
-                completed_symbol_count=len(metrics),
-                current_symbol=item.symbol,
-                current_symbol_index=selected_index,
-                health_status=health.get("status"),
-                rows=health.get("rows"),
-                coverage_ratio=health.get("coverage_ratio"),
-                gap_count=health.get("gap_count"),
-            )
-            if health_required and health.get("status") != "ok":
-                reasons = ", ".join(str(reason) for reason in health.get("reasons", []) if reason)
-                raise ValueError(f"data_health_failed: {reasons or 'unknown'}")
-            write_status(
-                "load_candles_started",
-                symbol_count_requested=len(selected),
-                completed_symbol_count=len(metrics),
-                current_symbol=item.symbol,
-                current_symbol_index=selected_index,
-            )
-            candles = fetch_full_history(
-                client,
-                item.symbol,
-                interval,
-                db_path=paths.market_db_path,
-                market_type=market_type,
-                batch_size=batch_size,
-                allow_network_backfill=not require_prefilled_data,
-                start_ms=data_start_ms,
-                end_ms=data_end_ms,
-            )
+            with _open_market_snapshot(paths.market_db_path) as store:
+                health = _market_data_health_in_snapshot(
+                    store,
+                    symbol=item.symbol,
+                    market_type=market_type,
+                    interval=interval,
+                    interval_ms=interval_milliseconds(interval),
+                    min_rows=min_data_rows,
+                    min_coverage_ratio=min_coverage_ratio,
+                    max_gap_count=max_gap_count,
+                    require_verified_checksum=require_verified_checksum,
+                    min_span_years=min_promotion_data_years if promotion_grade else 0.0,
+                    start_ms=data_start_ms,
+                    end_ms=data_end_ms,
+                )
+                data_health.append(health)
+                write_status(
+                    "data_health_complete",
+                    symbol_count_requested=len(selected),
+                    completed_symbol_count=len(metrics),
+                    current_symbol=item.symbol,
+                    current_symbol_index=selected_index,
+                    health_status=health.get("status"),
+                    rows=health.get("rows"),
+                    coverage_ratio=health.get("coverage_ratio"),
+                    gap_count=health.get("gap_count"),
+                )
+                if health_required and health.get("status") != "ok":
+                    reasons = ", ".join(
+                        str(reason) for reason in health.get("reasons", []) if reason
+                    )
+                    raise ValueError(f"data_health_failed: {reasons or 'unknown'}")
+                write_status(
+                    "load_candles_started",
+                    symbol_count_requested=len(selected),
+                    completed_symbol_count=len(metrics),
+                    current_symbol=item.symbol,
+                    current_symbol_index=selected_index,
+                )
+                if store is not None:
+                    candles = store.fetch_candles(
+                        item.symbol,
+                        market_type,
+                        interval,
+                        start_ms=data_start_ms,
+                        end_ms=data_end_ms,
+                    )
+            if not candles:
+                candles = fetch_full_history(
+                    client,
+                    item.symbol,
+                    interval,
+                    db_path=paths.market_db_path,
+                    market_type=market_type,
+                    batch_size=batch_size,
+                    allow_network_backfill=not require_prefilled_data,
+                    start_ms=data_start_ms,
+                    end_ms=data_end_ms,
+                )
             if str(interval) == "1s":
                 trade_start_ms = data_start_ms if data_start_ms is not None else (candles[0].open_time if candles else None)
                 trade_end_ms = data_end_ms if data_end_ms is not None else (candles[-1].close_time if candles else None)

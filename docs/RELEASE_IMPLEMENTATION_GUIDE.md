@@ -637,6 +637,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Commit a candle immediately after a backfill read and confirm the
    earlier result and its coverage still describe the returned rows.
    [Read-only optimization inputs](review/2026-12-02/runtime-architecture/review.md#read-prefilled-optimization-inputs-without-initializing-storage)
+   Replace an archived candle between the health verdict and the
+   round's candle read. Verify fitting receives the qualified candle
+   and a later check sees the replacement without its old archive link.
+   [Optimization admission snapshot](review/2026-12-02/runtime-architecture/review.md#fit-the-candles-qualified-by-optimization-admission)
    Audit an older receipt with matching ZIP and sidecar digests and a
    conflicting canonical path. Verify strict health blocks and a checksum
    status audit still displays the stored ZIP verification result.
