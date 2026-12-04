@@ -206,3 +206,35 @@ method. A null open timestamp is rejected, and the original two rows
 still report one missing slot. The database integrity scope passed all
 32 tests on source Python 3.13, locked Python 3.11 and installed Python
 3.14.
+
+## Read coverage and archive receipts together
+
+The operator health command and optimization read candle coverage and
+archive receipts within one SQLite transaction. A second connection can
+finish an import during that read. The new rows and archive receipt become
+visible to the next health report. SQLite's WAL documentation describes
+the retained snapshot semantics used here.
+[Retained SQLite references](../../2026-12-02/runtime-architecture/research.md#consistent-status-reads-during-a-writer-commit)
+
+1. Retain two candle opens and no verified archive. Require a verified
+   checksum in pre-training health. Publish a third candle and its archive
+   receipt on another connection after the first coverage read.
+2. Verify the current report shows two rows and blocks. Verify the next
+   report shows three rows and the committed checksum receipt.
+3. Interrupt the archive read. Verify a transaction started by the report
+   is released. Repeat inside an existing caller transaction and verify
+   the caller retains ownership.
+
+On the parent revision the writer interleaving produced a passing result
+that combined the old two-row coverage and the new checksum receipt.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+all 303 tests, with all 14 changed executable lines covered. The built
+wheel matched 614 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `0e435043945cfd25b1c0ef5f320f721eee11df01538327453765adea97b4bb02` |
+| Source distribution SHA-256 | `6c7524ae2ac12cf43542d40649575c219028076426a1682d43c301fe0a6d9137` |
+| SQLite market store blob | `632c79b3262c800fe9c61e5a6cf1e64972b182c6` |
+| Optimization evidence blob | `9d0b9c77c4e19fb0d8c1355ad224f8399c1aee7f` |
+| CLI blob | `1eddcb72b48529e9873589bdd3b65c8545438d95` |

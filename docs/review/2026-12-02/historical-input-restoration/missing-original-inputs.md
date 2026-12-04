@@ -73,3 +73,13 @@ object stores, installed dependencies and provider caches. It found
 zero files with the four expected byte lengths and zero named book
 snapshots. The scan receipt SHA-256 is
 `7336453328bf4197c9b8097a19c55d6c67b760b3f7b134a367bb1d523e617e26`.
+
+The December 4 follow-up at `9c5946cac7d58b5aa6ed8a56582fca487cb0067a` ran
+12,336 cases from the same 1,012 tracked test files in eight groups. It
+reported 12,248 passes, 80 skips, zero errors and the same eight failed
+case identities. The combined JUnit receipt SHA-256 was
+`ae7dd8f6e125b000547757d4c19d4c181a23d0fc6acf9c45b357ba39e4d56d9d`.
+Locked Python 3.11.18 also parsed all 2,217 tracked Python files at that
+revision. Hosted Linux at `686064bd` reported 12,206 passes, 99 skips,
+zero errors and the same eight failed case identities.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47293233255/job/144909590785)

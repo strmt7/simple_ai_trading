@@ -688,7 +688,7 @@ def market_data_health_for_symbol(
     """Return a fail-closed health report for one optimization data series."""
 
     with MarketDataStore(db_path) as store:
-        quality = store.coverage_quality(
+        quality, archive_records = store.coverage_with_archives(
             symbol,
             market_type,
             interval,
@@ -696,11 +696,9 @@ def market_data_health_for_symbol(
             start_ms=start_ms,
             end_ms=end_ms,
         )
-        archives = _filter_archives_for_window(
-            store.archive_files(symbol=symbol, market_type=market_type, interval=interval),
-            start_ms=start_ms,
-            end_ms=end_ms,
-        )
+    archives = _filter_archives_for_window(
+        archive_records, start_ms=start_ms, end_ms=end_ms
+    )
     archive_status_counts = _count_by(archives, "status")
     checksum_status_counts = _count_by(archives, "checksum_status")
     min_rows = max(0, int(min_rows))

@@ -987,6 +987,63 @@ def test_futures_one_second_optimization_requires_prefilled_agg_trades_data(tmp_
         )
 
 
+def test_market_data_health_reads_coverage_and_archives_from_one_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "archive-health-snapshot.sqlite"
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1s/BTCUSDT-1s-1970-01-01.zip"
+    digest = "a" * 64
+    committed = False
+
+    with MarketDataStore(db_path) as writer:
+        writer.upsert_candles("BTCUSDT", "spot", "1s", [_candle(0), _candle(1)])
+
+        class InterposedStore(MarketDataStore):
+            def coverage_quality(self, *args, **kwargs):
+                nonlocal committed
+                result = super().coverage_quality(*args, **kwargs)
+                if not committed:
+                    committed = True
+                    writer.upsert_candles("BTCUSDT", "spot", "1s", [_candle(2)])
+                    writer.begin_archive_file(
+                        url=url,
+                        symbol="BTCUSDT",
+                        market_type="spot",
+                        interval="1s",
+                        period="1970-01-01",
+                    )
+                    writer.complete_archive_file(
+                        url=url,
+                        status="complete",
+                        rows_inserted=3,
+                        bytes_downloaded=1234,
+                        sha256=digest,
+                        checksum_sha256=digest,
+                        checksum_status="verified",
+                    )
+                return result
+
+        monkeypatch.setattr(oe, "MarketDataStore", InterposedStore)
+        settings = dict(
+            db_path=db_path,
+            symbol="BTCUSDT",
+            market_type="spot",
+            interval="1s",
+            min_rows=2,
+            require_verified_checksum=True,
+        )
+        current = oe.market_data_health_for_symbol(**settings)
+        updated = oe.market_data_health_for_symbol(**settings)
+
+    assert current["rows"] == 2
+    assert current["status"] == "block"
+    assert current["checksum_status_counts"] == {}
+    assert "no_verified_archive_checksum" in current["reasons"]
+    assert updated["rows"] == 3
+    assert updated["status"] == "ok"
+    assert updated["checksum_status_counts"] == {"verified": 1}
+
+
 def test_market_data_health_supports_bounded_verified_window(tmp_path: Path) -> None:
     db_path = tmp_path / "market.sqlite"
     start_ms = oe.parse_evidence_timestamp_ms("2024-06-01")

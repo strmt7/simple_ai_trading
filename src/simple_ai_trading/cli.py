@@ -5343,13 +5343,8 @@ def command_data_health(args: argparse.Namespace) -> int:
                 market_type=market_filter, interval=interval_filter
             )
         for coverage in coverages:
-            quality = store.coverage_quality(
+            quality, archives = store.coverage_with_archives(
                 coverage.symbol, coverage.market_type, coverage.interval, step_ms
-            )
-            archives = store.archive_files(
-                symbol=coverage.symbol,
-                market_type=coverage.market_type,
-                interval=coverage.interval,
             )
             archive_status_counts = _count_by(archives, "status")
             checksum_status_counts = _count_by(archives, "checksum_status")

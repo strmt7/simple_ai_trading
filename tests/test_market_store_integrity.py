@@ -30,6 +30,26 @@ def test_market_data_store_null_open_time_does_not_change_coverage(
     assert quality.gap_count == 1
 
 
+@pytest.mark.parametrize("caller_owns_transaction", [True, False])
+def test_market_data_store_releases_only_its_own_archive_snapshot_on_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caller_owns_transaction: bool
+) -> None:
+    with MarketDataStore(tmp_path / "archive-snapshot-error.sqlite") as store:
+        connection = store.connect()
+        if caller_owns_transaction:
+            connection.execute("BEGIN")
+
+        def failed_archive_read(**_kwargs):
+            raise RuntimeError("archive read interrupted")
+
+        monkeypatch.setattr(store, "archive_files", failed_archive_read)
+        with pytest.raises(RuntimeError, match="archive read interrupted"):
+            store.coverage_with_archives("BTCUSDC", "spot", "1m", 60_000)
+
+        assert connection.in_transaction is caller_owns_transaction
+        connection.rollback()
+
+
 def test_market_data_store_reports_empty_bounded_coverage(tmp_path: Path) -> None:
     with MarketDataStore(tmp_path / "empty-window.sqlite") as store:
         quality = store.coverage_quality(

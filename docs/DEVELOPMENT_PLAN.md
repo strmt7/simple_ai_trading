@@ -457,6 +457,13 @@ This is a planning candidate, not a frozen capture or new access permission.
 
 ### DATA-01 — Causal data and provenance
 
+Current coverage reports retain the request clock, count bounded and monthly
+slots, and carry typed evidence into readiness and AI review. Operator and
+pre-training health share a consistent view of SQLite candles and archive
+receipts. Qualify those checks against the independently admitted input
+population for the chosen strategy.
+[Coverage checkpoints](review/2026-12-04/market-coverage-evidence/review.md)
+
 Audit the particular dataset required by the chosen economic objective: native
 transport modes, timestamp units, snapshot availability, independent clock
 offsets, duplicates/gaps, event identity, label completion and selected-side

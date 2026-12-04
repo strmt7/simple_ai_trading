@@ -114,6 +114,10 @@ Gregorian UTC month slots. SQLite derives the count, first and last open,
 and gap statistics from one streaming read. A commit after the cursor opens
 becomes visible to the next read. [SQLite verification](review/2026-12-04/market-coverage-evidence/review.md#sqlite-history-health)
 
+The operator health command and pre-training check read candles and archive
+receipts in one SQLite transaction. They qualify coverage and checksum
+evidence from that same view. [Archive snapshot verification](review/2026-12-04/market-coverage-evidence/review.md#read-coverage-and-archive-receipts-together)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

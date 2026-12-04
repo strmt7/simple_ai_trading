@@ -937,6 +937,50 @@ class MarketDataStore:
             coverage_ratio=count / expected_count,
         )
 
+    def coverage_with_archives(
+        self,
+        symbol: str,
+        market_type: str,
+        interval: str,
+        interval_ms: int,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> tuple[CandleCoverageQuality, list[ArchiveFileRecord]]:
+        """Read candle coverage and matching archive receipts from one snapshot.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the candles and archives.
+            interval: Binance candle interval.
+            interval_ms: Nominal cadence in milliseconds for fixed intervals.
+            start_ms: Inclusive lower bound on candle opens, if supplied.
+            end_ms: Inclusive upper bound on candle opens, if supplied.
+
+        Returns:
+            Candle coverage for the requested window and archive records for the series.
+        """
+        connection = self.connect()
+        owns_snapshot = not connection.in_transaction
+        if owns_snapshot:
+            connection.execute("BEGIN")
+        try:
+            coverage = self.coverage_quality(
+                symbol,
+                market_type,
+                interval,
+                interval_ms,
+                start_ms=start_ms,
+                end_ms=end_ms,
+            )
+            archives = self.archive_files(
+                symbol=symbol, market_type=market_type, interval=interval
+            )
+            return coverage, archives
+        finally:
+            if owns_snapshot:
+                connection.rollback()
+
     def latest_open_time(self, symbol: str, market_type: str, interval: str) -> int | None:
         return self.coverage(symbol, market_type, interval).last_open_time
 

@@ -74,6 +74,9 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Market coverage evidence](review/2026-12-04/market-coverage-evidence/review.md)
+  records boundary and UTC month counting, typed readiness checks and the
+  SQLite health snapshot across candles and archive receipts.
 - [Recovery receipt readback](review/2026-12-02/runtime-architecture/review.md#collection-receipt-readback)
   reconciles the collected receipt with a fresh local inspection while
   preserving the distinction between local lookup and a venue read.
