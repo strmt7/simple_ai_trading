@@ -3486,3 +3486,37 @@ wheel matched 617 source modules.
 | Source JUnit SHA-256 | `52db26c7994a1f635280a91d31718ed16e15988450ab0b59f443cb979cbd51c3` |
 | Wheel SHA-256 | `e49e836b9b996cfb8ffbfbb584afa90173cc4433007b0110e32bc12d4d221db6` |
 | Sdist SHA-256 | `26e6871cfc374879eacc68ddec816d15de929f7ff504b5991925d5ff15b6c697` |
+
+## Apply only current Windows settings observations
+
+The Windows settings controls reconcile a sample only when its saved
+revision matches the current settings revision. An older sample requests
+a fresh read. Repeated current samples preserve local edits on dirty fields.
+Win32 posts completion messages to the window owner's queue asynchronously.
+[Microsoft Win32 message reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew)
+
+1. Deliver settings revision two after revision three has committed,
+   with local controls marked dirty. Verify the callback requests a
+   fresh read and preserves the dirty controls.
+2. Deliver revision three. Verify the settings reconcile once.
+   Repeat revision three with local edits and confirm they remain visible.
+3. Check the first current observation initializes the controls and a
+   stale first observation waits for the current revision.
+
+The extracted update function from the parent changed controls when
+the stale message arrived. The revised function passed the portable
+C++20 callback proof and the native presentation test executable.
+The generated command metadata matched the CLI. Source Python 3.13
+and locked Python 3.11 each passed 219 release and entry-point checks.
+A physical Windows timing exercise remains part of native acceptance.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Native main Git blob | `d37bb6fd7da01cf64970a796ea76f8a0101cf9a7` |
+| Native presentation header Git blob | `ed2bd913c1e7faca5fa2a7f0f7fe7234064f9657` |
+| Extracted callback proof source SHA-256 | `603fb8ef46734c8b838bec79a16e994eee0071fdb26c7da164e7605e8508676e` |
+| Portable callback executable SHA-256 | `225f1f7dc7640fd5348ffb2da7373f236a7a6cf60dacb362c1593242b1de0faf` |
+| Native presentation executable SHA-256 | `54d6f75123a170870122de241240280be86a5067bb9e63acdf7e14d1d29e1f5f` |
+| Source JUnit SHA-256 | `f8cae0946f1888781bf2e196c87f4e7fe4c561dd88b02337818f3638cc869c74` |
+| Locked Python JUnit SHA-256 | `537060ae36e0fc462c39bca097522876861818ae49bb3da373997893fc05071a` |
+| Win32 reference capture SHA-256 | `f970fa8eb693bed2bffc2c01c3e113a61c5ffc52ce7defe78b6a9549abf414b1` |

@@ -15,6 +15,20 @@ struct Status {
     Tone tone = Tone::unknown;
 };
 
+enum class SettingsSampleAction { refresh, merge, reconcile };
+
+constexpr SettingsSampleAction settings_sample_action(
+    std::uint64_t sample_revision,
+    std::uint64_t current_revision,
+    std::uint64_t reconciled_revision,
+    bool initialized) {
+    if (sample_revision != current_revision) return SettingsSampleAction::refresh;
+    if (!initialized || sample_revision > reconciled_revision) {
+        return SettingsSampleAction::reconcile;
+    }
+    return SettingsSampleAction::merge;
+}
+
 inline Status runtime_display(std::wstring_view venue, Status observation, bool simulated) {
     if (simulated) return {std::wstring(venue) + L" simulated", Tone::simulation};
     return observation;

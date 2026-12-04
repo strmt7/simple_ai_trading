@@ -2491,8 +2491,14 @@ class MainWindow {
             reinvest = persisted_reinvest_;
             status_revision = operator_status_revision_;
         }
-        const bool force_reconcile =
-            !operator_status_initialized_ || status_revision > controls_reconciled_revision_;
+        const auto action = presentation::settings_sample_action(
+            status_revision, settings_revision_.load(), controls_reconciled_revision_,
+            operator_status_initialized_);
+        if (action == presentation::SettingsSampleAction::refresh) {
+            refresh_operator_status_async();
+            return;
+        }
+        const bool force_reconcile = action == presentation::SettingsSampleAction::reconcile;
         if (force_reconcile || !profile_dirty_) {
             const int profile_index = static_cast<int>(SendMessageW(
                 profile_combo_, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(profile.c_str())));
@@ -2526,9 +2532,6 @@ class MainWindow {
             reinvest_dirty_ = false;
             controls_reconciled_revision_ = status_revision;
             operator_status_initialized_ = true;
-        }
-        if (status_revision < settings_revision_.load()) {
-            refresh_operator_status_async();
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
         InvalidateRect(ai_toggle_, nullptr, TRUE);

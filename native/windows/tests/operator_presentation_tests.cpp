@@ -33,6 +33,17 @@ int main() {
             std::wcerr << L"FAIL: " << description << L'\n';
         }
     };
+    using SettingsAction = view::SettingsSampleAction;
+    check(view::settings_sample_action(2, 3, 1, true) == SettingsAction::refresh,
+          L"superseded settings request a fresh observation");
+    check(view::settings_sample_action(0, 1, 0, false) == SettingsAction::refresh,
+          L"initialization waits for the current settings revision");
+    check(view::settings_sample_action(3, 3, 1, true) == SettingsAction::reconcile,
+          L"new persisted settings reconcile the controls");
+    check(view::settings_sample_action(0, 0, 0, false) == SettingsAction::reconcile,
+          L"first current settings observation initializes the controls");
+    check(view::settings_sample_action(3, 3, 3, true) == SettingsAction::merge,
+          L"repeat observations preserve local edits");
     for (const auto venue : {L"Binance", L"Polymarket"}) {
         const auto simulated = view::runtime_display(venue, {L"Stopped state", view::Tone::observed}, true);
         check(simulated.label == std::wstring(venue) + L" simulated" && simulated.tone == view::Tone::simulation,
