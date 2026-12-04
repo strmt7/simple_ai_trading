@@ -275,6 +275,10 @@ physical Windows qualification require the actual native build.
 An optional local tag inventory controls conflict checks. The command can
 write a metadata JSON receipt for the build and can append workflow outputs
 when the corresponding environment files are supplied.
+An explicit beta label can contain a prerelease identifier such as
+`2026win` or `02-win`. Purely numeric identifiers still use SemVer's
+leading-zero rule. The requested label names the candidate, and the
+wheel version follows the project manifest. [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
 
 `python -m tools.build_windows_beta_bundle --candidate "<output>"` expects
 the compiled native executable in the checkout and one wheel, one source
@@ -301,6 +305,13 @@ tests passed on source Python 3.13 and locked Python 3.11.
 | `release_metadata.py` | `dca2f54266390eb352b1e036cedfadc7ee7c6b28` |
 | `build_windows_beta_bundle.py` | `2d2c7b14765a4a708bb2242272addcf9bbaeab63` |
 | `smoke_windows_beta_bundle.py` | `7927b7d630667c63b9f1789ea94e5b2b04170a89` |
+
+Two cases reproduced rejection of valid beta labels before the parser
+correction. The source Python 3.13 and locked Python 3.11 suites each
+passed 145 tests. The changed parser declaration was covered. A local
+metadata invocation returned `v0.1.0-beta.2026win` as the tag value and
+`0.1.0-beta.1` as the package version. The verified parser blob was
+`a03bdee190a9348490115a699b4bdb18d161828f`.
 
 ## Candidate output retries
 

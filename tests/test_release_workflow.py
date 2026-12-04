@@ -75,14 +75,24 @@ def test_release_metadata_rejects_non_beta_versions() -> None:
         raise AssertionError("stable release unexpectedly accepted")
 
 
-def test_custom_release_label_retains_the_built_package_version(tmp_path):
+@pytest.mark.parametrize(
+    "label", ["0.1.0-beta.2", "0.1.0-beta.2026win", "0.1.0-beta.02-win"]
+)
+def test_custom_release_label_retains_the_built_package_version(tmp_path, label):
     (tmp_path / "pyproject.toml").write_text(PACKAGE_TOML, encoding="utf-8")
     metadata = resolve_metadata(
-        requested_version="0.1.0-beta.2", repo_root=tmp_path, existing_tags=set()
+        requested_version=label, repo_root=tmp_path, existing_tags=set()
     )
-    assert metadata.release_tag == "v0.1.0-beta.2"
+    assert metadata.release_tag == f"v{label}"
+    assert metadata.package_base == f"SimpleAITrading-{label}-win64-beta"
     assert metadata.package_version == "0.1.0-beta.1"
     assert metadata.environment()["PACKAGE_VERSION"] == "0.1.0-beta.1"
+
+
+@pytest.mark.parametrize("label", ["0.1.0-beta.02", "0.1.0-beta."])
+def test_release_metadata_rejects_invalid_prerelease_identifiers(label):
+    with pytest.raises(ValueError, match="must be SemVer"):
+        validate_beta_version(label)
 
 
 def test_release_metadata_rejects_existing_tag_without_override(tmp_path: Path) -> None:
