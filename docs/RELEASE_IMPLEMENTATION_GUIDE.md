@@ -608,6 +608,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    dependencies and scanner coverage. Record quotas or disabled analyzers as
    evidence limits. Address findings with the smallest source-bound change
    and keep the full targeted test and coverage gates.
+   [Candidate tool entry points](review/2026-12-02/release-distribution-identity/source-parity.md#candidate-tool-entry-points)
 4. Inventory Windows and Linux shipped files and nested archives, licenses,
    model assets and debug artifacts. Verify isolated install, offline
    dependency failure, repair, upgrade and removal. Evaluate the commercial

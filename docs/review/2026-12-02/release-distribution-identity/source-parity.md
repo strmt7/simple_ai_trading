@@ -269,6 +269,39 @@ physical Windows qualification require the actual native build.
 | Installed smoke blob | `3bb5ad4568f6213b870d2d73b768a0144c206f4b` |
 | Workflow tests blob | `d8b211dca24f0ae5ca6708054efcfb606e624edc` |
 
+## Candidate tool entry points
+
+`python -m tools.release_metadata` reads the checkout's project version.
+An optional local tag inventory controls conflict checks. The command can
+write a metadata JSON receipt for the build and can append workflow outputs
+when the corresponding environment files are supplied.
+
+`python -m tools.build_windows_beta_bundle --candidate "<output>"` expects
+the compiled native executable in the checkout and one wheel, one source
+archive, and the locked base requirements in the output directory's
+`python-dist` folder. It verifies the distributions and creates the
+portable ZIP at a new path.
+
+`python -m tools.smoke_windows_beta_bundle --candidate "<output>"` builds
+the archives and exports the lock before assembly. It extracts the ZIP,
+installs the bundled dependencies with their hashes, installs the wheel,
+and runs the local probes. On Windows, `--baseline-source` selects a
+separate compiled checkout for the upgrade rehearsal. The user controls
+publication independently after candidate acceptance.
+[Distribution metadata](https://packaging.python.org/en/latest/specifications/core-metadata/) · [uv lock export](https://docs.astral.sh/uv/concepts/projects/sync/)
+
+The candidate tool docstrings identify inputs, outputs and the applicable
+failure conditions. Source comparison matched the executable syntax after
+excluding docstrings. The metadata command produced the expected project
+identity, and both command help paths opened locally. All 141 release workflow
+tests passed on source Python 3.13 and locked Python 3.11.
+
+| Reviewed tool | Git blob |
+| --- | --- |
+| `release_metadata.py` | `dca2f54266390eb352b1e036cedfadc7ee7c6b28` |
+| `build_windows_beta_bundle.py` | `2d2c7b14765a4a708bb2242272addcf9bbaeab63` |
+| `smoke_windows_beta_bundle.py` | `7927b7d630667c63b9f1789ea94e5b2b04170a89` |
+
 ## Candidate output retries
 
 The portable build reserves `python-dist` before launching the Python builder

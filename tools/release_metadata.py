@@ -32,6 +32,8 @@ CORE_METADATA_VERSIONS = {"1.0", "1.1", "1.2", "2.1", "2.2", "2.3", "2.4", "2.5"
 
 @dataclass(frozen=True)
 class ReleaseMetadata:
+    """Keep package identity and the requested beta artifact label together."""
+
     release_version: str
     release_tag: str
     package_version: str
@@ -48,7 +50,14 @@ class ReleaseMetadata:
 
 
 def pep440_to_beta_semver(value: str) -> str:
-    """Return a numeric PEP 440 beta as SemVer, or the trimmed input."""
+    """Convert a numeric PEP 440 beta label to its SemVer spelling.
+
+    Args:
+        value: Candidate package or release label.
+
+    Returns:
+        The converted beta label, or the trimmed input for other spellings.
+    """
     match = PEP440_BETA_PATTERN.fullmatch(value.strip())
     if match is None:
         return value.strip()
@@ -101,6 +110,14 @@ def read_project_version(repo_root: Path) -> str:
 
 
 def read_existing_tags(path: Path | None) -> set[str]:
+    """Read the tag inventory supplied to release metadata resolution.
+
+    Args:
+        path: UTF-8 file with one tag per line. None selects an empty inventory.
+
+    Returns:
+        The unique nonempty tag names with surrounding whitespace stripped.
+    """
     if path is None:
         return set()
     return {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
@@ -542,18 +559,44 @@ def verify_python_distribution_sources(
 
 
 def write_github_env(path: Path, values: dict[str, str]) -> None:
+    """Append release metadata to an Actions environment file.
+
+    Args:
+        path: Environment file supplied by the workflow.
+        values: Single-line names and values ready for the workflow file.
+
+    Returns:
+        None after writing the supplied environment entries.
+    """
     with path.open("a", encoding="utf-8") as env_file:
         for key, value in values.items():
             env_file.write(f"{key}={value}\n")
 
 
 def write_github_output(path: Path, values: dict[str, str]) -> None:
+    """Append release metadata to an Actions step output file.
+
+    Args:
+        path: Step output file supplied by the workflow.
+        values: Single-line output names and values.
+
+    Returns:
+        None after writing the supplied step outputs.
+    """
     with path.open("a", encoding="utf-8") as output_file:
         for key, value in values.items():
             output_file.write(f"{key}={value}\n")
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    """Parse metadata options without resolving the package version.
+
+    Args:
+        argv: Command arguments without the executable name.
+
+    Returns:
+        Parsed options for the checkout, label, tag inventory and outputs.
+    """
     parser = argparse.ArgumentParser(description="Resolve Simple AI Trading beta release metadata.")
     parser.add_argument("--requested-version", default="")
     parser.add_argument("--existing-tags-file", type=Path, default=None)
@@ -564,6 +607,14 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Resolve and report the candidate's metadata.
+
+    Args:
+        argv: Explicit command arguments, or None to read the process arguments.
+
+    Returns:
+        Zero after reporting the metadata or one for an invalid release contract.
+    """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         metadata = resolve_metadata(

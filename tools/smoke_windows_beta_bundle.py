@@ -168,6 +168,22 @@ def _checked(
     environment: dict[str, str] | None = None,
     expected_exit: int = 0,
 ) -> CompletedProcess[str]:
+    """Run a smoke subprocess and verify its exit status.
+
+    Args:
+        arguments: Executable and individual arguments.
+        cwd: Directory selected for the subprocess.
+        label: Operation name used in failure messages.
+        timeout: Maximum run time in seconds.
+        environment: Explicit subprocess environment, or None to inherit it.
+        expected_exit: Exit status required for this step.
+
+    Returns:
+        The completed process, including its captured output.
+
+    Raises:
+        RuntimeError: The subprocess reports a different exit status.
+    """
     result = run_captured_process(
         arguments,
         cwd=cwd,
@@ -184,6 +200,19 @@ def _checked(
 
 
 def _extract(archive: Path, destination: Path, package_base: str) -> Path:
+    """Extract an archive after checking the layout of its Windows paths.
+
+    Args:
+        archive: Portable ZIP selected for the candidate.
+        destination: Scratch directory for the extracted package.
+        package_base: Expected single top-level directory name.
+
+    Returns:
+        Path under the destination where the package is extracted.
+
+    Raises:
+        ValueError: A member is outside the root or has an invalid or ambiguous path.
+    """
     with ZipFile(archive) as bundle:
         path_kinds: dict[tuple[str, ...], bool] = {}
         for member in bundle.infolist():
@@ -680,6 +709,20 @@ def smoke_bundle(
     python_request: str | None = None,
     baseline: tuple[Path, ReleaseMetadata] | None = None,
 ) -> None:
+    """Qualify the installed candidate in a temporary directory.
+
+    Args:
+        archive: Portable ZIP for the candidate being exercised.
+        metadata: Identity used to select its package root and wheel version.
+        uv: Executable used to verify and install the locked base profile.
+        python_request: Python version or executable for the install. None
+            uses the active interpreter.
+        baseline: Optional archive and metadata for a separate Windows
+            upgrade baseline. None uses a second install of the same candidate.
+
+    Returns:
+        None after the installed probes and applicable Windows checks pass.
+    """
     interpreter = sys.executable if python_request is None else python_request
     with TemporaryDirectory(prefix="sat candidate 100% ") as directory:
         scratch = Path(directory)
@@ -822,6 +865,14 @@ def _build_candidate(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Build and smoke a candidate from the selected local checkout.
+
+    Args:
+        argv: Explicit command arguments, or None to read the process arguments.
+
+    Returns:
+        None after the local candidate and optional baseline pass validation.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=Path("out"))
     parser.add_argument("--requested-version", default="")

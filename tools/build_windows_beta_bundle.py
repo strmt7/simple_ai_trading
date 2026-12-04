@@ -51,6 +51,10 @@ def build_bundle(root: Path, candidate: Path, metadata: ReleaseMetadata) -> Path
 
     Returns:
         Path to the completed portable ZIP.
+
+    Raises:
+        ValueError: A required file or verified distribution is inconsistent.
+        FileExistsError: The destination already contains the portable archive.
     """
     dist = candidate / "python-dist"
     wheel, sdist = python_distributions(dist, package_version=metadata.package_version)
@@ -111,6 +115,11 @@ Binance execution is limited to paper, testnet or Demo Trading.
 
 
 def main() -> None:
+    """Assemble a candidate from the current checkout and command arguments.
+
+    Returns:
+        None after printing the completed archive path.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=Path("out"))
     parser.add_argument("--requested-version", default="")
