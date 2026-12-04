@@ -441,6 +441,45 @@ def test_market_data_store_streams_timestamps_for_coverage_quality(tmp_path) -> 
     assert quality.coverage_ratio == 0.75
 
 
+@pytest.mark.parametrize("write_before_read", [True, False])
+def test_market_data_store_coverage_uses_one_snapshot(
+    tmp_path: Path, write_before_read: bool
+) -> None:
+    path = tmp_path / "coverage-snapshot.sqlite"
+    with MarketDataStore(path) as reader, MarketDataStore(path) as writer:
+        reader.upsert_candles("BTCUSDC", "spot", "1m", [_candle(0), _candle(120_000)])
+        connection = reader.connect()
+
+        class InterposedConnection:
+            inserted = False
+
+            def execute(self, query, params=()):
+                if "SELECT open_time" not in query or self.inserted:
+                    return connection.execute(query, params)
+                self.inserted = True
+                if write_before_read:
+                    writer.upsert_candles("BTCUSDC", "spot", "1m", [_candle(60_000)])
+                    return connection.execute(query, params)
+                cursor = connection.execute(query, params)
+                writer.upsert_candles("BTCUSDC", "spot", "1m", [_candle(60_000)])
+                return cursor
+
+            def close(self) -> None:
+                connection.close()
+
+        reader._conn = InterposedConnection()  # type: ignore[assignment]
+        current = reader.coverage_quality("BTCUSDC", "spot", "1m", 60_000)
+        updated = reader.coverage_quality("BTCUSDC", "spot", "1m", 60_000)
+
+    assert current.expected_count == 3
+    assert current.coverage.count == (3 if write_before_read else 2)
+    assert current.gap_count == (0 if write_before_read else 1)
+    assert current.coverage_ratio == current.coverage.count / current.expected_count
+    assert updated.coverage.count == 3
+    assert updated.gap_count == 0
+    assert updated.coverage_ratio == 1.0
+
+
 def test_market_data_store_roundtrip_agg_trades_with_dedup_and_windowing(tmp_path) -> None:
     trades = [
         AggTrade("BTCUSDT", "futures", 100, 70_000.0, 0.25, 500, 502, 1_717_200_000_123, False),

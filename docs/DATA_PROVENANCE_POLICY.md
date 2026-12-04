@@ -110,7 +110,9 @@ those recorded boundaries. The report retains the original timestamps.
 
 SQLite history health counts each missing slot. The candle report counts
 contiguous interruptions. Both use whole fixed-cadence edge steps and
-Gregorian UTC month slots. [SQLite verification](review/2026-12-04/market-coverage-evidence/review.md#sqlite-history-health)
+Gregorian UTC month slots. SQLite derives the count, first and last open,
+and gap statistics from one streaming read. A commit after the cursor opens
+becomes visible to the next read. [SQLite verification](review/2026-12-04/market-coverage-evidence/review.md#sqlite-history-health)
 
 ## Required Evidence For Performance Claims
 

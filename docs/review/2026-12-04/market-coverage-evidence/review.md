@@ -166,3 +166,36 @@ All 27 changed executable lines were covered. The built wheel matched
 | SQLite market store blob | `58271f0ad9d4b7bdb3a442dc166cd04c714dbfc2` |
 | Coverage report blob | `df43a3c9057268275fcc3b97177d968cf74c2801` |
 | Interval helpers blob | `84525f40062d9e78354ffd3a2ba2f2fb73e7923a` |
+
+## Read coverage from one SQLite snapshot
+
+SQLite history health derives the number of candles, observed span and gap
+details from the same ordered cursor. Its monthly branch counts distinct
+UTC months from that cursor. The reader streams timestamps and releases
+the cursor after consumption.
+
+1. Retain two candle opens with a missing slot. Commit the missing row on
+   a second connection just before the coverage cursor opens. The report
+   must show three rows, zero gaps and full coverage.
+2. Commit the missing row after the coverage cursor opens. Check that the
+   current report consistently shows two rows and one gap. The next report
+   must show the commit.
+3. Use an ordinary read with 150,000 retained synthetic one-second candles
+   and one missing slot. Compare the returned report with the preceding
+   implementation and count SQL statements.
+
+The before-cursor case reproduced a mixed report on the parent revision.
+The 150,000-row report matched the parent field for field. On this host,
+the SQLite statement count fell from two to one and the median of five
+reads fell from 103.32 ms to 87.54 ms.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+all 289 tests. All 23 changed executable lines were covered. The built
+wheel matched 614 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `ce49c8077d01e5e327ed0d6ef3525895e07d5786e710ea24ffe6940ea745308a` |
+| Source distribution SHA-256 | `88d54a38c6d61f8a75d19a547e712b12e32278b368267028e47e5e901e6d2682` |
+| SQLite market store blob | `c521881d67094cf679753a7eec19db0a66a86edd` |
+| SQLite statement and latency receipt | `17dd3e25e83f32ce7f1c5664507e8b436e44bb72a7c1410f0f3911acb9d221f9` |
