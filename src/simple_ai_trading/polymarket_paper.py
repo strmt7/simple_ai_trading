@@ -91,6 +91,17 @@ class PolymarketPaperPosition:
 
 
 @dataclass(frozen=True)
+class PolymarketPaperCloseReceipt:
+    """Execution and current state of one retained close attempt."""
+
+    intent: PaperOrderIntent
+    decision_event_id: str
+    execution_event_id: str
+    execution: PaperOrderExecutionReceipt
+    current: PaperOrderSnapshot
+
+
+@dataclass(frozen=True)
 class PolymarketPaperOpeningReceipt:
     """Original opening evidence and its current outcome in one snapshot."""
 
@@ -102,6 +113,8 @@ class PolymarketPaperOpeningReceipt:
     current: PaperOrderSnapshot
     remaining_quantity: Decimal
     settlement: PaperInventorySettlement | None
+    close_attempt_count: int = 0
+    latest_close: PolymarketPaperCloseReceipt | None = None
 
 
 @dataclass(frozen=True)
@@ -1279,7 +1292,7 @@ class PolymarketPaperBroker:
 
         Returns:
             Reconciliation, open positions and the selected opening receipt,
-            including an official settlement when one exists.
+            including the latest close and official settlement when retained.
 
         Raises:
             KeyError: The intent does not exist.
@@ -1299,25 +1312,9 @@ class PolymarketPaperBroker:
                 or intent.parent_inventory_id
             ):
                 raise ValueError("intent is not a Polymarket paper opening")
-            context = (
-                self.store.connect()
-                .execute(
-                    """
-                SELECT run_id, decision_event_id, execution_event_id,
-                       execution_snapshot_sha256
-                FROM polymarket_paper_order_context WHERE intent_id = ?
-                """,
-                    [intent.intent_id],
-                )
-                .fetchone()
+            execution, decision_event_id, execution_event_id = (
+                self._verified_order_execution(intent.intent_id)
             )
-            if context is None or context[0] != self.replay.run_id:
-                raise ValueError("paper opening belongs to another recorder run")
-            execution = self.journal.execution_receipt(intent.intent_id)
-            if execution.source_payload_sha256 != context[3]:
-                raise ValueError(
-                    "paper opening execution disagrees with replay context"
-                )
             remaining = next(
                 (
                     item.remaining_quantity
@@ -1330,20 +1327,102 @@ class PolymarketPaperBroker:
                 settlement = self.journal.settlement(intent.intent_id)
             except KeyError:
                 settlement = None
+            close_count = self._next_close_attempt(intent.intent_id) - 1
+            latest_close = (
+                self._close_receipt(intent.intent_id, close_count)
+                if close_count
+                else None
+            )
             return (
                 reconciliation,
                 positions,
                 PolymarketPaperOpeningReceipt(
                     intent=intent,
-                    run_id=str(context[0]),
-                    decision_event_id=str(context[1]),
-                    execution_event_id=str(context[2]),
+                    run_id=self.replay.run_id,
+                    decision_event_id=decision_event_id,
+                    execution_event_id=execution_event_id,
                     execution=execution,
                     current=self.journal.current(intent.intent_id),
                     remaining_quantity=remaining,
                     settlement=settlement,
+                    close_attempt_count=close_count,
+                    latest_close=latest_close,
                 ),
             )
+
+    def _verified_order_execution(
+        self, intent_id: str
+    ) -> tuple[PaperOrderExecutionReceipt, str, str]:
+        """Bind the original order execution to the selected replay.
+
+        Args:
+            intent_id: Order from the caller's reconciled journal snapshot.
+
+        Returns:
+            The execution receipt, decision book ID and execution book ID.
+
+        Raises:
+            ValueError: The original execution or recorder run conflicts.
+            duckdb.Error: The retained evidence could not be read.
+        """
+        context = (
+            self.store.connect()
+            .execute(
+                """
+            SELECT run_id, decision_event_id, execution_event_id,
+                   execution_snapshot_sha256
+            FROM polymarket_paper_order_context WHERE intent_id = ?
+            """,
+                [intent_id],
+            )
+            .fetchone()
+        )
+        if context is None or context[0] != self.replay.run_id:
+            raise ValueError("paper order belongs to another recorder run")
+        execution = self.journal.execution_receipt(intent_id)
+        if execution.source_payload_sha256 != context[3]:
+            raise ValueError("paper order execution disagrees with replay context")
+        return execution, str(context[1]), str(context[2])
+
+    def _close_receipt(
+        self, opening_id: str, attempt: int
+    ) -> PolymarketPaperCloseReceipt:
+        """Read a broker-assigned close attempt from the reconciled snapshot.
+
+        Args:
+            opening_id: Original position's opening intent.
+            attempt: Persisted ordinal of the close attempt.
+
+        Returns:
+            The original close execution and its current journal state.
+
+        Raises:
+            ValueError: The close attempt cannot be bound to the opening or replay.
+            duckdb.Error: The retained evidence could not be read.
+        """
+        close_id = paper_intent_id(self.venue, opening_id, "close", attempt=attempt)
+        try:
+            intent = self.journal.intent(close_id)
+        except KeyError as exc:
+            raise ValueError("latest paper close attempt identity is missing") from exc
+        if (
+            intent.venue != self.venue
+            or intent.parent_inventory_id != opening_id
+            or intent.side != "SELL"
+        ):
+            raise ValueError(
+                "latest paper close does not belong to the selected opening"
+            )
+        execution, decision_event_id, execution_event_id = (
+            self._verified_order_execution(close_id)
+        )
+        return PolymarketPaperCloseReceipt(
+            intent=intent,
+            decision_event_id=decision_event_id,
+            execution_event_id=execution_event_id,
+            execution=execution,
+            current=self.journal.current(close_id),
+        )
 
     def stop_all_positions(
         self,
@@ -1730,7 +1809,9 @@ __all__ = [
     "POLYMARKET_PAPER_CONTEXT_SCHEMA_VERSION",
     "PolymarketPaperBroker",
     "PolymarketPaperClose",
+    "PolymarketPaperCloseReceipt",
     "PolymarketPaperCoordinator",
+    "PolymarketPaperOpeningReceipt",
     "PolymarketPaperPosition",
     "PolymarketPaperReconciliation",
     "PolymarketPaperSettlement",

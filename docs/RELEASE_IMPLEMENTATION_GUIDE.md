@@ -608,6 +608,10 @@ position ID and opening intent ID. Repeat after settlement and verify the
 original execution event, the current inventory and the settlement against
 one snapshot. The inspection must leave the committed journal revision
 unchanged.
+Drop a close response after commit and inspect the original opening ID.
+Check the latest close receipt and complete attempt count against the
+journal. Repeat with two unfilled attempts and after a partial close
+followed by official settlement.
 Repeat an opening with Pause, Stop and Pause followed by Resume between
 preparation and publication. Verify the marker remains at the latest
 operator revision and the prepared opening leaves no journal rows.
@@ -639,6 +643,7 @@ report includes that committed close.
 · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
 · [Opening receipt inspection](review/2026-12-02/runtime-architecture/review.md#inspect-a-retained-polymarket-paper-opening)
+· [Close receipt inspection](review/2026-12-02/runtime-architecture/review.md#inspect-the-latest-polymarket-paper-close-attempt)
 · [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)

@@ -2367,6 +2367,33 @@ native command contract kept its original bytes.
 | Wheel | `69ee4be3b3d4890263c940d81fc2c564c761118526070946919979c9bf01e0c8` |
 | Source distribution | `36d3d03d6d1b5928b97ae0f9ad3b70ce1f679e444b962df96ec7089b4d0ddf0d` |
 
+## Inspect the latest Polymarket paper close attempt
+
+The opening receipt now includes the number of retained close attempts
+and the latest attempt's order, replay context, execution event and
+current lifecycle state. The lookup uses the same attempt ordinal that
+the broker assigns when creating a close. The selected order must belong
+to the opening, and its execution must agree with the retained replay.
+
+A close committed before its response was dropped. Status using the
+opening ID recovered the original close event and a zero remaining
+balance with the same journal revision. Two unfilled attempts retained
+their original chronology and selected the second attempt. An official
+settlement after a partial close retained both results. Missing attempt
+identity and mismatched ownership each blocked the lookup.
+
+The Python 3.13 scope passed 158 paper and journal tests plus the
+separate ordinal-selection regression. All 34 changed executable
+application lines were covered. Seven focused tests passed on each of
+locked Python 3.11 and the offline-installed Python 3.14 wheel. The
+source distribution and wheel matched across 612 application modules,
+and the two changed modules matched the installed candidate.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `9e6ece3babad2c85c9faad8641e9ac8e2d27e4b9e52aeaa8216594ca60d21945` |
+| Source distribution | `3376add25244ce553b20bdc660630232951f9c243fe2ba00337c344b8ea11d68` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

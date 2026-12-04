@@ -7515,6 +7515,14 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                 f"filled_quantity={execution.cumulative_filled_quantity} "
                 f"remaining_quantity={opening_receipt.remaining_quantity}"
             )
+            latest_close = opening_receipt.latest_close
+            if latest_close is not None:
+                close_execution = latest_close.execution.snapshot
+                print(
+                    f"latest_close_intent_id={latest_close.intent.intent_id} "
+                    f"execution_state={close_execution.state} "
+                    f"filled_quantity={close_execution.cumulative_filled_quantity}"
+                )
     if model_run_succeeded is not None:
         return 0 if model_run_succeeded else 2
     if stop_succeeded is not None:

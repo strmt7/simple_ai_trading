@@ -5215,6 +5215,8 @@ def test_polymarket_paper_cli_recovers_an_opening_after_response_loss(
     assert receipt["execution"]["snapshot"]["event_sha256"] == execution.event_sha256
     assert receipt["execution"]["snapshot"]["cumulative_filled_quantity"] == "5"
     assert receipt["remaining_quantity"] == ("0" if settled else "5")
+    assert receipt["close_attempt_count"] == 0
+    assert receipt["latest_close"] is None
     assert (receipt["settlement"] is not None) == settled
     assert len(status["positions"]) == (0 if settled else 1)
     assert cli.main([*args, "--opening-intent-id", opening_id, "--json"]) == 0
@@ -5258,6 +5260,135 @@ def test_polymarket_paper_cli_recovers_an_opening_after_response_loss(
             assert close is not None
             with pytest.raises(ValueError, match="not a Polymarket paper opening"):
                 reopened.inspect_opening(close.closing_intent_id)
+
+
+def test_polymarket_paper_cli_recovers_a_close_after_response_loss(
+    tmp_path, monkeypatch, capsys
+):
+    database = tmp_path / "paper-lost-close.duckdb"
+    run_id = "paper-lost-close"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        opened, _ = broker.open_position(
+            position_id="close-without-a-response",
+            decision=broker.replay.books[0],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert opened is not None
+        write = broker._write_at_revision
+
+        @contextmanager
+        def lose_response_after_commit(revision):
+            with write(revision):
+                yield
+            raise RuntimeError("synthetic lost close response")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(broker, "_write_at_revision", lose_response_after_commit)
+            with pytest.raises(RuntimeError, match="lost close response"):
+                broker.close_position(
+                    opening_intent_id=opened.opening_intent_id,
+                    decision=broker.replay.books[2],
+                    minimum_price="0.490",
+                    submission_latency_ms=5,
+                )
+        assert not broker.positions()
+        close_id = paper_intent_id(
+            broker.venue, opened.opening_intent_id, "close", attempt=1
+        )
+        close_execution = broker.journal.current(close_id)
+        revision = broker._write_revision()
+
+    args = [
+        "polymarket-paper",
+        "--database",
+        str(database),
+        "--run-id",
+        run_id,
+        "--opening-intent-id",
+        opened.opening_intent_id,
+        "--json",
+    ]
+    assert cli.main(args) == 0
+    status = json.loads(capsys.readouterr().out)
+    receipt = status["operation"]["opening_receipt"]
+    assert receipt["remaining_quantity"] == "0"
+    assert receipt["close_attempt_count"] == 1
+    close_receipt = receipt["latest_close"]
+    assert close_receipt["intent"]["intent_id"] == close_id
+    assert (
+        close_receipt["execution"]["snapshot"]["event_sha256"]
+        == close_execution.event_sha256
+    )
+    assert close_receipt["execution"]["snapshot"]["cumulative_filled_quantity"] == "5"
+    assert close_receipt["current"]["state"] == "FILLED"
+    assert cli.main(args[:-1]) == 0
+    assert f"latest_close_intent_id={close_id}" in capsys.readouterr().out
+    with PolymarketPaperBroker(database, run_id=run_id) as reopened:
+        assert reopened._write_revision() == revision
+        with monkeypatch.context() as patch:
+            patch.setattr(reopened, "_next_close_attempt", lambda _id: 3)
+            with pytest.raises(ValueError, match="close attempt identity is missing"):
+                reopened.inspect_opening(opened.opening_intent_id)
+        original_intent = reopened.journal.intent
+
+        def wrong_parent(intent_id):
+            intent = original_intent(intent_id)
+            if intent_id == close_id:
+                return replace(intent, parent_inventory_id="other-opening")
+            return intent
+
+        monkeypatch.setattr(reopened.journal, "intent", wrong_parent)
+        with pytest.raises(
+            ValueError, match="close does not belong to the selected opening"
+        ):
+            reopened.inspect_opening(opened.opening_intent_id)
+
+
+def test_polymarket_opening_receipt_selects_the_latest_unfilled_close_attempt(tmp_path):
+    database = tmp_path / "paper-multiple-close-attempts.duckdb"
+    run_id = "paper-multiple-close-attempts"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id, terminal_clear_burst=True)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        position, _ = broker.open_position(
+            position_id="two-close-attempts",
+            decision=broker.replay.books[0],
+            outcome="Up",
+            quantity="8",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is not None
+        first, first_execution = broker.close_position(
+            opening_intent_id=position.opening_intent_id,
+            decision=broker.replay.books[2],
+            minimum_price="0.520",
+            submission_latency_ms=5,
+        )
+        assert first is None and first_execution.state == "CLOSE_PENDING"
+        second, second_execution = broker.close_position(
+            opening_intent_id=position.opening_intent_id,
+            decision=broker.replay.books[-1],
+            minimum_price="0.490",
+            submission_latency_ms=5,
+        )
+        assert second is None and second_execution.state == "UNKNOWN"
+        _, _, receipt = broker.inspect_opening(position.opening_intent_id)
+        assert receipt.close_attempt_count == 2
+        latest = receipt.latest_close
+        assert latest is not None
+        assert latest.intent.intent_id == paper_intent_id(
+            broker.venue, position.opening_intent_id, "close", attempt=2
+        )
+        assert latest.execution.snapshot.state == "UNKNOWN"
+        assert receipt.remaining_quantity == Decimal("8")
 
 
 def test_polymarket_opening_receipt_preserves_original_unknown_after_reconciliation(
@@ -6387,6 +6518,14 @@ def test_partial_close_dust_remains_owned_until_official_settlement(tmp_path) ->
             resolution=broker.replay.resolutions[0],
         )
         final = broker.reconcile()
+        _, inventory, receipt = broker.inspect_opening(position.opening_intent_id)
+        assert not inventory
+        assert receipt.remaining_quantity == 0
+        assert receipt.settlement is not None
+        assert receipt.settlement.settlement_id == settlement.settlement_id
+        assert receipt.latest_close is not None
+        assert receipt.latest_close.intent.intent_id == closed.closing_intent_id
+        assert receipt.latest_close.execution.snapshot.state == "CLOSE_PENDING"
 
     assert settlement.quantity == 3
     assert settlement.entry_fee_quote == Decimal("0.05250")
