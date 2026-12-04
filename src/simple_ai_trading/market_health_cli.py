@@ -1,0 +1,143 @@
+"""Local market-data health diagnostics for the installed CLI."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+
+from .config import load_runtime
+from .intervals import interval_milliseconds
+from .market_history_health import assess_market_history, normalize_coverage_threshold
+from .market_store import MarketDataStore
+from .types import RuntimeConfig
+
+
+def _data_health_iso(ts_ms: int | None) -> str:
+    if ts_ms is None:
+        return ""
+    try:
+        return (
+            datetime.fromtimestamp(int(ts_ms) / 1000.0, tz=timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+    except (OSError, OverflowError, ValueError):
+        return ""
+
+
+def command_data_health(
+    args: argparse.Namespace, *, runtime: RuntimeConfig | None = None
+) -> int:
+    """Print retained market-data health for the selected local series.
+
+    Args:
+        args: Parsed database, series, coverage threshold and output options.
+        runtime: Runtime preferences already loaded by a calling adapter.
+
+    Returns:
+        Zero when all selected series qualify, or two when health blocks.
+    """
+    if runtime is None:
+        runtime = load_runtime()
+    market_filter = getattr(args, "market", None) or runtime.market_type
+    interval_filter = getattr(args, "interval", None) or runtime.interval
+    raw_symbols = str(getattr(args, "symbols", "") or "").strip()
+    symbols = [item.strip().upper() for item in raw_symbols.split(",") if item.strip()]
+    if not symbols and getattr(args, "symbol", None):
+        symbols = [str(args.symbol).upper()]
+    min_rows = max(0, int(getattr(args, "min_rows", 0) or 0))
+    requested_coverage = getattr(args, "min_coverage_ratio", None)
+    max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
+    require_verified_checksum = bool(getattr(args, "require_verified_checksum", False))
+    db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
+
+    try:
+        min_coverage_ratio = normalize_coverage_threshold(
+            0.995 if requested_coverage is None else requested_coverage
+        )
+        step_ms = interval_milliseconds(interval_filter)
+    except ValueError as exc:
+        print(f"data-health failed: {exc}", file=sys.stderr)
+        return 2
+
+    items: list[dict[str, object]] = []
+    with MarketDataStore(db_path) as store:
+        if not symbols:
+            symbols = [
+                series.symbol
+                for series in store.candle_series(
+                    market_type=market_filter, interval=interval_filter
+                )
+            ]
+        for symbol in symbols:
+            quality, archives = store.coverage_with_archives(
+                symbol, market_filter, interval_filter, step_ms
+            )
+            assessment = assess_market_history(
+                quality,
+                archives,
+                min_rows=min_rows,
+                min_coverage_ratio=min_coverage_ratio,
+                max_gap_count=max_gap_count,
+                require_verified_checksum=require_verified_checksum,
+            )
+            items.append(
+                {
+                    "status": assessment.status,
+                    "symbol": quality.coverage.symbol,
+                    "market_type": quality.coverage.market_type,
+                    "interval": quality.coverage.interval,
+                    "rows": quality.coverage.count,
+                    "expected_rows": quality.expected_count,
+                    "first_open_time": quality.coverage.first_open_time,
+                    "last_open_time": quality.coverage.last_open_time,
+                    "first_utc": _data_health_iso(quality.coverage.first_open_time),
+                    "last_utc": _data_health_iso(quality.coverage.last_open_time),
+                    "coverage_ratio": quality.coverage_ratio,
+                    "gap_count": quality.gap_count,
+                    "archive_status_counts": assessment.archive_status_counts,
+                    "checksum_status_counts": assessment.checksum_status_counts,
+                    "completed_verified_archive_count": assessment.completed_verified_archive_count,
+                    "verified_native_archive_rows": assessment.verified_native_archive_rows,
+                    "reasons": list(assessment.reasons),
+                    "warnings": list(assessment.warnings),
+                }
+            )
+
+    overall_status = (
+        "ok" if items and all(item["status"] == "ok" for item in items) else "block"
+    )
+    payload = {
+        "status": overall_status,
+        "db": str(db_path),
+        "market_type": market_filter,
+        "interval": interval_filter,
+        "symbol_count": len(items),
+        "min_rows": min_rows,
+        "min_coverage_ratio": min_coverage_ratio,
+        "max_gap_count": max_gap_count,
+        "require_verified_checksum": require_verified_checksum,
+        "items": items,
+    }
+    if getattr(args, "json", False):
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(
+            "data-health: "
+            f"status={overall_status} symbols={len(items)} market={market_filter} interval={interval_filter} "
+            f"min_rows={min_rows} min_coverage={min_coverage_ratio:.4f} max_gaps={max_gap_count}"
+        )
+        for item in items:
+            print(
+                f"{item['symbol']} {item['status']} rows={item['rows']} "
+                f"coverage={float(item['coverage_ratio']):.4f} gaps={item['gap_count']} "
+                f"checksum={item['checksum_status_counts']}"
+            )
+            for reason in item["reasons"]:
+                print(f"warning: {item['symbol']} {reason}", file=sys.stderr)
+            for warning in item.get("warnings", []):
+                print(f"warning: {item['symbol']} {warning}", file=sys.stderr)
+    return 0 if overall_status == "ok" else 2

@@ -2739,3 +2739,38 @@ source distribution matched 615 application modules.
 | Autonomous CLI blob | `015d1db0ccbc254f8122a5a915a0a8ada7b8e84a` |
 | Offline wheel | `c6f18b950244017e232bcbbc7e592928863a4b1fd54d2a8e7a01a6bc8513e5f1` |
 | Offline source archive | `bb571221a58dee39079f781cf4d55959ad77805339ac62f61342f10b20c02f67` |
+
+## Run market health without numerical handlers
+
+The installed `data-health` command loads a small SQLite reporting module
+through the existing command registry. The original CLI interface uses
+the same handler. Both render the same health verdict, archive counts,
+timestamp format and exit status.
+
+1. Block the general CLI and numerical libraries in a fresh process.
+   Run `data-health --json` on a synthetic SQLite series and verify
+   the returned coverage, linked archive rows and UTC time.
+2. Verify text output for one healthy and one blocked symbol. Check the
+   retained reasons and the warning for a superseded archive error.
+3. Keep subsecond UTC precision for valid clocks. Verify that a clock
+   outside the supported formatting range produces an empty UTC field.
+
+The installed command failed the isolated-import test on the parent.
+In seven paired cold-process measurements against the same local
+database, the prototype returned identical JSON bytes. Median elapsed
+time moved from 2,036.65 ms to 295.82 ms. Median peak memory moved from
+212,880 KiB to 35,092 KiB, and the number of imported modules fell from
+1,772 to 453.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 277 tests. All 60 measured changed lines were covered. Wheel and
+source distribution matched 616 application modules.
+
+| Verified source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| Cold-process measurement SHA-256 | `764015688b863fa056635234c4454e0621c103f92dbce1f8138b16747479105d` |
+| Identical JSON SHA-256 | `25bec28e0339dc768738d60bdeaf991246bb0e24547efc7b3c41b7fb58e2b683` |
+| Market health handler blob | `52e98503a7b3f9d4fd2ec5d9e5a4c2e67bae0719` |
+| Installed entrypoint blob | `cf8a1905a8b66a4445095c1750cc69faa304fd6c` |
+| Offline wheel | `d1c15a19abeef7c7809486495e56349d3b68708883e7b8a0054c2f34b606550f` |
+| Offline source archive | `872bcc75b4a7252e9adaeee9083ef28acb200be7cd9248b75094238d7f77818c` |

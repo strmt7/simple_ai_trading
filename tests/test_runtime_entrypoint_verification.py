@@ -46,6 +46,112 @@ assert "polymarket-live" in choices
     assert result.returncode == 0, result.stderr
 
 
+def test_data_health_runs_without_the_numerical_command_handlers(
+    tmp_path: Path,
+) -> None:
+    from simple_ai_trading.api import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    db_path = tmp_path / "market.sqlite"
+    first_open = 1_767_225_600_000
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            "BTCUSDC",
+            "spot",
+            "1s",
+            [Candle(first_open, 100, 101, 99, 100, 1, first_open + 999)],
+        )
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        (
+            "data-health",
+            "--db",
+            str(db_path),
+            "--symbol",
+            "BTCUSDC",
+            "--market",
+            "spot",
+            "--interval",
+            "1s",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "ok"
+    (item,) = payload["items"]
+    assert item["rows"] == 1
+    assert item["first_utc"] == "2026-01-01T00:00:00Z"
+    assert item["verified_native_archive_rows"] == 0
+
+
+def test_data_health_text_explains_blocked_rows_and_superseded_archives(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading.api import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    db_path = tmp_path / "market.sqlite"
+    first_open = 1_767_225_600_000
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            "BTCUSDC",
+            "spot",
+            "1s",
+            [Candle(first_open, 100, 101, 99, 100, 1, first_open + 999)],
+        )
+        for state in ("complete", "error"):
+            url = f"https://example.test/{state}.zip"
+            assert store.begin_archive_file(
+                url=url,
+                symbol="BTCUSDC",
+                market_type="spot",
+                interval="1s",
+                period="2026-01-01",
+            )
+            assert store.complete_archive_file(
+                url=url,
+                status=state,
+                rows_inserted=1,
+                bytes_downloaded=123,
+                sha256="a" * 64,
+                checksum_sha256="a" * 64,
+                checksum_status="verified",
+            )
+    arguments = [
+        "data-health",
+        "--db",
+        str(db_path),
+        "--symbols",
+        "BTCUSDC,ETHUSDC",
+        "--market",
+        "spot",
+        "--interval",
+        "1s",
+        "--min-rows",
+        "1",
+        "--require-verified-checksum",
+    ]
+    assert entrypoint.main(arguments) == 2
+    output = capsys.readouterr()
+    assert "data-health: status=block symbols=2" in output.out
+    assert "BTCUSDC ok rows=1" in output.out
+    assert "ETHUSDC block rows=0" in output.out
+    assert "warning: BTCUSDC superseded_archive_errors:1" in output.err
+    assert "warning: ETHUSDC rows_below_min:0/1" in output.err
+
+
+def test_data_health_preserves_utc_precision_and_tolerates_unrenderable_clocks() -> (
+    None
+):
+    from simple_ai_trading.market_health_cli import _data_health_iso
+
+    assert _data_health_iso(1_767_225_600_123) == "2026-01-01T00:00:00.123000Z"
+    assert _data_health_iso((1 << 63) - 1) == ""
+
+
 def _run_without_numerical_handlers(
     code: str, arguments: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:

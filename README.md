@@ -132,8 +132,10 @@ quote volume and taker-buy volumes.
 simple-ai-trading fetch --symbol BTCUSDC --interval 1m --limit 500 --output data/btc-1m.json
 ```
 
-Inspect an existing SQLite series with `data-health`. Add
-`--require-verified-checksum` to require completed archive evidence.
+Inspect an existing SQLite series with `data-health` from the base install.
+Add `--require-verified-checksum` to require completed archive evidence.
+The JSON report includes `verified_native_archive_rows` for current candles
+still linked to verified native kline ZIPs.
 
 ```text
 simple-ai-trading data-health --db data/market_data.sqlite --symbol BTCUSDC --market spot --interval 1m
