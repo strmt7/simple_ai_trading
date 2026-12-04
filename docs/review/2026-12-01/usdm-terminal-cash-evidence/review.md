@@ -419,3 +419,35 @@ distribution contents matched across 614 application modules.
 | `binance_open_recovery.py` | `7b0feea35577963461c9a0a2701a112e52a82ff5` |
 | Offline wheel | `11b420a9e9386d118db8f1b312afd9222fce443f9d52e4dee4226210fc9b1b82` |
 | Offline source archive | `d84f139aac60bd4117f6ecf63e45d0ae262531368ffa2467693b7984cf16d040` |
+
+### Bind the supplied income window
+
+Version 4 extends the opening, close and history digest bindings with
+an inclusive supplied income window. Its start must cover the original
+order creation and its end must cover the selected close's terminal update.
+Every row is checked against the interval before cash matching. The
+result gives operators the exact bounds under `supplied_income_window`.
+
+The comparison rejects an omitted window, invalid timestamps, reversed
+bounds, an incomplete span, a changed history digest, or a row outside
+the supplied interval. Rows exactly at either endpoint remain eligible
+for inspection. The income file and journal stay available for further
+verification. Release acceptance still requires the source export and
+independently verified account coverage.
+[Operator income procedure](../../../RUNTIME_CONTROL_STORAGE.md#local-operator-command)
+
+Eight version 4 cases reproduced the missing interval support on the
+parent revision. The broader interval checks passed 496 tests with two
+Windows-only process-counter skips in each Python environment. The
+final operator scope, including the plain-text output, passed 348 tests
+on Python 3.13 source, locked Python 3.11 and installed Python 3.14.
+All 23 changed executable lines were covered. Wheel and source archive
+contents matched across 614 application modules.
+
+| Reviewed record | Git blob or SHA-256 |
+| --- | --- |
+| `binance_futures_income.py` | `198c28eac4bdd950a45ac3b4d8464db29d9a994f` |
+| `binance_open_recovery.py` | `9b5be4520c26e27c9953059f31e8f7b4babd68bb` |
+| `binance_close_application_cli.py` | `83869c9e9e20a9b5d1be7cdbbda6f61dee4b962b` |
+| Offline wheel | `57ce133ddc44e99c748cb38acf069e815e77a12be7a46b5038dcdae4ae906d41` |
+| Offline source archive | `21bdad6fd93072193e4529116391344746b27d14082e667d68f02bc434ecd6f3` |

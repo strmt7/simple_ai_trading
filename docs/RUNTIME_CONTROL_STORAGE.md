@@ -623,7 +623,7 @@ the selected close. A zero-fill attempt contributes no income rows.
 The report adds `prior_closing_income` with the history digest, exact
 amounts by asset and type, and matched and missing counts. The existing
 closing totals still describe the selected close. Missing or changed
-history blocks the version 3 comparison. Independent cash provenance
+history blocks the comparison. Independent cash provenance
 and funding attribution remain release checks.
 [Lot income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-income-across-retained-reductions)
 
@@ -637,6 +637,18 @@ boundary, and after the selected terminal close have a null quantity.
 Use the timing alongside account funding evidence. These rows remain
 unattributed.
 [Funding timing verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#place-reported-funding-times-against-retained-fills)
+
+To validate the supplied export interval, use `schema_version` `4` with
+the version 3 bindings and an `income_window` object containing
+`start_time_ms` and `end_time_ms`. Use the original export's inclusive
+integer millisecond bounds. The interval must start at or before the
+opening order's creation and end at or after the selected closing
+order's terminal update. Every supplied income row must fall inside the
+declared interval. The result records the checked bounds in
+`supplied_income_window`. The plain-text inspection prints the same start
+and end values in milliseconds. Verify the original export's provenance
+and coverage before relying on its cash evidence.
+[Income window verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window)
 
 Application checks the selected evidence digest and the retained close's
 cash prerequisites in its writer transaction before it can finish publishing

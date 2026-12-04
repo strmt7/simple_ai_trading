@@ -334,10 +334,14 @@ build metadata, license and README. The inventory receipt SHA-256 was
    reductions separately from the selected close and the original opening
    fees. A verified zero-fill attempt adds no cash rows.
    [Lot income verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#compare-income-across-retained-reductions)
-   Include an original covered time range and its transaction IDs in the
+   Supply the original covered time range as the version 4
+   `income_window`. Verify that it spans the opening and all reductions
+   through the selected terminal close and that all income rows fall
+   inside it. Retain the original export and its transaction IDs as
    release evidence. Binance documents three months of income history
    and transaction ID uniqueness per user and income type. Use the original
    retained export for older periods.
+   [Income window verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window)
    [Binance income history](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Get-Income-History)
    Binance also documents an authenticated asynchronous transaction export
    with a maximum one-year request span and a seven-day download link.

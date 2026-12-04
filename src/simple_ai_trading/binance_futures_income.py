@@ -87,6 +87,45 @@ def _income_row(row: object) -> _Income:
     )
 
 
+def _supplied_income_window(
+    window: object,
+    *,
+    opening_created_at_ms: int | None,
+    closing_updated_at_ms: int,
+) -> tuple[int, int]:
+    """Validate a supplied inclusive interval against the retained lot.
+
+    Args:
+        window: Unparsed local evidence window.
+        opening_created_at_ms: Verified native creation time of the opening.
+        closing_updated_at_ms: Verified native terminal update of the selected close.
+
+    Returns:
+        Inclusive start and end times in milliseconds.
+
+    Raises:
+        OpenIntentError: The window is invalid or omits part of the order history.
+    """
+    if not isinstance(window, dict) or set(window) != {"start_time_ms", "end_time_ms"}:
+        raise OpenIntentError("local income evidence has an invalid window")
+    try:
+        start = _time(window["start_time_ms"])
+        end = _time(window["end_time_ms"])
+    except OpenIntentError:
+        raise OpenIntentError("local income evidence has an invalid window") from None
+    if start > end:
+        raise OpenIntentError("local income evidence has an invalid window")
+    if (
+        opening_created_at_ms is None
+        or start > opening_created_at_ms
+        or end < closing_updated_at_ms
+    ):
+        raise OpenIntentError(
+            "local income evidence window does not cover the retained order history"
+        )
+    return start, end
+
+
 def _closing_cash(evidence: ClosingRecoveryEvidence) -> _ExpectedCash:
     """Derive expected income rows from a verified terminal close.
 
@@ -229,7 +268,8 @@ def inspect_futures_close_income(
         type. Version 2 also compares original opening commissions and groups
         unattributed income by reason, native income type and asset. Version 3
         compares earlier retained reductions as a separate group and places
-        same-symbol funding timestamps against retained local fills.
+        same-symbol funding timestamps against retained local fills. Version 4
+        also reports the supplied interval after verifying its bounds.
 
     Raises:
         OpenIntentError: Evidence is unavailable, invalid or conflicts with the close.
@@ -248,7 +288,7 @@ def inspect_futures_close_income(
     version = document.get("schema_version")
     if (
         type(version) is not int
-        or version not in {1, 2, 3}
+        or version not in {1, 2, 3, 4}
         or document.get("execution_scope_sha256") != execution_scope_sha256
         or document.get("recovery_sha256") != inspection.recovery_sha256
     ):
@@ -279,7 +319,7 @@ def inspect_futures_close_income(
         }
     history = inspection.futures_lot_history
     prior_expected: _ExpectedCash = {}
-    if version == 3:
+    if version >= 3:
         if (
             history is None
             or len(history.prior_receipts) != history.prior_terminal_orders
@@ -290,6 +330,15 @@ def inspect_futures_close_income(
             )
         for prior in history.prior_receipts:
             prior_expected.update(_closing_cash(prior))
+    window = (
+        _supplied_income_window(
+            document.get("income_window"),
+            opening_created_at_ms=opening.order_created_at_ms if opening else None,
+            closing_updated_at_ms=evidence.execution.order.updated_at_ms,
+        )
+        if version == 4
+        else None
+    )
     expected = closing_expected | opening_expected | prior_expected
     transactions: set[tuple[str, str]] = set()
     matched: set[tuple[str, str]] = set()
@@ -303,6 +352,8 @@ def inspect_futures_close_income(
         context.prec = 100
         for ordinal, row in enumerate(rows, start=1):
             income = _income_row(row)
+            if window is not None and not window[0] <= income.time_ms <= window[1]:
+                raise OpenIntentError("local income row is outside the supplied window")
             transaction = (income.kind, income.transaction_id)
             if transaction in transactions:
                 raise OpenIntentError("local income evidence repeats a transaction")
@@ -326,7 +377,7 @@ def inspect_futures_close_income(
                     count, total = unattributed_groups.get(group, (0, Decimal(0)))
                     unattributed_groups[group] = (count + 1, total + income.amount)
                 if (
-                    version == 3
+                    version >= 3
                     and income.kind == "FUNDING_FEE"
                     and income.symbol == inspection.symbol
                 ):
@@ -386,7 +437,7 @@ def inspect_futures_close_income(
                 asset: _text(amount) for asset, amount in opening_amounts.items()
             },
         }
-    if version == 3 and history is not None:
+    if version >= 3 and history is not None:
         result["prior_closing_income"] = {
             "history_sha256": history.history_sha256,
             "matched_rows": prior_matched,
@@ -408,4 +459,9 @@ def inspect_futures_close_income(
                 opening_completed_at_ms=opening.order_updated_at_ms,
                 closes=(*history.prior_receipts, evidence),
             )
+    if window is not None:
+        result["supplied_income_window"] = {
+            "start_time_ms": window[0],
+            "end_time_ms": window[1],
+        }
     return result

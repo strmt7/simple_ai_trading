@@ -349,6 +349,12 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                             f"missing={summary['missing_nonzero_rows']}",
                             file=output,
                         )
+                if window := income.get("supplied_income_window"):
+                    print(
+                        f"  supplied_income_window start_time_ms={window['start_time_ms']} "
+                        f"end_time_ms={window['end_time_ms']}",
+                        file=output,
+                    )
         elif status == 0 and payload["action"] == "collect":
             print(
                 f"  collection={payload['collection_outcome']} order_read={payload['order_read_state']} trades_read={payload['trades_read_state']}",

@@ -640,6 +640,43 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
         ("version_two_funding", 0, "incomplete"),
         ("missing_prior_income", 0, "incomplete"),
         ("version_two", 0, "incomplete"),
+        ("version_four", 0, "matched"),
+        ("version_four_inclusive_rows", 0, "incomplete"),
+        (
+            "version_four_missing_window",
+            2,
+            "local income evidence has an invalid window",
+        ),
+        (
+            "version_four_invalid_time",
+            2,
+            "local income evidence has an invalid window",
+        ),
+        (
+            "version_four_reversed_window",
+            2,
+            "local income evidence has an invalid window",
+        ),
+        (
+            "version_four_late_start",
+            2,
+            "local income evidence window does not cover the retained order history",
+        ),
+        (
+            "version_four_early_end",
+            2,
+            "local income evidence window does not cover the retained order history",
+        ),
+        (
+            "version_four_row_outside",
+            2,
+            "local income row is outside the supplied window",
+        ),
+        (
+            "version_four_history_mismatch",
+            2,
+            "local income evidence does not bind retained USD-M lot history",
+        ),
         (
             "wrong_history",
             2,
@@ -683,7 +720,7 @@ def test_income_comparison_binds_prior_usdm_reductions(
     history = observation.get("futures_lot_history")
     history_sha256 = (
         "0" * 64
-        if case == "wrong_history" or history is None
+        if case in {"wrong_history", "version_four_history_mismatch"} or history is None
         else history["history_sha256"]
     )
 
@@ -739,6 +776,13 @@ def test_income_comparison_binds_prior_usdm_reductions(
             (8, "at_execution_boundary", None),
             (16, "within_retained_window", "0.001"),
         ]
+    elif case == "version_four_inclusive_rows":
+        funding_cases = [
+            (2, "before_opening_completion", None),
+            (39, "within_retained_window", "0.0005"),
+        ]
+    elif case == "version_four_row_outside":
+        funding_cases = [(40, "after_selected_terminal_window", None)]
     elif case in {"funding", "version_two_funding"}:
         funding_cases = [
             (16, "within_retained_window", "0.001"),
@@ -757,13 +801,15 @@ def test_income_comparison_binds_prior_usdm_reductions(
             row("FUNDING_FEE", "USDT", "-0.04", 20 + index, "", time)
             for index, (time, _, _) in enumerate(funding_cases)
         )
-        income.append(
-            dict(row("FUNDING_FEE", "USDT", "0.05", 40, "", 10), symbol="ETHUSDT")
-        )
+        if not case.startswith("version_four"):
+            income.append(
+                dict(row("FUNDING_FEE", "USDT", "0.05", 40, "", 10), symbol="ETHUSDT")
+            )
     version_two = case.startswith("version_two")
-    unknown_funding = len(funding_cases) + 1 if funding_cases else 0
+    version_four = case.startswith("version_four")
+    unknown_funding = len(funding_cases) + (not version_four) if funding_cases else 0
     document = {
-        "schema_version": 2 if version_two else 3,
+        "schema_version": 2 if version_two else 4 if version_four else 3,
         "execution_scope_sha256": inspection["execution_scope_sha256"],
         "recovery_sha256": inspection["recovery_sha256"],
         "opening_recovery_sha256": observation["futures_opening_receipt"][
@@ -772,6 +818,17 @@ def test_income_comparison_binds_prior_usdm_reductions(
         "history_sha256": history_sha256,
         "income": income,
     }
+    if version_four and case != "version_four_missing_window":
+        start_time_ms, end_time_ms = {
+            "version_four_invalid_time": ("2", 39),
+            "version_four_reversed_window": (40, 39),
+            "version_four_late_start": (3, 39),
+            "version_four_early_end": (2, 38),
+        }.get(case, (2, 39))
+        document["income_window"] = {
+            "start_time_ms": start_time_ms,
+            "end_time_ms": end_time_ms,
+        }
     path = tmp_path / "income.json"
     path.write_text(json.dumps(document), encoding="utf-8")
     before = store.opening_intents.path.read_bytes()
@@ -786,6 +843,10 @@ def test_income_comparison_binds_prior_usdm_reductions(
     else:
         comparison = result["income_reconciliation"]
         assert comparison["status"] == message
+        if version_four:
+            assert comparison["supplied_income_window"] == document["income_window"]
+        else:
+            assert "supplied_income_window" not in comparison
         assert comparison["matched_rows"] == 2
         assert comparison["matched_amounts"] == {
             "USDT": {"COMMISSION": "-0.11", "REALIZED_PNL": selected_pnl}
@@ -827,17 +888,19 @@ def test_income_comparison_binds_prior_usdm_reductions(
                         "funding_after_full_close": "-0.08",
                         "funding_during_opening": "-0.28",
                         "funding": "-0.36",
+                        "version_four_inclusive_rows": "-0.08",
                     }[case],
                 } in comparison["unattributed_groups"]
             else:
                 assert "funding_timing" not in comparison
-            if case == "matched":
+            if case in {"matched", "version_four"}:
                 plain_args = [arg for arg in args if arg != "--json"]
                 assert cli.main([*plain_args, "--income-evidence", str(path)]) == 0
+                plain = capsys.readouterr().out
+                assert "prior_closing_income matched=2 missing=0" in plain
                 assert (
-                    "prior_closing_income matched=2 missing=0"
-                    in capsys.readouterr().out
-                )
+                    "supplied_income_window start_time_ms=2 end_time_ms=39" in plain
+                ) is version_four
     assert store.opening_intents.path.read_bytes() == before
     assert store.load_snapshot() == ([remainder], [])
 
