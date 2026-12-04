@@ -4372,6 +4372,47 @@ def build_round_evidence(
     data_end_ms: int | None = None,
     commission_assumption: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
+    """Build and persist an optimization round from the selected market history.
+
+    Args:
+        round_id: Identifier for the round and its evidence directories.
+        client: Public market client configured for the intended market.
+        strategy: Base strategy settings for selection and simulation.
+        quote_asset: Asset used for selection and quote-denominated amounts.
+        symbol_count: Required universe size when symbols are selected by rank.
+        symbols: Optional explicit symbol list in evaluation order.
+        interval: Binance candle interval.
+        market_type: Market type associated with the selected history.
+        objective_name: Objective used to qualify and compare simulations.
+        starting_cash: Starting cash per backtest in the quote asset.
+        compute_backend: Requested compute backend for model evaluation.
+        batch_size: Maximum requested candle count per backfill page.
+        data_root: Directory for machine-readable round evidence.
+        docs_root: Directory for the report, charts and supporting data.
+        db_path: Retained market history and archive evidence database.
+        require_prefilled_data: Require prefill and prohibit network backfill.
+        min_data_rows: Minimum candle count per symbol.
+        min_coverage_ratio: Minimum fraction of expected candle slots present.
+        max_gap_count: Maximum permitted number of missing slots.
+        require_verified_checksum: Require verified archive candle evidence.
+        require_gpu: Require a resolved non-CPU compute backend.
+        promotion_grade: Apply the promotion universe and history requirements.
+        min_promotion_data_years: Minimum history span in years for promotion.
+        use_objective_strategy_defaults: Apply the objective's strategy defaults.
+        model_candidate_count: Maximum number of model candidates considered.
+        model_candidate_names: Optional named model candidate selection.
+        rule_alpha_max_candidates: Maximum number of rule candidates considered.
+        rule_alpha_empirical_max_features: Optional empirical rule feature limit.
+        data_start_ms: Inclusive earliest candle open in UTC milliseconds.
+        data_end_ms: Inclusive latest candle open in UTC milliseconds.
+        commission_assumption: Optional commission evidence accompanying the round.
+
+    Returns:
+        The round report with selected symbols, diagnostics and per-symbol evidence.
+
+    Raises:
+        ValueError: Round settings or the required universe fail admission.
+    """
     promotion_grade = bool(promotion_grade)
     normalized_candidate_names = tuple(
         dict.fromkeys(str(value).strip() for value in (model_candidate_names or ()) if str(value).strip())
@@ -4499,7 +4540,7 @@ def build_round_evidence(
         """Load the selected symbol's tape on its candle timeline.
 
         Args:
-            candles: Loaded candles in chronological order.
+            candles: Nonempty series of loaded candles in chronological order.
             item: Symbol and liquidity description for the current candidate.
             selected_index: One-based index reported in round progress.
             store: Read snapshot used to load these candles.
@@ -4509,16 +4550,8 @@ def build_round_evidence(
         """
         if interval != "1s":
             return []
-        trade_start_ms = (
-            data_start_ms
-            if data_start_ms is not None
-            else (candles[0].open_time if candles else None)
-        )
-        trade_end_ms = (
-            data_end_ms
-            if data_end_ms is not None
-            else (candles[-1].close_time if candles else None)
-        )
+        trade_start_ms = candles[0].open_time
+        trade_end_ms = candles[-1].close_time
         write_status(
             "load_agg_trades_started",
             symbol_count_requested=len(selected),

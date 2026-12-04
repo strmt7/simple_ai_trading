@@ -3351,3 +3351,31 @@ source modules.
 | Source JUnit SHA-256 | `cd63f4930f49ed48dc5680123600a84ba0ab940e52bd0944d8a040df2ca813e9` |
 | Wheel SHA-256 | `c8d497bbae34557b0aeb29d2a81594909e8c2a94a279108f1fb59b574cabb53a` |
 | Sdist SHA-256 | `37b5c4f18a33ea05a682017c1e962c3f271397d2bb61c552c8affa1e7f4f4328` |
+
+## Read the final candle's complete trade bucket
+
+Optimization bounds select candles by open time. The one-second tape
+then covers the first selected open through the last selected close.
+Feature construction can use the trades observed through each
+selected candle's recorded close.
+
+1. Request a window whose start and end equal one candle's open.
+2. Retain one aggregate trade halfway through the selected candle
+   and another aggregate trade in the following second.
+3. Run optimization admission with the concurrent writer fixture.
+   Verify that fitting receives the admitted candle and its original
+   intra-candle trade. Verify that the following second contributes no
+   bucket and that the next independent read sees the replacement.
+
+The baseline produced an empty tape because it used the final candle's
+open as the trade cutoff. Source Python 3.13, locked Python 3.11 and
+installed Python 3.14 each passed 18 cases. Both changed executable
+lines had coverage. The wheel matched all 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Optimization evidence Git blob | `8aeed8f5e139299282ae89db5d7c2a3af48fe08a` |
+| Baseline JUnit SHA-256 | `bda6cd3c632e1072a71446b51fa15326ed887c55eb39258fed07641b9f4cec3f` |
+| Source JUnit SHA-256 | `ad03fd251fdf82cc16c7a4cd70cd4d617b698eb9eb8513aa4d9a6de28a22dd0f` |
+| Wheel SHA-256 | `04424dbac041c8c860b6b6c059cdaaa881d05da3f484dc612b56911c9059f5a0` |
+| Sdist SHA-256 | `f47f815735a1d1111d73772b21cc258940e1474b76ece16de6798e6b999b8b55` |

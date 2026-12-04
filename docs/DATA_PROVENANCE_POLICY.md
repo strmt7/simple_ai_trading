@@ -143,8 +143,10 @@ admission check.
 For one-second rounds, the selected aggregate trade buckets share the
 snapshot that supplies the candle rows. An allowed backfill completes
 before the subsequent read transaction opens. Retained candle coverage
-and trade buckets then come from the same view.
-[Prefilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-prefilled-trade-buckets-in-the-candle-snapshot) · [Backfilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-backfilled-trade-buckets-in-the-candle-snapshot)
+and trade buckets then come from the same view. The tape query starts
+at the first selected candle open and ends at the last selected candle
+close, so the final bucket includes trades within its whole candle.
+[Prefilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-prefilled-trade-buckets-in-the-candle-snapshot) · [Backfilled tape verification](review/2026-12-02/runtime-architecture/review.md#keep-backfilled-trade-buckets-in-the-candle-snapshot) · [Tape boundary verification](review/2026-12-02/runtime-architecture/review.md#read-the-final-candles-complete-trade-bucket)
 
 `data-health --min-coverage-ratio 0` sets a zero coverage floor for the
 selected audit. The row, gap and checksum settings apply independently.

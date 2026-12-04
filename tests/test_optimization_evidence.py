@@ -4148,8 +4148,9 @@ def test_round_trains_on_candles_and_tape_from_its_health_snapshot(
     digest = "a" * 64
     original = Candle(first, 100, 101, 99, 100, 1, first + 999)
     replacement = replace(original, close=100.5)
-    original_trade = AggTrade("BTCUSDT", "spot", 1, 100, 1, 1, 1, first, False)
+    original_trade = AggTrade("BTCUSDT", "spot", 1, 100, 1, 1, 1, first + 500, False)
     replacement_trade = replace(original_trade, price=100.5)
+    next_trade = AggTrade("BTCUSDT", "spot", 2, 101, 1, 2, 2, first + 1500, False)
     with MarketDataStore(db_path) as store:
         assert store.begin_archive_file(
             url=receipt_url,
@@ -4162,7 +4163,7 @@ def test_round_trains_on_candles_and_tape_from_its_health_snapshot(
         )
         assert origin is not None
         store.upsert_candles(**scope, candles=[original], archive_origin_id=origin)
-        store.upsert_agg_trades("BTCUSDT", "spot", [original_trade])
+        store.upsert_agg_trades("BTCUSDT", "spot", [original_trade, next_trade])
         assert store.complete_archive_file(
             url=receipt_url,
             status="complete",
@@ -4223,12 +4224,13 @@ def test_round_trains_on_candles_and_tape_from_its_health_snapshot(
     )
     assert received == [original]
     assert [bucket.first_price for bucket in received_tape] == [original_trade.price]
+    assert received_tape[0].last_time_ms == first + 500
     (current_tape,) = oe.fetch_aggregate_trade_buckets_for_window(
         db_path=db_path,
         symbol="BTCUSDT",
         market_type="spot",
         start_ms=first,
-        end_ms=first,
+        end_ms=first + 999,
     )
     assert current_tape.first_price == replacement_trade.price
     later = oe.market_data_health_for_symbol(
