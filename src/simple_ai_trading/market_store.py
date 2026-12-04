@@ -1629,8 +1629,8 @@ class MarketDataStore:
         interval: str,
         period: str,
         started_at_ms: int | None = None,
-    ) -> None:
-        """Record the start of an archive import attempt.
+    ) -> bool:
+        """Record an archive attempt within its retained series and period.
 
         Args:
             url: Exact archive ZIP URL used by the receipt.
@@ -1639,9 +1639,13 @@ class MarketDataStore:
             interval: Destination candle interval.
             period: Known archive date or month.
             started_at_ms: Optional explicit attempt start in epoch milliseconds.
+
+        Returns:
+            True when the attempt starts. False leaves a conflicting receipt intact.
         """
         timestamp = self._now_ms() if started_at_ms is None else int(started_at_ms)
-        self.connect().execute(
+        conn = self.connect()
+        cursor = conn.execute(
             """
             INSERT INTO archive_files(
                 url, symbol, market_type, interval, period, status, rows_inserted,
@@ -1655,10 +1659,16 @@ class MarketDataStore:
                 error='',
                 started_at_ms=excluded.started_at_ms,
                 completed_at_ms=NULL
+            WHERE archive_files.symbol = excluded.symbol
+              AND archive_files.market_type = excluded.market_type
+              AND archive_files.interval = excluded.interval
+              AND (archive_files.period = '' OR excluded.period = ''
+                   OR archive_files.period = excluded.period)
             """,
             (url, symbol.upper(), market_type, interval, period, timestamp),
         )
-        self.connect().commit()
+        conn.commit()
+        return cursor.rowcount == 1
 
     def complete_archive_file(
         self,

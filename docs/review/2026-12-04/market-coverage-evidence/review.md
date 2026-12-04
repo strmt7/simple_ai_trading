@@ -748,3 +748,31 @@ application modules from the source distribution.
 | Source distribution SHA-256 | `c0a52fff9454a6ad63c0c80f82cf228c1d9b82dce3aba538da6c86446a907725` |
 | Archive ingestion blob | `556b3a87d59e0458fa409b7719100ada9a504b50` |
 | Prior gap-reproduction receipt | `b7b52d1643283d834aced77c9d0dcff9fee7b263e6c1da97d3c4da31c59965b7` |
+
+## Bind archive scope at the SQLite write
+
+The archive start statement checks the retained symbol, market, interval
+and known period at the point of mutation. A competing enrollment in
+another scope preserves the stored receipt and causes an ingestion error
+before the download. An old blank period can still be filled in the
+same series.
+
+1. Inspect an archive URL with no receipt. Enroll a completed receipt
+   for that URL and another symbol on a second SQLite connection.
+2. Verify the stale ingestion attempt records a scope conflict, makes
+   no download request, and retains the original receipt and candle data.
+3. Repeat with the same symbol and incompatible known periods. Recheck
+   the legacy blank-period retry and same-scope checksum reuse.
+
+Both stale-reader cases reproduced incorrect admission on the parent.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 106 tests. All nine changed executable lines were covered. The built
+wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `0bd7cf992ad85417db5c31f0bd3ef41b4472df45f7bfcdc1706dad4d52f880cf` |
+| Source distribution SHA-256 | `ae0ffb448d753bb584529920d9de787ec9128260482229636d86aa87e2e0f4c5` |
+| Archive ingestion blob | `468bf7baf91bd30b186cc5362d47baa5d8713fec` |
+| SQLite market store blob | `c9a306ac790aa36e31ebd916efd96ce74d71d0b4` |
+| Prior concurrent enrollment receipt | `f0ffb4f73924966b16d9f859adfea2af4dff12729bd07ec2f88f64e79c44bc89` |

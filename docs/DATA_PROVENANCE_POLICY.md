@@ -149,6 +149,10 @@ after a published archive revision. A URL already enrolled in another
 series or a conflicting known period keeps its original receipt.
 [Archive reuse verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-a-verified-archive-receipt)
 
+The archive start write rechecks the existing series and period. An
+enrollment committed during the earlier lookup remains authoritative.
+[Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
+
 Binance aggregate trade IDs and candle trade counts retain exact nonnegative
 integers within SQLite's signed 64-bit range. Archive timestamps normalize
 millisecond and microsecond sources to whole milliseconds. Fractional counts

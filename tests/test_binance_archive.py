@@ -728,6 +728,85 @@ def test_ingest_archive_url_requires_a_matching_retained_checksum(
     assert receipts[0].sha256 == receipts[0].checksum_sha256 == digest
 
 
+@pytest.mark.parametrize(
+    ("symbol", "period", "open_time"),
+    [
+        ("ETHUSDC", "2026-01-01", 1_767_225_600_000),
+        ("BTCUSDC", "2026-02-01", 1_769_904_000_000),
+    ],
+)
+def test_ingest_archive_url_keeps_scope_enrolled_during_lookup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    symbol: str,
+    period: str,
+    open_time: int,
+) -> None:
+    db_path = tmp_path / "concurrent-archive.sqlite"
+    url = "https://data.binance.vision/fixture.zip"
+    fixture = tmp_path / "fixture.zip"
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            "candle.csv",
+            f"{open_time},100,101,99,100,1,{open_time + 999},100,1\n",
+        )
+    digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+    old_digest = "a" * 64
+    enrolled_receipts = []
+    downloads = []
+
+    class ConcurrentStore(MarketDataStore):
+        def archive_files(self, **filters):
+            records = super().archive_files(**filters)
+            if filters == {"url": url} and not enrolled_receipts:
+                assert records == []
+                with MarketDataStore(db_path) as writer:
+                    writer.begin_archive_file(
+                        url=url,
+                        symbol="BTCUSDC",
+                        market_type="spot",
+                        interval="1s",
+                        period="2026-01-01",
+                        started_at_ms=17,
+                    )
+                    writer.complete_archive_file(
+                        url=url,
+                        status="complete",
+                        rows_inserted=2,
+                        bytes_downloaded=123,
+                        sha256=old_digest,
+                        checksum_sha256=old_digest,
+                        checksum_status="verified",
+                        completed_at_ms=19,
+                    )
+                    enrolled_receipts.extend(writer.archive_files(url=url))
+            return records
+
+    def fake_download(archive_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        downloads.append(archive_url)
+        return fixture, fixture.stat().st_size, digest
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    with ConcurrentStore(db_path) as store:
+        result = ingest_archive_url(
+            store,
+            url=url,
+            symbol=symbol,
+            market_type="spot",
+            interval="1s",
+            period=period,
+            require_checksum=True,
+        )
+        assert result.status == "error"
+        assert "different series or period" in result.error
+        assert downloads == []
+        assert store.archive_files(url=url) == enrolled_receipts
+        assert store.fetch_candles(symbol, "spot", "1s") == []
+
+
 def test_ingest_archive_url_rejects_disabled_required_verification(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -581,6 +581,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    receipt, then request the URL with a conflicting series and verify the
    retained receipt is unchanged.
    [Verified reuse checks](review/2026-12-04/market-coverage-evidence/review.md#reuse-a-verified-archive-receipt)
+   Enroll the same archive URL on a second SQLite connection during the
+   initial lookup. Verify a conflicting symbol or period stops before a
+   download and retains the completed receipt.
+   [Concurrent archive scope verification](review/2026-12-04/market-coverage-evidence/review.md#bind-archive-scope-at-the-sqlite-write)
    Ingest representative archive rows with a high trade ID, a microsecond
    timestamp and a malformed count. Check exact stored identity and confirm
    fractional counts and nonfinite trade values are rejected.

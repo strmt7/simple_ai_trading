@@ -964,36 +964,17 @@ def ingest_archive_url(
         raise ValueError("aggTrades archive ingestion currently emits 1s candles; interval must be '1s'")
     records = store.archive_files(url=url)
     prior = records[0] if records else None
-    if prior is not None and (
+    scope_matches = prior is None or (
         (prior.symbol, prior.market_type, prior.interval)
-        != (symbol, market_type, interval)
-        or (prior.period and period and prior.period != period)
-    ):
-        error = "retained archive receipt belongs to a different series or period"
-        _emit_progress(
-            progress,
-            "archive_error",
-            {"symbol": symbol, "period": period, "url": url, "error": error},
-        )
-        return ArchiveIngestResult(
-            url=url,
-            symbol=symbol,
-            market_type=market_type,
-            interval=interval,
-            data_type=kind,
-            period=period,
-            status="error",
-            rows_inserted=0,
-            rows_read=0,
-            bytes_downloaded=0,
-            sha256="",
-            error=error,
-        )
+        == (symbol, market_type, interval)
+        and (not prior.period or not period or prior.period == period)
+    )
     retained_verified = (
         prior is not None and prior.period == period and prior.has_verified_checksum
     )
     if (
-        not force
+        scope_matches
+        and not force
         and prior is not None
         and prior.status == "complete"
         and (not require_checksum or retained_verified)
@@ -1020,7 +1001,33 @@ def ingest_archive_url(
             checksum_status="verified" if require_checksum else "skipped",
         )
 
-    store.begin_archive_file(url=url, symbol=symbol, market_type=market_type, interval=interval, period=period)
+    if not scope_matches or not store.begin_archive_file(
+        url=url,
+        symbol=symbol,
+        market_type=market_type,
+        interval=interval,
+        period=period,
+    ):
+        error = "retained archive receipt belongs to a different series or period"
+        _emit_progress(
+            progress,
+            "archive_error",
+            {"symbol": symbol, "period": period, "url": url, "error": error},
+        )
+        return ArchiveIngestResult(
+            url=url,
+            symbol=symbol,
+            market_type=market_type,
+            interval=interval,
+            data_type=kind,
+            period=period,
+            status="error",
+            rows_inserted=0,
+            rows_read=0,
+            bytes_downloaded=0,
+            sha256="",
+            error=error,
+        )
     zip_path: Path | None = None
     rows_inserted = 0
     rows_read = 0
