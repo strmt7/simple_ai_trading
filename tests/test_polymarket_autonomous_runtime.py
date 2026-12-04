@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import inspect
 import json
 import os
@@ -2100,7 +2100,9 @@ def test_wallet_capital_gate_fails_closed_without_blocking_supervision(
         provider=SimpleNamespace(decide=lambda **_kwargs: None),
         wallet_balance=Decimal("9999.99"),
     )
-    asyncio.run(supervisor.run(duration_seconds=0.01))
+    with localcontext() as context:
+        context.prec = 3
+        asyncio.run(supervisor.run(duration_seconds=0.01))
 
     snapshot = supervisor.snapshot()
     assert snapshot.stop_completed is True

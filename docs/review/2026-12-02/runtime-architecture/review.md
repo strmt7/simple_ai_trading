@@ -3452,3 +3452,37 @@ matched the wheel.
 | Source JUnit SHA-256 | `e1d212de45013de1478e48940857844089de3b33254c249d1067d08a8bb9c397` |
 | Wheel SHA-256 | `c1be2e393e0bf11673d364b8d08c800321e46297681d347e3f3aa1a415e30bab` |
 | Sdist SHA-256 | `2906a3648a5af53d2a90adf1d75e3dd017238efea5a79d56f91e50cad438f153` |
+
+## Qualify Polymarket wallet balance and funding units
+
+The live adapter decodes unsigned integer balances and allowances in
+six-place asset units without a context-dependent division. Startup
+capital and order funding use the same fixed quote arithmetic as the
+risk service.
+
+1. Return a synthetic integer collateral balance of 1,234,567 base
+   units under a reduced caller precision. Verify 1.234567 asset units.
+   Check the output for a whole unit and an integer zero.
+2. Start the supervisor with 9,999.99 collateral and 10,000 configured
+   risk capital. Verify that supervision completes and opening stays
+   gated with the original collateral amount visible.
+3. Recheck a proposed opening against 999.48 available collateral and
+   0.51 verified owned basis. Verify that 999.99 blocks the synthetic
+   dispatch. Repeat at exactly 1,000 supported cash.
+
+The baseline rounded the decoded balance and treated both below-limit
+capital examples as qualified. Source Python 3.13, locked Python 3.11
+and installed Python 3.14 each passed 309 cases with zero failures,
+errors or skips. All 26 changed executable lines had coverage, and the
+wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Live coordinator Git blob | `9377776fe9e9d4b5ebd97a50d541b00a88b49bd4` |
+| V2 adapter Git blob | `6b416f58e2faf18ddf6706bc8b4e3fa7a09c1f32` |
+| Autonomous runtime Git blob | `db185cd9d07f4864205704fd5268975347f75134` |
+| Baseline SDK and funding JUnit SHA-256 | `659fd7a1f8fc471f1141d5449ab55c32b342f7434963637aa37d3d39d3edc6e1` |
+| Baseline startup JUnit SHA-256 | `88c04c89d4f9b06ef57eeb6116bee51e9668d02a2418fd1bf41f3d240e51d64c` |
+| Source JUnit SHA-256 | `52db26c7994a1f635280a91d31718ed16e15988450ab0b59f443cb979cbd51c3` |
+| Wheel SHA-256 | `e49e836b9b996cfb8ffbfbb584afa90173cc4433007b0110e32bc12d4d221db6` |
+| Sdist SHA-256 | `26e6871cfc374879eacc68ddec816d15de929f7ff504b5991925d5ff15b6c697` |

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field, replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import hashlib
 import json
 import re
@@ -29,6 +29,7 @@ from .polymarket_live import (
     PolymarketLiveCoordinator,
     PolymarketLiveOrderLedger,
     PolymarketWalletCapitalShortfall,
+    _LIVE_QUOTE_CONTEXT,
 )
 from .polymarket_live_promotion import VerifiedPolymarketLivePromotion
 from .polymarket_live_qualification import (
@@ -1041,14 +1042,16 @@ class PolymarketAutonomousSupervisor:
             raise PolymarketLiveBlocked(
                 "Polymarket venue returned an invalid collateral balance"
             )
-        owned_cost_basis = Decimal("0")
-        if not self.ledger.open_owned_order_ids():
-            for market_id in self._owned_market_ids():
-                accounting = self.ledger.condition_accounting(market_id)
-                owned_cost_basis += (
-                    accounting.up_cost_basis_quote + accounting.down_cost_basis_quote
-                )
-        self._wallet_capital_support_quote = collateral + owned_cost_basis
+        with localcontext(_LIVE_QUOTE_CONTEXT):
+            owned_cost_basis = Decimal("0")
+            if not self.ledger.open_owned_order_ids():
+                for market_id in self._owned_market_ids():
+                    accounting = self.ledger.condition_accounting(market_id)
+                    owned_cost_basis += (
+                        accounting.up_cost_basis_quote
+                        + accounting.down_cost_basis_quote
+                    )
+            self._wallet_capital_support_quote = collateral + owned_cost_basis
         self._wallet_capital_gate_passed = (
             self.live_risk.risk_capital_quote <= self._wallet_capital_support_quote
         )

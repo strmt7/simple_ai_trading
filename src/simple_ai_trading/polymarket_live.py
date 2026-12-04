@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 import hashlib
 import json
 from pathlib import Path
@@ -36,6 +36,7 @@ _BYTES32 = re.compile(r"^0x[0-9a-f]{64}$")
 _ADDRESS = re.compile(r"^0x[0-9a-f]{40}$")
 _ZERO_SHA256 = "0" * 64
 _POSITION_TOLERANCE = Decimal("0.000001")
+_LIVE_QUOTE_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN)
 
 _OPEN_STATES = frozenset(
     {
@@ -4430,13 +4431,17 @@ class PolymarketLiveCoordinator:
         if intent.side == "BUY":
             if funding.asset_type != "COLLATERAL":
                 raise PolymarketLiveBlocked("venue returned the wrong funding asset")
-            if opening_approval is not None:
-                supported_capital = (
-                    funding.available_balance + opening_approval.owned_cost_basis_quote
+            with localcontext(_LIVE_QUOTE_CONTEXT):
+                if opening_approval is not None:
+                    supported_capital = (
+                        funding.available_balance
+                        + opening_approval.owned_cost_basis_quote
+                    )
+                    if supported_capital < opening_approval.risk_capital_quote:
+                        raise PolymarketWalletCapitalShortfall(supported_capital)
+                required = (
+                    intent.limit_price * intent.quantity + intent.fee_reserve_quote
                 )
-                if supported_capital < opening_approval.risk_capital_quote:
-                    raise PolymarketWalletCapitalShortfall(supported_capital)
-            required = intent.limit_price * intent.quantity + intent.fee_reserve_quote
         else:
             if (
                 funding.asset_type != "CONDITIONAL"

@@ -1377,13 +1377,15 @@ def test_opening_rechecks_wallet_support_with_verified_owned_basis(
     intent = _intent(2)
 
     venue.funding_balance = Decimal("999.48")
-    with pytest.raises(PolymarketWalletCapitalShortfall) as blocked:
-        coordinator.submit(
-            intent,
-            tick_size=Decimal("0.01"),
-            neg_risk=False,
-            opening_approval=approval,
-        )
+    with localcontext() as context:
+        context.prec = 3
+        with pytest.raises(PolymarketWalletCapitalShortfall) as blocked:
+            coordinator.submit(
+                intent,
+                tick_size=Decimal("0.01"),
+                neg_risk=False,
+                opening_approval=approval,
+            )
     assert blocked.value.supported_capital_quote == Decimal("999.99")
     assert venue.submit_calls == 0 and len(ledger.records()) == 1
 

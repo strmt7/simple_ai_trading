@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 import hashlib
 from itertools import groupby
 import json
@@ -18,12 +18,12 @@ from .polymarket_live import (
     PolymarketLiveOrderRecord,
     PolymarketOpeningApproval,
     PolymarketOwnedLot,
+    _LIVE_QUOTE_CONTEXT,
 )
 
 
 _DAY_MS = 86_400_000
 _CONDITION_ID = re.compile(r"^0x[0-9a-f]{64}$")
-_RISK_DECIMAL_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN)
 
 
 def _decimal(value: object, *, name: str) -> Decimal:
@@ -163,7 +163,7 @@ class PolymarketLiveRiskState:
     risk_state_sha256: str = ""
 
     def __post_init__(self) -> None:
-        with localcontext(_RISK_DECIMAL_CONTEXT):
+        with localcontext(_LIVE_QUOTE_CONTEXT):
             self._validate()
 
     def _validate(self) -> None:
@@ -458,7 +458,7 @@ class PolymarketLiveRiskService:
             raise PolymarketLiveBlocked(
                 "Polymarket opening requires current portfolio approval"
             )
-        with localcontext(_RISK_DECIMAL_CONTEXT):
+        with localcontext(_LIVE_QUOTE_CONTEXT):
             owned_cost_basis = sum(
                 (
                     item.up_cost_basis_quote + item.down_cost_basis_quote
@@ -508,7 +508,7 @@ class PolymarketLiveRiskService:
             raise ValueError("Polymarket live risk condition is invalid")
         if type(observed_at_ms) is not int or observed_at_ms <= 0:
             raise ValueError("Polymarket live risk observation time is invalid")
-        with localcontext(_RISK_DECIMAL_CONTEXT):
+        with localcontext(_LIVE_QUOTE_CONTEXT):
             return self._capture_verified_snapshot(condition, observed_at_ms)
 
     def _capture_verified_snapshot(

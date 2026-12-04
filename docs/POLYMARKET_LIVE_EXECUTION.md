@@ -180,6 +180,10 @@ flowchart LR
   Equal-time observations retain the largest peak and trailing loss
   streak consistent with the recorded times.
   [Cash risk verification](review/2026-12-02/runtime-architecture/review.md#qualify-polymarket-cash-observation-and-order)
+  Wallet balances and allowances decode their integer base units exactly.
+  Startup and opening funding use the same decimal context when comparing
+  supported collateral with configured capital.
+  [Wallet unit verification](review/2026-12-02/runtime-architecture/review.md#qualify-polymarket-wallet-balance-and-funding-units)
 - The pinned V2 SDK posts with `deferExec=false`; matching is never deferred.
   Its built-in best-effort transaction-hash resolver is bypassed because it can
   poll for up to 30 seconds after the CLOB has already accepted a matched order.

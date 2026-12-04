@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import json
 from pathlib import Path
 import time
@@ -360,16 +360,25 @@ def test_funding_selects_allowance_for_exact_v2_exchange(
     assert result.available_allowance == Decimal("7.654321")
 
 
-def test_collateral_balance_reads_dedicated_wallet_capital() -> None:
+@pytest.mark.parametrize(
+    ("raw_balance", "expected"), [("1234567", "1.234567"), ("1000000", "1"), (0, "0")]
+)
+def test_collateral_balance_reads_dedicated_wallet_capital(
+    raw_balance: object, expected: str
+) -> None:
     pytest.importorskip("py_clob_client_v2")
     client = FakeClient()
     client.balance_response = {
-        "balance": "1234567",
+        "balance": raw_balance,
         "allowances": {},
     }
     venue = OfficialPolymarketV2Venue(_credentials(), client=client)
 
-    assert venue.collateral_balance() == Decimal("1.234567")
+    with localcontext() as context:
+        context.prec = 3
+        amount = venue.collateral_balance()
+        assert amount == Decimal(expected)
+        assert format(amount, "f") == expected
 
 
 def test_trade_parser_binds_maker_fill_to_exact_owned_hash_and_normalizes_status() -> (

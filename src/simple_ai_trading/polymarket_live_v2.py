@@ -69,7 +69,8 @@ _SDK_READ_DEADLINE: ContextVar[float | None] = ContextVar(
 _SDK_OPEN_ORDER_CURSORS: ContextVar[set[str] | None] = ContextVar(
     "polymarket_sdk_open_order_cursors", default=None
 )
-_TOKEN_SCALE = Decimal("1000000")
+_TOKEN_DECIMALS = 6
+_TOKEN_SCALE = Decimal(10**_TOKEN_DECIMALS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -915,10 +916,24 @@ class OfficialPolymarketV2Venue:
 
     @staticmethod
     def _asset_amount(value: object, *, name: str) -> Decimal:
-        text = str(value or "").strip()
+        """Decode an unsigned venue amount without rounding its base units.
+
+        Args:
+            value: Venue response field holding integer base units.
+            name: Field name used when reporting an invalid amount.
+
+        Returns:
+            The amount as an exact decimal in whole asset units.
+
+        Raises:
+            ValueError: The response does not contain unsigned integer units.
+        """
+        text = str(value).strip()
         if re.fullmatch(r"[0-9]+", text) is None:
             raise ValueError(f"Polymarket {name} is not an integer token amount")
-        return Decimal(text) / _TOKEN_SCALE
+        scaled = text.zfill(_TOKEN_DECIMALS + 1)
+        amount = f"{scaled[:-_TOKEN_DECIMALS]}.{scaled[-_TOKEN_DECIMALS:]}"
+        return Decimal(amount.rstrip("0").rstrip("."))
 
     def collateral_balance(self) -> Decimal:
         """Read dedicated-wallet collateral once for autonomous risk binding."""
