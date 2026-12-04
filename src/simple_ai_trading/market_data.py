@@ -60,12 +60,26 @@ def parse_market_integer(value: object, *, field: str = "market integer") -> int
     return int(numeric)
 
 
-def _read_candle_amount(value: object) -> float:
+def parse_market_amount(value: object) -> float:
+    """Read a finite amount from a market-data record.
+
+    Args:
+        value: Recorded numeric value or numeric text.
+
+    Returns:
+        The amount as a finite float.
+
+    Raises:
+        ValueError: The field contains no finite numeric amount.
+    """
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
-        raise ValueError("candle amounts must be numeric")
-    amount = float(value)
+        raise ValueError("market amounts must be numeric")
+    try:
+        amount = float(value)
+    except OverflowError as exc:
+        raise ValueError("market amounts must be finite") from exc
     if not math.isfinite(amount):
-        raise ValueError("candle amounts must be finite")
+        raise ValueError("market amounts must be finite")
     return amount
 
 
@@ -92,22 +106,22 @@ def parse_candle_rows(
                 open_time=parse_market_integer(
                     row["open_time"], field="candle open time"
                 ),
-                open=_read_candle_amount(row["open"]),
-                high=_read_candle_amount(row["high"]),
-                low=_read_candle_amount(row["low"]),
-                close=_read_candle_amount(row["close"]),
-                volume=_read_candle_amount(volume),
+                open=parse_market_amount(row["open"]),
+                high=parse_market_amount(row["high"]),
+                low=parse_market_amount(row["low"]),
+                close=parse_market_amount(row["close"]),
+                volume=parse_market_amount(volume),
                 close_time=parse_market_integer(
                     row["close_time"], field="candle close time"
                 ),
-                quote_volume=_read_candle_amount(row.get("quote_volume", 0.0)),
+                quote_volume=parse_market_amount(row.get("quote_volume", 0.0)),
                 trade_count=parse_market_integer(
                     row.get("trade_count", 0), field="candle trade count"
                 ),
-                taker_buy_base_volume=_read_candle_amount(
+                taker_buy_base_volume=parse_market_amount(
                     row.get("taker_buy_base_volume", 0.0)
                 ),
-                taker_buy_quote_volume=_read_candle_amount(
+                taker_buy_quote_volume=parse_market_amount(
                     row.get("taker_buy_quote_volume", 0.0)
                 ),
             )

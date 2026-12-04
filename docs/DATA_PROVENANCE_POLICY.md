@@ -168,6 +168,11 @@ all native fields. Its limit counts retained records. Earlier pages can
 fill the limit after a full page includes invalid or still-open candles.
 [Candle export verification](review/2026-12-04/market-coverage-evidence/review.md#export-closed-candles-with-native-fields)
 
+REST kline prices and any supplied native volume fields require finite
+numeric values. A malformed present amount raises a field-specific API
+error. Omitted legacy fields default to zero.
+[REST amount verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-rest-candle-amounts)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -41,7 +41,7 @@ from .binance_execution_scope import (
     parse_execution_id,
 )
 from .market_data import Candle as Candle
-from .market_data import parse_market_integer
+from .market_data import parse_market_amount, parse_market_integer
 
 _PUBLIC_CANDLE_ENDPOINT = {"spot": "/api/v3/klines", "futures": "/fapi/v1/klines"}
 _PUBLIC_PRICE_ENDPOINT = {"spot": "/api/v3/ticker/price", "futures": "/fapi/v1/ticker/price"}
@@ -669,12 +669,9 @@ class BinanceClient:
     @staticmethod
     def _parse_required_float(value: Any, label: str) -> float:
         try:
-            parsed = float(value)
-        except (TypeError, ValueError) as exc:
+            return parse_market_amount(value)
+        except ValueError as exc:
             raise BinanceAPIError(f"Unexpected numeric value for {label}") from exc
-        if not math.isfinite(parsed):
-            raise BinanceAPIError(f"Unexpected numeric value for {label}")
-        return parsed
 
     @staticmethod
     def _parse_required_int(value: Any, label: str) -> int:
@@ -984,12 +981,22 @@ class BinanceClient:
             close=cls._parse_required_float(row[4], "kline close"),
             volume=cls._parse_required_float(row[5], "kline volume"),
             close_time=cls._parse_required_int(row[6], "kline close_time"),
-            quote_volume=cls._parse_float(row[7]) if len(row) > 7 else 0.0,
+            quote_volume=cls._parse_required_float(row[7], "kline quote_volume")
+            if len(row) > 7
+            else 0.0,
             trade_count=cls._parse_required_int(row[8], "kline trade_count")
             if len(row) > 8
             else 0,
-            taker_buy_base_volume=cls._parse_float(row[9]) if len(row) > 9 else 0.0,
-            taker_buy_quote_volume=cls._parse_float(row[10]) if len(row) > 10 else 0.0,
+            taker_buy_base_volume=cls._parse_required_float(
+                row[9], "kline taker_buy_base_volume"
+            )
+            if len(row) > 9
+            else 0.0,
+            taker_buy_quote_volume=cls._parse_required_float(
+                row[10], "kline taker_buy_quote_volume"
+            )
+            if len(row) > 10
+            else 0.0,
         )
 
     def get_klines(
@@ -1001,6 +1008,22 @@ class BinanceClient:
         start_time: int | None = None,
         end_time: int | None = None,
     ) -> List[Candle]:
+        """Read public Spot or Futures candlesticks for one series.
+
+        Args:
+            symbol: Exchange market symbol.
+            interval: Binance candlestick interval.
+            limit: Maximum number of records requested from the endpoint.
+            start_time: Optional lower bound on candle opens in milliseconds.
+            end_time: Optional upper bound on candle opens in milliseconds.
+
+        Returns:
+            Candles in response order with exact clocks and native trade counts.
+
+        Raises:
+            BinanceAPIError: The request fails or the response contains an
+                invalid candle field.
+        """
         symbol = str(symbol or "").upper()
         if not symbol:
             raise BinanceAPIError("Symbol is required")

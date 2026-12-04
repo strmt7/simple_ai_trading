@@ -373,6 +373,85 @@ def test_get_klines_retains_exact_trade_counts(
 
 @pytest.mark.parametrize(
     ("index", "invalid", "field"),
+    [
+        pytest.param(1, True, "open", id="boolean-open"),
+        pytest.param(5, 10**400, "volume", id="overflowing-volume"),
+        pytest.param(7, "NaN", "quote_volume", id="nonfinite-quote"),
+        pytest.param(7, None, "quote_volume", id="null-quote"),
+        pytest.param(9, False, "taker_buy_base_volume", id="boolean-taker-base"),
+        pytest.param(10, [], "taker_buy_quote_volume", id="list-taker-quote"),
+    ],
+)
+def test_get_klines_rejects_malformed_native_amounts(
+    monkeypatch: pytest.MonkeyPatch, index: int, invalid: object, field: str
+) -> None:
+    client = BinanceClient(api_key="k", api_secret="s")
+    row: list[object] = [
+        1000,
+        "100",
+        "101",
+        "99",
+        "100",
+        "1",
+        1999,
+        "100",
+        3,
+        "0.5",
+        "50",
+    ]
+    row[index] = invalid
+    monkeypatch.setattr(client, "_request", lambda *_args, **_kwargs: [row])
+
+    with pytest.raises(
+        BinanceAPIError, match=f"Unexpected numeric value for kline {field}"
+    ):
+        client.get_klines("BTCUSDC", "15m", limit=1)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_get_klines_keeps_valid_and_omitted_native_amounts(
+    monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    client = BinanceClient(api_key="k", api_secret="s")
+    row = [1000, "100", "101", "99", "100", "1", 1999, "100", 3, "0.5", "50"]
+    monkeypatch.setattr(
+        client, "_request", lambda *_args, **_kwargs: [row[:7] if legacy else row]
+    )
+
+    (candle,) = client.get_klines("BTCUSDC", "15m", limit=1)
+
+    assert candle.open == 100.0
+    assert candle.volume == 1.0
+    assert (
+        candle.quote_volume,
+        candle.trade_count,
+        candle.taker_buy_base_volume,
+        candle.taker_buy_quote_volume,
+    ) == ((0.0, 0, 0.0, 0.0) if legacy else (100.0, 3, 0.5, 50.0))
+
+
+def test_required_rest_price_and_commission_reject_booleans(monkeypatch) -> None:
+    client = BinanceClient(api_key="k", api_secret="s", market_type="futures")
+    response = {
+        "symbol": "BTCUSDC",
+        "price": True,
+        "makerCommissionRate": "0.0002",
+        "takerCommissionRate": False,
+    }
+    monkeypatch.setattr(client, "_request", lambda *_args, **_kwargs: response)
+
+    with pytest.raises(
+        BinanceAPIError, match="Unexpected numeric value for symbol price"
+    ):
+        client.get_symbol_price("BTCUSDC")
+    with pytest.raises(
+        BinanceAPIError, match="Unexpected numeric value for takerCommissionRate"
+    ):
+        client.get_commission_rates("BTCUSDC")
+
+
+@pytest.mark.parametrize(
+    ("index", "invalid", "field"),
     [(0, True, "open_time"), (6, 2**63, "close_time"), (8, "2.5", "trade_count")],
 )
 def test_get_klines_rejects_malformed_clock_and_count_fields(

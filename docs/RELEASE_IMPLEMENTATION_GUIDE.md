@@ -603,6 +603,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    open intervals. Reload the JSON and compare full native records. Verify
    each change to the request cursor moves backward.
    [Candle export verification](review/2026-12-04/market-coverage-evidence/review.md#export-closed-candles-with-native-fields)
+   Replay full and legacy public kline responses and check decoded prices
+   and volumes. Verify present malformed amounts produce
+   field-specific errors before storage or feature preparation.
+   [REST amount verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-rest-candle-amounts)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

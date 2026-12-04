@@ -553,3 +553,31 @@ modules from the source distribution.
 | Wheel SHA-256 | `8c4c191e7ab7aeabaf14a75245ba45bfe6b6a9514165c444b1a5eec850e7bf71` |
 | Source distribution SHA-256 | `a6b52a10427cb22def8d3b9272589dcf3144856120149ff9e34a453b981268ac` |
 | Fetch workflow blob | `a2ee6acc048450f0b9b568ec75bc226408241a26` |
+
+## Require finite REST candle amounts
+
+The REST kline decoder and local candle reader share finite numeric
+conversion. A present native volume field must carry a valid amount.
+Omitted fields in legacy seven-field responses still default to zero.
+Required ticker prices and commission rates use the same conversion.
+[Binance REST kline reference](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#klinecandlestick-data)
+
+1. Replay full and legacy candle responses through `get_klines` and compare
+   the decoded price, base and quote volumes, count and taker-buy fields.
+2. Replace individual fields with a boolean, a null, a nonfinite value, a
+   list or an integer outside the float range. The API error identifies the
+   invalid field.
+3. Replay boolean ticker price and commission fields. Confirm neither can
+   enter the application as a numeric price or rate.
+
+Seven cases reproduced incorrect acceptance or an uncaught overflow on
+the parent. Source Python 3.13, locked Python 3.11 and installed Python
+3.14 each passed 133 tests, covering all 10 changed executable lines.
+The built wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `988157aab8476a6fc9d1c9e31a50801cc47bd570cccd8c95a772d24fd06736b8` |
+| Source distribution SHA-256 | `b39e43d047fb8d59c41875c8e5ce04e486b6bc657b7832696b7f403c764c957b` |
+| REST adapter blob | `fb3fed5a5d0f9706652fca73f7b2d62a31cdebbc` |
+| Shared numeric conversion blob | `159d0ccfe4d219ee8281bf303429b827f0b96e87` |
