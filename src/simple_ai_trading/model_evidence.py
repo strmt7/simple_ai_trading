@@ -9,7 +9,13 @@ from dataclasses import dataclass
 _MIN_EVIDENCE_INTEGER = -(1 << 63)
 _MAX_EVIDENCE_INTEGER = (1 << 63) - 1
 SELECTION_RISK_METHOD = "monotone_search_score_guard_v1"
+SELECTION_OVERFIT_METHOD = "two_panel_distinct_score_pair_proxy_v1"
+MIN_SELECTION_OVERFIT_CANDIDATES = 3
 MAX_SELECTION_OVERFIT_PROBABILITY = 0.50
+_OVERFIT_DIRECTIONS = (
+    (["selection"], ["validation"]),
+    (["validation"], ["selection"]),
+)
 _NO_FOLD_DETAILS = object()
 _FOLD_WINDOW_FIELDS = (
     "train_start",
@@ -368,6 +374,107 @@ class SelectionRiskEvidence:
         return None
 
 
+def _recorded_overfit_error(
+    diagnostic: Mapping[str, object],
+    *,
+    probability: float,
+    effective_trials: int | None,
+    require_detail: bool,
+) -> tuple[str, str] | None:
+    """Reconcile the observed fraction with counts and retained directions.
+
+    Args:
+        diagnostic: Available overfit diagnostic for one objective.
+        probability: Finite observed fraction from its summary.
+        effective_trials: Counted trials for the parent report, when available.
+        require_detail: Require the full split evidence emitted by current training.
+
+    Returns:
+        The first inconsistent field and its explanation, or None.
+    """
+    candidate_count = evidence_integer(diagnostic.get("candidate_count"))
+    if require_detail or "candidate_count" in diagnostic:
+        if (
+            candidate_count is None
+            or candidate_count < MIN_SELECTION_OVERFIT_CANDIDATES
+            or (
+                require_detail
+                and effective_trials is not None
+                and candidate_count > effective_trials
+            )
+        ):
+            return (
+                "candidate_count",
+                "overfit candidate count is outside its trial bounds",
+            )
+
+    if not require_detail and not any(
+        field in diagnostic for field in ("split_count", "overfit_splits", "splits")
+    ):
+        return None
+
+    split_count = len(_OVERFIT_DIRECTIONS)
+    if evidence_integer(diagnostic.get("split_count")) != split_count:
+        return "split_count", "overfit diagnostics require both directions"
+    overfit_splits = evidence_integer(diagnostic.get("overfit_splits"))
+    if overfit_splits is None or not 0 <= overfit_splits <= split_count:
+        return "overfit_splits", "overfit split count is outside the measured total"
+    if probability != overfit_splits / split_count:
+        return (
+            "probability_backtest_overfit",
+            "overfit fraction disagrees with recorded counts",
+        )
+
+    if "splits" not in diagnostic and not require_detail:
+        return None
+    splits = diagnostic.get("splits")
+    if not isinstance(splits, list) or len(splits) != split_count:
+        return "splits", "retained overfit rows disagree with split count"
+    return _overfit_split_rows_error(splits, candidate_count, overfit_splits)
+
+
+def _overfit_split_rows_error(
+    splits: list[object], candidate_count: int | None, overfit_splits: int
+) -> tuple[str, str] | None:
+    """Check that the two measured directions support the recorded total.
+
+    Args:
+        splits: Retained split rows, already checked against the split count.
+        candidate_count: Number of comparable candidates, when available.
+        overfit_splits: Recorded number of rank reversals.
+
+    Returns:
+        The inconsistent row field and its explanation, or None.
+    """
+    seen: list[tuple[object, object]] = []
+    reversals = 0
+    for split in splits:
+        if not isinstance(split, Mapping):
+            return "splits", "retained overfit row must be an object"
+        direction = (split.get("in_sample_panels"), split.get("out_sample_panels"))
+        if direction not in _OVERFIT_DIRECTIONS or direction in seen:
+            return "splits", "retained overfit rows must use both distinct directions"
+        seen.append(direction)
+        winner = evidence_integer(split.get("winner_index"))
+        rank = evidence_number(split.get("winner_out_sample_rank_percentile"))
+        overfit = split.get("overfit")
+        if (
+            winner is None
+            or winner < 0
+            or (candidate_count is not None and winner >= candidate_count)
+        ):
+            return (
+                "splits",
+                "retained overfit winner index is outside the candidate bounds",
+            )
+        if rank is None or not 0.0 <= rank <= 1.0 or overfit is not (rank < 0.5):
+            return "splits", "retained overfit verdict disagrees with the winner rank"
+        reversals += overfit is True
+    if reversals != overfit_splits:
+        return "splits", "retained overfit verdicts disagree with the split total"
+    return None
+
+
 def selection_overfit_issues(
     report: Mapping[str, object], *, require_diagnostics: bool = False
 ) -> Iterator[tuple[str, str, float | str | None, float | str]]:
@@ -405,6 +512,9 @@ def selection_overfit_issues(
 
     status = diagnostic.get("status")
     reason = diagnostic.get("reason")
+    require_detail = (
+        current_report or diagnostic.get("method") == SELECTION_OVERFIT_METHOD
+    )
     raw_probability = diagnostic.get("probability_backtest_overfit")
     raw_limit = diagnostic.get("max_probability_backtest_overfit")
     if status == "available":
@@ -435,9 +545,24 @@ def selection_overfit_issues(
                 "present",
                 "empty",
             )
+        if passed is True and probability is not None:
+            details_error = _recorded_overfit_error(
+                diagnostic,
+                probability=probability,
+                effective_trials=evidence_integer(report.get("effective_trials")),
+                require_detail=require_detail,
+            )
+            if details_error is not None:
+                details_field, detail = details_error
+                yield (
+                    f"{field}.{details_field}",
+                    detail,
+                    None,
+                    "consistent measured splits",
+                )
     elif status == "skipped":
         legacy_skip = (
-            not current_report
+            not require_detail
             and diagnostic.get("method") in (None, "", "two_panel_cscv_proxy")
             and reason
             in (

@@ -17,7 +17,11 @@ from simple_ai_trading.api import Candle
 from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.features import ModelRow
 from simple_ai_trading.model import TrainedModel
-from simple_ai_trading.model_evidence import walk_forward_gate_passed
+from simple_ai_trading.model_evidence import (
+    selection_overfit_issues,
+    selection_risk_report_passed,
+    walk_forward_gate_passed,
+)
 from simple_ai_trading.objective import (
     ObjectiveSpec,
     ObjectiveTraining,
@@ -152,7 +156,6 @@ def _passing_selection_risk_stub(monkeypatch: pytest.MonkeyPatch) -> None:
                 "candidate_count": 3,
                 "split_count": 2,
                 "overfit_splits": 0,
-                "splits": [],
             },
         }
 
@@ -1412,9 +1415,10 @@ def test_selection_risk_report_blocks_severe_pbo_overfit() -> None:
     assert report["deflated_score"] > 0.0
 
 
-def test_selection_risk_report_allows_stable_selection_validation_ranking() -> None:
+@pytest.fixture
+def stable_selection_risk_report() -> dict[str, object]:
     stable_best = {"score": 0.90, "selection_score": 0.90, "validation_score": 0.91}
-    report = training_suite._selection_risk_report(
+    return training_suite._selection_risk_report(
         stable_best,
         [
             stable_best,
@@ -1427,12 +1431,69 @@ def test_selection_risk_report_allows_stable_selection_validation_ranking() -> N
         hybrid_rescue_candidates=0,
     )
 
+
+def test_selection_risk_report_allows_stable_selection_validation_ranking(
+    stable_selection_risk_report,
+) -> None:
+    report = stable_selection_risk_report
     assert report["passed"] is True
     overfit = report["overfit_diagnostics"]
     assert overfit["status"] == "available"
     assert overfit["passed"] is True
     assert overfit["probability_backtest_overfit"] == pytest.approx(0.0)
     assert overfit["selected_validation_rank_percentile"] == pytest.approx(1.0)
+    assert selection_risk_report_passed(report)
+
+
+@pytest.mark.parametrize(
+    ("field", "index", "value", "error"),
+    [
+        ("candidate_count", None, True, "candidate_count"),
+        ("candidate_count", None, 4, "candidate_count"),
+        ("split_count", None, 1, "split_count"),
+        ("overfit_splits", None, "0", "overfit_splits"),
+        ("overfit_splits", None, 2, "probability_backtest_overfit"),
+        ("probability_backtest_overfit", None, 0.5, "probability_backtest_overfit"),
+        ("splits", None, [], "splits"),
+        ("splits", None, [None, None], "splits"),
+        ("in_sample_panels", 1, ["selection"], "splits"),
+        ("winner_index", 0, 3, "splits"),
+        ("winner_out_sample_rank_percentile", 0, 0.25, "splits"),
+        ("overfit", 0, 0, "splits"),
+    ],
+)
+def test_selection_risk_reconciles_retained_overfit_splits(
+    stable_selection_risk_report,
+    field: str,
+    index: int | None,
+    value: object,
+    error: str,
+) -> None:
+    report = stable_selection_risk_report
+    overfit = report["overfit_diagnostics"]
+    target = overfit if index is None else overfit["splits"][index]
+    target[field] = value
+
+    assert not selection_risk_report_passed(report)
+    assert any(
+        path == f"overfit_diagnostics.{error}"
+        for path, *_ in selection_overfit_issues(report)
+    )
+
+
+def test_selection_risk_reconciles_count_of_retained_overfit_verdicts(
+    stable_selection_risk_report,
+) -> None:
+    report = stable_selection_risk_report
+    overfit = report["overfit_diagnostics"]
+    split = overfit["splits"][0]
+    split.update(winner_out_sample_rank_percentile=0.25, overfit=True)
+
+    assert not selection_risk_report_passed(report)
+    assert any(
+        path == "overfit_diagnostics.splits"
+        for path, *_ in selection_overfit_issues(report)
+    )
 
 
 def test_selection_risk_report_counts_hidden_internal_model_trials() -> None:

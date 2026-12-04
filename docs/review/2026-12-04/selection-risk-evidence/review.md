@@ -150,3 +150,45 @@ the financial fingerprint fixtures passed.
 | Financial sanity blob | `a13554f168480e5079aca047dcf4bf34584a8259` |
 | AI review blob | `a809d30264d8ace138059c82570bb02eb342ffca` |
 | Training suite blob | `7a7f768ee564ab0935d59515e19501110fbfd9fb` |
+
+### Retained split evidence
+
+The current diagnostic must account for both selection-to-validation and
+validation-to-selection directions. The comparable candidate count must be
+an integer between three and the effective trial count. The observed fraction
+must equal the number of reversal verdicts divided by two. Each retained row
+must use a distinct direction, identify a valid winner index and agree with
+its recorded out-of-sample rank. A rank below 0.50 counts as a reversal.
+
+The accepted historical summary remains readable when it omits split rows.
+When it retains counts, the stored fraction must reconcile with them. When
+it retains rows, the directions and reversal verdicts must reconcile with
+the recorded totals.
+
+1. Generate a report with finite candidate scores on both panels. Confirm
+   the producer and promotion checks agree on the measured fraction.
+2. Change the candidate count, reported fraction, split count, one winner
+   index, one rank or one reversal verdict. Confirm the saved evidence
+   blocks acceptance and the financial check identifies the inconsistent
+   field.
+3. Retain the summary with a known older method. Verify agreement at
+   the 0.50 boundary and rejection if the reversal total changes.
+
+Fourteen cases reproduced incorrect acceptance on the parent revision. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed all 380
+tests, with all 53 changed executable lines covered. The built wheel matched
+613 application modules from the source distribution. The accepted prompt
+retained the SHA-256 recorded above and the financial fingerprint fixtures
+passed.
+
+In a deterministic CPU exercise with 1,000 candidate sets, the saved report
+accepted all 608 measured cases at fractions 0 or 0.50. It declined all 388
+cases at 1.0 and all four cases with too few distinct comparable candidates.
+The decisions matched the producer throughout.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `e9829c7cd3087266a31b63c9b8af09bed01c086bbd90ff46e97ca5a8f86ea232` |
+| Source distribution SHA-256 | `1d632bb9e92ea6eafbe003c719f4eb89b096d40ef35fd061cf14f6a3f4b77d42` |
+| Shared evidence blob | `e2bef87b9489dc1105908fff80fedb0260a3cdb9` |
+| Training suite blob | `4e846ec580b85806694c180d1e30fc9d73736cbb` |

@@ -68,7 +68,12 @@ from .model import (
     evaluate_classification,
     serialize_model,
 )
-from .model_evidence import MAX_SELECTION_OVERFIT_PROBABILITY, SELECTION_RISK_METHOD
+from .model_evidence import (
+    MAX_SELECTION_OVERFIT_PROBABILITY,
+    MIN_SELECTION_OVERFIT_CANDIDATES,
+    SELECTION_OVERFIT_METHOD,
+    SELECTION_RISK_METHOD,
+)
 from .model_evidence import evidence_number as _finite_number_or_none
 from .objective import (
     ObjectiveSpec,
@@ -91,7 +96,6 @@ _DEFAULT_OUTPUT_DIR = Path("data")
 _ENSEMBLE_REFINEMENT_CANDIDATES = 3
 _SELECTION_RISK_DISPERSION_FLOOR = 1e-4
 _SELECTION_RISK_RELATIVE_FLOOR = 0.03
-_PBO_MIN_CANDIDATES = 3
 _PBO_EPSILON = 1e-6
 _TERMINAL_HOLDOUT_RATIO = 0.20
 _TERMINAL_HOLDOUT_SCHEMA = "terminal-holdout-v1"
@@ -1017,18 +1021,18 @@ def _overfit_diagnostics(
         entries.append(entry)
 
     identity = {
-        "method": "two_panel_distinct_score_pair_proxy_v1",
+        "method": SELECTION_OVERFIT_METHOD,
         "candidate_count": len(entries),
         "duplicate_score_pairs": duplicate_pairs,
         "statistical_significance_qualified": False,
     }
 
-    if len(entries) < _PBO_MIN_CANDIDATES:
+    if len(entries) < MIN_SELECTION_OVERFIT_CANDIDATES:
         return {
             "status": "skipped",
             "reason": "requires_selection_and_validation_scores",
             **identity,
-            "min_candidates": _PBO_MIN_CANDIDATES,
+            "min_candidates": MIN_SELECTION_OVERFIT_CANDIDATES,
             "passed": False,
         }
 
@@ -1089,7 +1093,7 @@ def _overfit_diagnostics(
             "status": "skipped",
             "reason": "no_comparable_cscv_splits",
             **identity,
-            "min_candidates": _PBO_MIN_CANDIDATES,
+            "min_candidates": MIN_SELECTION_OVERFIT_CANDIDATES,
             "passed": False,
         }
 

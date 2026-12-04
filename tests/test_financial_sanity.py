@@ -1198,6 +1198,33 @@ def test_model_lab_financial_sanity_requires_selection_overfit_record() -> None:
     )
 
 
+def test_model_lab_financial_sanity_reconciles_historical_overfit_ratio() -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    diagnostic = {
+        "status": "available",
+        "method": "two_panel_cscv_proxy",
+        "passed": True,
+        "probability_backtest_overfit": 0.5,
+        "max_probability_backtest_overfit": 0.5,
+        "split_count": 2,
+        "overfit_splits": 1,
+    }
+    risk["overfit_diagnostics"] = diagnostic
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+    assert build_model_lab_financial_sanity_report(payload).allowed
+
+    diagnostic["overfit_splits"] = 2
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block"
+        and check.path.endswith(".overfit_diagnostics.probability_backtest_overfit")
+        for check in report.checks
+    )
+
+
 def test_model_lab_financial_sanity_blocks_accepted_stress_without_scenarios() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     payload["outcomes"][0]["stress_validation"] = {  # type: ignore[index]

@@ -478,6 +478,13 @@ disjoint scored rows and overlapping raw windows cannot both reserve the
 same symbol, market and objective. V1 receipts retain their recorded scored
 interval. [Reservation evidence](review/2026-12-01/terminal-source-window/evidence.json)
 
+Promotion, readiness, financial checks and AI review share the typed
+selection-risk contract. Current reports reconcile counted trials, the stored
+penalty and terminal score caps, and the two directions of the overfit proxy.
+The release procedure includes accepted historical report shapes and malformed
+cases to exercise before provider preflight.
+[Selection-risk verification](review/2026-12-04/selection-risk-evidence/review.md)
+
 Define targets as causal incremental net utility against feasible abstention,
 liquidation or hedging, with fixed quantities, actual/qualified cost laws, cash
 availability and relevant capital. Record every searched model/feature/policy
