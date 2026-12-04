@@ -768,40 +768,57 @@ def _build_candidate(
 
     Args:
         root: Checkout with the project manifest, lock and native executable.
-        candidate: Separate directory for this candidate's build artifacts.
+        candidate: Directory reserved for new artifacts. Existing reports are allowed.
         metadata: Package identity and artifact name for this candidate.
         uv: Executable used for the offline base requirements export.
 
     Returns:
         Path to the portable bundle containing the verified artifacts.
+
+    Raises:
+        FileExistsError: The portable archive or distribution directory already exists.
     """
+    if os.path.lexists(candidate / f"{metadata.package_base}-portable.zip"):
+        raise FileExistsError(
+            "candidate archive exists. Choose a new --candidate directory."
+        )
     dist = candidate / "python-dist"
-    _checked(
-        [
-            sys.executable,
-            "-m",
-            "build",
-            "--installer",
-            "uv",
-            "--outdir",
-            str(dist),
-        ],
-        cwd=root,
-        label="candidate Python distributions",
-        timeout=240,
-    )
-    _checked(
-        [
-            uv,
-            *_BASE_REQUIREMENTS_EXPORT,
-            "--output-file",
-            str(dist / "base-requirements.txt"),
-        ],
-        cwd=root,
-        label="locked package requirements export",
-        timeout=60,
-    )
-    return build_bundle(root, candidate, metadata)
+    try:
+        dist.mkdir(parents=True, exist_ok=False)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            "candidate distribution output exists. Choose a new --candidate directory."
+        ) from exc
+    try:
+        _checked(
+            [
+                sys.executable,
+                "-m",
+                "build",
+                "--installer",
+                "uv",
+                "--outdir",
+                str(dist),
+            ],
+            cwd=root,
+            label="candidate Python distributions",
+            timeout=240,
+        )
+        _checked(
+            [
+                uv,
+                *_BASE_REQUIREMENTS_EXPORT,
+                "--output-file",
+                str(dist / "base-requirements.txt"),
+            ],
+            cwd=root,
+            label="locked package requirements export",
+            timeout=60,
+        )
+        return build_bundle(root, candidate, metadata)
+    except BaseException:
+        rmtree(dist)
+        raise
 
 
 def main(argv: list[str] | None = None) -> None:

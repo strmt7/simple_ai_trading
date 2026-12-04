@@ -39,6 +39,12 @@ selected revision, then uploads a verified candidate for review. The
    Stop and recovery. Preserve evidence from any incomplete qualification.
    [Release acceptance](RELEASE_IMPLEMENTATION_GUIDE.md)
 
+For a local candidate smoke, choose a new `--candidate` directory when a
+portable ZIP with the same label or a `python-dist` directory already exists.
+The build may share an output directory with test reports. A failed assembly
+cleans up the distributions created by that attempt so the same directory can
+be retried. Retain a completed bundle if its later smoke fails.
+
 The test summary records outcome counts and an exact failure identity digest
 using the same format as Linux CI. Raw JUnit output stays in the runner
 workspace. A failed test or coverage gate blocks candidate creation and

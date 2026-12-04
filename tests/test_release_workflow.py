@@ -925,11 +925,16 @@ def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
     bundle_inputs, monkeypatch
 ):
     root, output, metadata = bundle_inputs
+    output = output / "new candidate"
     checked = Mock()
     smoke = Mock()
     monkeypatch.chdir(root)
     monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
     monkeypatch.setattr(smoke_windows_beta_bundle, "smoke_bundle", smoke)
+    bundle = output / f"{metadata.package_base}-portable.zip"
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "build_bundle", Mock(return_value=bundle)
+    )
     monkeypatch.setattr(
         smoke_windows_beta_bundle, "resolve_required_executable", lambda name: name
     )
@@ -953,11 +958,89 @@ def test_candidate_cli_selects_install_python_with_existing_build_interpreter(
     ]
     assert "--sdist" not in build_args and "--wheel" not in build_args
     smoke.assert_called_once_with(
-        output.resolve() / f"{metadata.package_base}-portable.zip",
+        bundle,
         metadata,
         uv="uv",
         python_request="3.13",
         baseline=None,
+    )
+
+
+@pytest.mark.parametrize("existing", ["archive", "distribution"])
+def test_candidate_build_preserves_existing_artifacts(
+    bundle_inputs, monkeypatch, existing
+):
+    root, fixtures, metadata = bundle_inputs
+    candidate = fixtures / "prior candidate"
+    marker = candidate / (
+        f"{metadata.package_base}-portable.zip"
+        if existing == "archive"
+        else "python-dist/base-requirements.txt"
+    )
+    marker.parent.mkdir(parents=True)
+    marker.write_bytes(b"prior candidate artifact")
+    checked = Mock()
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+
+    with pytest.raises(FileExistsError, match="--candidate"):
+        smoke_windows_beta_bundle._build_candidate(root, candidate, metadata, uv="uv")
+
+    checked.assert_not_called()
+    assert marker.read_bytes() == b"prior candidate artifact"
+
+
+@pytest.mark.parametrize("phase", ["build", "export", "archive"])
+def test_candidate_build_can_retry_an_interrupted_assembly(
+    bundle_inputs, monkeypatch, phase
+):
+    root, fixtures, metadata = bundle_inputs
+    candidate = fixtures / "retry candidate"
+    candidate.mkdir()
+    report = candidate / "test-summary.json"
+    report.write_bytes(b"prior test report")
+    dist = candidate / "python-dist"
+    source = fixtures / "python-dist"
+    interrupt = True
+
+    def checked(arguments, **settings):
+        assert settings["cwd"] == root
+        if settings["label"] == "candidate Python distributions":
+            assert Path(arguments[-1]) == dist
+            dist.mkdir(exist_ok=True)
+            for artifact in source.iterdir():
+                if artifact.suffix != ".txt":
+                    (dist / artifact.name).write_bytes(artifact.read_bytes())
+                    if interrupt and phase == "build":
+                        raise RuntimeError("interrupted Python build")
+        else:
+            requirements = Path(arguments[-1])
+            assert requirements == dist / "base-requirements.txt"
+            if interrupt and phase == "export":
+                requirements.write_bytes(b"partial export")
+                raise RuntimeError("interrupted requirements export")
+            requirements.write_bytes((source / requirements.name).read_bytes())
+
+    open_entry = ZipFile.open
+
+    def open_archive(archive, member, mode="r", *args, **kwargs):
+        if interrupt and phase == "archive" and mode == "w":
+            raise RuntimeError("interrupted archive assembly")
+        return open_entry(archive, member, mode, *args, **kwargs)
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "_checked", checked)
+    monkeypatch.setattr(ZipFile, "open", open_archive)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        smoke_windows_beta_bundle._build_candidate(root, candidate, metadata, uv="uv")
+    assert list(candidate.iterdir()) == [report]
+
+    interrupt = False
+    archive = smoke_windows_beta_bundle._build_candidate(
+        root, candidate, metadata, uv="uv"
+    )
+    assert archive.is_file()
+    assert report.read_bytes() == b"prior test report"
+    assert sorted(path.name for path in dist.iterdir()) == sorted(
+        path.name for path in source.iterdir()
     )
 
 

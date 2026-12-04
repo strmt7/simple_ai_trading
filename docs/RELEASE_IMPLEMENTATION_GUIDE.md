@@ -156,6 +156,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    all application modules in both archives and the source archive's build
    manifest against the checkout. Rebuild the supplied archive and compare
    wheel member contents. [Artifact parity rehearsal](review/2026-12-02/release-distribution-identity/source-parity.md)
+   Interrupt candidate assembly, then retry in the same directory and verify
+   the original test reports. Use a separate output directory for a new build
+   after assembly succeeds. [Candidate output retries](review/2026-12-02/release-distribution-identity/source-parity.md#candidate-output-retries)
    After Stop, remove A's
    isolated program directory and confirm B still reads the original pending
    journal and enrollments. Exercise

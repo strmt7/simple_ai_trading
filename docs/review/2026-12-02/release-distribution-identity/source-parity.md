@@ -268,3 +268,24 @@ physical Windows qualification require the actual native build.
 | Bundle builder blob | `8c633e791c3c08907afa4e50e3a1c235ed191f4e` |
 | Installed smoke blob | `3bb5ad4568f6213b870d2d73b768a0144c206f4b` |
 | Workflow tests blob | `d8b211dca24f0ae5ca6708054efcfb606e624edc` |
+
+## Candidate output retries
+
+The portable build reserves `python-dist` before launching the Python builder
+or export. An existing archive for the requested label or an existing
+distribution path stops the build before either command. Test reports can
+share the output directory. On an assembly error, the build removes the
+distribution directory it reserved. The ZIP writer removes an incomplete ZIP
+that it created. A later smoke failure leaves the completed candidate available
+for diagnosis.
+
+Tests preserved existing archive and requirements bytes and retried the same
+output after simulated Python build, requirements export and ZIP write failures.
+Each retry produced a complete ZIP and preserved a pre-existing report. The
+release workflow suite passed 141 cases each on Python 3.13 and locked Python
+3.11. Diff coverage reported all 13 changed executable lines covered.
+
+| Reviewed object | Git blob |
+| --- | --- |
+| Candidate smoke builder | `aa38a528a1a609fa74c293de74f0bc7fc785198f` |
+| Workflow tests | `fa7252d0c429d57a0ccd6fcfdc44d68f8d9ea215` |
