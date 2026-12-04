@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import gzip
+import sqlite3
 import statistics
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1001,6 +1003,61 @@ def test_market_data_health_rejects_invalid_coverage_threshold_before_read(
             min_coverage_ratio=threshold,
         )
     assert not db_path.exists()
+
+
+@pytest.mark.parametrize("min_rows", [0, 1])
+def test_optimizer_health_preserves_a_missing_database_path(
+    tmp_path: Path, min_rows: int
+) -> None:
+    db_path = tmp_path / "absent" / "market.sqlite"
+    report = oe.market_data_health_for_symbol(
+        db_path=db_path,
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1s",
+        start_ms=1000,
+        end_ms=3000,
+        min_rows=min_rows,
+        min_coverage_ratio=0,
+        max_gap_count=3,
+    )
+    assert report["status"] == "block"
+    assert report["rows"] == 0
+    assert report["expected_rows"] == report["gap_count"] == 3
+    assert not db_path.parent.exists()
+    assert "database_unavailable" in report["reasons"]
+
+
+def test_optimizer_health_reads_legacy_candles_without_schema_setup(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "legacy.sqlite"
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE candles (
+                symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER,
+                open REAL, high REAL, low REAL, close REAL, volume REAL,
+                close_time INTEGER, source TEXT, ingested_at_ms INTEGER,
+                PRIMARY KEY (symbol, market_type, interval, open_time)
+            );
+            INSERT INTO candles VALUES (
+                'BTCUSDC', 'spot', '1s', 1000, 100, 101, 99, 100, 1, 1999, 'legacy', 2000
+            );
+            """
+        )
+    original = db_path.read_bytes()
+    report = oe.market_data_health_for_symbol(
+        db_path=db_path,
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1s",
+        min_rows=1,
+    )
+    assert report["status"] == "ok"
+    assert report["rows"] == 1
+    assert report["archive_status_counts"] == {}
+    assert db_path.read_bytes() == original
 
 
 @pytest.mark.parametrize(

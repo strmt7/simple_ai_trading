@@ -72,12 +72,23 @@ class CandleCoverageQuality:
         return payload
 
 
-def _empty_coverage_quality(
+def empty_coverage_quality(
     coverage: CandleCoverage,
     interval_ms: int,
     start_ms: int | None,
     end_ms: int | None,
 ) -> CandleCoverageQuality:
+    """Measure an empty candle series against its requested UTC window.
+
+    Args:
+        coverage: Selected series identity with zero retained rows.
+        interval_ms: Positive cadence in milliseconds for fixed intervals.
+        start_ms: Optional inclusive earliest candle open.
+        end_ms: Optional inclusive latest candle open.
+
+    Returns:
+        Zero observed coverage and the missing slots in a fully bounded window.
+    """
     if start_ms is None or end_ms is None:
         expected_count = 0
     elif coverage.interval == "1M":
@@ -158,7 +169,7 @@ def _coverage_from_ordered_opens(
     open_times = iter(timestamps)
     first_open_time = next(open_times, None)
     if first_open_time is None:
-        return _empty_coverage_quality(
+        return empty_coverage_quality(
             CandleCoverage(symbol, market_type, interval, 0, None, None),
             interval_ms,
             start_ms,

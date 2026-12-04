@@ -3008,3 +3008,34 @@ application modules matched the staged source in the wheel.
 | Source JUnit SHA-256 | `c93664579f654b83696a2a401ec59407fef8364943aa2a10fee7ec475397bb81` |
 | Wheel SHA-256 | `ba2394c3f37c28c9d110b58e9f9c376a52cd26b9d3cf28820fdbc67beef720ac` |
 | Sdist SHA-256 | `2fdeafc2c79811c6695cc1283330f59246f7f1a3dfbff1f8aeb318ada0dbf78f` |
+
+## Inspect optimization coverage without database writes
+
+The optimization admission check opens the existing market store in
+read-only mode and uses the same snapshot and archive overlap rules as
+operator health. Missing storage blocks the coverage report before
+provisioning a directory or database.
+
+1. Select an absent profile with a three-slot inclusive window. Verify
+   the report names the unavailable database, reports three missing
+   slots and leaves the parent path absent. Repeat with zero minimum
+   rows and coverage and permission for all three missing slots.
+2. Read a legacy candles-only SQLite database. Compare its original
+   bytes, verify one candle qualifies and check that archive counts
+   remain empty.
+3. Rerun current native archive provenance and concurrent snapshot
+   checks to confirm both still use the selected candle window.
+
+The original admission check created the absent database and changed
+the legacy database bytes. The final scope passed 193 tests each on
+Python 3.13 source, locked Python 3.11 and the installed Python 3.14
+wheel, with zero failures, errors or skips. All 11 measured application
+lines had coverage. All 617 wheel modules matched the staged source.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Market store Git blob | `ace5c356d5d8bd126aa8a887935f99135acd287e` |
+| Optimization evidence Git blob | `b528ff431910eacc291d633670f49e43c01301fc` |
+| Source JUnit SHA-256 | `572528bd6c7020ab65009fc160309c6dfb1c06c80f95412e04a779d153c836cf` |
+| Wheel SHA-256 | `20329839f54386ee1b245117f882b691bb5f9c432b0a7bceff0fb566e7023a50` |
+| Sdist SHA-256 | `b6aaa68f26bad00e8a48b0c874a8a64503addd65f82494a3fffbb7a5bcc52820` |

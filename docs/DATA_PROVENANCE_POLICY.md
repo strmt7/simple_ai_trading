@@ -253,6 +253,12 @@ bounds must fall within Gregorian years 1 through 9999.
 [Read-only schema verification](review/2026-12-02/runtime-architecture/review.md#read-market-diagnostics-without-schema-upgrades)
 [Bounded market health verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
 
+Optimization health also reads the existing schema. If its database is
+absent, the health report blocks with `database_unavailable` and counts
+missing slots when both bounds are supplied. Database provisioning and
+network backfill remain explicit ingestion operations.
+[Read-only optimization health verification](review/2026-12-02/runtime-architecture/review.md#inspect-optimization-coverage-without-database-writes)
+
 Use `api-budget --cached-only` to inspect the retained sample. A missing
 cache path stays absent. Use `--refresh` to request fresh public counters.
 Choose one cache policy per invocation. Automatic refresh measures

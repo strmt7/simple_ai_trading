@@ -63,7 +63,13 @@ from .market_history_health import (
     assess_market_history,
     normalize_coverage_threshold,
 )
-from .market_store import AggTrade, AggTradeBucket, MarketDataStore
+from .market_store import (
+    AggTrade,
+    AggTradeBucket,
+    CandleCoverage,
+    MarketDataStore,
+    empty_coverage_quality,
+)
 from .market_universe import (
     _exchange_symbol_map,
     _looks_price_pegged,
@@ -650,10 +656,10 @@ def market_data_health_for_symbol(
     start_ms: int | None = None,
     end_ms: int | None = None,
 ) -> dict[str, object]:
-    """Read and validate the retained data for one optimization series.
+    """Inspect one optimization series without initializing its database.
 
     Args:
-        db_path: SQLite market-data database.
+        db_path: SQLite market-data database to read if it exists.
         symbol: Exchange market symbol.
         market_type: Market type associated with the candles and archives.
         interval: Binance candle interval.
@@ -662,26 +668,40 @@ def market_data_health_for_symbol(
         max_gap_count: Maximum permitted number of missing slots.
         require_verified_checksum: Require a completed verified archive with candles.
         min_span_years: Minimum duration spanned by the retained opens.
-        start_ms: Optional inclusive lower bound on candle opens.
-        end_ms: Optional inclusive upper bound on candle opens.
+        start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+        end_ms: Optional inclusive latest candle open in UTC milliseconds.
 
     Returns:
         The health verdict, measured coverage and archive receipt diagnostics.
+        A missing database blocks health and leaves the path absent.
 
     Raises:
         ValueError: The interval or minimum coverage threshold is invalid.
+        sqlite3.Error: The existing database cannot be opened or read.
     """
 
     coverage_threshold = normalize_coverage_threshold(min_coverage_ratio)
-    with MarketDataStore(db_path) as store:
-        quality, archive_records = store.coverage_with_archives(
-            symbol,
-            market_type,
-            interval,
-            interval_milliseconds(interval),
-            start_ms=start_ms,
-            end_ms=end_ms,
+    interval_ms = interval_milliseconds(interval)
+    path = Path(db_path)
+    database_missing = not path.exists()
+    if database_missing:
+        archive_records = []
+        quality = empty_coverage_quality(
+            CandleCoverage(symbol.upper(), market_type, interval, 0, None, None),
+            interval_ms,
+            start_ms,
+            end_ms,
         )
+    else:
+        with MarketDataStore(path, read_only=True) as store:
+            quality, archive_records = store.coverage_with_archives(
+                symbol,
+                market_type,
+                interval,
+                interval_ms,
+                start_ms=start_ms,
+                end_ms=end_ms,
+            )
     archives = archives_overlapping_window(
         archive_records, start_ms=start_ms, end_ms=end_ms
     )
@@ -695,7 +715,7 @@ def market_data_health_for_symbol(
         min_span_years=max(0.0, _finite(min_span_years, 0.0)),
     )
     return {
-        "status": assessment.status,
+        "status": "block" if database_missing else assessment.status,
         "symbol": symbol.upper(),
         "market_type": market_type,
         "interval": interval,
@@ -715,7 +735,8 @@ def market_data_health_for_symbol(
         "checksum_status_counts": assessment.checksum_status_counts,
         "completed_verified_archive_count": assessment.completed_verified_archive_count,
         "verified_native_archive_rows": assessment.verified_native_archive_rows,
-        "reasons": list(assessment.reasons),
+        "reasons": (["database_unavailable"] if database_missing else [])
+        + list(assessment.reasons),
         "warnings": list(assessment.warnings),
     }
 
