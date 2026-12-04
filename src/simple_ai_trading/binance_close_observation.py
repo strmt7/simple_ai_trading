@@ -165,7 +165,7 @@ def terminal_close_observation(
                 proportion = history.remaining_quantity / Fraction(
                     opening.filled_quantity
                 )
-                observation["futures_lot_history"] = {
+                lot_observation: dict[str, object] = {
                     "schema_version": 1,
                     "selected_basis": "retained_terminal_receipts",
                     "history_sha256": history.history_sha256,
@@ -180,4 +180,11 @@ def terminal_close_observation(
                         for asset, amount in opening.commissions
                     },
                 }
+                if history.required_income_window is not None:
+                    start, end = history.required_income_window
+                    lot_observation["required_income_window"] = {
+                        "start_time_ms": start,
+                        "end_time_ms": end,
+                    }
+                observation["futures_lot_history"] = lot_observation
     return observation

@@ -643,8 +643,10 @@ the version 3 bindings and an `income_window` object containing
 `start_time_ms` and `end_time_ms`. Use the original export's inclusive
 integer millisecond bounds. The interval must start at or before the
 opening order's creation and end at or after the selected closing
-order's terminal update. Every supplied income row must fall inside the
-declared interval. The result records the checked bounds in
+order's terminal update. The initial local inspection provides those two
+endpoints in `terminal_observation.futures_lot_history.required_income_window`
+and in the plain-text output when the chain qualifies. Every supplied
+income row must fall inside the declared interval. The result records the checked bounds in
 `supplied_income_window`. The plain-text inspection prints the same start
 and end values in milliseconds. Verify the original export's provenance
 and coverage before relying on its cash evidence.

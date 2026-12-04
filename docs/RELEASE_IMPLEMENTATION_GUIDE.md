@@ -12,7 +12,7 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | `99c0b969` passed 12,168 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
-| Hosted Linux | `12a8a10f` passed 12,196 tests with 99 skips, eight exact original-input failures and zero errors. All three lines in the changed-line coverage gate passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47286781534/job/144886396633) |
+| Hosted Linux | `99c0b969` passed 12,201 tests with 99 skips, eight exact original-input failures and zero errors. Its failure digest matches the local CPU checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47288604742/job/144898225693) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `99c0b969` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47288604742/job/144898225453) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47288604742/job/144898225705) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -337,8 +337,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Supply the original covered time range as the version 4
    `income_window`. Verify that it spans the opening and all reductions
    through the selected terminal close and that all income rows fall
-   inside it. Retain the original export and its transaction IDs as
-   release evidence. Binance documents three months of income history
+   inside it. Read the required endpoints from the local inspection
+   before selecting the export interval. Retain the original export and
+   its transaction IDs as release evidence. Binance documents three months of income history
    and transaction ID uniqueness per user and income type. Use the original
    retained export for older periods.
    [Income window verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window)

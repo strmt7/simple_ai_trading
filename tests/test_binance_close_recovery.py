@@ -604,12 +604,18 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
             "remaining_opening_commissions": {
                 "BTC": {"numerator": "1", "denominator": "600"},
             },
+            "required_income_window": {"start_time_ms": 2, "end_time_ms": 39},
         }
     else:
         assert "futures_lot_history" not in observation
     assert store.opening_intents.path.read_bytes() == before
     assert store.load_snapshot() == ([remainder], [])
     if history == "complete":
+        assert cli.main([arg for arg in args if arg != "--json"]) == 0
+        assert (
+            "required_income_window start_time_ms=2 end_time_ms=39"
+            in capsys.readouterr().out
+        )
         # Preserve the totals while changing the exact bytes of one prior receipt.
         prior_trades[0]["commission"] = "0.110"
         with (

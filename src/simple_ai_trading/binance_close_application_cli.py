@@ -336,6 +336,14 @@ def command_recover_close(args: argparse.Namespace, *, load_runtime_fn=None) -> 
                 f"  recovery_sha256={payload['recovery_sha256'] or 'absent'}",
                 file=output,
             )
+            terminal = payload.get("terminal_observation") or {}
+            history = terminal.get("futures_lot_history", {})
+            if required_window := history.get("required_income_window"):
+                print(
+                    f"  required_income_window start_time_ms={required_window['start_time_ms']} "
+                    f"end_time_ms={required_window['end_time_ms']}",
+                    file=output,
+                )
             if income := payload.get("income_reconciliation"):
                 print(
                     f"  income={income['status']} matched={income['matched_rows']} "

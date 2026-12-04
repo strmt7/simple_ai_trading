@@ -451,3 +451,28 @@ contents matched across 614 application modules.
 | `binance_close_application_cli.py` | `83869c9e9e20a9b5d1be7cdbbda6f61dee4b962b` |
 | Offline wheel | `57ce133ddc44e99c748cb38acf069e815e77a12be7a46b5038dcdae4ae906d41` |
 | Offline source archive | `21bdad6fd93072193e4529116391344746b27d14082e667d68f02bc434ecd6f3` |
+
+### Report the required income window
+
+The initial inspection now shows the earliest and latest required
+timestamps for an export. JSON places them under
+`terminal_observation.futures_lot_history.required_income_window`. The
+plain-text command prints both millisecond values. Version 4 compares the
+supplied interval against the same required window computed from the
+verified opening and selected close. A later order leaves the selected
+window unchanged. An incomplete retained chain leaves the window unavailable.
+
+The regression tests reproduced the missing bounds for a complete chain
+and for a chain containing a later order. Python 3.13 source, locked
+Python 3.11 and installed Python 3.14 each passed all 348 focused tests.
+The tests covered all 11 changed executable lines. The built archives
+matched across 614 application modules.
+
+| Reviewed record | Git blob or SHA-256 |
+| --- | --- |
+| `binance_close_application.py` | `8efcf686defefcd0111ed357a38b20ac0ba0a7f0` |
+| `binance_close_application_cli.py` | `d3d75a67225df2ac6c3a320b3d70c409dd847a4d` |
+| `binance_close_observation.py` | `bf01e7820139d16def8d5ad2630cab8d311536ab` |
+| `binance_futures_income.py` | `699674df3d673737778016f5c7b713c9a0f1a4c5` |
+| Offline wheel | `f97a7b564e00289bd9fe45f58ab2b6bdb4b6288908a55ab6500971f65110b73c` |
+| Offline source archive | `0f8ee27c715e2881e3eb139a0f412551e317b3ec3296c40729e11d2ba677f343` |

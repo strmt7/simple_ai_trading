@@ -90,15 +90,13 @@ def _income_row(row: object) -> _Income:
 def _supplied_income_window(
     window: object,
     *,
-    opening_created_at_ms: int | None,
-    closing_updated_at_ms: int,
+    required_window: tuple[int, int] | None,
 ) -> tuple[int, int]:
     """Validate a supplied inclusive interval against the retained lot.
 
     Args:
         window: Unparsed local evidence window.
-        opening_created_at_ms: Verified native creation time of the opening.
-        closing_updated_at_ms: Verified native terminal update of the selected close.
+        required_window: Retained opening creation and selected close terminal times.
 
     Returns:
         Inclusive start and end times in milliseconds.
@@ -116,9 +114,9 @@ def _supplied_income_window(
     if start > end:
         raise OpenIntentError("local income evidence has an invalid window")
     if (
-        opening_created_at_ms is None
-        or start > opening_created_at_ms
-        or end < closing_updated_at_ms
+        required_window is None
+        or start > required_window[0]
+        or end < required_window[1]
     ):
         raise OpenIntentError(
             "local income evidence window does not cover the retained order history"
@@ -333,8 +331,7 @@ def inspect_futures_close_income(
     window = (
         _supplied_income_window(
             document.get("income_window"),
-            opening_created_at_ms=opening.order_created_at_ms if opening else None,
-            closing_updated_at_ms=evidence.execution.order.updated_at_ms,
+            required_window=history.required_income_window if history else None,
         )
         if version == 4
         else None

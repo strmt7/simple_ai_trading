@@ -223,9 +223,9 @@ their own acceptance. Continue `SAFE-02` for the durable policy/recovery contrac
 needed by the larger workflow.
 [USD-M margin evidence](review/2026-12-01/usdm-terminal-cash-evidence/review.md)
 retains the reported margin asset alongside exact trade totals and identifies
-the remaining cash, lot and income proofs for filled application. The local
-comparison now traces partial opening fills and validates the
-[supplied income window](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window).
+the remaining cash, lot and income proofs for filled application. Local
+inspection traces partial opening fills, reports the required export bounds
+and validates the [supplied income window](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window).
 Independent account coverage and cash attribution remain required.
 [Inventory receipt compatibility](review/2026-12-01/inventory-receipt-compatibility/review.md)
 shares canonical recovery validation with both inventory readers and checks
