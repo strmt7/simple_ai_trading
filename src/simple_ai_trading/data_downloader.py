@@ -9,7 +9,13 @@ from typing import Callable
 from .api import BinanceAPIError, BinanceClient, Candle
 from .api_budget import build_api_budget_report
 from .assets import DEFAULT_SYMBOL, is_supported_major_symbol, normalize_symbol
-from .intervals import interval_milliseconds, max_limit, validate_interval
+from .intervals import (
+    interval_milliseconds,
+    max_limit,
+    utc_month_index,
+    utc_month_timestamp,
+    validate_interval,
+)
 from .market_data import clean_candles, parse_market_integer
 from .market_store import MarketDataStore
 
@@ -283,16 +289,20 @@ def sync_market_data(
             ensure_symbol(symbol)
         coverage_before = store.coverage(symbol, config.market_type, interval)
         latest_open_time = coverage_before.last_open_time
-        incremental_start_time = (
-            int(latest_open_time) + step_ms
-            if (
-                not full_history
-                and rows_requested > 0
-                and coverage_before.count >= rows_requested
-                and latest_open_time is not None
+        incremental_start_time = None
+        if (
+            not full_history
+            and rows_requested > 0
+            and coverage_before.count >= rows_requested
+            and latest_open_time is not None
+        ):
+            incremental_start_time = (
+                utc_month_timestamp(
+                    utc_month_index(latest_open_time) + 1, on_close=False
+                )
+                if interval == "1M"
+                else latest_open_time + step_ms
             )
-            else None
-        )
         if incremental_start_time is not None:
             sync_mode = "incremental"
             candle_stats = _sync_incremental_candles(

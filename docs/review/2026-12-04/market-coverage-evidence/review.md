@@ -639,3 +639,28 @@ built wheel matched 615 application modules from the source distribution.
 | Market-data collector blob | `058c152f4580130a6a5cec3ed3205deab94a4655` |
 | Fetch workflow blob | `1c8269f4eb934a6fa0a5562e19414812ea7a35dd` |
 | Model Lab blob | `55a2ef0824f78964a3177b8daac92d1673429106` |
+
+## Advance monthly sync to the next UTC open
+
+Incremental `1M` sync starts at the next UTC calendar-month boundary.
+Fixed intervals still advance by their configured cadence. The previous
+30-day cursor skipped the March open after either length of February and
+started a day before the next open after a 31-day month.
+[Binance UTC candle and REST clock references](#utc-monthly-candles)
+
+1. Seed a monthly series through February 2023 or February 2024. The next
+   request starts at the March 1 UTC open and stores the March candle.
+2. Repeat across December into January and January into February.
+3. Confirm each run issues one incremental candle request, retains both
+   monthly candles and reports zero missing slots.
+
+All four cases reproduced incorrect request bounds on the parent. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed 113
+tests, covering all four changed executable lines. The built wheel matched
+615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `42f9d6a96428b0a86a072394e431d39bc434a65239b6bd6881c775a2cfb608f8` |
+| Source distribution SHA-256 | `5c17c98c932eeb446a25f640140202f10b32d2beb8b2b6215e89b88dc74154f3` |
+| Market downloader blob | `7ab38ccfb80eec0999db531835dbec446110f1b6` |

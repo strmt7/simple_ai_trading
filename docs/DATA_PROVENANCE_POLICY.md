@@ -122,6 +122,10 @@ The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.
 [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
 
+Incremental monthly sync resumes at the first UTC instant of the next
+calendar month. The 30-day planning value remains available for estimates.
+[Monthly sync verification](review/2026-12-04/market-coverage-evidence/review.md#advance-monthly-sync-to-the-next-utc-open)
+
 A strict health check requires a checksum-verified archive that completed
 ingestion and supplied at least one candle. The checksum status breakdown
 preserves each recorded ZIP verification result. The completed archive

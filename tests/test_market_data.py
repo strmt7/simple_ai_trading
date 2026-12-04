@@ -778,6 +778,55 @@ def test_sync_market_data_backfill_counts_closed_rows_not_open_latest_page(tmp_p
     ]
 
 
+@pytest.mark.parametrize(
+    ("retained_month", "next_month"),
+    [
+        ((2023, 2), (2023, 3)),
+        ((2024, 2), (2024, 3)),
+        ((2023, 12), (2024, 1)),
+        ((2024, 1), (2024, 2)),
+    ],
+)
+def test_sync_monthly_incremental_requests_the_next_utc_open(
+    tmp_path, retained_month, next_month
+) -> None:
+    new_open_ms = _utc_ms(*next_month)
+    year, month = next_month
+    new_close_ms = _utc_ms(year + (month == 12), month % 12 + 1) - 1
+    original = _candle(_utc_ms(*retained_month), close_time=new_open_ms - 1)
+    next_candle = _candle(new_open_ms, close_time=new_close_ms)
+    db = tmp_path / "monthly.sqlite"
+    with MarketDataStore(db) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1M", [original])
+
+    class MonthlyClient(_SyncClient):
+        start_time: int | None = None
+
+        def get_klines(self, _symbol, _interval, *, limit, start_time=None):
+            self.start_time = start_time
+            return [next_candle] if start_time <= new_open_ms else []
+
+    client = MonthlyClient()
+    result = sync_market_data(
+        client,
+        MarketDataSyncConfig(
+            db_path=db,
+            interval="1M",
+            rows=1,
+            now_ms=new_close_ms,
+            include_futures_metrics=False,
+        ),
+    )
+
+    assert result.sync_mode == "incremental"
+    assert client.start_time == new_open_ms
+    assert result.candles_added == 1
+    assert result.gap_count == 0
+    assert result.coverage_ratio == 1.0
+    with MarketDataStore(db) as store:
+        assert store.fetch_candles("BTCUSDC", "spot", "1M") == [original, next_candle]
+
+
 def test_sync_market_data_reports_snapshot_warnings_and_failures(tmp_path) -> None:
     warn = sync_market_data(
         _SyncClient(fail_snapshot=True, bad_book=True),  # type: ignore[arg-type]
