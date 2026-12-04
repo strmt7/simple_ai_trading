@@ -837,3 +837,25 @@ modules from the source distribution.
 | Model Lab blob | `94350318c12823bfcc1511a1d84989584d337f53` |
 | CLI parser blob | `1408ec35162a03c3d4da508364ff52788c0a346b` |
 | Generated native contract blob | `e50794e9db31121665cde2202b28e88b5655ec9b` |
+
+## Document the research entry points
+
+The Model Lab and training-suite interfaces document source order,
+cash units, candidate limits, artifact ownership and terminal reservations.
+The operator guide links the candle export, SQLite coverage and research
+input commands.
+[Operator examples](../../../../README.md#prepare-market-data-for-research) · [Evaluation procedure](../../../MODEL_AND_SIGNAL_VALIDATION.md#source-selection-and-terminal-reservations)
+
+The checkout parser accepted all three documented research examples.
+Eight docstrings changed across the two modules. Their executable syntax
+trees matched the parent after excluding docstrings. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 118 tests. The
+built wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `1ef652cb8ba946316b6443890fe29ee2ab93ef96d4300ec130ed1f2d73745e91` |
+| Source distribution SHA-256 | `c4fd37121dedcaba6fdf1e0449d4fdce514d1fb4fb5397777697ff6ae88f7b2a` |
+| Model Lab blob | `ef1c2ca12fd02a75b6f8f4ef3fd4faff4bee564d` |
+| Training suite blob | `acdf31fe5688415dbfdfd1bc1dda8aee8630ceed` |
+| AST comparison receipt | `dc6cc8b8f0120e80e150280fc816455ff4898288e2af35d779b8a1eae047d987` |

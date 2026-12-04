@@ -122,6 +122,29 @@ A paper Stop can remain in `STOPPING` while the position pair or retained
 journal still shows an obligation. Review the selected profile before
 interpreting the Stop result. [Runtime and Stop storage](docs/RUNTIME_CONTROL_STORAGE.md)
 
+## Prepare market data for research
+
+`fetch` reads public candles for the configured market and writes closed
+records in chronological order. The JSON includes native trade counts,
+quote volume and taker-buy volumes.
+
+```text
+simple-ai-trading fetch --symbol BTCUSDC --interval 1m --limit 500 --output data/btc-1m.json
+```
+
+Inspect an existing SQLite series with `data-health`. Add
+`--require-verified-checksum` to require completed archive evidence.
+
+```text
+simple-ai-trading data-health --db data/market_data.sqlite --symbol BTCUSDC --market spot --interval 1m
+```
+
+`train-suite --input data/btc-1m.json` uses that local JSON. Supply the
+matching `--symbol` to enable durable holdout reservations. Model Lab
+ranks symbols using public market data. It can train on recent closed
+exchange candles, `--full-history` or an existing `--market-db`.
+[Data provenance](docs/DATA_PROVENANCE_POLICY.md) · [Evaluation procedure](docs/MODEL_AND_SIGNAL_VALIDATION.md#source-selection-and-terminal-reservations)
+
 ## Native Windows application
 
 Build with installed Visual Studio C++ Build Tools, then launch the

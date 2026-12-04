@@ -83,9 +83,11 @@ class ModelLabReport:
 
     @property
     def accepted_symbols(self) -> list[str]:
+        """Return the symbols that passed the completed lab checks."""
         return [item.symbol for item in self.outcomes if item.accepted]
 
     def asdict(self) -> dict[str, object]:
+        """Return the report fields used by the local JSON writer and operator views."""
         return {
             "quote_asset": self.quote_asset,
             "interval": self.interval,
@@ -592,7 +594,34 @@ def run_model_lab(
     market_db_path: Path | None = None,
     require_db_data: bool = False,
 ) -> ModelLabReport:
-    """Rank liquid symbols, train all risk objectives, and write a lab report."""
+    """Rank liquid symbols and evaluate the requested objectives on each series.
+
+    Args:
+        client: Public Binance client for ranking and exchange candle reads.
+        runtime: Market type, interval and quote asset for this lab run.
+        strategy: Base strategy, liquidity requirements and risk settings.
+        objectives: Objective names to evaluate.
+        output_dir: Directory for per-symbol artifacts and the lab report.
+        starting_cash: Reference cash for simulated executions, in the quote asset.
+        max_symbols: Maximum eligible symbols selected for evaluation.
+        max_scan: Maximum symbols inspected during liquidity ranking.
+        limit: Retained closed candles per symbol, or the full-history page size.
+        compute_backend: Optional training and scoring backend override.
+        batch_size: Training batch size.
+        score_batch_size: Optional separate batch size for scoring.
+        max_candidates: Optional cap on candidates evaluated per objective.
+        learning_feedback_path: Optional retained learning-feedback report to load.
+        full_history: Request available closed exchange history for every selected symbol.
+        market_db_path: Optional SQLite database supplying training candles.
+        require_db_data: Use the default SQLite path when no path is specified.
+
+    Returns:
+        Persisted lab report with symbol outcomes, coverage and portfolio risk.
+
+    Raises:
+        ValueError: SQLite input and exchange full-history mode are both requested,
+            or a required lab configuration value is invalid.
+    """
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if require_db_data and market_db_path is None:

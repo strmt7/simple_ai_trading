@@ -2106,12 +2106,30 @@ def train_for_objective(
     terminal_ledger: TerminalHoldoutLedger | None = None,
     terminal_symbol: str | None = None,
 ) -> ObjectiveOutcome:
-    """Run the training suite for one objective, returning the outcome.
+    """Select and validate a model for one training objective.
 
-    When ``runner`` is supplied (test-path), each candidate is evaluated via
-    that callable sequentially in the current process.  Otherwise the real
-    :func:`_evaluate_candidate` worker is dispatched; with ``max_workers > 1``
-    the candidates run in parallel via a ``ProcessPoolExecutor``.
+    Args:
+        candles: Closed source candles in increasing close-time order.
+        base_strategy: Strategy settings and requested feature configuration.
+        objective: Objective defining the candidate grid and acceptance checks.
+        output_dir: Directory for this objective's model and evidence.
+        market_type: Market type used by the simulated executions.
+        starting_cash: Simulation reference cash in the quote asset.
+        runner: Optional candidate evaluator called sequentially in this process.
+        max_workers: Optional limit on parallel candidate evaluators.
+        compute_backend: Optional backend override.
+        batch_size: Training batch size.
+        score_batch_size: Optional separate batch size for scoring.
+        max_candidates: Optional cap on candidates evaluated from the grid.
+        terminal_ledger: Optional durable ledger for terminal holdout reservations.
+        terminal_symbol: Exchange symbol required by the terminal ledger.
+
+    Returns:
+        Selected model, evaluation metrics and the objective's retained evidence.
+
+    Raises:
+        ValueError: The input cannot supply the required candle or candidate sets.
+        TrainingSuiteRejected: Selection or terminal validation blocks the model.
     """
 
     candle_list = list(candles)
@@ -2861,7 +2879,31 @@ def run_training_suite(
     symbol: str | None = None,
     terminal_ledger_path: Path | None = None,
 ) -> SuiteReport:
-    """Train one model per objective and persist a suite summary."""
+    """Train one model per objective and write a suite summary.
+
+    Args:
+        candles: Closed source candles in increasing close-time order.
+        base_strategy: Common strategy and feature settings for all objectives.
+        objectives: Names to evaluate. An empty selection uses all registered objectives.
+        market_type: Market type used by the simulated executions.
+        starting_cash: Simulation reference cash in the quote asset.
+        output_dir: Directory for model artifacts and the default summary.
+        summary_path: Optional path overriding the default summary destination.
+        max_workers: Optional limit on parallel candidate evaluators.
+        compute_backend: Optional training and scoring backend override.
+        batch_size: Training batch size.
+        score_batch_size: Optional separate batch size for scoring.
+        max_candidates: Optional cap on candidates evaluated per objective.
+        symbol: Exchange symbol used to scope durable terminal holdout governance.
+        terminal_ledger_path: Optional path for the terminal ledger when a symbol is supplied.
+
+    Returns:
+        Evaluated objective outcomes and the path to their written summary.
+
+    Raises:
+        ValueError: Input candles, objectives or terminal scope are invalid.
+        TrainingSuiteRejected: An objective cannot produce a qualified selection.
+    """
 
     requested_specs = (
         [get_objective(name) for name in objectives]
@@ -2933,7 +2975,14 @@ def run_training_suite(
 
 
 def describe_candidate_grid(objective: ObjectiveSpec) -> list[dict[str, float | int | str]]:
-    """Return the grid of hyperparameters the suite will explore for ``objective``."""
+    """Return the ordered candidate grid for one objective.
+
+    Args:
+        objective: Training objective whose candidate parameters are requested.
+
+    Returns:
+        Candidate parameter dictionaries in evaluation order.
+    """
 
     training = _default_training(objective)
     grid = _candidate_grid(training)
@@ -2941,7 +2990,11 @@ def describe_candidate_grid(objective: ObjectiveSpec) -> list[dict[str, float | 
 
 
 def preview_candidates() -> list[dict[str, object]]:
-    """Human-friendly rollup of candidate grids across all registered objectives."""
+    """Summarize candidate grids across all registered objectives.
+
+    Returns:
+        Each objective's name, candidate count and first candidate parameters.
+    """
 
     rows: list[dict[str, object]] = []
     for name in available_objectives():
@@ -2961,9 +3014,12 @@ def rank_report(
 ) -> list[dict[str, object]]:
     """Rank precomputed backtest results under an objective.
 
-    This is the public convenience wrapper for callers that already evaluated
-    candidates and only need the same accept/reject annotations used by the
-    training suite.
+    Args:
+        candidates_with_results: Candidate parameters paired with their results.
+        objective: Registered objective name or an explicit objective definition.
+
+    Returns:
+        Ranked candidates with the training suite's acceptance annotations.
     """
 
     spec = get_objective(objective) if isinstance(objective, str) else objective

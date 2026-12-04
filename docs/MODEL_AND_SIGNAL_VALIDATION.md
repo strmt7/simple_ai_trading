@@ -41,6 +41,26 @@ No candidate, validated artifact, stale accepted artifact, or rejected artifact
 is live-ready. Profitability is an empirical result, not a status that code may
 infer or manufacture.
 
+## Source selection and terminal reservations
+
+`train-suite` reads a local candle JSON file and evaluates the requested
+objectives. A run with an explicit supported symbol binds its terminal
+holdout to that symbol and market. Omitting the symbol keeps the resulting
+models in research scope.
+
+Model Lab ranks eligible symbols using its public market client. Recent
+exchange mode collects up to `--limit` closed candles per symbol.
+`--full-history` collects available closed history and treats the limit
+as the requested page size. `--market-db` supplies training candles from
+SQLite while market ranking still uses the selected client. Exchange
+full history and database inputs are mutually exclusive.
+
+Check the source role, timestamp bounds, observed gaps and actual candle
+count in retained reports before comparing objective scores. Preserve the
+original raw terminal reservation and compare later evaluations against
+that recorded window.
+[Data provenance](DATA_PROVENANCE_POLICY.md) · [Release verification steps](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
+
 ## Financial Sanity Standard
 
 Model artifacts must pass the built-in financial sanity gate before they can be

@@ -689,16 +689,19 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-03T16:25:00Z",
+  "updated_at_utc": "2026-12-04T11:05:00Z",
   "current_checkpoint": {
-    "inspected_production_source": "e7ec9d50904ef95491d81c940dd47700d9f131c2",
+    "inspected_production_source": "92a1b923c4de03a395a27496f528413f4e00574b",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "scope": "Installed validation, durable Stop and retained recovery, verified Polymarket risk snapshots, separate position quote totals, owned Round 74 review and token admission, typed position cash, lot-bound closes, verified learning feedback and continuous hosted validation. Portable archive and launcher verification and scoped startup context also passed. The implementation guide links exact verification and pending acceptance."
+    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint",
+    "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
+    "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#count-loss-streaks-by-recorded-close-time",
+    "scope": "Installed validation and retained execution controls link to the runtime review. The CPU integration baseline at fb22b440 passed 12,337 tests, with 80 skips, eight matching original-input failures and zero errors. Later scoped verification covers recorded close-time loss streaks, archive byte and row evidence, atomic series enrollment and closed inputs for Model Lab. The implementation guide links exact verification and remaining acceptance."
   },
   "next_actions": [
     {
@@ -729,7 +732,7 @@
       "task": "DATA-01",
       "milestone": "M4",
       "priority": 1,
-      "action": "Choose an economically plausible source-qualified objective; bind required clocks, quantities, costs, cash/capital and chronological roles before model fitting.",
+      "action": "Choose an economically plausible source-qualified objective and bind its clocks, quantities, costs, capital and chronological roles before fitting. For SQLite history, trace selected candle values to the verified archive generation across overlapping imports and replay before claiming per-candle provenance.",
       "output": "Admitted dataset/objective and feasible comparator, or precise rejection/missingness decision.",
       "stop": "Proxy labels, absent native coverage or failed optimistic economics block expanded fitting, not independent research."
     },
