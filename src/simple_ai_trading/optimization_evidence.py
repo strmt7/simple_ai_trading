@@ -76,7 +76,7 @@ from .market_store import (
     empty_coverage_quality,
 )
 from .market_universe import (
-    _exchange_symbol_map,
+    _load_liquidity_observations,
     _looks_price_pegged,
     _looks_structurally_dangerous,
     _safe_float,
@@ -911,18 +911,21 @@ def select_top_liquidity_symbols(
     max_scan: int = 1000,
     strict_only: bool = True,
 ) -> list[SelectedSymbol]:
+    """Rank supported symbols using public turnover, trade count and spread.
+
+    Args:
+        client: Public market client configured for the intended market.
+        strategy: Live volume, trade count, spread and liquidity limits.
+        quote_asset: Required asset in which each symbol is quoted.
+        count: Maximum number of ranked symbols returned.
+        max_scan: Maximum number of measured candidates scored.
+        strict_only: Keep candidates that satisfy the strict selection rules.
+
+    Returns:
+        Candidates with one-based ranks, measured liquidity and reason codes.
+    """
     quote_asset = str(quote_asset or "USDT").upper()
-    exchange_symbols = _exchange_symbol_map(client)
-    tickers = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_tickers_24h()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
-    books = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_book_tickers()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
+    exchange_symbols, tickers, books = _load_liquidity_observations(client)
     candidates: list[tuple[float, SelectedSymbol]] = []
     for symbol, symbol_info in exchange_symbols.items():
         if len(candidates) >= max(1, int(max_scan)):
@@ -994,18 +997,7 @@ def select_top_liquidity_symbols(
     ranked_all = [item for _score, item in sorted(candidates, key=lambda row: row[0], reverse=True)]
     ranked = [item for item in ranked_all if item.strict_default_eligible] if strict_only else ranked_all
     return [
-        SelectedSymbol(
-            rank=index,
-            symbol=item.symbol,
-            quote_volume=item.quote_volume,
-            trade_count=item.trade_count,
-            spread_bps=item.spread_bps,
-            liquidity_score=item.liquidity_score,
-            selection_score=item.selection_score,
-            strict_default_eligible=item.strict_default_eligible,
-            tier=item.tier,
-            reasons=item.reasons,
-        )
+        replace(item, rank=index)
         for index, item in enumerate(ranked[: max(1, int(count))], start=1)
     ]
 
@@ -1028,7 +1020,31 @@ def select_data_healthy_top_liquidity_symbols(
     end_ms: int | None = None,
     max_scan: int = 1000,
 ) -> tuple[list[SelectedSymbol], list[dict[str, object]]]:
-    """Return live-ranked symbols that also pass local market-data health gates."""
+    """Select strictly ranked symbols with qualifying local market history.
+
+    Args:
+        client: Public market client configured for the intended market.
+        strategy: Live volume, trade count, spread and liquidity limits.
+        quote_asset: Required asset in which each symbol is quoted.
+        count: Required number of selected symbols.
+        market_type: Market type associated with the retained history.
+        interval: Binance candle interval.
+        db_path: Retained market data and archive evidence database.
+        min_rows: Minimum candle count per symbol.
+        min_coverage_ratio: Minimum fraction of expected candle slots present.
+        max_gap_count: Maximum permitted number of missing slots.
+        require_verified_checksum: Require verified archive candle evidence.
+        min_span_years: Minimum duration spanned by the retained opens.
+        start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+        end_ms: Optional inclusive latest candle open in UTC milliseconds.
+        max_scan: Maximum number of measured candidates scored.
+
+    Returns:
+        The selected symbols and encountered local health rejections.
+
+    Raises:
+        ValueError: Too few ranked candidates pass the local health checks.
+    """
 
     requested = max(1, int(count))
     candidate_count = max(1, int(max_scan))
@@ -1086,23 +1102,23 @@ def select_named_symbols(
     *,
     quote_asset: str = "USDT",
 ) -> list[SelectedSymbol]:
-    """Build selection metadata for an explicit operator-supplied symbol set."""
+    """Assess the liquidity of an explicit operator-supplied symbol set.
+
+    Args:
+        client: Public market client configured for the intended market.
+        strategy: Live volume, trade count, spread and liquidity limits.
+        symbols: Exchange symbols in the requested evaluation order.
+        quote_asset: Required asset in which each symbol is quoted.
+
+    Returns:
+        One record per normalized symbol with measurements and reason codes.
+    """
 
     quote_asset = str(quote_asset or "USDT").upper()
     requested = [str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()]
     if not requested:
         return []
-    exchange_symbols = _exchange_symbol_map(client)
-    tickers = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_tickers_24h()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
-    books = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_book_tickers()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
+    exchange_symbols, tickers, books = _load_liquidity_observations(client)
     selected: list[SelectedSymbol] = []
     for index, symbol in enumerate(dict.fromkeys(requested), start=1):
         symbol_info = exchange_symbols.get(symbol, {})

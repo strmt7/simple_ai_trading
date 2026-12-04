@@ -1690,6 +1690,22 @@ def test_select_top_liquidity_symbols_defaults_to_strict_live_eligible() -> None
     assert [item.symbol for item in research] == ["BTCUSDT"]
 
 
+def test_optimization_selections_reject_crossed_quotes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _MixedLiquidityClient()
+    books = client.get_all_book_tickers()
+    assert books[0]["symbol"] == "BTCUSDT"
+    books[0]["askPrice"] = "59999.00"
+    monkeypatch.setattr(client, "get_all_book_tickers", lambda: books)
+    strategy = StrategyConfig()
+
+    assert oe.select_top_liquidity_symbols(client, strategy) == []
+    (explicit,) = oe.select_named_symbols(client, strategy, ["BTCUSDT"])
+    assert not explicit.strict_default_eligible
+    assert explicit.reasons == ("spread_above_default_live_gate",)
+
+
 def test_select_named_symbols_rejects_non_major_assets_even_when_liquid() -> None:
     selected = oe.select_named_symbols(
         _MixedLiquidityClient(),

@@ -14,6 +14,7 @@ from .assets import (
     normalize_symbols,
 )
 from .execution_simulation import SymbolExecutionProfile
+from .market_data import parse_market_amount
 from .types import StrategyConfig
 
 _DANGEROUS_SUFFIXES = ("UP", "DOWN", "BULL", "BEAR")
@@ -139,12 +140,24 @@ def _looks_price_pegged(ticker: Mapping[str, object]) -> bool:
 
 
 def _spread_bps(book: Mapping[str, object]) -> float:
-    bid = _safe_float(book.get("bidPrice"))
-    ask = _safe_float(book.get("askPrice"))
-    mid = (bid + ask) / 2.0 if bid > 0 and ask > 0 else 0.0
-    if mid <= 0:
+    """Measure an ordered best bid and ask relative to their midpoint.
+
+    Args:
+        book: Public book ticker with best bidPrice and askPrice fields.
+
+    Returns:
+        Spread in basis points, or positive infinity for an unusable book.
+    """
+    try:
+        bid = parse_market_amount(book.get("bidPrice"))
+        ask = parse_market_amount(book.get("askPrice"))
+    except ValueError:
         return float("inf")
-    return max(0.0, ((ask - bid) / mid) * 10_000.0)
+    if bid <= 0.0 or ask < bid:
+        return float("inf")
+    spread = ask - bid
+    mid = bid + spread / 2.0
+    return (spread / mid) * 10_000.0
 
 
 def _score_liquidity_with_thresholds(
@@ -207,6 +220,35 @@ def _exchange_symbol_map(client: BinanceClient) -> dict[str, Mapping[str, object
     }
 
 
+def _load_liquidity_observations(
+    client: BinanceClient,
+) -> tuple[
+    dict[str, Mapping[str, object]],
+    dict[str, Mapping[str, object]],
+    dict[str, Mapping[str, object]],
+]:
+    """Read the three public listing and liquidity views for the same market.
+
+    Args:
+        client: Public market client configured for the intended market.
+
+    Returns:
+        Exchange listings, 24-hour tickers and book tickers keyed by symbol.
+    """
+    exchange_symbols = _exchange_symbol_map(client)
+    tickers = {
+        str(item.get("symbol") or "").upper(): item
+        for item in client.get_all_tickers_24h()
+        if isinstance(item, Mapping) and item.get("symbol")
+    }
+    books = {
+        str(item.get("symbol") or "").upper(): item
+        for item in client.get_all_book_tickers()
+        if isinstance(item, Mapping) and item.get("symbol")
+    }
+    return exchange_symbols, tickers, books
+
+
 def assess_symbol_liquidity(
     client: BinanceClient,
     symbol: str,
@@ -215,7 +257,18 @@ def assess_symbol_liquidity(
     quote_asset: str = DEFAULT_QUOTE_ASSET,
     exchange_symbols: Mapping[str, Mapping[str, object]] | None = None,
 ) -> MarketEligibility:
-    """Measure one symbol and fail closed when liquidity cannot be proven."""
+    """Assess one symbol against exchange metadata and observed liquidity.
+
+    Args:
+        client: Public market client configured for the intended market.
+        symbol: Exchange symbol to normalize and assess.
+        strategy: Quote volume, trade count, spread and liquidity limits.
+        quote_asset: Required asset in which the symbol is quoted.
+        exchange_symbols: Optional nonempty exchange metadata keyed by symbol.
+
+    Returns:
+        Eligibility, observed measurements and reason codes for the symbol.
+    """
 
     normalized = normalize_symbol(symbol, default=DEFAULT_SYMBOL)
     quote_asset = str(quote_asset or DEFAULT_QUOTE_ASSET).upper()
@@ -283,7 +336,17 @@ def select_tradeable_universe(
     *,
     quote_asset: str = DEFAULT_QUOTE_ASSET,
 ) -> UniverseSelection:
-    """Return measured eligible symbols; no precompiled allowlist is used."""
+    """Assess the requested symbols and apply the diversification threshold.
+
+    Args:
+        client: Public market client configured for the intended market.
+        requested_symbols: Symbol candidates to normalize and deduplicate.
+        strategy: Eligibility limits and minimum number of eligible symbols.
+        quote_asset: Required asset in which each symbol is quoted.
+
+    Returns:
+        The requested, eligible and rejected symbols with their measurements.
+    """
 
     requested = normalize_symbols(requested_symbols)
     exchange_symbols = _exchange_symbol_map(client)
@@ -316,20 +379,21 @@ def rank_high_liquidity_universe(
     max_symbols: int = 12,
     max_scan: int = 250,
 ) -> UniverseSelection:
-    """Automatically rank exchange symbols by live liquidity without an allowlist."""
+    """Rank supported exchange symbols by measured relative liquidity.
+
+    Args:
+        client: Public market client configured for the intended market.
+        strategy: Eligibility limits and minimum number of eligible symbols.
+        quote_asset: Required asset in which each symbol is quoted.
+        max_symbols: Maximum number of eligible symbols selected.
+        max_scan: Maximum eligible entries kept in the reported request scope.
+
+    Returns:
+        The ranked eligible symbols and rejection measurements.
+    """
 
     quote_asset = str(quote_asset or DEFAULT_QUOTE_ASSET).upper()
-    exchange_symbols = _exchange_symbol_map(client)
-    tickers = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_tickers_24h()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
-    books = {
-        str(item.get("symbol") or "").upper(): item
-        for item in client.get_all_book_tickers()
-        if isinstance(item, Mapping) and item.get("symbol")
-    }
+    exchange_symbols, tickers, books = _load_liquidity_observations(client)
     measurements: list[tuple[float, int]] = []
     for symbol, symbol_info in exchange_symbols.items():
         if not symbol.endswith(quote_asset):

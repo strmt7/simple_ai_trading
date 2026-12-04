@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from simple_ai_trading.market_universe import assess_symbol_liquidity, rank_high_liquidity_universe, select_tradeable_universe
 from simple_ai_trading.types import StrategyConfig
 
@@ -78,6 +80,53 @@ def test_liquidity_gate_accepts_measured_liquid_symbol() -> None:
     profile = result.execution_profile(latency_ms=750, liquidity_haircut=0.5)
     assert profile.symbol == "ETHUSDC"
     assert profile.spread_bps > 0
+
+
+@pytest.mark.parametrize(
+    ("bid_price", "ask_price", "eligible"),
+    [("3000.00", "2999.90", False), ("3000.00", "3000.00", True), (True, True, False)],
+)
+def test_liquidity_gate_checks_book_order(
+    monkeypatch: pytest.MonkeyPatch,
+    bid_price: object,
+    ask_price: object,
+    eligible: bool,
+) -> None:
+    client = _Client()
+    monkeypatch.setattr(
+        client,
+        "get_book_ticker",
+        lambda _symbol: {"bidPrice": bid_price, "askPrice": ask_price},
+    )
+
+    result = assess_symbol_liquidity(client, "ETHUSDC", StrategyConfig())
+
+    assert result.eligible is eligible
+    expected_spread = 0.0 if eligible else float("inf")
+    assert result.spread_bps == expected_spread
+    assert ("spread_above_threshold" in result.reasons) is (not eligible)
+
+
+def test_auto_rank_excludes_a_crossed_top_symbol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _AutoRankClient()
+    books = client.get_all_book_tickers()
+    assert books[0]["symbol"] == "BTCUSDC"
+    books[0]["askPrice"] = "99.99"
+    monkeypatch.setattr(client, "get_all_book_tickers", lambda: books)
+
+    selection = rank_high_liquidity_universe(
+        client,
+        StrategyConfig(min_diversified_assets=2),
+        max_symbols=5,
+        max_scan=10,
+    )
+
+    assert selection.allowed
+    assert selection.symbols == ("ETHUSDC", "SOLUSDC")
+    crossed = next(item for item in selection.rejected if item.symbol == "BTCUSDC")
+    assert "spread_above_threshold" in crossed.reasons
 
 
 def test_liquidity_gate_rejects_illiquid_and_structurally_dangerous_symbols() -> None:

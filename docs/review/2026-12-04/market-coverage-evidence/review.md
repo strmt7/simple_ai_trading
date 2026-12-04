@@ -1240,3 +1240,42 @@ executable lines had coverage. The wheel matched all 617 source modules.
 | Source JUnit SHA-256 | `5e41fac9560ca42912994f61b9685cd02a7ff63de12ea2e5c0e0eddf20d1b0dd` |
 | Wheel SHA-256 | `3d93a90aff7134aca8318ea1bd8642d9b6b62f5936ea9887b9bc99d6b38c5d79` |
 | Sdist SHA-256 | `7fbdecea60cab790c7ce388a040fb6d293115c690e991cdfd808cbd150423605` |
+
+## Qualify best bid and ask before selection
+
+Automatic universe ranking and optimization selection share the same
+public listing, turnover and book-ticker loader. A positive bid and an
+ask at or above that bid define the midpoint spread. Crossed or invalid
+prices fail the strict spread gate.
+
+The pinned Binance Spot reference documents the endpoint and identifies
+`bidPrice` and `askPrice` as the best prices in its response. The separate
+USD-M documentation request redirected outside its predeclared URL and
+was excluded from this source claim.
+[Binance Spot order book ticker](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#symbol-order-book-ticker)
+
+1. Supply a liquid symbol with its best ask below the best bid.
+   Verify rejection through the direct liquidity check, automatic
+   universe ranking and both strict and named optimization selection.
+2. Use equal positive prices and verify the zero spread. Use boolean
+   prices and verify rejection through the same amount parser used for
+   retained market data.
+3. Verify other qualifying symbols retain their ranks and quote units.
+
+The baseline accepted crossed and boolean quotes as zero spread. The
+final source Python 3.13, locked Python 3.11 and installed Python 3.14
+scopes each passed 29 cases with zero failures, errors or skips.
+All 18 changed executable lines had coverage. The wheel matched all
+617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market universe Git blob | `e11887a492d553dbef80642b5fd75ef3e0dd17c8` |
+| Optimization evidence Git blob | `8c24a5371adbbd8b3937cb87f1558c5794c39477` |
+| Pinned Spot subsection receipt SHA-256 | `a1b7e6ff7d9fd9ae6964aa5946bef8813960003f33e595c7d47d12d5b632948a` |
+| Excluded USD-M source output SHA-256 | `350c2ee4755601097b2068a1954892add12c399e53ba5890ebf984ae46ef5710` |
+| Baseline crossed quote JUnit SHA-256 | `2c5e484e19beeac34260d43dc29a2874ca50688cf53438d91b278dfb3e6161f7` |
+| Baseline boolean quote JUnit SHA-256 | `f8d5918573c399400506ea2aef375cc093c100c864bdbad10ad6e6e0e000b16d` |
+| Source JUnit SHA-256 | `8687f0b517df01978f79ff282fe50b8f2d28a09532e1c87a42d8ede1be666a3c` |
+| Wheel SHA-256 | `df33d528245603db4b409bc72d54906705123c31100680c7395e844e36817d17` |
+| Sdist SHA-256 | `fef911b70b827a3c9817d82de371b6338e5e9a125ee7400ea5ec80417dad78d3` |

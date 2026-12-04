@@ -68,6 +68,9 @@ paths in lineage and document the published byte-identical mapping.
   `99.5%` coverage, show zero missing-second gaps, and contain positive
   candle/model-row counts. A runtime interval other than `1s` blocks signed
   startup even if the model otherwise passes promotion checks.
+- Candidate liquidity requires an ordered numeric best bid and ask. A crossed
+  or unusable pair fails the strict spread gate before selection or fitting.
+  [Liquidity verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-best-bid-and-ask-before-selection)
 
 ## Saved model coverage evidence
 
