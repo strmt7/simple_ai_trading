@@ -2800,8 +2800,16 @@ def build_legacy_parser(
     parser_backtest_panel.add_argument(
         "--market", default=None, help="override runtime market type"
     )
-    parser_backtest_panel.add_argument("--from-date", default=None)
-    parser_backtest_panel.add_argument("--to-date", default=None)
+    parser_backtest_panel.add_argument(
+        "--from-date",
+        default=None,
+        help="inclusive candle close lower bound as ISO date, datetime or epoch milliseconds",
+    )
+    parser_backtest_panel.add_argument(
+        "--to-date",
+        default=None,
+        help="inclusive candle close upper bound; an ISO date includes the full UTC day",
+    )
     parser_backtest_panel.add_argument("--input", default="data/historical_market.json")
     parser_backtest_panel.add_argument("--model", default=None)
     parser_backtest_panel.add_argument("--objective", default=None)

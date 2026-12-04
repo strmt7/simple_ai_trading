@@ -13993,6 +13993,14 @@ def command_model_lab(args: argparse.Namespace) -> int:
 
 
 def command_backtest_panel(args: argparse.Namespace) -> int:
+    """Run the local backtest and print its report location and summary.
+
+    Args:
+        args: Parsed series, data, model, date and report options.
+
+    Returns:
+        Zero after publishing the report, or two on a validation or file error.
+    """
     from .backtest_panel import BacktestRequest, parse_date_ms, run_panel
 
     runtime = load_runtime()
@@ -14020,7 +14028,7 @@ def command_backtest_panel(args: argparse.Namespace) -> int:
             notes=args.notes,
         )
         report = run_panel(request, strategy)
-    except ValueError as err:
+    except (OSError, ValueError) as err:
         print(f"backtest-panel: {err}", file=sys.stderr)
         return 2
     print(f"backtest report -> data/backtests/{report.filename}")

@@ -1414,3 +1414,42 @@ the generated native command contract matched the current parser.
 | Source JUnit SHA-256 | `a20b49c1d088d8a931afed1648a4f022d79abf457dbe1f4b3bd9c47b426d89b6` |
 | Wheel SHA-256 | `16c1d95b08cd7ce292572be4d868497d677cc24a4201727993d9bd37b0fcd50e` |
 | Source distribution SHA-256 | `9cc61b0bee8879809a5994a811638f73d93d2d87dee82ab4bcdabadcc9fe2599` |
+
+## Qualify backtest windows and publish each report
+
+The panel uses the shared UTC evidence clock for inclusive candle-close
+bounds. A date-only upper bound includes the final millisecond of that
+day. An explicit timezone offset selects the same instant as its UTC
+equivalent. Each run publishes a JSON report with its own filename through
+the same-directory file writer. The catalog reads both filename forms.
+[Exact UTC clock reference](../../2026-12-02/runtime-architecture/research.md#exact-utc-evidence-clocks) · [File publication reference](../../2026-12-02/runtime-architecture/research.md#same-directory-file-publication)
+
+1. Select the same calendar day at both bounds and provide a candle at
+   its final millisecond plus a candle in the next day. Verify the panel
+   includes the first and records its exact close clock.
+2. Repeat a fractional UTC bound with an equivalent explicit offset.
+   Reverse two bounds and verify the data loader stays idle and the
+   report directory is absent.
+3. Run two reports with identical tags, market, interval and finish clocks.
+   Verify the catalog lists both files and the first report bytes remain
+   intact. Fail publication and verify the writer removes its temporary
+   file. Invoke the CLI with a missing candle file and verify exit status
+   two and an actionable path diagnostic.
+
+The parent failed all seven window, filename and local file operation
+cases. Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 71 cases with zero failures, errors or skips. All 18 changed
+executable lines had coverage. The rebuilt wheel matched 617 source
+modules. Both date options expose their bounds in the generated native
+command metadata.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Backtest panel Git blob | `f88dbb0e70637b13fe1d0716d00e5b8571929432` |
+| CLI handler Git blob | `189e5126172bf99103aaf5aa04d4556cb41eabab` |
+| CLI parser Git blob | `36228d310ac4cae040683dbbb3b2093b53896b6d` |
+| Native command header Git blob | `1752d76ff56efa5287435ebbeeae922fa0b54e55` |
+| Baseline JUnit SHA-256 | `b73615e49e884441e4881aa048acf69dac7c1d094b8af060c8c2f2c94e6dcec2` |
+| Source JUnit SHA-256 | `6b646cb651191a38b22d6c1179d924263bcd0a47e0630224a916a2bc8c8f99e3` |
+| Wheel SHA-256 | `b60f71c38a98300e3d0602c433e8a6c470c0b2e2c5d3a51488c5849ece404205` |
+| Source distribution SHA-256 | `3db7f3770fba8d775c0546a8cd7b8b0c672754c6b6419ff487dd65b39b5a3aaa` |

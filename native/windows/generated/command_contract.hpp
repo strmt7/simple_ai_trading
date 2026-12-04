@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"213f06d9844b1e8844bcb7f1daf383f53e64cc1704d8a04c79b315ea1fd98bac";
+inline constexpr const wchar_t* kCommandContractSha256 = L"032f44f441cc20cad5ac24ba9cd5abf37d1cf765aa63394c4da56dfc3763f72d";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -188,8 +188,8 @@ inline constexpr CommandOptionSpec kOptions_backtest_chart[] = {
 inline constexpr CommandOptionSpec kOptions_backtest_panel[] = {
     {L"--interval", L"interval", L"", L"", L"", L"1", true, true, false},
     {L"--market", L"market", L"", L"", L"override runtime market type", L"1", false, true, false},
-    {L"--from-date", L"from_date", L"", L"", L"", L"1", false, true, false},
-    {L"--to-date", L"to_date", L"", L"", L"", L"1", false, true, false},
+    {L"--from-date", L"from_date", L"", L"", L"inclusive candle close lower bound as ISO date, datetime or epoch milliseconds", L"1", false, true, false},
+    {L"--to-date", L"to_date", L"", L"", L"inclusive candle close upper bound; an ISO date includes the full UTC day", L"1", false, true, false},
     {L"--input", L"input", L"", L"data/historical_market.json", L"", L"1", false, true, false},
     {L"--model", L"model", L"", L"", L"", L"1", false, true, false},
     {L"--objective", L"objective", L"", L"", L"", L"1", false, true, false},

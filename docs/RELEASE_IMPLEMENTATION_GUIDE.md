@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `7e1fbe7c` passed 12,566 CPU cases with 80 skips, eight matching original-input failures and zero errors. The Windows integration assertion passed. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-candle-and-background-sync-refactors) |
-| Hosted Linux | `7e1fbe7c` passed 12,599 tests with 99 skips, eight matching original-input failures and zero errors. The changed-line check covered all 28 lines. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201813815) |
+| Local Linux | `1d87f943` passed 12,576 CPU cases with 80 skips, eight matching original-input failures and zero errors. The generated Windows command contract matched. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-candle-planning-and-operator-refactors) |
+| Hosted Linux | `3890098e` passed 12,599 tests with 99 skips, eight matching original-input failures and zero errors. The job uploaded its coverage and test summary. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47381160789/job/145223455680) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `3890098e` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47381160789/job/145223455594) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47381160789/job/145223455173) |
+| Native Windows | `1d87f943` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194018) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194494) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -65,8 +65,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,220 tracked Python files at `7e1fbe7c`.
-Its top-level application import inventory found 617 modules and 2,435
+Locked Python 3.11.18 compiled all 2,220 tracked Python files at `1d87f943`.
+Its top-level application import inventory found 617 modules and 2,436
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -81,10 +81,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `7e1fbe7c` documentation inventory found 5,009 publicly named module
+The `1d87f943` documentation inventory found 5,009 publicly named module
 functions and direct methods of public top-level classes across 610
-application modules. Of these, 3,260 had no docstring, 2,900 accepted
-arguments without an `Args` section and 4,191 annotated a value result
+application modules. Of these, 3,252 had no docstring, 2,881 accepted
+arguments without an `Args` section and 4,171 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -580,6 +580,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Estimate a Spot `1s` backtest window spanning 5.750 seconds. Verify the
    panel shows five complete periods and the USD-M product rejects `1s`.
    [Planning verification](review/2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
+   Select a calendar date with a close in its final millisecond and
+   repeat with an offset-equivalent datetime. Verify a reversed window
+   reads no candles. Save two runs with the same finish time and confirm
+   both remain readable in the local catalog.
+   [Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
    Reproduce a missing February in a monthly candle series. Check bounded
    windows on the open and close clocks, including a leap year and a local
    file that records each close at the next open.

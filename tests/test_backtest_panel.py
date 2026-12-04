@@ -75,8 +75,8 @@ def test_parse_date_ms_ymd_start_of_day() -> None:
 
 def test_parse_date_ms_ymd_end_of_day() -> None:
     ms = parse_date_ms("2026-01-01", end_of_day=True)
-    # 2026-01-01T23:59:59Z
-    assert ms == 1767225600000 + (23 * 3600 + 59 * 60 + 59) * 1000
+    # 2026-01-01T23:59:59.999Z
+    assert ms == 1767311999999
 
 
 def test_parse_date_ms_iso_with_seconds() -> None:
@@ -88,6 +88,13 @@ def test_parse_date_ms_iso_with_seconds() -> None:
 def test_parse_date_ms_iso_without_seconds() -> None:
     ms = parse_date_ms("2026-01-02T03:04")
     assert isinstance(ms, int)
+
+
+def test_parse_date_ms_keeps_iso_offset_and_milliseconds() -> None:
+    assert parse_date_ms("2026-01-01T02:00:00.123+02:00") == 1767225600123
+    assert parse_date_ms("2026-01-01T00:00:00.123Z", end_of_day=True) == 1767225600123
+    assert parse_date_ms("1767225600123") == 1767225600123
+    assert parse_date_ms("   ") is None
 
 
 def test_parse_date_ms_invalid_raises() -> None:
@@ -400,6 +407,80 @@ def test_run_panel_end_to_end_without_objective(tmp_path: Path) -> None:
     assert data["data_coverage"]["candles_available"] == 300
     assert data["data_coverage"]["full_available_history_used"] is True
     assert "used_duration_years" in data["data_coverage"]
+
+
+def test_panel_includes_last_millisecond_of_selected_day(tmp_path: Path) -> None:
+    end_of_day = 1767311999999
+    report = run_panel(
+        BacktestRequest(
+            interval="1s",
+            start_ms=parse_date_ms("2026-01-01"),
+            end_ms=parse_date_ms("2026-01-01", end_of_day=True),
+        ),
+        StrategyConfig(),
+        candles_loader=lambda _path: _make_candles([end_of_day, end_of_day + 1_000]),
+        clock=lambda: 1_767_312_000.0,
+        report_dir=tmp_path,
+    )
+    assert report.candles_used == 1
+    assert report.data_coverage.used_end_ms == end_of_day
+
+
+def test_panel_rejects_reversed_window_before_reading_input(tmp_path: Path) -> None:
+    def candles_loader(_path: str) -> Sequence[Candle]:
+        pytest.fail("the panel read candles for an invalid window")
+
+    output = tmp_path / "reports"
+    with pytest.raises(ValueError, match="start.*end"):
+        run_panel(
+            BacktestRequest(interval="1m", start_ms=20, end_ms=10),
+            StrategyConfig(),
+            candles_loader=candles_loader,
+            report_dir=output,
+        )
+    assert not output.exists()
+
+
+def test_panel_keeps_both_reports_at_the_same_instant(tmp_path: Path) -> None:
+    def run(notes: str) -> Path:
+        report = run_panel(
+            BacktestRequest(interval="1m", tag="repeat", notes=notes),
+            StrategyConfig(),
+            candles_loader=lambda _path: [],
+            clock=lambda: 1_700_000_000.125,
+            report_dir=tmp_path,
+        )
+        return tmp_path / report.filename
+
+    first = run("first invocation")
+    original = first.read_bytes()
+    second = run("second invocation")
+    assert first != second
+    assert first.read_bytes() == original
+    assert json.loads(second.read_bytes())["request"]["notes"] == "second invocation"
+    assert {item.path for item in list_reports(tmp_path)} == {first, second}
+
+
+def test_panel_discards_temporary_report_when_publication_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_replace(_temporary: Path, _destination: Path) -> None:
+        raise OSError("report could not be published")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.storage._replace_with_transient_lock_retries",
+        fail_replace,
+    )
+    with pytest.raises(OSError, match="report could not be published"):
+        run_panel(
+            BacktestRequest(interval="1m"),
+            StrategyConfig(),
+            candles_loader=lambda _path: [],
+            clock=lambda: 1_700_000_000.0,
+            report_dir=tmp_path,
+        )
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_run_panel_end_to_end_with_objective(tmp_path: Path) -> None:

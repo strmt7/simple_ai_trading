@@ -310,3 +310,31 @@ targets or cycles.
 | Ordered Python source manifest | `6b803659bfd02ef7d6d529ed1399895e5e9d8e721723bc26356d9542a8de0949` |
 | Ordered eager local import edges | `298e2713e31b54277cd1695b064253fc1848e908816e16bed1464257bbd1c7a6` |
 | Public function and method documentation inventory | `06ef920bb575baa249474b78596d08a7a8ac90783dac068d38c4425103a37548` |
+
+## CPU verification after candle planning and operator refactors
+
+Source Python 3.13 at `1d87f943f87032e3cea9cac2b2d15c342ba0e567`
+completed 12,664 selected cases across 1,012 paths and eight groups.
+It recorded 12,576 passes, 80 skips, eight original-input failures and
+zero errors. The identities of the eight failures match the earlier
+checkpoint. The generated Windows command contract also matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/1d87f943f87032e3cea9cac2b2d15c342ba0e567)
+
+The hosted Windows native UI and recovery job and the locked wheel smoke
+passed for the same commit. The previous native settings repair
+`3890098e` completed hosted Linux verification with 12,599 passes, 99
+skips, the same eight failed case identities and zero errors.
+[Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194018) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194494) · [Hosted Linux summary](https://github.com/strmt7/simple_ai_trading/actions/runs/47381160789/job/145223455680)
+
+Locked Python 3.11.18 compiled 2,220 files containing 1,087,274 lines.
+The eager import inventory covered 617 application modules and 2,436
+local edges with zero unresolved targets or cycles.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `065c9c06130751a756079fc8fa7c479913a32a36363e049aded04e000c6a7719` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `cff59f2a88db5a62296eca4edcc98a44038691e3966c93efd9b1b86d45088ad4` |
+| Ordered Python source manifest | `87a9feeb012345eba988d59ec3c79b479599d5a79c32ec3a73f6a34e759ee288` |
+| Ordered eager local import edges | `ff3132b45878a0a64a92524d32ee73ee065039d117a6838dcb9a8ff8def8ef5e` |
+| Public function and method documentation inventory | `96802597ce666d49c1724441761cf28351d7999b306457511a34569ca4cf0195` |

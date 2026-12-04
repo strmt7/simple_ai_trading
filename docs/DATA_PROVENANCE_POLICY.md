@@ -110,6 +110,11 @@ millisecond span, including Spot `1s` candles. Open bounds show an
 unconstrained estimate. The planning estimate uses 30 days for `1M`.
 [Planning verification](review/2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
 
+Backtest panel bounds accept `YYYY-MM-DD`, ISO datetimes and integer epoch
+milliseconds. A date-only upper bound includes the final millisecond of
+that UTC day. Each run publishes a separate report under `data/backtests`.
+[Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
+
 Optimization window bounds accept exact epoch milliseconds and ISO
 dates or datetimes. Datetimes without an offset use UTC. A date-only
 end bound includes the last millisecond of that UTC day. Reports keep

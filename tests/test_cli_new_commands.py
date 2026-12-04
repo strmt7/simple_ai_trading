@@ -570,6 +570,35 @@ def test_command_backtest_panel_invalid_interval(tmp_path, capsys, monkeypatch):
     assert "not supported" in err
 
 
+def test_command_backtest_panel_reports_missing_candle_file(
+    tmp_path,
+    capsys,
+    monkeypatch,
+):
+    monkeypatch.chdir(tmp_path)
+    assert (
+        cli.main(
+            [
+                "backtest-panel",
+                "--interval",
+                "1m",
+                "--market",
+                "spot",
+                "--compute-backend",
+                "cpu",
+                "--input",
+                "missing.json",
+            ]
+        )
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert "backtest-panel:" in captured.err
+    assert "missing.json" in captured.err
+    assert "backtest report" not in captured.out
+    assert not (tmp_path / "data" / "backtests").exists()
+
+
 def test_command_backtest_panel_success(tmp_path, monkeypatch, capsys):
     input_path = tmp_path / "candles.json"
     _write_candles(input_path, count=10)

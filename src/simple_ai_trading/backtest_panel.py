@@ -1,13 +1,7 @@
-"""Independent backtesting panel — interval + time-window validation, no forced training.
+"""Run and save a backtest for a selected candle window and saved model.
 
-This module is the operator surface for ad-hoc backtests.  It does **not**
-train a model; callers pass a model path (or ``None`` for a zero-weight
-baseline walk) and the panel loads it, applies it to the selected candles,
-and writes a timestamped report under ``data/backtests/``.
-
-The panel is intentionally decoupled from the training CLI so operators can
-ask "how does my saved Conservative model perform on just 2026-02 at 5m?"
-without re-running the fetch/train pipeline.
+The panel evaluates an existing model or a neutral baseline. It writes one
+report per invocation to the selected local directory.
 """
 
 from __future__ import annotations
@@ -19,17 +13,21 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Sequence
+from uuid import uuid4
 
 from .advanced_model import default_config_for, make_advanced_rows
 from .api import Candle
-from .market_data import parse_candle_rows
 from .backtest import BacktestResult, run_backtest
 from .backtest_catalog import (
     DEFAULT_BACKTEST_REPORT_DIR as _REPORT_DIR,
     PanelListing as PanelListing,
     list_reports as list_reports,
 )
-from .data_coverage import DataCoverageReport, describe_candle_coverage
+from .data_coverage import (
+    DataCoverageReport,
+    describe_candle_coverage,
+    parse_evidence_timestamp_ms,
+)
 from .execution_profiles import ExecutionProfileEvidence, load_top_of_book_execution_profile
 from .features import ModelRow, make_rows
 from .intervals import (
@@ -37,8 +35,10 @@ from .intervals import (
     estimate_candle_count,
     validate_interval,
 )
+from .market_data import parse_candle_rows
 from .model import ModelLoadError, TrainedModel, load_model
 from .objective import ObjectiveSpec, get_objective
+from .storage import write_bytes_atomic
 from .strategy_overrides import apply_model_strategy_overrides
 from .types import StrategyConfig
 
@@ -47,11 +47,7 @@ _FILENAME_SANITIZE = re.compile(r"[^A-Za-z0-9._-]+")
 
 @dataclass
 class BacktestRequest:
-    """Parameters a user submits when launching a backtest.
-
-    Every field is validated before the run starts so the user never sees a
-    half-executed backtest because of a typo.
-    """
+    """Select a series, candle-close window, model and report metadata."""
 
     interval: str
     market_type: str = "spot"
@@ -99,6 +95,11 @@ class BacktestReport:
     filename: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the request, result and evidence for the report catalog.
+
+        Returns:
+            Report fields, including the UTC window, objective and coverage.
+        """
         request_dict = asdict(self.request)
         result_dict = asdict(self.result)
         return {
@@ -124,25 +125,26 @@ class BacktestReport:
 
 
 def parse_date_ms(value: str | None, *, end_of_day: bool = False) -> int | None:
-    """Parse ``YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM:SS`` into a UTC ms timestamp.
+    """Parse an optional inclusive candle-close boundary.
 
-    Returns ``None`` when ``value`` is falsy so optional fields map to None
-    without the caller having to branch.
+    Args:
+        value: An ISO date, ISO datetime, or integer epoch milliseconds as text.
+            Naive times are UTC. Blank input leaves the boundary open.
+        end_of_day: Use the last millisecond of a date without a time.
+
+    Returns:
+        The UTC epoch millisecond boundary, or None for an open boundary.
+
+    Raises:
+        ValueError: The supplied boundary is malformed or out of range.
     """
-
-    if not value:
-        return None
-    candidate = value.strip()
-    formats = ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M")
-    for fmt in formats:
-        try:
-            parsed = datetime.strptime(candidate, fmt).replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-        if fmt == "%Y-%m-%d" and end_of_day:
-            parsed = parsed.replace(hour=23, minute=59, second=59)
-        return int(parsed.timestamp() * 1000)
-    raise ValueError(f"Cannot parse date {value!r}. Use YYYY-MM-DD or ISO 8601.")
+    try:
+        return parse_evidence_timestamp_ms(value, end_of_day=end_of_day)
+    except ValueError as exc:
+        raise ValueError(
+            f"Cannot parse date {value!r}. Use YYYY-MM-DD, an ISO datetime "
+            "or epoch milliseconds."
+        ) from exc
 
 
 def filter_candles(
@@ -151,7 +153,16 @@ def filter_candles(
     start_ms: int | None,
     end_ms: int | None,
 ) -> list[Candle]:
-    """Return the subset of ``candles`` whose close-time lies inside the window."""
+    """Select candles whose close falls inside the inclusive bounds.
+
+    Args:
+        candles: Candles in their original input order.
+        start_ms: Earliest epoch millisecond close, or None for the epoch.
+        end_ms: Latest epoch millisecond close, or None for the storage limit.
+
+    Returns:
+        Matching candles in input order.
+    """
 
     low = 0 if start_ms is None else int(start_ms)
     high = 2 ** 63 - 1 if end_ms is None else int(end_ms)
@@ -164,14 +175,18 @@ def _sanitize(tag: str) -> str:
 
 
 def build_report_filename(request: BacktestRequest, *, ts_ms: int) -> str:
-    """Deterministic, operator-friendly filename.
+    """Build the base filename for a backtest's series and finish time.
 
-    Pattern::
+    Args:
+        request: Series and tag used to label the report.
+        ts_ms: Finish time in UTC epoch milliseconds.
 
-        backtest_<tag>_<market>_<interval>_<YYYYMMDDHHMMSS>.json
+    Returns:
+        A JSON filename with the tag, product, interval and UTC second.
+        An absent tag uses the objective or the label untagged.
 
-    When a tag is missing, the objective name is used; when that is also
-    missing, ``untagged`` is used so the filename still conveys the run.
+    Raises:
+        ValueError: The requested interval is unsupported.
     """
 
     base_tag = _sanitize(request.tag) or _sanitize(request.objective or "untagged")
@@ -240,11 +255,32 @@ def run_panel(
     candles_loader: Callable[[str], Sequence[Candle]] = load_candles_from_json,
     model_loader: Callable[[Path], TrainedModel] = load_model,
     report_dir: Path = _REPORT_DIR,
-    clock=time.time,
+    clock: Callable[[], float] = time.time,
 ) -> BacktestReport:
-    """Execute one backtest and persist the report, returning the in-memory object."""
+    """Evaluate the requested backtest and publish its own report.
 
-    request.validated_interval()  # fail fast on bad input
+    Args:
+        request: Market, inclusive window, model and report options.
+        strategy: Base simulation settings before any saved-model overrides.
+        candles_loader: Reader for the selected local data path.
+        model_loader: Reader for a selected model path.
+        report_dir: Directory receiving completed JSON reports.
+        clock: Callable returning UTC epoch seconds.
+
+    Returns:
+        The completed report with its published filename.
+
+    Raises:
+        ValueError: The request window, model dimensions or input data is invalid.
+        OSError: A required file cannot be read or the report cannot be saved.
+    """
+    interval = request.validated_interval()
+    if (
+        request.start_ms is not None
+        and request.end_ms is not None
+        and request.start_ms > request.end_ms
+    ):
+        raise ValueError("backtest start must be earlier than or equal to end")
     objective: ObjectiveSpec | None = None
     if request.objective:
         objective = get_objective(request.objective)
@@ -303,7 +339,7 @@ def run_panel(
     data_coverage = describe_candle_coverage(
         symbol=request.symbol,
         market_type=request.market_type,
-        interval=request.validated_interval(),
+        interval=interval,
         available_candles=candles,
         used_candles=filtered,
         rows_used=len(rows),
@@ -312,8 +348,8 @@ def run_panel(
         source_scope="json_file_loaded_candles",
     )
 
-    report_dir.mkdir(parents=True, exist_ok=True)
-    filename = build_report_filename(request, ts_ms=finished_ms)
+    base_filename = build_report_filename(request, ts_ms=finished_ms)
+    filename = f"{Path(base_filename).stem}_{uuid4().hex}.json"
     report = BacktestReport(
         request=request,
         result=result,
@@ -330,10 +366,8 @@ def run_panel(
         tag=request.tag,
         filename=filename,
     )
-    (report_dir / filename).write_text(
-        json.dumps(report.asdict(), indent=2, sort_keys=True, default=str),
-        encoding="utf-8",
-    )
+    payload = json.dumps(report.asdict(), indent=2, sort_keys=True, default=str)
+    write_bytes_atomic(report_dir / filename, payload.encode("utf-8"))
     return report
 
 
