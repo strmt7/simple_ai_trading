@@ -1522,7 +1522,6 @@ def _purged_walk_forward_gate(
     worst_score = float("inf")
     worst_realized = float("inf")
     worst_drawdown = 0.0
-    accepted_folds = 0
     for fold in folds:
         train_rows = list(fold["train_rows"])
         test_rows = list(fold["test_rows"])
@@ -1592,11 +1591,11 @@ def _purged_walk_forward_gate(
                 and int(getattr(result, "liquidation_events", 0)) <= 0
             )
             score = objective.score(result) if accepted else float("-inf")
-            if accepted:
-                accepted_folds += 1
-            worst_score = min(worst_score, score)
-            worst_realized = min(worst_realized, float(result.realized_pnl))
-            worst_drawdown = max(worst_drawdown, float(result.max_drawdown))
+            if not math.isfinite(score):
+                score = float("-inf")
+            accepted = accepted and score > 0.0
+            realized_pnl = float(result.realized_pnl)
+            max_drawdown = float(result.max_drawdown)
             fold_reports.append({
                 **fold_payload,
                 "accepted": bool(accepted),
@@ -1605,6 +1604,9 @@ def _purged_walk_forward_gate(
                 "threshold": model.decision_threshold,
                 "threshold_source": model.threshold_source,
             })
+            worst_score = min(worst_score, score)
+            worst_realized = min(worst_realized, realized_pnl)
+            worst_drawdown = max(worst_drawdown, max_drawdown)
         except Exception as exc:  # pragma: no cover - defensive gate failure path
             worst_score = float("-inf")
             worst_realized = float("-inf")
@@ -1614,6 +1616,7 @@ def _purged_walk_forward_gate(
                 "score": float("-inf"),
                 "error": f"{exc.__class__.__name__}: {exc}",
             })
+    accepted_folds = sum(fold["accepted"] is True for fold in fold_reports)
     passed = accepted_folds == len(folds)
     return {
         "passed": bool(passed),

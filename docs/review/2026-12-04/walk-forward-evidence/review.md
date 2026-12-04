@@ -90,3 +90,33 @@ review fixture produced the same compact prompt bytes.
 | Financial sanity blob | `00231752ad27246a6a51a5e4541aef9d714f5bf3` |
 | Terminal ledger blob | `01174e75db14d6a24cf92ffdbe3635eeae7f1efb` |
 | Chronological split source receipt SHA-256 | `8770f1d63ffab638259b2268f1f449b3947f7f66de06ebf56a5a18e47c100c84` |
+
+## Training gate verdicts
+
+The training gate previously counted a profitable fold as accepted before
+qualifying its objective score and before recording the full fold result.
+An invalid score or a report-construction error could therefore leave a
+passing gate. Training selects the first candidate whose gate passes.
+
+The gate now requires a finite, positive score in addition to the backtest
+checks. It builds each fold record before updating the summary metrics and
+derives the accepted count from the retained verdicts. A candidate with a
+failed fold leaves the search free to test the next ranked candidate. A
+short dataset still records that the walk-forward check was skipped, and
+promotion continues to require completed folds.
+[Training gate](../../../../src/simple_ai_trading/training_suite.py) · [Promotion requirements](review.md#purged-walk-forward-promotion-evidence)
+
+Five regression cases reproduced incorrect gate passes for zero, negative,
+infinite and NaN scores and for failure to record a fold. The positive case
+passes the same shared evidence check used at model admission. The selected
+Python 3.13, locked Python 3.11 and installed Python 3.14 scopes passed 315
+tests each. Coverage exercised all nine executable lines identified in the
+diff. The two Python archives matched across 613 application modules, and
+the installed tests imported the exact staged training code.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `8996c352ae4b116fed01e3e8cb8f6e14925625f951b92ef7419f232308eb52c5` |
+| Source distribution SHA-256 | `1ffbe84150eda444d6492136347acf12969bb8797881b3c09fff837d92288074` |
+| Training suite blob | `65197074a2360d83e16657eb2ae972dc443262e6` |
+| Training regression tests blob | `c8ffedd677f33b2beece86fee6a8e783957bdf8d` |

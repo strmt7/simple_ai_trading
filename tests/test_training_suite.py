@@ -17,6 +17,7 @@ from simple_ai_trading.api import Candle
 from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.features import ModelRow
 from simple_ai_trading.model import TrainedModel
+from simple_ai_trading.model_evidence import walk_forward_gate_passed
 from simple_ai_trading.objective import (
     ObjectiveSpec,
     ObjectiveTraining,
@@ -954,6 +955,75 @@ def test_purged_walk_forward_gate_rejects_failed_fold(monkeypatch: pytest.Monkey
     assert gate["reason"] == "purged_walk_forward_fold_failed"
     assert gate["accepted_folds"] < gate["fold_count"]
     assert gate["worst_realized_pnl"] == pytest.approx(-5.0)
+
+
+@pytest.mark.parametrize(
+    ("score", "result_record_fails", "accepted"),
+    [
+        (0.25, False, True),
+        (0.0, False, False),
+        (-0.25, False, False),
+        (float("inf"), False, False),
+        (float("nan"), False, False),
+        (0.25, True, False),
+    ],
+)
+def test_walk_forward_gate_counts_only_retained_folds_with_positive_finite_scores(
+    monkeypatch: pytest.MonkeyPatch, score: float, result_record_fails: bool, accepted: bool
+) -> None:
+    model = _fake_trained_model(2)
+    result = _make_result(realized_pnl=20.0, closed_trades=5, edge_vs_buy_hold=5.0)
+    objective = replace(get_objective("regular"), scorer=lambda _result: score)
+    monkeypatch.setattr(ObjectiveSpec, "rejection_reasons", lambda *_a: [])
+    monkeypatch.setattr(
+        training_suite,
+        "train_advanced",
+        lambda rows, _cfg, **_kwargs: (
+            model, SimpleNamespace(row_count=len(rows), positive_rate=0.5)
+        ),
+    )
+    monkeypatch.setattr(
+        training_suite, "_calibrate_candidate_threshold", lambda *_a, **_k: (0.60, "test", 1.0)
+    )
+    monkeypatch.setattr(training_suite, "run_backtest", lambda *_a, **_kw: result)
+
+    if result_record_fails:
+        def fail_to_record(*_args):
+            raise ValueError("fold result could not be recorded")
+
+        monkeypatch.setattr(training_suite, "_gate_result_payload", fail_to_record)
+
+    gate = _purged_walk_forward_gate(
+        CandidateParams(
+            epochs=2,
+            learning_rate=0.01,
+            l2_penalty=0.001,
+            signal_threshold=0.6,
+            stop_loss_pct=0.02,
+            take_profit_pct=0.03,
+            risk_per_trade=0.01,
+        ),
+        _rows(500),
+        StrategyConfig(),
+        default_config_for("regular", ()),
+        objective,
+        _default_training(objective),
+        market_type="spot",
+        starting_cash=1000.0,
+    )
+
+    assert gate["fold_count"] > 0
+    assert gate["passed"] is accepted
+    assert walk_forward_gate_passed(gate) is accepted
+    assert gate["reason"] == (None if accepted else "purged_walk_forward_fold_failed")
+    assert sum(fold["accepted"] is True for fold in gate["folds"]) == gate["accepted_folds"]
+    assert gate["accepted_folds"] == (gate["fold_count"] if accepted else 0)
+    if result_record_fails:
+        assert all("could not be recorded" in fold["error"] for fold in gate["folds"])
+    elif math.isfinite(score):
+        assert gate["worst_score"] == score
+    else:
+        assert gate["worst_score"] == float("-inf")
 
 
 # ----- _default_training fallback ------------------------------------------

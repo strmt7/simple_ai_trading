@@ -524,6 +524,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    supplied results. Rehearse a historical summary-only report and an
    original detailed report before rejecting a contradictory detail set.
    [Fold detail reconciliation](review/2026-12-04/walk-forward-evidence/review.md#retained-fold-reconciliation)
+   Exercise the training gate with positive cash and a nonpositive or
+   non-finite objective score. Inject a fold report failure after the backtest
+   and verify the accepted count matches the retained verdicts.
+   [Training gate evidence](review/2026-12-04/walk-forward-evidence/review.md#training-gate-verdicts)
 5. Qualify CPU behavior and numerical parity first. On the GPU workstation,
    identify the real backend, precision and driver, then measure useful
    end-to-end throughput and decision latency under the intended load.
