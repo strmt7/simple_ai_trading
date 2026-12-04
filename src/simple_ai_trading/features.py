@@ -618,6 +618,41 @@ def _build_full_features(
     ]))
 
 
+def _row_from_feature_cache(
+    cache: _FeatureCache, index: int, features: tuple[float, ...], *, label: int
+) -> ModelRow:
+    """Attach the market observations used by execution to a CPU feature row.
+
+    Args:
+        cache: Chronological candles and trailing activity measures.
+        index: Position of the closed candle whose features were computed.
+        features: Selected feature values in saved-model order.
+        label: Binary training label, or zero when preparing inference.
+
+    Returns:
+        The feature row with native market fields and UTC millisecond close time.
+    """
+    candle = cache.candles[index]
+    return ModelRow(
+        timestamp=candle.close_time,
+        close=cache.closes[index],
+        features=features,
+        label=label,
+        volume=candle.volume,
+        high=candle.high,
+        low=candle.low,
+        quote_volume=candle.quote_volume,
+        trade_count=candle.trade_count,
+        trailing_quote_volume_24h_estimate=cache.trailing_quote_volume_24h_estimate[
+            index
+        ],
+        trailing_trade_count_24h_estimate=cache.trailing_trade_count_24h_estimate[
+            index
+        ],
+        trailing_activity_observed_ms=cache.trailing_activity_observed_ms[index],
+    )
+
+
 def make_rows(
     candles: Sequence[Candle],
     short_window: int,
@@ -684,22 +719,7 @@ def make_rows(
         future = cache.closes[i + lookahead]
         present = cache.closes[i]
         label = int(_pct(future, present) >= label_threshold)
-        rows.append(
-            ModelRow(
-                timestamp=cache.candles[i].close_time,
-                close=present,
-                features=features,
-                label=label,
-                volume=cache.candles[i].volume,
-                high=cache.candles[i].high,
-                low=cache.candles[i].low,
-                quote_volume=cache.candles[i].quote_volume,
-                trade_count=cache.candles[i].trade_count,
-                trailing_quote_volume_24h_estimate=cache.trailing_quote_volume_24h_estimate[i],
-                trailing_trade_count_24h_estimate=cache.trailing_trade_count_24h_estimate[i],
-                trailing_activity_observed_ms=cache.trailing_activity_observed_ms[i],
-            )
-        )
+        rows.append(_row_from_feature_cache(cache, i, features, label=label))
 
     return rows
 
@@ -762,22 +782,7 @@ def make_inference_rows(
         if full_features is None:
             continue
         features = tuple(full_features[index] for index in selected_indices)
-        rows.append(
-            ModelRow(
-                timestamp=cache.candles[i].close_time,
-                close=cache.closes[i],
-                features=features,
-                label=0,
-                volume=cache.candles[i].volume,
-                high=cache.candles[i].high,
-                low=cache.candles[i].low,
-                quote_volume=cache.candles[i].quote_volume,
-                trade_count=cache.candles[i].trade_count,
-                trailing_quote_volume_24h_estimate=cache.trailing_quote_volume_24h_estimate[i],
-                trailing_trade_count_24h_estimate=cache.trailing_trade_count_24h_estimate[i],
-                trailing_activity_observed_ms=cache.trailing_activity_observed_ms[i],
-            )
-        )
+        rows.append(_row_from_feature_cache(cache, i, features, label=0))
 
     return rows
 

@@ -649,6 +649,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Publish two timestamped CLI reports with a fixed clock and verify
    both remain readable in their original directory.
    [CLI replay and report verification](review/2026-12-04/market-coverage-evidence/review.md#share-cli-replay-preparation-and-retain-each-report)
+   Remove one report during the recent-artifacts scan. Confirm the
+   operator can still inspect the retained report and a file that
+   disappears before preview receives its ordinary unreadable result.
+   [Recent report verification](review/2026-12-02/runtime-architecture/review.md#read-recent-report-metadata-in-one-observation)
    Run the README's bounded CPU command and select an unavailable model
    in a second run. Confirm the fallback warning and the report's model
    flag. Verify the candidate archives contain the revised README.
@@ -675,6 +679,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    intact and a valid correction is retained. Compare the standard and
    compatibility feature calls with the same window and threshold.
    [Feature preparation verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-candle-admission-during-feature-preparation)
+   Compare labeled and inference CPU rows across the same candle
+   series. Verify their feature order, native activity fields and
+   close clocks match the previous implementation.
+   [CPU row verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-native-market-fields-in-cpu-feature-rows)
    Tune with an offset datetime and an epoch millisecond bound. Verify
    the inclusive candle-open selection. Submit an invalid local input
    and confirm the command exits before any futures leverage lookup.

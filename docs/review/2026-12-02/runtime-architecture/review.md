@@ -3797,3 +3797,33 @@ executable lines had coverage. The archives agreed on 617 modules.
 | Final installed Python JUnit SHA-256 | `7215ec916595b594ab1053ae7a55b5b5c17585a47212ce522b00c54c6fdacfaa` |
 | Final wheel SHA-256 | `eec9f8bebc36b3644062e61dac86713e1bdfac43cad1d8c96d11ca3f03a95d97` |
 | Final source distribution SHA-256 | `edcfb258613036b5879c89fcee2c499a5531e06d677e9455d85c4eaf46abb1d3` |
+
+## Read recent report metadata in one observation
+
+The recent-artifacts command uses one filesystem metadata observation
+per JSON entry. It sorts observed files by modification time and skips
+entries whose metadata is unavailable. A file that disappears after
+observation receives the ordinary unreadable preview.
+
+1. Remove a report immediately after a successful metadata observation.
+   Verify the listing completes and the retained report remains readable.
+2. Remove an entry before its metadata observation and include a folder
+   named with the JSON suffix. Verify the list includes only observed
+   regular files.
+3. Save two timestamped reports at the same instant and verify the
+   normal report directory contains both complete results.
+
+The earlier CLI candidate failed the removal case. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed the four
+focused listing and report cases. All 11 changed executable lines
+had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `be197477ccc15b9c5431e768d2d8d96819e0120f` |
+| Baseline JUnit SHA-256 | `e71998e460308243cc76333ee061ea5135d1b27f1e52ba4e9082b735e7e617f3` |
+| Source JUnit SHA-256 | `b7187a30afd2a76120249e80da20a8f4c0760fbd92da75bba212662a9f9dd5d9` |
+| Locked Python JUnit SHA-256 | `3a993ca2f4f4c2620c87bfad1769182daacdeff76c57df6042c2e889179033b0` |
+| Installed Python JUnit SHA-256 | `7c06ffe05c7b4dbeb745307319fce78e2f36da81f5849eed98a0fc631f961aeb` |
+| Wheel SHA-256 | `d75ef27950ca648f54ed5e19eb346f9a42183e76c1f324c28a87466f7a645b59` |
+| Source distribution SHA-256 | `f8c2f32e3df5df37f1b20194460bc6b76fb436cb68781f7f19057834d1b4dd5d` |

@@ -16,6 +16,7 @@ from itertools import product
 import json
 import math
 import random
+from stat import S_ISREG
 import subprocess  # nosec B404
 import sqlite3
 import sys
@@ -1199,11 +1200,26 @@ async def _ui_edit_strategy_args(ui, cfg: StrategyConfig) -> argparse.Namespace:
 
 
 def _recent_artifacts(*, base_dir: Path = Path("data"), limit: int = 8) -> list[Path]:
-    if not base_dir.exists():
-        return []
-    paths = [path for path in base_dir.glob("*.json") if path.is_file()]
-    paths.sort(key=lambda path: path.stat().st_mtime, reverse=True)
-    return paths[:limit]
+    """List recently modified JSON artifacts using one observation per file.
+
+    Args:
+        base_dir: Directory containing the local reports.
+        limit: Maximum number of paths to return.
+
+    Returns:
+        Regular JSON files in newest-first modification order. An entry
+        that cannot be observed is skipped.
+    """
+    artifacts: list[tuple[int, Path]] = []
+    for path in base_dir.glob("*.json"):
+        try:
+            metadata = path.stat()
+        except OSError:
+            continue
+        if S_ISREG(metadata.st_mode):
+            artifacts.append((metadata.st_mtime_ns, path))
+    artifacts.sort(key=lambda entry: entry[0], reverse=True)
+    return [path for _, path in artifacts[:limit]]
 
 
 def _artifact_summary(path: Path) -> str:

@@ -2438,3 +2438,34 @@ had coverage. The archives agreed on 617 modules.
 | Regular coverage report SHA-256 | `03bbba6cd9efb4329b8b417a4be22ff0a83fa33d40e2d19c83474c6ca3c87916` |
 | Wheel SHA-256 | `78c67474e069ed5e9404dbd211921a30232eeeaae1e9f981eb687a29ce373a03` |
 | Source distribution SHA-256 | `d544005cea5cf423a43b488d5ae0fbd4d93e01984286827c7b17d857557379f0` |
+
+## Reuse native market fields in CPU feature rows
+
+Training and inference use the same CPU row constructor for timestamps,
+prices, native volumes and trade counts, and trailing activity. Training
+still assigns the forward-return label. Inference rows use the existing
+zero label and can include the final closed candle.
+
+1. Generate both row populations from the same 12,000 closed candles.
+   Verify all 11,958 labeled rows and 11,960 inference rows match the
+   previous implementation field for field.
+2. Repeat each preparation five times per version. Median CPU time fell
+   from 251 to 237 ms for labeled rows and from 221 to 212 ms for inference
+   in this synthetic rehearsal.
+
+The combined report-listing and CPU-row candidate passed all 27 focused
+cases on source Python 3.13, locked Python 3.11 and installed Python
+3.14. All runs had zero failures, errors and skips. All 16 changed
+executable lines had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Features module Git blob | `df87385e8b9abf6702ecd517589d821694040564` |
+| CPU rehearsal SHA-256 | `0fd3917e13776ae8b9facca9c5c9494008e26b2dc2b435f585ea651173aa6059` |
+| Labeled row SHA-256 | `b260dbff24aef029ac2e2795a16249dfb822fd66184317df29b3720a04a25200` |
+| Inference row SHA-256 | `36a308a270871ad1d62e568db66672fd822788d2671a4831040eb82a45039b60` |
+| Final source JUnit SHA-256 | `0e0ebf11d845383ce4ae42075318d573ca0668b51d3a7c9004f2b8ed68a516b5` |
+| Final locked Python JUnit SHA-256 | `9b56a58029095f192c073753d61cdcdab6b236c4c693b00af7b546182a205109` |
+| Final installed Python JUnit SHA-256 | `0a555a1ebebe4668bd2d72acb94a8859790796bf2a50a594c3f60f97eba9e52f` |
+| Final wheel SHA-256 | `1491df022836e87f58dba31b00f486cedb875a4d97151cf3d5fbcaa041c00754` |
+| Final source distribution SHA-256 | `7cab19f6c83ee58b9563266abc86683326e088b5c8ce42d771fe83a0dd89c5a2` |

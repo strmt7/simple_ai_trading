@@ -1247,6 +1247,39 @@ def test_recent_artifacts_and_summary(tmp_path) -> None:
     assert _artifact_summary(second).startswith("second.json command=backtest")
 
 
+def test_recent_artifacts_survives_removal_after_observing_a_file(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    transient = tmp_path / "transient.json"
+    retained = tmp_path / "retained.json"
+    vanished = tmp_path / "vanished.json"
+    folder = tmp_path / "folder.json"
+    for artifact in (transient, retained, vanished):
+        artifact.write_text("{}", encoding="utf-8")
+    folder.mkdir()
+    original_stat = type(transient).stat
+    observations = 0
+
+    def stat_and_remove(path, *args, **kwargs):
+        nonlocal observations
+        if path == vanished:
+            raise FileNotFoundError("report was removed before its metadata was read")
+        metadata = original_stat(path, *args, **kwargs)
+        if path == transient:
+            observations += 1
+            transient.unlink()
+        return metadata
+
+    monkeypatch.setattr(type(transient), "stat", stat_and_remove)
+    recent = _recent_artifacts(base_dir=tmp_path, limit=2)
+
+    assert retained in recent
+    assert vanished not in recent and folder not in recent
+    assert observations == 1
+    assert _artifact_summary(transient).endswith("[unreadable]")
+    assert _artifact_summary(retained).startswith("retained.json command=json")
+
+
 def test_show_recent_artifacts_handles_empty_and_populated(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setattr("simple_ai_trading.cli._recent_artifacts", lambda: [])
     assert _show_recent_artifacts() == 0

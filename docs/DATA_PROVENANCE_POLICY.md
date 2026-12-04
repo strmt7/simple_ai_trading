@@ -418,6 +418,9 @@ Standard feature preparation uses the shared OHLCV validation once.
 Labeled rows preserve their forward-return label. Inference rows use
 the available closed history through the latest retained candle.
 [Feature preparation verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-candle-admission-during-feature-preparation)
+Labeled and inference CPU rows attach the same native market fields
+and UTC close time through the shared row constructor.
+[CPU row verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-native-market-fields-in-cpu-feature-rows)
 
 `fetch --output PATH` writes chronological, closed candle records with
 all native fields. Its limit counts retained records. Earlier pages can
