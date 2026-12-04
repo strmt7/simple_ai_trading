@@ -603,6 +603,11 @@ using a database with a retained paper position from the prior package.
 Settle an opening after commit and before the opening caller returns.
 Verify the caller receives its fill and a fresh status shows the
 settlement with zero open inventory.
+Drop an opening response after commit and inspect the retained receipt by
+position ID and opening intent ID. Repeat after settlement and verify the
+original execution event, the current inventory and the settlement against
+one snapshot. The inspection must leave the committed journal revision
+unchanged.
 Repeat an opening with Pause, Stop and Pause followed by Resume between
 preparation and publication. Verify the marker remains at the latest
 operator revision and the prepared opening leaves no journal rows.
@@ -633,6 +638,7 @@ report includes that committed close.
 · [Order publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
 · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
+· [Opening receipt inspection](review/2026-12-02/runtime-architecture/review.md#inspect-a-retained-polymarket-paper-opening)
 · [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)

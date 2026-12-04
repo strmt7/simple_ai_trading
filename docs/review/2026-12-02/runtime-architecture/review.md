@@ -2335,6 +2335,38 @@ on the installed candidate.
 | Wheel | `9178fa6089fd5a74fb12a91e8f0ff5223bf9e1765fcdca160c615dc437da59de` |
 | Source distribution | `b264057a5b65e91b23ba6c3233ca2a6d4224305670280ebf31b43c1fd0bff6ed` |
 
+## Inspect a retained Polymarket paper opening
+
+Status can load an opening by the original position ID or the exact
+journal intent ID from its recorder run. The result includes the
+immutable simulator execution event and retained fill totals, the current
+order state, remaining inventory and any settlement. The original event
+ID and source digest must agree with the simulator stage and replay
+context. This view reads existing evidence in the same database snapshot
+as reconciliation and open positions.
+
+Fixtures dropped the response after commit and inspected the original
+result both before and after official settlement. Both lookup forms
+returned the same result and preserved the committed journal revision.
+Another fixture reconciled an original UNKNOWN execution to CANCELLED.
+The receipt preserved the original UNKNOWN event and reported the current
+CANCELLED event separately. A concurrent settlement appeared only in the
+following status snapshot. A wrong replay run, closing intent, unresolved
+integrity error or conflicting execution source blocked receipt admission.
+[DuckDB transaction isolation](https://duckdb.org/docs/current/sql/statements/transactions)
+
+The Python 3.13 paper and shared journal scope passed 156 tests and covered
+all 63 changed executable application lines. Eight focused tests passed
+on each of locked Python 3.11 and the offline-installed Python 3.14 wheel.
+Both distributions matched across 612 application modules. The four
+changed modules matched the staged and installed bytes. The generated
+native command contract kept its original bytes.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `69ee4be3b3d4890263c940d81fc2c564c761118526070946919979c9bf01e0c8` |
+| Source distribution | `36d3d03d6d1b5928b97ae0f9ad3b70ce1f679e444b962df96ec7089b4d0ddf0d` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

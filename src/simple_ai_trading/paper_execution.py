@@ -136,6 +136,20 @@ def _canonical_sha256(value: object) -> str:
     return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
+def _aggressive_execution_event_id(
+    intent_id: str, execution_time_ms: int, book_sha256: str, state: str
+) -> str:
+    return _canonical_sha256(
+        {
+            "intent_id": intent_id,
+            "stage": "execution",
+            "execution_time_ms": execution_time_ms,
+            "book_sha256": book_sha256,
+            "state": state,
+        }
+    )
+
+
 def _decimal(value: object, *, name: str, positive: bool = False) -> Decimal:
     """Validate paper amounts before producing their fixed-point receipt fields.
 
@@ -372,6 +386,16 @@ class PaperOrderSnapshot:
     def blocks_new_exposure(self) -> bool:
         """Return whether this order state blocks additional exposure."""
         return self.state in BLOCKING_ORDER_STATES
+
+
+@dataclass(frozen=True)
+class PaperOrderExecutionReceipt:
+    """Original simulator execution event retained for a paper order."""
+
+    event_id: str
+    snapshot: PaperOrderSnapshot
+    reason: str
+    source_payload_sha256: str
 
 
 @dataclass(frozen=True)
@@ -838,6 +862,52 @@ class PaperOrderJournal:
         if row is None:
             raise KeyError(f"unknown paper intent: {normalized}")
         return self._snapshot(row, normalized)
+
+    def execution_receipt(self, intent_id: str) -> PaperOrderExecutionReceipt:
+        """Read the first aggressive simulator execution of an existing order.
+
+        Args:
+            intent_id: Identity of the simulated order.
+
+        Returns:
+            Its original receipt, including the hash and fill totals.
+
+        Raises:
+            ValueError: The order identity or original execution is unavailable.
+            duckdb.Error: The journal could not be read.
+        """
+        normalized = _identifier(intent_id, name="intent_id")
+        # The aggressive adapter writes INTENT, SUBMITTED, then execution.
+        row = self.connection.execute(
+            """
+            SELECT event_id, state, sequence_number, occurred_at_ms,
+                   cumulative_filled_quantity, average_fill_price,
+                   cumulative_fee_quote, event_sha256, reason,
+                   source_event_id, source_payload_sha256
+            FROM paper_order_event
+            WHERE intent_id = ? AND sequence_number = 3 AND source = 'simulator'
+            """,
+            [normalized],
+        ).fetchone()
+        if row is None:
+            raise ValueError("paper order has no matching original execution event")
+        source_sha256 = str(row[10])
+        event_id = str(row[0])
+        if (
+            row[9] != source_sha256
+            or not _SHA256.fullmatch(source_sha256)
+            or event_id
+            != _aggressive_execution_event_id(
+                normalized, int(row[3]), source_sha256, str(row[1])
+            )
+        ):
+            raise ValueError("paper original execution event has inconsistent evidence")
+        return PaperOrderExecutionReceipt(
+            event_id=event_id,
+            snapshot=self._snapshot(row[:8], normalized),
+            reason=str(row[8]),
+            source_payload_sha256=source_sha256,
+        )
 
     def _snapshot_for_event(self, event_id: str) -> PaperOrderSnapshot:
         row = self.connection.execute(
@@ -2132,14 +2202,11 @@ class ConservativePaperExecutionAdapter:
                 state="CLOSE_PENDING",
                 reason=f"close_unresolved:{result.reason}",
             )
-        final_event_id = _canonical_sha256(
-            {
-                "intent_id": order.intent_id,
-                "stage": "execution",
-                "execution_time_ms": int(execution_time_ms),
-                "book_sha256": snapshot.source_payload_sha256,
-                "state": result.state,
-            }
+        final_event_id = _aggressive_execution_event_id(
+            order.intent_id,
+            int(execution_time_ms),
+            snapshot.source_payload_sha256,
+            result.state,
         )
         self.journal.transition(
             order.intent_id,

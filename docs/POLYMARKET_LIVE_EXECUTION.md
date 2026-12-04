@@ -472,6 +472,25 @@ evidence and separate reconciliation.
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)
 
+#### Inspect an opening after a lost response
+
+Use the original database and replay run. Select the position ID supplied
+with the original opening or its exact opening intent ID.
+
+```powershell
+simple-ai-trading polymarket-paper --database "<paper-database>" --run-id "<original-run>" --action status --position-id "<original-position-id>" --json
+```
+
+`operation.opening_receipt` contains the original order and execution
+totals, the current lifecycle state, remaining quantity, and any official
+settlement. The decision and execution book IDs identify the retained
+replay evidence. The execution receipt has its own journal event ID and
+digest. A settled or reconciled opening remains inspectable. Status can
+return exit code 2 when the journal still blocks new openings.
+[Opening receipt verification](review/2026-12-02/runtime-architecture/review.md#inspect-a-retained-polymarket-paper-opening)
+
+#### Settle retained inventory
+
 Use the original paper database, replay run, opening intent and official
 resolution event. The command returns the same paper receipt when those
 identifiers are repeated after a committed settlement, including after the

@@ -7441,7 +7441,29 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
             elif action != "status":
                 raise ValueError(f"unsupported Polymarket paper action: {action}")
 
-            reconciliation, paper_positions = broker.position_snapshot()
+            opening_receipt = None
+            opening_id = getattr(args, "opening_intent_id", None)
+            position_id = getattr(args, "position_id", None)
+            if action == "status" and (
+                opening_id is not None or position_id is not None
+            ):
+                from .paper_execution import paper_intent_id
+
+                if opening_id is not None and position_id is not None:
+                    raise ValueError(
+                        "select --opening-intent-id or --position-id for status"
+                    )
+                inspection_id = (
+                    required("opening_intent_id")
+                    if opening_id is not None
+                    else paper_intent_id(broker.venue, required("position_id"), "open")
+                )
+                reconciliation, paper_positions, opening_receipt = (
+                    broker.inspect_opening(inspection_id)
+                )
+                operation["opening_receipt"] = asdict(opening_receipt)
+            else:
+                reconciliation, paper_positions = broker.position_snapshot()
             payload = {
                 "run_id": broker.replay.run_id,
                 "control": coordinator.status(),
@@ -7484,6 +7506,14 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                 f"action={action} run={payload['run_id']} "
                 f"can_open={report['can_open']} can_close={report['can_close']} "
                 f"positions={len(payload['positions'])}"
+            )
+        if opening_receipt is not None:
+            execution = opening_receipt.execution.snapshot
+            print(
+                f"opening_intent_id={opening_receipt.intent.intent_id} "
+                f"execution_state={execution.state} "
+                f"filled_quantity={execution.cumulative_filled_quantity} "
+                f"remaining_quantity={opening_receipt.remaining_quantity}"
             )
     if model_run_succeeded is not None:
         return 0 if model_run_succeeded else 2

@@ -23,8 +23,11 @@ from .autonomous import (
 from .paper_execution import (
     PaperExecutionResult,
     PaperInventory,
+    PaperInventorySettlement,
+    PaperOrderExecutionReceipt,
     PaperOrderIntent,
     PaperOrderJournal,
+    PaperOrderSnapshot,
     PaperReconciliationReport,
     PolymarketPaperExecutionAdapter,
     _PAPER_QUOTE_CONTEXT,
@@ -85,6 +88,20 @@ class PolymarketPaperPosition:
     opened_at_ms: int
     decision_event_id: str
     execution_event_id: str
+
+
+@dataclass(frozen=True)
+class PolymarketPaperOpeningReceipt:
+    """Original opening evidence and its current outcome in one snapshot."""
+
+    intent: PaperOrderIntent
+    run_id: str
+    decision_event_id: str
+    execution_event_id: str
+    execution: PaperOrderExecutionReceipt
+    current: PaperOrderSnapshot
+    remaining_quantity: Decimal
+    settlement: PaperInventorySettlement | None
 
 
 @dataclass(frozen=True)
@@ -1247,6 +1264,86 @@ class PolymarketPaperBroker:
                 f"Polymarket paper positions are not reconcilable: {reconciliation.asdict()}"
             )
         return positions
+
+    def inspect_opening(
+        self, opening_intent_id: str
+    ) -> tuple[
+        PolymarketPaperReconciliation,
+        tuple[PolymarketPaperPosition, ...],
+        PolymarketPaperOpeningReceipt,
+    ]:
+        """Read the original opening receipt and current paper status.
+
+        Args:
+            opening_intent_id: Original bot-owned opening from this replay.
+
+        Returns:
+            Reconciliation, open positions and the selected opening receipt,
+            including an official settlement when one exists.
+
+        Raises:
+            KeyError: The intent does not exist.
+            ValueError: Reconciliation, ownership or execution evidence conflicts.
+            duckdb.Error: The database snapshot could not be verified.
+        """
+        with self._read_snapshot():
+            reconciliation, positions = self.position_snapshot()
+            if not reconciliation.ok:
+                raise ValueError(
+                    "Polymarket paper opening evidence is not reconcilable"
+                )
+            intent = self.journal.intent(opening_intent_id)
+            if (
+                intent.venue != self.venue
+                or intent.side != "BUY"
+                or intent.parent_inventory_id
+            ):
+                raise ValueError("intent is not a Polymarket paper opening")
+            context = (
+                self.store.connect()
+                .execute(
+                    """
+                SELECT run_id, decision_event_id, execution_event_id,
+                       execution_snapshot_sha256
+                FROM polymarket_paper_order_context WHERE intent_id = ?
+                """,
+                    [intent.intent_id],
+                )
+                .fetchone()
+            )
+            if context is None or context[0] != self.replay.run_id:
+                raise ValueError("paper opening belongs to another recorder run")
+            execution = self.journal.execution_receipt(intent.intent_id)
+            if execution.source_payload_sha256 != context[3]:
+                raise ValueError(
+                    "paper opening execution disagrees with replay context"
+                )
+            remaining = next(
+                (
+                    item.remaining_quantity
+                    for item in reconciliation.journal.inventory
+                    if item.opening_intent_id == intent.intent_id
+                ),
+                Decimal("0"),
+            )
+            try:
+                settlement = self.journal.settlement(intent.intent_id)
+            except KeyError:
+                settlement = None
+            return (
+                reconciliation,
+                positions,
+                PolymarketPaperOpeningReceipt(
+                    intent=intent,
+                    run_id=str(context[0]),
+                    decision_event_id=str(context[1]),
+                    execution_event_id=str(context[2]),
+                    execution=execution,
+                    current=self.journal.current(intent.intent_id),
+                    remaining_quantity=remaining,
+                    settlement=settlement,
+                ),
+            )
 
     def stop_all_positions(
         self,

@@ -21,6 +21,7 @@ from simple_ai_trading import (
 )
 from simple_ai_trading.autonomous_control import AutonomousControl
 from simple_ai_trading.command_contract import command_specs
+from simple_ai_trading.paper_execution import PaperOrderTransition, paper_intent_id
 from simple_ai_trading.polymarket import parse_polymarket_five_minute_market
 from simple_ai_trading.polymarket_action_value import (
     build_polymarket_action_value_dataset,
@@ -5166,8 +5167,158 @@ def test_polymarket_paper_positions_project_the_original_view_during_settlement(
             broker._position(position.opening_intent_id)
 
 
+@pytest.mark.parametrize("settled", [False, True])
+def test_polymarket_paper_cli_recovers_an_opening_after_response_loss(
+    tmp_path, monkeypatch, capsys, settled
+):
+    database = tmp_path / "paper-lost-opening.duckdb"
+    run_id = "paper-lost-opening"
+    position_id = "opening-without-a-response"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        write = broker._write_at_revision
+
+        @contextmanager
+        def lose_response_after_commit(revision):
+            with write(revision):
+                yield
+            raise RuntimeError("synthetic lost opening response")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(broker, "_write_at_revision", lose_response_after_commit)
+            with pytest.raises(RuntimeError, match="lost opening response"):
+                broker.open_position(
+                    position_id=position_id,
+                    decision=broker.replay.books[0],
+                    outcome="Up",
+                    quantity="5",
+                    maximum_price="0.50",
+                    submission_latency_ms=5,
+                )
+        (position,) = broker.positions()
+        opening_id = position.opening_intent_id
+        execution = broker.journal.current(opening_id)
+        if settled:
+            broker.settle_position(
+                opening_intent_id=opening_id,
+                resolution=broker.replay.resolutions[0],
+            )
+        revision = broker._write_revision()
+
+    args = ["polymarket-paper", "--database", str(database), "--run-id", run_id]
+    assert cli.main([*args, "--position-id", position_id, "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    receipt = status["operation"]["opening_receipt"]
+    assert receipt["intent"]["intent_id"] == opening_id
+    assert receipt["execution"]["snapshot"]["event_sha256"] == execution.event_sha256
+    assert receipt["execution"]["snapshot"]["cumulative_filled_quantity"] == "5"
+    assert receipt["remaining_quantity"] == ("0" if settled else "5")
+    assert (receipt["settlement"] is not None) == settled
+    assert len(status["positions"]) == (0 if settled else 1)
+    assert cli.main([*args, "--opening-intent-id", opening_id, "--json"]) == 0
+    assert (
+        json.loads(capsys.readouterr().out)["operation"]["opening_receipt"] == receipt
+    )
+    assert cli.main([*args, "--position-id", position_id]) == 0
+    assert f"opening_intent_id={opening_id}" in capsys.readouterr().out
+    assert (
+        cli.main(
+            [*args, "--opening-intent-id", opening_id, "--position-id", position_id]
+        )
+        == 2
+    )
+    assert "select --opening-intent-id or --position-id" in capsys.readouterr().err
+    assert cli.main([*args, "--position-id", "unknown-opening"]) == 2
+    assert "unknown paper intent" in capsys.readouterr().err
+    with PolymarketPaperBroker(database, run_id=run_id) as reopened:
+        assert reopened._write_revision() == revision
+        assert len(reopened.reconcile().journal.inventory) == 1
+        original_execution = reopened.journal.execution_receipt
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                reopened.journal,
+                "execution_receipt",
+                lambda intent_id: replace(
+                    original_execution(intent_id), source_payload_sha256="0" * 64
+                ),
+            )
+            with pytest.raises(
+                ValueError, match="execution disagrees with replay context"
+            ):
+                reopened.inspect_opening(opening_id)
+        if not settled:
+            close, _ = reopened.close_position(
+                opening_intent_id=opening_id,
+                decision=reopened.replay.books[2],
+                minimum_price="0.490",
+                submission_latency_ms=5,
+            )
+            assert close is not None
+            with pytest.raises(ValueError, match="not a Polymarket paper opening"):
+                reopened.inspect_opening(close.closing_intent_id)
+
+
+def test_polymarket_opening_receipt_preserves_original_unknown_after_reconciliation(
+    tmp_path, capsys
+):
+    database = tmp_path / "paper-resolved-unknown.duckdb"
+    run_id = "paper-resolved-unknown"
+    position_id = "reconciled-no-fill"
+    opening_id = paper_intent_id("polymarket", position_id, "open")
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        position, execution = broker.open_position(
+            position_id=position_id,
+            decision=broker.replay.books[-1],
+            outcome="Up",
+            quantity="5",
+            maximum_price="0.50",
+            submission_latency_ms=5,
+        )
+        assert position is None
+        assert execution.state == "UNKNOWN"
+        original = broker.journal.current(opening_id)
+        finalized = broker.journal.transition(
+            opening_id,
+            PaperOrderTransition(
+                event_id="original-order-no-fill-confirmed",
+                state="CANCELLED",
+                occurred_at_ms=original.occurred_at_ms + 1,
+                reason="no fill confirmed",
+                source="reconciliation",
+            ),
+        )
+    assert (
+        cli.main(
+            [
+                "polymarket-paper",
+                "--database",
+                str(database),
+                "--run-id",
+                run_id,
+                "--position-id",
+                position_id,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    receipt = json.loads(capsys.readouterr().out)["operation"]["opening_receipt"]
+    assert receipt["execution"]["snapshot"]["state"] == "UNKNOWN"
+    assert receipt["execution"]["snapshot"]["event_sha256"] == original.event_sha256
+    assert receipt["current"]["state"] == "CANCELLED"
+    assert receipt["current"]["event_sha256"] == finalized.event_sha256
+    assert receipt["remaining_quantity"] == "0"
+    assert receipt["settlement"] is None
+
+
+@pytest.mark.parametrize("inspect_receipt", [False, True])
 def test_polymarket_paper_cli_reports_positions_from_its_reconciliation_snapshot(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, inspect_receipt
 ):
     database = tmp_path / "paper-cli-snapshot.duckdb"
     run_id = "paper-cli-snapshot"
@@ -5213,16 +5364,24 @@ def test_polymarket_paper_cli_reports_positions_from_its_reconciliation_snapshot
             run_id,
             "--json",
         ]
+        if inspect_receipt:
+            args.extend(["--opening-intent-id", position.opening_intent_id])
         assert cli.main(args) == 0
         initial = json.loads(capsys.readouterr().out)
         assert initial["reconciliation"]["journal"]["open_inventory_count"] == 1
         assert [item["opening_intent_id"] for item in initial["positions"]] == [
             position.opening_intent_id
         ]
+        if inspect_receipt:
+            assert initial["operation"]["opening_receipt"]["remaining_quantity"] == "5"
+            assert initial["operation"]["opening_receipt"]["settlement"] is None
         assert cli.main(args) == 0
         later = json.loads(capsys.readouterr().out)
         assert later["reconciliation"]["journal"]["open_inventory_count"] == 0
         assert later["positions"] == []
+        if inspect_receipt:
+            assert later["operation"]["opening_receipt"]["remaining_quantity"] == "0"
+            assert later["operation"]["opening_receipt"]["settlement"] is not None
 
 
 @pytest.mark.parametrize(
@@ -6152,6 +6311,8 @@ def test_settled_historical_run_remains_reconcilable_in_later_run(
         assert reconciliation.can_open is True
         assert reconciliation.can_close is True
         assert broker.positions() == ()
+        with pytest.raises(ValueError, match="belongs to another recorder run"):
+            broker.inspect_opening(position.opening_intent_id)
 
 
 def test_active_historical_run_blocks_later_run(tmp_path) -> None:
@@ -6183,6 +6344,8 @@ def test_active_historical_run_blocks_later_run(tmp_path) -> None:
             error.startswith("active_paper_context_run_mismatch:")
             for error in reconciliation.context_errors
         )
+        with pytest.raises(ValueError, match="opening evidence is not reconcilable"):
+            broker.inspect_opening(position.opening_intent_id)
 
 
 def test_partial_close_dust_remains_owned_until_official_settlement(tmp_path) -> None:

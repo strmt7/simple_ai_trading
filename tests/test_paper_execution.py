@@ -137,6 +137,36 @@ def test_journal_keeps_the_commit_conflict_and_reuses_the_connection() -> None:
             assert writer.integrity_errors() == ()
 
 
+def test_journal_execution_receipt_requires_the_original_simulator_event() -> None:
+    with duckdb.connect(":memory:") as connection:
+        journal = PaperOrderJournal(connection)
+        intent = _intent()
+        journal.record_intent(intent)
+        with pytest.raises(ValueError, match="no matching original execution event"):
+            journal.execution_receipt(intent.intent_id)
+
+        for event_id, state, occurred_at_ms in (
+            ("submission", "SUBMITTED", 1_100),
+            ("unrelated-execution-event", "CANCELLED", 1_200),
+        ):
+            journal.transition(
+                intent.intent_id,
+                _transition(
+                    event_id,
+                    state,
+                    occurred_at_ms,
+                    source="simulator",
+                    source_event_id=SOURCE_SHA,
+                    source_payload_sha256=SOURCE_SHA,
+                ),
+            )
+        assert journal.integrity_errors() == ()
+        with pytest.raises(
+            ValueError, match="execution event has inconsistent evidence"
+        ):
+            journal.execution_receipt(intent.intent_id)
+
+
 def test_journal_rejects_mutated_idempotency_key_and_overfill() -> None:
     connection = duckdb.connect(":memory:")
     journal = PaperOrderJournal(connection)

@@ -462,6 +462,10 @@ def register_polymarket_parsers(
             "Strict gap-free replay is the default. This command has no authenticated "
             "or live-money order path."
         ),
+        epilog=(
+            "For status, select --position-id or --opening-intent-id to inspect "
+            "the retained opening receipt from the original replay."
+        ),
     )
     parser_polymarket_paper.add_argument(
         "--database", default="data/polymarket-paper.duckdb"
