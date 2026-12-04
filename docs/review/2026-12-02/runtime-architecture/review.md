@@ -2862,3 +2862,32 @@ distribution matched 617 application modules.
 | Installed entrypoint blob | `3fc6672dc7e23fd18315a369ef86ca5205ec76aa` |
 | Offline wheel | `76c971e456154caa0f7e95c0cfc7562a61127368c92ff5495dc4d63e06b25865` |
 | Offline source archive | `d0e7746f63872cfef24f286961d32f0ecf9e3e7bbebba0d6143d559d2a114521` |
+
+## Check native metadata before CPU verification
+
+The CPU run at `38069467` completed 12,521 cases with 12,430 passes,
+80 skips, 11 failures and zero errors. Eight failing case identities
+matched the prior original-input checkpoint. The three other failures
+came from the generated Windows header retaining the previous API-budget
+usage and parser digest.
+[Original-input checkpoint](../historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint)
+
+Regeneration changed the parser digest and the API-budget usage line
+for its mutually exclusive flags. The generator now has a `--check`
+option. CI invokes it before the full Python suite.
+
+1. Check the stale header before regenerating. Verify exit status one
+   and identical header bytes. Check a missing header and verify its
+   proposed directory stays absent.
+2. Generate from the current parser. Verify exact matches on Python
+   3.11, 3.13 and 3.14 and compile the header as C++20.
+3. Rerun the original three native-contract failures with their
+   operator and startup controls. The focused run passed 141 tests
+   with zero failures, errors or skips.
+
+| Verified source or artifact | SHA-256 |
+| --- | --- |
+| Integrated JUnit before regeneration | `568cefb5d0f7194416fd8a87146a7c6af31ea0937748ae7826bb6da36d9b96a6` |
+| Focused JUnit after regeneration | `4f761aded90e8cf2bfecd92f93a774fd865f3bb9a669b64d5a81322d09a9ad2a` |
+| Generated native header | `03a86d1f5692218f85e5a3c0629b91a2562f577efe501a72ddda558acf75539d` |
+| Installed parser contract | `7f5c60565d74acc06e84eb0adde44f007a2e54e65bd3c9e29e27018d39dd8d18` |

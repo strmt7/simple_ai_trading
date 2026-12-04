@@ -74,6 +74,12 @@ Primary documentation identifies a linked SQLite version and checkpoint
 qualification step for the installed runtime control store.
 [Architecture review](review/2026-12-02/runtime-architecture/review.md) · [Primary-source research](review/2026-12-02/runtime-architecture/research.md)
 
+The later CPU run at `38069467` added three native header failures to
+the eight original-input cases. Regeneration repaired all three in the
+141-test affected scope. CI now runs the generated-contract check before
+the full Python suite.
+[Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
+
 The same checkpoint's documentation inventory found 4,994 named function
 and method candidates across 608 application modules. Of these, 3,287 had
 no docstring, 2,941 accepted arguments without an `Args` section and

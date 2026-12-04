@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import sys
 from typing import Iterable
@@ -34,7 +35,22 @@ def _default_string(value: object) -> str:
     return str(value)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    """Generate or verify the native metadata for the installed CLI parser.
+
+    Args:
+        argv: Command-line arguments, or None to read the process arguments.
+
+    Returns:
+        Zero for a successful generation or match, or one for a stale header.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify the retained header matches the CLI parser",
+    )
+    args = parser.parse_args(argv)
     root = _repo_root()
     sys.path.insert(0, str(root / "src"))
     from simple_ai_trading.command_contract import (  # noqa: PLC0415
@@ -44,7 +60,6 @@ def main() -> int:
     )
 
     out = root / "native" / "windows" / "generated" / "command_contract.hpp"
-    out.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "#pragma once",
         "",
@@ -130,7 +145,22 @@ def main() -> int:
         "} // namespace simple_ai_trading::native_contract",
         "",
     ])
-    out.write_text("\n".join(lines), encoding="utf-8")
+    expected = "\n".join(lines)
+    if args.check:
+        try:
+            retained = out.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            retained = ""
+        if retained != expected:
+            print(
+                "Native command contract is stale. Run tools/generate_windows_contract.py.",
+                file=sys.stderr,
+            )
+            return 1
+        print("Native command contract matches the CLI parser.")
+        return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(expected, encoding="utf-8")
     print(out)
     return 0
 

@@ -61,6 +61,9 @@ jobs:
       - name: Audit financial terminology
         run: uv run --locked python tools/audit_financial_terminology.py
 
+      - name: Verify the generated native command contract
+        run: uv run --no-sync python tools/generate_windows_contract.py --check
+
       - name: Fetch original research test history
         run: uv run --no-sync python -m tools.prepare_test_history
 

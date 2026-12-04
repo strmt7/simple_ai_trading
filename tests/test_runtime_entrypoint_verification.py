@@ -27,6 +27,30 @@ def test_runtime_entrypoint_matches_source_parser_and_launcher() -> None:
     assert Path(str(report["launcher"])).is_file()
 
 
+def test_native_command_contract_check_preserves_missing_and_stale_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from tools import generate_windows_contract
+
+    monkeypatch.setattr(generate_windows_contract, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    header = tmp_path / "native" / "windows" / "generated" / "command_contract.hpp"
+    assert generate_windows_contract.main(["--check"]) == 1
+    assert not header.parent.exists()
+    assert "Native command contract is stale" in capsys.readouterr().err
+
+    header.parent.mkdir(parents=True)
+    header.write_bytes(b"stale header\n")
+    assert generate_windows_contract.main(["--check"]) == 1
+    assert header.read_bytes() == b"stale header\n"
+    assert generate_windows_contract.main([]) == 0
+    generated = header.read_bytes()
+    assert generate_windows_contract.main(["--check"]) == 0
+    assert header.read_bytes() == generated
+
+
 def test_runtime_parser_discovery_skips_numerical_handlers() -> None:
     code = """
 from simple_ai_trading import entrypoint

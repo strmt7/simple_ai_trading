@@ -56,6 +56,14 @@ Use the existing isolated accelerator launcher for GPU-specific work; the base
 locked environment is not proof that an optional GPU backend is enabled.
 Launcher and native-interface changes also require platform-specific smoke and
 shared-command-contract checks.
+Regenerate the Windows command header after CLI parser changes, including
+usage text and option groups. Use the same command with `--check` to verify
+the retained header without rewriting it.
+
+```bash
+uv run --locked --group test python tools/generate_windows_contract.py
+uv run --locked --group test python tools/generate_windows_contract.py --check
+```
 
 ## Codebase consistency standard
 
