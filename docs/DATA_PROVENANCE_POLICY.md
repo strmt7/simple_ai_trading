@@ -153,6 +153,11 @@ exact reader. Snapshot capture retains the recorded integer time when valid
 and uses its local fallback when the preferred exchange clock is malformed.
 [Market timestamp verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-rest-candle-and-snapshot-clocks)
 
+Candle normalization validates integer clocks and trade counts together
+with finite prices and nonnegative volume fields. A malformed duplicate
+cannot replace a valid earlier candle for the same open time.
+[Candle field verification](review/2026-12-04/market-coverage-evidence/review.md#validate-native-candle-fields-before-storage)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

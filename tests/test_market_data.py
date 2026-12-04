@@ -2,6 +2,7 @@
 
 import json
 import os
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +44,31 @@ def test_clean_candles_sorts_dedupes_invalid_and_unclosed() -> None:
 
     assert [c.open_time for c in cleaned] == [0, 60_000]
     assert cleaned[-1].close == 101.0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("open_time", 0.5),
+        ("close_time", 60_000.5),
+        ("open_time", False),
+        ("trade_count", 1.25),
+        ("trade_count", -1),
+        ("trade_count", 2**63),
+        ("quote_volume", float("nan")),
+        ("quote_volume", "invalid"),
+        ("taker_buy_base_volume", -1.0),
+        ("taker_buy_quote_volume", float("inf")),
+    ],
+)
+def test_clean_candles_rejects_invalid_clocks_counts_and_auxiliary_volumes(
+    field: str, value: object
+) -> None:
+    original = _candle(0)
+    invalid = replace(original, **{field: value})
+
+    assert clean_candles([invalid], now_ms=120_000) == []
+    assert clean_candles([original, invalid], now_ms=120_000) == [original]
 
 
 def test_sync_market_data_rejects_non_major_symbol_before_io(tmp_path) -> None:

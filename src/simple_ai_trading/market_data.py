@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from numbers import Integral
 
 _MIN_MARKET_INTEGER = -(1 << 63)
 _MAX_MARKET_INTEGER = (1 << 63) - 1
@@ -60,22 +61,50 @@ def parse_market_integer(value: object, *, field: str = "market integer") -> int
 
 
 def _is_valid_ohlcv(candle: Candle) -> bool:
-    values = (candle.open, candle.high, candle.low, candle.close, candle.volume)
-    if not all(math.isfinite(float(value)) for value in values):
+    """Check the clock, prices, volumes and trade count of a candle.
+
+    Args:
+        candle: Candle proposed for market-data normalization.
+
+    Returns:
+        True when every stored field is valid for a retained candle.
+    """
+    open_time, close_time, trade_count = (
+        candle.open_time,
+        candle.close_time,
+        candle.trade_count,
+    )
+    if not (
+        type(open_time) is int and type(close_time) is int and type(trade_count) is int
+    ):
+        if any(
+            isinstance(value, bool) or not isinstance(value, Integral)
+            for value in (open_time, close_time, trade_count)
+        ):
+            return False
+    if (
+        not 0 <= open_time <= close_time <= _MAX_MARKET_INTEGER
+        or not 0 <= trade_count <= _MAX_MARKET_INTEGER
+    ):
         return False
-    if candle.open <= 0.0 or candle.high <= 0.0 or candle.low <= 0.0 or candle.close <= 0.0:
+    prices = (candle.open, candle.high, candle.low, candle.close)
+    volumes = (
+        candle.volume,
+        candle.quote_volume,
+        candle.taker_buy_base_volume,
+        candle.taker_buy_quote_volume,
+    )
+    try:
+        values = prices + volumes
+        if bool in map(type, values) or not all(map(math.isfinite, values)):
+            return False
+        return (
+            0.0 < candle.low <= candle.open <= candle.high
+            and candle.low <= candle.close <= candle.high
+            and min(volumes) >= 0.0
+        )
+    except (TypeError, ValueError, OverflowError):
         return False
-    if candle.volume < 0.0 or candle.open_time < 0 or candle.close_time < 0:
-        return False
-    if candle.close_time < candle.open_time:
-        return False
-    if candle.low > candle.high:
-        return False
-    if not (candle.low <= candle.open <= candle.high):
-        return False
-    if not (candle.low <= candle.close <= candle.high):
-        return False
-    return True
 
 
 def clean_candles(
@@ -84,7 +113,7 @@ def clean_candles(
     now_ms: int | None = None,
     drop_unclosed: bool = True,
 ) -> list[Candle]:
-    """Return sorted, deduplicated, fully closed, valid candles.
+    """Return sorted, deduplicated candles with valid market-data fields.
 
     Duplicate open times can appear when pages overlap or a live fetch includes
     a mutable in-progress kline. Keeping the last valid row for each open time

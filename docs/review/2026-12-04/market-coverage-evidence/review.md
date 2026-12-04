@@ -451,3 +451,30 @@ distribution. The verified REST section has SHA-256
 | Archive parser blob | `ebbdeacb5ccbe872d6cd62c515fd90fc7d95c03c` |
 | Snapshot downloader blob | `e20f13883fe9a83896283845db6bfd56951ccbf6` |
 | REST adapter blob | `420558428ba2066937d17e18e13eeca1daa6a1a4` |
+
+## Validate native candle fields before storage
+
+Candle normalization checks the open and close clocks, trade count, prices
+and all native volume fields before retaining a row. It preserves valid
+zero-volume candles and keeps the last valid row for a duplicate open time.
+
+1. Retain one valid candle and try to replace it with a fractional clock or
+   trade count, a nonfinite quote volume, or a negative taker volume.
+2. Verify malformed rows are excluded and the valid duplicate remains.
+3. Rerun the same input through candle ingestion, the backtest panel and the
+   model preparation tests to verify their accepted fixtures retain coverage.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+all 277 tests. All 14 changed executable lines were covered. The built
+wheel matched 615 application modules from the source distribution.
+
+On 150,000 synthetic valid candles, normalized records matched field for
+field. Median runtime across five calls on this host was 120.14 ms before
+the additional checks and 155.30 ms with all checks enabled.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `d7cab9ae25f5145d6adeac269d87e620d2ae78eeff71bab240d62bed969b22e2` |
+| Source distribution SHA-256 | `a27de0123655179d34d34de424252e20c67f3fab8b9583e0c3d4180527a25255` |
+| Market-data normalization blob | `9089d803815c800c4113a2c5c0997b73c32f9fe4` |
+| Candle validation performance receipt | `867b44cf9a905cb3a5548852ccedb3af41d02e7ebbca21a0c33d136bbeb0fcbb` |
