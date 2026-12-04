@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 import hashlib
+from itertools import groupby
 import json
 import re
 
@@ -20,6 +21,7 @@ from .polymarket_live import (
 
 _DAY_MS = 86_400_000
 _CONDITION_ID = re.compile(r"^0x[0-9a-f]{64}$")
+_RISK_DECIMAL_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN)
 
 
 def _decimal(value: object, *, name: str) -> Decimal:
@@ -159,6 +161,11 @@ class PolymarketLiveRiskState:
     risk_state_sha256: str = ""
 
     def __post_init__(self) -> None:
+        with localcontext(_RISK_DECIMAL_CONTEXT):
+            self._validate()
+
+    def _validate(self) -> None:
+        """Validate and bind the reported cash values to the risk-state identity."""
         condition = str(self.condition_id or "").strip().lower()
         if _CONDITION_ID.fullmatch(condition) is None:
             raise ValueError("Polymarket live risk condition is invalid")
@@ -424,6 +431,17 @@ class PolymarketLiveRiskService:
     def opening_approval(
         self, state: PolymarketLiveRiskState
     ) -> PolymarketOpeningApproval:
+        """Bind the approved risk state to the current cached portfolio evidence.
+
+        Args:
+            state: Risk state returned by the portfolio capture.
+
+        Returns:
+            Approval with the verified ledger revision and owned cost basis.
+
+        Raises:
+            PolymarketLiveBlocked: The current evidence cannot support opening.
+        """
         evidence = self._cache
         if (
             evidence is None
@@ -434,13 +452,14 @@ class PolymarketLiveRiskService:
             raise PolymarketLiveBlocked(
                 "Polymarket opening requires current portfolio approval"
             )
-        owned_cost_basis = sum(
-            (
-                item.up_cost_basis_quote + item.down_cost_basis_quote
-                for item in evidence.accountings
-            ),
-            start=Decimal("0"),
-        )
+        with localcontext(_RISK_DECIMAL_CONTEXT):
+            owned_cost_basis = sum(
+                (
+                    item.up_cost_basis_quote + item.down_cost_basis_quote
+                    for item in evidence.accountings
+                ),
+                start=Decimal("0"),
+            )
         return PolymarketOpeningApproval(
             evidence.revision, self.risk_capital_quote, owned_cost_basis
         )
@@ -465,13 +484,46 @@ class PolymarketLiveRiskService:
         *,
         observed_at_ms: int,
     ) -> PolymarketLiveRiskCapture:
+        """Evaluate opening headroom at the supplied cash observation time.
+
+        Args:
+            condition_id: Polymarket condition whose inventory is evaluated.
+            observed_at_ms: Positive exact UTC epoch milliseconds for the decision.
+
+        Returns:
+            Risk state and condition accounting from the same ledger snapshot.
+
+        Raises:
+            ValueError: The condition or observation clock is invalid.
+            PolymarketLiveBlocked: The ledger or the cash observation is unqualified.
+        """
         condition = str(condition_id or "").strip().lower()
         if _CONDITION_ID.fullmatch(condition) is None:
             raise ValueError("Polymarket live risk condition is invalid")
-        observed = int(observed_at_ms)
-        if observed <= 0:
+        if type(observed_at_ms) is not int or observed_at_ms <= 0:
             raise ValueError("Polymarket live risk observation time is invalid")
+        with localcontext(_RISK_DECIMAL_CONTEXT):
+            return self._capture_verified_snapshot(condition, observed_at_ms)
+
+    def _capture_verified_snapshot(
+        self,
+        condition: str,
+        observed: int,
+    ) -> PolymarketLiveRiskCapture:
+        """Build a cash risk state inside the service's decimal context.
+
+        Args:
+            condition: Validated Polymarket condition identifier.
+            observed: Validated observation clock in UTC milliseconds.
+
+        Returns:
+            Risk state and inventory from one verified ledger revision.
+        """
         evidence = self._load_evidence()
+        if evidence.events and evidence.events[-1].observed_at_ms > observed:
+            raise PolymarketLiveBlocked(
+                "Polymarket risk observation predates verified cash settlement"
+            )
         accounting_by_condition = {
             item.condition_id: item for item in evidence.accountings
         }
@@ -500,9 +552,16 @@ class PolymarketLiveRiskService:
         )
         equity = self.risk_capital_quote
         peak = equity
-        for event in evidence.events:
-            equity += event.pnl_quote
-            peak = max(peak, equity)
+        for _, group in groupby(
+            evidence.events, key=lambda event: event.observed_at_ms
+        ):
+            gain = loss = Decimal("0")
+            for event in group:
+                gain += max(Decimal("0"), event.pnl_quote)
+                loss += min(Decimal("0"), event.pnl_quote)
+            # A shared observation clock leaves the intra-group order unresolved.
+            peak = max(peak, equity + gain)
+            equity += gain + loss
         drawdown_quote = max(Decimal("0"), peak - equity)
         drawdown_fraction = drawdown_quote / self.risk_capital_quote
 
@@ -518,19 +577,23 @@ class PolymarketLiveRiskService:
             )
         consecutive = 0
         cooldown_until = 0
-        for realized_condition in sorted(
-            condition_pnl,
-            key=lambda item: (condition_time[item], item),
+        ordered_conditions = sorted(condition_pnl, key=condition_time.__getitem__)
+        for observed_ms, group in groupby(
+            ordered_conditions,
+            key=condition_time.__getitem__,
         ):
-            if condition_pnl[realized_condition] < 0:
-                consecutive += 1
-                if consecutive >= 2:
-                    cooldown_until = (
-                        condition_time[realized_condition]
-                        + self.profile.loss_cluster_cooldown_minutes * 60_000
-                    )
-            else:
-                consecutive = 0
+            losses = nonlosses = 0
+            for condition_name in group:
+                if condition_pnl[condition_name] < 0:
+                    losses += 1
+                else:
+                    nonlosses += 1
+            if losses and consecutive + losses >= 2:
+                cooldown_until = (
+                    observed_ms + self.profile.loss_cluster_cooldown_minutes * 60_000
+                )
+            # The largest trailing streak puts every same-time nonloss first.
+            consecutive = losses if nonlosses else consecutive + losses
 
         event_cap = (
             self.risk_capital_quote * self.profile.maximum_event_loss_capital_fraction

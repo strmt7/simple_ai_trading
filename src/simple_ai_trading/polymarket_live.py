@@ -1169,7 +1169,7 @@ class PolymarketRealizedPnlEvent:
 
 @dataclass(frozen=True, slots=True)
 class PolymarketLedgerRiskEvidence:
-    """Accounting evidence and audit revision from the same ledger snapshot."""
+    """Verified revision, inventory accounting and time-ordered cash events."""
 
     revision: PolymarketLedgerRevision
     accountings: tuple[PolymarketConditionAccounting, ...]
@@ -3391,7 +3391,18 @@ class PolymarketLiveOrderLedger:
     def risk_evidence(
         self, *, unchanged_since: PolymarketLedgerRevision | None = None
     ) -> PolymarketLedgerRiskEvidence | None:
-        """Verify once and read exact accounting at the validated audit tip."""
+        """Verify one ledger snapshot and read its risk accounting.
+
+        Args:
+            unchanged_since: Previously verified revision held by the caller.
+
+        Returns:
+            Inventory and realized events ordered by observation time, or None
+            when the newly verified audit revision matches unchanged_since.
+
+        Raises:
+            PolymarketLiveError: The ledger or its accounting cannot be verified.
+        """
         with closing(self._connect(read_snapshot=True)) as connection:
             revision = self._revision(connection)
             if revision == unchanged_since:

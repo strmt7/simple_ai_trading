@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import closing
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import hashlib
 import json
 from pathlib import Path
@@ -20,6 +20,7 @@ from simple_ai_trading.polymarket_live import (
     PolymarketCloseQuote,
     PolymarketConditionAccounting,
     PolymarketFundingPreflight,
+    PolymarketLedgerRiskEvidence,
     PolymarketLiveBlocked,
     PolymarketLiveCoordinator,
     PolymarketLiveError,
@@ -32,6 +33,7 @@ from simple_ai_trading.polymarket_live import (
     PolymarketOwnedLot,
     PolymarketPreparedOrder,
     PolymarketReconciliation,
+    PolymarketRealizedPnlEvent,
     PolymarketRemoteFill,
     PolymarketRemoteOrder,
     PolymarketRemotePosition,
@@ -511,6 +513,85 @@ def test_condition_accounting_rebuilds_cumulative_realized_event_loss(
     assert realized[0].consumed_cost_basis_quote == Decimal("1.02")
     assert realized[0].pnl_quote == Decimal("-0.23")
     assert ledger.revision().sequence > 0
+
+    service = PolymarketLiveRiskService(ledger, risk_capital_quote=Decimal("1000"))
+    settlement_ms = realized[0].observed_at_ms
+    with pytest.raises(
+        PolymarketLiveBlocked, match="predates verified cash settlement"
+    ):
+        service.capture(MARKET_ID, observed_at_ms=settlement_ms - 1)
+    capture = service.capture(MARKET_ID, observed_at_ms=settlement_ms)
+    assert capture.state.daily_realized_pnl_quote == Decimal("-0.23")
+    assert capture.state.ledger_revision == ledger.revision()
+    assert capture.state.drawdown_capital_fraction == Decimal("0.00023")
+    with localcontext() as context:
+        context.prec = 3
+        independent_reader = PolymarketLiveRiskService(
+            ledger,
+            risk_capital_quote=Decimal("1000"),
+        )
+        assert (
+            independent_reader.capture(MARKET_ID, observed_at_ms=settlement_ms)
+            == capture
+        )
+        assert replace(capture.state) == capture.state
+
+
+@pytest.mark.parametrize("clock", [True, 1.5, "1", 0])
+def test_live_risk_requires_an_exact_positive_observation_clock(tmp_path, clock):
+    ledger = PolymarketLiveOrderLedger(tmp_path / "live-risk.sqlite3")
+    service = PolymarketLiveRiskService(ledger, risk_capital_quote=Decimal("1000"))
+    with pytest.raises(ValueError, match="observation time is invalid"):
+        service.capture(MARKET_ID, observed_at_ms=clock)
+
+
+def _capture_same_time_pnl(tmp_path, monkeypatch, cash_amounts):
+    ledger = PolymarketLiveOrderLedger(tmp_path / "coincident-cash.sqlite3")
+    events = tuple(
+        PolymarketRealizedPnlEvent(
+            event_id=f"synthetic-close-{index}",
+            condition_id=f"0x{index + 2:064x}",
+            source="sell_fill",
+            observed_at_ms=NOW_MS,
+            proceeds_quote=max(Decimal("0"), amount),
+            consumed_cost_basis_quote=max(Decimal("0"), -amount),
+            pnl_quote=amount,
+        )
+        for index, amount in enumerate(map(Decimal, cash_amounts))
+    )
+    evidence = PolymarketLedgerRiskEvidence(ledger.revision(), (), events)
+    monkeypatch.setattr(ledger, "risk_evidence", lambda **_kwargs: evidence)
+    return (
+        PolymarketLiveRiskService(
+            ledger,
+            risk_capital_quote=Decimal("1000"),
+        )
+        .capture(MARKET_ID, observed_at_ms=NOW_MS)
+        .state
+    )
+
+
+@pytest.mark.parametrize("cash_amounts", [("-50", "50"), ("50", "-50")])
+def test_live_risk_same_timestamp_peak_is_independent_of_event_ids(
+    tmp_path, monkeypatch, cash_amounts
+):
+    state = _capture_same_time_pnl(tmp_path, monkeypatch, cash_amounts)
+    assert state.settled_equity_quote == Decimal("1000")
+    assert state.settled_peak_equity_quote == Decimal("1050")
+    assert state.drawdown_capital_fraction == Decimal("0.05")
+    assert "drawdown_limit_reached" in state.entry_block_reasons
+
+
+@pytest.mark.parametrize(
+    "cash_amounts", [("-0.1", "0.05", "-0.1"), ("0.05", "-0.1", "-0.1")]
+)
+def test_live_risk_same_timestamp_cooldown_is_independent_of_condition_ids(
+    tmp_path, monkeypatch, cash_amounts
+):
+    state = _capture_same_time_pnl(tmp_path, monkeypatch, cash_amounts)
+    assert state.consecutive_losing_conditions == 2
+    assert state.cooldown_active
+    assert state.entry_block_reasons == ("loss_cluster_cooldown_active",)
 
 
 def test_live_risk_rebuilds_daily_drawdown_and_loss_cluster_cooldown(
@@ -1286,6 +1367,12 @@ def test_opening_rechecks_wallet_support_with_verified_owned_basis(
         risk.capture(MARKET_ID, observed_at_ms=NOW_MS).state
     )
     assert approval.owned_cost_basis_quote == Decimal("0.51")
+    with localcontext() as context:
+        context.prec = 1
+        assert (
+            risk.opening_approval(risk.capture(MARKET_ID, observed_at_ms=NOW_MS).state)
+            == approval
+        )
     coordinator = PolymarketLiveCoordinator(venue, ledger, risk_limits=RISK_LIMITS)
     intent = _intent(2)
 

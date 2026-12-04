@@ -174,6 +174,11 @@ flowchart LR
   downside. The supervisor rechecks both and the execution adapter rejects
   a changed ledger revision or a worse fresh quote. Locks, reductions,
   reconciliation, settlement, and Stop remain available while entry is gated.
+  Risk requires an exact positive UTC observation clock at or after the
+  latest verified settlement. The evaluator uses a fixed decimal context.
+  Equal-time observations retain the largest peak and trailing loss
+  streak consistent with the recorded times.
+  [Cash risk verification](review/2026-12-02/runtime-architecture/review.md#qualify-polymarket-cash-observation-and-order)
 - The pinned V2 SDK posts with `deferExec=false`; matching is never deferred.
   Its built-in best-effort transaction-hash resolver is bypassed because it can
   poll for up to 30 seconds after the CLOB has already accepted a matched order.

@@ -3379,3 +3379,42 @@ lines had coverage. The wheel matched all 617 source modules.
 | Source JUnit SHA-256 | `ad03fd251fdf82cc16c7a4cd70cd4d617b698eb9eb8513aa4d9a6de28a22dd0f` |
 | Wheel SHA-256 | `04424dbac041c8c860b6b6c059cdaaa881d05da3f484dc612b56911c9059f5a0` |
 | Sdist SHA-256 | `f47f815735a1d1111d73772b21cc258940e1474b76ece16de6798e6b999b8b55` |
+
+## Qualify Polymarket cash observation and order
+
+Opening risk evaluation uses an exact positive epoch millisecond and
+blocks when that clock precedes a verified settlement in the snapshot.
+Cold reconstruction, cached approval and risk-state validation share
+the same decimal arithmetic context. An equal-time cash group preserves
+the largest feasible intra-group equity peak. Equal-time conditions
+preserve the longest feasible trailing loss streak and trigger a
+cooldown when the recorded times admit a loss cluster.
+
+1. Reconstruct a SQLite ledger fixture with a confirmed synthetic buy and
+   sell. Check the clock one millisecond before the sell and at its
+   exact settlement time. Reject boolean, fractional, text and zero clocks.
+2. Repeat a cold capture under a reduced caller decimal precision.
+   Compare the drawdown, risk-state identity and approved owned cost basis
+   with the default context.
+3. Reorder equal-time positive and negative outcomes. Check that the
+   settled equity, conservative peak, cooldown and admission results
+   agree for both identifier orders.
+
+The baseline accepted a backdated cash observation and coerced invalid
+clocks. A reduced context changed drawdown and cost basis. Arbitrary
+identifier order changed the risk decision for equal-time cash.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 250 cases with zero failures, errors or skips. The live
+fixture scope used the pinned optional SDK dependencies. All 31 changed
+executable lines had coverage, and the wheel matched 617 source modules.
+[Python decimal context](https://docs.python.org/3.14/library/decimal.html#context-objects)
+
+| Verification artifact | Digest |
+| --- | --- |
+| Polymarket live risk Git blob | `3327b355235103ecafbee8826553081bddfca7e0` |
+| Baseline clock JUnit SHA-256 | `f7eaed9a34c043040a35c696bfe29a6dd0195a5ace4996aef4f3c5562cb9903c` |
+| Baseline decimal context JUnit SHA-256 | `5d0afc0dafd817c2e73ec9592063078a276cf3046a551e511d7590e5777e6c46` |
+| Baseline equal-time cash JUnit SHA-256 | `91dd071b066ba849c19f96c5130f2f9754b7acc224e5d71da500c14c92a19616` |
+| Source JUnit SHA-256 | `b9d51d0d4c62502e3e115e12498f9d78fae29ed2faf3ae3ea8516915b3ada3af` |
+| Wheel SHA-256 | `85c811511bc4d7b1f52dc1b8745b67123c1ee51c09f86c0efd3597614f57111b` |
+| Sdist SHA-256 | `2f0862dddd098a08bd96552c6f94aaec1b7ef35ad87f6749a534c761b7a602e6` |
