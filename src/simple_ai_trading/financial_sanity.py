@@ -12,6 +12,7 @@ from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
     terminal_result_fingerprint,
+    terminal_result_is_liquidation_free,
 )
 
 _PREFERRED_PROBABILITY_BRIER_MAX = 0.30
@@ -1301,8 +1302,7 @@ class _TerminalHoldoutEvidence:
             and self.result.get("accepted") is True
             and self.realized_pnl is not None
             and self.realized_pnl > 0.0
-            and self.result.get("stopped_by_liquidation") is False
-            and _finite(self.result.get("liquidation_events")) == 0.0
+            and terminal_result_is_liquidation_free(self.result)
         )
 
     def reservation_valid(self, *, objective: str) -> bool:

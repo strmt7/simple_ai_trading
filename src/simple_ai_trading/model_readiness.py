@@ -18,6 +18,7 @@ from .terminal_holdout_ledger import (
     terminal_evidence_integer,
     terminal_model_fingerprint,
     terminal_result_fingerprint,
+    terminal_result_is_liquidation_free,
 )
 
 _LIVE_DATA_SOURCES = frozenset({"sqlite_market_data"})
@@ -140,7 +141,6 @@ def _terminal_holdout_passed(
     try:
         score = float(raw.get("score", 0.0) or 0.0)
         realized_pnl = float(result.get("realized_pnl", 0.0)) if isinstance(result, dict) else 0.0
-        liquidation_events = int(result.get("liquidation_events", 0) or 0) if isinstance(result, dict) else 1
         model_fingerprint = terminal_model_fingerprint(model)
         result_fingerprint = terminal_result_fingerprint(raw)
     except (TypeError, ValueError, OverflowError):
@@ -168,12 +168,11 @@ def _terminal_holdout_passed(
         and last_timestamp >= first_timestamp
         and score > 0.0
         and realized_pnl > 0.0
-        and liquidation_events == 0
         and len(fingerprint) == 64
         and all(character in "0123456789abcdef" for character in fingerprint)
         and isinstance(result, dict)
         and result.get("accepted") is True
-        and result.get("stopped_by_liquidation") is False
+        and terminal_result_is_liquidation_free(result)
         and reservation_passed
     )
 

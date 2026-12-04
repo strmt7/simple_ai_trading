@@ -965,6 +965,27 @@ def test_model_lab_financial_sanity_compares_exact_terminal_bounds(
     )
 
 
+@pytest.mark.parametrize("count", [False, "0", 0.75, None])
+def test_model_lab_financial_sanity_rejects_invalid_terminal_liquidation_counts(
+    count: object,
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    terminal = risk["terminal_holdout"]
+    assert isinstance(terminal, dict)
+    terminal["result"]["liquidation_events"] = count
+    terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.label == "sealed terminal holdout" and check.status == "block"
+        for check in report.checks
+    )
+
+
 def test_model_lab_financial_sanity_blocks_failed_selection_overfit_evidence() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     risk = _accepted_selection_risk()

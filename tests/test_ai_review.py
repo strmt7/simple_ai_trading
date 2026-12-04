@@ -686,7 +686,10 @@ def test_ai_review_blocks_before_model_call_on_failed_selection_risk(
     )
 
 
-@pytest.mark.parametrize("problem", ["missing", "fractional count", "text receipt clock"])
+@pytest.mark.parametrize(
+    "problem",
+    ["missing", "fractional count", "text receipt clock", "text liquidation count", "numeric liquidation flag"],
+)
 def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
     tmp_path: Path, monkeypatch, problem: str
 ) -> None:
@@ -700,8 +703,12 @@ def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
         terminal = risk["terminal_holdout"]
         if problem == "fractional count":
             terminal["rows"] = 100.75
-        else:
+        elif problem == "text receipt clock":
             terminal["reservation"]["first_timestamp"] = "1000"
+        elif problem == "text liquidation count":
+            terminal["result"]["liquidation_events"] = "0"
+        else:
+            terminal["result"]["stopped_by_liquidation"] = 0
         terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
     report_path.write_text(json.dumps(payload), encoding="utf-8")
     called = False

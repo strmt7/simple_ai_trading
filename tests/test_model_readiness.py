@@ -562,6 +562,23 @@ def test_model_readiness_rejects_noninteger_terminal_evidence_even_with_matching
     assert "terminal=False" in report.checks[0].detail
 
 
+@pytest.mark.parametrize("count", [False, "0", 0.75, None])
+def test_model_readiness_requires_an_explicit_integer_liquidation_count(count: object) -> None:
+    model = _model()
+    terminal = model.selection_risk["terminal_holdout"]
+    result = terminal["result"]
+    if count is None:
+        del result["liquidation_events"]
+    else:
+        result["liquidation_events"] = count
+    terminal["reservation"]["result_fingerprint"] = terminal_result_fingerprint(terminal)
+
+    report = build_model_readiness_report(model)
+
+    assert not report.allowed
+    assert "terminal=False" in report.checks[0].detail
+
+
 def test_model_readiness_blocks_missing_or_failed_execution_validation() -> None:
     missing = _model()
     missing.execution_validation = {}

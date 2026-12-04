@@ -62,6 +62,22 @@ def terminal_evidence_integer(value: object) -> int | None:
     return value if _SQLITE_INTEGER_MIN <= value <= _SQLITE_INTEGER_MAX else None
 
 
+def terminal_result_is_liquidation_free(result: object) -> bool:
+    """Check the liquidation evidence of a terminal backtest result.
+
+    Args:
+        result: Terminal result payload to inspect.
+
+    Returns:
+        True when the result records a false stop flag and an integer zero count.
+    """
+    return (
+        isinstance(result, Mapping)
+        and result.get("stopped_by_liquidation") is False
+        and terminal_evidence_integer(result.get("liquidation_events")) == 0
+    )
+
+
 def _strict_int(value: object, *, label: str) -> int:
     integer = terminal_evidence_integer(value)
     if integer is None:
@@ -814,4 +830,5 @@ __all__ = [
     "terminal_evidence_integer",
     "terminal_model_fingerprint",
     "terminal_result_fingerprint",
+    "terminal_result_is_liquidation_free",
 ]

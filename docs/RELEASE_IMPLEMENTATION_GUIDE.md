@@ -501,6 +501,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    integer range. Invalid evidence must block before a reservation is written
    or an AI provider is contacted.
    [Integer evidence verification](review/2026-12-04/terminal-ledger-inspection/review.md#exact-scored-timestamps-and-counts)
+   Require the terminal result to record an integer zero liquidation count
+   and a boolean false liquidation flag. Exercise missing counts and wrong
+   types against readiness, financial checks and AI review.
+   [Liquidation evidence verification](review/2026-12-04/terminal-ledger-inspection/review.md#explicit-terminal-liquidation-evidence)
 4. Compare a simple economic baseline and any proposed model using the same
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-

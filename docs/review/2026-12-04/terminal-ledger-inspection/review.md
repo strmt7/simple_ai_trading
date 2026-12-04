@@ -100,3 +100,35 @@ application modules, and the installed tests loaded the four staged modules.
 | Model readiness blob | `4259890fd220f0c62cd2331da7204df6aee80e5b` |
 | Financial sanity blob | `c7b9d0feb2dd58a3c0d881a9a36638406e8d9524` |
 | AI review blob | `99cd8d18579b59c95f47f3c66779dab4165d4cb2` |
+
+## Explicit terminal liquidation evidence
+
+Model readiness previously defaulted an omitted liquidation count to zero
+and truncated fractional counts. Both readiness and financial sanity could
+also accept a textual zero or a boolean false as a count. The AI review
+could send a report with a textual zero to the provider after the finance
+check and compaction accepted it.
+
+The shared terminal-result check requires `stopped_by_liquidation` to be
+boolean false and `liquidation_events` to be integer zero. Model readiness,
+financial sanity and the AI review gate use the same check. The latter
+preserves the reported boolean and integer types when it compacts a terminal
+result. A gate failure prevents provider requests. The existing backtest
+producer writes the required fields for accepted results.
+[Training suite](../../../../src/simple_ai_trading/training_suite.py) · [Terminal ledger](../../../../src/simple_ai_trading/terminal_holdout_ledger.py)
+
+Before the fix, regression tests reproduced eight incorrect outcomes across
+the three acceptance paths. Python 3.13 passed 256 source tests after the fix.
+The locked Python 3.11 and installed Python 3.14 suites each passed 164 tests.
+The coverage gate exercised all seven executable lines identified in the diff.
+All 612 application modules matched between the archives. The accepted review
+fixture produced the same prompt SHA-256 shown above.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `dbbab0069c7e8c0cbb282823520e4b840fef61cc218b2a999688c8c5420cc917` |
+| Source distribution SHA-256 | `9b8ce9977d6e3ab1f61c7a368d9d27e0879849345c9261c9f9f85fcec71b13f3` |
+| Terminal ledger blob | `1a950ef8276021aea7be4a4b6f827fb3bbe0548d` |
+| Model readiness blob | `d127f534771b93a71acaaf3459b03ecdbee5bb2f` |
+| Financial sanity blob | `1341f7e44c8b7419c27744e52cd169a00ad05291` |
+| AI review blob | `155dd27e4afaf5dd74b639ad2449d7a95be2812b` |

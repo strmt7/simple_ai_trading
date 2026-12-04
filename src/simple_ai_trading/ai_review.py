@@ -26,6 +26,7 @@ from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
     terminal_result_fingerprint,
+    terminal_result_is_liquidation_free,
 )
 from .types import RuntimeConfig
 
@@ -692,6 +693,10 @@ def _optional_finite(value: object) -> float | None:
     return parsed if math.isfinite(parsed) else None
 
 
+def _optional_boolean(value: object) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
 def _bounded_text(value: object, limit: int = _MAX_REASON_CHARS) -> str:
     return " ".join(str(value or "").split())[:limit]
 
@@ -1164,9 +1169,7 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                     ]
             compact_terminal = {
                 "schema_version": _bounded_text(terminal.get("schema_version")),
-                "passed": bool(terminal.get("passed"))
-                if "passed" in terminal
-                else None,
+                "passed": _optional_boolean(terminal.get("passed")),
                 "reason": _bounded_text(terminal.get("reason")),
                 "evaluation_count": terminal_evidence_integer(
                     terminal.get("evaluation_count")
@@ -1182,15 +1185,15 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 "reservation": compact_reservation,
                 "result": (
                     {
-                        "accepted": bool(terminal_result.get("accepted")),
+                        "accepted": _optional_boolean(terminal_result.get("accepted")),
                         "realized_pnl": _optional_finite(
                             terminal_result.get("realized_pnl")
                         ),
-                        "stopped_by_liquidation": bool(
+                        "stopped_by_liquidation": _optional_boolean(
                             terminal_result.get("stopped_by_liquidation")
                         ),
-                        "liquidation_events": int(
-                            _finite(terminal_result.get("liquidation_events"))
+                        "liquidation_events": terminal_evidence_integer(
+                            terminal_result.get("liquidation_events")
                         ),
                     }
                     if isinstance(terminal_result, Mapping)
@@ -1502,15 +1505,16 @@ def _selection_terminal_reservation_passed(
 
 
 def _selection_terminal_failed(terminal: object, *, objective: object) -> bool:
-    reservation_passed = _selection_terminal_reservation_passed(
-        terminal,
-        objective=objective,
-    )
+    if not isinstance(terminal, Mapping):
+        return True
+    result = terminal.get("result")
     return not (
-        isinstance(terminal, Mapping)
-        and terminal.get("passed") is True
+        terminal.get("passed") is True
         and terminal_evidence_integer(terminal.get("evaluation_count")) == 1
-        and reservation_passed
+        and isinstance(result, Mapping)
+        and result.get("accepted") is True
+        and terminal_result_is_liquidation_free(result)
+        and _selection_terminal_reservation_passed(terminal, objective=objective)
     )
 
 
