@@ -157,8 +157,9 @@ flowchart LR
   the same shares.
 - A promoted five-minute decision can submit one initial FOK entry, one exact
   parent-bound FAK reduction, or one complementary FAK lock per consumed model
-  timestamp. The portfolio input is rebuilt from the Polymarket ledger and
-  hash-bound before inference. Reductions recheck a conservative
+  timestamp. One verified ledger snapshot supplies the portfolio's order
+  identities, owned lots, cash accounting and risk before the input is
+  hash-bound for inference. Reductions recheck a conservative
   probability-plus-edge proceeds floor against the fresh executable bid book.
   Locks must fit confirmed unpaired bot inventory, retain positive guaranteed
   profit after both legs and taker fees, and cannot increase exact event

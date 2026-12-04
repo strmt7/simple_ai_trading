@@ -3418,3 +3418,37 @@ executable lines had coverage, and the wheel matched 617 source modules.
 | Source JUnit SHA-256 | `b9d51d0d4c62502e3e115e12498f9d78fae29ed2faf3ae3ea8516915b3ada3af` |
 | Wheel SHA-256 | `85c811511bc4d7b1f52dc1b8745b67123c1ee51c09f86c0efd3597614f57111b` |
 | Sdist SHA-256 | `2f0862dddd098a08bd96552c6f94aaec1b7ef35ad87f6749a534c761b7a602e6` |
+
+## Read the Polymarket portfolio from one verified revision
+
+Autonomous portfolio construction derives the condition's order identities,
+owned lots, realized cash and risk from one verified SQLite read snapshot.
+The risk service reuses the immutable accounting evidence only after
+verifying the current audit revision. The supervisor publishes its
+current risk state after constructing the corresponding portfolio.
+
+1. Commit a confirmed synthetic opening immediately before portfolio
+   accounting starts. Verify that the portfolio contains the same lot
+   as the corresponding cash accounting.
+2. Commit the opening after the snapshot fixes its read view. Verify
+   that the first portfolio still shows the original inventory and
+   risk revision. Confirm that the next portfolio sees the new lot.
+3. Count audit verifications in both cases. Verify one per read and
+   preserve blocking for active or unknown orders.
+
+The baseline combined empty inventory from an earlier read with
+the newly committed cash position and rejected the portfolio.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 252 tests with zero failures, errors or skips. All 16
+changed executable lines had coverage, and 617 source modules
+matched the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Ledger Git blob | `fd64065b9854e93251e8650c2b579854267da4f6` |
+| Risk service Git blob | `52842eafb06ec5708a33dc3be9be63da53662389` |
+| Portfolio runtime Git blob | `c196de7a4176c0fa66a177fb8c9863fba67ec1dd` |
+| Baseline concurrent read JUnit SHA-256 | `2a5a3c09197be6569923ba7a009c78fbd59fe0ba83eedf09e95c115af92b49ef` |
+| Source JUnit SHA-256 | `e1d212de45013de1478e48940857844089de3b33254c249d1067d08a8bb9c397` |
+| Wheel SHA-256 | `c1be2e393e0bf11673d364b8d08c800321e46297681d347e3f3aa1a415e30bab` |
+| Sdist SHA-256 | `2906a3648a5af53d2a90adf1d75e3dd017238efea5a79d56f91e50cad438f153` |

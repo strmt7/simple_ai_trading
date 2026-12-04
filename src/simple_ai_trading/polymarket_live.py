@@ -1174,6 +1174,8 @@ class PolymarketLedgerRiskEvidence:
     revision: PolymarketLedgerRevision
     accountings: tuple[PolymarketConditionAccounting, ...]
     events: tuple[PolymarketRealizedPnlEvent, ...]
+    orders: tuple[PolymarketLiveOrderRecord, ...] = ()
+    owned_lots: tuple[PolymarketOwnedLot, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -3407,15 +3409,28 @@ class PolymarketLiveOrderLedger:
             revision = self._revision(connection)
             if revision == unchanged_since:
                 return None
-            conditions = {
-                record.intent.market_id for record in self._records(connection)
-            } | {record.condition_id for record in self._redemption_records(connection)}
+            orders = self._records(connection)
+            redemptions = self._redemption_records(connection)
+            conditions = {record.intent.market_id for record in orders} | {
+                record.condition_id for record in redemptions
+            }
             events = self._realized_pnl_events(connection)
             accountings = tuple(
                 self._condition_accounting(condition, connection)
                 for condition in sorted(conditions)
             )
-            return PolymarketLedgerRiskEvidence(revision, accountings, events)
+            owned_lots = self._owned_lots(
+                connection,
+                records=orders,
+                redemptions=redemptions,
+            )
+            return PolymarketLedgerRiskEvidence(
+                revision,
+                accountings,
+                events,
+                orders=orders,
+                owned_lots=owned_lots,
+            )
 
     def _accounting_snapshot(
         self, connection: sqlite3.Connection | None

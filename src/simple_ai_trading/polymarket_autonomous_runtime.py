@@ -530,15 +530,27 @@ class PolymarketAutonomousSupervisor:
         *,
         observed_at_ms: int,
     ) -> PolymarketAutonomousPortfolio:
-        if self.ledger.open_owned_order_ids():
-            raise PolymarketLiveBlocked(
-                "Polymarket portfolio has an active or unknown transition"
-            )
-        records = {record.intent.intent_id: record for record in self.ledger.records()}
+        """Join the condition's risk accounting and lots from one ledger view.
+
+        Args:
+            market: Active market whose inventory belongs in the decision.
+            observed_at_ms: Decision clock in UTC epoch milliseconds.
+
+        Returns:
+            Coherent portfolio evidence for the decision provider.
+
+        Raises:
+            PolymarketLiveBlocked: The ledger or a retained lot is unqualified.
+        """
+        risk_capture = self.live_risk.capture(
+            market.condition_id,
+            observed_at_ms=observed_at_ms,
+        )
+        records = {
+            record.intent.intent_id: record for record in risk_capture.condition_orders
+        }
         lots: list[PolymarketAutonomousPortfolioLot] = []
-        for lot in self.ledger.owned_lots():
-            if lot.market_id != market.condition_id:
-                continue
+        for lot in risk_capture.condition_lots:
             parent = records.get(lot.parent_intent_id)
             if (
                 parent is None
@@ -560,17 +572,14 @@ class PolymarketAutonomousSupervisor:
                     quantity=lot.quantity,
                 )
             )
-        risk_capture = self.live_risk.capture(
-            market.condition_id,
-            observed_at_ms=observed_at_ms,
-        )
-        self._last_risk_state = risk_capture.state
-        return PolymarketAutonomousPortfolio(
+        portfolio = PolymarketAutonomousPortfolio(
             condition_id=market.condition_id,
             lots=tuple(lots),
             accounting=risk_capture.condition_accounting,
             risk_state=risk_capture.state,
         )
+        self._last_risk_state = portfolio.risk_state
+        return portfolio
 
     async def _discover_and_subscribe(
         self,

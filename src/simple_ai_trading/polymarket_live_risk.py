@@ -15,7 +15,9 @@ from .polymarket_live import (
     PolymarketLedgerRiskEvidence,
     PolymarketLiveBlocked,
     PolymarketLiveOrderLedger,
+    PolymarketLiveOrderRecord,
     PolymarketOpeningApproval,
+    PolymarketOwnedLot,
 )
 
 
@@ -387,8 +389,12 @@ class PolymarketLiveRiskState:
 
 @dataclass(frozen=True, slots=True)
 class PolymarketLiveRiskCapture:
+    """Risk and owned condition data from one verified ledger revision."""
+
     state: PolymarketLiveRiskState
     condition_accounting: PolymarketConditionAccounting
+    condition_orders: tuple[PolymarketLiveOrderRecord, ...] = ()
+    condition_lots: tuple[PolymarketOwnedLot, ...] = ()
 
     def __post_init__(self) -> None:
         if self.state.condition_id != self.condition_accounting.condition_id:
@@ -643,7 +649,18 @@ class PolymarketLiveRiskService:
             entry_allowed=not reasons,
             entry_block_reasons=tuple(reasons),
         )
-        return PolymarketLiveRiskCapture(state, current)
+        return PolymarketLiveRiskCapture(
+            state,
+            current,
+            condition_orders=tuple(
+                order
+                for order in evidence.orders
+                if order.intent.market_id == condition
+            ),
+            condition_lots=tuple(
+                lot for lot in evidence.owned_lots if lot.market_id == condition
+            ),
+        )
 
 
 __all__ = [

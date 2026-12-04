@@ -18,6 +18,7 @@ import pytest
 
 from polymarket_live_support import build_polymarket_live_promotion_fixture
 from polymarket_worker_support import isolated_worker_script
+from test_polymarket_live import FakeVenue, _confirmed_admission_parent
 import simple_ai_trading.polymarket_autonomous_runtime as runtime_module
 import simple_ai_trading.polymarket_market_discovery as discovery_module
 from simple_ai_trading.polymarket import (
@@ -539,6 +540,54 @@ def test_wallet_shortfall_blocks_further_openings_for_the_session(
         == state.ledger_revision
     )
     assert supervisor.snapshot().submitted_opens == 0
+
+
+@pytest.mark.parametrize("commit_before_snapshot", [True, False])
+def test_portfolio_uses_one_verified_inventory_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    commit_before_snapshot: bool,
+) -> None:
+    supervisor = _supervisor(tmp_path, provider=SimpleNamespace())
+    ledger = supervisor.ledger
+    writer = PolymarketLiveOrderLedger(ledger.path)
+    original_evidence = ledger.risk_evidence
+    verify = ledger._verify_event_chain
+    parent = None
+    verified = []
+
+    def publish():
+        nonlocal parent
+        if parent is None:
+            parent = _confirmed_admission_parent(writer, FakeVenue())
+
+    def publish_before_accounting(**kwargs):
+        if commit_before_snapshot:
+            publish()
+        return original_evidence(**kwargs)
+
+    def observe_verification(connection):
+        verified.append(ledger._revision(connection))
+        if not commit_before_snapshot:
+            publish()
+        verify(connection)
+
+    monkeypatch.setattr(ledger, "risk_evidence", publish_before_accounting)
+    monkeypatch.setattr(ledger, "_verify_event_chain", observe_verification)
+
+    portfolio = supervisor._portfolio(_market(), observed_at_ms=NOW_MS)
+
+    assert parent is not None
+    assert verified == [portfolio.risk_state.ledger_revision]
+    if not commit_before_snapshot:
+        assert portfolio.lots == ()
+        assert portfolio.accounting.up_quantity == 0
+        portfolio = supervisor._portfolio(_market(), observed_at_ms=NOW_MS)
+        assert verified == [verified[0], portfolio.risk_state.ledger_revision]
+        assert verified[0] != verified[1]
+    (lot,) = portfolio.lots
+    assert lot.parent_intent_id == parent.intent_id
+    assert lot.quantity == portfolio.accounting.up_quantity == Decimal("1")
 
 
 @pytest.mark.parametrize("transition", ["open", "lock", "reduce"])
