@@ -110,6 +110,18 @@ def test_archive_batch_progress_includes_file_identity(tmp_path, monkeypatch) ->
     assert [item["period"] for item in events] == ["2024-01", "2024-02"]
 
 
+def test_archive_period_bounds_include_the_last_utc_millisecond() -> None:
+    assert binance_archive.archive_period_bounds_ms("2024-02") == (
+        1_706_745_600_000,
+        1_709_251_199_999,
+    )
+    assert binance_archive.archive_period_bounds_ms("2024-02-29") == (
+        1_709_164_800_000,
+        1_709_251_199_999,
+    )
+    assert binance_archive.archive_period_bounds_ms("2023-02-29") is None
+
+
 def test_archive_url_builders_and_listing_parser() -> None:
     assert archive_directory_url(symbol="btcusdc", interval="1s") == (
         "https://data.binance.vision/data/spot/monthly/klines/BTCUSDC/1s/"

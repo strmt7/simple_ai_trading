@@ -548,6 +548,16 @@ def build_legacy_parser(
     parser_data_health.add_argument("--min-coverage-ratio", type=float, default=0.995)
     parser_data_health.add_argument("--max-gap-count", type=int, default=0)
     parser_data_health.add_argument("--require-verified-checksum", action="store_true")
+    parser_data_health.add_argument(
+        "--start-ms",
+        type=int,
+        help="inclusive earliest candle open in UTC epoch milliseconds",
+    )
+    parser_data_health.add_argument(
+        "--end-ms",
+        type=int,
+        help="inclusive latest candle open in UTC epoch milliseconds",
+    )
     parser_data_health.add_argument("--json", action="store_true")
     parser_data_health.set_defaults(func=resolve_handler("command_data_health"))
 

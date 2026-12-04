@@ -18,10 +18,12 @@ with ``-1120`` (invalid interval) and that is not a contract we want to tolerate
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date
 from typing import Iterable
 
 _UNIX_EPOCH = date(1970, 1, 1)
+_UNIX_EPOCH_ORDINAL = _UNIX_EPOCH.toordinal()
+_LAST_DATE_ORDINAL = date.max.toordinal()
 _MS_PER_DAY = 86_400_000
 
 SPOT_INTERVALS: tuple[str, ...] = (
@@ -215,8 +217,16 @@ def utc_month_index(timestamp_ms: int) -> int:
 
     Returns:
         A consecutive month index suitable for counting calendar slots.
+
+    Raises:
+        ValueError: The timestamp falls outside Gregorian years 1 through 9999.
     """
-    day = _UNIX_EPOCH + timedelta(days=timestamp_ms // _MS_PER_DAY)
+    ordinal = _UNIX_EPOCH_ORDINAL + timestamp_ms // _MS_PER_DAY
+    if not 1 <= ordinal <= _LAST_DATE_ORDINAL:
+        raise ValueError(
+            "monthly UTC timestamps must fall in Gregorian years 1 through 9999"
+        )
+    day = date.fromordinal(ordinal)
     return day.year * 12 + day.month - 1
 
 

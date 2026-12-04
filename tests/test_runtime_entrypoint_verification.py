@@ -410,6 +410,165 @@ def test_data_health_reads_committed_legacy_candles_during_a_wal_write(
             conn.rollback()
 
 
+def test_data_health_uses_the_same_window_for_candles_and_archive_receipts(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading.api import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    db_path = tmp_path / "market.sqlite"
+    first = 1_767_225_600_000
+    second = first + 86_400_000
+    series = dict(symbol="BTCUSDC", market_type="spot", interval="1s")
+    candles = [
+        Candle(opened, 100, 101, 99, 100, 1, opened + 999) for opened in (first, second)
+    ]
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(**series, candles=candles)
+        for date, state, checksum in (
+            ("2026-01-01", "complete", "verified"),
+            ("2026-01-02", "error", "mismatch"),
+        ):
+            url = f"https://example.test/kline-{date}.zip"
+            assert store.begin_archive_file(url=url, period=date, **series)
+            assert store.complete_archive_file(
+                url=url,
+                status=state,
+                rows_inserted=1,
+                bytes_downloaded=123,
+                sha256="a" * 64,
+                checksum_sha256="a" * 64,
+                checksum_status=checksum,
+            )
+    arguments = [
+        "data-health",
+        "--db",
+        str(db_path),
+        "--symbol",
+        "BTCUSDC",
+        "--market",
+        "spot",
+        "--interval",
+        "1s",
+        "--min-rows",
+        "1",
+        "--require-verified-checksum",
+        "--json",
+    ]
+    assert (
+        entrypoint.main([*arguments, "--start-ms", str(first), "--end-ms", str(first)])
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    (verified,) = report["items"]
+    assert report["requested_start_ms"] == report["requested_end_ms"] == first
+    assert verified["rows"] == verified["expected_rows"] == 1
+    assert verified["completed_verified_archive_count"] == 1
+    assert verified["checksum_status_counts"] == {"verified": 1}
+
+    assert (
+        entrypoint.main(
+            [*arguments, "--start-ms", str(second), "--end-ms", str(second)]
+        )
+        == 2
+    )
+    (blocked,) = json.loads(capsys.readouterr().out)["items"]
+    assert blocked["rows"] == 1
+    assert blocked["checksum_status_counts"] == {"mismatch": 1}
+    assert "no_verified_archive_checksum" in blocked["reasons"]
+
+    text_arguments = [argument for argument in arguments if argument != "--json"]
+    assert entrypoint.main([*text_arguments, "--end-ms", str(first)]) == 0
+    output = capsys.readouterr()
+    assert f"requested candle opens start_ms=None end_ms={first}" in output.out
+    assert "BTCUSDC ok rows=1" in output.out
+
+
+def test_data_health_rejects_reversed_window_before_opening_the_store(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    result = entrypoint.main(
+        ["data-health", "--db", str(db_path), "--start-ms", "2", "--end-ms", "1"]
+    )
+    assert result == 2
+    assert "start-ms must be earlier than or equal to end-ms" in capsys.readouterr().err
+    assert not db_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("bound", "value"), [("--start-ms", -(2**63)), ("--end-ms", 2**63 - 1)]
+)
+def test_data_health_validates_monthly_window_before_opening_the_store(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bound: str,
+    value: int,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    result = entrypoint.main(
+        ["data-health", "--db", str(db_path), "--interval", "1M", bound, str(value)]
+    )
+    assert result == 2
+    output = capsys.readouterr()
+    assert (
+        "monthly UTC timestamps must fall in Gregorian years 1 through 9999"
+        in output.err
+    )
+    assert output.out == ""
+    assert not db_path.exists()
+
+
+def test_data_health_counts_only_monthly_slots_inside_the_window(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    january_open = 1_767_225_600_000
+    february_open = 1_769_904_000_000
+    march_open = 1_772_323_200_000
+    db_path = tmp_path / "market.sqlite"
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            "BTCUSDC",
+            "spot",
+            "1M",
+            [
+                Candle(january_open, 100, 101, 99, 100, 1, february_open - 1),
+                Candle(
+                    march_open, 100, 101, 99, 100, 1, march_open + 31 * 86_400_000 - 1
+                ),
+            ],
+        )
+    result = entrypoint.main(
+        [
+            "data-health",
+            "--db",
+            str(db_path),
+            "--market",
+            "spot",
+            "--interval",
+            "1M",
+            "--symbol",
+            "BTCUSDC",
+            "--start-ms",
+            str(january_open + 1),
+            "--end-ms",
+            str(march_open),
+            "--json",
+        ]
+    )
+    assert result == 2
+    (item,) = json.loads(capsys.readouterr().out)["items"]
+    assert item["first_open_time"] == item["last_open_time"] == march_open
+    assert item["rows"] == item["gap_count"] == 1
+    assert item["expected_rows"] == 2
+
+
 def _run_without_numerical_handlers(
     code: str, arguments: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:

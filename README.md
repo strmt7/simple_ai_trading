@@ -134,6 +134,8 @@ simple-ai-trading fetch --symbol BTCUSDC --interval 1m --limit 500 --output data
 
 Inspect an existing SQLite series with `data-health` from the base install.
 Add `--require-verified-checksum` to require completed archive evidence.
+Use `--start-ms`, `--end-ms`, or both to limit candle opens by inclusive
+UTC epoch milliseconds.
 The JSON report includes `verified_native_archive_rows` for current candles
 still linked to verified native kline ZIPs.
 

@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"7f5c60565d74acc06e84eb0adde44f007a2e54e65bd3c9e29e27018d39dd8d18";
+inline constexpr const wchar_t* kCommandContractSha256 = L"213f06d9844b1e8844bcb7f1daf383f53e64cc1704d8a04c79b315ea1fd98bac";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -289,6 +289,8 @@ inline constexpr CommandOptionSpec kOptions_data_health[] = {
     {L"--min-coverage-ratio", L"min_coverage_ratio", L"", L"0.995", L"", L"1", false, true, false},
     {L"--max-gap-count", L"max_gap_count", L"", L"0", L"", L"1", false, true, false},
     {L"--require-verified-checksum", L"require_verified_checksum", L"", L"false", L"", L"0", false, false, false},
+    {L"--start-ms", L"start_ms", L"", L"", L"inclusive earliest candle open in UTC epoch milliseconds", L"1", false, true, false},
+    {L"--end-ms", L"end_ms", L"", L"", L"inclusive latest candle open in UTC epoch milliseconds", L"1", false, true, false},
     {L"--json", L"json", L"", L"false", L"", L"0", false, false, false},
 };
 
@@ -1468,7 +1470,7 @@ inline constexpr CommandSpec kCommands[] = {
     {L"configure", L"usage: simple-ai-trading configure [-h]", nullptr, 0},
     {L"connect", L"usage: simple-ai-trading connect [-h]", nullptr, 0},
     {L"coordinator", L"usage: simple-ai-trading coordinator [-h] [--model MODEL] [--positions-root POSITIONS_ROOT] [--json]", kOptions_coordinator, 3},
-    {L"data-health", L"usage: simple-ai-trading data-health [-h] [--db DB] [--symbol SYMBOL] [--symbols SYMBOLS] [--interval INTERVAL] [--market {spot,futures}] [--min-rows MIN_ROWS] [--min-coverage-ratio MIN_COVERAGE_RATIO] [--max-gap-count MAX_GAP_COUNT] [--require-verified-checksum] [--json]", kOptions_data_health, 10},
+    {L"data-health", L"usage: simple-ai-trading data-health [-h] [--db DB] [--symbol SYMBOL] [--symbols SYMBOLS] [--interval INTERVAL] [--market {spot,futures}] [--min-rows MIN_ROWS] [--min-coverage-ratio MIN_COVERAGE_RATIO] [--max-gap-count MAX_GAP_COUNT] [--require-verified-checksum] [--start-ms START_MS] [--end-ms END_MS] [--json]", kOptions_data_health, 12},
     {L"data-sync", L"usage: simple-ai-trading data-sync [-h] [--db DB] [--symbol SYMBOL] [--interval INTERVAL] [--market {spot,futures}] [--rows ROWS] [--full-history] [--batch-size BATCH_SIZE] [--include-futures-metrics] [--no-include-futures-metrics] [--loop] [--iterations ITERATIONS] [--sleep SLEEP] [--background] [--pid-file PID_FILE] [--log-file LOG_FILE] [--json]", kOptions_data_sync, 16},
     {L"doctor", L"usage: simple-ai-trading doctor [-h] [--input INPUT] [--model MODEL] [--online]", kOptions_doctor, 3},
     {L"evaluate", L"usage: simple-ai-trading evaluate [-h] [--input INPUT] [--model MODEL] [--threshold THRESHOLD] [--calibrate-threshold]", kOptions_evaluate, 4},

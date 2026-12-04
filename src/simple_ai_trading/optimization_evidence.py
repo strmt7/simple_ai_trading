@@ -58,7 +58,11 @@ from .features import ModelRow
 from .hybrid_models import optimize_hybrid_model_zoo, path_net_edge_bps
 from .intervals import interval_milliseconds, validate_interval
 from .market_edge import build_market_edge_report
-from .market_history_health import assess_market_history, normalize_coverage_threshold
+from .market_history_health import (
+    archives_overlapping_window,
+    assess_market_history,
+    normalize_coverage_threshold,
+)
 from .market_store import AggTrade, AggTradeBucket, MarketDataStore
 from .market_universe import (
     _exchange_symbol_map,
@@ -537,47 +541,6 @@ def parse_evidence_timestamp_ms(value: object, *, end_of_day: bool = False) -> i
     return int(parsed.timestamp() * 1000)
 
 
-def _archive_period_bounds_ms(period: object) -> tuple[int, int] | None:
-    text = str(period or "").strip()
-    try:
-        if len(text) == 10 and text[4] == "-" and text[7] == "-":
-            start = datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            end = start + timedelta(days=1) - timedelta(milliseconds=1)
-            return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
-        if len(text) == 7 and text[4] == "-":
-            start = datetime.strptime(text, "%Y-%m").replace(tzinfo=timezone.utc)
-            if start.month == 12:
-                next_month = start.replace(year=start.year + 1, month=1)
-            else:
-                next_month = start.replace(month=start.month + 1)
-            end = next_month - timedelta(milliseconds=1)
-            return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
-    except ValueError:
-        return None
-    return None
-
-
-def _filter_archives_for_window(
-    archives: Sequence[object],
-    *,
-    start_ms: int | None,
-    end_ms: int | None,
-) -> list[object]:
-    if start_ms is None and end_ms is None:
-        return list(archives)
-    lower = -2**63 if start_ms is None else int(start_ms)
-    upper = 2**63 - 1 if end_ms is None else int(end_ms)
-    filtered: list[object] = []
-    for archive in archives:
-        bounds = _archive_period_bounds_ms(getattr(archive, "period", ""))
-        if bounds is None:
-            continue
-        period_start, period_end = bounds
-        if period_end >= lower and period_start <= upper:
-            filtered.append(archive)
-    return filtered
-
-
 def fetch_full_history(
     client: BinanceClient,
     symbol: str,
@@ -719,7 +682,7 @@ def market_data_health_for_symbol(
             start_ms=start_ms,
             end_ms=end_ms,
         )
-    archives = _filter_archives_for_window(
+    archives = archives_overlapping_window(
         archive_records, start_ms=start_ms, end_ms=end_ms
     )
     assessment = assess_market_history(

@@ -618,6 +618,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    still qualify. Verify an incomplete attempt cannot qualify a written
    prefix and opening the previous schema preserves its candles.
    [Native candle verification](review/2026-12-04/market-coverage-evidence/review.md#verify-current-native-archive-candles)
+   Compare `data-health` and optimization with the same inclusive UTC
+   candle-open bounds. Confirm the archive checksum counts follow the
+   selected dates and current native ZIP links follow the selected rows.
+   [Bounded diagnostic verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
    Audit an older receipt with matching ZIP and sidecar digests and a
    conflicting canonical path. Verify strict health blocks and a checksum
    status audit still displays the stored ZIP verification result.

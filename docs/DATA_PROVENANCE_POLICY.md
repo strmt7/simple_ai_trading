@@ -238,8 +238,14 @@ validation before derived spread and depth reach the store.
 `database_unavailable` for a missing path. An unreadable database returns
 `database_read_failed` and the command exits with status two. In both
 cases the JSON report has status `block` and an empty series list.
+Use `--start-ms`, `--end-ms`, or both to check inclusive UTC
+millisecond bounds on candle opens. Archive receipts are selected by
+overlap with their documented UTC day or month, and current native ZIP
+links are counted only within the requested candle window. Monthly
+bounds must fall within Gregorian years 1 through 9999.
 [Market database lookup verification](review/2026-12-02/runtime-architecture/review.md#require-an-existing-market-database-for-health)
 [Read-only schema verification](review/2026-12-02/runtime-architecture/review.md#read-market-diagnostics-without-schema-upgrades)
+[Bounded market health verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
 
 Use `api-budget --cached-only` to inspect the retained sample. A missing
 cache path stays absent. Use `--refresh` to request fresh public counters.

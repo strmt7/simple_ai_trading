@@ -2934,3 +2934,43 @@ wheel. The changed application lines had 23 of 23 lines covered. All
 | Sdist SHA-256 | `96d8b0cb067e337b7b5429ef78c70398e53fce2fc2b556f1c4f40fcdb5d4716d` |
 | Synthetic SQL probe SHA-256 | `2db9064e00d8f329dc1f81f76f3728b570b100aad04ea91ccb274a416da10f97` |
 | SQLite URI documentation receipt SHA-256 | `669140aad5714d260485c2f77da6653c8d20ff45be2bca9e4e1836634aeb729c` |
+
+## Use one window for market health and archive receipts
+
+`data-health` accepts either or both inclusive UTC millisecond bounds
+for candle opens. The diagnostic and optimizer share one archive
+overlap function. Current native ZIP evidence still requires linked
+candles within the same SQL snapshot and candle window.
+
+1. Retain one candle per day and two receipts, one verified and one with
+   a checksum mismatch. Query each candle's exact UTC millisecond. The
+   matching receipt alone contributes to the day's checksum counts.
+2. Query with only an end bound and verify the text shows the selected
+   window and one qualifying candle. Reverse the bounds and verify the
+   command rejects the input before opening the database. Repeat for
+   monthly bounds outside the supported Gregorian date range.
+3. Check that the last millisecond of a leap-day archive is included,
+   an invalid date has no overlap, and optimization keeps its existing
+   bounded-window results. A calendar window starting after January's
+   open and ending at March's open expects two slots, including the
+   missing February candle.
+4. Update the Windows command metadata, verify its digest against the
+   Python parser and compile the generated header as C++20.
+
+The final scope passed 396 tests on Python 3.13 source, locked Python
+3.11 and the installed Python 3.14 wheel. Each run had zero failures,
+errors or skips. All 46 measured application lines had coverage and all
+617 wheel application modules matched the staged source. Three
+separate native parser contract tests passed.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Market health CLI Git blob | `f61300bb21e003addaaf3b71b7a621186abe95d8` |
+| Shared archive overlap Git blob | `8e7d4c64232f750e05d2b8b005c3edf8f6e6ccd5` |
+| Optimization evidence Git blob | `dbd66724e6e9d509ef18a3fce99738aa76152c92` |
+| Interval functions Git blob | `f4c7c42c8df8823dcea22ffe746a5a134637a13a` |
+| Generated native header SHA-256 | `0e232f6e1b9c8fd61c45dd26cef99821dba5730d3aecc711b670c490b495fbcc` |
+| Native contract JUnit SHA-256 | `88f8c6a86723adfd782fc37e10266a3b80eb65fa7509d307de810466e989bf82` |
+| Source JUnit SHA-256 | `05c961bfe59d8d578443013995494b864fe555a255a953376e59619039a98ba8` |
+| Wheel SHA-256 | `1b7389eb18094ef557a1e2102fac2032f2eb411e3db4ececb4ef945a3cf3adf3` |
+| Sdist SHA-256 | `e7db5a229d0243fb76c22638326ed188fd8e9c975bc23e1a1550a8559137f9a0` |

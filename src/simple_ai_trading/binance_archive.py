@@ -500,6 +500,21 @@ def _period_ms_bounds(period: str) -> tuple[int, int] | None:
     return start_ms, end_ms
 
 
+def archive_period_bounds_ms(period: str) -> tuple[int, int] | None:
+    """Return the inclusive UTC millisecond window of an archive period.
+
+    Args:
+        period: Archive day or month written as YYYY-MM-DD or YYYY-MM.
+
+    Returns:
+        The first and last milliseconds, or None for an invalid period.
+    """
+    bounds = _period_ms_bounds(period)
+    if bounds is None:
+        return None
+    return bounds[0], bounds[1] + 999
+
+
 def _validate_archive_row_timestamp(
     timestamp_ms: int, period_bounds: tuple[int, int] | None
 ) -> None:
@@ -1596,6 +1611,7 @@ __all__ = [
     "archive_directory_url",
     "archive_file_url",
     "archive_listing_url",
+    "archive_period_bounds_ms",
     "archive_url_matches_scope",
     "archive_period_in_range",
     "archive_url_period",

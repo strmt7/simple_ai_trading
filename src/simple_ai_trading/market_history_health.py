@@ -6,11 +6,40 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
-from .binance_archive import archive_url_matches_scope
+from .binance_archive import archive_period_bounds_ms, archive_url_matches_scope
 from .market_data import parse_market_amount
 from .market_store import ArchiveFileRecord, CandleCoverageQuality
 
 _MS_PER_DAY = 86_400_000
+
+
+def archives_overlapping_window(
+    archives: Sequence[ArchiveFileRecord],
+    *,
+    start_ms: int | None,
+    end_ms: int | None,
+) -> list[ArchiveFileRecord]:
+    """Select receipts whose dated archives overlap the candle-open window.
+
+    Args:
+        archives: Receipts for the selected market series.
+        start_ms: Optional inclusive earliest open in epoch milliseconds.
+        end_ms: Optional inclusive latest open in epoch milliseconds.
+
+    Returns:
+        Matching receipts in input order. An unbounded window includes every
+        receipt for the series.
+    """
+    if start_ms is None and end_ms is None:
+        return list(archives)
+    lower = -(1 << 63) if start_ms is None else int(start_ms)
+    upper = (1 << 63) - 1 if end_ms is None else int(end_ms)
+    overlapping = []
+    for record in archives:
+        bounds = archive_period_bounds_ms(record.period)
+        if bounds is not None and bounds[0] <= upper and lower <= bounds[1]:
+            overlapping.append(record)
+    return overlapping
 
 
 def normalize_coverage_threshold(value: object) -> float:

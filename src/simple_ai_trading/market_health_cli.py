@@ -10,8 +10,13 @@ import sqlite3
 import sys
 
 from .config import load_runtime
-from .intervals import interval_milliseconds
-from .market_history_health import assess_market_history, normalize_coverage_threshold
+from .intervals import interval_milliseconds, utc_month_window
+from .market_data import parse_market_integer
+from .market_history_health import (
+    archives_overlapping_window,
+    assess_market_history,
+    normalize_coverage_threshold,
+)
 from .market_store import MarketDataStore
 from .types import RuntimeConfig
 
@@ -35,7 +40,8 @@ def command_data_health(
     """Print retained market-data health for the selected local series.
 
     Args:
-        args: Parsed database, series, coverage threshold and output options.
+        args: Parsed database, series, inclusive epoch millisecond bounds,
+            coverage threshold and output options.
         runtime: Runtime preferences already loaded by a calling adapter.
 
     Returns:
@@ -54,8 +60,18 @@ def command_data_health(
     max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
     require_verified_checksum = bool(getattr(args, "require_verified_checksum", False))
     db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
+    start_ms = getattr(args, "start_ms", None)
+    end_ms = getattr(args, "end_ms", None)
 
     try:
+        if start_ms is not None:
+            start_ms = parse_market_integer(start_ms, field="start-ms")
+        if end_ms is not None:
+            end_ms = parse_market_integer(end_ms, field="end-ms")
+        if start_ms is not None and end_ms is not None and start_ms > end_ms:
+            raise ValueError("start-ms must be earlier than or equal to end-ms")
+        if interval_filter == "1M":
+            utc_month_window(start_ms, end_ms, on_close=False)
         min_coverage_ratio = normalize_coverage_threshold(
             0.995 if requested_coverage is None else requested_coverage
         )
@@ -78,11 +94,18 @@ def command_data_health(
                     ]
                 for symbol in symbols:
                     quality, archives = store.coverage_with_archives(
-                        symbol, market_filter, interval_filter, step_ms
+                        symbol,
+                        market_filter,
+                        interval_filter,
+                        step_ms,
+                        start_ms=start_ms,
+                        end_ms=end_ms,
                     )
                     assessment = assess_market_history(
                         quality,
-                        archives,
+                        archives_overlapping_window(
+                            archives, start_ms=start_ms, end_ms=end_ms
+                        ),
                         min_rows=min_rows,
                         min_coverage_ratio=min_coverage_ratio,
                         max_gap_count=max_gap_count,
@@ -135,6 +158,9 @@ def command_data_health(
         "require_verified_checksum": require_verified_checksum,
         "items": items,
     }
+    has_requested_window = start_ms is not None or end_ms is not None
+    if has_requested_window:
+        payload.update(requested_start_ms=start_ms, requested_end_ms=end_ms)
     if database_issue:
         payload["reasons"] = [database_issue]
     if getattr(args, "json", False):
@@ -145,6 +171,8 @@ def command_data_health(
             f"status={overall_status} symbols={len(items)} market={market_filter} interval={interval_filter} "
             f"min_rows={min_rows} min_coverage={min_coverage_ratio:.4f} max_gaps={max_gap_count}"
         )
+        if has_requested_window:
+            print(f"requested candle opens start_ms={start_ms} end_ms={end_ms}")
         if database_issue:
             print(f"warning: {database_issue}", file=sys.stderr)
         for item in items:
