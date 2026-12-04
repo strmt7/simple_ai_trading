@@ -3252,6 +3252,63 @@ def test_command_data_health_warns_when_archive_error_is_superseded_by_verified_
     assert payload["items"][0]["warnings"] == ["superseded_archive_errors:1"]
 
 
+@pytest.mark.parametrize("symbols", [None, "BTCUSDC, ETHUSDC, ethusdc"])
+def test_data_health_uses_one_view_for_all_selected_symbols(
+    tmp_path, monkeypatch, capsys, symbols
+):
+    db = tmp_path / "market.sqlite"
+    first = Candle(
+        open_time=0,
+        open=100.0,
+        high=101.0,
+        low=99.0,
+        close=100.0,
+        volume=1.0,
+        close_time=59_999,
+    )
+    following = replace(first, open_time=60_000, close_time=119_999)
+    observed = []
+    original = MarketDataStore.coverage_with_archives
+    with MarketDataStore(db) as writer:
+        for symbol in ("BTCUSDC", "ETHUSDC"):
+            writer.upsert_candles(symbol, "spot", "1m", [first], source="synthetic")
+
+        def observe(store, symbol, *args, **kwargs):
+            result = original(store, symbol, *args, **kwargs)
+            observed.append(symbol)
+            if symbol == "BTCUSDC":
+                assert (
+                    writer.upsert_candles(
+                        "ETHUSDC",
+                        "spot",
+                        "1m",
+                        [following],
+                        source="synthetic",
+                    )
+                    == 1
+                )
+            return result
+
+        monkeypatch.setattr(MarketDataStore, "coverage_with_archives", observe)
+        monkeypatch.setattr(
+            cli,
+            "load_runtime",
+            lambda: RuntimeConfig(market_type="spot", interval="1m"),
+        )
+        args = argparse.Namespace(db=db, symbols=symbols, json=True, min_rows=1)
+
+        assert cli.command_data_health(args) == 0
+
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["symbol_count"] == 2
+        assert [(item["symbol"], item["rows"]) for item in payload["items"]] == [
+            ("BTCUSDC", 1),
+            ("ETHUSDC", 1),
+        ]
+        assert writer.coverage("ETHUSDC", "spot", "1m").count == 2
+    assert observed == ["BTCUSDC", "ETHUSDC"]
+
+
 def test_command_data_health_preserves_an_explicit_zero_floor(
     tmp_path, monkeypatch, capsys
 ) -> None:

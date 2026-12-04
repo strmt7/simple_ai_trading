@@ -155,7 +155,7 @@ class RuntimeConfig:
         if self.symbol not in self.symbols:
             self.symbols = (self.symbol, *self.symbols)
         self.interval = _normal_interval(self.interval)
-        self.market_type = str(self.market_type or "spot").lower()
+        self.market_type = str(self.market_type or "").strip().lower() or "spot"
         self.testnet = _coerce_bool(self.testnet, True)
         self.demo = _coerce_bool(self.demo, False)
         self.dry_run = _coerce_bool(self.dry_run, True)

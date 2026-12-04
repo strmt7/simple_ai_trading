@@ -323,6 +323,48 @@ def test_market_data_store_roundtrip_snapshots_and_sync_runs(tmp_path) -> None:
         assert empty.coverage_ratio == 0.0
 
 
+def test_raw_snapshot_with_unreadable_latest_payload_is_unavailable(tmp_path):
+    path = tmp_path / "market.sqlite"
+    with MarketDataStore(path) as writer:
+        assert (
+            writer.insert_snapshot(
+                "binance",
+                "BTCUSDC",
+                "spot",
+                "book_ticker",
+                {"bid": "1"},
+                ts_ms=10,
+            )
+            == 1
+        )
+        assert (
+            writer.insert_snapshot(
+                "binance",
+                "BTCUSDC",
+                "spot",
+                "book_ticker",
+                {"bid": "2"},
+                ts_ms=20,
+            )
+            == 1
+        )
+        connection = writer.connect()
+        connection.execute(
+            "UPDATE market_snapshots SET payload_json = ? WHERE ts_ms = 20",
+            ("{broken",),
+        )
+        connection.commit()
+
+    with MarketDataStore(path, read_only=True) as reader:
+        assert reader.latest_snapshot("BTCUSDC", "spot", "book_ticker") is None
+        retained = (
+            reader.connect()
+            .execute("SELECT payload_json FROM market_snapshots ORDER BY ts_ms")
+            .fetchall()
+        )
+    assert [row["payload_json"] for row in retained] == ['{"bid": "1"}', "{broken"]
+
+
 def test_market_data_store_catalogues_only_valid_microstructure_capture_evidence(tmp_path) -> None:
     payload = {
         "capture_id": "capture-1",

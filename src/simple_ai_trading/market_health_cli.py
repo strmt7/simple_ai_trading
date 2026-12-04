@@ -24,7 +24,7 @@ from .types import RuntimeConfig
 def command_data_health(
     args: argparse.Namespace, *, runtime: RuntimeConfig | None = None
 ) -> int:
-    """Print retained market-data health for the selected local series.
+    """Print retained market-data health from one local read snapshot.
 
     Args:
         args: Parsed database, series, inclusive epoch millisecond bounds,
@@ -40,9 +40,13 @@ def command_data_health(
     market_filter = getattr(args, "market", None) or runtime.market_type
     interval_filter = getattr(args, "interval", None) or runtime.interval
     raw_symbols = str(getattr(args, "symbols", "") or "").strip()
-    symbols = [item.strip().upper() for item in raw_symbols.split(",") if item.strip()]
-    if not symbols and getattr(args, "symbol", None):
-        symbols = [str(args.symbol).upper()]
+    symbols = list(
+        dict.fromkeys(
+            item.strip().upper() for item in raw_symbols.split(",") if item.strip()
+        )
+    )
+    if not symbols and (selected := str(getattr(args, "symbol", None) or "").strip()):
+        symbols = [selected.upper()]
     min_rows = max(0, int(getattr(args, "min_rows", 0) or 0))
     requested_coverage = getattr(args, "min_coverage_ratio", None)
     max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
@@ -72,7 +76,10 @@ def command_data_health(
     database_issue = ""
     try:
         if db_path.is_file():
-            with MarketDataStore(db_path, read_only=True) as store:
+            with (
+                MarketDataStore(db_path, read_only=True) as store,
+                store.read_snapshot(),
+            ):
                 if not symbols:
                     symbols = store.candle_symbols(market_filter, interval_filter)
                 for symbol in symbols:

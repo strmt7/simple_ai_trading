@@ -4012,3 +4012,114 @@ modules.
 | `src/simple_ai_trading/market_store.py` 2120–2152 | `d326ead2d871e369486083ea9098bc8ca3332d2a` | Unavailable or undecodable newest budget data returns no sample. The read-only regression retains the original SQLite payloads. |
 
 [Symbol verification](#share-the-supported-symbol-registry) · [Scope verification](#report-an-unsupported-spot-reconciliation-scope) · [Dashboard verification](#read-only-visible-dashboard-reports) · [Budget verification](#preserve-an-unreadable-api-budget-snapshot)
+
+## Normalize saved market spelling
+
+Runtime construction trims surrounding whitespace before resolving the
+saved market name. The case-insensitive Spot and futures values match
+the ordinary operator controls. A blank value uses the existing Spot
+default. An unrecognized nonempty value stays available for the
+existing downstream admission checks.
+
+Save mixed-case Spot and futures values with whitespace, a blank
+value and an unrecognized value. Open each local profile and compare
+its loaded market and original JSON bytes. The previous constructor
+failed three of these four cases.
+[Profile settings verification](#normalize-merged-runtime-profiles-in-one-pass)
+
+## Read selected market series from one snapshot
+
+The data-health command holds one read-only SQLite snapshot through
+symbol discovery, candle coverage and associated archive checks.
+Explicit symbols are deduplicated by normalized spelling while
+preserving first occurrence order.
+
+1. Seed BTCUSDC and ETHUSDC with one candle each in a synthetic
+   WAL database. Start the health report and commit an ETHUSDC row
+   from a separate writer after the BTCUSDC result is read.
+2. Verify the report contains both original one-row results. Verify
+   the writer's committed count is two after the report returns.
+3. Repeat with explicit symbols containing a repeated case variant.
+   Check the report contains each selected series once.
+
+The previous command mixed the two SQLite views during implicit
+discovery. An explicit list with a duplicate also reported the same
+series twice. Both regression cases pass using the shared read view.
+[SQLite snapshot evidence](research.md#consistent-status-reads-during-a-writer-commit)
+
+## Track the position mode once per USD-M symbol
+
+Account quantity validation tracks one-way or hedge mode once per
+futures symbol. Spot validation counts unique asset rows and
+checks free and locked quantities. Futures validation keeps LONG
+and SHORT separate and rejects mixed one-way and hedge rows with
+the existing reason code.
+
+All 4,467 ordered Spot and futures observations returned the same
+validation results. Across five CPU samples of 120 snapshots with
+250 rows each, median Spot validation time went from 49.929 ms to
+46.050 ms. Median futures time went from 52.863 ms to 51.245 ms.
+
+The combined profile, market-health and account scope passed 148
+cases each on source Python 3.13, locked Python 3.11 and installed
+Python 3.14. All 16 changed executable lines had coverage. The wheel
+and source distribution agreed on 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Runtime types Git blob | `07efd98f3dc1248f264d7109a197d8e9ead5cfb5` |
+| Market health CLI Git blob | `8bb13dd6d3420b895e58918b3766f01d8f2e61c7` |
+| Account quantity validation Git blob | `dd4c33faa5789f7f550142c69a2eb321c80491f2` |
+| Market spelling baseline JUnit SHA-256 | `0a8fd7a74037e94a922728b7177dd85c42efcef25600ecfe7aebd05731cf9ffb` |
+| Market snapshot baseline JUnit SHA-256 | `b36ca4b79dacd592f14c723bd9c07b7ee3fb8bda6084c35ecd735601e5b4fe28` |
+| Ordered account parity SHA-256 | `3d698d718a328202ac9fcd3f79e8e9424a37f119600c4ae4ba9c8ab04948d49c` |
+| Combined source JUnit SHA-256 | `963dc49cfde0399a97cd04fd299d1397ec031d6fe7627fc8866ca72cc1ac8430` |
+| Combined locked JUnit SHA-256 | `4cd1f45b4104049b337136f66dfd432ce6fefe849e4eefbf6e4d72ffe9abb02f` |
+| Combined installed JUnit SHA-256 | `9e5b6cd095a7ac7ffbb5fd98624dc7e3608268919ef307182032c0515739990c` |
+| Combined wheel SHA-256 | `b0efabfbb33af0aca43f6d209449faee65e0167606b8559e2a31f968564fab7d` |
+| Combined source distribution SHA-256 | `343a7caff13397f618efeb4127eb8590f5dec12054e59a5e26fc816ba76e6dfb` |
+
+## Decode retained market observations at one boundary
+
+Ordinary market snapshots and API budget snapshots use a shared
+SQLite JSON decoder. Raw market responses retain mapping or list
+payloads. Budget rows retain mapping payloads. An undecodable newest
+row is unavailable and remains in the original database for review.
+
+1. Insert two raw observations and damage the newest JSON value.
+   Open the database in read-only mode and confirm the newest read is
+   unavailable. Check both retained payloads.
+2. Repeat through cached-only API budget reporting. Confirm the budget
+   output remains empty while the old and damaged rows remain available.
+3. Run the installed module's data-health and cached-only budget commands
+   from an isolated directory. Check the reported distinct symbols and
+   compare database bytes before and after both commands.
+
+The previous raw snapshot reader raised a JSON decoding error on the
+first case. The expanded scope passed 219 cases each on source Python
+3.13, locked Python 3.11 and installed Python 3.14. All 25 changed
+executable lines had coverage. The installed entry-point rehearsal
+returned BTCUSDC and ETHUSDC once each with one candle per symbol,
+returned an empty cached budget and retained the database digest.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market store Git blob | `d1aa2f4d505167456bda0b8cf8282fe94393a5c6` |
+| Raw snapshot baseline JUnit SHA-256 | `da7f9f0f7cf1977c0052f9e98e1d6e6b2de59850f09254309f5194068ffc9631` |
+| Expanded source JUnit SHA-256 | `a74368b2d3bb01fddf83bde67c3cde8529097b8a906590ddbabaa30317c004d4` |
+| Expanded locked JUnit SHA-256 | `18a4fbd1701b441bd2b7a095af107106e8a109e03b30db26114035113396330d` |
+| Expanded installed JUnit SHA-256 | `166a29fc76400f48cc8057767964ba58bf7b99a3250e98fae3d9dfe60ff390a3` |
+| Installed entry-point receipt SHA-256 | `fcb6df99448f40bb1a6d7d8fbd62f245cd60aa16d61559ca4039a86a6f59878c` |
+| Expanded wheel SHA-256 | `311ac31ba99220067981842759d912b7d0b9d854aa15f24496bcadce1cb8fe88` |
+| Expanded source distribution SHA-256 | `a0d78a1b9a1ac1d8b34d98d509746e479657fcc0a1eb9143cc9d736cf46aac2d` |
+
+## Market observation source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/types.py` line 158 | `07efd98f3dc1248f264d7109a197d8e9ead5cfb5` | Saved market spelling is normalized before operator selection. Valid and unrecognized values have distinct downstream outcomes. |
+| `src/simple_ai_trading/market_health_cli.py` 1–210 | `8bb13dd6d3420b895e58918b3766f01d8f2e61c7` | Discovery, coverage and archive observations share a read snapshot. Two SQLite connections verify a concurrent writer can commit during reporting. |
+| `src/simple_ai_trading/binance_account_validation.py` 1–118 | `dd4c33faa5789f7f550142c69a2eb321c80491f2` | Spot and futures validators retain the same reason codes and exposure boundaries. Futures one-way and hedge observations remain distinct. |
+| `src/simple_ai_trading/market_store.py` 423–439, 2053–2080, 2136–2163 | `d1aa2f4d505167456bda0b8cf8282fe94393a5c6` | The newest undecodable raw or budget payload produces an unavailable result and retains the original SQLite row. |
+
+[Single-snapshot health](#read-selected-market-series-from-one-snapshot) · [Account validation](#track-the-position-mode-once-per-usd-m-symbol) · [Retained decoding](#decode-retained-market-observations-at-one-boundary)

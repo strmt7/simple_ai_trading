@@ -358,6 +358,13 @@ bounds must fall within Gregorian years 1 through 9999.
 [Read-only schema verification](review/2026-12-02/runtime-architecture/review.md#read-market-diagnostics-without-schema-upgrades)
 [Bounded market health verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
 
+A report with several symbols uses one read snapshot for symbol
+discovery, candle coverage and archive receipts. An explicit list such
+as `--symbols BTCUSDC,ETHUSDC` reports each normalized symbol once.
+Wait for a new report to observe a writer commit that occurs during
+the current read.
+[Multi-symbol snapshot verification](review/2026-12-02/runtime-architecture/review.md#read-selected-market-series-from-one-snapshot)
+
 Optimization health also reads the existing schema. If its database is
 absent, the health report blocks with `database_unavailable` and counts
 missing slots when both bounds are supplied. Database provisioning and

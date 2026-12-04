@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `5f7cc96c` passed 12,775 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-profile-scoring-and-candidate-cleanup-changes) |
-| Hosted Linux | `fa04eafd` passed 12,797 tests with 99 skips, eight matching original-input failures and zero errors. All 16 changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47428559190/job/145377940003) |
+| Local Linux | `6c8d39a9` passed 12,783 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-local-operator-diagnostic-changes) |
+| Hosted Linux | `5f7cc96c` passed 12,808 tests with 99 skips, eight matching original-input failures and zero errors. All 17 measured changed application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47432780620/job/145392854141) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `5f7cc96c` passed the hosted Windows native UI and recovery job, including the portable candidate, installation teardown and later regression stages. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47432780620/job/145392854571) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47432780620/job/145392853994) |
+| Native Windows | `6c8d39a9` passed the hosted Windows native UI and recovery job, including the portable candidate and installation teardown. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47436593801/job/145407699548) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47436593801/job/145407699003) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -162,6 +162,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    the constructor resolves the same primary asset, ordered universe
    and retained interval as direct profile creation.
    [Merged profile verification](review/2026-12-02/runtime-architecture/review.md#normalize-merged-runtime-profiles-in-one-pass)
+   Load saved Spot and futures market names with surrounding whitespace.
+   Verify the displayed market follows the normalized name and the
+   original settings bytes remain available.
+   [Market spelling verification](review/2026-12-02/runtime-architecture/review.md#normalize-saved-market-spelling)
    Verify the registry returns the same BTC, ETH and SOL pairs for
    both supported quotes and retains the mixed-separator lookup rules.
    [Shared symbol registry](review/2026-12-02/runtime-architecture/review.md#share-the-supported-symbol-registry)
@@ -789,6 +793,14 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candle-open bounds. Confirm the archive checksum counts follow the
    selected dates and current native ZIP links follow the selected rows.
    [Bounded diagnostic verification](review/2026-12-02/runtime-architecture/review.md#use-one-window-for-market-health-and-archive-receipts)
+   Commit a candle for the second selected symbol during a multi-symbol
+   health report. Verify both results use the original read view and
+   repeated selections produce a single row per symbol.
+   [Multi-symbol snapshot verification](review/2026-12-02/runtime-architecture/review.md#read-selected-market-series-from-one-snapshot)
+   Check an undecodable raw observation through the installed store
+   API and a damaged cached budget through the installed CLI.
+   Verify the original SQLite file digest is preserved.
+   [Retained snapshot decoding](review/2026-12-02/runtime-architecture/review.md#decode-retained-market-observations-at-one-boundary)
    Verify that offset-equivalent ISO bounds select the same exact
    milliseconds. Exercise fractional seconds near the calendar limit
    and confirm a malformed or reversed window fails before the
@@ -1032,7 +1044,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    remaining failure path. Reopen changed ranges and affected call sites.
    Cover tests and packaging assertions against the same implementation.
    Record provenance checks for retained evidence and artifact inspection
-   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges)
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 

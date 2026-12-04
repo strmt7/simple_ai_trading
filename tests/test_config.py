@@ -158,6 +158,30 @@ def test_load_runtime_merges_saved_quote_and_override_universe(
     }
 
 
+@pytest.mark.parametrize(
+    ("saved_market", "expected"),
+    [
+        ("  Spot ", "spot"),
+        (" FUTURES\t", "futures"),
+        ("  ", "spot"),
+        ("legacy", "legacy"),
+    ],
+)
+def test_load_runtime_normalizes_saved_market_whitespace(
+    tmp_path: Path, monkeypatch, saved_market: str, expected: str
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    profile = config_paths()["runtime"]
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    original = json.dumps({"market_type": saved_market})
+    profile.write_text(original, encoding="utf-8")
+
+    runtime = load_runtime(strict=True)
+
+    assert runtime.market_type == expected
+    assert profile.read_text(encoding="utf-8") == original
+
+
 def test_runtime_public_dict_redacts_credentials() -> None:
     payload = RuntimeConfig(api_key="x", api_secret="y").public_dict()
     assert payload["api_key"] == "<redacted>"

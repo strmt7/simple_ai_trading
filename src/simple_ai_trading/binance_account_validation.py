@@ -27,7 +27,15 @@ def _account_identity(value: object) -> str | None:
 
 
 def account_quantity_rejection(account: object, market_type: str) -> str | None:
-    """Reject ambiguous identity or quantity rows, including duplicates and hedge conflicts."""
+    """Validate position quantities and exposure identities in one account snapshot.
+
+    Args:
+        account: Supplied account mapping with Spot balances or USD-M positions.
+        market_type: Selected Spot or futures product.
+
+    Returns:
+        A reason code for the first invalid observation, or None for a valid snapshot.
+    """
     if not isinstance(account, Mapping):
         return "account_payload_not_mapping"
     if market_type not in {"spot", "futures"}:
@@ -41,27 +49,28 @@ def account_quantity_rejection(account: object, market_type: str) -> str | None:
             if futures
             else "spot_balances_missing_or_not_list"
         )
+    identity_field = "symbol" if futures else "asset"
     identities: set[tuple[str, str]] = set()
-    modes: dict[str, set[str]] = {}
+    one_way_by_symbol: dict[str, bool] = {}
     for row in rows:
         if not isinstance(row, Mapping):
             return "account_quantity_row_not_mapping"
-        identity = _account_identity(row.get("symbol" if futures else "asset"))
+        identity = _account_identity(row.get(identity_field))
         if identity is None:
             return "account_quantity_identity_invalid"
-        side = row.get("positionSide", "BOTH") if futures else "SPOT"
-        if not isinstance(side, str) or side not in (
-            {"BOTH", "LONG", "SHORT"} if futures else {"SPOT"}
-        ):
-            return "futures_position_side_invalid"
+        side = "SPOT"
+        if futures:
+            side = row.get("positionSide", "BOTH")
+            if not isinstance(side, str) or side not in {"BOTH", "LONG", "SHORT"}:
+                return "futures_position_side_invalid"
         key = (identity, side)
         if key in identities:
             return "account_quantity_identity_duplicate"
         identities.add(key)
-        modes.setdefault(identity, set()).add(side)
-        if "BOTH" in modes[identity] and len(modes[identity]) != 1:
-            return "futures_position_modes_conflict"
         if futures:
+            one_way = side == "BOTH"
+            if one_way_by_symbol.setdefault(identity, one_way) != one_way:
+                return "futures_position_modes_conflict"
             amount = _quantity(row.get("positionAmt"))
             if amount is None:
                 return "futures_position_quantity_invalid"
@@ -82,7 +91,14 @@ def account_quantity_rejection(account: object, market_type: str) -> str | None:
 
 
 def futures_balance_rejection(account: Mapping[str, object]) -> str | None:
-    """Validate the wallet amounts reported by the USD-M account endpoint."""
+    """Validate unique wallet assets and finite amounts in a USD-M snapshot.
+
+    Args:
+        account: Supplied account mapping containing the exchange asset rows.
+
+    Returns:
+        A reason code for the first invalid observation, or None for valid wallet rows.
+    """
     assets = account.get("assets")
     if not isinstance(assets, list):
         return "futures_assets_missing_or_not_list"

@@ -420,6 +420,23 @@ class DerivativesArchiveFileRecord:
         return asdict(self)
 
 
+def _decode_snapshot_payload(row: sqlite3.Row | None) -> object:
+    """Decode the latest retained JSON observation.
+
+    Args:
+        row: Selected SQLite row with a payload_json value, or None.
+
+    Returns:
+        The decoded value or None when the observation is missing or undecodable.
+    """
+    if row is None:
+        return None
+    try:
+        return json.loads(str(row["payload_json"]))
+    except (ValueError, RecursionError):
+        return None
+
+
 class MarketDataStore:
     """Small SQLite store optimized for append/update market-data ingestion."""
 
@@ -2042,7 +2059,8 @@ class MarketDataStore:
             kind: Market response type to read.
 
         Returns:
-            The latest retained mapping or list, or None when unavailable.
+            The latest retained mapping or list, or None when the reading is
+            missing, undecodable or outside those result shapes.
         """
         row = self.connect().execute(
             """
@@ -2054,9 +2072,7 @@ class MarketDataStore:
             """,
             (symbol.upper(), market_type, kind),
         ).fetchone()
-        if row is None:
-            return None
-        payload = json.loads(str(row["payload_json"]))
+        payload = _decode_snapshot_payload(row)
         return payload if isinstance(payload, (dict, list)) else None
 
     def insert_sync_run(self, payload: Mapping[str, object]) -> int:
@@ -2142,12 +2158,7 @@ class MarketDataStore:
             """,
             (provider, market_type),
         ).fetchone()
-        if row is None:
-            return None
-        try:
-            payload = json.loads(str(row["payload_json"]))
-        except (ValueError, RecursionError):
-            return None
+        payload = _decode_snapshot_payload(row)
         return payload if isinstance(payload, dict) else None
 
     def begin_archive_file(
