@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence, TypeVar, cast
 
 from .autonomous_control import (
     AutonomousControl,
+    AutonomousControlChanged,
     AutonomousControlUnavailable,
     AutonomousStopPending,
 )
@@ -14609,7 +14610,19 @@ def _build_autonomous_decision_fn(
     return decide, None, model_notice
 
 
-def command_autonomous(args: argparse.Namespace) -> int:
+def command_autonomous(
+    args: argparse.Namespace, *, startup_marker: dict[str, object] | None = None
+) -> int:
+    """Route an autonomous control action or prepare a worker.
+
+    Args:
+        args: Parsed autonomous command and profile selection.
+        startup_marker: Original operator observation from the entry point,
+            or None to observe the selected profile here.
+
+    Returns:
+        The operator or worker exit status.
+    """
     if args.action == "start":
         from .ai_start_gate import evaluate_ai_start_gate
         from .autonomous import LOCAL_CONTROL_UNAVAILABLE, AutonomousConfig, run_loop
@@ -14631,8 +14644,12 @@ def command_autonomous(args: argparse.Namespace) -> int:
         controller = BinanceRuntimeControl.for_positions_root(store.root)
         receipt = f"\nAutonomous data directory {controller.ledger_path.parent}"
         try:
-            control.require_startable()
-        except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
+            startup_marker = control.startup_marker(expected_marker=startup_marker)
+        except (
+            AutonomousControlChanged,
+            AutonomousStopPending,
+            AutonomousControlUnavailable,
+        ) as exc:
             print(f"Autonomous startup blocked: {exc}{receipt}", file=sys.stderr)
             return 2
         try:
@@ -14871,6 +14888,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
             heartbeat_path=store.root / "heartbeat.json",
             positions_root=store.root,
             log_path=store.root / "autonomous.log",
+            startup_marker=startup_marker,
             starting_reference_cash=max(
                 0.0, float(getattr(args, "starting_cash", 1000.0))
             ),
@@ -14888,7 +14906,11 @@ def command_autonomous(args: argparse.Namespace) -> int:
                 cfg,
                 decision_fn=decision_fn,
             )
-        except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
+        except (
+            AutonomousControlChanged,
+            AutonomousStopPending,
+            AutonomousControlUnavailable,
+        ) as exc:
             print(f"Autonomous startup blocked: {exc}{receipt}", file=sys.stderr)
             return 2
         print(

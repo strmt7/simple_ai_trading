@@ -12,7 +12,7 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | The feedback and recovery contract candidate passed 11,894 tests with 92 skips and zero errors. All eight failures match the original-input identities. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#learning-feedback-and-a-later-prepared-replacement) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
-| Hosted Linux | `5621943fe` passed 11,959 tests with 99 skips, eight exact original-input failures and zero errors. The changed-line coverage gate passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47218026027/job/144654498301) |
+| Hosted Linux | `e64cc1b1d` passed 11,989 tests with 99 skips, eight exact original-input failures and zero errors. The changed-line coverage gate passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47226111400/job/144684354731) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
 | Native Windows | `e64cc1b1d` passed the native smoke, terminal regressions and owned recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47226111400/job/144684355127) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47226111400/job/144684355236) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -616,6 +616,10 @@ Repeat the competing Pause, Resume and Stop checks through the legacy
 autonomous CLI. Use identical timestamps and notes in a mode-less
 profile and a retained paper profile. Verify each operation reports
 the local marker separately from any durable controller action.
+Complete a Stop between startup dispatch and CLI preparation, during
+model preparation, and during worker reconciliation. Each attempt must
+preserve the completed marker and skip publishing `RUNNING`. A worker
+that already opened its journal must close it on that exit.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -630,6 +634,7 @@ report includes that committed close.
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)
 · [Legacy autonomous controls](review/2026-12-02/runtime-architecture/review.md#preserve-competing-legacy-autonomous-control)
+· [Autonomous startup](review/2026-12-02/runtime-architecture/review.md#preserve-stop-during-autonomous-worker-startup)
 
 ## First workstation qualification
 

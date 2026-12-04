@@ -1029,8 +1029,8 @@ def test_autonomous_start_dispatches_to_the_existing_worker(monkeypatch, tmp_pat
 
     calls = []
 
-    def start(args):
-        calls.append((args.action, args.data_dir, args.model))
+    def start(args, *, startup_marker):
+        calls.append((args.action, args.data_dir, args.model, startup_marker))
         return 7
 
     monkeypatch.setattr(cli, "command_autonomous", start)
@@ -1041,7 +1041,9 @@ def test_autonomous_start_dispatches_to_the_existing_worker(monkeypatch, tmp_pat
         )
         == 7
     )
-    assert calls == [("start", str(tmp_path), model)]
+    assert calls == [
+        ("start", str(tmp_path), model, {"state": "STOPPED", "note": "", "ts_ms": 0})
+    ]
 
 
 def test_autonomous_start_rejects_an_empty_explicit_profile(
@@ -1093,7 +1095,7 @@ def test_autonomous_stop_reports_a_failed_local_marker_without_losing_durable_st
     def unavailable(*_args, **_kwargs):
         raise PermissionError("synthetic marker write unavailable")
 
-    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+    monkeypatch.setattr(AutonomousControl, "publish", unavailable)
     args = ["autonomous", "stop", "--data-dir", str(store.root)]
 
     assert entrypoint.main(args) == (0 if signed else 2)
@@ -1162,7 +1164,7 @@ def test_autonomous_pause_resume_reports_split_authority_after_a_marker_failure(
     def unavailable(*_args, **_kwargs):
         raise PermissionError("synthetic marker write unavailable")
 
-    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+    monkeypatch.setattr(AutonomousControl, "publish", unavailable)
 
     assert entrypoint.main(["autonomous", action, "--data-dir", str(store.root)]) == 2
 
@@ -1195,14 +1197,14 @@ def test_paper_stop_reports_when_only_the_final_flat_marker_cannot_be_saved(
         duckdb.connect(str(store.root / "paper_execution.duckdb"))
     ) as connection:
         PaperOrderJournal(connection)
-    write = AutonomousControl.write
+    publish = AutonomousControl.publish
 
     def reject_flat_state(self, state, **kwargs):
         if state == STATE_STOPPED:
             raise PermissionError("synthetic final state write unavailable")
-        write(self, state, **kwargs)
+        return publish(self, state, **kwargs)
 
-    monkeypatch.setattr(AutonomousControl, "write", reject_flat_state)
+    monkeypatch.setattr(AutonomousControl, "publish", reject_flat_state)
 
     assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
 
@@ -1227,7 +1229,7 @@ def test_stop_reports_when_both_durable_and_legacy_control_are_unavailable(
     def unavailable(*_args, **_kwargs):
         raise PermissionError("synthetic marker write unavailable")
 
-    monkeypatch.setattr(AutonomousControl, "write", unavailable)
+    monkeypatch.setattr(AutonomousControl, "publish", unavailable)
 
     assert entrypoint.main(["autonomous", "stop", "--data-dir", str(store.root)]) == 2
 

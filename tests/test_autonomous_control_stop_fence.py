@@ -258,6 +258,62 @@ def test_autonomous_start_reports_stop_during_worker_startup(
     assert len(stopped) == 1 and marker.path.read_bytes() == stopped[0]
 
 
+def test_autonomous_start_preserves_a_stop_completed_during_model_preparation(
+    tmp_path, capsys, monkeypatch
+):
+    from simple_ai_trading import cli
+    from simple_ai_trading.types import RuntimeConfig, StrategyConfig
+
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_PAUSED, execution="paper")
+    completed = []
+
+    def build_model(**_kwargs):
+        marker.write(STATE_STOPPING, note="operator Stop")
+        marker.write(STATE_STOPPED, note="operator verified flat")
+        completed.append(marker.path.read_bytes())
+        return lambda *_: None, None, None
+
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        lambda: RuntimeConfig(dry_run=True, testnet=True, ai_enabled=False),
+    )
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: object())
+    monkeypatch.setattr(cli, "_build_autonomous_decision_fn", build_model)
+    assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
+    assert "control changed" in capsys.readouterr().err
+    assert marker.path.read_bytes() == completed[0]
+    assert not (tmp_path / "paper_execution.duckdb").exists()
+
+
+def test_autonomous_start_preserves_a_stop_completed_before_cli_dispatch(
+    tmp_path, capsys, monkeypatch
+):
+    from simple_ai_trading import cli
+
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_PAUSED, execution="paper")
+    dispatch = cli.command_autonomous
+    completed = []
+
+    def complete_stop(args, **kwargs):
+        marker.write(STATE_STOPPING, note="operator Stop")
+        marker.write(STATE_STOPPED, note="operator verified flat")
+        completed.append(marker.path.read_bytes())
+        return dispatch(args, **kwargs)
+
+    def unexpected_runtime():
+        pytest.fail("The CLI reached runtime setup after its startup marker changed")
+
+    monkeypatch.setattr(cli, "command_autonomous", complete_stop)
+    monkeypatch.setattr(cli, "load_runtime", unexpected_runtime)
+    assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
+    assert "control changed" in capsys.readouterr().err
+    assert marker.path.read_bytes() == completed[0]
+
+
 def test_autonomous_start_reports_loss_of_paper_control(tmp_path, capsys, monkeypatch):
     from simple_ai_trading import autonomous, cli
     from simple_ai_trading.types import RuntimeConfig, StrategyConfig

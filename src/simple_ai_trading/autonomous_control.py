@@ -343,6 +343,29 @@ class AutonomousControl:
         """
         self._active_marker()
 
+    def startup_marker(
+        self, *, expected_marker: dict[str, object] | None = None
+    ) -> dict[str, object]:
+        """Read the marker that admits preparation of one worker startup.
+
+        Args:
+            expected_marker: Marker observed at an earlier startup boundary.
+                None admits the current marker.
+
+        Returns:
+            The verified marker, with a stopped snapshot for an empty profile.
+
+        Raises:
+            AutonomousControlChanged: The earlier marker has been replaced.
+            AutonomousStopPending: The current marker contains an unresolved Stop.
+            AutonomousControlUnavailable: An existing marker could not be verified.
+            AutonomousExecutionModeMismatch: The marker belongs to another mode.
+        """
+        current = self._active_marker() or _stopped_marker()
+        if expected_marker is not None and current != expected_marker:
+            raise AutonomousControlChanged()
+        return current
+
     def read(self) -> dict[str, object]:
         """Read and validate the bounded local marker without writing state.
 

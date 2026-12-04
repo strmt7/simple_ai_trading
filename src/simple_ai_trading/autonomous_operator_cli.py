@@ -138,7 +138,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     try:
-        AutonomousControl(store.root / "state.json").require_startable()
+        startup_marker = AutonomousControl(store.root / "state.json").startup_marker()
     except (AutonomousStopPending, AutonomousControlUnavailable) as exc:
         profile = BinanceRuntimeControl.for_positions_root(
             store.root
@@ -151,7 +151,7 @@ def command_autonomous(args: argparse.Namespace) -> int:
 
     from .cli import command_autonomous as start_autonomous
 
-    return start_autonomous(args)
+    return start_autonomous(args, startup_marker=startup_marker)
 
 
 _LOCAL_CONTROL_WRITE_FAILED = "Local control state could not be saved."

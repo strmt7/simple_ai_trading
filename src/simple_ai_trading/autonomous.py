@@ -151,6 +151,7 @@ class AutonomousConfig:
     )
     paper_journal_path: Path | None = None
     starting_reference_cash: float = 1000.0
+    startup_marker: dict[str, object] | None = field(default=None, repr=False)
 
 
 def ensure_testnet(runtime: RuntimeConfig) -> None:
@@ -966,6 +967,7 @@ def run_loop(
         Observed terminal state and reason with iteration and trade counts.
 
     Raises:
+        AutonomousControlChanged: The marker changed during startup preparation.
         AutonomousStopPending: The selected profile already has an unresolved Stop.
         AutonomousControlUnavailable: An original local marker cannot be verified.
         RuntimeError: Startup cannot establish safe execution or reconciliation.
@@ -973,7 +975,7 @@ def run_loop(
     """
 
     control = AutonomousControl(path=cfg.control_path)
-    control.require_startable()
+    startup_marker = control.startup_marker(expected_marker=cfg.startup_marker)
     ensure_testnet(runtime)
     ensure_credentials(runtime, cfg)
     objective = get_objective(cfg.objective)
@@ -1037,10 +1039,11 @@ def run_loop(
                 f"{startup_lifecycle.asdict()}"
             )
     try:
-        control.write(
+        control.publish(
             STATE_RUNNING,
             note=f"objective={objective.name}",
             execution="paper" if cfg.dry_run else "live",
+            expected_marker=startup_marker,
         )
     except BaseException:
         if paper_broker is not None:

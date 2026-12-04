@@ -1714,19 +1714,19 @@ def test_paper_worker_closes_its_journal_when_a_control_marker_cannot_be_saved(
     cfg = _make_config(tmp_path, stop_after_iterations=1)
     captured = []
     real_close = BinancePaperBroker.close
-    real_write = AutonomousControl.write
+    real_publish = AutonomousControl.publish
 
     def close(broker):
         real_close(broker)
         captured.append(broker)
 
-    def write(control, state, **kwargs):
+    def publish(control, state, **kwargs):
         if state == failed_state:
             raise PermissionError("synthetic control marker write failure")
-        real_write(control, state, **kwargs)
+        return real_publish(control, state, **kwargs)
 
     monkeypatch.setattr(BinancePaperBroker, "close", close)
-    monkeypatch.setattr(AutonomousControl, "write", write)
+    monkeypatch.setattr(AutonomousControl, "publish", publish)
     with pytest.raises(PermissionError, match="control marker write failure"):
         run_loop(
             FakeClient(),
@@ -1749,6 +1749,42 @@ def test_paper_worker_closes_its_journal_when_a_control_marker_cannot_be_saved(
         taker_fee_bps=_strategy().taker_fee_bps,
     ) as reopened:
         assert reopened.journal.reconcile(reopened.venue).ok
+
+
+def test_paper_startup_preserves_a_stop_completed_during_reconciliation(
+    tmp_path, monkeypatch
+):
+    cfg = _make_config(tmp_path)
+    marker = AutonomousControl(cfg.control_path)
+    marker.write(STATE_PAUSED, execution="paper")
+    reconcile = BinancePaperBroker.reconcile_positions_data
+    observations = []
+
+    def complete_stop(broker, *args, **kwargs):
+        report = reconcile(broker, *args, **kwargs)
+        if not observations:
+            marker.write(STATE_STOPPING, note="operator Stop")
+            marker.write(STATE_STOPPED, note="operator verified flat")
+            observations.append((broker, marker.path.read_bytes()))
+        return report
+
+    monkeypatch.setattr(BinancePaperBroker, "reconcile_positions_data", complete_stop)
+    with pytest.raises(ValueError, match="control changed"):
+        run_loop(
+            FakeClient(),
+            _runtime(),
+            _strategy(),
+            cfg,
+            decision_fn=lambda *_: Decision(
+                side="FLAT", confidence=0.0, mark_price=100.0
+            ),
+            sleep=lambda _delay: None,
+        )
+
+    ((broker, completed),) = observations
+    assert broker._closed
+    assert marker.path.read_bytes() == completed
+    assert not cfg.heartbeat_path.exists()
 
 
 def test_paper_worker_releases_journal_on_startup_read_failure(tmp_path, monkeypatch):
@@ -2826,7 +2862,7 @@ def test_paper_worker_keeps_pending_zero_fill_intent_in_stopping_state(
     from simple_ai_trading.paper_execution import PaperOrderIntent
 
     cfg = _make_config(tmp_path, stop_after_iterations=1)
-    original_write = AutonomousControl.write
+    original_publish = AutonomousControl.publish
     active = []
     original_init = BinancePaperBroker.__init__
 
@@ -2835,9 +2871,9 @@ def test_paper_worker_keeps_pending_zero_fill_intent_in_stopping_state(
         active.append(broker)
 
     def simulate_interrupted_open(control, state, **kwargs):
-        original_write(control, state, **kwargs)
+        marker = original_publish(control, state, **kwargs)
         if state != STATE_RUNNING:
-            return
+            return marker
         (broker,) = active
         broker.journal.record_intent(
             PaperOrderIntent(
@@ -2855,9 +2891,10 @@ def test_paper_worker_keeps_pending_zero_fill_intent_in_stopping_state(
                 expires_at_ms=10_000,
             )
         )
+        return marker
 
     monkeypatch.setattr(BinancePaperBroker, "__init__", capture_broker)
-    monkeypatch.setattr(AutonomousControl, "write", simulate_interrupted_open)
+    monkeypatch.setattr(AutonomousControl, "publish", simulate_interrupted_open)
     client = FakeClient()
     result = run_loop(
         client,

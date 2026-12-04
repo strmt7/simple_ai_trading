@@ -2282,6 +2282,33 @@ distribution and wheel matched across 612 application modules.
 | Wheel | `9689f82159fd2184a417c8e2f8335263ad01a7ac8c902411ffc2593192c7ad68` |
 | Source distribution | `8495533ca6781a6a0a014d0c2a7e502f4d110d8b5f38e51d7375b79c6a15152b` |
 
+## Preserve Stop during autonomous worker startup
+
+The autonomous entry point passes its original marker to the CLI and
+worker. Each startup boundary checks the retained observation. The
+worker compares it again under the write interlock when it publishes
+`RUNNING`. Programmatic starts capture their own observation when no
+earlier caller supplies one.
+
+Completed Stops between dispatch and CLI preparation, during model
+preparation, and during paper reconciliation all preserved the newer
+marker. The reconciliation fixture also verified that the rejected
+worker closed its journal and left no heartbeat. The operator tests
+exercise the current marker publisher to retain fault coverage for
+local write failures and separate durable controller outcomes.
+
+The Python 3.13 autonomous, CLI and paper scope passed 298 tests and
+covered all 14 changed executable application lines. Eleven focused
+tests passed on locked Python 3.11 and 17 on the offline-installed
+Python 3.14 wheel. The source distribution and wheel matched across
+612 modules, and all four changed application modules matched their
+staged and installed bytes.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `05ffd5f0b17001977b473508bea5afd73fec362ce13a8d4210a9f5c5db26b2e4` |
+| Source distribution | `fadb8f394aa6205fdfaba119269f8377ba367409af005999f4c951a31b9fbbc9` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

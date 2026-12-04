@@ -180,6 +180,12 @@ the newer marker. Use status to inspect its current state and any
 separately reported durable Binance result.
 [Competing local controls](review/2026-12-02/runtime-architecture/review.md#preserve-competing-legacy-autonomous-control)
 
+Worker startup carries the marker observed at the command entry point
+through preparation and reconciliation. The transition to `RUNNING`
+requires that marker under the write interlock. A Stop that starts and
+completes during startup still blocks that attempt.
+[Worker startup verification](review/2026-12-02/runtime-architecture/review.md#preserve-stop-during-autonomous-worker-startup)
+
 The Binance autonomous paper worker records a new control revision at each
 state change. It checks that revision after inference and again under the local
 interlock after the book read, before creating a paper order intent. A Pause
