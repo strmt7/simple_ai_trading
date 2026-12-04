@@ -31,6 +31,7 @@ from .binance_spot_cash import (
 from .binance_spot_roundtrip_intents import verify_ordinary_spot_ownership
 from .binance_spot_receipts import SPOT_TERMINAL_FILL_STATUSES
 from .binance_terminal_fills import (
+    TerminalFill,
     TerminalFillEvidence,
     terminal_fill_evidence_payload,
     terminal_spot_fill_rows,
@@ -77,6 +78,7 @@ class FuturesOpeningReceipt:
     side: str | None = None
     commissions_by_trade: tuple[tuple[str, str, str], ...] = ()
     order_updated_at_ms: int | None = None
+    fills: tuple[TerminalFill, ...] = ()
 
     def observation(self) -> dict[str, str | None]:
         """Describe the original opening identity and native quantities.
@@ -253,6 +255,7 @@ def futures_opening_receipt_for_close(
                 for fill in opening.fills
             ),
             order_updated_at_ms=open_order.updated_at_ms,
+            fills=opening.fills,
         )
     except (OSError, sqlite3.Error, KeyError, TypeError, ValueError, ArithmeticError):
         # The close receipt remains independently inspectable.

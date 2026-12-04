@@ -415,7 +415,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    The version 3 income report compares same-symbol funding times with
    retained local fills and reports the local quantity between boundaries.
    Use that evidence alongside the account's owned exposure at settlement.
-   [Local funding timing](review/2026-12-01/usdm-terminal-cash-evidence/review.md#place-reported-funding-times-against-retained-fills)
+   Exercise timestamps between opening fills, exactly at a fill, and after
+   the last opening fill before its terminal update.
+   [Local funding timing](review/2026-12-01/usdm-terminal-cash-evidence/review.md#include-retained-opening-fills)
    Binance documents a balance-only funding update with the symbol for
    crossed margin and an additional affected position for isolated margin.
    Use a covered interval with independent evidence of the economic

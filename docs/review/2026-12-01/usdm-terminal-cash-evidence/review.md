@@ -361,12 +361,11 @@ command metadata reproduced their prior bytes.
 
 ## Place reported funding times against retained fills
 
-The version 3 comparison places same-symbol funding rows on the verified
-local fill timeline. Each entry refers to its row in the supplied file.
-It reports the exact local quantity between fills and leaves the quantity
-empty at equal timestamps, before the opening's terminal update and after
-the selected close's terminal update. Zero-fill attempts leave the local
-quantity unchanged.
+The initial version 3 comparison placed same-symbol funding rows on the
+verified local reduction timeline. Each entry referred to its row in the
+supplied file. It reported the exact quantity between reduction fills,
+starting at the original opening's terminal update. Zero-fill attempts
+left the local quantity unchanged.
 
 The synthetic chain reports `0.003` before the first partial reduction,
 `0.001` after that reduction and a zero-fill attempt, and `0.0005` after
@@ -392,3 +391,31 @@ prior bytes.
 | `binance_futures_income.py` | `4ab97f023ff96de4a647f7dc76e1e4f72ca6ad8f` |
 | Offline wheel | `b7eb7e88e838b863c4bcba9bd28adf9f9b7cc9815c24543a57b2819b76e0a2cf` |
 | Offline source archive | `27544f06fa4ad0345a3702d2017be453f85554e7d75f08e5bc4cf47e7de0266a` |
+
+### Include retained opening fills
+
+The version 3 comparison uses the opening fill quantities and timestamps
+already verified with the opening receipt. A timestamp after a known opening
+fill and before the terminal opening update can report
+`within_opening_execution` and the exact local filled quantity. A timestamp
+at a fill time or the terminal opening update remains an execution boundary.
+A timestamp before the first fill lacks a local quantity.
+
+The synthetic two-fill opening reports `0.001` between the two fills and
+`0.003` after the second fill before its terminal update. Funding exactly
+at either fill has a null quantity. The existing `0.001` after the subsequent
+partial reduction still reconciles. The report keeps all funding rows
+unattributed and leaves the journal and inventory intact.
+
+The two-fill case reproduced the missing opening quantity on the parent
+revision. Python 3.13 source, locked Python 3.11 and installed Python
+3.14 each passed 487 tests and skipped two Windows process-counter
+checks. All 11 changed executable lines were covered. Wheel and source
+distribution contents matched across 614 application modules.
+
+| Reviewed record | Git blob or SHA-256 |
+| --- | --- |
+| `binance_futures_income.py` | `25001edacfee2e3dfb667fa0f063d36732fb8572` |
+| `binance_open_recovery.py` | `7b0feea35577963461c9a0a2701a112e52a82ff5` |
+| Offline wheel | `11b420a9e9386d118db8f1b312afd9222fce443f9d52e4dee4226210fc9b1b82` |
+| Offline source archive | `d84f139aac60bd4117f6ecf63e45d0ae262531368ffa2467693b7984cf16d040` |

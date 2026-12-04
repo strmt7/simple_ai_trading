@@ -18,6 +18,7 @@ from .positions import _reject_ledger_constant, _unique_ledger_fields
 if TYPE_CHECKING:
     from .binance_close_application import ClosingRecoveryInspection
     from .binance_close_recovery import ClosingRecoveryEvidence
+    from .binance_terminal_fills import TerminalFill
 
 _MAX_INCOME_BYTES = 2 * 1024 * 1024
 _MAX_INCOME_ROWS = 4_000
@@ -146,6 +147,7 @@ def _missing_nonzero(expected: _ExpectedCash, matched: set[tuple[str, str]]) -> 
 def _funding_timing(
     rows: list[tuple[int, _Income]],
     *,
+    opening_fills: tuple[TerminalFill, ...],
     opening_quantity: str,
     opening_completed_at_ms: int,
     closes: tuple[ClosingRecoveryEvidence, ...],
@@ -154,6 +156,7 @@ def _funding_timing(
 
     Args:
         rows: Validated same-symbol funding rows and their input ordinals.
+        opening_fills: Verified native fills of the original opening.
         opening_quantity: Exact native quantity of the matched opening receipt.
         opening_completed_at_ms: Terminal update time of the original opening.
         closes: Verified chronological close receipts up to the selected close.
@@ -162,18 +165,20 @@ def _funding_timing(
         Per-row timing and exact local quantity where the timestamp falls
         strictly between known fill boundaries. Funding remains unattributed.
     """
-    executed = sorted(
-        (fill.time_ms, _decimal(fill.quantity))
+    changes = [(fill.time_ms, _decimal(fill.quantity)) for fill in opening_fills]
+    changes.extend(
+        (fill.time_ms, _decimal(fill.quantity).copy_negate())
         for close in closes
         for fill in close.execution.fills
     )
+    changes.sort()
     times: list[int] = []
-    balances = [_decimal(opening_quantity)]
+    balances = [Decimal(0) if opening_fills else _decimal(opening_quantity)]
     with localcontext() as context:
         context.prec = 100
-        for time_ms, quantity in executed:
+        for time_ms, change in changes:
             times.append(time_ms)
-            balances.append(balances[-1] - quantity)
+            balances.append(balances[-1] + change)
 
     terminal_end = closes[-1].execution.order.updated_at_ms
     observations = []
@@ -181,16 +186,20 @@ def _funding_timing(
         time_ms = income.time_ms
         index = bisect_left(times, time_ms)
         remaining = None
-        if time_ms < opening_completed_at_ms:
-            timing = "before_opening_completion"
-        elif time_ms > terminal_end:
+        if time_ms > terminal_end:
             timing = "after_selected_terminal_window"
         elif time_ms == opening_completed_at_ms or (
             index < len(times) and times[index] == time_ms
         ):
             timing = "at_execution_boundary"
+        elif time_ms < opening_completed_at_ms and not index:
+            timing = "before_opening_completion"
         else:
-            timing = "within_retained_window"
+            timing = (
+                "within_opening_execution"
+                if time_ms < opening_completed_at_ms
+                else "within_retained_window"
+            )
             remaining = _text(balances[index])
         observations.append(
             {
@@ -394,6 +403,7 @@ def inspect_futures_close_income(
         ):
             result["funding_timing"] = _funding_timing(
                 funding_rows,
+                opening_fills=opening.fills,
                 opening_quantity=opening.filled_quantity,
                 opening_completed_at_ms=opening.order_updated_at_ms,
                 closes=(*history.prior_receipts, evidence),

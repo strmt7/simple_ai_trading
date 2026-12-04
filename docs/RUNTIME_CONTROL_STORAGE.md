@@ -629,11 +629,13 @@ and funding attribution remain release checks.
 
 For same-symbol `FUNDING_FEE` rows, version 3 adds `funding_timing`.
 Each entry identifies the one-based row in the supplied `income` list
-and compares its reported time with retained local fills. It gives the
-local remaining quantity between fill boundaries, including zero when
-the retained local lot is flat. Timestamps at a fill boundary or outside
-the verified opening-to-close window have a null quantity. Use the timing
-alongside account funding evidence. These rows remain unattributed.
+and compares its reported time with retained opening and closing fills.
+It gives the local quantity after the first opening fill and between
+execution boundaries, including a partial opening and zero after a full
+reduction. Timestamps before the first fill, at a fill or opening-terminal
+boundary, and after the selected terminal close have a null quantity.
+Use the timing alongside account funding evidence. These rows remain
+unattributed.
 [Funding timing verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#place-reported-funding-times-against-retained-fills)
 
 Application checks the selected evidence digest and the retained close's

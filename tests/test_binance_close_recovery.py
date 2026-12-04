@@ -397,6 +397,18 @@ def _stage_futures_lot_history(tmp_path, history):
             quoteQty="150",
             commission="0.01",
         )
+        if history == "funding_during_opening":
+            trades[0].update(time=4, qty="0.001", quoteQty="50", commission="0.004")
+            trades.append(
+                dict(
+                    trades[0],
+                    id=701,
+                    time=6,
+                    qty="0.002",
+                    quoteQty="100",
+                    commission="0.006",
+                )
+            )
         collect_opening_recovery(_Client(order, trades, product="futures"), journal)
 
     store, position, prior_id, prior_order, prior_trades = _stage(
@@ -623,6 +635,7 @@ def test_futures_close_reports_exact_retained_lot_history(tmp_path, capsys, hist
     [
         ("matched", 0, "matched"),
         ("funding", 0, "incomplete"),
+        ("funding_during_opening", 0, "incomplete"),
         ("funding_after_full_close", 0, "incomplete"),
         ("version_two_funding", 0, "incomplete"),
         ("missing_prior_income", 0, "incomplete"),
@@ -686,8 +699,16 @@ def test_income_comparison_binds_prior_usdm_reductions(
         }
 
     selected_pnl = "5" if case == "funding_after_full_close" else "2.5"
+    opening_income = (
+        [
+            row("COMMISSION", "BTC", "-0.004", 1, "700", 4),
+            row("COMMISSION", "BTC", "-0.006", 2, "701", 6),
+        ]
+        if case == "funding_during_opening"
+        else [row("COMMISSION", "BTC", "-0.01", 1, "700", 5)]
+    )
     income = [
-        row("COMMISSION", "BTC", "-0.01", 1, "700", 5),
+        *opening_income,
         row("COMMISSION", "USDT", "-0.11", 5, "2", 35),
         row("REALIZED_PNL", "USDT", selected_pnl, 6, "2", 35),
         row(
@@ -708,10 +729,20 @@ def test_income_comparison_binds_prior_usdm_reductions(
             (38, "within_retained_window", "0"),
             (41, "after_selected_terminal_window", None),
         ]
+    elif case == "funding_during_opening":
+        funding_cases = [
+            (3, "before_opening_completion", None),
+            (4, "at_execution_boundary", None),
+            (5, "within_opening_execution", "0.001"),
+            (6, "at_execution_boundary", None),
+            (7, "within_opening_execution", "0.003"),
+            (8, "at_execution_boundary", None),
+            (16, "within_retained_window", "0.001"),
+        ]
     elif case in {"funding", "version_two_funding"}:
         funding_cases = [
             (16, "within_retained_window", "0.001"),
-            (7, "before_opening_completion", None),
+            (7, "within_opening_execution", "0.003"),
             (8, "at_execution_boundary", None),
             (10, "within_retained_window", "0.003"),
             (15, "at_execution_boundary", None),
@@ -792,9 +823,11 @@ def test_income_comparison_binds_prior_usdm_reductions(
                     "income_type": "FUNDING_FEE",
                     "asset": "USDT",
                     "row_count": len(funding_cases),
-                    "amount": "-0.08"
-                    if case == "funding_after_full_close"
-                    else "-0.36",
+                    "amount": {
+                        "funding_after_full_close": "-0.08",
+                        "funding_during_opening": "-0.28",
+                        "funding": "-0.36",
+                    }[case],
                 } in comparison["unattributed_groups"]
             else:
                 assert "funding_timing" not in comparison
