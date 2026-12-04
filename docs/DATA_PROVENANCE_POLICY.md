@@ -137,6 +137,11 @@ preserves each recorded ZIP verification result. The completed archive
 count identifies receipts that support promotion.
 [Archive admission verification](review/2026-12-04/market-coverage-evidence/review.md#require-a-completed-verified-archive)
 
+An eligible receipt includes matching ZIP and sidecar SHA-256 digests.
+Health reports a checksum mismatch when a completed receipt claims
+verification and its stored digests are invalid or disagree.
+[Digest admission verification](review/2026-12-04/market-coverage-evidence/review.md#match-archive-checksums-at-admission)
+
 When `archive-sync` requires a checksum, it reuses a completed receipt
 only when the stored archive and checksum digests match. It checks prior
 unverified receipts again. Use `--force` to recheck a completed receipt

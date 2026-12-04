@@ -1045,16 +1045,21 @@ def test_market_data_health_reads_coverage_and_archives_from_one_snapshot(
 
 
 @pytest.mark.parametrize(
-    ("archive_status", "rows_inserted", "checksum_status"),
+    ("archive_status", "rows_inserted", "checksum_status", "digest_matches"),
     [
-        ("error", 3, "verified"),
-        ("started", 3, "verified"),
-        ("complete", 0, "verified"),
-        ("error", 3, "mismatch"),
+        ("error", 3, "verified", True),
+        ("started", 3, "verified", True),
+        ("complete", 0, "verified", True),
+        ("error", 3, "mismatch", False),
+        ("complete", 3, "verified", False),
     ],
 )
 def test_market_data_health_requires_verified_archive_with_imported_rows(
-    tmp_path: Path, archive_status: str, rows_inserted: int, checksum_status: str
+    tmp_path: Path,
+    archive_status: str,
+    rows_inserted: int,
+    checksum_status: str,
+    digest_matches: bool,
 ) -> None:
     db_path = tmp_path / "archive-health-completion.sqlite"
     url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1s/BTCUSDT-1s-1970-01-01.zip"
@@ -1077,7 +1082,7 @@ def test_market_data_health_requires_verified_archive_with_imported_rows(
             rows_inserted=rows_inserted,
             bytes_downloaded=1234,
             sha256=digest,
-            checksum_sha256="b" * 64 if checksum_status == "mismatch" else digest,
+            checksum_sha256=digest if digest_matches else "b" * 64,
             checksum_status=checksum_status,
         )
         if archive_status == "started":
@@ -1096,7 +1101,7 @@ def test_market_data_health_requires_verified_archive_with_imported_rows(
     assert report["checksum_status_counts"] == {checksum_status: 1}
     assert report["completed_verified_archive_count"] == 0
     assert "no_verified_archive_checksum" in report["reasons"]
-    if checksum_status == "mismatch":
+    if not digest_matches:
         assert "checksum_mismatches:1" in report["reasons"]
 
 
@@ -1181,8 +1186,8 @@ def test_market_data_health_supports_bounded_verified_window(tmp_path: Path) -> 
             status="complete",
             rows_inserted=2,
             bytes_downloaded=123,
-            sha256="abc",
-            checksum_sha256="abc",
+            sha256="a" * 64,
+            checksum_sha256="a" * 64,
             checksum_status="verified",
         )
 
@@ -1473,8 +1478,8 @@ def test_market_data_health_accepts_verified_contiguous_archive(tmp_path: Path) 
             status="complete",
             rows_inserted=3,
             bytes_downloaded=1234,
-            sha256="abc",
-            checksum_sha256="def",
+            sha256="a" * 64,
+            checksum_sha256="a" * 64,
             checksum_status="verified",
             completed_at_ms=2,
         )
@@ -1516,8 +1521,8 @@ def test_market_data_health_warns_when_archive_error_is_superseded(tmp_path: Pat
             status="complete",
             rows_inserted=3,
             bytes_downloaded=1234,
-            sha256="abc",
-            checksum_sha256="def",
+            sha256="a" * 64,
+            checksum_sha256="a" * 64,
             checksum_status="verified",
         )
         store.begin_archive_file(
@@ -1569,8 +1574,8 @@ def test_market_data_health_blocks_span_below_min_years(tmp_path: Path) -> None:
             status="complete",
             rows_inserted=3,
             bytes_downloaded=1234,
-            sha256="abc",
-            checksum_sha256="def",
+            sha256="a" * 64,
+            checksum_sha256="a" * 64,
             checksum_status="verified",
         )
 

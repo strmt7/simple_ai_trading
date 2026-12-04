@@ -2891,8 +2891,20 @@ def test_command_archive_sync_max_files_zero_dry_runs_ranked_symbols(
 
 
 @pytest.mark.parametrize(
-    ("archive_status", "rows_inserted", "expected_status", "expected_exit"),
-    [("complete", 3, "ok", 0), ("error", 3, "block", 2), ("complete", 0, "block", 2)],
+    (
+        "archive_status",
+        "rows_inserted",
+        "zip_digest",
+        "sidecar_digest",
+        "expected_status",
+    ),
+    [
+        ("complete", 3, "a" * 64, "A" * 64, "ok"),
+        ("error", 3, "a" * 64, "a" * 64, "block"),
+        ("complete", 0, "a" * 64, "a" * 64, "block"),
+        ("complete", 3, "a" * 64, "b" * 64, "block"),
+        ("complete", 3, "invalid", "invalid", "block"),
+    ],
 )
 def test_command_data_health_reports_verified_archive_coverage(
     tmp_path,
@@ -2900,8 +2912,9 @@ def test_command_data_health_reports_verified_archive_coverage(
     capsys,
     archive_status,
     rows_inserted,
+    zip_digest,
+    sidecar_digest,
     expected_status,
-    expected_exit,
 ) -> None:
     db = tmp_path / "market.sqlite"
     candles = [
@@ -2933,8 +2946,8 @@ def test_command_data_health_reports_verified_archive_coverage(
             status=archive_status,
             rows_inserted=rows_inserted,
             bytes_downloaded=123,
-            sha256="a" * 64,
-            checksum_sha256="a" * 64,
+            sha256=zip_digest,
+            checksum_sha256=sidecar_digest,
             checksum_status="verified",
         )
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -2955,8 +2968,7 @@ def test_command_data_health_reports_verified_archive_coverage(
                 json=True,
             )
         )
-        == expected_exit
-    )
+    ) == (0 if expected_status == "ok" else 2)
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == expected_status

@@ -689,3 +689,31 @@ wheel matched 615 application modules from the source distribution.
 | Wheel SHA-256 | `7853f738823b97c82c130e6170bbe8848e7c591526b111047e657398ce870a1c` |
 | Source distribution SHA-256 | `e5ce2b151d837d733126b2c8140ff66980b8ac7e60664717d725a118294e8bf6` |
 | Market downloader blob | `4229bb410db0a8aefa840316f0a185760da55276` |
+
+## Match archive checksums at admission
+
+The operator health check, optimization and archive reuse share the same
+receipt evidence. A verified receipt carries a 64-digit hexadecimal ZIP
+digest that matches its sidecar. Health retains the saved status counts
+and reports an inconsistent completed receipt as a checksum mismatch.
+[Binance Public Data checksum reference](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#checksum)
+
+1. Retain a completed archive with candle rows and agreeing digests in
+   different letter cases. Verify strict health admits the receipt.
+2. Record a different sidecar digest and retain the prior verified status.
+   Verify both health routes reject the receipt and report the mismatch.
+3. Use a malformed digest in both fields. Verify the same rejection.
+   Retry strict archive ingestion with a valid matching sidecar.
+
+Three cases reproduced incorrect admission on the parent. Source Python
+3.13, locked Python 3.11 and installed Python 3.14 each passed 115 tests.
+All 13 changed executable lines were covered. The built wheel matched 615
+application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `25406efddb785e3a339085aad9a6c6279e852705246ccd30436b0a319b7b8b01` |
+| Source distribution SHA-256 | `8eb9b62cc0f633d76610b7ca78140f69e34aa68557d09fb3d65669797080a82b` |
+| Archive ingestion blob | `108db7f22b644714c09d48e53429629a40f55ddd` |
+| Market history assessment blob | `b1ed4d519eaa2c84c8f8205a81823b83dce1c2a4` |
+| SQLite market store blob | `b3c05fe4160111bf171e6c6d18fcdc34d3d8e30f` |

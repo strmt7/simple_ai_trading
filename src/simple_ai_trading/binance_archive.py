@@ -966,11 +966,7 @@ def ingest_archive_url(
             error=error,
         )
     retained_verified = (
-        prior is not None
-        and prior.period == period
-        and prior.checksum_status == "verified"
-        and _CHECKSUM_PATTERN.fullmatch(prior.sha256) is not None
-        and prior.sha256.lower() == prior.checksum_sha256.lower()
+        prior is not None and prior.period == period and prior.has_verified_checksum
     )
     if (
         not force

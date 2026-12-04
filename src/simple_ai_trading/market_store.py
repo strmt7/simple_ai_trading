@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 import time
 from collections.abc import Iterable
@@ -285,6 +286,15 @@ class ArchiveFileRecord:
     error: str
     started_at_ms: int
     completed_at_ms: int | None
+
+    @property
+    def has_verified_checksum(self) -> bool:
+        """Return whether the recorded ZIP digest matches its verified sidecar."""
+        return (
+            self.checksum_status == "verified"
+            and re.fullmatch(r"[a-fA-F0-9]{64}", self.sha256) is not None
+            and self.sha256.lower() == self.checksum_sha256.lower()
+        )
 
     def asdict(self) -> dict[str, object]:
         return asdict(self)

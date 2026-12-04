@@ -573,6 +573,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    optimizer both block under a required checksum policy. Complete another
    verified archive with candles and confirm the eligible receipt count.
    [Archive completion verification](review/2026-12-04/market-coverage-evidence/review.md#require-a-completed-verified-archive)
+   Verify both health routes accept agreeing ZIP and sidecar SHA-256
+   digests and reject inconsistent digests in a completed receipt.
+   [Digest admission verification](review/2026-12-04/market-coverage-evidence/review.md#match-archive-checksums-at-admission)
    Retry a previously unverified archive under `--require-checksum` and
    verify the sidecar before admitting the result. Reuse an existing matched
    receipt, then request the URL with a conflicting series and verify the

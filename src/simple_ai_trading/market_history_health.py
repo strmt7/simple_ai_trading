@@ -55,12 +55,15 @@ def assess_market_history(
     checksum_counts = dict(
         Counter(item.checksum_status or "unknown" for item in archives)
     )
-    completed_verified = sum(
-        item.status == "complete"
-        and item.checksum_status == "verified"
-        and item.rows_inserted > 0
-        for item in archives
-    )
+    completed_verified = 0
+    mismatches = checksum_counts.get("mismatch", 0)
+    for item in archives:
+        if item.status != "complete" or item.checksum_status != "verified":
+            continue
+        if not item.has_verified_checksum:
+            mismatches += 1
+        elif item.rows_inserted > 0:
+            completed_verified += 1
     first = quality.coverage.first_open_time
     last = quality.coverage.last_open_time
     span_ms = max(0, last - first) if first is not None and last is not None else 0
@@ -70,7 +73,6 @@ def assess_market_history(
     rows_ok = quality.coverage.count >= min_rows
     gaps_ok = quality.gap_count <= max_gap_count
     ratio_ok = quality.coverage_ratio >= min_coverage_ratio
-    mismatches = checksum_counts.get("mismatch", 0)
     checksum_ok = not require_verified_checksum or completed_verified > 0
     reasons: list[str] = []
     warnings: list[str] = []
