@@ -21,6 +21,7 @@ from simple_ai_trading.polymarket_live import (
     PolymarketConditionAccounting,
     PolymarketFundingPreflight,
     PolymarketLedgerRiskEvidence,
+    PolymarketLedgerRevision,
     PolymarketLiveBlocked,
     PolymarketLiveCoordinator,
     PolymarketLiveError,
@@ -592,6 +593,95 @@ def test_live_risk_same_timestamp_cooldown_is_independent_of_condition_ids(
     assert state.consecutive_losing_conditions == 2
     assert state.cooldown_active
     assert state.entry_block_reasons == ("loss_cluster_cooldown_active",)
+
+
+def test_live_risk_reuses_settled_metrics_until_revision_or_policy_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    midnight_ms = 86_400_000
+    before_midnight = midnight_ms - 100
+    capital = Decimal("1000")
+    ledger = PolymarketLiveOrderLedger(tmp_path / "settled-cache.sqlite3")
+
+    def loss(
+        index: int, amount: str, observed_at_ms: int
+    ) -> PolymarketRealizedPnlEvent:
+        return PolymarketRealizedPnlEvent(
+            event_id=f"settled-{index}",
+            condition_id=f"0x{index + 2:064x}",
+            source="sell_fill",
+            observed_at_ms=observed_at_ms,
+            proceeds_quote=Decimal("0"),
+            consumed_cost_basis_quote=Decimal(amount),
+            pnl_quote=-Decimal(amount),
+        )
+
+    class CashEvents(tuple):
+        scans = 0
+
+        def __iter__(self):
+            self.scans += 1
+            return super().__iter__()
+
+    events = CashEvents(
+        [loss(0, "0.5", before_midnight), loss(1, "1", before_midnight)]
+    )
+    first_revision = PolymarketLedgerRevision(1, "a" * 64)
+    evidence = PolymarketLedgerRiskEvidence(first_revision, (), events)
+    revisions = []
+
+    def verify_evidence(*, unchanged_since):
+        revisions.append(unchanged_since)
+        return None if unchanged_since == evidence.revision else evidence
+
+    monkeypatch.setattr(ledger, "risk_evidence", verify_evidence)
+    service = PolymarketLiveRiskService(ledger, risk_capital_quote=capital)
+    first = service.capture(MARKET_ID, observed_at_ms=before_midnight).state
+    assert (
+        first.daily_realized_pnl_quote
+        == first.lifetime_realized_pnl_quote
+        == Decimal("-1.5")
+    )
+    assert first.consecutive_losing_conditions == 2 and first.cooldown_active
+    scans_after_first = events.scans
+    assert scans_after_first > 0
+
+    next_day = service.capture(MARKET_ID, observed_at_ms=midnight_ms).state
+    assert next_day.daily_realized_pnl_quote == 0
+    assert next_day.lifetime_realized_pnl_quote == Decimal("-1.5")
+    assert next_day.cooldown_active
+    at_expiry = service.capture(MARKET_ID, observed_at_ms=first.cooldown_until_ms).state
+    assert at_expiry.entry_allowed and not at_expiry.cooldown_active
+    assert events.scans == scans_after_first
+    assert revisions == [None, first_revision, first_revision]
+
+    service.risk_capital_quote = Decimal("500")
+    recapped = service.capture(MARKET_ID, observed_at_ms=first.cooldown_until_ms).state
+    assert recapped.settled_equity_quote == Decimal("498.5")
+    assert recapped.drawdown_capital_fraction == Decimal("0.003")
+    assert events.scans > scans_after_first
+
+    second_revision = PolymarketLedgerRevision(2, "b" * 64)
+    evidence = PolymarketLedgerRiskEvidence(
+        second_revision, (), (*events, loss(2, "5", first.cooldown_until_ms + 1))
+    )
+    with pytest.raises(
+        PolymarketLiveBlocked, match="predates verified cash settlement"
+    ):
+        service.capture(MARKET_ID, observed_at_ms=first.cooldown_until_ms)
+    with pytest.raises(
+        PolymarketLiveBlocked, match="requires current portfolio approval"
+    ):
+        service.opening_approval(recapped)
+    after_settlement = service.capture(
+        MARKET_ID, observed_at_ms=first.cooldown_until_ms + 1
+    ).state
+    assert after_settlement.ledger_revision == second_revision
+    assert after_settlement.daily_realized_pnl_quote == Decimal("-5")
+    assert after_settlement.lifetime_realized_pnl_quote == Decimal("-6.5")
+    assert after_settlement.cooldown_active
+    assert "daily_loss_limit_reached" in after_settlement.entry_block_reasons
+    assert revisions[-3:] == [first_revision, first_revision, None]
 
 
 def test_live_risk_rebuilds_daily_drawdown_and_loss_cluster_cooldown(

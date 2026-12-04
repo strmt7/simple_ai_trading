@@ -3622,3 +3622,40 @@ matched the CLI. The revised hosted smoke remains part of Windows acceptance.
 | Portable presentation executable SHA-256 | `8a4bc90950acd17588141271c83558d2d3bbfb7a1360e995cdc205f5309d2be1` |
 | Source JUnit SHA-256 | `0d4fec906bf6b5e976c234f6a34960a50d8abb2ab8c678b394952999c68e3947` |
 | Locked Python JUnit SHA-256 | `d45d0b1bff84fa322d3093fb3e1bc1a011018aa4a0e8c73b029d2056274c2926` |
+
+## Reuse settled Polymarket risk within a verified revision
+
+Each capture verifies the current ledger revision. The risk service
+reuses settled equity, peak and loss cooldown when the verified revision
+and cash policy agree. Daily realized cash still rolls over at UTC
+midnight. Each observation checks its own cooldown clock.
+
+1. Capture two settled losses just before midnight and observe the same
+   revision again after midnight. Verify daily cash rolls to zero while
+   lifetime cash and drawdown hold.
+2. Observe the same revision at cooldown expiry. Verify entry can resume
+   when other risk checks permit it. Change the configured capital and
+   check that settled equity and drawdown are recalculated.
+3. Observe a new ledger revision with a settlement after the supplied
+   clock. Verify existing approval is invalidated and the risk service
+   waits for a current observation.
+4. Replay 64 captures over a synthetic population of 4,096 settlement
+   events. Verify the captured state bodies and digests agree with the
+   original service and each capture verifies the ledger.
+
+The comparison recorded 256 settlement-history traversals on the parent
+and two on the candidate. Both made 64 ledger verification calls and
+returned identical state bodies and digests. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 317 cases with no failures,
+errors or skips. All 49 changed executable lines had coverage. The wheel
+matched all 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Polymarket risk Git blob | `2edc035208e37258e88119939f7ae5af9e45dfbd` |
+| Baseline JUnit SHA-256 | `c53191c98f30c1a88c1d9344f33e00aa8ed2a729dc190fff18b8ce9bf98e4a91` |
+| Repeat-capture receipt SHA-256 | `be6a4ec6ebd53108653b1b6ae37d86697f9ba032358c91a59736177c32a4b5e3` |
+| Captured state bodies and digests SHA-256 | `9c9932233ceeabc77950a07517a1704151f376d602fe4395cdeec1f27572ea03` |
+| Source JUnit SHA-256 | `d7714c5245fe14ec05075bb1aac578bcaff6cba04cb868fa0b507c0dc419b0f7` |
+| Wheel SHA-256 | `98398c068730c41a5e9cf73e96eaca7ce7e0d79f0323f1c3746fcf8d56af5a9c` |
+| Source distribution SHA-256 | `a21055a9687f901c8322bf5673b0b4b04148929b40439a79733e460898a1e829` |

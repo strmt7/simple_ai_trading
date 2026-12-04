@@ -125,6 +125,17 @@ POLYMARKET_LIVE_RISK_PROFILES = tuple(
 def polymarket_live_risk_profile(
     name: str = "conservative",
 ) -> PolymarketLiveRiskProfile:
+    """Resolve the named Polymarket cash and inventory limits.
+
+    Args:
+        name: The conservative, regular or aggressive profile name.
+
+    Returns:
+        The selected immutable risk limits and loss cooldown.
+
+    Raises:
+        ValueError: The profile name is unknown.
+    """
     selected = str(name or "conservative").strip().lower()
     matches = tuple(
         profile for profile in POLYMARKET_LIVE_RISK_PROFILES if profile.name == selected
@@ -332,6 +343,11 @@ class PolymarketLiveRiskState:
         object.__setattr__(self, "risk_state_sha256", actual)
 
     def body(self) -> dict[str, object]:
+        """Build the canonical fields used to bind the captured risk state.
+
+        Returns:
+            JSON-ready cash amounts, control gates and ledger identity.
+        """
         return {
             "schema_version": "polymarket-live-risk-state-v1",
             "condition_id": self.condition_id,
@@ -401,6 +417,23 @@ class PolymarketLiveRiskCapture:
             raise ValueError("Polymarket live risk capture condition differs")
 
 
+@dataclass(frozen=True, slots=True)
+class _SettledRiskEvidence:
+    """Settled cash calculations tied to one verified snapshot and cash policy."""
+
+    source: PolymarketLedgerRiskEvidence
+    risk_capital_quote: Decimal
+    cooldown_minutes: int
+    latest_utc_day: int | None
+    latest_daily_realized: Decimal
+    lifetime_realized: Decimal
+    equity: Decimal
+    peak: Decimal
+    condition_count: int
+    consecutive_losses: int
+    cooldown_until_ms: int
+
+
 class PolymarketLiveRiskService:
     """Cache immutable evidence and recompute time-sensitive entry gates."""
 
@@ -421,18 +454,33 @@ class PolymarketLiveRiskService:
         self.ledger = ledger
         self.risk_capital_quote = capital
         self.profile = polymarket_live_risk_profile(risk_profile)
-        self._cache: PolymarketLedgerRiskEvidence | None = None
+        self._cache: _SettledRiskEvidence | None = None
 
-    def _load_evidence(self) -> PolymarketLedgerRiskEvidence:
+    def _load_settled_evidence(self, observed: int) -> _SettledRiskEvidence:
         cached = self._cache
         evidence = self.ledger.risk_evidence(
-            unchanged_since=None if cached is None else cached.revision
+            unchanged_since=None if cached is None else cached.source.revision
         )
         if evidence is None:
             assert cached is not None
+            evidence = cached.source
+        else:
+            cached = None
+            self._cache = None
+        if evidence.events and evidence.events[-1].observed_at_ms > observed:
+            raise PolymarketLiveBlocked(
+                "Polymarket risk observation predates verified cash settlement"
+            )
+        if (
+            cached is not None
+            and cached.risk_capital_quote.as_tuple()
+            == self.risk_capital_quote.as_tuple()
+            and cached.cooldown_minutes == self.profile.loss_cluster_cooldown_minutes
+        ):
             return cached
-        self._cache = evidence
-        return evidence
+        settled = self._summarize_settled(evidence)
+        self._cache = settled
+        return settled
 
     def opening_approval(
         self, state: PolymarketLiveRiskState
@@ -448,10 +496,10 @@ class PolymarketLiveRiskService:
         Raises:
             PolymarketLiveBlocked: The current evidence cannot support opening.
         """
-        evidence = self._cache
+        cached = self._cache
         if (
-            evidence is None
-            or evidence.revision != state.ledger_revision
+            cached is None
+            or cached.source.revision != state.ledger_revision
             or state.risk_capital_quote != self.risk_capital_quote
             or not state.entry_allowed
         ):
@@ -462,12 +510,12 @@ class PolymarketLiveRiskService:
             owned_cost_basis = sum(
                 (
                     item.up_cost_basis_quote + item.down_cost_basis_quote
-                    for item in evidence.accountings
+                    for item in cached.source.accountings
                 ),
                 start=Decimal("0"),
             )
         return PolymarketOpeningApproval(
-            evidence.revision, self.risk_capital_quote, owned_cost_basis
+            cached.source.revision, self.risk_capital_quote, owned_cost_basis
         )
 
     @staticmethod
@@ -511,51 +559,35 @@ class PolymarketLiveRiskService:
         with localcontext(_LIVE_QUOTE_CONTEXT):
             return self._capture_verified_snapshot(condition, observed_at_ms)
 
-    def _capture_verified_snapshot(
-        self,
-        condition: str,
-        observed: int,
-    ) -> PolymarketLiveRiskCapture:
-        """Build a cash risk state inside the service's decimal context.
+    def _summarize_settled(
+        self, evidence: PolymarketLedgerRiskEvidence
+    ) -> _SettledRiskEvidence:
+        """Summarize realized cash in the service's decimal context.
 
         Args:
-            condition: Validated Polymarket condition identifier.
-            observed: Validated observation clock in UTC milliseconds.
+            evidence: Verified, time-ordered ledger cash events.
 
         Returns:
-            Risk state and inventory from one verified ledger revision.
+            Daily and lifetime cash, equity, peak and loss cooldown for the revision.
         """
-        evidence = self._load_evidence()
-        if evidence.events and evidence.events[-1].observed_at_ms > observed:
-            raise PolymarketLiveBlocked(
-                "Polymarket risk observation predates verified cash settlement"
+        # Capture rejects observations before the last event. Only that event's
+        # UTC day can have realized cash when the same revision is read again.
+        latest_day = (
+            evidence.events[-1].observed_at_ms // _DAY_MS if evidence.events else None
+        )
+        daily_realized = lifetime_realized = Decimal("0")
+        condition_pnl: dict[str, Decimal] = {}
+        condition_time: dict[str, int] = {}
+        for event in evidence.events:
+            lifetime_realized += event.pnl_quote
+            if event.observed_at_ms // _DAY_MS == latest_day:
+                daily_realized += event.pnl_quote
+            condition_pnl[event.condition_id] = (
+                condition_pnl.get(event.condition_id, Decimal("0")) + event.pnl_quote
             )
-        accounting_by_condition = {
-            item.condition_id: item for item in evidence.accountings
-        }
-        current = accounting_by_condition.get(
-            condition,
-            self._empty_accounting(condition),
-        )
-        total_downside = sum(
-            (item.inventory_downside_quote for item in evidence.accountings),
-            start=Decimal("0"),
-        )
-        current_downside = current.inventory_downside_quote
-        other_downside = total_downside - current_downside
-
-        daily_realized = sum(
-            (
-                event.pnl_quote
-                for event in evidence.events
-                if event.observed_at_ms // _DAY_MS == observed // _DAY_MS
-            ),
-            start=Decimal("0"),
-        )
-        lifetime_realized = sum(
-            (event.pnl_quote for event in evidence.events),
-            start=Decimal("0"),
-        )
+            condition_time[event.condition_id] = max(
+                condition_time.get(event.condition_id, 0), event.observed_at_ms
+            )
         equity = self.risk_capital_quote
         peak = equity
         for _, group in groupby(
@@ -568,19 +600,6 @@ class PolymarketLiveRiskService:
             # A shared observation clock leaves the intra-group order unresolved.
             peak = max(peak, equity + gain)
             equity += gain + loss
-        drawdown_quote = max(Decimal("0"), peak - equity)
-        drawdown_fraction = drawdown_quote / self.risk_capital_quote
-
-        condition_pnl: dict[str, Decimal] = {}
-        condition_time: dict[str, int] = {}
-        for event in evidence.events:
-            condition_pnl[event.condition_id] = (
-                condition_pnl.get(event.condition_id, Decimal("0")) + event.pnl_quote
-            )
-            condition_time[event.condition_id] = max(
-                condition_time.get(event.condition_id, 0),
-                event.observed_at_ms,
-            )
         consecutive = 0
         cooldown_until = 0
         ordered_conditions = sorted(condition_pnl, key=condition_time.__getitem__)
@@ -600,6 +619,58 @@ class PolymarketLiveRiskService:
                 )
             # The largest trailing streak puts every same-time nonloss first.
             consecutive = losses if nonlosses else consecutive + losses
+        return _SettledRiskEvidence(
+            source=evidence,
+            risk_capital_quote=self.risk_capital_quote,
+            cooldown_minutes=self.profile.loss_cluster_cooldown_minutes,
+            latest_utc_day=latest_day,
+            latest_daily_realized=daily_realized,
+            lifetime_realized=lifetime_realized,
+            equity=equity,
+            peak=peak,
+            condition_count=len(condition_pnl),
+            consecutive_losses=consecutive,
+            cooldown_until_ms=cooldown_until,
+        )
+
+    def _capture_verified_snapshot(
+        self,
+        condition: str,
+        observed: int,
+    ) -> PolymarketLiveRiskCapture:
+        """Build a cash risk state inside the service's decimal context.
+
+        Args:
+            condition: Validated Polymarket condition identifier.
+            observed: Validated observation clock in UTC milliseconds.
+
+        Returns:
+            Risk state and inventory from one verified ledger revision.
+        """
+        settled = self._load_settled_evidence(observed)
+        evidence = settled.source
+        accounting_by_condition = {
+            item.condition_id: item for item in evidence.accountings
+        }
+        current = accounting_by_condition.get(
+            condition,
+            self._empty_accounting(condition),
+        )
+        total_downside = sum(
+            (item.inventory_downside_quote for item in evidence.accountings),
+            start=Decimal("0"),
+        )
+        current_downside = current.inventory_downside_quote
+        other_downside = total_downside - current_downside
+
+        daily_realized = (
+            settled.latest_daily_realized
+            if observed // _DAY_MS == settled.latest_utc_day
+            else Decimal("0")
+        )
+        drawdown_quote = max(Decimal("0"), settled.peak - settled.equity)
+        drawdown_fraction = drawdown_quote / self.risk_capital_quote
+        cooldown_until = settled.cooldown_until_ms
 
         event_cap = (
             self.risk_capital_quote * self.profile.maximum_event_loss_capital_fraction
@@ -633,13 +704,13 @@ class PolymarketLiveRiskService:
             utc_day_index=observed // _DAY_MS,
             ledger_revision=evidence.revision,
             realized_event_count=len(evidence.events),
-            realized_condition_count=len(condition_pnl),
+            realized_condition_count=settled.condition_count,
             daily_realized_pnl_quote=daily_realized,
-            lifetime_realized_pnl_quote=lifetime_realized,
-            settled_equity_quote=equity,
-            settled_peak_equity_quote=peak,
+            lifetime_realized_pnl_quote=settled.lifetime_realized,
+            settled_equity_quote=settled.equity,
+            settled_peak_equity_quote=settled.peak,
             drawdown_capital_fraction=drawdown_fraction,
-            consecutive_losing_conditions=consecutive,
+            consecutive_losing_conditions=settled.consecutive_losses,
             cooldown_until_ms=cooldown_until,
             cooldown_active=observed < cooldown_until,
             current_condition_inventory_downside_quote=current_downside,
