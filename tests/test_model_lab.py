@@ -591,6 +591,9 @@ def test_run_model_lab_can_train_from_sqlite_second_level_data(tmp_path: Path, m
             source="binance_public_archive",
         )
 
+    with closing(sqlite3.connect(db_path)) as connection:
+        connection.execute("PRAGMA journal_mode=DELETE")
+    original = db_path.read_bytes()
     monkeypatch.setattr("simple_ai_trading.model_lab.run_training_suite", fake_suite)
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_under_stress", lambda *_a, **_k: _Stress(True))
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_temporal_robustness", lambda *_a, **_k: _Robustness(True))
@@ -623,6 +626,28 @@ def test_run_model_lab_can_train_from_sqlite_second_level_data(tmp_path: Path, m
     assert report.outcomes[0].data_coverage["source_scope"] == "sqlite_market_data"
     assert report.outcomes[0].data_coverage["interval"] == "1s"
     assert report.outcomes[0].data_coverage["candles_used"] == 120
+    assert db_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_model_lab_db_loader_diagnoses_absent_or_unreadable_storage(
+    tmp_path: Path,
+    damaged: bool,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    if damaged:
+        db_path.write_bytes(b"invalid SQLite data")
+    expected = "unreadable" if damaged else "not found"
+    with pytest.raises(ValueError, match=expected):
+        model_lab._candles_for_symbol_from_db(
+            "BTCUSDC",
+            market_type="spot",
+            interval="1m",
+            db_path=db_path,
+        )
+    assert db_path.exists() is damaged
+    if damaged:
+        assert db_path.read_bytes() == b"invalid SQLite data"
 
 
 def test_run_model_lab_preserves_rejected_training_row_count(tmp_path: Path, monkeypatch) -> None:

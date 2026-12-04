@@ -1486,3 +1486,41 @@ executable lines had coverage. The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `66a8d0e8236b0fd4ee4088a3b5464e303eab0ae54b0c2f0b1242b0c286121d0c` |
 | Wheel SHA-256 | `ae8e30d8bba00440795d78d1ba82256cce5f39e6f0c1a6b993b5de4f47717690` |
 | Source distribution SHA-256 | `87ef4a870f65b7d36713f73f684d3197045cdbe1900ec00b76f00cc6fc674854` |
+
+## Read training and Model Lab inputs without migrating storage
+
+The training loader and Model Lab open existing candle databases read-only.
+Training reports missing history and requests a download if the command
+allows it. Declining a download leaves an absent database and its parent
+directory absent. Legacy candle columns continue to supply the available
+native values. A missing optional field uses the existing zero default.
+[Python SQLite URI modes](https://docs.python.org/3.14/library/sqlite3.html#how-to-work-with-sqlite-uris)
+
+1. Request an absent training series and decline download. Verify the prompt
+   reports zero available rows and the filesystem stays empty.
+2. Select a legacy database with candles and missing optional native fields.
+   Repeat with a database that has no candle table. Verify the selected rows
+   or missing-series status and the original file bytes.
+3. Give training and Model Lab an unreadable database. Verify the CLI
+   reports a bounded failure and Model Lab keeps the source error with the
+   symbol outcome. Repeat the Model Lab reader against an absent path
+   and a valid second-level series.
+4. Accept a synthetic download and verify the resulting database is read
+   through the existing training path.
+
+The parent changed valid files, created missing storage and raised an
+unhandled SQLite error in these cases. Source Python 3.13, locked Python
+3.11 and installed Python 3.14 each passed 50 cases with zero failures,
+errors or skips. All 25 changed executable lines had coverage. The wheel
+matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market storage Git blob | `c8bbea77426a51c5ee2302a3f0ff82e8910659a9` |
+| Data workflows Git blob | `e92f98eb04201a7298c27271576590e5799acd01` |
+| Model Lab Git blob | `b192d695a37814dae2a7cda27a4e2263354341fb` |
+| CLI Git blob | `690f38f3984c14ab82d68339e82ebc62ab907e25` |
+| Baseline JUnit SHA-256 | `9f2ec01c5f5d086a60d5caf7a3a96809bb1eaf2aed968b3e4c1328d2f0a6a6a3` |
+| Source JUnit SHA-256 | `b2a9a678bf3a2d344f220209bb66f35df8789018d3fcf1e46a0f05050b29764c` |
+| Wheel SHA-256 | `be4bbd211c292bab16646c1323000fd3429b1f69bc2ccc0f5d837f29f827ba7a` |
+| Source distribution SHA-256 | `78e63ba80dc37649691a81ba5ed18800d93322a47aacfad274ad6cbfe08d4557` |

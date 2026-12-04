@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from math import isfinite
 from pathlib import Path
+import sqlite3
 from typing import Sequence
 
 from .api import BinanceAPIError, BinanceClient, Candle
@@ -154,8 +155,27 @@ def _candles_for_symbol_from_db(
     interval: str,
     db_path: Path,
 ) -> list[Candle]:
-    with MarketDataStore(db_path) as store:
-        candles = store.fetch_candles(symbol, market_type, interval)
+    """Load retained, cleaned candles for one Model Lab market series.
+
+    Args:
+        symbol: Exchange market symbol.
+        market_type: Market product associated with the candles.
+        interval: Binance candle interval.
+        db_path: Existing SQLite market data.
+
+    Returns:
+        The selected chronological, cleaned candles.
+
+    Raises:
+        ValueError: Storage is absent, unreadable or has no usable candles.
+    """
+    if not db_path.exists():
+        raise ValueError(f"market database not found: {db_path}")
+    try:
+        with MarketDataStore(db_path, read_only=True) as store:
+            candles = store.fetch_candles(symbol, market_type, interval)
+    except sqlite3.Error as exc:
+        raise ValueError(f"market database unreadable: {db_path}: {exc}") from exc
     cleaned = clean_candles(candles)
     if not cleaned:
         raise ValueError(f"market database has no candles for {symbol} {market_type} {interval}")

@@ -3,6 +3,8 @@
 import argparse
 import builtins
 import json
+import sqlite3
+from contextlib import closing
 import subprocess
 from pathlib import Path
 
@@ -383,6 +385,73 @@ def test_training_data_loader_uses_db_and_download_prompt(tmp_path, monkeypatch)
     args.db = str(tmp_path / "still-empty.sqlite")
     monkeypatch.setattr(cli, "command_data_sync", no_write_sync)
     assert cli._load_training_candles(args, RuntimeConfig(market_type="spot", interval="15m")) == (None, "missing")
+
+
+def test_training_leaves_a_missing_database_absent_when_download_is_declined(
+    tmp_path,
+    monkeypatch,
+    capsys,
+) -> None:
+    db = tmp_path / "uncreated" / "market.sqlite"
+    consent_requests: list[int] = []
+
+    def decline(**details) -> bool:
+        consent_requests.append(details["available"])
+        assert not db.parent.exists()
+        return False
+
+    monkeypatch.setattr(cli, "_confirm_download_missing_training_data", decline)
+    args = argparse.Namespace(source="db", db=str(db), min_rows=1, interval="1m")
+    assert cli._load_training_candles(args, RuntimeConfig(interval="1m")) == (
+        None,
+        "missing",
+    )
+    assert consent_requests == [0]
+    assert not db.parent.exists()
+    assert "0/1 rows" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("with_candle_table", [False, True])
+def test_training_reads_a_legacy_database_without_migrating_it(
+    tmp_path,
+    with_candle_table,
+) -> None:
+    db = tmp_path / "legacy.sqlite"
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("CREATE TABLE unrelated(example INTEGER)")
+        if with_candle_table:
+            connection.execute(
+                """
+                CREATE TABLE candles (
+                    symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER,
+                    open REAL, high REAL, low REAL, close REAL, volume REAL,
+                    close_time INTEGER, source TEXT, ingested_at_ms INTEGER,
+                    PRIMARY KEY (symbol, market_type, interval, open_time)
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO candles VALUES (
+                    'BTCUSDC', 'spot', '1m', 0, 100, 101, 99, 100, 1, 59000, 'legacy', 60001
+                )
+                """
+            )
+    original = db.read_bytes()
+    args = argparse.Namespace(source="db", db=str(db), min_rows=1, interval="1m")
+    expected = ([_candle(0)], "db") if with_candle_table else (None, "missing")
+    assert cli._load_training_candles(args, RuntimeConfig(interval="1m")) == expected
+    assert db.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [db]
+
+
+def test_training_command_reports_unreadable_market_data(tmp_path, capsys) -> None:
+    db = tmp_path / "damaged.sqlite"
+    original = b"invalid SQLite data"
+    db.write_bytes(original)
+    assert cli.main(["train", "--source", "db", "--db", str(db)]) == 2
+    assert "Training database read failed" in capsys.readouterr().err
+    assert db.read_bytes() == original
 
 
 def test_training_auto_uses_the_database_when_the_file_is_absent(

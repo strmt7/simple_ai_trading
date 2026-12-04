@@ -334,9 +334,17 @@ def load_training_candles_from_db(
         min_rows: Minimum number of candles needed by the caller.
 
     Returns:
-        Chronological candles when the minimum is met, or None.
+        Chronological candles when the minimum is met, or None when the
+        database is absent or the supply is insufficient.
+
+    Raises:
+        sqlite3.Error: Existing market storage cannot be read.
+        ValueError: The stored series or selected interval is invalid.
     """
-    with MarketDataStore(db_path) as store:
+    path = Path(db_path)
+    if not path.exists():
+        return None
+    with MarketDataStore(path, read_only=True) as store:
         candles, quality = store.fetch_candles_with_coverage(
             runtime.symbol, market_type, interval
         )
@@ -442,7 +450,11 @@ def load_training_candles(
 
     Returns:
         Candle records and a source of file, db or db_downloaded, or None
-        with a source of missing when the selected input cannot be loaded.
+        with a source of missing when the selected input is unavailable.
+
+    Raises:
+        OSError: The configured input or database path cannot be opened.
+        sqlite3.Error: Existing market storage cannot be read.
     """
     source = str(getattr(args, "source", "file") or "file")
     input_path = Path(getattr(args, "input", "data/historical_market.json"))
@@ -453,8 +465,9 @@ def load_training_candles(
         candles = load_rows_fn(str(input_path), label="Training data load failed")
         return candles, "file" if candles is not None else "missing"
 
+    db_path = getattr(args, "db", "data/market_data.sqlite")
     candles = db_loader_fn(
-        getattr(args, "db", "data/market_data.sqlite"),
+        db_path,
         runtime,
         interval=interval,
         market_type=market_type,
@@ -464,8 +477,10 @@ def load_training_candles(
         print(f"loaded {len(candles)} candles from market database for {runtime.symbol} {market_type} {interval}")
         return candles, "db"
 
-    with MarketDataStore(getattr(args, "db", "data/market_data.sqlite")) as store:
-        available = store.coverage(runtime.symbol, market_type, interval).count
+    available = 0
+    if Path(db_path).exists():
+        with MarketDataStore(db_path, read_only=True) as store:
+            available = store.coverage(runtime.symbol, market_type, interval).count
     should_download = bool(getattr(args, "download_missing", False)) or confirm_fn(
         symbol=runtime.symbol,
         market_type=market_type,
@@ -475,7 +490,7 @@ def load_training_candles(
     )
     if should_download and download_fn(args, runtime, interval=interval, market_type=market_type):
         candles = db_loader_fn(
-            getattr(args, "db", "data/market_data.sqlite"),
+            db_path,
             runtime,
             interval=interval,
             market_type=market_type,
@@ -485,7 +500,7 @@ def load_training_candles(
             return candles, "db_downloaded"
     print(
         f"Training data unavailable for {runtime.symbol} {market_type} {interval}: "
-        f"{available}/{min_rows} rows in {getattr(args, 'db', 'data/market_data.sqlite')}. "
+        f"{available}/{min_rows} rows in {db_path}. "
         "Run data-sync or use --download-missing.",
         file=sys.stderr,
     )

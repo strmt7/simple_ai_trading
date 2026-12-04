@@ -144,6 +144,12 @@ The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.
 [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
 
+Training and Model Lab read existing candle databases without initializing
+the writer. Training checks the available rows before an allowed download.
+Declining the download leaves the missing path absent. Model Lab records
+the selected database's read error with the symbol outcome.
+[Read-only training verification](review/2026-12-04/market-coverage-evidence/review.md#read-training-and-model-lab-inputs-without-migrating-storage)
+
 Prefilled optimization admission holds one SQLite snapshot for candle
 coverage, archive proof and the candle rows delivered to fitting. A
 replacement committed by another writer becomes visible to the next

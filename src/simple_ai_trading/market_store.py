@@ -1109,9 +1109,12 @@ class MarketDataStore:
 
         Returns:
             The series identity, row count and first and last observed opens.
+            A read-only legacy database without candles reports an empty series.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
+        if self._mode == "ro" and not self._table_columns(conn, "candles"):
+            return CandleCoverage(symbol.upper(), market_type, interval, 0, None, None)
         row = conn.execute(
             """
             SELECT COUNT(*) AS count, MIN(open_time) AS first_open_time, MAX(open_time) AS last_open_time
@@ -1863,7 +1866,7 @@ class MarketDataStore:
                 ),
             ).fetchall()
         except sqlite3.OperationalError:
-            if conn.execute("PRAGMA table_info(top_of_book_snapshots)").fetchone():
+            if self._table_columns(conn, "top_of_book_snapshots"):
                 raise
             return []
         return [self._top_of_book_from_row(row) for row in reversed(rows)]

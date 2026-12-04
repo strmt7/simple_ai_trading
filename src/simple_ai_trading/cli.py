@@ -10362,6 +10362,14 @@ def _threshold_capital_preservation_guard(
 
 
 def command_train(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
+    """Train a model from the selected candle dataset.
+
+    Args:
+        args: Parsed data source, model and training settings.
+
+    Returns:
+        Zero for a completed run or two when training cannot proceed.
+    """
     try:
         args = _apply_training_preset(args)
     except ValueError as exc:
@@ -10369,7 +10377,11 @@ def command_train(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
         return 2
     cfg = load_strategy()
     runtime = load_runtime()
-    candles, training_source = _load_training_candles(args, runtime)
+    try:
+        candles, training_source = _load_training_candles(args, runtime)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"Training database read failed: {exc}", file=sys.stderr)
+        return 2
     if candles is None:
         return 2
     try:

@@ -647,6 +647,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and confirm a malformed or reversed window fails before the
    optimization tool creates its startup artifacts.
    [UTC evidence verification](review/2026-12-02/runtime-architecture/review.md#keep-utc-evidence-windows-exact)
+   Select absent, legacy and unreadable candle databases from training
+   and Model Lab. Check the original file bytes, missing-row count and
+   per-symbol diagnostic. Confirm a declined download creates no path.
+   [Read-only training verification](review/2026-12-04/market-coverage-evidence/review.md#read-training-and-model-lab-inputs-without-migrating-storage)
    Repeat optimization admission with absent storage and a legacy
    candles-only database. Verify accurate missing slots, the blocked
    unavailable result and identical existing database bytes.
