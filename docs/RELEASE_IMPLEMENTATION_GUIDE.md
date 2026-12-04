@@ -522,6 +522,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    with a recorded development score, check the selected and deflated scores
    against the recorded trial penalty and terminal cap.
    [Recorded score details](review/2026-12-04/selection-risk-evidence/review.md#recorded-trials-and-terminal-score-caps)
+   Verify the current search guard records an available, passing two-panel
+   diagnostic. Its measured fraction must stay within the recorded limit,
+   which caps at 0.50. Confirm any historical skip matches the original
+   producer's format before accepting the archived report.
+   [Overfit diagnostics](review/2026-12-04/selection-risk-evidence/review.md#overfit-diagnostics)
    Verify the purged walk-forward summary through Model Lab promotion,
    readiness, financial checks and AI review. Require exact fold counts,
    finite metrics, positive worst-fold score and realized PnL, and a recorded

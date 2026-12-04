@@ -77,6 +77,16 @@ def _outcome(tmp_path, reports, *, score=0.12, walk_forward_overrides=None):
         _selection_risk(effective_trials=3.75),
         _selection_risk(finite_candidate_scores=4),
         _selection_risk(trial_penalty=-0.01),
+        _selection_risk(overfit_diagnostics={"status": "failed", "passed": True}),
+        _selection_risk(
+            overfit_diagnostics={
+                "status": "available",
+                "passed": True,
+                "probability_backtest_overfit": 0.75,
+                "max_probability_backtest_overfit": 0.5,
+            }
+        ),
+        _selection_risk(method="monotone_search_score_guard_v1"),
         "unknown",
     ],
 )

@@ -1,13 +1,15 @@
-"""Typed values and walk-forward summaries used to qualify models."""
+"""Typed evidence used to qualify models across training and review."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 _MIN_EVIDENCE_INTEGER = -(1 << 63)
 _MAX_EVIDENCE_INTEGER = (1 << 63) - 1
+SELECTION_RISK_METHOD = "monotone_search_score_guard_v1"
+MAX_SELECTION_OVERFIT_PROBABILITY = 0.50
 _NO_FOLD_DETAILS = object()
 _FOLD_WINDOW_FIELDS = (
     "train_start",
@@ -366,6 +368,103 @@ class SelectionRiskEvidence:
         return None
 
 
+def selection_overfit_issues(
+    report: Mapping[str, object], *, require_diagnostics: bool = False
+) -> Iterator[tuple[str, str, float | str | None, float | str]]:
+    """Validate the overfit proxy embedded in a selection-risk report.
+
+    Args:
+        report: Selection-risk report for one training objective.
+        require_diagnostics: Require a diagnostic even in older reports.
+
+    Yields:
+        The relative field path, diagnosis, reported metric and allowed limit.
+    """
+    current_report = report.get("method") == SELECTION_RISK_METHOD
+    field = "overfit_diagnostics"
+    if field not in report and not (current_report or require_diagnostics):
+        return
+    diagnostic = report.get(field)
+    if not isinstance(diagnostic, Mapping):
+        yield (
+            field,
+            "missing or invalid overfit diagnostics",
+            "missing",
+            "passed diagnostics",
+        )
+        return
+
+    passed = diagnostic.get("passed")
+    if passed is not True:
+        yield (
+            f"{field}.passed",
+            "overfit diagnostics failed",
+            (passed if isinstance(passed, bool) else "missing or invalid"),
+            True,
+        )
+
+    status = diagnostic.get("status")
+    reason = diagnostic.get("reason")
+    raw_probability = diagnostic.get("probability_backtest_overfit")
+    raw_limit = diagnostic.get("max_probability_backtest_overfit")
+    if status == "available":
+        probability = evidence_number(raw_probability)
+        limit = evidence_number(raw_limit)
+        if limit is None or not 0.0 <= limit <= MAX_SELECTION_OVERFIT_PROBABILITY:
+            yield (
+                f"{field}.max_probability_backtest_overfit",
+                "overfit diagnostics PBO limit must be finite and within policy",
+                limit if limit is not None else "missing or invalid",
+                f"0 to {MAX_SELECTION_OVERFIT_PROBABILITY:.2f}",
+            )
+        if (
+            probability is None
+            or not 0.0 <= probability <= 1.0
+            or (limit is not None and probability > limit)
+        ):
+            yield (
+                f"{field}.probability_backtest_overfit",
+                "overfit diagnostics PBO must be finite, nonnegative and within its limit",
+                probability if probability is not None else "missing or invalid",
+                limit if limit is not None else MAX_SELECTION_OVERFIT_PROBABILITY,
+            )
+        if passed is True and reason not in (None, ""):
+            yield (
+                f"{field}.reason",
+                "passed overfit diagnostics include a rejection reason",
+                "present",
+                "empty",
+            )
+    elif status == "skipped":
+        legacy_skip = (
+            not current_report
+            and diagnostic.get("method") in (None, "", "two_panel_cscv_proxy")
+            and reason
+            in (
+                None,
+                "",
+                "requires_selection_and_validation_scores",
+                "no_comparable_cscv_splits",
+            )
+            and raw_probability is None
+            and raw_limit is None
+        )
+        if not legacy_skip:
+            yield (
+                f"{field}.status",
+                "overfit diagnostics must be measured",
+                status,
+                "available",
+            )
+    else:
+        yield (
+            f"{field}.status",
+            "overfit diagnostics has unknown status",
+            (status if isinstance(status, str) else "missing or invalid"),
+            "available|skipped",
+        )
+
+
 def selection_risk_report_passed(raw: Mapping[str, object]) -> bool:
     """Check a complete selection-risk report at a model admission boundary.
 
@@ -376,4 +475,8 @@ def selection_risk_report_passed(raw: Mapping[str, object]) -> bool:
         True when the accepted summary and recorded details agree.
     """
     evidence = SelectionRiskEvidence.from_report(raw)
-    return evidence.accepted and evidence.recorded_details_error(raw) is None
+    return (
+        evidence.accepted
+        and evidence.recorded_details_error(raw) is None
+        and next(selection_overfit_issues(raw), None) is None
+    )

@@ -1435,8 +1435,11 @@ analytically incoherent artifacts before they reach an operator:
   `financial_sanity_failed` to the rejection reason instead of letting positive
   P&L promote the candidate,
 - accepted outcomes must include passed selection-risk evidence for every
-  accepted objective; missing reports, nonpositive deflated scores, rejection
-  reasons, failed PBO diagnostics, or unknown overfit status block promotion,
+  accepted objective. Missing reports, nonpositive deflated scores, rejection
+  reasons, failed PBO diagnostics, or unknown overfit status block promotion.
+  The current two-panel proxy requires a numeric observed fraction between
+  zero and its recorded limit, with a policy ceiling of `0.50`.
+  [Overfit evidence contract](review/2026-12-04/selection-risk-evidence/review.md#overfit-diagnostics)
 - accepted outcomes must include real purged walk-forward evidence for every
   accepted objective; skipped or failed fold evidence blocks promotion,
 - accepted stress and temporal robustness reports must carry measured

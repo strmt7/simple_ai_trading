@@ -1148,6 +1148,56 @@ def test_model_lab_financial_sanity_blocks_failed_selection_overfit_evidence() -
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("probability_backtest_overfit", -0.01),
+        ("probability_backtest_overfit", "0.25"),
+        ("probability_backtest_overfit", False),
+        ("max_probability_backtest_overfit", 0.75),
+        ("max_probability_backtest_overfit", 1.01),
+        ("max_probability_backtest_overfit", "0.50"),
+        ("reason", "selection_risk_pbo>0.50"),
+    ],
+)
+def test_model_lab_financial_sanity_checks_selection_overfit_values(
+    field: str, value: object
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    risk["overfit_diagnostics"] = {
+        "status": "available",
+        "passed": True,
+        "probability_backtest_overfit": 0.25,
+        "max_probability_backtest_overfit": 0.50,
+        field: value,
+    }
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path.endswith(f".overfit_diagnostics.{field}")
+        for check in report.checks
+    )
+
+
+def test_model_lab_financial_sanity_requires_selection_overfit_record() -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    del risk["overfit_diagnostics"]
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path.endswith(".overfit_diagnostics")
+        for check in report.checks
+    )
+
+
 def test_model_lab_financial_sanity_blocks_accepted_stress_without_scenarios() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     payload["outcomes"][0]["stress_validation"] = {  # type: ignore[index]

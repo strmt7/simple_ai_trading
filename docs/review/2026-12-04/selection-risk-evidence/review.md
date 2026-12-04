@@ -97,3 +97,56 @@ SHA-256 recorded above, and the financial fingerprint fixtures passed.
 | Financial sanity blob | `f70c93735eeca7d2b26fa0869dc4d8203bd82600` |
 | AI review blob | `8ac906382d7fc87f835bbb69ac87f224d6fc7edb` |
 | Training suite blob | `0948cbfcc4769752630ca2ed5c2d5400643e65e3` |
+
+## Overfit diagnostics
+
+The training suite measures rank reversals across its selection and validation
+panels. It records the fraction under the historical
+`probability_backtest_overfit` field. The promotion policy sets its upper
+limit at 0.50. Model Lab, readiness, and financial acceptance now apply the
+same checks to the saved report. An available diagnostic requires an
+affirmative boolean verdict, finite numeric values satisfying
+`0 <= observed <= limit <= 0.50`, and an empty rejection reason. AI review
+validates the full report before provider preflight and keeps its compact
+selection-risk fields typed.
+
+The current search guard requires a measured result. The original producer
+sometimes recorded a passing skip when comparable scores were unavailable.
+Readiness and Model Lab preserve that historical shape and accept earlier
+reports without a diagnostic when the current method is absent. Financial
+acceptance continues to require a diagnostic record in a Model Lab report.
+[Original producer](https://github.com/strmt7/simple_ai_trading/commit/0542079da) · [Distinct candidate profiles](https://github.com/strmt7/simple_ai_trading/commit/704fa4ea4)
+
+Bailey et al. describe a broader combinatorially symmetric cross-validation
+procedure. Arian et al. compare several out-of-sample methods in a controlled
+environment and on market data. A 2026 financial forecasting study separately
+compares random splits with rolling and expanding walk-forward evaluation.
+The release procedure keeps the two-panel check, chronological fold evidence,
+and sealed terminal holdout as independently required evidence for current
+artifacts.
+[Bailey et al.](https://doi.org/10.21314/jcf.2016.322) · [Arian et al.](https://doi.org/10.1016/j.knosys.2024.112477) · [Barcan et al.](https://www.sciencedirect.com/science/article/pii/S1877050926027560)
+
+1. Verify a current artifact contains an available, passing diagnostic and
+   that the stored ratio stays within the configured maximum.
+2. Change the ratio to a negative, a boolean, or text. Raise the stored
+   threshold above 0.50 or add a rejection reason. Verify promotion and
+   financial checks block and review stops before provider preflight.
+3. Confirm the original affirmative skip remains readable and a skipped
+   diagnostic from the current producer blocks acceptance.
+
+Fifteen cases reproduced incorrect acceptance on the parent revision. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed all 366
+tests. The test scope covered all 43 changed executable lines in the coverage
+gate. The built wheel matched 613 application modules from the source
+distribution. The accepted prompt retained the SHA-256 recorded above and
+the financial fingerprint fixtures passed.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `f9cde67362da0b6e5173ce92768ef6f0b9e16d1fa4eb4ca074eefe508d49106a` |
+| Source distribution SHA-256 | `82d7d43ca5ec4d1c8be72428425ffc363f04e039200dec8d073ab9531efdf056` |
+| Shared evidence blob | `b8977a91729e7db492b693bb8292f5400177311e` |
+| Model readiness blob | `92585555cc71f8258627903db8bc1fdd2e3212a7` |
+| Financial sanity blob | `a13554f168480e5079aca047dcf4bf34584a8259` |
+| AI review blob | `a809d30264d8ace138059c82570bb02eb342ffca` |
+| Training suite blob | `7a7f768ee564ab0935d59515e19501110fbfd9fb` |

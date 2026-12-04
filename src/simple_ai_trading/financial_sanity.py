@@ -8,7 +8,11 @@ from dataclasses import asdict, dataclass
 from typing import Any, SupportsFloat, SupportsIndex, cast
 
 from .model import TrainedModel
-from .model_evidence import SelectionRiskEvidence, WalkForwardEvidence
+from .model_evidence import (
+    SelectionRiskEvidence,
+    WalkForwardEvidence,
+    selection_overfit_issues,
+)
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
@@ -1394,64 +1398,19 @@ def _selection_overfit_checks(
     *,
     report_path: str,
 ) -> list[FinancialSanityCheck]:
-    checks: list[FinancialSanityCheck] = []
-    overfit = report.get("overfit_diagnostics")
-    if not isinstance(overfit, Mapping):
-        return [
-            _check(
-                "block",
-                "selection risk",
-                "accepted selection-risk report is missing overfit diagnostics",
-                path=f"{report_path}.overfit_diagnostics",
-                metric="missing",
-                limit="passed diagnostics",
-            )
-        ]
-    if overfit.get("passed") is not True:
-        checks.append(
-            _check(
-                "block",
-                "selection risk",
-                "accepted selection-risk overfit diagnostics failed",
-                path=f"{report_path}.overfit_diagnostics.passed",
-                metric=overfit.get("passed"),
-                limit=True,
-            )
+    return [
+        _check(
+            "block",
+            "selection risk",
+            detail,
+            path=f"{report_path}.{field}",
+            metric=metric,
+            limit=limit,
         )
-    status = str(overfit.get("status") or "")
-    if status == "available":
-        probability = _finite(overfit.get("probability_backtest_overfit"))
-        max_probability = _finite(overfit.get("max_probability_backtest_overfit"))
-        if (
-            probability is None
-            or max_probability is None
-            or probability > max_probability
-        ):
-            checks.append(
-                _check(
-                    "block",
-                    "selection risk",
-                    "accepted selection-risk PBO exceeds limit",
-                    path=(
-                        f"{report_path}.overfit_diagnostics."
-                        "probability_backtest_overfit"
-                    ),
-                    metric=probability if probability is not None else "missing",
-                    limit=max_probability if max_probability is not None else "missing",
-                )
-            )
-    elif status != "skipped":
-        checks.append(
-            _check(
-                "block",
-                "selection risk",
-                "accepted selection-risk overfit diagnostics has unknown status",
-                path=f"{report_path}.overfit_diagnostics.status",
-                metric=status or "missing",
-                limit="available|skipped",
-            )
+        for field, detail, metric, limit in selection_overfit_issues(
+            report, require_diagnostics=True
         )
-    return checks
+    ]
 
 
 def _selection_risk_report_checks(

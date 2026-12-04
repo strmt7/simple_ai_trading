@@ -575,6 +575,52 @@ def test_model_readiness_reconciles_recorded_selection_risk_details(
     )
 
 
+@pytest.mark.parametrize(
+    ("diagnostics", "allowed"),
+    [
+        (None, False),
+        ({"status": "available", "passed": False}, False),
+        (
+            {
+                "status": "available",
+                "passed": True,
+                "probability_backtest_overfit": 0.5,
+                "max_probability_backtest_overfit": 0.5,
+            },
+            True,
+        ),
+        (
+            {
+                "status": "skipped",
+                "passed": True,
+                "method": "two_panel_cscv_proxy",
+                "reason": "no_comparable_cscv_splits",
+            },
+            True,
+        ),
+        (
+            {
+                "status": "skipped",
+                "passed": True,
+                "method": "two_panel_distinct_score_pair_proxy_v1",
+            },
+            False,
+        ),
+    ],
+)
+def test_model_readiness_checks_recorded_selection_overfit(
+    diagnostics: object, allowed: bool
+) -> None:
+    model = _model()
+    model.selection_risk["overfit_diagnostics"] = diagnostics
+
+    report = build_model_readiness_report(model)
+
+    assert report.allowed is allowed
+    if not allowed:
+        assert "overfit diagnostics" in report.checks[0].detail
+
+
 def test_model_readiness_blocks_missing_or_tampered_terminal_holdout() -> None:
     missing = _model()
     del missing.selection_risk["terminal_holdout"]

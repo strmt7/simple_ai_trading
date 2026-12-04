@@ -1107,12 +1107,12 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
         if isinstance(overfit, Mapping):
             compact_overfit = {
                 "status": _bounded_text(overfit.get("status")),
-                "passed": bool(overfit.get("passed")) if "passed" in overfit else None,
+                "passed": _optional_boolean(overfit.get("passed")),
                 "reason": _bounded_text(overfit.get("reason")),
-                "probability_backtest_overfit": _optional_finite(
+                "probability_backtest_overfit": evidence_number(
                     overfit.get("probability_backtest_overfit")
                 ),
-                "max_probability_backtest_overfit": _optional_finite(
+                "max_probability_backtest_overfit": evidence_number(
                     overfit.get("max_probability_backtest_overfit")
                 ),
             }

@@ -68,6 +68,7 @@ from .model import (
     evaluate_classification,
     serialize_model,
 )
+from .model_evidence import MAX_SELECTION_OVERFIT_PROBABILITY, SELECTION_RISK_METHOD
 from .model_evidence import evidence_number as _finite_number_or_none
 from .objective import (
     ObjectiveSpec,
@@ -90,7 +91,6 @@ _DEFAULT_OUTPUT_DIR = Path("data")
 _ENSEMBLE_REFINEMENT_CANDIDATES = 3
 _SELECTION_RISK_DISPERSION_FLOOR = 1e-4
 _SELECTION_RISK_RELATIVE_FLOOR = 0.03
-_PBO_MAX_PROBABILITY = 0.50
 _PBO_MIN_CANDIDATES = 3
 _PBO_EPSILON = 1e-6
 _TERMINAL_HOLDOUT_RATIO = 0.20
@@ -1119,14 +1119,16 @@ def _overfit_diagnostics(
             validation_scores, selected_index
         )
     probability = overfit_splits / len(split_reports)
-    passed = probability <= _PBO_MAX_PROBABILITY
+    passed = probability <= MAX_SELECTION_OVERFIT_PROBABILITY
     return {
         "status": "available",
         **identity,
         "passed": bool(passed),
-        "reason": None if passed else "selection_risk_pbo>0.50",
+        "reason": None
+        if passed
+        else f"selection_risk_pbo>{MAX_SELECTION_OVERFIT_PROBABILITY:.2f}",
         "probability_backtest_overfit": float(probability),
-        "max_probability_backtest_overfit": float(_PBO_MAX_PROBABILITY),
+        "max_probability_backtest_overfit": MAX_SELECTION_OVERFIT_PROBABILITY,
         "split_count": len(split_reports),
         "overfit_splits": int(overfit_splits),
         "mean_performance_degradation": (
@@ -1168,7 +1170,7 @@ def _selection_risk_report(
 
     best_score = _finite_number_or_none(best.get("score"))
     method = {
-        "method": "monotone_search_score_guard_v1",
+        "method": SELECTION_RISK_METHOD,
         "statistical_significance_qualified": False,
         "trial_count_interpretation": "counted_search_trials_not_independent_return_observations",
     }

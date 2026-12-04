@@ -722,6 +722,37 @@ def test_ai_review_blocks_invalid_selection_risk_summary(
 
 
 @pytest.mark.parametrize(
+    ("field", "value"),
+    [("probability_backtest_overfit", "0.0"), ("reason", "selection_risk_pbo>0.50")],
+)
+def test_ai_review_blocks_invalid_selection_overfit_before_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: object
+) -> None:
+    report_path = tmp_path / "model_lab_report.json"
+    _write_report(report_path, accepted=True)
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    payload["outcomes"][0]["selection_risk"]["regular"]["overfit_diagnostics"][
+        field
+    ] = value
+    report_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def unexpected_capability_check(*_args, **_kwargs):
+        pytest.fail("Malformed overfit evidence must block provider preflight")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.ai_review.detect_ai_capabilities",
+        unexpected_capability_check,
+    )
+    review = run_model_lab_ai_review(report_path, RuntimeConfig())
+
+    assert not review.approved
+    assert any(
+        f"overfit_diagnostics.{field}" in warning
+        for warning in review.deterministic_precheck["financial_sanity_warnings"]
+    )
+
+
+@pytest.mark.parametrize(
     ("section", "field", "value"),
     [
         pytest.param(None, "", None, id="missing"),
