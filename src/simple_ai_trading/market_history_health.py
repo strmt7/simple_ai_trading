@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
+from .binance_archive import archive_url_matches_scope
 from .market_data import parse_market_amount
 from .market_store import ArchiveFileRecord, CandleCoverageQuality
 
@@ -80,11 +81,20 @@ def assess_market_history(
     verified_native_archive_rows = 0
     native_scope_has_no_rows = False
     mismatches = checksum_counts.get("mismatch", 0)
+    scope_mismatches = 0
     for item in archives:
         if item.status != "complete" or item.checksum_status != "verified":
             continue
         if not item.has_verified_checksum:
             mismatches += 1
+        elif not archive_url_matches_scope(
+            item.url,
+            symbol=item.symbol,
+            interval=item.interval,
+            market_type=item.market_type,
+            period=item.period,
+        ):
+            scope_mismatches += 1
         elif item.has_candle_evidence:
             completed_verified += 1
             verified_native_archive_rows += item.native_origin_rows or 0
@@ -114,6 +124,9 @@ def assess_market_history(
         )
     if mismatches:
         reasons.append(f"checksum_mismatches:{mismatches}")
+    if scope_mismatches:
+        diagnostics = reasons if require_verified_checksum else warnings
+        diagnostics.append(f"archive_scope_mismatches:{scope_mismatches}")
     if not checksum_ok:
         reasons.append("no_verified_archive_checksum")
         if native_scope_has_no_rows:

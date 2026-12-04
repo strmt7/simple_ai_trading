@@ -603,6 +603,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    still qualify. Verify an incomplete attempt cannot qualify a written
    prefix and opening the previous schema preserves its candles.
    [Native candle verification](review/2026-12-04/market-coverage-evidence/review.md#verify-current-native-archive-candles)
+   Audit an older receipt with matching ZIP and sidecar digests and a
+   conflicting canonical path. Verify strict health blocks and a checksum
+   status audit still displays the stored ZIP verification result.
+   [Retained receipt verification](review/2026-12-04/market-coverage-evidence/review.md#recheck-retained-canonical-receipts)
    Replace an import with a same-scope attempt during its download and
    immediately before completion. Compare the retained raw trades,
    candles and receipt against the replacement's recorded bytes.

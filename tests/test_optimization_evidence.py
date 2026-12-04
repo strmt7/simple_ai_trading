@@ -1003,6 +1003,67 @@ def test_market_data_health_rejects_invalid_coverage_threshold_before_read(
     assert not db_path.exists()
 
 
+@pytest.mark.parametrize(
+    ("relative_url", "expected_status"),
+    [
+        ("data/spot/daily/klines/ETHUSDC/1s/ETHUSDC-1s-2026-01-01.zip", "ok"),
+        ("data/spot/daily/aggTrades/ETHUSDC/ETHUSDC-aggTrades-2026-01-01.zip", "ok"),
+        ("data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip", "block"),
+        ("data/futures/um/daily/klines/ETHUSDC/1s/ETHUSDC-1s-2026-01-01.zip", "block"),
+        ("data/spot/daily/klines/ETHUSDC/1m/ETHUSDC-1m-2026-01-01.zip", "block"),
+        ("data/spot/daily/klines/ETHUSDC/1s/ETHUSDC-1s-2026-01-02.zip", "block"),
+        ("data/spot/daily/trades/ETHUSDC/ETHUSDC-trades-2026-01-01.zip", "block"),
+        ("legacy-fixture.zip", "ok"),
+    ],
+    ids=[
+        "native",
+        "derived",
+        "symbol",
+        "market",
+        "interval",
+        "period",
+        "product",
+        "custom",
+    ],
+)
+def test_market_health_checks_the_scope_of_a_retained_archive(
+    tmp_path: Path, relative_url: str, expected_status: str
+) -> None:
+    db_path = tmp_path / "retained-archive.sqlite"
+    url = f"https://data.binance.vision/{relative_url}"
+    series = dict(symbol="ETHUSDC", market_type="spot", interval="1s")
+    opened = 1_767_225_600_000
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            **series, candles=[Candle(opened, 100, 101, 99, 100, 1, opened + 999)]
+        )
+        assert store.begin_archive_file(url=url, **series, period="2026-01-01")
+        assert store.complete_archive_file(
+            url=url,
+            status="complete",
+            rows_inserted=1,
+            rows_validated=1,
+            bytes_downloaded=123,
+            sha256="a" * 64,
+            checksum_sha256="A" * 64,
+            checksum_status="verified",
+        )
+    options = dict(
+        db_path=db_path, min_rows=1, start_ms=opened, end_ms=opened, **series
+    )
+    strict = oe.market_data_health_for_symbol(**options, require_verified_checksum=True)
+    observed = oe.market_data_health_for_symbol(
+        **options, require_verified_checksum=False
+    )
+    assert strict["status"] == expected_status
+    assert observed["status"] == "ok"
+    assert strict["completed_verified_archive_count"] == int(expected_status == "ok")
+    assert strict["checksum_status_counts"] == {"verified": 1}
+    if expected_status == "block":
+        assert "archive_scope_mismatches:1" in strict["reasons"]
+        assert "archive_scope_mismatches:1" in observed["warnings"]
+
+
 def test_market_data_health_reads_coverage_and_archives_from_one_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

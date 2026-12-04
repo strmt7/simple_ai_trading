@@ -1015,3 +1015,33 @@ covered. Wheel and source distribution matched 615 application modules.
 | Market store blob | `b8287ef693f7fc92032a859c2ec152bcfd87ae46` |
 | Market health assessment blob | `5e3852bbce0d43dd9a5e77d7496ffea8f966bb8f` |
 | Archive ingestion blob | `168a4a59910d00fd02325b8a5a654f5a86362aec` |
+
+## Recheck retained canonical receipts
+
+The shared health assessment compares completed canonical receipts with
+the same archive path rules used at import. A receipt with matching
+digests and conflicting series evidence triggers
+`archive_scope_mismatches`. The ZIP verification status remains visible
+for diagnosis.
+
+1. Seed older receipts whose canonical paths disagree with their stored
+   symbol, market, interval, date or product. Verify strict health blocks
+   for each, and a health check with optional verification shows a warning.
+2. Verify matching native kline, compatible aggregate trade and custom
+   ZIP receipts remain eligible under their respective receipt checks.
+3. Use a single bounded window to verify the verdict and raw checksum
+   status both describe the retained receipt.
+
+The five conflicting receipts passed strict health on the parent. Source
+Python 3.13, locked Python 3.11 and installed Python 3.14 each passed 378
+tests with the correction. Diff coverage covered all 14 measured changed
+lines. Wheel and source distribution matched 615 application modules.
+Six public Binance archive entry points also gained standardized argument,
+result and validation descriptions where applicable.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `9c78cacfb07f5a4dd04c731d454eb2a81c2b3e37df3260f34fc1e5633b37a84c` |
+| Source distribution SHA-256 | `8c1c21f6bb0947dba8c047fdcd1f08aa2e9a3ec94d38c97644bf76f743a49d08` |
+| Archive ingestion blob | `cb0b6dee24868e7e5367e83b03ccf38c7ab2eccb` |
+| Market health assessment blob | `ed2cdbe78a0c9b01dc464c83ab581b2e16475675` |

@@ -247,6 +247,21 @@ def list_archive_urls(
     timeout: int = 20,
     html_loader: Callable[[str], str] | None = None,
 ) -> list[str]:
+    """List the dated ZIP URLs for one archive product and series.
+
+    Args:
+        symbol: Exchange market symbol.
+        interval: Exchange candle interval for klines.
+        market_type: Spot or USD-M Futures.
+        cadence: Daily or monthly archive publication cadence.
+        data_type: Archive product name.
+        base_url: Base URL used for returned objects.
+        timeout: Request timeout in seconds for each listing page.
+        html_loader: Optional callable that reads a listing URL.
+
+    Returns:
+        Unique ZIP URLs in lexical order.
+    """
     return [
         item.url
         for item in list_archive_items(
@@ -274,7 +289,14 @@ def _remember_archive_listing_items(items: Sequence[ArchiveListingItem]) -> None
 
 
 def archive_listing_items_by_url(urls: Sequence[str]) -> dict[str, ArchiveListingItem]:
-    """Return cached official listing metadata for URLs from recent listings."""
+    """Read cached metadata from recent official archive listings.
+
+    Args:
+        urls: ZIP URLs to look up in the listing cache.
+
+    Returns:
+        A mapping for the requested URLs present in the cache.
+    """
 
     return {url: _ARCHIVE_LISTING_ITEM_CACHE[url] for url in urls if url in _ARCHIVE_LISTING_ITEM_CACHE}
 
@@ -392,14 +414,14 @@ def archive_url_period(url: str) -> str:
     return match.group("period") if match else ""
 
 
-def _archive_url_matches_scope(
+def archive_url_matches_scope(
     url: str,
     *,
     symbol: str,
     interval: str,
     market_type: str,
-    data_type: str,
     period: str,
+    data_type: str | None = None,
 ) -> bool:
     """Match canonical archive URLs to the requested product and UTC period.
 
@@ -408,12 +430,13 @@ def _archive_url_matches_scope(
         symbol: Exchange market symbol.
         interval: Destination candle interval.
         market_type: Exchange market type.
-        data_type: Archive product name.
-        period: Dated archive period.
+        period: Retained archive period. A dated filename can supply it.
+        data_type: Expected archive product. When omitted, accept a candle
+            product compatible with the supplied interval.
 
     Returns:
-        Whether the canonical path agrees with the request. Custom origins use
-        their retained store scope.
+        Whether the canonical path agrees with the series. Custom origins
+        qualify for independent receipt checks.
     """
     location = urlparse(url)
     canonical = urlparse(BINANCE_ARCHIVE_BASE_URL)
@@ -421,17 +444,28 @@ def _archive_url_matches_scope(
         canonical.path + "/"
     ):
         return True
-    if _period_date_bounds(period) is None:
+    period = period or archive_url_period(url)
+    if _period_date_bounds(period) is None or market_type.lower() not in {
+        "spot",
+        "futures",
+    }:
         return False
-    expected = archive_file_url(
-        symbol=symbol,
-        interval=interval,
-        market_type=market_type,
-        data_type=data_type,
-        period=period,
-        cadence="daily" if len(period) == 10 else "monthly",
+    products = ("klines", "aggTrades") if interval == "1s" else ("klines",)
+    cadence = "daily" if len(period) == 10 else "monthly"
+    return any(
+        location.path
+        == urlparse(
+            archive_file_url(
+                symbol=symbol,
+                interval=interval,
+                market_type=market_type,
+                data_type=product,
+                period=period,
+                cadence=cadence,
+            )
+        ).path
+        for product in (products if data_type is None else (data_type,))
     )
-    return location.path == urlparse(expected).path
 
 
 def _period_date_bounds(period: str) -> tuple[date, date] | None:
@@ -489,7 +523,19 @@ def archive_period_in_range(
     start_period: str | None = None,
     end_period: str | None = None,
 ) -> bool:
-    """Return whether an archive period overlaps the inclusive period window."""
+    """Check whether an archive date or month overlaps an inclusive window.
+
+    Args:
+        period: Archive date or month to inspect.
+        start_period: Optional first day or month of the window.
+        end_period: Optional last day or month of the window.
+
+    Returns:
+        Whether the archive has a valid period that overlaps the window.
+
+    Raises:
+        ValueError: A queried boundary is malformed.
+    """
 
     bounds = _period_date_bounds(period)
     if bounds is None:
@@ -515,7 +561,15 @@ def validate_archive_period_window(
     start_period: str | None = None,
     end_period: str | None = None,
 ) -> None:
-    """Validate an inclusive archive period window."""
+    """Validate the boundaries of an inclusive archive window.
+
+    Args:
+        start_period: Optional first day or month of the window.
+        end_period: Optional last day or month of the window.
+
+    Raises:
+        ValueError: A boundary is malformed or the requested window is reversed.
+    """
 
     start_bounds = None
     end_bounds = None
@@ -537,7 +591,19 @@ def filter_archive_urls_by_period(
     start_period: str | None = None,
     end_period: str | None = None,
 ) -> list[str]:
-    """Filter official Binance archive URLs by inclusive daily/monthly period."""
+    """Select archive URLs whose filename periods overlap the window.
+
+    Args:
+        urls: ZIP URLs in the original selection order.
+        start_period: Optional first day or month of the window.
+        end_period: Optional last day or month of the window.
+
+    Returns:
+        Matching URLs in input order, or all URLs for an unbounded selection.
+
+    Raises:
+        ValueError: A queried boundary is malformed.
+    """
 
     if not start_period and not end_period:
         return list(urls)
@@ -1093,7 +1159,7 @@ def ingest_archive_url(
         raise ValueError("aggTrades archive ingestion currently emits 1s candles; interval must be '1s'")
     records = store.archive_files(url=url)
     prior = records[0] if records else None
-    url_matches = _archive_url_matches_scope(
+    url_matches = archive_url_matches_scope(
         url,
         symbol=symbol,
         interval=interval,
@@ -1460,6 +1526,28 @@ def ingest_archive_urls(
     store_raw_agg_trades: bool = True,
     progress: ArchiveProgress | None = None,
 ) -> list[ArchiveIngestResult]:
+    """Ingest a sequence of archive ZIPs for one market series.
+
+    Args:
+        db_path: Destination SQLite market-data path.
+        symbol: Exchange market symbol.
+        interval: Destination candle interval.
+        urls: Archive ZIP URLs in import order.
+        market_type: Spot or USD-M Futures.
+        data_type: Archive product, klines or aggTrades.
+        timeout: Request timeout in seconds.
+        force: Recheck ZIPs that have completed receipts.
+        verify_checksum: Compare downloaded ZIP bytes with their sidecar SHA-256.
+        require_checksum: Require verified ZIP evidence.
+        store_raw_agg_trades: Persist raw aggregate trades alongside their candles.
+        progress: Optional callback receiving archive and batch progress.
+
+    Returns:
+        One ingest result per processed URL in input order.
+
+    Raises:
+        ValueError: An archive violates the product, period or checksum options.
+    """
     results: list[ArchiveIngestResult] = []
     kind = _normalize_archive_data_type(data_type)
     with MarketDataStore(db_path) as store:
@@ -1520,6 +1608,7 @@ __all__ = [
     "archive_directory_url",
     "archive_file_url",
     "archive_listing_url",
+    "archive_url_matches_scope",
     "archive_period_in_range",
     "archive_url_period",
     "_checksum_url",

@@ -179,6 +179,13 @@ requested series. Monthly klines use Binance's `1mo` spelling in public
 archive paths and `1M` in the local series.
 [Canonical archive verification](review/2026-12-04/market-coverage-evidence/review.md#validate-canonical-archive-paths)
 
+Health also checks the scope of completed canonical receipts that were
+recorded before first-import validation. A contradictory receipt is
+excluded from the verified count. Strict health reports
+`archive_scope_mismatches` as a blocker. An optional checksum audit
+reports the mismatch as a warning.
+[Retained receipt verification](review/2026-12-04/market-coverage-evidence/review.md#recheck-retained-canonical-receipts)
+
 Each import owns its raw and candle batches and completion through a
 stored attempt identity. A newer same-scope attempt takes ownership of
 subsequent writes and the receipt for that URL.
