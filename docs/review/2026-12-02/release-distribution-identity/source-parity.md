@@ -338,3 +338,43 @@ release workflow suite passed 141 cases each on Python 3.13 and locked Python
 | --- | --- |
 | Candidate smoke builder | `aa38a528a1a609fa74c293de74f0bc7fc785198f` |
 | Workflow tests | `fa7252d0c429d57a0ccd6fcfdc44d68f8d9ea215` |
+
+## Remove candidate installations after transient Windows locks
+
+The hosted Windows job for `fa04eafd` reported successful installed
+SQLite, held-reader Stop, native shutdown and cross-build profile
+continuity probes. The outer temporary-directory removal received Win32
+error 5 on a packaged Python extension. The failure skipped later
+regression steps in the same job.
+[Hosted Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47428559190/job/145377940494)
+
+The smoke retries its owned scratch and retired-installation deletions
+for access-denied, sharing-violation and lock-violation errors. The six
+retry delays sum to 3.15 seconds. Other errors propagate immediately.
+A persistent lock still fails the smoke. The retired-directory scope
+checks continue to protect the replacement installation and shared
+profile before removal.
+
+1. Inject the observed access-denied error on the first cleanup attempt
+   through the normal candidate smoke. Verify the later attempt removes
+   the same private directory.
+2. Exercise sharing and lock violations, a persistent lock and unrelated
+   filesystem errors. Verify the persistent error survives the retry
+   budget and cleanup failures appear in the test outcome.
+3. Run the candidate and its previous installed baseline on hosted Windows.
+   Verify the complete job passes, including terminal, owned-order and
+   Polymarket regressions after installation teardown. Repeat clean
+   removal on the intended physical release host.
+
+The previous implementation failed three simulated Windows smoke cases
+with the injected denial. The updated local source Python 3.13 and
+locked Python 3.11 scopes each passed 19 cases. All 21 changed
+executable lines had coverage. These local results exercise injected
+errors. The native candidate job remains the platform acceptance step.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Candidate tool Git blob | `2ca233dff47cbd01e695433dca2cf320ce68d7f0` |
+| Baseline JUnit SHA-256 | `b0fd57dff5c87213da8f64473422a8e8b0d91e7268063f4eed50578d8909fbaf` |
+| Source JUnit SHA-256 | `1de55c4b561ccfdd955729a1ec03db078b85643f0b5f62753263ab2b1855c01e` |
+| Locked Python JUnit SHA-256 | `9de6ec34dbeca93a49101c0bc10f6ba1b172d1f02fe95931de07b3919838f273` |

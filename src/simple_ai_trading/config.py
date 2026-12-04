@@ -9,9 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .assets import (
-    DEFAULT_QUOTE_ASSET,
     DEFAULT_SYMBOL,
-    DEFAULT_SYMBOLS,
     is_supported_major_symbol,
     major_symbols_for_quote,
     normalize_symbol,
@@ -53,44 +51,51 @@ def _known_payload(payload: dict[str, Any], allowed_fields: frozenset[str]) -> d
     return {key: value for key, value in payload.items() if key in allowed_fields}
 
 
-def _normalize_runtime_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    normalized = dict(payload)
-    quote_asset = str(normalized.get("quote_asset") or DEFAULT_QUOTE_ASSET).strip().upper() or DEFAULT_QUOTE_ASSET
-    defaults = major_symbols_for_quote(quote_asset)
-    symbol = normalize_symbol(normalized.get("symbol") or SUPPORTED_SYMBOL, default=defaults[0])
-    if not is_supported_major_symbol(symbol, quote_asset):
-        symbol = defaults[0]
-    symbols = tuple(
-        item
-        for item in normalize_symbols(normalized.get("symbols") or DEFAULT_SYMBOLS, default=defaults)
-        if is_supported_major_symbol(item, quote_asset)
-    )
-    if not symbols:
-        symbols = defaults
-    if symbol not in symbols:
-        symbols = (symbol, *symbols)
-    normalized["quote_asset"] = quote_asset
-    normalized["symbol"] = symbol
-    normalized["symbols"] = symbols
-    return normalized
-
-
 def load_runtime(
     overrides: dict[str, Any] | None = None, *, strict: bool = False
 ) -> RuntimeConfig:
+    """Load and normalize the saved runtime profile.
+
+    Args:
+        overrides: Recognized fields to apply over the saved values.
+        strict: Raise on an unreadable or malformed saved profile.
+
+    Returns:
+        The runtime configuration after applying field defaults and overrides.
+
+    Raises:
+        OperatorConfigurationError: Strict loading could not read a valid profile.
+        ValueError: The resulting configuration selects an unsupported backend.
+    """
     payload = _read_config_json(config_paths()["runtime"], strict=strict)
     if overrides:
         payload.update(overrides)
-    payload = _normalize_runtime_payload(payload)
     return RuntimeConfig(**_known_payload(payload, _RUNTIME_FIELD_NAMES))
 
 
 def save_runtime(cfg: RuntimeConfig) -> RuntimeConfig:
+    """Atomically save the runtime configuration to the local profile.
+
+    Args:
+        cfg: Runtime values to persist, including configured credentials.
+
+    Returns:
+        The supplied configuration after the write completes.
+
+    Raises:
+        OSError: The profile directory or file could not be written.
+    """
     _write_json(config_paths()["runtime"], cfg.asdict())
     return cfg
 
 
 def load_strategy() -> StrategyConfig:
+    """Load strategy settings and recover invalid saved fields.
+
+    Returns:
+        The normalized strategy. Missing or unreadable files use defaults.
+        Invalid feature selections or window pairs use their respective defaults.
+    """
     payload = _read_config_json(config_paths()["strategy"])
     windows = payload.get("feature_windows")
     if isinstance(windows, (list, tuple)) and len(windows) == 2:
@@ -114,6 +119,17 @@ def load_strategy() -> StrategyConfig:
 
 
 def save_strategy(cfg: StrategyConfig) -> StrategyConfig:
+    """Atomically save strategy settings to the local profile.
+
+    Args:
+        cfg: The strategy configuration to persist.
+
+    Returns:
+        The supplied configuration after the write completes.
+
+    Raises:
+        OSError: The profile directory or file could not be written.
+    """
     _write_json(config_paths()["strategy"], cfg.asdict())
     return cfg
 
@@ -126,6 +142,18 @@ def load_operator_configuration(
     load_runtime_fn: Callable[[], RuntimeConfig],
     load_strategy_fn: Callable[[], StrategyConfig],
 ) -> tuple[RuntimeConfig, StrategyConfig]:
+    """Load a profile for an operator report.
+
+    Args:
+        load_runtime_fn: Zero-argument runtime loader.
+        load_strategy_fn: Zero-argument strategy loader called after runtime succeeds.
+
+    Returns:
+        The runtime and strategy profiles, in that order.
+
+    Raises:
+        OperatorConfigurationError: Either loader rejected its configuration.
+    """
     try:
         return load_runtime_fn(), load_strategy_fn()
     except ValueError:
@@ -148,9 +176,22 @@ def _prompt_bool(value: str, current: bool) -> bool:
     return current
 
 
-def prompt_runtime(current: RuntimeConfig, key_getter: Callable[[str], str] = input,
-                  secret_getter: Callable[[str], str] = getpass) -> RuntimeConfig:
-    """Collect Binance non-mainnet credentials and safety defaults from stdin."""
+def prompt_runtime(
+    current: RuntimeConfig,
+    key_getter: Callable[[str], str] = input,
+    secret_getter: Callable[[str], str] = getpass,
+) -> RuntimeConfig:
+    """Collect runtime settings and credentials for the local profile.
+
+    Args:
+        current: Configuration supplying defaults and unprompted fields.
+        key_getter: Callback accepting a prompt and returning ordinary input.
+        secret_getter: Callback accepting a prompt and returning credential input.
+
+    Returns:
+        A new configuration using the supplied responses and existing defaults.
+        The caller can persist it with save_runtime.
+    """
 
     market = _coalesce_prompt(
         key_getter(f"Market type [spot/futures] [{current.market_type}]: "),

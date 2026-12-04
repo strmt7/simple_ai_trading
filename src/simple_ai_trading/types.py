@@ -146,11 +146,9 @@ class RuntimeConfig:
             self.symbol = default_symbols[0]
         requested_symbols = normalize_symbols(self.symbols, default=default_symbols)
         self.symbols = tuple(
-            dict.fromkeys(
-                symbol
-                for symbol in requested_symbols
-                if is_supported_major_symbol(symbol, self.quote_asset)
-            )
+            symbol
+            for symbol in requested_symbols
+            if is_supported_major_symbol(symbol, self.quote_asset)
         )
         if not self.symbols:
             self.symbols = default_symbols
@@ -181,11 +179,22 @@ class RuntimeConfig:
         self.managed_btc = max(0.0, _finite_float(self.managed_btc, 0.0))
 
     def asdict(self) -> Dict[str, Any]:
+        """Serialize runtime settings for the local profile.
+
+        Returns:
+            A fresh mapping with the symbol universe as a list and configured
+            credentials included.
+        """
         payload = asdict(self)
         payload["symbols"] = list(self.symbols)
         return payload
 
     def public_dict(self) -> Dict[str, Any]:
+        """Serialize runtime settings for display or reporting.
+
+        Returns:
+            A fresh mapping with nonempty API credentials replaced by redactions.
+        """
         payload = self.asdict()
         for field_name in ("api_key", "api_secret"):
             if payload.get(field_name):
@@ -404,6 +413,11 @@ class StrategyConfig:
         self.enabled_features = normalize_enabled_features(self.enabled_features)
 
     def asdict(self) -> Dict[str, Any]:
+        """Serialize strategy settings for the local profile.
+
+        Returns:
+            A fresh mapping with feature windows and enabled features as lists.
+        """
         payload = asdict(self)
         payload["feature_windows"] = list(self.feature_windows)
         payload["enabled_features"] = list(self.enabled_features)
@@ -421,7 +435,11 @@ class RiskProfile:
 
 
 def config_paths() -> Dict[str, Path]:
-    """Return the default config directories used by the CLI."""
+    """Locate the local profile using HOME or the system home directory.
+
+    Returns:
+        Paths for the profile directory and runtime and strategy JSON files.
+    """
 
     base_home = Path(os.environ.get("HOME") or Path.home())
     base = base_home / ".config" / "simple_ai_trading"

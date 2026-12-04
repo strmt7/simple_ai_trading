@@ -462,6 +462,21 @@ jobs passed on the same commit.
 | Hosted result artifact | `15890291223` |
 | Hosted result artifact SHA-256 | `8c343851213cbb7b91fede5321ea1d9bac4ec63da43683f3d10dc7cd91b9bed7` |
 
+## Hosted verification after shared candle input checks
+
+GitHub's Linux job for `3a40f53be0612c1a026ae44234b825d5b1921884`
+passed 12,760 tests with 99 skips, eight original-input failures and
+zero errors. Its failed-case identities match the previous hosted run.
+All 21 changed executable lines had coverage. The native Windows and
+locked Python 3.14 wheel jobs passed on the same commit.
+[Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355149477) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355148696) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355154487)
+
+| Verification artifact | Value |
+| --- | --- |
+| Exact failed case identities SHA-256 | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Hosted result artifact | `15891852687` |
+| Hosted result artifact SHA-256 | `34678628596743787e6d9d6a745b27f8e0c57caf528b0e292716704bff30af01` |
+
 ## CPU verification after replay and model input checks
 
 Source Python 3.13 at `735709aa8e3c18c55b9c8c082a5f744dac0ec117`
@@ -487,3 +502,30 @@ inventory found 5,013 functions and methods across 610 modules. Of those,
 | Ordered Python source manifest | `18991c2519580ba9ad79718fd68762441570162c7b957cc5259194b8dee71063` |
 | Ordered eager local import edges | `12a5bfa45a1c32b97ce0a75b1e20b4d8073ff416299c75e47c6fa14666fe2cba` |
 | Public function and method documentation inventory | `8840662e3878065f5d4de909a1855677204b4d67184b17adb87ee4b0fc897a4e` |
+
+## CPU verification after replay, profile and feature refactors
+
+Source Python 3.13 at `fa04eafdf01767680e4e5a98648a75c84911cf3e` completed 12,852 cases across
+1,013 test paths and eight groups. It recorded 12,764 passes, 80 skips,
+eight original-input failures and zero errors. The eight failed test
+identities and the ordered test path list match the preceding local
+checkpoint. The generated Windows command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/fa04eafdf01767680e4e5a98648a75c84911cf3e)
+
+Locked Python 3.11.18 compiled 2,221 files
+containing 1,090,572 Python lines. Its eager import
+inventory counted 617 application
+modules and 2,441 edges with zero unresolved
+targets or cycles. The public inventory counted 5,014 functions and
+methods across 610 modules. Of those, 3,232 lacked docstrings, 2,853
+with inputs lacked an argument section and 4,140 with an annotated
+value lacked a return or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `3795c5995feaba6113fc0cac1588f8a5c7ae646ea7b3773d8b940bf73376c443` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `21902d9309ec1825df34a66d0d44b81ca476b0ec8a5e884c62fb30c7942dc130` |
+| Ordered Python source manifest | `08e0cacf817d536e66b2fe04f899507e633908e82145d602aeac71cd2e554f1e` |
+| Ordered eager local import edges | `12a5bfa45a1c32b97ce0a75b1e20b4d8073ff416299c75e47c6fa14666fe2cba` |
+| Public function and method documentation inventory | `528257f0ec1f02236e833dea50a27560afb8e93675e0fcf893a3d4163696c127` |

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -10,6 +12,7 @@ from shutil import rmtree
 from subprocess import CompletedProcess
 import sys
 from tempfile import TemporaryDirectory
+from time import sleep
 from zipfile import BadZipFile, ZipFile
 
 from tools.build_windows_beta_bundle import build_bundle
@@ -653,7 +656,7 @@ def _smoke_shared_profile(
             for path in (scratch.resolve(), profile, replacement.resolve())
         ):
             raise RuntimeError("retired installation must be private to this smoke run")
-        rmtree(retired)
+        _retry_candidate_cleanup(lambda: rmtree(retired))
         observe(replacement, "stopping")
         if foreign_states[1].read_bytes() != foreign_bytes[1]:
             raise RuntimeError(
@@ -701,6 +704,43 @@ def _smoke_installed_cli(
         )
 
 
+def _retry_candidate_cleanup(cleanup: Callable[[], None]) -> None:
+    """Retry removal of a smoke-owned installation after a Windows file lock.
+
+    Args:
+        cleanup: Zero-argument removal operation for the owned directory.
+
+    Raises:
+        OSError: Removal failed with a different error or after the retry budget.
+    """
+    # Access denied, sharing violation and lock violation can occur while a
+    # just-exited process or the host releases a mapped extension.
+    for delay in (0.05, 0.1, 0.2, 0.4, 0.8, 1.6):
+        try:
+            cleanup()
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            sleep(delay)
+        else:
+            return
+    cleanup()
+
+
+@contextmanager
+def _candidate_workspace() -> Iterator[Path]:
+    """Own the portable smoke scratch directory through installation and cleanup.
+
+    Yields:
+        The temporary directory for the installations and synthetic profiles.
+    """
+    workspace = TemporaryDirectory(prefix="sat candidate 100% ")
+    try:
+        yield Path(workspace.name)
+    finally:
+        _retry_candidate_cleanup(workspace.cleanup)
+
+
 def smoke_bundle(
     archive: Path,
     metadata: ReleaseMetadata,
@@ -721,11 +761,14 @@ def smoke_bundle(
             upgrade baseline. None uses a second install of the same candidate.
 
     Returns:
-        None after the installed probes and applicable Windows checks pass.
+        None after the installed probes, applicable Windows checks and
+        scratch cleanup complete.
+
+    Raises:
+        OSError: An installation filesystem operation or final removal failed.
     """
     interpreter = sys.executable if python_request is None else python_request
-    with TemporaryDirectory(prefix="sat candidate 100% ") as directory:
-        scratch = Path(directory)
+    with _candidate_workspace() as scratch:
         bundle = _extract(archive, scratch, metadata.package_base)
         environment = _smoke_environment(scratch)
         python = _install_candidate(

@@ -746,7 +746,31 @@ def test_smoke_installs_hash_locked_dependencies_in_extracted_candidate(
         "os",
         SimpleNamespace(name=platform, environ=os.environ),
     )
+    if platform == "nt":
+        attempts = []
+        delays = []
+
+        class TemporarilyLockedWorkspace(smoke_windows_beta_bundle.TemporaryDirectory):
+            def cleanup(self):
+                attempts.append(self.name)
+                if len(attempts) == 1:
+                    locked = PermissionError("synthetic locked candidate extension")
+                    locked.winerror = 5
+                    raise locked
+                super().cleanup()
+
+        monkeypatch.setattr(
+            smoke_windows_beta_bundle, "TemporaryDirectory", TemporarilyLockedWorkspace
+        )
+        monkeypatch.setattr(
+            smoke_windows_beta_bundle, "sleep", delays.append, raising=False
+        )
     smoke_windows_beta_bundle.smoke_bundle(archive, metadata, uv="uv", **selector)
+
+    if platform == "nt":
+        assert len(attempts) == 2
+        assert attempts[0] == attempts[1]
+        assert delays == [0.05]
 
     lock_export, venv, sync, install, check, *invocations = invocations
     assert lock_export[0] == [
@@ -1189,6 +1213,75 @@ def test_native_smoke_binds_backend_success_to_owned_launch(
             ).is_file()
     else:
         assert cases == []
+
+
+@pytest.mark.parametrize("winerror", [5, 32, 33])
+def test_candidate_workspace_retries_transient_windows_cleanup(
+    tmp_path, monkeypatch, winerror
+):
+    original_temp = smoke_windows_beta_bundle.TemporaryDirectory
+    attempts = []
+    delays = []
+
+    def new_workspace(**options):
+        workspace = original_temp(dir=tmp_path, **options)
+        cleanup = workspace.cleanup
+
+        def cleanup_with_lock():
+            attempts.append(workspace.name)
+            if len(attempts) == 1:
+                locked = PermissionError("synthetic mapped extension")
+                locked.winerror = winerror
+                raise locked
+            cleanup()
+
+        monkeypatch.setattr(workspace, "cleanup", cleanup_with_lock)
+        return workspace
+
+    monkeypatch.setattr(smoke_windows_beta_bundle, "TemporaryDirectory", new_workspace)
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "sleep", delays.append, raising=False
+    )
+
+    with smoke_windows_beta_bundle._candidate_workspace() as workspace:
+        (workspace / "module.pyd").write_bytes(b"synthetic extension")
+
+    assert attempts == [str(workspace)] * 2
+    assert delays == [0.05]
+    assert not workspace.exists()
+
+
+@pytest.mark.parametrize(
+    ("winerror", "expected_delays"),
+    [
+        (None, []),
+        (2, []),
+        (5, [0.05, 0.1, 0.2, 0.4, 0.8, 1.6]),
+    ],
+)
+def test_candidate_cleanup_raises_after_bounded_attempts(
+    monkeypatch, winerror, expected_delays
+):
+    attempts = []
+    delays = []
+    failure = PermissionError("synthetic unavailable file")
+    if winerror is not None:
+        failure.winerror = winerror
+
+    def cleanup():
+        attempts.append(failure)
+        raise failure
+
+    monkeypatch.setattr(
+        smoke_windows_beta_bundle, "sleep", delays.append, raising=False
+    )
+
+    with pytest.raises(PermissionError) as exc:
+        smoke_windows_beta_bundle._retry_candidate_cleanup(cleanup)
+
+    assert exc.value is failure
+    assert delays == expected_delays
+    assert len(attempts) == len(expected_delays) + 1
 
 
 def test_native_status_smoke_requires_exact_backend_marker(tmp_path):

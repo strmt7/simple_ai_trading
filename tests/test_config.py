@@ -99,10 +99,10 @@ def test_prompt_runtime_preserves_existing_credentials_on_blank_or_whitespace(tm
 
 
 def test_load_runtime_ignores_invalid_json_payload(tmp_path: Path, monkeypatch) -> None:
-    runtime_path = tmp_path / ".simple_ai_trading" / "runtime.json"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    runtime_path = config_paths()["runtime"]
     runtime_path.parent.mkdir(parents=True, exist_ok=True)
     runtime_path.write_text("{bad json", encoding="utf-8")
-    monkeypatch.setenv("HOME", str(tmp_path))
 
     loaded = load_runtime()
     assert loaded == RuntimeConfig()
@@ -126,6 +126,36 @@ def test_load_runtime_supports_payload_overrides(tmp_path: Path, monkeypatch) ->
     assert loaded.api_key == "x"
     assert loaded.api_secret == "y"
     assert loaded.max_rate_calls_per_minute == 5
+
+
+def test_load_runtime_merges_saved_quote_and_override_universe(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cfg_file = config_paths()["runtime"]
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    saved = json.dumps(
+        {
+            "quote_asset": " usdt ",
+            "symbol": "BTCUSDT",
+            "symbols": ["BTCUSDT"],
+            "interval": "5m",
+        }
+    )
+    cfg_file.write_text(saved, encoding="utf-8")
+    overrides = {"symbol": "eth/usdt", "symbols": ["SOL-USDT", "solusdt", "BTCUSDC"]}
+
+    loaded = load_runtime(overrides, strict=True)
+
+    assert loaded.quote_asset == "USDT"
+    assert loaded.symbol == "ETHUSDT"
+    assert loaded.symbols == ("ETHUSDT", "SOLUSDT")
+    assert loaded.interval == "5m"
+    assert cfg_file.read_text(encoding="utf-8") == saved
+    assert overrides == {
+        "symbol": "eth/usdt",
+        "symbols": ["SOL-USDT", "solusdt", "BTCUSDC"],
+    }
 
 
 def test_runtime_public_dict_redacts_credentials() -> None:

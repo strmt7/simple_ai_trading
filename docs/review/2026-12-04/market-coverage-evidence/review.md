@@ -2469,3 +2469,44 @@ executable lines had coverage. The archives agreed on 617 modules.
 | Final installed Python JUnit SHA-256 | `0a555a1ebebe4668bd2d72acb94a8859790796bf2a50a594c3f60f97eba9e52f` |
 | Final wheel SHA-256 | `1491df022836e87f58dba31b00f486cedb875a4d97151cf3d5fbcaa041c00754` |
 | Final source distribution SHA-256 | `7cab19f6c83ee58b9563266abc86683326e088b5c8ce42d771fe83a0dd89c5a2` |
+
+## Score threshold candidates using the known evaluation span
+
+Threshold calibration measures the model-row span once and passes it to
+every candidate. Score and risk-gate activity checks now use that
+span directly. A count-only target skips timestamp inspection. A daily
+target with an absent or invalid span reads result timestamps once.
+The activity floor, veto threshold and score penalties retain their
+previous values.
+
+1. Compare candidate scores and admission using explicit, missing,
+   short, negative and nonfinite spans. Cover both ordinary activity
+   floors and risk-gated shortfalls.
+2. Score a synthetic result containing 8,192 equity points using an
+   explicit 30-day evaluation span. Verify the score matches the
+   previous implementation and result timestamp reads drop to zero.
+3. Run calibration and ordinary replay on the source and installed
+   base profiles. Keep optional backend skips in the receipts.
+
+All 1,568 ordered score, activity and risk-gate tuples matched.
+The 120-score CPU microbenchmark dropped from 240 timestamp scans
+to zero. Median CPU time per 24 scores went from 191.247 ms to
+0.162 ms. This measures candidate scoring with a supplied span.
+All four new regression cases failed on the previous source.
+The 90-case backtest scope passed 80 cases with 10 optional skips
+on source Python 3.13 and 78 with 12 optional skips on locked
+Python 3.11. All 16 changed executable lines had coverage.
+The installed Python 3.14 wheel passed 109 cases with 12 optional
+skips across the combined backtest and profile scope. The package
+archives agreed on 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Backtest Git blob | `c537653d37c8b24bb6914fe7ac951c262c7cb76e` |
+| Ordered score and activity parity SHA-256 | `e462f85724ae13f468b0205cfe622c03b52c33a1f80ace66d39c7cbfafb19041` |
+| Baseline regression JUnit SHA-256 | `71c9b49f1f7d0b7fdb32a0fcbfa352bbf0e1ad2ff006f6d4f5cc5ca621731dc4` |
+| Source JUnit SHA-256 | `dc2763425daf5c57b7923a26a9cdc544361507227ebed3acc3f35110b97caec0` |
+| Locked Python JUnit SHA-256 | `af05f7a582f1d207d53a126d7f689cc58dfe3c4e740d3ee4b7c4352187b9eb77` |
+| Combined installed JUnit SHA-256 | `bb3d850c5ff18e3a0d64c80b3eae5f0ee29fa00bfda16b1194b7382ef70ec870` |
+| Combined candidate wheel SHA-256 | `f64782e4ed10176e1d4ea813f2f49ef2652061ddedc41050cdd0168059d0921e` |
+| Combined candidate source distribution SHA-256 | `db350e9d954a5f0e93570ed9ec8a0251f4ba7b00ae91283fb4e7f38a213f8b53` |

@@ -179,7 +179,14 @@ def _clamp_float(value: object, low: float, high: float, default: float) -> floa
 
 
 def row_span_days(rows: Sequence[ModelRow]) -> float:
-    """Return the chronological span of model rows in calendar days."""
+    """Measure the elapsed span of model rows.
+
+    Args:
+        rows: Model inputs with epoch-millisecond timestamps, in any order.
+
+    Returns:
+        The span in 24-hour days, with a one-day minimum.
+    """
 
     timestamps = [int(row.timestamp) for row in rows]
     if len(timestamps) < 2:
@@ -189,7 +196,15 @@ def row_span_days(rows: Sequence[ModelRow]) -> float:
 
 
 def backtest_result_duration_days(result: object) -> float:
-    """Return the observed result span in days from equity/trade timestamps."""
+    """Measure the span represented by a replay result.
+
+    Args:
+        result: Object with optional equity_curve and trade_log sequences.
+            Positive equity, open and close timestamps are epoch milliseconds.
+
+    Returns:
+        The span in 24-hour days, with a one-day minimum.
+    """
 
     timestamps: list[int] = []
     equity_curve = getattr(result, "equity_curve", ())
@@ -213,17 +228,59 @@ def backtest_result_duration_days(result: object) -> float:
 
 
 def closed_trades_per_day(result: object, *, duration_days: float | None = None) -> float:
+    """Compute the observed close rate.
+
+    Args:
+        result: Replay result with a closed-trade count and optional timestamps.
+        duration_days: Supplied span in 24-hour days. None uses the result span.
+
+    Returns:
+        Nonnegative closed trades per day using a minimum span of one day.
+    """
     days = duration_days if duration_days is not None else backtest_result_duration_days(result)
     days = max(1.0, _finite_float(days, 1.0))
     return max(0.0, _finite_float(getattr(result, "closed_trades", 0), 0.0)) / days
 
 
 def risk_gate_skip_count(result: object) -> int:
-    """Return entries skipped or downsized by explicit risk/regime gates."""
+    """Count the regime and meta-label entries recorded as skipped.
+
+    Args:
+        result: Replay result with optional regime and meta-label skip counts.
+
+    Returns:
+        The sum of the nonnegative counts.
+    """
 
     return max(0, int(_finite_float(getattr(result, "regime_entry_skips", 0), 0.0))) + max(
         0,
         int(_finite_float(getattr(result, "meta_label_skips", 0), 0.0)),
+    )
+
+
+def _required_closed_trades(
+    result: object,
+    *,
+    min_closed_trades: int,
+    min_trades_per_day: float,
+    duration_days: float | None,
+) -> int:
+    minimum = max(0, int(min_closed_trades))
+    daily = max(0.0, _finite_float(min_trades_per_day, 0.0))
+    if daily == 0.0:
+        return minimum
+
+    days = _parse_finite_float(duration_days)
+    if days is None:
+        days = backtest_result_duration_days(result)
+    return max(minimum, math.ceil(daily * max(1.0, days)))
+
+
+def _risk_gates_cover_shortfall(
+    result: object, closed_trades: int, missing: int
+) -> bool:
+    return missing > 0 and risk_gate_skip_count(result) >= max(
+        5, missing * 2, closed_trades * 2
     )
 
 
@@ -234,24 +291,27 @@ def risk_gated_activity_explains_shortfall(
     min_trades_per_day: float,
     duration_days: float | None = None,
 ) -> bool:
-    """Return True when explicit risk gates justify missing activity targets.
+    """Check whether recorded regime and meta-label vetoes explain low activity.
 
-    Trade-count targets prove a repeatable day-trading edge, but they must not
-    become forced-entry quotas. A sparse result can pass only when the backtest
-    records enough regime/meta-label vetoes to explain the missing trades.
+    Args:
+        result: Replay result with counts, risk-gate diagnostics and timestamps.
+        min_closed_trades: Minimum count for the evaluation period.
+        min_trades_per_day: Minimum rate per 24-hour day. Zero disables the rate floor.
+        duration_days: Evaluation span in 24-hour days. An absent or invalid
+            duration uses the observed result span when a rate floor applies.
+
+    Returns:
+        True when activity misses the effective floor and enough explicit
+        risk-gate skips support abstention.
     """
-
     closed_trades = max(0, int(_finite_float(getattr(result, "closed_trades", 0), 0.0)))
-    min_closed = max(0, int(min_closed_trades))
-    min_daily = max(0.0, _finite_float(min_trades_per_day, 0.0))
-    days = max(1.0, _finite_float(duration_days, backtest_result_duration_days(result)))
-    required_for_daily = int(math.ceil(min_daily * days)) if min_daily > 0.0 else 0
-    required_closed = max(min_closed, required_for_daily)
-    missing = max(0, required_closed - closed_trades)
-    if missing <= 0:
-        return False
-    skip_count = risk_gate_skip_count(result)
-    return skip_count >= max(5, missing * 2, closed_trades * 2)
+    required = _required_closed_trades(
+        result,
+        min_closed_trades=min_closed_trades,
+        min_trades_per_day=min_trades_per_day,
+        duration_days=duration_days,
+    )
+    return _risk_gates_cover_shortfall(result, closed_trades, required - closed_trades)
 
 
 def trade_activity_satisfies(
@@ -262,11 +322,17 @@ def trade_activity_satisfies(
     duration_days: float | None = None,
     allow_risk_gated_low_activity: bool = True,
 ) -> bool:
-    """Return whether a result has enough activity without forcing bad trades.
+    """Evaluate the activity screen for a replay result.
 
-    Sparse trading is only accepted when explicit risk/regime gates explain the
-    inactivity. That keeps optimization from promoting one random trade while
-    still allowing the bot to sit out genuinely unpredictable markets.
+    Args:
+        result: Replay result with counts, timestamps and optional risk-gate diagnostics.
+        min_closed_trades: Minimum count for the evaluation period.
+        min_trades_per_day: Minimum rate per 24-hour day. Zero disables the rate floor.
+        duration_days: Optional span in 24-hour days for the activity rate.
+        allow_risk_gated_low_activity: Allow recorded vetoes to explain a shortfall.
+
+    Returns:
+        True when both floors are met or the allowed risk-gate exception applies.
     """
 
     closed_trades = max(0, int(_finite_float(getattr(result, "closed_trades", 0), 0.0)))
@@ -287,6 +353,15 @@ def trade_activity_satisfies(
 
 
 def risk_adjusted_backtest_score(result: object, *, starting_cash: float = 1000.0) -> float:
+    """Rank replay results by realized cash and risk penalties.
+
+    Args:
+        result: Replay result with cash, drawdown, close and stop diagnostics.
+        starting_cash: Initial cash used to scale penalties, in the replay quote asset.
+
+    Returns:
+        Realized cash less fees, drawdown and applicable stop or inactivity penalties.
+    """
     realized = _finite_float(getattr(result, "realized_pnl", 0.0))
     total_fees = max(0.0, _finite_float(getattr(result, "total_fees", 0.0)))
     max_drawdown = max(0.0, _finite_float(getattr(result, "max_drawdown", 0.0)))
@@ -314,23 +389,31 @@ def threshold_backtest_selection_score(
     min_trades_per_day: float = 0.0,
     duration_days: float | None = None,
 ) -> float:
-    """Score threshold candidates while discouraging one-trade overfit."""
+    """Rank threshold candidates using the risk score and activity diagnostics.
+
+    Args:
+        result: Replay result with cash, risk, timestamps and close counts.
+        starting_cash: Initial cash used to scale penalties, in the replay quote asset.
+        min_closed_trades: Minimum count for the evaluation period.
+        min_trades_per_day: Minimum rate per 24-hour day. Zero disables the rate floor.
+        duration_days: Evaluation span in 24-hour days. An absent or invalid
+            duration uses the observed result span when a rate floor applies.
+
+    Returns:
+        The candidate score after low-activity and weak-outcome penalties.
+    """
 
     score = risk_adjusted_backtest_score(result, starting_cash=starting_cash)
     cash = max(1.0, _finite_float(starting_cash, 1000.0))
     closed = max(0, int(_finite_float(getattr(result, "closed_trades", 0), 0.0)))
-    days = max(1.0, _finite_float(duration_days, backtest_result_duration_days(result)))
-    min_closed = max(0, int(min_closed_trades))
-    min_daily = max(0.0, _finite_float(min_trades_per_day, 0.0))
-    required_daily = int(math.ceil(min_daily * days)) if min_daily > 0.0 else 0
-    required = max(min_closed, required_daily)
-    missing = max(0, required - closed)
-    if missing > 0 and not risk_gated_activity_explains_shortfall(
+    required = _required_closed_trades(
         result,
-        min_closed_trades=min_closed,
-        min_trades_per_day=min_daily,
-        duration_days=days,
-    ):
+        min_closed_trades=min_closed_trades,
+        min_trades_per_day=min_trades_per_day,
+        duration_days=duration_days,
+    )
+    missing = required - closed
+    if missing > 0 and not _risk_gates_cover_shortfall(result, closed, missing):
         score -= cash * (0.02 + 0.006 * float(missing))
     if required >= 3 and closed == 1:
         score -= cash * 0.035

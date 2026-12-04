@@ -3827,3 +3827,56 @@ had coverage. The archives agreed on 617 modules.
 | Installed Python JUnit SHA-256 | `7c06ffe05c7b4dbeb745307319fce78e2f36da81f5849eed98a0fc631f961aeb` |
 | Wheel SHA-256 | `d75ef27950ca648f54ed5e19eb346f9a42183e76c1f324c28a87466f7a645b59` |
 | Source distribution SHA-256 | `f8c2f32e3df5df37f1b20194460bc6b76fb436cb68781f7f19057834d1b4dd5d` |
+
+## Normalize merged runtime profiles in one pass
+
+The saved-profile loader applies recognized overrides before constructing
+the runtime configuration. The constructor owns quote, primary symbol
+and universe normalization. Direct construction and profile loading use
+the same ordered filtering and defaults. The loader preserves the
+saved file and the caller's override mapping.
+
+1. Save a legacy USDT profile with a retained interval. Override its
+   primary asset with `eth/usdt` and its universe with mixed separators,
+   duplicates and a USDC symbol. Verify the primary symbol leads the
+   resulting ETHUSDT and SOLUSDT universe and the interval survives.
+2. Point the invalid-JSON rehearsal at the actual runtime profile path.
+   Confirm the permissive load uses defaults. Check the strict operator
+   diagnostic for unreadable or malformed files.
+3. Compare serialized runtime profiles before and after the normalization
+   change with missing fields, unsupported quotes, invalid types and
+   explicit overrides.
+
+All 1,692 saved-profile and override combinations matched. Instrumented
+universe normalization dropped from 3,384 calls to 1,692. The median
+in-memory replay time across five samples went from 47.82 ms to 30.89 ms.
+The focused scope passed 31 cases on each of source Python 3.13,
+locked Python 3.11 and installed Python 3.14. The changed executable
+loader line had coverage. The archives agreed on 617 application modules.
+[Python JSON decoding evidence](research.md#independent-local-control-and-malformed-state)
+
+| Verification artifact | Digest |
+| --- | --- |
+| Configuration module Git blob | `de0b8a80a57b5507001dee39e685a5e88a646b10` |
+| Profile types Git blob | `9877fb6771cae85eb4b4120ec126a12a4f760dfd` |
+| Ordered profile parity SHA-256 | `11e2702f5bc246c15b6ba88e040a011c6cfc7dcf28aeb3cc8cb6d681d08f6f25` |
+| Source JUnit SHA-256 | `bd41fa94ff011eb797d0088035edd6cc89ebbb99417666ed703c2e60a97a7bf9` |
+| Locked Python JUnit SHA-256 | `e3b1f1cc6c38705d30b82937c815224b8e8e58a2a5d353a7b01d57a5c3f4c8b9` |
+| Installed Python JUnit SHA-256 | `ed0dc6668a59920c46f67cc45fbf5c392aea5eec89011dd6eecc14adcbc68d2f` |
+| Profile candidate wheel SHA-256 | `319648f2bc801f5002fdf1a834d54169662e543a3ba2825435cfe05a29c6381d` |
+| Profile candidate source distribution SHA-256 | `9d678146e583ef70081792d567f9990a0c490f294f062a5b28c6300aab548491` |
+
+## Profile, replay and packaging source ranges
+
+The Git blob in each row binds the listed lines to the reviewed version.
+The installed checks use those source files. The native removal probe
+still requires the Windows candidate job.
+
+| Tracked range | Git blob | Verified contract | Remaining acceptance |
+| --- | --- | --- | --- |
+| `src/simple_ai_trading/config.py` 1–265 | `de0b8a80a57b5507001dee39e685a5e88a646b10` | Saved fields are filtered before construction, explicit overrides take precedence, strict file errors become bounded operator diagnostics and prompting returns a new configuration. The focused tests exercise a saved override and malformed JSON at the real profile path. | Exercise the installed Windows profile under local read and write failures. |
+| `src/simple_ai_trading/types.py` 33–203, 219–425, 437–450 | `9877fb6771cae85eb4b4120ec126a12a4f760dfd` | Amounts and counts preserve declared fallbacks, runtime symbols use one canonical pass, and serialization preserves profile shapes. Source tests cover exact integers, boolean amount rejection and ordered symbols. | Repeat profile replacement with the intended operator settings and original local files. |
+| `src/simple_ai_trading/backtest.py` 152–429 | `c537653d37c8b24bb6914fe7ac951c262c7cb76e` | Scores, required floors and recorded veto exceptions preserve exact replay outcomes. The required-floor calculation reads observed timestamps when a daily target needs them. | Qualify calibration and after-cost evidence with independently admitted data. |
+| `tools/smoke_windows_beta_bundle.py` 544–849 | `2ca233dff47cbd01e695433dca2cf320ce68d7f0` | The old install is inside owned scratch, and the probe rechecks the original state after switching versions. Scoped removals retry the observed Windows errors within a fixed budget. | Run the successful native job through teardown and repeat on a physical release host. |
+
+[Profile replay](#normalize-merged-runtime-profiles-in-one-pass) · [Threshold-scoring verification](../../2026-12-04/market-coverage-evidence/review.md#score-threshold-candidates-using-the-known-evaluation-span) · [Candidate removal verification](../release-distribution-identity/source-parity.md#remove-candidate-installations-after-transient-windows-locks)

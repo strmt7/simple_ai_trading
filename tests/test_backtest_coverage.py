@@ -57,6 +57,56 @@ def test_trade_activity_target_is_not_a_forced_entry_quota() -> None:
     )
 
 
+@pytest.mark.parametrize(("daily_target", "duration_days"), [(2.0, 2.0), (0.0, None)])
+def test_activity_scoring_skips_unused_result_span(
+    monkeypatch, daily_target, duration_days
+) -> None:
+    def unexpected_span(_result):
+        pytest.fail("activity policy should use the supplied span or count floor")
+
+    monkeypatch.setattr(backtest_mod, "backtest_result_duration_days", unexpected_span)
+    result = SimpleNamespace(
+        closed_trades=2, realized_pnl=20.0, total_fees=2.0, max_drawdown=0.01
+    )
+    activity = {
+        "min_closed_trades": 5,
+        "min_trades_per_day": daily_target,
+        "duration_days": duration_days,
+    }
+
+    assert backtest_mod.threshold_backtest_selection_score(
+        result, **activity
+    ) == pytest.approx(-30.0)
+    assert not backtest_mod.risk_gated_activity_explains_shortfall(result, **activity)
+
+
+@pytest.mark.parametrize("duration_days", [None, float("nan")])
+def test_activity_scoring_observes_missing_result_span_once(
+    monkeypatch, duration_days
+) -> None:
+    observed = []
+    result = SimpleNamespace(closed_trades=1, realized_pnl=10.0, regime_entry_skips=14)
+
+    def observe_span(replay):
+        observed.append(replay)
+        return 4.0
+
+    monkeypatch.setattr(backtest_mod, "backtest_result_duration_days", observe_span)
+    activity = {
+        "min_closed_trades": 1,
+        "min_trades_per_day": 2.0,
+        "duration_days": duration_days,
+    }
+
+    assert backtest_mod.threshold_backtest_selection_score(
+        result, **activity
+    ) == pytest.approx(-25.0)
+    assert observed == [result]
+    observed.clear()
+    assert backtest_mod.risk_gated_activity_explains_shortfall(result, **activity)
+    assert observed == [result]
+
+
 def test_backtest_clamps_futures_leverage_and_drawdown_breaks() -> None:
     rows = [
         _flat_row(i, close=float(100 - i * 10), score=10.0 if i == 0 else 0.0, label=1)

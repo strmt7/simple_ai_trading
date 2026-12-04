@@ -11,8 +11,8 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `735709aa` passed 12,750 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-replay-and-model-input-checks) |
-| Hosted Linux | `c3ced125` passed 12,749 tests with 99 skips, eight matching original-input failures and zero errors. All 27 changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811329) |
+| Local Linux | `fa04eafd` passed 12,764 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-replay-profile-and-feature-refactors) |
+| Hosted Linux | `3a40f53b` passed 12,760 tests with 99 skips, eight matching original-input failures and zero errors. All 21 changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355149477) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `3a40f53b` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355148696) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47420982732/job/145355154487) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -158,6 +158,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Confirm the numeric defaults remain in effect and an ordinary boolean
    feature flag still keeps its selected value.
    [Numeric profile settings verification](review/2026-12-02/runtime-architecture/review.md#preserve-numeric-amounts-and-rates-in-operator-profiles)
+   Rehearse an older USDT profile with mixed-format overrides. Verify
+   the constructor resolves the same primary asset, ordered universe
+   and retained interval as direct profile creation.
+   [Merged profile verification](review/2026-12-02/runtime-architecture/review.md#normalize-merged-runtime-profiles-in-one-pass)
 2. Route the same scope through Start, status, Pause, Resume and Stop, compact
    reconciliation, positions, capital policy, and exact opening and closing
    recovery. Identify each route and required argument in the generated
@@ -649,6 +653,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Publish two timestamped CLI reports with a fixed clock and verify
    both remain readable in their original directory.
    [CLI replay and report verification](review/2026-12-04/market-coverage-evidence/review.md#share-cli-replay-preparation-and-retain-each-report)
+   Reuse the known evaluation span when scoring threshold candidates.
+   Verify unchanged scores and risk-gated activity decisions, including
+   when the span comes from result timestamps.
+   [Candidate activity verification](review/2026-12-04/market-coverage-evidence/review.md#score-threshold-candidates-using-the-known-evaluation-span)
    Remove one report during the recent-artifacts scan. Confirm the
    operator can still inspect the retained report and a file that
    disappears before preview receives its ordinary unreadable result.
@@ -991,6 +999,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    evidence limits. Address findings with the smallest source-bound change
    and keep the full targeted test and coverage gates.
    [Candidate tool entry points](review/2026-12-02/release-distribution-identity/source-parity.md#candidate-tool-entry-points)
+   In the Windows candidate smoke, qualify removal of the retired
+   installation and final scratch tree after running the native
+   application. Exercise transient and persistent file locks. Require
+   the complete native CI job and later regression steps to pass.
+   [Candidate cleanup verification](review/2026-12-02/release-distribution-identity/source-parity.md#remove-candidate-installations-after-transient-windows-locks)
 4. Inventory Windows and Linux shipped files and nested archives, licenses,
    model assets and debug artifacts. Verify isolated install, offline
    dependency failure, repair, upgrade and removal. Evaluate the commercial
@@ -1007,7 +1020,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    remaining failure path. Reopen changed ranges and affected call sites.
    Cover tests and packaging assertions against the same implementation.
    Record provenance checks for retained evidence and artifact inspection
-   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md)
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 
