@@ -192,6 +192,67 @@ def test_load_candles_from_json_not_a_list_raises(tmp_path: Path) -> None:
         load_candles_from_json(str(path))
 
 
+def test_json_candle_readers_keep_native_fields_and_reject_fractional_clocks(
+    tmp_path: Path,
+) -> None:
+    from simple_ai_trading import cli
+
+    candle = {
+        "open_time": 60_000,
+        "close_time": 119_999,
+        "open": 100.0,
+        "high": 101.0,
+        "low": 99.0,
+        "close": 100.5,
+        "volume": 1.0,
+        "quote_volume": 100.5,
+        "trade_count": "9007199254740993",
+        "taker_buy_base_volume": 0.25,
+        "taker_buy_quote_volume": 25.0,
+    }
+    path = tmp_path / "native-candles.json"
+    path.write_text(
+        json.dumps(
+            [
+                candle,
+                {**candle, "open_time": 0.5},
+                {**candle, "volume": True},
+                {**candle, "quote_volume": "NaN"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    panel_candles = load_candles_from_json(str(path))
+    cli_candles = cli._rows_from_json(str(path))
+
+    assert panel_candles == cli_candles
+    assert len(panel_candles) == 1
+    result = panel_candles[0]
+    assert result.open_time == 60_000
+    assert result.quote_volume == 100.5
+    assert result.trade_count == 9_007_199_254_740_993
+    assert (result.taker_buy_base_volume, result.taker_buy_quote_volume) == (0.25, 25.0)
+
+
+def test_json_candle_readers_preserve_their_volume_defaults(tmp_path: Path) -> None:
+    from simple_ai_trading import cli
+
+    candle = {
+        "open_time": 60_000,
+        "close_time": 119_999,
+        "open": 100,
+        "high": 101,
+        "low": 99,
+        "close": 100,
+    }
+    path = tmp_path / "legacy-candles.json"
+    path.write_text(json.dumps([candle]), encoding="utf-8")
+
+    assert load_candles_from_json(str(path))[0].volume == 0.0
+    assert cli._rows_from_json(str(path)) == []
+
+
 def test_load_candles_from_json_skips_malformed(tmp_path: Path) -> None:
     path = tmp_path / "mixed.json"
     payload = [

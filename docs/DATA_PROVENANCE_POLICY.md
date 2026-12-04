@@ -158,6 +158,11 @@ with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.
 [Candle field verification](review/2026-12-04/market-coverage-evidence/review.md#validate-native-candle-fields-before-storage)
 
+Local candle JSON can carry quote volume, trade count, and taker-buy
+base and quote volumes. Backtests, evaluation and training preserve those
+fields when present. Omitted native fields default to zero in older files.
+[Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#decode-local-candle-files-consistently)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

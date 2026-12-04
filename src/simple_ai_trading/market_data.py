@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from numbers import Integral
@@ -58,6 +58,63 @@ def parse_market_integer(value: object, *, field: str = "market integer") -> int
     if not _MIN_MARKET_INTEGER <= numeric <= _MAX_MARKET_INTEGER:
         raise ValueError(f"{field} exceeds the signed 64-bit storage range")
     return int(numeric)
+
+
+def _read_candle_amount(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+        raise ValueError("candle amounts must be numeric")
+    amount = float(value)
+    if not math.isfinite(amount):
+        raise ValueError("candle amounts must be finite")
+    return amount
+
+
+def parse_candle_rows(
+    rows: Iterable[object], *, require_volume: bool = False
+) -> list[Candle]:
+    """Decode retained candle records while preserving their native fields.
+
+    Args:
+        rows: Records decoded from a local candle file.
+        require_volume: Require the primary volume field on every row.
+
+    Returns:
+        Parsed candles in file order. Malformed records are skipped and
+        omitted optional amounts or trade counts default to zero.
+    """
+    candles: list[Candle] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        try:
+            volume = row["volume"] if require_volume else row.get("volume", 0.0)
+            candle = Candle(
+                open_time=parse_market_integer(
+                    row["open_time"], field="candle open time"
+                ),
+                open=_read_candle_amount(row["open"]),
+                high=_read_candle_amount(row["high"]),
+                low=_read_candle_amount(row["low"]),
+                close=_read_candle_amount(row["close"]),
+                volume=_read_candle_amount(volume),
+                close_time=parse_market_integer(
+                    row["close_time"], field="candle close time"
+                ),
+                quote_volume=_read_candle_amount(row.get("quote_volume", 0.0)),
+                trade_count=parse_market_integer(
+                    row.get("trade_count", 0), field="candle trade count"
+                ),
+                taker_buy_base_volume=_read_candle_amount(
+                    row.get("taker_buy_base_volume", 0.0)
+                ),
+                taker_buy_quote_volume=_read_candle_amount(
+                    row.get("taker_buy_quote_volume", 0.0)
+                ),
+            )
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        candles.append(candle)
+    return candles
 
 
 def _is_valid_ohlcv(candle: Candle) -> bool:

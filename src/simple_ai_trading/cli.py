@@ -193,7 +193,7 @@ from .liquidity_session import (
     liquidity_session_adjustment,
 )
 from .live_artifacts import build_live_run_payload
-from .market_data import clean_candles
+from .market_data import clean_candles, parse_candle_rows
 from .market_history_health import assess_market_history
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
@@ -3121,28 +3121,17 @@ def _jittered_seconds(base_seconds: float, jitter_seconds: float) -> float:
     return base + (_JITTER_RANDOM.uniform(0.0, jitter) if jitter else 0.0)
 
 
-def _rows_from_json(path: str):
-    candles_raw = _load_json_candles(path)
+def _rows_from_json(path: str, *, require_volume: bool = True) -> list[Candle]:
+    """Load local candles for an operator or training command.
 
-    rows: list[Candle] = []
-    for item in candles_raw:
-        if not isinstance(item, dict):
-            continue
-        try:
-            rows.append(
-                Candle(
-                    open_time=int(item["open_time"]),
-                    open=float(item["open"]),
-                    high=float(item["high"]),
-                    low=float(item["low"]),
-                    close=float(item["close"]),
-                    volume=float(item["volume"]),
-                    close_time=int(item["close_time"]),
-                )
-            )
-        except (TypeError, ValueError, KeyError):
-            continue
-    return rows
+    Args:
+        path: Path to the local JSON candle list.
+        require_volume: Require volume on each record for the caller.
+
+    Returns:
+        Parsed candles in file order with native fields retained.
+    """
+    return parse_candle_rows(_load_json_candles(path), require_volume=require_volume)
 
 
 def _load_rows_for_command(path: str, *, label: str) -> list | None:
@@ -13890,26 +13879,10 @@ def command_train_suite(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     runtime = load_runtime()
     strategy = load_strategy()
     try:
-        raw = _load_json_candles(args.input)
+        candles = _rows_from_json(args.input, require_volume=False)
     except (OSError, ValueError) as err:
         print(f"failed to load candles from {args.input}: {err}", file=sys.stderr)
         return 2
-    candles = []
-    for entry in raw:
-        try:
-            candles.append(
-                Candle(
-                    open_time=int(entry["open_time"]),
-                    open=float(entry["open"]),
-                    high=float(entry["high"]),
-                    low=float(entry["low"]),
-                    close=float(entry["close"]),
-                    volume=float(entry.get("volume", 0.0)),
-                    close_time=int(entry["close_time"]),
-                )
-            )
-        except (KeyError, TypeError, ValueError):
-            continue
     try:
         objectives = (
             tuple(get_objective(name).name for name in args.objective)

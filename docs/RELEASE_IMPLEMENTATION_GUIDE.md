@@ -595,6 +595,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Rehearse a malformed candle beside a valid duplicate. Check that the
    retained series keeps the valid row through normalization and storage.
    [Candle field verification](review/2026-12-04/market-coverage-evidence/review.md#validate-native-candle-fields-before-storage)
+   Load legacy and full candle JSON through backtesting, evaluation and
+   training. Confirm native fields round-trip with exact counts and malformed
+   clocks and amounts are excluded.
+   [Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#decode-local-candle-files-consistently)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

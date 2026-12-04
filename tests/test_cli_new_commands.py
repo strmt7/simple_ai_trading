@@ -112,10 +112,23 @@ def test_command_train_suite_missing_file(tmp_path, capsys):
 
 def test_command_train_suite_malformed_rows_and_limited_objectives(tmp_path, monkeypatch, capsys):
     input_path = tmp_path / "candles.json"
-    input_path.write_text(json.dumps([
-        {"open_time": 0, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "close_time": 60_000},
-        {"bad": "entry"},  # skipped
-    ]), encoding="utf-8")
+    input_path.write_text(
+        json.dumps(
+            [
+                {
+                    "open_time": 0,
+                    "open": 1.0,
+                    "high": 1.0,
+                    "low": 1.0,
+                    "close": 1.0,
+                    "close_time": 60_000,
+                    "trade_count": "9007199254740993",
+                },
+                {"bad": "entry"},  # skipped
+            ]
+        ),
+        encoding="utf-8",
+    )
 
     class _Fake:
         def __init__(self):
@@ -137,6 +150,8 @@ def test_command_train_suite_malformed_rows_and_limited_objectives(tmp_path, mon
     ):
         # assert malformed entries were skipped
         assert len(candles) == 1
+        assert candles[0].volume == 0.0
+        assert candles[0].trade_count == 9_007_199_254_740_993
         assert objectives == ("regular",)
         assert max_workers == 3
         assert compute_backend == "cpu"

@@ -498,3 +498,30 @@ and installed Python 3.14 each passed all 96 tests. The built wheel matched
 | SQLite market store blob | `1a9d0d64b773b260c62aab0fbb2551c99a3168dc` |
 | Downloader blob | `a2b34c7c10271da12ee9a6cdb378f84ae30e0f76` |
 | AST comparison receipt | `a520612a2664319345441589fa61623769c6fbd94e0440515c29a2b704480b3e` |
+
+## Decode local candle files consistently
+
+The desktop backtest panel, CLI backtests and model evaluation, and
+`train-suite` share a JSON candle decoder. It retains integer clocks and
+trade counts and preserves quote and taker-buy volume when present.
+The desktop panel and `train-suite` default omitted base volume to zero.
+CLI backtest and evaluation files require base volume.
+
+1. Read an existing seven-field candle file and confirm the optional volume
+   fields and trade count default to zero.
+2. Read a full record whose trade count is `9007199254740993` through the
+   panel, CLI loader and training suite. Compare the retained fields.
+3. Include fractional clocks and boolean or nonfinite amounts. Verify the
+   affected rows are skipped and the retained candle order is preserved.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 296 tests. All 26 changed executable lines were covered. The built
+wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `c18b2c33b81a3562f3a6cf6eeac90faa7affbe21580827c0b2e3aeb9493ef04a` |
+| Source distribution SHA-256 | `6d9e8481f8eeca661679ca0e7d606507f2008cfeb0897ab298710825ad860589` |
+| Market-data decoder blob | `883cf43f11f1a79bf14f52061b8de98667f43c45` |
+| Desktop backtest panel blob | `728904c942467bcb6668395560387f3fc8c602d7` |
+| CLI reads and training route blob | `d1ceedfb266f52bb1f9299d68a825a12c0507f0f` |

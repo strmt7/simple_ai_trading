@@ -22,6 +22,7 @@ from typing import Callable, Sequence
 
 from .advanced_model import default_config_for, make_advanced_rows
 from .api import Candle
+from .market_data import parse_candle_rows
 from .backtest import BacktestResult, run_backtest
 from .backtest_catalog import (
     DEFAULT_BACKTEST_REPORT_DIR as _REPORT_DIR,
@@ -173,28 +174,22 @@ def build_report_filename(request: BacktestRequest, *, ts_ms: int) -> str:
 
 
 def load_candles_from_json(path: str) -> list[Candle]:
-    """Load candles previously persisted by ``command_fetch``."""
+    """Load retained candle records for the backtest panel.
 
+    Args:
+        path: Path to the local JSON candle list.
+
+    Returns:
+        Parsed candles in file order, with absent legacy fields defaulted.
+
+    Raises:
+        OSError: The file could not be read.
+        ValueError: The file does not contain a JSON candle list.
+    """
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(payload, list):
         raise ValueError(f"Expected candle list in {path}")
-    candles: list[Candle] = []
-    for entry in payload:
-        if not isinstance(entry, dict):
-            continue
-        try:
-            candles.append(Candle(
-                open_time=int(entry["open_time"]),
-                open=float(entry["open"]),
-                high=float(entry["high"]),
-                low=float(entry["low"]),
-                close=float(entry["close"]),
-                volume=float(entry.get("volume", 0.0)),
-                close_time=int(entry["close_time"]),
-            ))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return candles
+    return parse_candle_rows(payload)
 
 
 def _zero_model(feature_dim: int) -> TrainedModel:
