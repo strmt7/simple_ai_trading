@@ -3084,3 +3084,31 @@ The C++20 compiler accepted the retained header.
 | Source JUnit SHA-256 | `ebf21ef54a0ddf6d7abee6f60097f45346f35943df7fa1a5f7b0e4169206b05c` |
 | Wheel SHA-256 | `8b6fd44a2b6e0d408e0572a3b11233f7e4ad4874d5a09af80c9ef7a192e06696` |
 | Sdist SHA-256 | `b36e32bdc5a3e50efa8d63587c4af5ee0748508cff7deb4ed6853293e1b290b1` |
+
+## Verify the venue import map and cache test capacity
+
+The integrated CPU run found one import-map assertion after the
+Polymarket parser began using the shared defaults. The exact local
+graph now includes the neutral defaults with zero local dependencies.
+It also checks the Polymarket argument adapter and its two deferred
+handlers. The installed parser still discovers the venue routes when
+execution handlers are unavailable.
+
+The lexical-cache tests supply the capacity required by their synthetic
+index fixtures. A separate case lowers the available capacity by one
+byte and checks that the existing completed cache survives byte-for-byte.
+The production free-space check also passed when rerun with actual
+filesystem capacity during the integrated checkpoint.
+[Real filesystem retry](../historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-market-data-refactor)
+
+The focused scope passed 87 tests each on Python 3.13 source and locked
+Python 3.11, with zero failures, errors or skips. It includes the
+venue graph, Polymarket activation and dispatch, parser discovery and
+18 lexical-cache tests. The native parser contract check also passed.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Venue graph test Git blob | `79822af8bba4503591208064d735cadb87c10813` |
+| Cache capacity test Git blob | `3ee0e783561b57627fa683ed40b989daaae3cf4e` |
+| Source Python 3.13 JUnit SHA-256 | `3488ad57495317c0ae480315fbce8daf00f1c461c746e9270965bd1aa0e3ea0c` |
+| Locked Python 3.11 JUnit SHA-256 | `a23c2cbf5a6320c7e2d4c9f31bd5f23d321ddbd2644a021760a6a4b4e0f53856` |

@@ -689,7 +689,7 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-04T12:30:00Z",
+  "updated_at_utc": "2026-12-04T14:18:00Z",
   "current_checkpoint": {
     "inspected_production_source": "bf325e27cd86707c93aa81f91eaed6a2221c64d4",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
@@ -698,10 +698,10 @@
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint",
+    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-market-data-refactor",
     "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
     "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout",
-    "scope": "The CPU integration checkpoint at bf325e27 passed 12,409 tests, with 80 skips, eight matching original-input failures and zero errors. Hosted Windows and wheel smoke passed at 5ed137d9, whose Linux report matched the original-input failure identities. The implementation guide links exact archive paths, current candle proof, typed aggregate and snapshot storage, caller-level review and remaining profile acceptance."
+    "scope": "The CPU integration checkpoint at 01d99cfa passed 12,467 tests, with 80 skips, eight matching original-input failures, one venue import-map assertion and zero errors after a disk-capacity retry. The corrected venue and cache contracts passed 87 focused tests on Python 3.13 and locked Python 3.11. Hosted Windows and wheel smoke passed at 5ed137d9. The implementation guide links the retained evidence, remaining source review and profile acceptance."
   },
   "next_actions": [
     {

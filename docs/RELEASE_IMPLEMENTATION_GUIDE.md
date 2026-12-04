@@ -11,8 +11,8 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `bf325e27` passed 12,409 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
-| Hosted Linux | `5ed137d9` passed 12,408 tests with 98 skips, eight exact original-input failures and zero errors. All eight failed-case identities match the local CPU checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173718) |
+| Local Linux | `01d99cfa` passed 12,467 CPU cases with 80 skips, eight matching original-input failures, one venue import-map assertion and zero errors. The affected venue and cache tests pass after updating their verification contracts. | Recover the original inputs and run the repaired contracts in the next integrated checkpoint. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-market-data-refactor) · [Verification repair](review/2026-12-02/runtime-architecture/review.md#verify-the-venue-import-map-and-cache-test-capacity) |
+| Hosted Linux | `5ed137d9` passed 12,408 tests with 98 skips, eight exact original-input failures and zero errors. Those eight case identities also appear in the current local checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173718) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `5ed137d9` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173455) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173072) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -65,8 +65,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,218 tracked Python files at `bf325e27`.
-Its top-level application import inventory found 615 modules and 2,421
+Locked Python 3.11.18 compiled all 2,220 tracked Python files at `01d99cfa`.
+Its top-level application import inventory found 617 modules and 2,433
 dependency edges, with zero unresolved relative targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -74,19 +74,20 @@ Primary documentation identifies a linked SQLite version and checkpoint
 qualification step for the installed runtime control store.
 [Architecture review](review/2026-12-02/runtime-architecture/review.md) · [Primary-source research](review/2026-12-02/runtime-architecture/research.md)
 
-The later CPU run at `38069467` added three native header failures to
+The CPU run at `38069467` added three native header failures to
 the eight original-input cases. Regeneration repaired all three in the
-141-test affected scope. CI now runs the generated-contract check before
-the full Python suite.
+141-test affected scope, and those three cases passed in the full
+`01d99cfa` checkpoint. CI runs the generated-contract check before the
+full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The same checkpoint's documentation inventory found 4,994 named function
-and method candidates across 608 application modules. Of these, 3,287 had
-no docstring, 2,941 accepted arguments without an `Args` section and
-4,232 annotated a result without `Returns` or `Yields`. These counts
-include internal helpers. In each remaining review package, inspect the
-actual input units, persistence and error behavior before deciding the
-right level of documentation.
+The `01d99cfa` documentation inventory found 5,004 publicly named module
+functions and direct methods of public top-level classes across 610
+application modules. Of these, 3,279 had no docstring, 2,932 accepted
+arguments without an `Args` section and 4,224 annotated a value result
+without `Returns` or `Yields`. In each remaining review package,
+inspect the actual input units, persistence and error behavior before
+documenting the interface.
 [Function contract standard](../CONTRIBUTING.md#function-contract-example)
 
 The restart candidate archive inventory recorded 605 wheel entries and

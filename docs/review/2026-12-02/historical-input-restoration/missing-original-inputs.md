@@ -143,3 +143,42 @@ eight reported identities matched the local JUnit. The changed-line job
 covered all five measured lines. The Windows native and installed wheel
 smoke jobs passed on the same revision.
 [Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173718)
+
+## CPU verification after the market data refactor
+
+The local Python 3.13 run at `01d99cfacde0fc0414ef05bc7eb3fb06c7e4ca02`
+completed all 12,556 selected cases in eight groups. Following the
+capacity retry, the run recorded 12,467 passes, 80 skips, nine failures
+and zero errors.
+Eight exact case identities matched the earlier missing-input checkpoint.
+The other failure was the Polymarket import map requiring the earlier
+dependency set after parser extraction. The three generated native
+metadata cases from the previous checkpoint passed.
+[Venue import contract verification](../runtime-architecture/review.md#verify-the-venue-import-map-and-cache-test-capacity)
+
+The first attempt included six lexical-cache failures because its
+filesystem had less than the required 512 MiB available. Completed
+synthetic fixtures were archived and compared byte-for-byte, freeing
+206 MiB. All 17 lexical-cache tests passed in isolation afterward. The
+affected integrated group was rerun on the same pinned tree while the
+seven verified group reports were retained. This group finished with
+1,682 passes, 13 skips and zero failures or errors.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit before capacity retry | `1213641c075ec5004ea71c818b833495383adb2edfbba041061f76ede163ca5a` |
+| Combined JUnit after capacity retry | `a42d670d419ebec23e00333dc1f71ec42717d3c2dfc0fe7455a02ab8ec959723` |
+| Outcome summary after capacity retry | `bb25a02856fb4a57789d8e0611848a07a06e3c9acb2b45c0d4272d8b8d4378ab` |
+| Group three JUnit after capacity retry | `8c81e481fd6f777713161ee09723afc705e9fe36bb71d2f90ef52a594378b5de` |
+| Byte-compared synthetic fixture archive | `52dd514a8bd9a097407a61000d90dcaec5f7f5b9ac7acd08962a1c118a73b2e3` |
+
+Locked Python 3.11.18 compiled all 2,220 tracked Python files,
+covering 1,084,579 source lines. The top-level import inventory covered
+617 application modules and 2,433 local dependency edges. It found
+zero unresolved local targets or cycles.
+
+| Static evidence | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `d25c21dfc3a59a32a304ca7ac9a4e65849a673d0d41f5e3a5b00e4ca2da9c0b1` |
+| Ordered eager local import edges | `07e3517ca247e930e52bb6ba4ceffbadfc8de6ed54f982f1d7bfadec7d89ae2a` |
+| Public function and method documentation inventory | `225a5b6572605945de306dd9ac0bf4bc26690653323429cdfc5b9df7f445c85a` |

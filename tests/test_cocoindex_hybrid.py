@@ -14,6 +14,16 @@ from tools import cocoindex_agent_search as adapter
 from tools import cocoindex_hybrid as hybrid
 
 
+@pytest.fixture(autouse=True)
+def cache_disk_usage(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Provide deterministic free space for the synthetic cache fixtures."""
+    usage = SimpleNamespace(free=2 * hybrid.MAX_CACHE_BYTES)
+    monkeypatch.setattr(
+        hybrid, "shutil", SimpleNamespace(disk_usage=lambda _path: usage)
+    )
+    return usage
+
+
 def fixture_index(tmp_path):
     native = tmp_path / "native.sqlite3"
     mirror = tmp_path / "mirror"
@@ -165,6 +175,24 @@ def test_source_fingerprint_change_rebuilds_owned_cache(tmp_path):
     )
     hybrid.search(**args)
     assert hybrid.cache_metadata(args["cache"])["source_digest"] == "source-b"
+
+
+def test_low_disk_space_preserves_the_previous_cache(
+    tmp_path: Path,
+    cache_disk_usage: SimpleNamespace,
+) -> None:
+    _, args = search(tmp_path)
+    cache = args["cache"]
+    before = cache.read_bytes()
+    cache_disk_usage.free -= 1
+
+    with pytest.raises(ValueError, match="Insufficient private cache disk headroom"):
+        hybrid.build_cache(
+            args["native"], cache, args["owner"], "source-b", args["mirror"]
+        )
+
+    assert cache.read_bytes() == before
+    assert hybrid.cache_metadata(cache)["source_digest"] == "source-a"
 
 
 def test_cache_cannot_alias_native_index(tmp_path):
