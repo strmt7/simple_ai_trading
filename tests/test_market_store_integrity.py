@@ -218,6 +218,67 @@ def test_market_data_store_rolls_back_a_failed_candle_batch(tmp_path: Path) -> N
         assert store.fetch_candles("BTCUSDC", "spot", "1s") == [later]
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "diagnostic"),
+    [
+        ("open_time", 0.5, "candle open time"),
+        ("close_time", 999.5, "candle close time"),
+        ("trade_count", 1.25, "candle trade count"),
+        ("open_time", -1, "candle open time"),
+        ("close_time", -1, "candle close time"),
+        ("trade_count", -1, "candle trade count"),
+    ],
+)
+def test_retained_candle_read_requires_exact_nonnegative_numbers(
+    tmp_path: Path,
+    field: str,
+    value: float,
+    diagnostic: str,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    with MarketDataStore(db_path) as writer:
+        writer.upsert_candles(
+            "BTCUSDC", "spot", "1s", [Candle(0, 100, 101, 99, 100, 1, 999)]
+        )
+        with writer.connect() as connection:
+            connection.execute(f"UPDATE candles SET {field} = ?", (value,))
+    original = db_path.read_bytes()
+    with MarketDataStore(db_path, read_only=True) as reader:
+        empty = reader.coverage("ETHUSDC", "spot", "1s")
+        assert empty.count == 0
+        assert empty.first_open_time is None and empty.last_open_time is None
+        with pytest.raises(ValueError, match=diagnostic):
+            reader.fetch_candles("BTCUSDC", "spot", "1s")
+        if field == "open_time":
+            with pytest.raises(ValueError, match=diagnostic):
+                reader.latest_open_time("BTCUSDC", "spot", "1s")
+            with pytest.raises(ValueError, match=diagnostic):
+                reader.coverage("BTCUSDC", "spot", "1s")
+            with pytest.raises(ValueError, match=diagnostic):
+                reader.candle_series()
+    assert db_path.read_bytes() == original
+
+
+def test_legacy_candle_read_preserves_an_exact_text_trade_count(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy-market.sqlite"
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute(
+            """CREATE TABLE candles (
+                symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER,
+                open REAL, high REAL, low REAL, close REAL, volume REAL,
+                close_time INTEGER, trade_count TEXT
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO candles VALUES ('BTCUSDC', 'spot', '1s', 0, "
+            "100, 101, 99, 100, 1, 999, '9007199254740993')"
+        )
+    with MarketDataStore(db_path, read_only=True) as reader:
+        (candle,) = reader.fetch_candles("BTCUSDC", "spot", "1s")
+    assert candle.trade_count == 9_007_199_254_740_993
+    assert candle.quote_volume == 0.0
+
+
 def test_market_data_store_null_open_time_does_not_change_coverage(
     tmp_path: Path,
 ) -> None:

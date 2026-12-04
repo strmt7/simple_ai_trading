@@ -338,3 +338,33 @@ local edges with zero unresolved targets or cycles.
 | Ordered Python source manifest | `87a9feeb012345eba988d59ec3c79b479599d5a79c32ec3a73f6a34e759ee288` |
 | Ordered eager local import edges | `ff3132b45878a0a64a92524d32ee73ee065039d117a6838dcb9a8ff8def8ef5e` |
 | Public function and method documentation inventory | `96802597ce666d49c1724441761cf28351d7999b306457511a34569ca4cf0195` |
+
+## CPU verification after backtest and paper accounting refactors
+
+Source Python 3.13 at `9624c6c6fc52e0ccd5f656750b22a7d8e68d4f36`
+completed 12,689 cases across 1,012 paths and eight groups. It recorded
+12,601 passes, 80 skips, eight original-input failures and zero errors.
+The eight failed case identities match the preceding checkpoint and the
+generated Windows command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/9624c6c6fc52e0ccd5f656750b22a7d8e68d4f36)
+
+The hosted Windows native UI and recovery job passed, including the
+managed interpreter, portable candidate profile continuity and owned
+order recovery. The hosted locked wheel smoke also passed. Hosted Linux
+at `1d87f943` completed 12,609 passes, 99 skips, the same eight failed
+case identities and zero errors. It measured all eight changed
+executable lines.
+[Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940698) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940023) · [Hosted Linux summary](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194299)
+
+Locked Python 3.11.18 compiled 2,220 Python files containing 1,087,898
+lines. Its application import inventory counted 617 modules and 2,437
+local edges, with zero unresolved targets or cycles.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `2fbc4a30622f59e41a8c9d2cb23280a046e364d87d45c081c33f0b41e32f55d1` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `9f8cf8a88b1ca1e5bf8a9cab0e263aedf15f64e0adf9adae849d6b6eb1d15f08` |
+| Ordered Python source manifest | `6ebf53ec5814bec69ed1dfe37d03848a65617ea7e6fb129648c20e3aeaf55d8f` |
+| Ordered eager local import edges | `319a9ab5db494fddacc3b50c6b7ea8b009544a696d66eea73482862b365856d0` |
+| Public function and method documentation inventory | `17e8349c51cb20e06149bffc5483f29045f7a37ff158d0fa21c05837b9acff38` |

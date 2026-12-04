@@ -149,6 +149,12 @@ The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.
 [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
 
+Retained SQLite candle clocks and trade counts require exact nonnegative
+integers. Coverage checks each selected candle-open clock before measuring
+cadence. Readers preserve exact legacy numeric text and report a read
+failure on fractional or negative values.
+[SQLite candle decoding](review/2026-12-04/market-coverage-evidence/review.md#read-exact-sqlite-candle-clocks-and-trade-counts)
+
 Training and Model Lab read existing candle databases without initializing
 the writer. Training checks the available rows before an allowed download.
 Declining the download leaves the missing path absent. Model Lab records

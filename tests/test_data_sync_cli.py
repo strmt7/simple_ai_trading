@@ -478,6 +478,44 @@ def test_training_auto_uses_the_database_when_the_file_is_absent(
     assert "Training data load failed" in capsys.readouterr().err
 
 
+def test_market_health_rejects_a_fractional_open_inside_an_exact_window(
+    tmp_path,
+    capsys,
+) -> None:
+    db = tmp_path / "market.sqlite"
+    with MarketDataStore(db) as store:
+        store.upsert_candles(
+            "BTCUSDC", "spot", "1m", [_candle(index) for index in range(3)]
+        )
+        with store.connect() as connection:
+            connection.execute(
+                "UPDATE candles SET open_time=60000.5 WHERE open_time=60000"
+            )
+
+    assert (
+        cli.main(
+            [
+                "data-health",
+                "--db",
+                str(db),
+                "--symbol",
+                "BTCUSDC",
+                "--market",
+                "spot",
+                "--interval",
+                "1m",
+                "--min-rows",
+                "3",
+                "--json",
+            ]
+        )
+        == 2
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "block"
+    assert payload["reasons"] == ["database_read_failed"]
+
+
 def test_training_db_loader_warns_about_coverage_gaps(tmp_path, capsys) -> None:
     db = tmp_path / "gappy.sqlite"
     with MarketDataStore(db) as store:

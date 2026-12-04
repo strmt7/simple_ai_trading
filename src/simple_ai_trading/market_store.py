@@ -47,6 +47,41 @@ def _sqlite_limit(limit: int | None) -> int:
     return -1 if limit is None else max(0, int(limit))
 
 
+def _retained_candle_integer(value: object, field: str) -> int:
+    """Decode a stored candle clock or trade count.
+
+    Args:
+        value: Value returned by SQLite, whose native integers are signed 64-bit.
+        field: Clock or count name included in diagnostics.
+
+    Returns:
+        The exact nonnegative retained number.
+
+    Raises:
+        ValueError: The stored number is inexact, negative or out of range.
+    """
+    if type(value) is int and value >= 0:
+        return value
+    integer = parse_market_integer(value, field=field)
+    if integer < 0:
+        raise ValueError(f"{field} must be nonnegative")
+    return integer
+
+
+def _retained_open_bound(value: object) -> int | None:
+    """Decode a retained candle-open bound.
+
+    Args:
+        value: Open clock or null from an empty SQLite selection.
+
+    Returns:
+        An exact epoch-millisecond open, or None for a null bound.
+    """
+    if value is None:
+        return None
+    return _retained_candle_integer(value, "candle open time")
+
+
 @dataclass(frozen=True)
 class CandleCoverage:
     symbol: str
@@ -997,6 +1032,10 @@ class MarketDataStore:
         Returns:
             The selected candles in chronological order. Missing optional fields
             in a legacy read-only store default to zero.
+
+        Raises:
+            ValueError: A selected clock or trade count is inexact or negative.
+            sqlite3.Error: Existing candle storage cannot be read.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
@@ -1037,15 +1076,21 @@ class MarketDataStore:
         ).fetchall()
         return [
             Candle(
-                open_time=int(row["open_time"]),
+                open_time=_retained_candle_integer(
+                    row["open_time"], "candle open time"
+                ),
                 open=float(row["open"]),
                 high=float(row["high"]),
                 low=float(row["low"]),
                 close=float(row["close"]),
                 volume=float(row["volume"]),
-                close_time=int(row["close_time"]),
+                close_time=_retained_candle_integer(
+                    row["close_time"], "candle close time"
+                ),
                 quote_volume=float(row["quote_volume"]),
-                trade_count=int(row["trade_count"]),
+                trade_count=_retained_candle_integer(
+                    row["trade_count"], "candle trade count"
+                ),
                 taker_buy_base_volume=float(row["taker_buy_base_volume"]),
                 taker_buy_quote_volume=float(row["taker_buy_quote_volume"]),
             )
@@ -1110,6 +1155,9 @@ class MarketDataStore:
         Returns:
             The series identity, row count and first and last observed opens.
             A read-only legacy database without candles reports an empty series.
+
+        Raises:
+            ValueError: An observed open bound is inexact or negative.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
@@ -1132,8 +1180,8 @@ class MarketDataStore:
             market_type=market_type,
             interval=interval,
             count=int(row["count"]),
-            first_open_time=row["first_open_time"],
-            last_open_time=row["last_open_time"],
+            first_open_time=_retained_open_bound(row["first_open_time"]),
+            last_open_time=_retained_open_bound(row["last_open_time"]),
         )
 
     def candle_series(
@@ -1150,6 +1198,9 @@ class MarketDataStore:
 
         Returns:
             Coverage counts and observed open spans for matching series.
+
+        Raises:
+            ValueError: An observed open bound is inexact or negative.
         """
         where: list[str] = []
         params: list[object] = []
@@ -1174,8 +1225,8 @@ class MarketDataStore:
                 market_type=str(row["market_type"]),
                 interval=str(row["interval"]),
                 count=int(row["count"]),
-                first_open_time=row["first_open_time"],
-                last_open_time=row["last_open_time"],
+                first_open_time=_retained_open_bound(row["first_open_time"]),
+                last_open_time=_retained_open_bound(row["last_open_time"]),
             )
             for row in rows
         ]
@@ -1202,6 +1253,9 @@ class MarketDataStore:
 
         Returns:
             Observed candle coverage, expected slots, missing slots and ratio.
+
+        Raises:
+            ValueError: An observed open is inexact or negative.
         """
         if interval_ms <= 0:
             coverage = self.coverage(
@@ -1231,7 +1285,13 @@ class MarketDataStore:
             """,
             (symbol, market_type, interval, window_start, window_end),
         )
-        open_times = (int(row["open_time"]) for row in rows)
+        rows.row_factory = None
+        open_times = (
+            value
+            if type(value) is int and value >= 0
+            else _retained_candle_integer(value, "candle open time")
+            for (value,) in rows
+        )
         return _coverage_from_ordered_opens(
             symbol,
             market_type,
@@ -1329,6 +1389,9 @@ class MarketDataStore:
 
         Returns:
             The latest open in epoch milliseconds, or None for an empty series.
+
+        Raises:
+            ValueError: The retained open is inexact or negative.
         """
         row = (
             self.connect()
@@ -1343,7 +1406,7 @@ class MarketDataStore:
             )
             .fetchone()
         )
-        return int(row["open_time"]) if row is not None else None
+        return _retained_open_bound(row["open_time"]) if row is not None else None
 
     def upsert_agg_trades(
         self,

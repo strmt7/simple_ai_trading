@@ -1554,3 +1554,45 @@ source modules.
 | Source JUnit SHA-256 | `e7dc09ba5865314ec4df7f455a7c52f1f964c4bd66c68eefc7e7f8d741090a82` |
 | Wheel SHA-256 | `d133e8dffdbaf22c56e320e4cc5921d3e661bc88cb52f5092174b96d32b5f3b6` |
 | Source distribution SHA-256 | `68ed5067105fcfd5ff06325541d25443a0b597a9d918604ba103568684f7c7c4` |
+
+## Read exact SQLite candle clocks and trade counts
+
+SQLite's ordinary `INTEGER` column affinity can retain a real number.
+Candle readers qualify the returned timestamps and trade counts as exact
+nonnegative integers. The health reader verifies each selected candle-open
+clock before calculating cadence. The count and earliest/latest API
+qualifies its reported boundaries.
+[SQLite storage classes and affinity](https://www.sqlite.org/datatype3.html#type_affinity)
+
+1. Write a fractional value or a negative integer into each retained
+   clock or trade-count field using a synthetic legacy SQLite writer.
+   Confirm the candle reader rejects the value. Confirm the open-clock
+   metadata readers also reject invalid bounds.
+2. Place the fractional open inside otherwise exact window bounds.
+   Verify `data-health` reports a database read error and exits two.
+3. Read a valid legacy text trade count of `9007199254740993` and check
+   the value without floating-point rounding. Compare the database bytes
+   before and after the read.
+
+The parent returned rounded clocks and trade counts and reported full
+coverage for the fractional open. Source Python 3.13, locked Python 3.11
+and installed Python 3.14 each passed 135 cases with zero failures, errors
+or skips. All 14 measured changed application lines had coverage and the
+wheel matched 617 source modules.
+
+A synthetic series of 50,000 rows returned identical decoded candles
+and coverage. Across five reads per version, median process CPU time
+was approximately 264 to 296 ms for candle reading and 25 to 27 ms for
+coverage scanning. The normal integer path and direct cursor return
+bounded the validation cost on this run.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market storage Git blob | `d85d56f62d4489635cb2a66c28cf4e7ecc1141e3` |
+| SQLite primary source capture SHA-256 | `8b816579431de449c7eb2cfc9cc9a12e130fbb23a5d3b586efb4c983f13b91ab` |
+| Baseline JUnit SHA-256 | `a71fedc5cb4c3cd3b104dd7fe2e917639c41a3d595634913e0c8a68b1aa58cd0` |
+| Source JUnit SHA-256 | `29e3fd521ae74b573ad0cd09b16f920e21ace92fe8d25a982c2ec80d1805ca4a` |
+| Identical decoded rows SHA-256 | `5bb8911ded6adeb6372448fc699c3c8ce40782bd039957944c06c1344c292552` |
+| Candidate timing receipt SHA-256 | `c716b8a65db11ea808bce2561fdaa2b182e49a06089cdedb72c002df252ae824` |
+| Wheel SHA-256 | `21d07145799f8291536859a97a772c1e443a11c18888097214adf4ea7b8e63d8` |
+| Source distribution SHA-256 | `05d8c960f99d6bf883e9326761d10baf997716ff6b7ed6f8a37882d4856eaa6e` |
