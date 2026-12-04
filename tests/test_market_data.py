@@ -727,6 +727,56 @@ def test_sync_market_data_paginates_and_stores_metrics(tmp_path) -> None:
         assert latest_book.spread_bps == 200.0
 
 
+@pytest.mark.parametrize("includes_new_candle", [False, True])
+def test_incremental_sync_preserves_candles_before_the_requested_start(
+    tmp_path, includes_new_candle: bool
+) -> None:
+    initial = [_candle(0), _candle(60_000), _candle(120_000)]
+    fresh = _candle(180_000)
+    revised_outside_page = _candle(120_000, close=110.0)
+    negative_open = _candle(-1)
+    db = tmp_path / "incremental-boundary.sqlite"
+    with MarketDataStore(db) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", initial)
+
+    class IncrementalClient(_SyncClient):
+        def get_klines(self, _symbol, _interval, *, limit, start_time):
+            assert limit == 3 and start_time == 180_000
+            page = [revised_outside_page, negative_open]
+            if includes_new_candle:
+                page.append(fresh)
+            return page
+
+    result = sync_market_data(
+        IncrementalClient(),
+        MarketDataSyncConfig(
+            db_path=db,
+            interval="1m",
+            rows=3,
+            batch_size=3,
+            now_ms=240_000,
+            include_futures_metrics=False,
+        ),
+    )
+    with MarketDataStore(db) as store:
+        rows = store.fetch_candles("BTCUSDC", "spot", "1m")
+    assert result.sync_mode == "incremental"
+    assert result.kline_requests == 1
+    if includes_new_candle:
+        assert result.status == "ok"
+        assert result.kline_rows_received == 3
+        assert result.candles_inserted == result.candles_added == 1
+        assert rows == initial + [fresh]
+    else:
+        assert result.status == "warn"
+        assert result.kline_rows_received == 2
+        assert result.candles_inserted == result.candles_added == 0
+        assert result.errors == [
+            "klines: page has no opens at or after the requested start time"
+        ]
+        assert rows == initial
+
+
 def test_sync_market_data_full_history_ignores_recent_row_target(tmp_path) -> None:
     client = _SyncClient()
 

@@ -233,6 +233,39 @@ def test_background_sync_reaps_child_when_pid_cannot_be_published(
     )
 
 
+def test_background_sync_rejects_one_file_for_pid_and_log(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    shared = tmp_path / "sync.log"
+    shared.write_text("retained log\n", encoding="utf-8")
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    launched = []
+
+    class Process:
+        pid = 4321
+
+    def fake_popen(command, **_kwargs):
+        launched.append(command)
+        return Process()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+
+    assert (
+        cli.command_data_sync(
+            _sync_args(
+                background=True,
+                pid_file=str(shared),
+                log_file=str(nested / ".." / shared.name),
+            )
+        )
+        == 2
+    )
+    assert not launched
+    assert shared.read_text(encoding="utf-8") == "retained log\n"
+    assert "PID and log paths must be different" in capsys.readouterr().err
+
+
 def test_background_sync_reports_launch_failure_without_replacing_pid(
     tmp_path, monkeypatch, capsys
 ) -> None:

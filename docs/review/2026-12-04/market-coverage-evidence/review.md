@@ -1351,3 +1351,36 @@ The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `6fa6ec66e445313943c57aaabedf091ad2f0bce3cb9638bdf67ab5ef5887068e` |
 | Wheel SHA-256 | `985f03a73a351e71b5e6d77ce1b7242fdb1d3729716be0d8c7fecc22f2d515f0` |
 | Source distribution SHA-256 | `95feb010ba0ff089cad267a5b61ab92247c0753b658130c96da80235bfc7bcbf` |
+
+## Preserve prior candles and separate background output paths
+
+An incremental sync starts at the next UTC candle open. Returned
+candles earlier than the requested start leave previously retained
+history intact. The received-row count includes the full response.
+Background sync requires separate destinations for its PID and log.
+
+1. Insert three closed candles. During incremental refresh, return a
+   revised older candle and a new candle at the requested start. Verify
+   only the new record is written and the old evidence remains.
+2. Return an incremental page containing only unusable or earlier
+   opens. Verify the stored candles remain readable and the report
+   names the requested start bound.
+3. Give the background launcher equivalent paths for its PID and log
+   using a parent-directory segment. Verify the original log remains
+   readable and the launcher reports the conflict before creating a child.
+
+The parent rewrote the retained candle and accepted a shared output
+destination. Source Python 3.13, locked Python 3.11 and installed Python
+3.14 each passed 86 cases with zero failures, errors or skips. All
+9 changed executable lines had coverage. The wheel matched
+617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Data downloader Git blob | `67b52b54c20d39e0b7170c81c4ed5f7418ec257d` |
+| Data workflows Git blob | `76188d41f9d574a4813c90be4947de501541977b` |
+| Baseline incremental JUnit SHA-256 | `4347c5a424f1b5c77ef092ef9c2d6a05b98de55ec58a67940787de113a6e6d22` |
+| Baseline output alias JUnit SHA-256 | `852b3b95c072d6d8198828066a5de47813bd5c3f55fc912fd86ed50c6f488bd5` |
+| Source JUnit SHA-256 | `0b15d1380ee5a7f964e391df6807cfceb1de75ca427178f9d23850f0ebe412c6` |
+| Wheel SHA-256 | `6a7084b297acf86bbbc63e93d4cf91eb9939374f7400ce8934fdcee7e9867153` |
+| Source distribution SHA-256 | `f042489f209a92190f0c13a5cf3836f5639276b53c6beb1832b0ada6f0fef2e3` |

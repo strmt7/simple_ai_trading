@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess  # nosec B404
 import sys
 import time
@@ -122,6 +123,12 @@ def start_background_data_sync(
         return 2
     pid_file = Path(getattr(args, "pid_file", "data/market_data_sync.pid"))
     log_file = Path(getattr(args, "log_file", "data/market_data_sync.log"))
+    if Path(os.path.realpath(pid_file)) == Path(os.path.realpath(log_file)):
+        print(
+            "Market data sync failed: PID and log paths must be different",
+            file=sys.stderr,
+        )
+        return 2
     command = [
         python_executable,
         "-m",

@@ -12,7 +12,7 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | `7e1fbe7c` passed 12,566 CPU cases with 80 skips, eight matching original-input failures and zero errors. The Windows integration assertion passed. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-candle-and-background-sync-refactors) |
-| Hosted Linux | `68b69f31` passed 12,535 tests with 99 skips, eight matching original-input failures and zero errors. The changed-line check covered all 17 lines. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47356973430/job/145134384337) |
+| Hosted Linux | `7e1fbe7c` passed 12,599 tests with 99 skips, eight matching original-input failures and zero errors. The changed-line check covered all 28 lines. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201813815) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `ccc3fb0d` passed the hosted native UI smoke. At `7e1fbe7c`, the locked Python 3.14 wheel smoke passed and the hosted UI smoke timed out during settings reconciliation. The revised callback and workflow passed portable C++20 verification. | Run the revised hosted smoke and qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47377016276/job/145201814146) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -735,6 +735,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and across a year boundary. Verify the request starts at the next UTC
    monthly open and the resulting series reports full coverage.
    [Monthly sync verification](review/2026-12-04/market-coverage-evidence/review.md#advance-monthly-sync-to-the-next-utc-open)
+   Replay a revised older candle in an incremental response. Verify the
+   retained candle remains readable with its original values. Repeat
+   with one destination for the PID and log, and check startup fails
+   before launching a child.
+   [Incremental and background verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-prior-candles-and-separate-background-output-paths)
    Return a partially overlapping SQLite backfill page, then an entirely
    out-of-range page. Check the row budget, retained data and operator
    warning against the requested bounds.

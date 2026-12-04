@@ -57,7 +57,12 @@ class MarketDataSyncResult:
     latest_depth_notional: float | None = None
 
     def asdict(self) -> dict[str, object]:
-        """Return the counters, coverage and diagnostics for JSON output."""
+        """Return the counters, coverage and diagnostics for JSON output.
+
+        Returns:
+            One complete sync report, including the number of received rows
+            before checking the request bounds.
+        """
         return asdict(self)
 
 
@@ -198,11 +203,20 @@ def _sync_incremental_candles(
     except BinanceAPIError as exc:
         errors.append(f"klines: {exc}")
         return CandleSyncStats(requests=1)
+    received_count = len(chunk)
+    chunk = [
+        candle
+        for candle in chunk
+        if (opened := candle_open_time(candle)) is not None and opened >= start_time
+    ]
+    if received_count and not chunk:
+        errors.append("klines: page has no opens at or after the requested start time")
+        return CandleSyncStats(requests=1, rows_received=received_count)
     chunk_stats = _store_candle_chunk(store, symbol, market_type, interval, chunk, now_ms)
     return CandleSyncStats(
         rows_changed=chunk_stats.rows_changed,
         requests=1,
-        rows_received=len(chunk),
+        rows_received=received_count,
     )
 
 
