@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, SupportsFloat, SupportsIndex, cast
 
 from .model import TrainedModel
-from .model_evidence import WalkForwardEvidence
+from .model_evidence import WalkForwardEvidence, evidence_integer, evidence_number
 from .selection_risk_evidence import SelectionRiskEvidence, selection_overfit_issues
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
@@ -1787,18 +1787,24 @@ def _truth_basis_values(value: object) -> set[str]:
 def _positive_count_check(
     value: object, *, path: str, label: str
 ) -> FinancialSanityCheck:
-    parsed = _finite(value)
-    metric: float | int | str
-    if parsed is None:
-        metric = "missing"
-    elif parsed.is_integer():
-        metric = int(parsed)
-    else:
-        metric = parsed
+    """Check a retained candle or model-row count.
+
+    Args:
+        value: Recorded count from the coverage report.
+        path: Field path in the source evidence.
+        label: Display name for the check.
+
+    Returns:
+        A check that retains the exact count and blocks invalid values.
+    """
+    parsed = evidence_integer(value)
+    metric = parsed if parsed is not None else "missing"
+    # Keep the decimal display used in retained financial reports.
+    display = f"{parsed}.0" if parsed is not None else "None"
     return _check(
         "ok" if parsed is not None and parsed > 0 else "block",
         label,
-        f"{label}={parsed}",
+        f"{label}={display}",
         path=path,
         metric=metric,
         limit=">0",
@@ -1814,6 +1820,15 @@ def _real_binance_source_scope(source_scope: str) -> bool:
 
 
 def _data_coverage_checks(coverage: object, *, path: str) -> list[FinancialSanityCheck]:
+    """Check the market-data coverage evidence of an accepted Model Lab outcome.
+
+    Args:
+        coverage: Recorded data coverage report from the outcome.
+        path: Root field path for the report inside the outcome.
+
+    Returns:
+        Coverage checks with exact field paths for the outcome and AI precheck.
+    """
     if not isinstance(coverage, Mapping):
         return [
             _check(
@@ -1853,7 +1868,8 @@ def _data_coverage_checks(coverage: object, *, path: str) -> list[FinancialSanit
             )
         )
 
-    source_scope = str(coverage.get("source_scope") or "").strip()
+    source_value = coverage.get("source_scope")
+    source_scope = source_value.strip() if isinstance(source_value, str) else ""
     if not source_scope:
         checks.append(
             _check(
@@ -1925,7 +1941,7 @@ def _data_coverage_checks(coverage: object, *, path: str) -> list[FinancialSanit
     )
     checks.append(
         _range_check(
-            coverage.get("coverage_ratio"),
+            evidence_number(coverage.get("coverage_ratio")),
             path=f"{path}.coverage_ratio",
             label="coverage ratio",
             low=0.995,
@@ -1934,14 +1950,15 @@ def _data_coverage_checks(coverage: object, *, path: str) -> list[FinancialSanit
             hard_high=1.0,
         )
     )
-    gap_count = _finite(coverage.get("gap_count"))
+    gap_count = evidence_integer(coverage.get("gap_count"))
+    observed_gaps = 0.0 if gap_count == 0 else gap_count
     checks.append(
         _check(
             "ok" if gap_count == 0 else "block",
             "coverage gaps",
-            f"gap_count={gap_count}",
+            f"gap_count={observed_gaps}",
             path=f"{path}.gap_count",
-            metric=gap_count if gap_count is not None else "missing",
+            metric=observed_gaps if observed_gaps is not None else "missing",
             limit=0,
         )
     )

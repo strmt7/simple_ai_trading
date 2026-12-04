@@ -835,6 +835,54 @@ def test_model_lab_financial_sanity_blocks_nonpositive_data_row_counts() -> None
     assert "outcomes[0].data_coverage.rows_used" in blocked_paths
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("source_scope", ["binance_full_history"]),
+        ("candles_used", 70080.25),
+        ("candles_used", "70080"),
+        ("rows_used", True),
+        ("rows_used", 500.0),
+        ("coverage_ratio", "1.0"),
+        ("coverage_ratio", True),
+        ("gap_count", "0"),
+        ("gap_count", False),
+    ],
+)
+def test_model_lab_financial_sanity_blocks_malformed_data_coverage(
+    field: str, invalid: object
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    coverage = _accepted_data_coverage()
+    coverage[field] = invalid
+    payload["outcomes"][0]["data_coverage"] = coverage  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path == f"outcomes[0].data_coverage.{field}"
+        for check in report.checks
+    )
+
+
+def test_model_lab_financial_sanity_preserves_exact_coverage_count() -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    coverage = _accepted_data_coverage()
+    coverage["candles_used"] = 2**53 + 1
+    payload["outcomes"][0]["data_coverage"] = coverage  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    count = next(
+        check
+        for check in report.checks
+        if check.path == "outcomes[0].data_coverage.candles_used"
+    )
+    assert count.status == "ok"
+    assert count.metric == 2**53 + 1
+
+
 def test_model_lab_financial_sanity_blocks_missing_selection_risk_evidence() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     del payload["outcomes"][0]["selection_risk"]  # type: ignore[index]

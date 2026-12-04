@@ -87,6 +87,11 @@ books and invalid events must each be zero. Confirm the capture and artifact
 provenance before using the stored report to qualify a live profile.
 [Readiness checks](../src/simple_ai_trading/model_readiness.py) · [Verification](review/2026-12-04/market-coverage-evidence/review.md)
 
+Model Lab applies the exact count and numeric fraction types to accepted
+outcomes. The source scope must be text and identify an eligible Binance
+data source. AI review runs these deterministic financial checks before
+provider preflight. [Model Lab verification](review/2026-12-04/market-coverage-evidence/review.md#model-lab-and-ai-review)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

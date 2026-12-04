@@ -541,6 +541,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    counts and finite timing metrics. Confirm the readiness report blocks
    fractional gaps, coverage above one and malformed warning lists.
    [Saved coverage evidence](DATA_PROVENANCE_POLICY.md#saved-model-coverage-evidence)
+   Pass a malformed candle count, coverage fraction and gap count through
+   Model Lab's financial check. Verify AI review reports those field paths
+   before provider preflight.
+   [Model Lab coverage acceptance](review/2026-12-04/market-coverage-evidence/review.md#model-lab-and-ai-review)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

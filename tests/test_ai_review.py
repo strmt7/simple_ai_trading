@@ -723,6 +723,35 @@ def test_ai_review_blocks_invalid_selection_risk_summary(
 
 @pytest.mark.parametrize(
     ("field", "value"),
+    [("candles_used", 70080.25), ("coverage_ratio", "1.0"), ("gap_count", False)],
+)
+def test_ai_review_blocks_invalid_candle_coverage_before_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: object
+) -> None:
+    report_path = tmp_path / "model_lab_report.json"
+    _write_report(report_path, accepted=True)
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    payload["outcomes"][0]["data_coverage"][field] = value
+    report_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def unexpected_capability_check(*_args, **_kwargs):
+        pytest.fail("Malformed candle coverage must block provider preflight")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.ai_review.detect_ai_capabilities",
+        unexpected_capability_check,
+    )
+    review = run_model_lab_ai_review(report_path, RuntimeConfig())
+
+    assert not review.approved
+    assert any(
+        f"data_coverage.{field}" in warning
+        for warning in review.deterministic_precheck["financial_sanity_warnings"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
     [("probability_backtest_overfit", "0.0"), ("reason", "selection_risk_pbo>0.50")],
 )
 def test_ai_review_blocks_invalid_selection_overfit_before_preflight(

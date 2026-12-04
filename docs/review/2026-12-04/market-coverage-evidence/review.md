@@ -33,3 +33,36 @@ acceptance are tracked in the corresponding release gates.
 | Wheel SHA-256 | `03b646e8b6b2674529210d31165f9f584d6d7f4c3e57ce3372c1d98c85b5a414` |
 | Source distribution SHA-256 | `07264b8b60912414f507e05be65ad887bbd7d5c9fa7ea008ad0892c14536a155` |
 | Model readiness blob | `e761b29041bf3c4708b9d7b1a000311b9452ce3d` |
+
+## Model Lab and AI review
+
+Accepted Model Lab outcomes need a text source scope, integer candle and
+model-row counts, a finite numeric coverage fraction and integer zero gaps.
+The financial check preserves the recorded integer count in its result.
+AI review reports invalid coverage fields through its deterministic
+precheck before contacting the provider.
+
+1. Replace the source scope with a list, either count with a fraction or
+   text, the coverage fraction with a boolean or text, or the gap count
+   with `false` or text. Check that the corresponding financial field blocks.
+2. Record `9007199254740993` as a synthetic test count. Verify the financial
+   check carries that exact integer through its metric.
+3. Use a malformed count, ratio or gap value in a saved Model Lab report.
+   Verify AI review stops before provider preflight and records the field
+   path. Repeat with the approved fixture and compare the prompt and report
+   fingerprints with the parent revision.
+
+All 13 regression cases reproduced a failure on the parent revision. The
+accepted compact review prompt retained SHA-256
+`6e35a79e71cea206a5e02913443df85da853a8ad46ac0c8aa8f9c3d56c219981`.
+The complete financial report fingerprint fixtures matched.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each passed
+all 437 tests, covering all eight changed executable lines. The built wheel
+matched 614 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `0537c49fbeebc66f121b0e2d1c225b590cc44a4c5b91eee232e72c94f65b6969` |
+| Source distribution SHA-256 | `a27b93f1ca909ad9b1a4dbcbd940a118ac9815aaeccd4dba3ba1da978dc7245c` |
+| Financial sanity blob | `7bc065c44338c2e08d43ef6f5d7649aa8d1e1f6b` |
