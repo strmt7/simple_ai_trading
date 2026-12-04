@@ -2774,3 +2774,33 @@ source distribution matched 616 application modules.
 | Installed entrypoint blob | `cf8a1905a8b66a4445095c1750cc69faa304fd6c` |
 | Offline wheel | `d1c15a19abeef7c7809486495e56349d3b68708883e7b8a0054c2f34b606550f` |
 | Offline source archive | `872bcc75b4a7252e9adaeee9083ef28acb200be7cd9248b75094238d7f77818c` |
+
+## Validate API budget cache policy
+
+The CLI and live startup share exact cache-age calculation. A fractional
+or future timestamp cannot qualify a cached observation as fresh.
+`--cached-only` inspects the retained sample, and `--refresh` requires
+a successful query for fresh public counters.
+
+1. Use fractional, future and out-of-range cache clocks. Check that they
+   require a fresh sample. Verify that an exact one-millisecond age
+   survives at timestamps beyond binary float integer precision.
+2. Read a missing cache path and verify it stays absent. Pass both
+   cache-policy options and verify the parser and direct callable reject
+   the conflict before opening a client.
+3. Interrupt a synthetic refresh. Automatic refresh reports the cached
+   sample with a warning. A requested refresh returns a failure and
+   preserves the original sample.
+
+The five baseline cases reproduced incorrect freshness, unwanted cache
+creation and acceptance of conflicting options. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 218 tests. Diff
+coverage covered all 20 measured changed lines. Wheel and source
+distribution matched 616 application modules.
+
+| Verified source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| API budget command blob | `5e81e1efec0e48bfd5956da728f817da287c80b8` |
+| CLI parser blob | `8ab9c15922c3db55fa1acf2d542855cde4dcb97b` |
+| Offline wheel | `7d7f16c0a8419b4c7ea01abd4e7d590fe9fc20d3f27402d620321c5af02da20c` |
+| Offline source archive | `3aae6302cb33e7a17e22f04954253b20c34148e20a76a7548b4c7e36931c7528` |

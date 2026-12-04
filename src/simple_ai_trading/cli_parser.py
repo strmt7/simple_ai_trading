@@ -559,12 +559,13 @@ def build_legacy_parser(
     parser_api_budget.add_argument(
         "--market", choices=["spot", "futures"], default=None
     )
-    parser_api_budget.add_argument(
+    budget_refresh_policy = parser_api_budget.add_mutually_exclusive_group()
+    budget_refresh_policy.add_argument(
         "--refresh",
         action="store_true",
         help="query Binance exchangeInfo once and cache the latest headers",
     )
-    parser_api_budget.add_argument(
+    budget_refresh_policy.add_argument(
         "--cached-only",
         action="store_true",
         help="do not refresh even when the cached sample is stale",

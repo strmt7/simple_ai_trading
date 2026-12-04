@@ -234,6 +234,12 @@ positive finite bid and ask amounts. Boolean wire values fail numeric
 validation before derived spread and depth reach the store.
 [Snapshot write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-snapshot-clocks-at-storage)
 
+Use `api-budget --cached-only` to inspect the retained sample. A missing
+cache path stays absent. Use `--refresh` to request fresh public counters.
+Choose one cache policy per invocation. Automatic refresh measures
+freshness from an exact, nonfuture UTC millisecond clock.
+[API budget verification](review/2026-12-02/runtime-architecture/review.md#validate-api-budget-cache-policy)
+
 Candle normalization validates integer clocks and trade counts together
 with finite prices and nonnegative volume fields. A malformed duplicate
 cannot replace a valid earlier candle for the same open time.

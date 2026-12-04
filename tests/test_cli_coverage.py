@@ -2113,6 +2113,89 @@ def test_build_client_forwards_runtime_request_window(monkeypatch) -> None:
     assert captured["demo"] is True
 
 
+@pytest.mark.parametrize("clock", ["1000.5", 1_001, str(1 << 63)])
+def test_api_budget_rejects_an_invalid_or_future_cache_clock(clock: object) -> None:
+    assert (
+        cli._api_budget_snapshot_age_ms({"generated_at_ms": clock}, now_ms=1_000)
+        is None
+    )
+    assert not cli._api_budget_snapshot_is_fresh(
+        {"generated_at_ms": clock}, now_ms=1_000
+    )
+
+
+def test_api_budget_cache_age_retains_large_exact_clocks() -> None:
+    observed = 9_007_199_254_740_993
+    assert (
+        cli._api_budget_snapshot_age_ms(
+            {"generated_at_ms": observed}, now_ms=observed + 1
+        )
+        == 1
+    )
+
+
+def test_api_budget_cache_lookup_preserves_a_missing_database(tmp_path: Path) -> None:
+    db = tmp_path / "market.sqlite"
+    assert cli._latest_api_budget_snapshot(db, "spot") is None
+    assert not db.exists()
+
+
+def test_api_budget_rejects_conflicting_cache_flags(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading import entrypoint
+
+    with pytest.raises(SystemExit) as failure:
+        entrypoint._parse_args(["api-budget", "--cached-only", "--refresh"])
+    assert failure.value.code == 2
+    capsys.readouterr()
+
+    def unexpected_client(_runtime):
+        pytest.fail("Conflicting API budget arguments created a client")
+
+    monkeypatch.setattr(cli, "_build_client", unexpected_client)
+    db = tmp_path / "market.sqlite"
+    args = argparse.Namespace(db=db, refresh=True, cached_only=True)
+    assert cli.command_api_budget(args) == 2
+    assert "--cached-only and --refresh cannot be combined" in capsys.readouterr().err
+    assert not db.exists()
+
+
+@pytest.mark.parametrize("force_refresh", [False, True])
+def test_api_budget_refresh_failure_preserves_the_original_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    force_refresh: bool,
+) -> None:
+    db = tmp_path / "market.sqlite"
+    cached = {"status": "ok", "generated_at_ms": 1, "market_type": "spot", "lines": []}
+    with MarketDataStore(db) as store:
+        assert (
+            store.insert_api_rate_limit_snapshot("binance", "spot", cached, ts_ms=1)
+            == 1
+        )
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+
+    def offline(_runtime):
+        raise OSError("venue unavailable")
+
+    monkeypatch.setattr(cli, "_build_client", offline)
+    args = argparse.Namespace(db=db, refresh=force_refresh, json=True)
+    assert cli.command_api_budget(args) == (2 if force_refresh else 0)
+    result = capsys.readouterr()
+    if force_refresh:
+        assert result.out == ""
+        assert "API budget refresh failed: venue unavailable" in result.err
+    else:
+        assert json.loads(result.out) == cached
+        assert "using cached sample" in result.err
+    with MarketDataStore(db) as store:
+        assert store.latest_api_rate_limit_snapshot() == cached
+
+
 def test_command_api_budget_auto_refreshes_stale_cache(
     tmp_path, monkeypatch, capsys
 ) -> None:

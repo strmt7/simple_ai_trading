@@ -193,7 +193,7 @@ from .liquidity_session import (
     liquidity_session_adjustment,
 )
 from .live_artifacts import build_live_run_payload
-from .market_data import clean_candles, parse_candle_rows
+from .market_data import clean_candles, parse_candle_rows, parse_market_integer
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
 from .microstructure_runtime import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
@@ -450,28 +450,30 @@ def _latest_api_budget_snapshot(
     db_path: str | Path, market_type: str
 ) -> dict[str, object] | None:
     try:
-        with MarketDataStore(db_path) as store:
+        path = Path(db_path)
+        if not path.is_file():
+            return None
+        with MarketDataStore(path) as store:
             return store.latest_api_rate_limit_snapshot("binance", market_type)
     except OSError:
         return None
 
 
-def _safe_int_value(value: object) -> int | None:
-    try:
-        parsed = int(float(str(value).strip()))
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return parsed if parsed >= 0 else None
-
-
 def _api_budget_snapshot_age_ms(
     payload: Mapping[str, object], *, now_ms: int | None = None
 ) -> int | None:
-    generated_at = _safe_int_value(payload.get("generated_at_ms"))
-    if generated_at is None:
+    try:
+        generated_at = parse_market_integer(
+            payload.get("generated_at_ms"), field="API budget snapshot time"
+        )
+        current = (
+            int(time.time() * 1000)
+            if now_ms is None
+            else parse_market_integer(now_ms, field="API budget observation time")
+        )
+    except ValueError:
         return None
-    current = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    return max(0, current - generated_at)
+    return current - generated_at if 0 <= generated_at <= current else None
 
 
 def _api_budget_snapshot_is_fresh(
@@ -5292,6 +5294,22 @@ def command_data_health(args: argparse.Namespace) -> int:
 
 
 def command_api_budget(args: argparse.Namespace) -> int:
+    """Report a retained API budget sample or refresh its public counters.
+
+    Args:
+        args: Parsed market, cache policy, freshness and output options.
+
+    Returns:
+        Zero on a completed report, or two on conflicting options or failed refresh.
+    """
+    cached_only = bool(getattr(args, "cached_only", False))
+    force_refresh = bool(getattr(args, "refresh", False))
+    if cached_only and force_refresh:
+        print(
+            "API budget: --cached-only and --refresh cannot be combined.",
+            file=sys.stderr,
+        )
+        return 2
     runtime = load_runtime()
     market_type = getattr(args, "market", None) or runtime.market_type
     runtime = _runtime_with_market(runtime, market_type)
@@ -5299,21 +5317,21 @@ def command_api_budget(args: argparse.Namespace) -> int:
     report: object | None
     cached = _latest_api_budget_snapshot(db_path, market_type)
     max_age_seconds = max(60, min(120, int(getattr(args, "max_age_seconds", 90) or 90)))
-    should_refresh = bool(getattr(args, "refresh", False))
-    if not getattr(args, "cached_only", False) and cached is None:
-        should_refresh = True
-    if (
-        not getattr(args, "cached_only", False)
-        and cached is not None
-        and not _api_budget_snapshot_is_fresh(cached, max_age_ms=max_age_seconds * 1000)
-    ):
-        should_refresh = True
+    should_refresh = force_refresh or (
+        not cached_only
+        and (
+            cached is None
+            or not _api_budget_snapshot_is_fresh(
+                cached, max_age_ms=max_age_seconds * 1000
+            )
+        )
+    )
     if should_refresh:
         try:
             client = _build_client(runtime)
             report = _refresh_api_budget_report(runtime, client, db_path=db_path)
         except (BinanceAPIError, OSError, ValueError) as exc:
-            if cached is None or getattr(args, "refresh", False):
+            if cached is None or force_refresh:
                 print(f"API budget refresh failed: {exc}", file=sys.stderr)
                 return 2
             print(
