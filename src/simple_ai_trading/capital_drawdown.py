@@ -45,12 +45,21 @@ def settled_cash_drawdown(
     reference_cash_quote: object,
     observed_at_ms: int,
 ) -> SettledCashDrawdown:
-    """Reconstruct retained settled-PnL prefixes plus the current supplied mark.
+    """Measure retained settled cash and the effect of the supplied current mark.
 
-    Equal-time settlements form one group; file order cannot fabricate a peak.
-    The denominator is the supplied risk-capital reference, not peak equity.
-    This is neither a complete marked-NAV high-water nor account/FX evidence.
-    It cannot reconstruct omitted intermediate marks, fills or external flows.
+    Args:
+        closed: Settlements with validated UTC times in one caller-qualified quote unit.
+        unrealized_pnl_quote: Current mark adjustment in the same quote unit.
+        reference_cash_quote: Reference capital used to normalize the drawdown.
+        observed_at_ms: Inclusive evaluation time in UTC milliseconds.
+
+    Returns:
+        Cash peak, current and daily cash, drawdown in quote and reference
+        units, and the largest loss streak consistent with the recent timestamps.
+        Equal-time cash settles together.
+
+    Raises:
+        ValueError: A cash value, positive reference or timestamp is invalid.
     """
     reference = _cash(reference_cash_quote)
     if reference <= 0 or type(observed_at_ms) is not int or observed_at_ms < 0:

@@ -94,3 +94,17 @@ with Python 3.11.18 has SHA-256
 `7a4b7afa5c51dd6f11e1cb56c48c2f12af0127d76af3b80da37181b78424ee49`.
 The top-level import edge inventory has SHA-256
 `b000a9401e88a60e1a5b30c4a8167d59748104fa17bcf96921d5578d9ec751ec`.
+
+The `fb22b44050c05ac2936a241481dbc64f493ad5ac` CPU checkpoint completed all
+12,425 cases from the same 1,012 tracked test files. It reported 12,337
+passes, 80 skips, eight matching original-input failures and zero errors.
+The combined JUnit receipt SHA-256 was
+`fe318aa08a92b785078e5ed27ef304ab7e338ca1b7e9eb7d09ca9aadc3ec14d2`.
+The original-input identities retained their previous digest.
+
+CPython 3.11.18 compiled all 2,218 tracked Python files at that revision.
+The ordered path and content inventory has SHA-256
+`ab340e0be57c98aba9960049943e2f227f3f0ed7df6763d4d750e6cbbdc30691`.
+The 615 application modules had 2,418 direct local import edges, zero
+unresolved targets and zero cycles. The ordered edge SHA-256 was
+`17b924f13c7a1ac24ccd89c1ba3cfd7305c7546bddf9ecf18b609b2f5967f496`.

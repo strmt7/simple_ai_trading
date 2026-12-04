@@ -79,10 +79,22 @@ def evaluate_capital_snapshot(
     paired_settlements: tuple[QuoteCashSettlement, ...] = (),
     active_quote_fees: Fraction | None = None,
 ) -> CapitalGuard:
-    """Evaluate a strictly decoded ledger snapshot, without loading or mutating storage.
+    """Evaluate cash loss limits from the caller's validated ledger snapshot.
 
-    Supplied policy context is diagnostic/admission input from the caller, never
-    independent evidence of native account, margin or dispatch qualification.
+    Args:
+        snapshot: Open positions and closed trades from one ledger read.
+        mark_price: Current price for the exact marked instrument, if supplied.
+        limits: Effective loss limits and reference cash in the policy quote unit.
+        now_ms_value: Evaluation time in UTC milliseconds.
+        mark_symbol: Exchange symbol associated with the valuation.
+        mark_market_type: Market type associated with the valuation.
+        policy_digest: Activated policy revision to identify in the decision.
+        policy_blocked: Whether the caller has disqualified policy admission.
+        paired_settlements: Verified additional cash settlements in the policy unit.
+        active_quote_fees: Exact fees already paid by an unsettled pair.
+
+    Returns:
+        The loss-limit decision, metrics and any required reduction.
     """
     if not limits.loss_limits_valid():
         return CapitalGuard(False, "risk-policy-loss-limits-unqualified", 0.0, 0.0, 0)
@@ -178,8 +190,7 @@ def evaluate_capital_snapshot(
         daily_loss = float(max(0, -cash_peak.current_day_pnl_quote) / reference_units)
         session_loss = float(max(0, -cash_peak.current_pnl_quote) / reference_units)
         drawdown = float(cash_peak.reference_fraction)
-        if paired_settlements:
-            consecutive_losses = cash_peak.maximum_trailing_losses
+        consecutive_losses = cash_peak.maximum_trailing_losses
     except (ValueError, TypeError):
         return CapitalGuard(
             False, "cash-valuation-history-unqualified", 0.0, 0.0, consecutive_losses

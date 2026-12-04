@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `9fca8f28` passed 12,294 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
+| Local Linux | `fb22b440` passed 12,337 tests in the CPU checkpoint, with 80 skips, eight exact original-input failures and zero errors. | Recover the four original objects and shared 60-snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#local-cpu-integration-checkpoint) |
 | Hosted Linux | `9fca8f28` passed 12,327 tests with 99 skips, eight exact original-input failures and zero errors. Its failure digest matches the local CPU checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47307613322/job/144957407887) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `9fca8f28` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47307613322/job/144957408373) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47307613322/job/144957408561) |
@@ -65,8 +65,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 parsed all 2,218 tracked Python files at `9fca8f28`.
-Its top-level application import inventory found 615 modules and 2,407
+Locked Python 3.11.18 compiled all 2,218 tracked Python files at `fb22b440`.
+Its top-level application import inventory found 615 modules and 2,418
 dependency edges, with zero unresolved relative targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -245,6 +245,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    scope, units, fees, marked valuation, cash peak, external flows, day
    boundary, reservations, quarantine and explicit rearm. Test simultaneous
    reduction and entry and prove missing or replaced inputs prevent new risk.
+   Rehearse a recovered gain saved after two newer losing closes. Verify the
+   opening policy uses original close times and retains the loss lockout
+   when one of the losses shares the gain's recorded timestamp.
+   [Loss-streak verification](review/2026-12-02/paired-spot-cash/review.md#count-loss-streaks-by-recorded-close-time)
 
 [Capital architecture](CAPITAL_PROTECTION_ARCHITECTURE.md) · [Binance gateway](../src/simple_ai_trading/binance_owned_execution.py) · [Polymarket supervisor](../src/simple_ai_trading/polymarket_autonomous_runtime.py)
 

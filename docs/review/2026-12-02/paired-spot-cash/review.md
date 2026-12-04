@@ -262,3 +262,34 @@ current checks cannot reconstruct IDs omitted from older completed records.
 | `binance_open_recovery.py` | Exact zero-fill and filled Spot application | `f34fb688ef40ceb00d61c5bf3586861428f9cd45` |
 | `binance_close_application.py` | Terminal application before inventory replacement | `b373d587a8ca8d311cfc80059ca74c8550b1278d` |
 | `binance_owned_execution.py` | Native close acknowledgement and recovered trade page | `1722bc5432cdeded87873eb2c1fab2ce3b331b33` |
+
+## Count loss streaks by recorded close time
+
+The capital evaluator now uses the chronological loss count for ordinary
+and paired closes. A gain reconciled after newer losses still belongs at
+its original close time. When a loss shares a timestamp with a gain, the
+guard chooses the longest trailing streak consistent with the recorded
+timestamps. The resulting loss-streak lockout blocks new entries.
+
+1. Retain two losses, then append a gain with an earlier recorded close
+   time. Restart and confirm a two-loss policy still blocks the next entry.
+2. Repeat with the gain and first loss sharing a timestamp. Confirm the
+   guarded decision still uses a two-loss streak.
+3. Give the gain a strictly later close time. Verify it clears the streak.
+
+The persisted ledger reproduced incorrect admission in the first two
+cases. An offline preview checked all six record orders for each gain
+time and retained all 243 existing decisions for uniquely ordered controls.
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 161 tests. The persisted-ledger tests and opening-policy scope
+covered the changed decision line. The built wheel matched 615 application
+modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `775684627ee31b706ce510fa0c8a15b34ead9df9cae190fe7e4e75021cb837d3` |
+| Source distribution SHA-256 | `02438cc4696efca61c1da81d01a9a25683fbd8a5d63639f245864259c26c1bdc` |
+| Capital evaluator blob | `3e9f02ab4f191f81ea40020cdebe0febabf2dfc2` |
+| Cash chronology blob | `78db3ee654d45b36e2cae726acddd4fb8a6a44f4` |
+| Record-order preview receipt | `e962da34d8ec1984f5bb3b7e907bb05f75e727491703ff4a783583eaaa5b88ee` |

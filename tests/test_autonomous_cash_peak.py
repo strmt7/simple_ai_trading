@@ -144,6 +144,45 @@ def test_file_order_cannot_reset_settled_peak(tmp_path, order):
     assert result.reference_fraction == Fraction(2, 25)
 
 
+@pytest.mark.parametrize(
+    ("gain_time", "expected_losses"),
+    [(1000, 2), (1001, 2), (1003, 0)],
+    ids=["earlier-gain", "same-clock-gain", "later-gain"],
+)
+def test_loss_streak_uses_retained_close_times(
+    tmp_path, gain_time, expected_losses
+) -> None:
+    store = PositionsStore(tmp_path)
+    strategy = replace(setup(store, pnl=()), max_consecutive_losses=2)
+    for index, (close_time, cash) in enumerate(
+        [(1001, -1), (1002, -1), (gain_time, 3)]
+    ):
+        store.record_close(
+            ClosedTrade(
+                id=f"confirmed-{index}",
+                symbol="BTCUSDC",
+                market_type="futures",
+                side="LONG",
+                qty=1,
+                entry_price=100,
+                exit_price=100 + cash,
+                leverage=1,
+                opened_at_ms=900,
+                closed_at_ms=close_time,
+                realized_pnl=cash,
+                realized_pnl_pct=cash / 1000,
+            )
+        )
+
+    snapshot = PositionsStore(tmp_path)
+    assert snapshot.load_ledger(strict=True)[-1].closed_at_ms == gain_time
+    result = guard(snapshot, strategy)
+    assert result.consecutive_losses == expected_losses
+    assert result.allowed is (expected_losses == 0)
+    assert result.force_close is False
+    assert result.reason == ("loss-streak-lockout:2" if expected_losses else "allowed")
+
+
 @pytest.mark.parametrize("cash", [(-20, -10), (100, -80), (100, 20)])
 def test_equal_time_net_settlements_do_not_invent_an_intermediate_peak(cash):
     for values in [cash, tuple(reversed(cash))]:
