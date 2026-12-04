@@ -14,6 +14,7 @@ from simple_ai_trading.model import (
     ClassificationReport,
     calibrate_probability_temperature,
     confidence_adjusted_probability,
+    ensemble_member_from_model,
     feature_dimension,
     ModelFeatureMismatchError,
     ModelLoadError,
@@ -542,6 +543,29 @@ def test_load_model_preserves_exact_legacy_feature_dimensions(
     )
 
     assert load_model(model_path, expected_feature_dim=1).feature_dim == 1
+
+
+@pytest.mark.parametrize("ensemble", [False, True])
+@pytest.mark.parametrize("weights", [(1e308, 1e308), (1e308, -1e308)])
+def test_saved_linear_model_rejects_nonfinite_computed_scores(
+    tmp_path: Path, weights: tuple[float, float], ensemble: bool
+) -> None:
+    model = TrainedModel(
+        weights=list(weights),
+        bias=0.0,
+        feature_dim=2,
+        epochs=1,
+        feature_means=[0.0, 0.0],
+        feature_stds=[1.0, 1.0],
+    )
+    if ensemble:
+        model.ensemble_members = [ensemble_member_from_model(model)]
+    path = tmp_path / "finite_coefficients.json"
+    serialize_model(model, path)
+    loaded = load_model(path)
+
+    with pytest.raises(ValueError, match="model linear score must be finite"):
+        loaded.predict_proba((2.0, 2.0))
 
 
 def test_evaluate_classification_report() -> None:

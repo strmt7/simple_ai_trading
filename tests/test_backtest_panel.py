@@ -454,6 +454,28 @@ def test_run_panel_rejects_an_unrecognized_advanced_signature(tmp_path: Path) ->
     assert not reports.exists()
 
 
+def test_run_panel_rejects_nonfinite_computed_model_scores(tmp_path: Path) -> None:
+    strategy = StrategyConfig()
+    model = _zero_model(len(strategy.enabled_features))
+    model.weights[:2] = [2.0, -2.0]
+    model.feature_means = [-1e308] * model.feature_dim
+    path = tmp_path / "finite_coefficients.json"
+    serialize_model(model, path)
+    request = BacktestRequest(
+        interval="1m", model_path=str(path), compute_backend="cpu"
+    )
+    reports = tmp_path / "reports"
+
+    with pytest.raises(ValueError, match="model linear score must be finite"):
+        run_panel(
+            request,
+            strategy,
+            candles_loader=lambda _: _synthetic_candles(),
+            report_dir=reports,
+        )
+    assert not reports.exists()
+
+
 def test_run_panel_end_to_end_without_objective(tmp_path: Path) -> None:
     req = BacktestRequest(
         interval="5m",

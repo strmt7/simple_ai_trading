@@ -72,6 +72,8 @@ the caller must match the artifact.
 Standalone linear models and ensemble members require finite weights, bias,
 feature means and standard deviations. Ensemble coefficient vectors must be
 JSON arrays. Finite legacy numeric strings keep their scoring values.
+CPU scoring also requires a finite linear score before converting it to a
+probability. A backtest with a nonfinite score fails before saving a report.
 
 The backtest command identifies a requested model that is unavailable or
 fails the loader's feature checks. Review the saved report's `model_loaded`

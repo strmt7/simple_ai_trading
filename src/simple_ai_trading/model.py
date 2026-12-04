@@ -1112,7 +1112,7 @@ class TrainedModel:
         score = self.bias
         for weight, value in zip(self.weights, self._normalize(features), strict=True):
             score += weight * value
-        return max(-50.0, min(50.0, score))
+        return _bounded_linear_score(score)
 
     def _member_probability(self, member: EnsembleMember, features: Tuple[float, ...]) -> float:
         score = _linear_score_with_stats(
@@ -1852,6 +1852,17 @@ class TrainedModel:
         return None
 
     def predict_proba(self, features: Tuple[float, ...]) -> float:
+        """Score one feature vector with the model's CPU prediction path.
+
+        Args:
+            features: Feature values in the order used to train the model.
+
+        Returns:
+            The calibrated probability after blending any active experts.
+
+        Raises:
+            ValueError: The feature vector has the wrong size or the linear score is nonfinite.
+        """
         base_probability = self._base_probability(features)
         if not self.hybrid_experts:
             return _clamp(1.0 - base_probability if self.probability_inverted else base_probability, 0.0, 1.0)
@@ -1875,6 +1886,23 @@ class TrainedModel:
         return int(self.predict_proba(features) >= threshold)
 
 
+def _bounded_linear_score(score: float) -> float:
+    """Validate a computed logit before limiting its range.
+
+    Args:
+        score: Sum of the linear intercept and weighted normalized features.
+
+    Returns:
+        The finite logit limited to the range from -50 to 50.
+
+    Raises:
+        ValueError: Computing the score produced infinity or NaN.
+    """
+    if not math.isfinite(score):
+        raise ValueError("model linear score must be finite")
+    return max(-50.0, min(50.0, score))
+
+
 def _linear_score_with_stats(
     *,
     weights: Sequence[float],
@@ -1884,13 +1912,26 @@ def _linear_score_with_stats(
     features: Tuple[float, ...],
     feature_dim: int,
 ) -> float:
+    """Calculate an ensemble member's bounded CPU logit.
+
+    Args:
+        weights: Fitted coefficient per normalized feature.
+        bias: Fitted model intercept.
+        means: Center of each input feature.
+        stds: Scale of each input feature, with zero used for centering only.
+        features: Input values in the member's training order.
+        feature_dim: Expected number of input features.
+
+    Returns:
+        The finite logit in the model's supported prediction range.
+    """
     if len(features) != feature_dim:
         raise ValueError("Feature dimension does not match this model")
     score = float(bias)
     for weight, value, mean_, std_ in zip(weights, features, means, stds, strict=True):
         normalized = (value - mean_) / std_ if std_ != 0 else (value - mean_)
         score += weight * normalized
-    return max(-50.0, min(50.0, score))
+    return _bounded_linear_score(score)
 
 
 def _collect_feature_stats_cpu(rows: Sequence[ModelRow]) -> tuple[List[float], List[float]]:

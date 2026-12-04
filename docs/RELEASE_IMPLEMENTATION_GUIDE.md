@@ -578,6 +578,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    and ensembles. Verify the loader reports the rejected field before any
    score is produced. Check that finite legacy values produce the same score.
    [Linear model parameter verification](review/2026-12-04/market-coverage-evidence/review.md#validate-the-saved-linear-model-parameters)
+   Load finite parameters that overflow during CPU scoring. Verify
+   standalone and ensemble inference raise a score diagnostic, and the
+   candle panel leaves its report directory absent.
+   [CPU score verification](review/2026-12-04/market-coverage-evidence/review.md#reject-nonfinite-computed-cpu-scores)
    Compare standard models with equal dimensions and different feature
    signatures. Verify the panel rejects the mismatched model. Reconstruct
    an advanced candidate with a non-default label horizon and compare its

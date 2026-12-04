@@ -1832,3 +1832,39 @@ copies of all 617 application modules.
 | Installed Python JUnit SHA-256 | `ca6acccc4a2fce9757ca309ead02e100417ffe6122c63745ce076115c743594b` |
 | Wheel SHA-256 | `7606290384714e338c40298804d3f2326a7be5e747ab6718ec1d170492b0be90` |
 | Source distribution SHA-256 | `0b44de008bc125fb4707cdd5c00cf9e291eaba3580f5cf4480fe4421df46f8e2` |
+
+## Reject nonfinite computed CPU scores
+
+Finite model coefficients can overflow when the CPU scorer applies the
+weighted features. The score check runs before saturation and probability
+conversion in standalone and ensemble models.
+
+1. Load a model with finite weights and use input values of two in both
+   features. Exercise positive overflow and cancellation of opposite
+   infinities. Repeat with the same coefficients in an ensemble member.
+2. Select a saved model with finite feature statistics that produces an
+   overflowing score on ordinary synthetic candles. Verify the panel
+   reports the score failure before saving any output.
+3. Use a valid 13-feature vector with an ordinary model and a three-member
+   ensemble. Compare the parent and candidate probabilities. Both gave
+   `0.4925005624493796` in the local CPU rehearsal. Across five samples,
+   standalone median timings were 3.79 and 3.47 microseconds per score.
+   Ensemble medians were 8.82 and 8.60 microseconds.
+
+The parent failed all five regression cases. Source Python 3.13 passed all
+152 selected cases. Locked Python 3.11 and installed Python 3.14 each
+passed 151, with the existing Torch test skipped because its optional
+package was absent. All six changed executable lines had coverage, and 617
+Python modules agreed across the package archives.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Model module Git blob | `79d326f1ce1a1631953acd364d84bff0e1ec05fd` |
+| Scoring baseline JUnit SHA-256 | `3a89a9b425db3807bc870a0c0f1fd66ecebaaa4bf82799da4ce815f0181f086a` |
+| Panel baseline JUnit SHA-256 | `d931ccb0bcffb21a89f87c2644ba0f67a749fcb93438cf6eeea0969adcbabf25` |
+| Source JUnit SHA-256 | `a27edd25d98d57be2265f40d11715d8b44f872cbb228653788e04d5297ae2579` |
+| Locked Python JUnit SHA-256 | `7f9210cb3c93216551411974ed56123fbac4c984b71cd2f8d79e6793d8d8cfb0` |
+| Installed Python JUnit SHA-256 | `947494bd1f0380b35e96ecb201ca0090e8cae120dba328684d7c30d0b85ca0d2` |
+| Score rehearsal SHA-256 | `352f57a7f145d99a9c9bee0b096d8de13b2b86f8ca506b042c57c77e9ee1364f` |
+| Wheel SHA-256 | `68bb9bd3e85fc61b9dfe767341ac1940e467bae77018b9e0defada3fc8c63c24` |
+| Source distribution SHA-256 | `b9708e39df1889c43fdfe065162ec3670dc3468f3df2488e0f9df565cc453703` |
