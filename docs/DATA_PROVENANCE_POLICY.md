@@ -124,6 +124,13 @@ preserves each recorded ZIP verification result. The completed archive
 count identifies receipts that support promotion.
 [Archive admission verification](review/2026-12-04/market-coverage-evidence/review.md#require-a-completed-verified-archive)
 
+When `archive-sync` requires a checksum, it reuses a completed receipt
+only when the stored archive and checksum digests match. It checks prior
+unverified receipts again. Use `--force` to recheck a completed receipt
+after a published archive revision. A URL already enrolled in another
+series or a conflicting known period keeps its original receipt.
+[Archive reuse verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-a-verified-archive-receipt)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

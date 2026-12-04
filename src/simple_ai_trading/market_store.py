@@ -1561,9 +1561,25 @@ class MarketDataStore:
         market_type: str | None = None,
         interval: str | None = None,
         status: str | None = None,
+        url: str | None = None,
     ) -> list[ArchiveFileRecord]:
+        """Return archive receipts matching the supplied series or URL.
+
+        Args:
+            symbol: Optional exchange symbol.
+            market_type: Optional market type.
+            interval: Optional Binance candle interval.
+            status: Optional retained ingestion status.
+            url: Optional exact archive URL.
+
+        Returns:
+            Matching receipts in symbol, interval and URL order.
+        """
         where: list[str] = []
         params: list[object] = []
+        if url is not None:
+            where.append("url = ?")
+            params.append(url)
         if symbol is not None:
             where.append("symbol = ?")
             params.append(symbol.upper())

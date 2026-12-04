@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import zipfile
+from pathlib import Path
+
+import pytest
+
 from simple_ai_trading import binance_archive
 from simple_ai_trading.api import Candle
 from simple_ai_trading.binance_archive import (
@@ -595,3 +599,130 @@ def test_ingest_archive_url_skips_completed_file(tmp_path) -> None:
 
     assert result.status == "skipped"
     assert result.rows_inserted == 0
+
+
+@pytest.mark.parametrize(
+    ("retained_status", "matching_hashes", "expected_status"),
+    [
+        ("verified", True, "skipped"),
+        ("unavailable", False, "complete"),
+        ("verified", False, "complete"),
+    ],
+)
+def test_ingest_archive_url_requires_a_matching_retained_checksum(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    retained_status: str,
+    matching_hashes: bool,
+    expected_status: str,
+) -> None:
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    zip_path = tmp_path / "candle.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr(
+            "candle.csv", "1767225600000,100,101,99,100,1,1767225600999,100,1\n"
+        )
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    downloads: list[str] = []
+
+    def fake_download(archive_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        downloads.append(archive_url)
+        return zip_path, zip_path.stat().st_size, digest
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda _url, *, timeout: digest
+    )
+    with MarketDataStore(tmp_path / "strict-retry.sqlite") as store:
+        store.begin_archive_file(
+            url=url,
+            symbol="BTCUSDC",
+            market_type="spot",
+            interval="1s",
+            period="2026-01-01",
+        )
+        store.complete_archive_file(
+            url=url,
+            status="complete",
+            rows_inserted=1,
+            bytes_downloaded=123,
+            sha256=digest,
+            checksum_sha256=digest if matching_hashes else "a" * 64,
+            checksum_status=retained_status,
+        )
+        result = ingest_archive_url(
+            store,
+            url=url,
+            symbol="BTCUSDC",
+            interval="1s",
+            period="2026-01-01",
+            require_checksum=True,
+        )
+        receipts = store.archive_files(symbol="BTCUSDC")
+
+    assert result.status == expected_status
+    assert result.checksum_status == "verified"
+    assert result.sha256 == result.checksum_sha256 == digest
+    assert downloads == ([url] if expected_status == "complete" else [])
+    assert receipts[0].status == "complete"
+    assert receipts[0].sha256 == receipts[0].checksum_sha256 == digest
+
+
+def test_ingest_archive_url_rejects_disabled_required_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected_download(*_args, **_kwargs):
+        pytest.fail("Conflicting checksum controls reached the downloader")
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", unexpected_download)
+    with MarketDataStore(tmp_path / "checksum-controls.sqlite") as store:
+        with pytest.raises(
+            ValueError, match="required archive checksums need checksum verification"
+        ):
+            ingest_archive_url(
+                store,
+                url="https://data.binance.vision/example.zip",
+                symbol="BTCUSDC",
+                interval="1s",
+                require_checksum=True,
+                verify_checksum=False,
+            )
+        assert store.archive_files() == []
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_ingest_archive_url_preserves_a_retained_receipt_for_another_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool
+) -> None:
+    def unexpected_download(*_args, **_kwargs):
+        pytest.fail("Conflicting archive scope reached the downloader")
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", unexpected_download)
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    with MarketDataStore(tmp_path / "archive-scope.sqlite") as store:
+        store.begin_archive_file(
+            url=url,
+            symbol="BTCUSDC",
+            market_type="spot",
+            interval="1s",
+            period="2026-01-01",
+        )
+        store.complete_archive_file(
+            url=url,
+            status="complete",
+            rows_inserted=1,
+            bytes_downloaded=123,
+            sha256="a" * 64,
+        )
+        original = store.archive_files()
+        result = ingest_archive_url(
+            store, url=url, symbol="ETHUSDC", interval="1s", force=force
+        )
+        assert store.archive_files() == original
+
+    assert result.status == "error"
+    assert (
+        result.error
+        == "retained archive receipt belongs to a different series or period"
+    )
+    assert result.rows_read == result.rows_inserted == 0

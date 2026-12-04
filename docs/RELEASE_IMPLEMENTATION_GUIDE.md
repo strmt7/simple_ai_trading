@@ -569,6 +569,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    optimizer both block under a required checksum policy. Complete another
    verified archive with candles and confirm the eligible receipt count.
    [Archive completion verification](review/2026-12-04/market-coverage-evidence/review.md#require-a-completed-verified-archive)
+   Retry a previously unverified archive under `--require-checksum` and
+   verify the sidecar before admitting the result. Reuse an existing matched
+   receipt, then request the URL with a conflicting series and verify the
+   retained receipt is unchanged.
+   [Verified reuse checks](review/2026-12-04/market-coverage-evidence/review.md#reuse-a-verified-archive-receipt)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

@@ -273,3 +273,34 @@ SHA-256 `f8203ebe91881c2903ed9470b983194d8a73618db687c5a3c2b8621fe47a410c`.
 | Shared health assessment blob | `f7e6e5c0476e0c74b2d5a1af4e4cb047a2216e0d` |
 | Optimization evidence blob | `3ba4d769cdebec4b75cb6acf1259f4671ccc96c3` |
 | CLI blob | `0e64bea48f38d6b50d504eae9d6f288fbc65cc24` |
+
+## Reuse a verified archive receipt
+
+Strict archive ingestion reuses a completed receipt when its stored archive
+SHA-256 matches the stored sidecar SHA-256. A weak or inconsistent receipt
+triggers a new download and sidecar check. Archive scope belongs to the
+original symbol, market, interval and known period. A conflicting request
+returns an error and preserves the retained receipt.
+
+1. Retry a completed unverified archive and one whose stored checksums
+   disagree. Verify each downloads again and compares the supplied sidecar.
+2. Retry a completed, matched receipt. Confirm the result carries its
+   existing SHA-256 values and the downloader receives no calls.
+3. Combine `--require-checksum` with `--no-verify-checksum`. Confirm the
+   CLI rejects the combination before listing and the ingestion function
+   rejects it before opening a receipt. Request a conflicting symbol with
+   and without `--force` and verify the original receipt.
+
+Seven cases failed on the parent revision. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed all 58 tests, covering
+all 18 changed executable lines. The built wheel matched 615 application
+modules from the source distribution. All archive responses were local
+fixtures.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `2a053ead0baeb52a2173cb91c7029162ed09a2664605bd815c6871a3e479cc62` |
+| Source distribution SHA-256 | `5cbb35313d448d41679c59bd9a6c71abc91a239b681a767289ebcd255e71ec17` |
+| Archive ingestion blob | `440b2d3e130ae778f910eb754f0d14f417880073` |
+| SQLite market store blob | `a2b72850878e9f9bce7161b1d296f94952129ee2` |
+| CLI blob | `c0a8ab5fb511625684dfc46b8158171b0d94f58d` |

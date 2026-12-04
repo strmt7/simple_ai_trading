@@ -822,6 +822,33 @@ def ingest_archive_url(
     store_raw_agg_trades: bool = True,
     progress: ArchiveProgress | None = None,
 ) -> ArchiveIngestResult:
+    """Ingest one Binance archive under its recorded series and checksum policy.
+
+    Args:
+        store: Destination market-data store.
+        url: Archive ZIP URL.
+        symbol: Exchange market symbol.
+        interval: Destination candle interval.
+        market_type: Destination market type.
+        data_type: Archive product, klines or aggTrades.
+        period: Optional archive period associated with the receipt.
+        timeout: Request timeout in seconds.
+        chunk_size: Number of rows to buffer per write.
+        force: Download the archive again even if a completed receipt qualifies.
+        verify_checksum: Read and compare the ZIP's SHA-256 sidecar.
+        require_checksum: Require a verified current read or matching retained receipt.
+        fill_period_edges: Carry a qualified price through empty seconds at period edges.
+        store_raw_agg_trades: Persist raw aggregate trades alongside their candles.
+        progress: Optional callback receiving ingestion progress.
+
+    Returns:
+        The ingestion or retained-skip receipt with counts and checksum status.
+
+    Raises:
+        ValueError: The archive product or checksum options are inconsistent.
+    """
+    if require_checksum and not verify_checksum:
+        raise ValueError("required archive checksums need checksum verification")
     symbol = symbol.upper()
     kind = _normalize_archive_data_type(data_type)
     if kind not in {"klines", "aggTrades"}:
@@ -830,7 +857,45 @@ def ingest_archive_url(
         )
     if kind == "aggTrades" and str(interval) != "1s":
         raise ValueError("aggTrades archive ingestion currently emits 1s candles; interval must be '1s'")
-    if not force and store.archive_file_status(url) == "complete":
+    records = store.archive_files(url=url)
+    prior = records[0] if records else None
+    if prior is not None and (
+        (prior.symbol, prior.market_type, prior.interval)
+        != (symbol, market_type, interval)
+        or (prior.period and period and prior.period != period)
+    ):
+        error = "retained archive receipt belongs to a different series or period"
+        _emit_progress(
+            progress,
+            "archive_error",
+            {"symbol": symbol, "period": period, "url": url, "error": error},
+        )
+        return ArchiveIngestResult(
+            url=url,
+            symbol=symbol,
+            market_type=market_type,
+            interval=interval,
+            data_type=kind,
+            period=period,
+            status="error",
+            rows_inserted=0,
+            rows_read=0,
+            bytes_downloaded=0,
+            sha256="",
+            error=error,
+        )
+    retained_verified = (
+        prior is not None
+        and prior.checksum_status == "verified"
+        and _CHECKSUM_PATTERN.fullmatch(prior.sha256) is not None
+        and prior.sha256.lower() == prior.checksum_sha256.lower()
+    )
+    if (
+        not force
+        and prior is not None
+        and prior.status == "complete"
+        and (not require_checksum or retained_verified)
+    ):
         if progress is not None:
             _emit_progress(
                 progress,
@@ -848,9 +913,9 @@ def ingest_archive_url(
             rows_inserted=0,
             rows_read=0,
             bytes_downloaded=0,
-            sha256="",
-            checksum_sha256="",
-            checksum_status="skipped",
+            sha256=prior.sha256 if require_checksum else "",
+            checksum_sha256=prior.checksum_sha256 if require_checksum else "",
+            checksum_status="verified" if require_checksum else "skipped",
         )
 
     store.begin_archive_file(url=url, symbol=symbol, market_type=market_type, interval=interval, period=period)

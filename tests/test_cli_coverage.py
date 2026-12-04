@@ -2167,6 +2167,25 @@ def test_command_api_budget_auto_refreshes_stale_cache(
     assert "1188" in str(latest)
 
 
+def test_command_archive_sync_rejects_conflicting_checksum_flags_before_listing(
+    monkeypatch, capsys
+) -> None:
+    def unexpected_listing(*_args, **_kwargs):
+        pytest.fail("Conflicting checksum controls reached archive listing")
+
+    monkeypatch.setattr(cli, "list_archive_urls", unexpected_listing)
+    args = argparse.Namespace(
+        symbols="BTCUSDC",
+        interval="1s",
+        market="spot",
+        require_checksum=True,
+        no_verify_checksum=True,
+    )
+
+    assert cli.command_archive_sync(args) == 2
+    assert "--require-checksum needs checksum verification" in capsys.readouterr().err
+
+
 def test_command_archive_sync_delegates_archive_listing_and_ingestion(
     tmp_path, monkeypatch, capsys
 ) -> None:

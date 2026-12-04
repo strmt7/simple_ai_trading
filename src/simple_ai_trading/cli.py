@@ -7494,6 +7494,14 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
 
 
 def command_archive_sync(args: argparse.Namespace) -> int:
+    verify_checksum = not bool(getattr(args, "no_verify_checksum", False))
+    require_checksum = bool(getattr(args, "require_checksum", False))
+    if require_checksum and not verify_checksum:
+        print(
+            "archive-sync --require-checksum needs checksum verification",
+            file=sys.stderr,
+        )
+        return 2
     runtime = load_runtime()
     interval = str(getattr(args, "interval", None) or runtime.interval)
     market_type = str(getattr(args, "market", "spot") or "spot")
@@ -7764,8 +7772,8 @@ def command_archive_sync(args: argparse.Namespace) -> int:
                 "data_type": data_type,
                 "timeout": max(1, int(getattr(args, "timeout", 120) or 120)),
                 "force": bool(getattr(args, "force", False)),
-                "verify_checksum": not bool(getattr(args, "no_verify_checksum", False)),
-                "require_checksum": bool(getattr(args, "require_checksum", False)),
+                "verify_checksum": verify_checksum,
+                "require_checksum": require_checksum,
                 "store_raw_agg_trades": store_raw_agg_trades,
             }
             if progress_path is not None:
