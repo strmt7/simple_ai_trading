@@ -199,3 +199,10 @@ wheel matched 614 application modules from the source distribution.
 | Source distribution SHA-256 | `88d54a38c6d61f8a75d19a547e712b12e32278b368267028e47e5e901e6d2682` |
 | SQLite market store blob | `c521881d67094cf679753a7eec19db0a66a86edd` |
 | SQLite statement and latency receipt | `17dd3e25e83f32ce7f1c5664507e8b436e44bb72a7c1410f0f3911acb9d221f9` |
+
+The first broad collection found one test still importing the retired gap
+helper. Its replacement exercises the SQLite schema and public coverage
+method. A null open timestamp is rejected, and the original two rows
+still report one missing slot. The database integrity scope passed all
+32 tests on source Python 3.13, locked Python 3.11 and installed Python
+3.14.

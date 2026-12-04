@@ -1,25 +1,33 @@
 from __future__ import annotations
 
 import math
+import sqlite3
 from pathlib import Path
 
 import pytest
 
-from simple_ai_trading.market_store import MarketDataStore, _missing_candle_count
+from simple_ai_trading.api import Candle
+from simple_ai_trading.market_store import MarketDataStore
 
 
-def test_missing_candle_count_ignores_null_timestamp_rows() -> None:
-    assert (
-        _missing_candle_count(
-            [{"open_time": None}, {"open_time": 0}, {"open_time": 120_000}],
-            interval_ms=60_000,
-            span_start=0,
-            span_end=120_000,
-            first_open_time=0,
-            last_open_time=120_000,
-        )
-        == 1
-    )
+def test_market_data_store_null_open_time_does_not_change_coverage(
+    tmp_path: Path,
+) -> None:
+    candles = [
+        Candle(0, 100.0, 100.0, 100.0, 100.0, 1.0, 59_999),
+        Candle(120_000, 100.0, 100.0, 100.0, 100.0, 1.0, 179_999),
+    ]
+    with MarketDataStore(tmp_path / "candle-open-time.sqlite") as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", candles)
+        with pytest.raises(sqlite3.IntegrityError, match=r"candles\.open_time"):
+            store.connect().execute(
+                "UPDATE candles SET open_time = NULL WHERE open_time = 0"
+            )
+        quality = store.coverage_quality("BTCUSDC", "spot", "1m", 60_000)
+
+    assert quality.coverage.count == 2
+    assert quality.expected_count == 3
+    assert quality.gap_count == 1
 
 
 def test_market_data_store_reports_empty_bounded_coverage(tmp_path: Path) -> None:
