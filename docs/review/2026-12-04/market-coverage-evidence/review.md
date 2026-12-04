@@ -525,3 +525,31 @@ wheel matched 615 application modules from the source distribution.
 | Market-data decoder blob | `883cf43f11f1a79bf14f52061b8de98667f43c45` |
 | Desktop backtest panel blob | `728904c942467bcb6668395560387f3fc8c602d7` |
 | CLI reads and training route blob | `d1ceedfb266f52bb1f9299d68a825a12c0507f0f` |
+
+## Export closed candles with native fields
+
+`fetch` exports the full candle record in chronological order. Each page
+is normalized using the same closed-candle cutoff. Invalid duplicates
+leave earlier valid observations available. Only valid closed candles
+count toward the requested limit, and the next request must move its
+upper time bound backward.
+
+1. Return a valid candle followed by an invalid duplicate with the same
+   open time. Read the export in the backtest panel and compare all native
+   fields, including a trade count above the exact JavaScript number range.
+2. Return a full page containing an invalid candle and an open interval.
+   Verify the next request keeps its row budget and uses the prior page's
+   earliest open minus one millisecond.
+3. Confirm empty, short and repeated pages end pagination. Verify a
+   multi-page export remains ordered and honors the requested limit.
+
+Two regressions reproduced on the parent. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 108 tests. All 11 changed
+executable lines were covered. The built wheel matched 615 application
+modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `8c4c191e7ab7aeabaf14a75245ba45bfe6b6a9514165c444b1a5eec850e7bf71` |
+| Source distribution SHA-256 | `a6b52a10427cb22def8d3b9272589dcf3144856120149ff9e34a453b981268ac` |
+| Fetch workflow blob | `a2ee6acc048450f0b9b568ec75bc226408241a26` |

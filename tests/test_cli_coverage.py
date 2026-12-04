@@ -8674,6 +8674,69 @@ def test_command_fetch_success_path(tmp_path, monkeypatch) -> None:
     assert len(json.loads(out.read_text(encoding="utf-8"))) == 10
 
 
+def test_command_fetch_retains_valid_duplicates_and_native_fields(
+    tmp_path, monkeypatch
+) -> None:
+    from simple_ai_trading.backtest_panel import load_candles_from_json
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig())
+    candle = replace(
+        _simple_candles(1)[0],
+        quote_volume=100.5,
+        trade_count=9_007_199_254_740_993,
+        taker_buy_base_volume=0.25,
+        taker_buy_quote_volume=25.0,
+    )
+    client = SimpleNamespace(
+        ensure_symbol=lambda _symbol: None,
+        get_klines=lambda *_args, **_kwargs: [
+            candle,
+            replace(candle, quote_volume=math.nan),
+        ],
+    )
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    output = tmp_path / "native.json"
+    assert (
+        cli.command_fetch(
+            argparse.Namespace(symbol=None, interval=None, limit=2, output=str(output))
+        )
+        == 0
+    )
+    assert load_candles_from_json(str(output)) == [candle]
+
+
+def test_command_fetch_pages_past_invalid_and_open_candles(
+    tmp_path, monkeypatch
+) -> None:
+    from simple_ai_trading import data_workflows
+    from simple_ai_trading.backtest_panel import load_candles_from_json
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig())
+    monkeypatch.setattr(data_workflows.time, "time", lambda: 120.0)
+    earlier, later = _simple_candles(2)
+    invalid = replace(later, open_time=120_000, close_time=120_000, trade_count=-1)
+    unclosed = replace(later, open_time=120_001, close_time=180_000)
+    calls = []
+
+    def get_klines(_symbol, _interval, *, limit, end_time):
+        calls.append((limit, end_time))
+        return [invalid, unclosed] if end_time is None else [earlier, later]
+
+    client = SimpleNamespace(ensure_symbol=lambda _symbol: None, get_klines=get_klines)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    output = tmp_path / "closed.json"
+    assert (
+        cli.command_fetch(
+            argparse.Namespace(symbol=None, interval=None, limit=2, output=str(output))
+        )
+        == 0
+    )
+    assert load_candles_from_json(str(output)) == [earlier, later]
+    assert calls == [(2, None), (2, 119_999)]
+
+
 def test_command_fetch_batches_large_requests(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())

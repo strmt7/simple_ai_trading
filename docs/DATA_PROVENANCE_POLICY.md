@@ -163,6 +163,11 @@ base and quote volumes. Backtests, evaluation and training preserve those
 fields when present. Omitted native fields default to zero in older files.
 [Local candle verification](review/2026-12-04/market-coverage-evidence/review.md#decode-local-candle-files-consistently)
 
+`fetch --output PATH` writes chronological, closed candle records with
+all native fields. Its limit counts retained records. Earlier pages can
+fill the limit after a full page includes invalid or still-open candles.
+[Candle export verification](review/2026-12-04/market-coverage-evidence/review.md#export-closed-candles-with-native-fields)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

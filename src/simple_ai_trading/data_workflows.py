@@ -8,6 +8,7 @@ import subprocess  # nosec B404
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import fields
 from pathlib import Path
 from typing import Protocol
 
@@ -15,7 +16,7 @@ from .api import BinanceAPIError, BinanceClient
 from .assets import is_supported_major_symbol, normalize_symbol
 from .data_downloader import MarketDataSyncConfig, MarketDataSyncResult, render_sync_result, sync_market_data
 from .intervals import interval_milliseconds
-from .market_data import clean_candles
+from .market_data import Candle, clean_candles
 from .market_store import MarketDataStore
 from .storage import write_json_atomic
 from .types import RuntimeConfig
@@ -154,6 +155,16 @@ def command_fetch(
     load_runtime_fn: Callable[[], RuntimeConfig],
     build_client_fn: Callable[[RuntimeConfig], BinanceClient],
 ) -> int:
+    """Fetch closed market candles and export their native fields as JSON.
+
+    Args:
+        args: CLI symbol, interval, output path, and requested row limits.
+        load_runtime_fn: Supplies the default market and symbol.
+        build_client_fn: Creates the public market-data client.
+
+    Returns:
+        Zero after writing the available rows, or two on a market or API error.
+    """
     runtime = load_runtime_fn()
     symbol = normalize_symbol(args.symbol or runtime.symbol)
     if not is_supported_major_symbol(symbol):
@@ -172,38 +183,32 @@ def command_fetch(
             ensure_symbol(symbol)
         else:
             client.ensure_btcusdc()
-        candles_by_open_time = {}
+        candles_by_open_time: dict[int, Candle] = {}
+        cutoff_ms = int(time.time() * 1000)
         end_time = None
         while len(candles_by_open_time) < limit:
             request_limit = min(batch_size, limit - len(candles_by_open_time))
             chunk = client.get_klines(symbol, interval, limit=request_limit, end_time=end_time)
             if not chunk:
                 break
-            before = len(candles_by_open_time)
-            for candle in chunk:
+            for candle in clean_candles(chunk, now_ms=cutoff_ms):
                 candles_by_open_time[candle.open_time] = candle
-            earliest_open_time = min(c.open_time for c in chunk)
-            end_time = earliest_open_time - 1
-            if len(candles_by_open_time) == before or end_time < 0:
+            next_end_time = min(candle.open_time for candle in chunk) - 1
+            if next_end_time < 0 or (
+                end_time is not None and next_end_time >= end_time
+            ):
                 break
             if len(chunk) < request_limit:
                 break
+            end_time = next_end_time
     except BinanceAPIError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-    candles = clean_candles(candles_by_open_time.values())[-limit:]
-
+    candle_fields = tuple(field.name for field in fields(Candle))
+    open_times = sorted(candles_by_open_time)[-limit:]
+    candles = (candles_by_open_time[open_time] for open_time in open_times)
     payload = [
-        {
-            "open_time": c.open_time,
-            "open": c.open,
-            "high": c.high,
-            "low": c.low,
-            "close": c.close,
-            "volume": c.volume,
-            "close_time": c.close_time,
-        }
-        for c in candles
+        {field: getattr(candle, field) for field in candle_fields} for candle in candles
     ]
     write_json_atomic(output, payload, indent=2)
     print(f"saved {len(payload)} candles to {output}")
