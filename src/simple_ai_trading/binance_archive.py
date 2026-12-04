@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, timezone
 import hashlib
 import io
+import math
 import re
 import tempfile
 import time
@@ -30,6 +31,8 @@ BINANCE_ARCHIVE_BASE_URL = "https://data.binance.vision/data"
 _ZIP_LINK_PATTERN = re.compile(r'href=["\'](?P<href>[^"\']+\.zip)["\']', re.IGNORECASE)
 _CHECKSUM_PATTERN = re.compile(r"\b(?P<sha256>[a-fA-F0-9]{64})\b")
 _ARCHIVE_PERIOD_PATTERN = re.compile(r"-(?P<period>\d{4}-\d{2}(?:-\d{2})?)$")
+_MIN_ARCHIVE_INTEGER = -(1 << 63)
+_MAX_ARCHIVE_INTEGER = (1 << 63) - 1
 ArchiveProgress = Callable[[str, Mapping[str, object]], None]
 
 
@@ -452,16 +455,51 @@ def _parse_listing_keys(listing_text: str) -> tuple[list[str], str | None, bool]
     return keys, next_marker, truncated
 
 
-def normalize_archive_timestamp_ms(value: str | int | float) -> int:
+def _parse_archive_integer(
+    value: str | int | float, *, field: str = "archive integer"
+) -> int:
+    """Read an exact integer compatible with SQLite storage.
+
+    Args:
+        value: Numeric archive field or its textual representation.
+        field: Field name used in validation errors.
+
+    Returns:
+        The signed 64-bit integer encoded by the field.
+
+    Raises:
+        ValueError: The field is malformed, fractional, or outside the storage range.
+    """
     if isinstance(value, bool):
-        raise ValueError("archive timestamp must be numeric")
+        raise ValueError(f"{field} must be numeric")
+    token = str(value).strip()
     try:
-        numeric = Decimal(str(value).strip())
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError("archive timestamp must be numeric") from exc
-    if not numeric.is_finite() or numeric != numeric.to_integral_value():
-        raise ValueError("archive timestamp must be a finite integer")
-    parsed = int(numeric)
+        numeric: int | Decimal = int(token)
+    except ValueError:
+        try:
+            numeric = Decimal(token)
+        except InvalidOperation as exc:
+            raise ValueError(f"{field} must be numeric") from exc
+        if not numeric.is_finite() or numeric != numeric.to_integral_value():
+            raise ValueError(f"{field} must be a finite integer")
+    if not _MIN_ARCHIVE_INTEGER <= numeric <= _MAX_ARCHIVE_INTEGER:
+        raise ValueError(f"{field} exceeds the signed 64-bit storage range")
+    return int(numeric)
+
+
+def normalize_archive_timestamp_ms(value: str | int | float) -> int:
+    """Normalize a Binance archive timestamp to epoch milliseconds.
+
+    Args:
+        value: Integral timestamp in milliseconds or microseconds.
+
+    Returns:
+        The epoch timestamp in whole milliseconds.
+
+    Raises:
+        ValueError: The value has invalid precision, format, or range.
+    """
+    parsed = _parse_archive_integer(value, field="archive timestamp")
     # Binance public archive spot timestamps are documented as microseconds from
     # 2025-01-01 onward. Store all candles in millisecond time to match REST.
     magnitude = abs(parsed)
@@ -473,9 +511,20 @@ def normalize_archive_timestamp_ms(value: str | int | float) -> int:
 
 
 def _parse_archive_row(row: Sequence[str]) -> Candle | None:
+    """Read one Binance kline CSV row.
+
+    Args:
+        row: Kline fields in the archive column order.
+
+    Returns:
+        The parsed candle, or None for a header or malformed record.
+    """
     if len(row) < 7:
         return None
     try:
+        trade_count = _parse_archive_integer(row[8]) if len(row) > 8 and row[8] else 0
+        if trade_count < 0:
+            return None
         return Candle(
             open_time=normalize_archive_timestamp_ms(row[0]),
             open=float(row[1]),
@@ -485,7 +534,7 @@ def _parse_archive_row(row: Sequence[str]) -> Candle | None:
             volume=float(row[5]),
             close_time=normalize_archive_timestamp_ms(row[6]),
             quote_volume=float(row[7]) if len(row) > 7 and row[7] != "" else 0.0,
-            trade_count=int(float(row[8])) if len(row) > 8 and row[8] != "" else 0,
+            trade_count=trade_count,
             taker_buy_base_volume=float(row[9]) if len(row) > 9 and row[9] != "" else 0.0,
             taker_buy_quote_volume=float(row[10]) if len(row) > 10 and row[10] != "" else 0.0,
         )
@@ -530,20 +579,36 @@ def _parse_agg_trade_row(
     symbol: str = "",
     market_type: str = "",
 ) -> AggTrade | None:
+    """Read one Binance aggregate trade CSV row.
+
+    Args:
+        row: Aggregate trade fields in the archive column order.
+        symbol: Exchange market symbol to attach to the record.
+        market_type: Market type to attach to the record.
+
+    Returns:
+        The parsed aggregate trade, or None for a header or malformed record.
+    """
     if len(row) < 6:
         return None
     try:
-        agg_trade_id = int(float(row[0]))
+        agg_trade_id = _parse_archive_integer(row[0])
         price = float(row[1])
         quantity = float(row[2])
-        first_id = int(float(row[3])) if len(row) > 3 and row[3] != "" else 0
-        last_id = int(float(row[4])) if len(row) > 4 and row[4] != "" else first_id
+        first_id = _parse_archive_integer(row[3]) if row[3] else 0
+        last_id = _parse_archive_integer(row[4]) if row[4] else first_id
         timestamp = normalize_archive_timestamp_ms(row[5])
         buyer_is_maker = _parse_bool(row[6]) if len(row) > 6 else False
         best_match = _parse_bool(row[7]) if len(row) > 7 and str(row[7]).strip() else True
     except (TypeError, ValueError, OverflowError):
         return None
-    if agg_trade_id < 0 or price <= 0.0 or quantity <= 0.0 or timestamp <= 0 or last_id < first_id:
+    if (
+        agg_trade_id < 0
+        or not 0.0 < price < math.inf
+        or not 0.0 < quantity < math.inf
+        or timestamp <= 0
+        or not 0 <= first_id <= last_id
+    ):
         return None
     return AggTrade(
         symbol=symbol.upper(),

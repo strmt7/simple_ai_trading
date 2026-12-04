@@ -726,3 +726,88 @@ def test_ingest_archive_url_preserves_a_retained_receipt_for_another_scope(
         == "retained archive receipt belongs to a different series or period"
     )
     assert result.rows_read == result.rows_inserted == 0
+
+
+def test_archive_aggregate_trade_keeps_integers_above_float_precision() -> None:
+    trade = binance_archive._parse_agg_trade_row(
+        [
+            "9007199254740993",
+            "100",
+            "1",
+            "9007199254740997",
+            "9007199254740999",
+            "1740000000000000",
+            "true",
+        ]
+    )
+
+    assert trade is not None
+    assert trade.agg_trade_id == 9_007_199_254_740_993
+    assert trade.first_trade_id == 9_007_199_254_740_997
+    assert trade.last_trade_id == 9_007_199_254_740_999
+    assert trade.trade_time_ms == 1_740_000_000_000
+
+
+@pytest.mark.parametrize(
+    ("index", "invalid"),
+    [
+        (0, "1.25"),
+        (0, str(2**63)),
+        (1, "nan"),
+        (2, "inf"),
+        (3, "0.5"),
+        (3, "-1"),
+        (4, "11.5"),
+    ],
+)
+def test_archive_aggregate_trade_rejects_malformed_numbers(
+    index: int, invalid: str
+) -> None:
+    row = ["1", "100", "1", "10", "11", "1740000000000000", "false"]
+    row[index] = invalid
+
+    assert binance_archive._parse_agg_trade_row(row) is None
+
+
+@pytest.mark.parametrize("count", ["2.5", "-1", str(2**63)])
+def test_archive_candle_rejects_invalid_trade_count(count: str) -> None:
+    row = [
+        "1740000000000000",
+        "100",
+        "101",
+        "99",
+        "100",
+        "1",
+        "1740000000999999",
+        "100",
+        count,
+    ]
+
+    assert binance_archive._parse_archive_row(row) is None
+
+
+def test_archive_candle_preserves_exact_integral_trade_count() -> None:
+    row = [
+        "1740000000000000",
+        "100",
+        "101",
+        "99",
+        "100",
+        "1",
+        "1740000000999999",
+        "100",
+        "9007199254740993.0",
+    ]
+
+    candle = binance_archive._parse_archive_row(row)
+
+    assert candle is not None
+    assert candle.trade_count == 9_007_199_254_740_993
+
+
+@pytest.mark.parametrize("value", [True, "nan", "1.25", "100000000000000000"])
+def test_archive_timestamp_rejects_nonintegral_or_unsupported_values(
+    value: str | bool,
+) -> None:
+    with pytest.raises(ValueError, match="archive timestamp"):
+        binance_archive.normalize_archive_timestamp_ms(value)

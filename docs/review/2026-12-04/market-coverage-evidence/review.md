@@ -304,3 +304,38 @@ fixtures.
 | Archive ingestion blob | `440b2d3e130ae778f910eb754f0d14f417880073` |
 | SQLite market store blob | `a2b72850878e9f9bce7161b1d296f94952129ee2` |
 | CLI blob | `c0a8ab5fb511625684dfc46b8158171b0d94f58d` |
+
+## Preserve exact trade IDs and counts
+
+Binance's public archive reference documents microsecond timestamps for
+Spot data beginning January 1, 2025. Candle and aggregate trade parsers
+normalize timestamps to milliseconds. The same integer reader preserves
+trade counts and aggregate, first and last trade IDs within SQLite's signed
+64-bit range. Aggregate trade prices and quantities must be positive finite
+numbers. Integral decimal text remains readable.
+[Binance Public Data reference](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md)
+
+1. Parse an aggregate trade with ID `9007199254740993` and a microsecond
+   timestamp. Check the original ID and the normalized millisecond timestamp.
+2. Replace an ID or candle count with a fraction, a negative count or an
+   integer beyond the storage range. Exercise a nonfinite trade price and
+   quantity. Each malformed row is rejected.
+3. Repeat with representative decimal integral text and valid historical
+   timestamps. Verify the Spot and derivatives callers still load their
+   accepted archive fixtures.
+
+Twelve regression cases failed on the parent revision. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed all 82 tests and
+covered all 26 changed executable lines. The built wheel matched 615
+application modules from the source distribution.
+
+On 100,000 synthetic valid aggregate trade rows, both parsers produced the
+same record digest. Median runtime across five parses on this host fell
+from 405.84 ms to 308.22 ms.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `d885e55508088ce865737e1faa9f8216d41ddc8d34bda80e160ae422bdc0de0e` |
+| Source distribution SHA-256 | `c62d72021053e1822e8728df578d3d14c98daa0791d2babf5528ff32cba45be0` |
+| Archive parser blob | `b5c2e0305419b45e5ab5f9198e2d227854f1e264` |
+| Parser identity and latency receipt | `2d1488710333975f5d23108d47220868bbdefe2d0d94fad076980e64dbece9bc` |

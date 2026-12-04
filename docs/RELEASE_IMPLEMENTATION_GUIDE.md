@@ -574,6 +574,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    receipt, then request the URL with a conflicting series and verify the
    retained receipt is unchanged.
    [Verified reuse checks](review/2026-12-04/market-coverage-evidence/review.md#reuse-a-verified-archive-receipt)
+   Ingest representative archive rows with a high trade ID, a microsecond
+   timestamp and a malformed count. Check exact stored identity and confirm
+   fractional counts and nonfinite trade values are rejected.
+   [Exact archive numbers](review/2026-12-04/market-coverage-evidence/review.md#preserve-exact-trade-ids-and-counts)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original
