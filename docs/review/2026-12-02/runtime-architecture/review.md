@@ -2891,3 +2891,46 @@ option. CI invokes it before the full Python suite.
 | Focused JUnit after regeneration | `4f761aded90e8cf2bfecd92f93a774fd865f3bb9a669b64d5a81322d09a9ad2a` |
 | Generated native header | `03a86d1f5692218f85e5a3c0629b91a2562f577efe501a72ddda558acf75539d` |
 | Installed parser contract | `7f5c60565d74acc06e84eb0adde44f007a2e54e65bd3c9e29e27018d39dd8d18` |
+
+## Read market diagnostics without schema upgrades
+
+Market health and cached API-budget diagnostics use SQLite's read-only
+URI mode. Health reads the columns present in the selected database and
+preserves the meaning of older archive receipts. A current native ZIP
+still contributes the linked candles in the report window.
+[SQLite URI modes](https://sqlite.org/uri.html)
+
+1. Read an older candles-only database, one with an original archive
+   receipt, and one with legacy verified digests. Verify their report
+   rows and digests, and compare the original SQLite bytes.
+2. Read a cache-only budget where the earlier schema lacks the budget
+   table. Verify the unknown sample and identical database bytes.
+3. Hold a WAL writer on a legacy database with an uncommitted candle
+   change. Check that the CLI reports the committed candle and leaves
+   the writer's transaction open.
+4. Attempt a schema write through the read-only store, then verify the
+   database bytes. Replay verified native candle provenance through the
+   current CLI.
+
+The original route returned a database-read failure while the legacy
+writer held its transaction. The new route returned the committed row.
+In a separate legacy file probe, the prior handler issued 42 SQL
+statements, including 33 schema and connection setup statements, and
+changed the SQLite file. The read-only handler issued six statements,
+preserved the database bytes and returned the same report fields apart
+from the fixture path.
+
+Each focused run passed 313 tests with zero failures, errors or skips
+on Python 3.13 source, locked Python 3.11 and the installed Python 3.14
+wheel. The changed application lines had 23 of 23 lines covered. All
+617 application modules matched the staged source in the wheel.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Market store Git blob | `cf710c05b1a05b30b675b8980b1ed9834ecf53a5` |
+| Market health CLI Git blob | `f9530f75701e47c412fbd5b73c0b322cc98b75a3` |
+| API-budget CLI Git blob | `b93bda34285b2a03d039cb00b86148658383f738` |
+| Wheel SHA-256 | `34eefaf52da185b8ba3d13c65b90e85321a8138a055f5b390efa45cce00d812d` |
+| Sdist SHA-256 | `96d8b0cb067e337b7b5429ef78c70398e53fce2fc2b556f1c4f40fcdb5d4716d` |
+| Synthetic SQL probe SHA-256 | `2db9064e00d8f329dc1f81f76f3728b570b100aad04ea91ccb274a416da10f97` |
+| SQLite URI documentation receipt SHA-256 | `669140aad5714d260485c2f77da6653c8d20ff45be2bca9e4e1836634aeb729c` |

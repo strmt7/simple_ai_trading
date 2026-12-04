@@ -81,6 +81,18 @@ def test_opening_only_an_existing_market_store_preserves_a_missing_path(
         assert store.archive_files() == []
 
 
+def test_market_data_store_read_only_connection_rejects_writes(tmp_path: Path) -> None:
+    db_path = tmp_path / "market data %.sqlite"
+    with MarketDataStore(db_path) as writer:
+        assert writer.archive_files() == []
+    original = db_path.read_bytes()
+    with MarketDataStore(db_path, read_only=True) as store:
+        assert store.archive_files() == []
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            store.connect().execute("CREATE TABLE unexpected_data (value INTEGER)")
+    assert db_path.read_bytes() == original
+
+
 def test_market_data_store_retries_after_schema_initialization_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

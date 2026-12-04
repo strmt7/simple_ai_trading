@@ -1080,6 +1080,10 @@ def test_native_archive_health_follows_retained_candle_values(
     health_options = dict(
         **series, db_path=db_path, require_verified_checksum=True, min_rows=1
     )
+    monkeypatch.setattr(cli, "load_runtime", lambda: argparse.Namespace(**series))
+    args = argparse.Namespace(
+        db=db_path, json=True, require_verified_checksum=True, **series
+    )
     with MarketDataStore(db_path) as store:
         first = ingest_archive_url(store, url=url, **series, require_checksum=True)
         assert first.rows_inserted == 3
@@ -1089,6 +1093,9 @@ def test_native_archive_health_follows_retained_candle_values(
         assert replay.rows_inserted == 0
         before = market_data_health_for_symbol(**health_options)
         assert before["status"] == "ok"
+        assert cli.command_data_health(args) == 0
+        (verified_item,) = json.loads(capsys.readouterr().out)["items"]
+        assert verified_item["verified_native_archive_rows"] == 3
 
         conn = store.connect()
         conn.execute("UPDATE candles SET close=100.5 WHERE open_time=?", (start,))
@@ -1119,10 +1126,6 @@ def test_native_archive_health_follows_retained_candle_values(
     assert remaining["status"] == "ok"
     assert remaining["verified_native_archive_rows"] == 1
     assert before["verified_native_archive_rows"] == 3
-    monkeypatch.setattr(cli, "load_runtime", lambda: argparse.Namespace(**series))
-    args = argparse.Namespace(
-        db=db_path, json=True, require_verified_checksum=True, **series
-    )
     assert cli.command_data_health(args) == 2
     (item,) = json.loads(capsys.readouterr().out)["items"]
     assert item["verified_native_archive_rows"] == 0

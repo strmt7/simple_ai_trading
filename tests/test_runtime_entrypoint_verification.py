@@ -264,6 +264,152 @@ def test_cached_api_budget_formats_an_unknown_sample(tmp_path: Path, capsys) -> 
     assert not db_path.exists()
 
 
+@pytest.mark.parametrize(
+    ("has_receipt", "with_checksum"),
+    [(False, False), (True, False), (True, True)],
+    ids=["candles-only", "original-receipt", "verified-receipt"],
+)
+def test_data_health_preserves_a_legacy_market_database(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    has_receipt: bool,
+    with_checksum: bool,
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    db_path = tmp_path / "market data %.sqlite"
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.executescript(
+            """
+            CREATE TABLE candles (
+                symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER
+            );
+            INSERT INTO candles VALUES ('BTCUSDC', 'spot', '1s', 1767225600000);
+            """
+        )
+        if has_receipt:
+            connection.execute(
+                """
+                CREATE TABLE archive_files (
+                    url TEXT PRIMARY KEY, symbol TEXT, market_type TEXT, interval TEXT, period TEXT,
+                    status TEXT, rows_inserted INTEGER, bytes_downloaded INTEGER, sha256 TEXT,
+                    error TEXT, started_at_ms INTEGER, completed_at_ms INTEGER
+                )
+                """
+            )
+            connection.execute(
+                "INSERT INTO archive_files VALUES (?, 'BTCUSDC', 'spot', '1s', '2026-01-01', "
+                "'complete', 1, 123, ?, '', 10, 11)",
+                (url, "a" * 64),
+            )
+        if with_checksum:
+            connection.execute(
+                "ALTER TABLE archive_files ADD COLUMN checksum_sha256 TEXT"
+            )
+            connection.execute(
+                "ALTER TABLE archive_files ADD COLUMN checksum_status TEXT"
+            )
+            connection.execute(
+                "UPDATE archive_files SET checksum_sha256=sha256, checksum_status='verified'"
+            )
+    original = db_path.read_bytes()
+    options = [
+        "data-health",
+        "--db",
+        str(db_path),
+        "--symbol",
+        "BTCUSDC",
+        "--market",
+        "spot",
+        "--interval",
+        "1s",
+        "--json",
+    ]
+    if with_checksum:
+        options.append("--require-verified-checksum")
+    assert entrypoint.main(options) == 0
+    payload = json.loads(capsys.readouterr().out)
+    (item,) = payload["items"]
+    assert item["rows"] == 1
+    assert item["completed_verified_archive_count"] == int(with_checksum)
+    assert item["verified_native_archive_rows"] == 0
+    assert db_path.read_bytes() == original
+    assert tuple(tmp_path.iterdir()) == (db_path,)
+
+
+def test_cached_api_budget_preserves_a_legacy_database_without_a_cache_table(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    db_path = tmp_path / "market.sqlite"
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("CREATE TABLE legacy_marker (clock_ms INTEGER)")
+    original = db_path.read_bytes()
+    args = [
+        "api-budget",
+        "--db",
+        str(db_path),
+        "--market",
+        "spot",
+        "--cached-only",
+        "--json",
+    ]
+    assert entrypoint.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {}
+    assert db_path.read_bytes() == original
+    assert tuple(tmp_path.iterdir()) == (db_path,)
+
+
+def test_data_health_reads_committed_legacy_candles_during_a_wal_write(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    db_path = tmp_path / "market.sqlite"
+    first = 1_767_225_600_000
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(
+            "CREATE TABLE candles (symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO candles VALUES ('BTCUSDC', 'spot', '1s', ?)", (first,)
+        )
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("UPDATE candles SET open_time = ?", (first + 1000,))
+            assert (
+                entrypoint.main(
+                    [
+                        "data-health",
+                        "--db",
+                        str(db_path),
+                        "--symbol",
+                        "BTCUSDC",
+                        "--market",
+                        "spot",
+                        "--interval",
+                        "1s",
+                        "--json",
+                    ]
+                )
+                == 0
+            )
+            (item,) = json.loads(capsys.readouterr().out)["items"]
+            assert item["first_open_time"] == first
+            assert conn.in_transaction
+        finally:
+            conn.rollback()
+
+
 def _run_without_numerical_handlers(
     code: str, arguments: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:

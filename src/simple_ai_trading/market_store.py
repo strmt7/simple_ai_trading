@@ -377,33 +377,48 @@ class MarketDataStore:
     """Small SQLite store optimized for append/update market-data ingestion."""
 
     def __init__(
-        self, path: str | Path = "data/market_data.sqlite", *, create: bool = True
+        self,
+        path: str | Path = "data/market_data.sqlite",
+        *,
+        create: bool = True,
+        read_only: bool = False,
     ) -> None:
         """Configure a lazily opened market-data store.
 
         Args:
             path: SQLite database path.
-            create: Allow SQLite to create a database and its parent directory.
+            create: Allow a writer to create a database and its parent directory.
+            read_only: Inspect an existing database without running writer setup.
         """
         self.path = Path(path)
-        self._create = create
+        self._mode = "rwc" if create else "rw"
+        if read_only:
+            self._mode = "ro"
         self._conn: sqlite3.Connection | None = None
 
     def connect(self) -> sqlite3.Connection:
-        """Return the initialized SQLite connection for this store."""
+        """Return the owned SQLite connection in the configured access mode.
+
+        Returns:
+            The open connection. A writer initializes the current schema.
+
+        Raises:
+            sqlite3.Error: SQLite cannot open the file or initialize the writer.
+        """
         if self._conn is None:
-            if self._create:
+            if self._mode == "rwc":
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 conn = sqlite3.connect(self.path)
             else:
                 conn = sqlite3.connect(
-                    self.path.resolve().as_uri() + "?mode=rw", uri=True
+                    self.path.resolve().as_uri() + f"?mode={self._mode}", uri=True
                 )
             try:
                 conn.row_factory = sqlite3.Row
-                conn.execute("PRAGMA journal_mode=WAL")
-                conn.execute("PRAGMA synchronous=NORMAL")
-                self._init_schema(conn)
+                if self._mode != "ro":
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.execute("PRAGMA synchronous=NORMAL")
+                    self._init_schema(conn)
             except BaseException:
                 conn.close()
                 raise
@@ -411,6 +426,7 @@ class MarketDataStore:
         return self._conn
 
     def close(self) -> None:
+        """Close the owned connection and allow a later open."""
         if self._conn is not None:
             self._conn.close()
             self._conn = None
@@ -2168,6 +2184,31 @@ class MarketDataStore:
         Returns:
             Matching receipts in symbol, interval and URL order.
         """
+        conn = self.connect()
+        optional_fields = {
+            "rows_validated": "NULL",
+            "checksum_sha256": "''",
+            "checksum_status": "'unverified'",
+        }
+        projection = list(optional_fields)
+        native_origin = """
+            SELECT origin.id FROM candle_archive_origins AS origin
+            WHERE origin.url = archive_files.url
+              AND origin.sha256 = lower(archive_files.sha256)
+              AND origin.completed_at_ms IS NOT NULL
+        """
+        if self._mode == "ro":
+            columns = self._table_columns(conn, "archive_files")
+            if not columns:
+                return []
+            projection = [
+                name if name in columns else f"{default} AS {name}"
+                for name, default in optional_fields.items()
+            ]
+            if "archive_origin_id" not in self._table_columns(
+                conn, "candles"
+            ) or not self._table_columns(conn, "candle_archive_origins"):
+                native_origin = "NULL"
         where: list[str] = []
         params: list[object] = []
         if url is not None:
@@ -2185,22 +2226,17 @@ class MarketDataStore:
         if status is not None:
             where.append("status = ?")
             params.append(status)
-        query = """
-            SELECT url, symbol, market_type, interval, period, status, rows_inserted, rows_validated,
-                   bytes_downloaded, sha256, checksum_sha256, checksum_status,
+        query = f"""
+            SELECT url, symbol, market_type, interval, period, status, rows_inserted,
+                   bytes_downloaded, sha256, {", ".join(projection)},
                    error, started_at_ms, completed_at_ms,
-                   (
-                       SELECT origin.id FROM candle_archive_origins AS origin
-                       WHERE origin.url = archive_files.url
-                         AND origin.sha256 = lower(archive_files.sha256)
-                         AND origin.completed_at_ms IS NOT NULL
-                   ) AS native_origin_id
+                   ({native_origin}) AS native_origin_id
             FROM archive_files
             """
         if where:
             query += " WHERE " + " AND ".join(where)
         query += " ORDER BY symbol, interval, url"
-        rows = self.connect().execute(query, params).fetchall()
+        rows = conn.execute(query, params).fetchall()
         return [
             ArchiveFileRecord(
                 url=str(row["url"]),

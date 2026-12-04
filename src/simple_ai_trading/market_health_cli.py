@@ -68,7 +68,7 @@ def command_data_health(
     database_issue = ""
     try:
         if db_path.is_file():
-            with MarketDataStore(db_path, create=False) as store:
+            with MarketDataStore(db_path, read_only=True) as store:
                 if not symbols:
                     symbols = [
                         series.symbol

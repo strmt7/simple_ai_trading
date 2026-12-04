@@ -234,11 +234,12 @@ positive finite bid and ask amounts. Boolean wire values fail numeric
 validation before derived spread and depth reach the store.
 [Snapshot write verification](review/2026-12-04/market-coverage-evidence/review.md#validate-snapshot-clocks-at-storage)
 
-`data-health` opens an existing database and reports
+`data-health` opens an existing database in read-only mode and reports
 `database_unavailable` for a missing path. An unreadable database returns
 `database_read_failed` and the command exits with status two. In both
 cases the JSON report has status `block` and an empty series list.
 [Market database lookup verification](review/2026-12-02/runtime-architecture/review.md#require-an-existing-market-database-for-health)
+[Read-only schema verification](review/2026-12-02/runtime-architecture/review.md#read-market-diagnostics-without-schema-upgrades)
 
 Use `api-budget --cached-only` to inspect the retained sample. A missing
 cache path stays absent. Use `--refresh` to request fresh public counters.
@@ -246,8 +247,9 @@ Choose one cache policy per invocation. Automatic refresh measures
 freshness from an exact, nonfuture UTC millisecond clock.
 [API budget verification](review/2026-12-02/runtime-architecture/review.md#validate-api-budget-cache-policy)
 
-The base CLI can inspect a cached API budget before the market client
-loads. The cache keeps its original bytes when a damaged database is
+The base CLI reads a cached API budget through a read-only connection.
+It can inspect the sample before the market client loads. The cache
+keeps its original bytes when a damaged database is
 present and a public refresh succeeds.
 [Installed API budget verification](review/2026-12-02/runtime-architecture/review.md#read-api-budget-snapshots-through-the-base-cli)
 

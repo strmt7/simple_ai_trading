@@ -34,7 +34,7 @@ def read_api_budget_cache(
         path = Path(db_path)
         if not path.is_file():
             return None
-        with MarketDataStore(path, create=False) as store:
+        with MarketDataStore(path, read_only=True) as store:
             return store.latest_api_rate_limit_snapshot("binance", market_type)
     except (OSError, sqlite3.Error):
         return None
