@@ -233,3 +233,70 @@ def walk_forward_gate_passed(raw: object) -> bool:
         True when the report establishes accepted folds and valid performance.
     """
     return isinstance(raw, Mapping) and WalkForwardEvidence.from_report(raw).accepted
+
+
+@dataclass(frozen=True)
+class SelectionRiskEvidence:
+    """Typed selection-risk summary used to qualify a selected candidate."""
+
+    passed: bool | None
+    reason: object
+    reasons: object
+    effective_trials: int | None
+    selected_score: float | None
+    deflated_score: float | None
+
+    @classmethod
+    def from_report(cls, raw: Mapping[str, object]) -> SelectionRiskEvidence:
+        """Read the admission fields of a selection-risk report.
+
+        Args:
+            raw: Selection-risk report for one training objective.
+
+        Returns:
+            The summary with unavailable or invalid numeric values set to None.
+        """
+        passed = raw.get("passed")
+        return cls(
+            passed=passed if isinstance(passed, bool) else None,
+            reason=raw.get("reason"),
+            reasons=raw.get("reasons"),
+            effective_trials=evidence_integer(raw.get("effective_trials")),
+            selected_score=evidence_number(raw.get("selected_score")),
+            deflated_score=evidence_number(raw.get("deflated_score")),
+        )
+
+    @property
+    def reasons_clear(self) -> bool:
+        """Allow the empty rejection lists used by original and current reports."""
+        return self.reasons is None or self.reasons == []
+
+    @property
+    def selected_score_valid(self) -> bool:
+        """Check that the selection starts from a positive finite score."""
+        return self.selected_score is not None and self.selected_score > 0.0
+
+    @property
+    def deflated_score_valid(self) -> bool:
+        """Check the score remains positive after a nonnegative penalty."""
+        return (
+            self.deflated_score is not None
+            and self.selected_score is not None
+            and 0.0 < self.deflated_score <= self.selected_score
+        )
+
+    @property
+    def trial_count_valid(self) -> bool:
+        """Check that the report accounts for at least one trial."""
+        return self.effective_trials is not None and self.effective_trials > 0
+
+    @property
+    def accepted(self) -> bool:
+        """Check that the reported verdict agrees with the summary fields."""
+        return (
+            self.passed is True
+            and self.reason in (None, "")
+            and self.reasons_clear
+            and self.trial_count_valid
+            and self.deflated_score_valid
+        )

@@ -686,6 +686,32 @@ def test_ai_review_blocks_before_model_call_on_failed_selection_risk(
     )
 
 
+@pytest.mark.parametrize(("field", "value"), [("deflated_score", True), ("effective_trials", 1.75)])
+def test_ai_review_blocks_invalid_selection_risk_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: object
+) -> None:
+    report_path = tmp_path / "model_lab_report.json"
+    _write_report(report_path, accepted=True)
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    payload["outcomes"][0]["selection_risk"]["regular"][field] = value
+    report_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def unexpected_capability_check(*_args, **_kwargs):
+        pytest.fail("Malformed selection-risk evidence must block provider preflight")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.ai_review.detect_ai_capabilities", unexpected_capability_check
+    )
+    review = run_model_lab_ai_review(report_path, RuntimeConfig())
+
+    assert not review.approved
+    assert review.deterministic_precheck["selection_risk_warning_count"] == 1
+    assert any(
+        f"selection_risk.regular.{field}" in warning
+        for warning in review.deterministic_precheck["financial_sanity_warnings"]
+    )
+
+
 @pytest.mark.parametrize(
     ("section", "field", "value"),
     [

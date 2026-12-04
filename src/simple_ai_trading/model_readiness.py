@@ -12,7 +12,7 @@ from .financial_sanity import build_model_financial_sanity_report
 from .microstructure_data import MICROSTRUCTURE_SCHEMA_VERSION
 from .meta_label import validate_enabled_meta_label_policy
 from .model import ModelLoadError, TrainedModel, load_model
-from .model_evidence import walk_forward_gate_passed
+from .model_evidence import SelectionRiskEvidence, walk_forward_gate_passed
 from .terminal_holdout_ledger import (
     TerminalHoldoutLedger,
     reservation_evidence_passed,
@@ -417,10 +417,10 @@ def build_model_readiness_report(
         if not isinstance(selection_risk, dict) or not selection_risk:
             checks.append(_check("block", "selection risk", "missing promotion evidence"))
         else:
-            passed = selection_risk.get("passed") is True
-            deflated_score = _finite(selection_risk.get("deflated_score"))
-            selected_score = _finite(selection_risk.get("selected_score"))
-            effective_trials = int(_finite(selection_risk.get("effective_trials")) or 0)
+            evidence = SelectionRiskEvidence.from_report(selection_risk)
+            deflated_score = evidence.deflated_score
+            selected_score = evidence.selected_score
+            effective_trials = evidence.effective_trials
             terminal_holdout = selection_risk.get("terminal_holdout")
             expected_objective = str(selection_risk.get("objective") or "") or None
             terminal_holdout_passed = _terminal_holdout_passed(
@@ -457,10 +457,7 @@ def build_model_readiness_report(
                     )
                 )
             if (
-                passed
-                and deflated_score is not None
-                and deflated_score > 0.0
-                and effective_trials > 0
+                evidence.accepted
                 and terminal_holdout_passed
                 and terminal_ledger_record_passed
             ):
@@ -480,14 +477,15 @@ def build_model_readiness_report(
                         "selection risk",
                         (
                             "failed promotion evidence "
-                            f"passed={passed} deflated_score={deflated_score} trials={effective_trials} "
+                            f"passed={evidence.passed} selected_score={selected_score} "
+                            f"deflated_score={deflated_score} trials={effective_trials} "
                             f"terminal={terminal_holdout_passed} ledger={terminal_ledger_record_passed}"
                         ),
                         metric=deflated_score if deflated_score is not None else "missing",
                         limit=">0",
                     )
                 )
-            if selected_score is None or selected_score <= 0.0:
+            if not evidence.selected_score_valid:
                 checks.append(
                     _check(
                         "block",

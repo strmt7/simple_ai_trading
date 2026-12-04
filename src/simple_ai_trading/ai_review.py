@@ -21,7 +21,7 @@ from .ai_runtime import (
     ollama_residency_from_mapping,
 )
 from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity_report
-from .model_evidence import WalkForwardEvidence
+from .model_evidence import SelectionRiskEvidence, WalkForwardEvidence
 from .storage import write_json_atomic
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
@@ -1095,7 +1095,7 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
     for objective, raw in list(raw_map.items())[:4]:
         if not isinstance(raw, Mapping):
             continue
-        raw_passed = raw.get("passed")
+        evidence = SelectionRiskEvidence.from_report(raw)
         overfit = raw.get("overfit_diagnostics")
         terminal = raw.get("terminal_holdout")
         compact_overfit = None
@@ -1203,19 +1203,19 @@ def _compact_selection_risk_map(raw_map: object) -> dict[str, dict[str, object]]
                 ),
             }
         compact[str(objective)] = {
-            "passed": raw_passed if isinstance(raw_passed, bool) else None,
-            "reason": _bounded_text(raw.get("reason")),
+            "passed": evidence.passed,
+            "reason": _bounded_text(evidence.reason),
             "reasons": list(raw.get("reasons") or [])[:_MAX_CONCERNS]
             if isinstance(raw.get("reasons"), list)
             else [],
-            "effective_trials": int(_finite(raw.get("effective_trials"))),
+            "effective_trials": evidence.effective_trials,
             "finite_candidate_scores": int(_finite(raw.get("finite_candidate_scores"))),
-            "selected_score": _optional_finite(raw.get("selected_score")),
+            "selected_score": evidence.selected_score,
             "runner_up_score": _optional_finite(raw.get("runner_up_score")),
             "median_score": _optional_finite(raw.get("median_score")),
             "score_iqr": _optional_finite(raw.get("score_iqr")),
             "trial_penalty": _optional_finite(raw.get("trial_penalty")),
-            "deflated_score": _optional_finite(raw.get("deflated_score")),
+            "deflated_score": evidence.deflated_score,
             "score_margin_to_runner_up": _optional_finite(
                 raw.get("score_margin_to_runner_up")
             ),
@@ -1527,30 +1527,21 @@ def _selection_terminal_failed(terminal: object, *, objective: object) -> bool:
     )
 
 
-def _selection_deflated_score(raw: Mapping[str, object]) -> float | None:
-    value = raw.get("deflated_score")
-    return float(value) if isinstance(value, (int, float)) else None
-
-
 def _selection_risk_warning(
     symbol: str,
     objective: object,
     raw: Mapping[str, object],
 ) -> str | None:
-    explicit_failed = raw.get("passed") is False
-    deflated_score = _selection_deflated_score(raw)
+    evidence = SelectionRiskEvidence.from_report(raw)
+    deflated_score = evidence.deflated_score
     terminal_failed = _selection_terminal_failed(
         raw.get("terminal_holdout"),
         objective=objective,
     )
-    if not (
-        explicit_failed
-        or terminal_failed
-        or (deflated_score is not None and deflated_score <= 0.0)
-    ):
+    if evidence.accepted and not terminal_failed:
         return None
-    reason = _bounded_text(raw.get("reason")) or "selection_risk_failed"
-    if terminal_failed and not explicit_failed:
+    reason = _bounded_text(evidence.reason) or "selection_risk_failed"
+    if terminal_failed and evidence.passed is not False:
         reason = "terminal_holdout_missing_or_failed"
     deflated_text = f"{deflated_score:.6g}" if deflated_score is not None else "missing"
     return (

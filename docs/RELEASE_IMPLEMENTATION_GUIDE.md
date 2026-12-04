@@ -514,6 +514,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    qualified causal inputs and roles. Use after-cost cash, risk, drawdown,
    capacity, abstention, calibration and tail uncertainty. Freeze outcome-
    sensitive choices before scoring the final role.
+   Verify selection-risk evidence through Model Lab, readiness, financial
+   checks and AI review. Require a positive integer trial count, finite
+   positive scores, and a deflated score bounded by the selected score.
+   [Selection-risk evidence](review/2026-12-04/selection-risk-evidence/review.md)
    Verify the purged walk-forward summary through Model Lab promotion,
    readiness, financial checks and AI review. Require exact fold counts,
    finite metrics, positive worst-fold score and realized PnL, and a recorded

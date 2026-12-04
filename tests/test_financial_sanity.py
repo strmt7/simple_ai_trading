@@ -964,6 +964,50 @@ def test_model_lab_financial_sanity_blocks_failed_selection_risk_evidence() -> N
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("deflated_score", True),
+        ("deflated_score", 0.16),
+        ("effective_trials", 1.75),
+        ("selected_score", None),
+        ("reasons", "overfit"),
+    ],
+)
+def test_model_lab_financial_sanity_blocks_invalid_selection_risk_summary(
+    field: str, value: object
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    risk[field] = value
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path == f"outcomes[0].selection_risk.regular.{field}"
+        for check in report.checks
+    )
+
+
+def test_model_lab_financial_sanity_preserves_exact_large_selection_trial_count() -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    risk = _accepted_selection_risk()
+    trials = 2**53 + 1
+    risk["effective_trials"] = trials
+    payload["outcomes"][0]["selection_risk"] = {"regular": risk}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+    count_check = next(
+        check for check in report.checks
+        if check.path == "outcomes[0].selection_risk.regular.effective_trials"
+    )
+
+    assert report.allowed
+    assert count_check.metric == trials
+
+
 def test_model_lab_financial_sanity_blocks_missing_terminal_holdout() -> None:
     payload = _model_lab_payload_with_symbols(["BTCUSDT"])
     risk = _accepted_selection_risk()

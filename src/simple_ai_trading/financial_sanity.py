@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, SupportsFloat, SupportsIndex, cast
 
 from .model import TrainedModel
-from .model_evidence import WalkForwardEvidence
+from .model_evidence import SelectionRiskEvidence, WalkForwardEvidence
 from .terminal_holdout_ledger import (
     reservation_evidence_passed,
     terminal_evidence_integer,
@@ -1152,8 +1152,9 @@ def _selection_risk_header_checks(
     *,
     report_path: str,
 ) -> list[FinancialSanityCheck]:
+    evidence = SelectionRiskEvidence.from_report(report)
     checks: list[FinancialSanityCheck] = []
-    if report.get("passed") is not True:
+    if evidence.passed is not True:
         checks.append(
             _check(
                 "block",
@@ -1164,23 +1165,19 @@ def _selection_risk_header_checks(
                 limit=True,
             )
         )
-    reasons = report.get("reasons")
-    if (
-        isinstance(reasons, Sequence)
-        and not isinstance(reasons, (str, bytes))
-        and reasons
-    ):
+    reasons = evidence.reasons
+    if not evidence.reasons_clear:
         checks.append(
             _check(
                 "block",
                 "selection risk",
-                "accepted selection-risk report contains rejection reasons",
+                "accepted selection-risk report requires an empty rejection list",
                 path=f"{report_path}.reasons",
-                metric=len(reasons),
+                metric=len(reasons) if isinstance(reasons, list) else "invalid",
                 limit=0,
             )
         )
-    reason = report.get("reason")
+    reason = evidence.reason
     if reason not in (None, ""):
         checks.append(
             _check(
@@ -1192,27 +1189,48 @@ def _selection_risk_header_checks(
                 limit="empty",
             )
         )
-    deflated_score = _finite(report.get("deflated_score"))
+    selected_score = evidence.selected_score
+    if not evidence.selected_score_valid:
+        checks.append(
+            _check(
+                "block",
+                "selection risk",
+                "accepted selection-risk selected score must be finite and positive",
+                path=f"{report_path}.selected_score",
+                metric=selected_score if selected_score is not None else "missing",
+                limit=">0",
+            )
+        )
+    deflated_score = evidence.deflated_score
+    invalid_score_order = (
+        deflated_score is not None
+        and selected_score is not None
+        and deflated_score > selected_score
+    )
     checks.append(
         _check(
-            "ok" if deflated_score is not None and deflated_score > 0.0 else "block",
+            "ok" if evidence.deflated_score_valid else "block",
             "selection risk",
-            "accepted selection-risk deflated score",
+            "deflated score exceeds selected score"
+            if invalid_score_order
+            else "accepted selection-risk deflated score",
             path=f"{report_path}.deflated_score",
             metric=deflated_score if deflated_score is not None else "missing",
-            limit=">0",
+            limit="<=selected score" if invalid_score_order else ">0",
         )
     )
-    effective_trials = _finite(report.get("effective_trials"))
+    effective_trials = evidence.effective_trials
+    trial_metric: str | int | float = "missing"
+    if effective_trials is not None:
+        float_count = float(effective_trials)
+        trial_metric = float_count if float_count == effective_trials else effective_trials
     checks.append(
         _check(
-            "ok"
-            if effective_trials is not None and effective_trials >= 1.0
-            else "block",
+            "ok" if evidence.trial_count_valid else "block",
             "selection risk",
             "accepted selection-risk effective trial count",
             path=f"{report_path}.effective_trials",
-            metric=effective_trials if effective_trials is not None else "missing",
+            metric=trial_metric,
             limit=">=1",
         )
     )

@@ -518,6 +518,26 @@ def test_model_readiness_blocks_missing_or_failed_selection_risk() -> None:
         assert_model_promoted(failed)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("deflated_score", True),
+        ("deflated_score", "0.12"),
+        ("effective_trials", 1.75),
+        ("selected_score", "0.15"),
+        ("deflated_score", 0.16),
+        ("reason", "selection_risk_failed"),
+        ("reasons", ["overfit"]),
+    ],
+)
+def test_model_readiness_rejects_invalid_selection_risk_summary(field: str, value: object) -> None:
+    model = _model()
+    model.selection_risk[field] = value
+
+    with pytest.raises(ModelPromotionError, match="selection risk"):
+        assert_model_promoted(model)
+
+
 def test_model_readiness_blocks_missing_or_tampered_terminal_holdout() -> None:
     missing = _model()
     del missing.selection_risk["terminal_holdout"]

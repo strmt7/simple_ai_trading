@@ -19,6 +19,18 @@ def _walk_forward():
     }
 
 
+def _selection_risk(**overrides):
+    return {
+        "passed": True,
+        "reason": None,
+        "reasons": [],
+        "selected_score": 0.15,
+        "deflated_score": 0.12,
+        "effective_trials": 3,
+        **overrides,
+    }
+
+
 def _outcome(tmp_path, reports, *, score=0.12, walk_forward_overrides=None):
     suite = SimpleNamespace(
         outcomes=[
@@ -61,6 +73,8 @@ def _outcome(tmp_path, reports, *, score=0.12, walk_forward_overrides=None):
         {"passed": 1},
         {"passed": True, "reason": "not_evaluated", "reasons": []},
         {"passed": True, "reason": None, "reasons": ["overfit"]},
+        _selection_risk(deflated_score=True),
+        _selection_risk(effective_trials=3.75),
         "unknown",
     ],
 )
@@ -71,7 +85,7 @@ def test_unknown_selection_evidence_cannot_promote(tmp_path, report):
 
 
 def test_one_objective_cannot_supply_another_objectives_evidence(tmp_path):
-    passed = {"passed": True, "reason": None, "reasons": []}
+    passed = _selection_risk()
     assert _outcome(tmp_path, [passed, None]).accepted is False
     assert _outcome(tmp_path, [passed, passed]).accepted is True
 
@@ -94,7 +108,7 @@ def test_nonfinite_walk_forward_values_are_not_performance_evidence(field):
 def test_model_lab_promotion_requires_exact_walk_forward_evidence(
     tmp_path, field, value, allowed
 ):
-    passed = {"passed": True, "reason": None, "reasons": []}
+    passed = _selection_risk()
     outcome = _outcome(tmp_path, [passed], walk_forward_overrides={field: value})
 
     assert outcome.accepted is allowed
@@ -109,7 +123,7 @@ def test_model_lab_promotion_requires_exact_walk_forward_evidence(
     ],
 )
 def test_model_lab_promotion_rejects_inconsistent_fold_details(tmp_path, fold_change):
-    passed = {"passed": True, "reason": None, "reasons": []}
+    passed = _selection_risk()
     folds = [
         {"index": index, "accepted": True, "score": 0.08}
         for index in range(3)
@@ -122,5 +136,5 @@ def test_model_lab_promotion_rejects_inconsistent_fold_details(tmp_path, fold_ch
 
 
 def test_infinite_selected_score_does_not_promote(tmp_path):
-    passed = {"passed": True, "reason": None, "reasons": []}
+    passed = _selection_risk()
     assert _outcome(tmp_path, [passed], score=float("inf")).accepted is False
