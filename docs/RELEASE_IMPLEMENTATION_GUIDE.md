@@ -641,6 +641,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    round's candle read. Verify fitting receives the qualified candle
    and a later check sees the replacement without its old archive link.
    [Optimization admission snapshot](review/2026-12-02/runtime-architecture/review.md#fit-the-candles-qualified-by-optimization-admission)
+   Replace an aggregate trade during the same round. Check that
+   fitting receives the earlier bucket with the earlier candle.
+   Rehearse an allowed backfill with a populated local tape table and verify
+   the retained bucket is available after synchronization.
+   [Trade tape snapshot verification](review/2026-12-02/runtime-architecture/review.md#keep-prefilled-trade-buckets-in-the-candle-snapshot)
    Audit an older receipt with matching ZIP and sidecar digests and a
    conflicting canonical path. Verify strict health blocks and a checksum
    status audit still displays the stored ZIP verification result.

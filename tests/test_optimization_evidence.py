@@ -4068,7 +4068,7 @@ def test_build_round_evidence_require_gpu_rejects_holdout_scoring_fallback(
     assert "gpu_required_but_holdout_scoring_fell_back_to_cpu" in str(report["metrics"][0]["reason"])
 
 
-def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
+def test_round_trains_on_candles_and_tape_from_its_health_snapshot(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -4082,6 +4082,8 @@ def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
     digest = "a" * 64
     original = Candle(first, 100, 101, 99, 100, 1, first + 999)
     replacement = replace(original, close=100.5)
+    original_trade = AggTrade("BTCUSDT", "spot", 1, 100, 1, 1, 1, first, False)
+    replacement_trade = replace(original_trade, price=100.5)
     with MarketDataStore(db_path) as store:
         assert store.begin_archive_file(
             url=receipt_url,
@@ -4094,6 +4096,7 @@ def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
         )
         assert origin is not None
         store.upsert_candles(**scope, candles=[original], archive_origin_id=origin)
+        store.upsert_agg_trades("BTCUSDT", "spot", [original_trade])
         assert store.complete_archive_file(
             url=receipt_url,
             status="complete",
@@ -4114,13 +4117,19 @@ def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
         if status["phase"] == "load_candles_started":
             with MarketDataStore(db_path) as writer:
                 writer.upsert_candles(**scope, candles=[replacement])
+                writer.upsert_agg_trades("BTCUSDT", "spot", [replacement_trade])
 
     received: list[Candle] = []
+    received_tape: list[oe.AggTradeBucket] = []
 
     def capture_training(
-        candles: list[Candle], *_args: object, **_kwargs: object
+        candles: list[Candle],
+        *_args: object,
+        agg_trade_buckets: list[oe.AggTradeBucket],
+        **_kwargs: object,
     ) -> None:
         received.extend(candles)
+        received_tape.extend(agg_trade_buckets)
         raise RuntimeError("fixture stops before fitting")
 
     monkeypatch.setattr(oe, "_write_round_status", replace_before_candle_read)
@@ -4147,6 +4156,15 @@ def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
         admission["status"] == "ok" and admission["verified_native_archive_rows"] == 1
     )
     assert received == [original]
+    assert [bucket.first_price for bucket in received_tape] == [original_trade.price]
+    (current_tape,) = oe.fetch_aggregate_trade_buckets_for_window(
+        db_path=db_path,
+        symbol="BTCUSDT",
+        market_type="spot",
+        start_ms=first,
+        end_ms=first,
+    )
+    assert current_tape.first_price == replacement_trade.price
     later = oe.market_data_health_for_symbol(
         **scope,
         db_path=db_path,
@@ -4154,6 +4172,51 @@ def test_round_trains_on_the_candles_qualified_in_its_health_snapshot(
         min_rows=1,
     )
     assert later["status"] == "block" and later["verified_native_archive_rows"] == 0
+
+
+def test_round_loads_trade_tape_after_an_allowed_backfill(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    first = 1_767_225_600_000
+    candle = Candle(first, 100, 101, 99, 100, 1, first + 999)
+    trade = AggTrade("BTCUSDT", "spot", 1, 100, 1, 1, 1, first + 500, False)
+
+    def backfill(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        with MarketDataStore(db_path) as writer:
+            writer.upsert_candles("BTCUSDT", "spot", "1s", [candle])
+            writer.upsert_agg_trades("BTCUSDT", "spot", [trade])
+        return SimpleNamespace(status="ok")
+
+    received: list[oe.AggTradeBucket] = []
+
+    def capture_training(
+        candles: list[Candle],
+        *_args: object,
+        agg_trade_buckets: list[oe.AggTradeBucket],
+        **_kwargs: object,
+    ) -> None:
+        assert candles == [candle]
+        received.extend(agg_trade_buckets)
+        raise RuntimeError("fixture stops before fitting")
+
+    monkeypatch.setattr(oe, "sync_market_data", backfill)
+    monkeypatch.setattr(oe, "train_round_model", capture_training)
+    oe.build_round_evidence(
+        round_id="round-test-backfilled-tape",
+        client=_SelectionClient(),
+        strategy=StrategyConfig(),
+        symbols=["BTCUSDT"],
+        interval="1s",
+        compute_backend="cpu",
+        data_root=tmp_path / "data",
+        docs_root=tmp_path / "docs",
+        db_path=db_path,
+    )
+    (bucket,) = received
+    assert bucket.open_time == first
+    assert bucket.buy_notional == 100
 
 
 def test_build_round_evidence_records_data_health_block_before_training(

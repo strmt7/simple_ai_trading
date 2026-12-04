@@ -4414,6 +4414,69 @@ def build_round_evidence(
         "clock_bucket_trade_count_median", "data_probed_low_session_flag",
         "low_liquidity_flag", "weekend_flag", "utc_hour", "utc_weekday",
     )
+    def load_trade_buckets(
+        candles: Sequence[Candle],
+        item: SelectedSymbol,
+        selected_index: int,
+        *,
+        store: MarketDataStore | None,
+    ) -> list[AggTradeBucket]:
+        """Load the selected symbol's tape on its candle timeline.
+
+        Args:
+            candles: Loaded candles in chronological order.
+            item: Symbol and liquidity description for the current candidate.
+            selected_index: One-based index reported in round progress.
+            store: Held source snapshot for prefills, or None after backfill.
+
+        Returns:
+            The retained aggregate buckets for a one-second series.
+        """
+        if interval != "1s":
+            return []
+        trade_start_ms = (
+            data_start_ms
+            if data_start_ms is not None
+            else (candles[0].open_time if candles else None)
+        )
+        trade_end_ms = (
+            data_end_ms
+            if data_end_ms is not None
+            else (candles[-1].close_time if candles else None)
+        )
+        write_status(
+            "load_agg_trades_started",
+            symbol_count_requested=len(selected),
+            completed_symbol_count=len(metrics),
+            current_symbol=item.symbol,
+            current_symbol_index=selected_index,
+            start_ms=trade_start_ms,
+            end_ms=trade_end_ms,
+        )
+        query = dict(
+            symbol=item.symbol,
+            market_type=market_type,
+            bucket_ms=interval_milliseconds(interval),
+            start_ms=trade_start_ms,
+            end_ms=trade_end_ms,
+        )
+        if store is None:
+            buckets = fetch_aggregate_trade_buckets_for_window(
+                db_path=paths.market_db_path, **query
+            )
+        else:
+            buckets = store.fetch_agg_trade_buckets(**query)
+        write_status(
+            "load_agg_trades_complete",
+            symbol_count_requested=len(selected),
+            completed_symbol_count=len(metrics),
+            current_symbol=item.symbol,
+            current_symbol_index=selected_index,
+            agg_trade_bucket_count=len(buckets),
+            trade_tape_available=bool(buckets),
+        )
+        return buckets
+
     for selected_index, item in enumerate(selected, start=1):
         write_status(
             "symbol_started",
@@ -4483,6 +4546,10 @@ def build_round_evidence(
                         start_ms=data_start_ms,
                         end_ms=data_end_ms,
                     )
+                    if candles:
+                        agg_trade_buckets = load_trade_buckets(
+                            candles, item, selected_index, store=store
+                        )
             if not candles:
                 candles = fetch_full_history(
                     client,
@@ -4495,34 +4562,8 @@ def build_round_evidence(
                     start_ms=data_start_ms,
                     end_ms=data_end_ms,
                 )
-            if str(interval) == "1s":
-                trade_start_ms = data_start_ms if data_start_ms is not None else (candles[0].open_time if candles else None)
-                trade_end_ms = data_end_ms if data_end_ms is not None else (candles[-1].close_time if candles else None)
-                write_status(
-                    "load_agg_trades_started",
-                    symbol_count_requested=len(selected),
-                    completed_symbol_count=len(metrics),
-                    current_symbol=item.symbol,
-                    current_symbol_index=selected_index,
-                    start_ms=trade_start_ms,
-                    end_ms=trade_end_ms,
-                )
-                agg_trade_buckets = fetch_aggregate_trade_buckets_for_window(
-                    db_path=paths.market_db_path,
-                    symbol=item.symbol,
-                    market_type=market_type,
-                    bucket_ms=interval_milliseconds(interval),
-                    start_ms=trade_start_ms,
-                    end_ms=trade_end_ms,
-                )
-                write_status(
-                    "load_agg_trades_complete",
-                    symbol_count_requested=len(selected),
-                    completed_symbol_count=len(metrics),
-                    current_symbol=item.symbol,
-                    current_symbol_index=selected_index,
-                    agg_trade_bucket_count=len(agg_trade_buckets),
-                    trade_tape_available=bool(agg_trade_buckets),
+                agg_trade_buckets = load_trade_buckets(
+                    candles, item, selected_index, store=None
                 )
             write_status(
                 "load_candles_complete",

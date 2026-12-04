@@ -3228,3 +3228,32 @@ all 617 application modules matched the staged source in the wheel.
 | Source JUnit SHA-256 | `26ccf9a325ca9fe865685ca7908e3a87866a01d3856e4b99a73db18672fccb98` |
 | Wheel SHA-256 | `af9075e6dacd712ebd264d744f2993f5c895d05f75b96e64e58a8475fd93a0ec` |
 | Sdist SHA-256 | `0fee0c91b960e263b94c4edd0b06147ed013b9e993bcbfb966b865711d03b143` |
+
+## Keep prefilled trade buckets in the candle snapshot
+
+The one-second prefilled round loads aggregate trade buckets before
+releasing the SQLite snapshot used for archive admission and candles.
+The same loader reports the selected bucket window and discovers new
+retained tape after an allowed backfill.
+
+1. Replace both a candle and an aggregate trade from another writer
+   after the archive check. Verify fitting receives the original
+   candle and trade bucket. Query again after fitting begins and check
+   that the replacement trade is visible.
+2. Start a round with missing storage and allow a synthetic backfill.
+   Verify that it receives the committed candle and its bucket, including
+   the exact retained taker notional.
+
+The parent used the replacement trade bucket with the original candle.
+The final scope passed 222 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel, with zero failures,
+errors or skips. All 15 measured application lines had coverage and
+all 617 application modules matched staged source in the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Optimization evidence Git blob | `c8b0cdd7bf25b008e248ace3c428951e90459266` |
+| Baseline round JUnit SHA-256 | `c3e00749d6c5674e98e9b4530d673af4904d9c73d0dd0281dec116a4733a65bf` |
+| Source JUnit SHA-256 | `2a0cccefa6cf70aaa26736a564f8b2570c894129d5352d3ea7b9eaffb67bb437` |
+| Wheel SHA-256 | `b1a7f6588c8ac9feb3d102bbb795213d83f0b5e88a02b5f99d8ee32af27ea009` |
+| Sdist SHA-256 | `1b5b770f4bd52aa3d314cbdd24096ecf796714f328ced7e1f3905ffd59f90747` |
