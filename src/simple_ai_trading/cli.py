@@ -126,7 +126,12 @@ from .config import (
     save_runtime,
     save_strategy,
 )
-from .dashboard import DashboardSnapshot, load_artifact_preview, render_dashboard
+from .dashboard import (
+    DASHBOARD_ARTIFACT_LIMIT,
+    DashboardSnapshot,
+    load_artifact_preview,
+    render_dashboard,
+)
 from . import data_workflows
 from .data_coverage import (
     DataCoverageReport,
@@ -1346,6 +1351,14 @@ def _show_account_overview() -> int:
 
 
 def _dashboard_snapshot(*, with_account: bool) -> DashboardSnapshot:
+    """Read the operator dashboard's settings and visible artifact summaries.
+
+    Args:
+        with_account: Include the current account overview when requested.
+
+    Returns:
+        The local dashboard snapshot with up to the displayed number of artifacts.
+    """
     runtime = load_runtime()
     strategy = load_strategy()
     notes = [
@@ -1355,7 +1368,10 @@ def _dashboard_snapshot(*, with_account: bool) -> DashboardSnapshot:
     return DashboardSnapshot(
         runtime=runtime.public_dict(),
         strategy=strategy.asdict(),
-        artifacts=[_artifact_summary(path) for path in _recent_artifacts()],
+        artifacts=[
+            _artifact_summary(path)
+            for path in _recent_artifacts(limit=DASHBOARD_ARTIFACT_LIMIT)
+        ],
         account_lines=_account_overview_lines(runtime)
         if with_account
         else ["Run Account balances after Connect to fetch balances."],

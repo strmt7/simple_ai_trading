@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -60,6 +61,25 @@ def test_load_artifact_preview_handles_unreadable_and_valid_json(tmp_path) -> No
     invalid.write_text("{bad", encoding="utf-8")
     assert load_artifact_preview(valid).startswith("valid.json command=backtest")
     assert load_artifact_preview(invalid) == "invalid.json [unreadable]"
+
+
+def test_load_artifact_preview_reports_decoder_recursion(tmp_path, monkeypatch) -> None:
+    report = tmp_path / "older-backtest.json"
+    depth = 20_000
+    retained = '{"ignored":' + "[" * depth + "null" + "]" * depth + "}"
+    report.write_text(retained, encoding="utf-8")
+
+    def nesting_limit(document):
+        assert document == retained
+        raise RecursionError("synthetic JSON decoder recursion limit")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.dashboard.json",
+        SimpleNamespace(loads=nesting_limit, JSONDecodeError=json.JSONDecodeError),
+    )
+
+    assert load_artifact_preview(report) == "older-backtest.json [unreadable]"
+    assert report.read_text(encoding="utf-8") == retained
 
 
 @pytest.mark.parametrize("runtime", [None, [], "unexpected", 123])

@@ -6,8 +6,9 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Mapping, Sequence
 
-from .positions import OpenPosition, PositionsStore, bot_ownership_rejection_reason
+from .assets import SUPPORTED_MAJOR_QUOTE_ASSETS
 from .binance_account_validation import account_quantity_rejection
+from .positions import OpenPosition, PositionsStore, bot_ownership_rejection_reason
 from .types import RuntimeConfig
 
 
@@ -163,18 +164,49 @@ def _exposures_from_spot_account(
     return exposures
 
 
+def _spot_quote_scope_rejection(runtime: RuntimeConfig) -> str | None:
+    if (
+        runtime.market_type == "spot"
+        and runtime.quote_asset not in SUPPORTED_MAJOR_QUOTE_ASSETS
+    ):
+        return "spot_reconciliation_quote_unsupported"
+    return None
+
+
+def _project_exchange_exposures(
+    account: Mapping[str, object], runtime: RuntimeConfig, symbols: set[str]
+) -> list[ExchangeExposure]:
+    if runtime.market_type == "futures":
+        return _exposures_from_futures_account(account, symbols)
+    return _exposures_from_spot_account(account, symbols, runtime.quote_asset)
+
+
 def exchange_exposures_from_account(
     account: Mapping[str, object],
     runtime: RuntimeConfig,
     local_positions: Sequence[OpenPosition],
 ) -> list[ExchangeExposure]:
-    rejection = account_quantity_rejection(account, runtime.market_type)
+    """Project a supplied Binance account snapshot onto the selected position scope.
+
+    Args:
+        account: Account balances for Spot or position quantities for futures.
+        runtime: Market, primary symbol, universe and configured quote asset.
+        local_positions: Retained positions whose symbols also need comparison.
+
+    Returns:
+        The nonzero selected exchange exposures in asset quantities.
+
+    Raises:
+        ValueError: The account or the Spot quote scope cannot establish exposure.
+    """
+    rejection = account_quantity_rejection(
+        account, runtime.market_type
+    ) or _spot_quote_scope_rejection(runtime)
     if rejection is not None:
         raise ValueError(rejection)
-    symbols = _symbol_set(runtime, local_positions)
-    if runtime.market_type == "futures":
-        return _exposures_from_futures_account(account, symbols)
-    return _exposures_from_spot_account(account, symbols, runtime.quote_asset)
+    return _project_exchange_exposures(
+        account, runtime, _symbol_set(runtime, local_positions)
+    )
 
 
 def _aggregate_local(positions: Sequence[OpenPosition]) -> dict[tuple[str, str], float]:
@@ -193,10 +225,6 @@ def _aggregate_exchange(exposures: Sequence[ExchangeExposure]) -> dict[tuple[str
     return totals
 
 
-def _account_payload_rejection(account: object, runtime: RuntimeConfig) -> str | None:
-    return account_quantity_rejection(account, runtime.market_type)
-
-
 def reconcile_account_positions(
     account: object,
     runtime: RuntimeConfig,
@@ -204,6 +232,21 @@ def reconcile_account_positions(
     *,
     quantity_tolerance: float = 1e-8,
 ) -> ReconciliationReport:
+    """Compare owned local positions with a supplied account snapshot.
+
+    Args:
+        account: Account snapshot for the selected market supplied by the caller.
+        runtime: Market, quote and universe used to project the snapshot.
+        store: Original position store to inspect.
+        quantity_tolerance: Nonnegative difference threshold in asset units.
+
+    Returns:
+        A reconciliation report with exposure, ownership and inventory diagnostics.
+        Unsupported Spot quote scopes are reported as mismatches.
+
+    Raises:
+        ValueError: The quantity tolerance is outside its contract.
+    """
     if (
         isinstance(quantity_tolerance, bool)
         or not isinstance(quantity_tolerance, (int, float))
@@ -224,13 +267,13 @@ def reconcile_account_positions(
             unverified_live_positions.append((position, reason))
         else:
             verified_live_positions.append(position)
-    account_rejection = _account_payload_rejection(account, runtime)
-    account_mapping: Mapping[str, object] = (
-        account if isinstance(account, Mapping) else {}
-    )
+    account_rejection = account_quantity_rejection(account, runtime.market_type)
+    scope_rejection = _spot_quote_scope_rejection(runtime)
+    symbols = _symbol_set(runtime, open_positions)
+    comparable = account_rejection is None and scope_rejection is None
     exposures = (
-        exchange_exposures_from_account(account_mapping, runtime, open_positions)
-        if account_rejection is None
+        _project_exchange_exposures(account, runtime, symbols)
+        if comparable and isinstance(account, Mapping)
         else []
     )
     local = _aggregate_local(verified_live_positions)
@@ -238,7 +281,7 @@ def reconcile_account_positions(
     # A comparison requires usable inventory on both sides.
     keys = (
         []
-        if account_rejection is not None or ledger_integrity_errors
+        if not comparable or ledger_integrity_errors
         else sorted(set(local) | set(exchange))
     )
     mismatches: list[ReconciliationMismatch] = []
@@ -262,6 +305,17 @@ def reconcile_account_positions(
             difference=0.0,
             reason=f"account_payload_invalid:{account_rejection}",
         ))
+    if scope_rejection is not None:
+        mismatches.append(
+            ReconciliationMismatch(
+                symbol=str(runtime.symbol).upper(),
+                side="UNKNOWN",
+                local_qty=0.0,
+                exchange_qty=0.0,
+                difference=0.0,
+                reason=scope_rejection,
+            )
+        )
     for symbol, side in keys:
         local_qty = local.get((symbol, side), 0.0)
         exchange_qty = exchange.get((symbol, side), 0.0)
@@ -315,6 +369,8 @@ def reconcile_account_positions(
     )
     if account_rejection is not None:
         warnings.append(account_rejection)
+    if scope_rejection is not None:
+        warnings.append(scope_rejection)
     external_exposure_count = sum(
         1
         for mismatch in mismatches
@@ -325,11 +381,10 @@ def reconcile_account_positions(
         for mismatch in mismatches
         if mismatch.reason == "local_position_without_exchange_exposure"
     ) + len(unverified_live_positions)
-    symbols_checked = sorted(_symbol_set(runtime, open_positions))
     return ReconciliationReport(
         ok=not mismatches,
         market_type=runtime.market_type,
-        symbols_checked=symbols_checked,
+        symbols_checked=sorted(symbols),
         local_open_count=len(open_positions),
         local_live_open_count=len(live_positions),
         local_paper_open_count=len(paper_positions),

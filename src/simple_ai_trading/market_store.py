@@ -2129,7 +2129,8 @@ class MarketDataStore:
             market_type: Market type associated with the limits.
 
         Returns:
-            The retained limit fields, or None when the series is empty.
+            The retained limit fields, or None when the latest observation
+            is missing or its JSON payload cannot be decoded as an object.
         """
         row = self.connect().execute(
             """
@@ -2143,7 +2144,10 @@ class MarketDataStore:
         ).fetchone()
         if row is None:
             return None
-        payload = json.loads(str(row["payload_json"]))
+        try:
+            payload = json.loads(str(row["payload_json"]))
+        except (ValueError, RecursionError):
+            return None
         return payload if isinstance(payload, dict) else None
 
     def begin_archive_file(

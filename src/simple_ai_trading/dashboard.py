@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 
+DASHBOARD_ARTIFACT_LIMIT = 3
+
+
 @dataclass(frozen=True)
 class DashboardSnapshot:
     runtime: dict[str, Any]
@@ -67,7 +70,7 @@ def _strategy_lines(strategy: dict[str, Any]) -> list[str]:
 
 
 def _artifact_lines(artifacts: list[str]) -> list[str]:
-    return (artifacts[:3] if artifacts else []) or [
+    return (artifacts[:DASHBOARD_ARTIFACT_LIMIT] if artifacts else []) or [
         "No recent artifacts found under data/."
     ]
 
@@ -77,6 +80,15 @@ def _account_lines(lines: list[str]) -> list[str]:
 
 
 def render_dashboard(snapshot: DashboardSnapshot, *, width: int = 72) -> str:
+    """Format one operator dashboard snapshot for the terminal.
+
+    Args:
+        snapshot: Runtime, strategy, account and artifact summaries.
+        width: Target terminal width in text columns.
+
+    Returns:
+        The wrapped session, model, account and recent-artifact sections.
+    """
     sections = [
         _section(
             "Session",
@@ -91,9 +103,17 @@ def render_dashboard(snapshot: DashboardSnapshot, *, width: int = 72) -> str:
 
 
 def load_artifact_preview(path: Path) -> str:
+    """Read the local report fields shown in an artifact list.
+
+    Args:
+        path: UTF-8 JSON report on the local filesystem.
+
+    Returns:
+        A formatted report summary or an unreadable or invalid-shape marker.
+    """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+    except (OSError, RecursionError, TypeError, ValueError):
         return f"{path.name} [unreadable]"
     if not isinstance(payload, dict):
         return f"{path.name} [non-object]"

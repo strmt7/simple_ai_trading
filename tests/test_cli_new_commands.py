@@ -466,6 +466,35 @@ def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, cap
     assert "exchange_exposure_without_local_position" in out
 
 
+def test_command_reconcile_reports_unsupported_spot_quote(
+    monkeypatch, capsys, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    closed = []
+
+    class Client:
+        session = SimpleNamespace(close=lambda: closed.append(True))
+
+        def get_account(self):
+            return {"balances": [{"asset": "BTC", "free": "0.2", "locked": "0.05"}]}
+
+    runtime = RuntimeConfig(
+        market_type="spot", quote_asset="EUR", api_key="k", api_secret="s"
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: Client())
+    output = tmp_path / "reconciliation.json"
+    args = argparse.Namespace(json=True, output=output, quantity_tolerance=1e-8)
+
+    assert cli.command_reconcile(args) == 2
+
+    visible = json.loads(capsys.readouterr().out)
+    assert visible == json.loads(output.read_text(encoding="utf-8"))
+    assert not visible["ok"]
+    assert visible["mismatches"][0]["reason"] == "spot_reconciliation_quote_unsupported"
+    assert closed == [True]
+
+
 # --------------------------------------------------------------------------- #
 # ai-review
 # --------------------------------------------------------------------------- #

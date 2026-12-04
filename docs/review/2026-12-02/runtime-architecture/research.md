@@ -605,3 +605,27 @@ epoch and uses a calendar string only when Python can represent it.
 | Primary source captured December 4 | HTTP | Retained response SHA-256 |
 | --- | --- | --- |
 | Python 3.14 datetime and timedelta reference | 200 | `7eb615c0eedb0d2c6648dc9864e30a098e782c3ba14075442cc2c0e8be731a62` |
+
+## JSON decoder behavior across supported Python versions
+
+CPython 3.14 release notes record the removal of the undocumented C
+recursion-limit identifiers introduced in Python 3.13. The application
+handles a decoder recursion error as an unreadable local observation.
+The regression injects that error so it exercises the same boundary
+on each supported interpreter through the application's public preview.
+[CPython 3.14 C API changes](https://docs.python.org/3.14/whatsnew/3.14.html#c-api-changes)
+
+A local object containing 20,000 levels of nested arrays raised
+`RecursionError` on Python 3.11.18 and 3.13.5. Python 3.14.10
+decoded the object in the same probe. These observations establish
+the decoder behavior of those tested builds.
+[Python JSON decoder reference](https://docs.python.org/3.14/library/json.html#json.loads)
+
+| Verification artifact | Value |
+| --- | --- |
+| Capture date and native HTTP result | December 4, 2026, HTTP 200 |
+| Crawl4AI provider | `0.9.5+flitzzip.portable2` at `faec51ccacfba6fbe65bcc037a8767de1cb39cf7` |
+| Native result SHA-256 | `abd517855648bc8c483169eedda8c2defaeceb0b7992df2278a516ada278f769` |
+| Capture receipt SHA-256 | `f7b888ab5a15c614493ecf8f30cd5bc1537d1ec2dfdf435e206edd0f0eaa5a23` |
+| Extracted Markdown SHA-256 | `a830bd99bfc4f7c37403a9122ff43cdbf8a39ace57086fa116d197fb949d02f3` |
+| Local decoder observations SHA-256 | `739d0a53adf613e6f14de1201d7dd258dc9c2ca57ac0bd451d877124f4ac0d23` |

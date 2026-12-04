@@ -529,3 +529,47 @@ value lacked a return or yield section.
 | Ordered Python source manifest | `08e0cacf817d536e66b2fe04f899507e633908e82145d602aeac71cd2e554f1e` |
 | Ordered eager local import edges | `12a5bfa45a1c32b97ce0a75b1e20b4d8073ff416299c75e47c6fa14666fe2cba` |
 | Public function and method documentation inventory | `528257f0ec1f02236e833dea50a27560afb8e93675e0fcf893a3d4163696c127` |
+
+## Hosted verification after replay, profile and feature refactors
+
+GitHub's Linux job for `fa04eafdf01767680e4e5a98648a75c84911cf3e`
+recorded 12,797 passes, 99 skips, eight original-input failures and
+zero errors. The failed identities match the local CPU run. All
+16 changed executable lines had coverage. Its locked wheel smoke
+passed. The Windows job reached the installed continuity probes and
+failed during final scratch removal. The next Windows job completed
+that step and the later regression stages.
+[Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47428559190/job/145377940003) · [Locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47428559190/job/145377940624) · [Windows cleanup verification](../release-distribution-identity/source-parity.md#remove-candidate-installations-after-transient-windows-locks)
+
+| Verification artifact | Value |
+| --- | --- |
+| Exact failed case identities SHA-256 | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Hosted result artifact | `15894765343` |
+| Hosted result artifact SHA-256 | `6076cbe7b784e0c472b6fe41a06f644510d5b34417b3e970b64c035304485443` |
+
+## CPU verification after profile, scoring and candidate cleanup changes
+
+Source Python 3.13 at `5f7cc96c3eac17572045af58cf4ca70bbc2727f5` completed 12,863 cases across
+1,013 test paths and eight groups. It recorded 12,775 passes, 80 skips,
+eight original-input failures and zero errors. The eight failed identities
+and the ordered test paths match the preceding local checkpoint. The
+generated Windows command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/5f7cc96c3eac17572045af58cf4ca70bbc2727f5)
+
+Locked Python 3.11.18 compiled 2,221 files
+containing 1,090,930 Python lines. Its eager import
+inventory counted 617 application
+modules and 2,441 edges with zero unresolved
+targets or cycles. The public inventory counted 5,014 functions and
+methods across 610 modules. Of those, 3,222 lacked docstrings, 2,840
+with inputs lacked an argument section and 4,122 with an annotated
+value lacked a return or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `bbaa71eba2a00c4e080b18c17b6998ab570d777247a3dcf40972b40481339c34` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `158587bee83e8e6ec8097d778a67f92a34d094b1a03638aac2f9866e5bfe2a08` |
+| Ordered Python source manifest | `a4b17054f147bc41b475010a654d7982f6e00d97e3d9e93fc125bc58e515ff01` |
+| Ordered eager local import edges | `12a5bfa45a1c32b97ce0a75b1e20b4d8073ff416299c75e47c6fa14666fe2cba` |
+| Public function and method documentation inventory | `d92b707a1f4c50bf7d21e0e14e1a862d31a99037c57acfdbb8e1b047d46d59bd` |

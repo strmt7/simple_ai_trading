@@ -3880,3 +3880,135 @@ still requires the Windows candidate job.
 | `tools/smoke_windows_beta_bundle.py` 544–849 | `2ca233dff47cbd01e695433dca2cf320ce68d7f0` | The old install is inside owned scratch, and the probe rechecks the original state after switching versions. Scoped removals retry the observed Windows errors within a fixed budget. | Run the successful native job through teardown and repeat on a physical release host. |
 
 [Profile replay](#normalize-merged-runtime-profiles-in-one-pass) · [Threshold-scoring verification](../../2026-12-04/market-coverage-evidence/review.md#score-threshold-candidates-using-the-known-evaluation-span) · [Candidate removal verification](../release-distribution-identity/source-parity.md#remove-candidate-installations-after-transient-windows-locks)
+
+## Share the supported symbol registry
+
+The default Spot universe and the USDC and USDT lookups use one
+immutable registry constructed from the supported BTC, ETH and SOL
+bases. Quote suffixes are ordered once. Public symbol helpers
+document format, fallback, order and output units.
+
+Compare normalized lookups across the supported quotes, unsupported
+quotes, mixed separators and missing symbols. Preserve ordinary
+runtime profile outputs and market-universe selection. The 187
+ordered lookup cases matched. In five CPU samples of 72,000 lookups
+and 72,000 suffix checks each, median CPU time went from 93.906 ms
+to 42.992 ms.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Asset utility Git blob | `d016e4cd18eecfb219ee7c232e6d02f179c571d5` |
+| Ordered symbol lookup parity SHA-256 | `60156e473f9c67028aa3a5235e3a9cfd04a16a849b4ec8ca7e615392493dbb55` |
+
+## Report an unsupported Spot reconciliation scope
+
+An unsupported configured quote previously removed all supported
+pairs from the Spot balance projection. A valid supplied BTC balance
+and empty local ledger could therefore show a successful flat
+reconciliation. The exchange projection now requires a recognized
+Spot quote. The reconciliation report records
+`spot_reconciliation_quote_unsupported` and marks the comparison
+unavailable. Account payload validity remains a separate diagnostic.
+The report validates the supplied quantity population and builds its
+symbol set once.
+
+1. Set an unsupported quote in an isolated profile and supply a
+   synthetic nonzero BTC balance. Verify the projection refuses the
+   scope and the CLI returns a mismatch report with exit code 2.
+2. Repeat with USDC and USDT, malformed balance rows and futures
+   positions. Verify the recognized scopes retain their prior amounts,
+   reasons and ownership diagnostics.
+3. Compare the same report through the installed CLI. Keep the source
+   snapshot and the local position files available for review.
+
+The previous source failed all three added regressions. All 128
+ordered Spot and futures reports for the comparison scopes matched.
+In five CPU samples of 150 synthetic Spot snapshots with 251 balance
+rows each, median CPU time went from 173.685 ms to 92.535 ms.
+The combined symbol and reconciliation scope passed 60 tests each
+on source Python 3.13, locked Python 3.11 and installed Python 3.14.
+All 26 changed executable lines had coverage. The package archives
+agreed on 617 application modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Reconciliation Git blob | `5993d2a4c7617fb95963a7afc031c27bc1bd576a` |
+| Ordered account report parity SHA-256 | `8d875df978eac98acbd68a4e0900a5049cb583ec70abd311c7c38d2e3848e125` |
+| Baseline regression JUnit SHA-256 | `2f6e0eb2fac87ae9eca9d8a4a936c74df56e22f3c160956e76865264e98e5145` |
+| Combined source JUnit SHA-256 | `1cf37f6578be8d3ab9d7c08e92f8a29a59af455783f7e02d1f68e6781c591421` |
+| Combined locked JUnit SHA-256 | `fa2a52e53a198b715dd0bb11b10bbff3d50de26b50aecdf02b126c9bd836943d` |
+| Combined installed JUnit SHA-256 | `20c9aeee5c7cc72f2e0612843d7f5e5eff4d5b6bd212b5d7382eb0fa89aea413` |
+| Combined wheel SHA-256 | `8da793579bd8a012fbb2fd7f7e1f57b37f6b5956cde86272221ce88134773831` |
+| Combined source distribution SHA-256 | `367a7307ab7339218236e98a5c41eeb106f22da9715e4df16d644e57164760db` |
+
+## Read only visible dashboard reports
+
+The dashboard and its snapshot reader share the three-report display
+limit. The menu reads the newest three report bodies when eight are
+available. The dedicated artifact list retains its existing limit.
+An artifact whose decoder raises a recursion error appears as unreadable.
+The original file remains available for review.
+
+1. Put eight reports in the local directory with distinct modification
+   times. Open the normal menu dashboard and verify it reads the three
+   displayed summaries in newest-first order.
+2. Inject a decoder recursion error while reading a retained report.
+   Confirm the dashboard stays available and the report bytes remain.
+   Exercise the error handler on each installed Python version.
+3. Use the dedicated recent-artifact list and verify that it retains its
+   ordinary separate listing behavior.
+   [Cross-version decoder evidence](research.md#json-decoder-behavior-across-supported-python-versions)
+
+Both regressions failed on the previous source. The first installed
+Python 3.14 rehearsal exposed a version-specific test assumption
+about decoder depth. The revised regression injects the failure and
+passes on Python 3.11, 3.13 and 3.14.
+
+## Preserve an unreadable API budget snapshot
+
+The local budget reader classifies an undecodable newest SQLite
+snapshot as unavailable. It leaves both the damaged row and any older
+valid rows in place. Cached-only reporting returns an empty JSON
+object when no usable current snapshot exists. An explicit refresh
+skips the cached read and uses its new response or returns its
+ordinary refresh error.
+
+1. Seed an older valid snapshot and a newer row with malformed or
+   deeply nested JSON. Run cached-only reporting and verify it returns
+   no current counts and performs no refresh.
+2. Check that both stored payloads remain byte-identical.
+3. Exercise explicit refresh with a synthetic provider response.
+   Confirm it never reads the previous cache and reports the new
+   budget. Keep the existing stale-cache fallback on automatic refresh.
+
+All three new budget regressions failed on the previous source.
+The combined profile, symbol, reconciliation, dashboard and budget
+scope passed 155 tests each on source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 36 changed executable lines
+had coverage. The wheel and source archives agreed on 617 application
+modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Dashboard module Git blob | `6c158c2530c0e901fbb3fc4e2eafa88fcf27df17` |
+| CLI module Git blob | `b460f27995cd9e0aae6efde22ad7c9089e07dc73` |
+| Budget CLI Git blob | `06979029ad0d3d4d61cb73b3d9e14ce03318b449` |
+| Market store Git blob | `d326ead2d871e369486083ea9098bc8ca3332d2a` |
+| Combined source JUnit SHA-256 | `8cb563e39ac95a6e574bdf2265da3e5d9f9c924efb08624834dfc6d67798f350` |
+| Combined locked JUnit SHA-256 | `48d88b1972162119ad6581d07f33585c90148cfe231fb88c3bccfb8d5afd9353` |
+| Combined installed JUnit SHA-256 | `e6ced8ec591ae36643811d03d30e502e640c26cf4298e188d4a25a5d4dd556cf` |
+| Combined wheel SHA-256 | `0527f1d1d13bfea9b89a303f12885ee9970a9c638a4f4a558d90c68e26607318` |
+| Combined source distribution SHA-256 | `dc8dce754d6151e8218b4224b411603bfbceb4589177debcb1f5fdafd0ab6429` |
+
+## Operator diagnostics source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/assets.py` 1–222 | `d016e4cd18eecfb219ee7c232e6d02f179c571d5` | Normalization and immutable quote lookups preserve asset order and defaults. The comparison covers 187 symbol/quote combinations. |
+| `src/simple_ai_trading/reconciliation.py` 166–400 | `5993d2a4c7617fb95963a7afc031c27bc1bd576a` | The quantity validator runs once per report. Unsupported Spot quotes block the exposure comparison with an explicit scope reason. The CLI regression exercises the normal report publication path. |
+| `src/simple_ai_trading/dashboard.py` 82–129 | `6c158c2530c0e901fbb3fc4e2eafa88fcf27df17` | A local report receives a preview or a bounded unavailable label. The decoder-failure rehearsal checks the retained file bytes. |
+| `src/simple_ai_trading/cli.py` 1353–1381 | `b460f27995cd9e0aae6efde22ad7c9089e07dc73` | The menu gathers only the displayed report summaries in newest-first order. |
+| `src/simple_ai_trading/api_budget_cli.py` 21–164 | `06979029ad0d3d4d61cb73b3d9e14ce03318b449` | Cached-only reports stay local. Explicit refresh skips cache loading. Automatic refresh retains its prior fallback policy. |
+| `src/simple_ai_trading/market_store.py` 2120–2152 | `d326ead2d871e369486083ea9098bc8ca3332d2a` | Unavailable or undecodable newest budget data returns no sample. The read-only regression retains the original SQLite payloads. |
+
+[Symbol verification](#share-the-supported-symbol-registry) · [Scope verification](#report-an-unsupported-spot-reconciliation-scope) · [Dashboard verification](#read-only-visible-dashboard-reports) · [Budget verification](#preserve-an-unreadable-api-budget-snapshot)

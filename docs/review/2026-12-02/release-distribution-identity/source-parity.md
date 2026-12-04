@@ -370,7 +370,11 @@ The previous implementation failed three simulated Windows smoke cases
 with the injected denial. The updated local source Python 3.13 and
 locked Python 3.11 scopes each passed 19 cases. All 21 changed
 executable lines had coverage. These local results exercise injected
-errors. The native candidate job remains the platform acceptance step.
+errors. The next hosted Windows candidate at `5f7cc96c` completed
+portable installation and teardown, terminal regression, owned-order
+recovery and Polymarket Stop checks. Physical workstation acceptance
+remains open.
+[Verified Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47432780620/job/145392854571)
 
 | Verification artifact | Digest |
 | --- | --- |

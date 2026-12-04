@@ -2236,6 +2236,74 @@ def test_api_budget_refresh_survives_an_unreadable_cache(
     assert db.read_bytes() == damaged
 
 
+@pytest.mark.parametrize("damage", ["invalid-json", "nested-array"])
+def test_api_budget_cached_only_skips_the_unusable_latest_snapshot(
+    tmp_path: Path, monkeypatch, capsys, damage
+) -> None:
+    db = tmp_path / "market.sqlite"
+    broken = (
+        "{broken" if damage == "invalid-json" else "[" * 20_000 + "null" + "]" * 20_000
+    )
+    with MarketDataStore(db) as store:
+        store.insert_api_rate_limit_snapshot(
+            "binance", "spot", {"generated_at_ms": 1}, ts_ms=1
+        )
+        store.insert_api_rate_limit_snapshot(
+            "binance", "spot", {"generated_at_ms": 2}, ts_ms=2
+        )
+        conn = store.connect()
+        conn.execute(
+            "UPDATE api_rate_limit_snapshots SET payload_json = ? WHERE ts_ms = 2",
+            (broken,),
+        )
+        conn.commit()
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+
+    def unexpected_refresh(*_args):
+        pytest.fail("cached-only budget reporting attempted a refresh")
+
+    monkeypatch.setattr(api_budget_cli, "_refresh_report", unexpected_refresh)
+    args = argparse.Namespace(db=db, cached_only=True, json=True)
+
+    assert cli.command_api_budget(args) == 0
+    assert json.loads(capsys.readouterr().out) == {}
+    with MarketDataStore(db, read_only=True) as store:
+        retained = (
+            store.connect()
+            .execute("SELECT payload_json FROM api_rate_limit_snapshots ORDER BY ts_ms")
+            .fetchall()
+        )
+    assert [row["payload_json"] for row in retained] == [
+        '{"generated_at_ms": 1}',
+        broken,
+    ]
+
+
+def test_explicit_api_budget_refresh_skips_reading_the_cache(
+    tmp_path, monkeypatch, capsys
+):
+    db = tmp_path / "market.sqlite"
+    fresh = {"generated_at_ms": 10, "lines": [], "status": "ok"}
+    observations = []
+
+    def unexpected_read(*_args):
+        pytest.fail("explicit budget refresh read the old cache")
+
+    def refresh(runtime, market, path):
+        observations.append((runtime.market_type, market, path))
+        return SimpleNamespace(asdict=lambda: fresh)
+
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(api_budget_cli, "read_api_budget_cache", unexpected_read)
+    monkeypatch.setattr(api_budget_cli, "_refresh_report", refresh)
+
+    assert (
+        cli.command_api_budget(argparse.Namespace(db=db, refresh=True, json=True)) == 0
+    )
+    assert json.loads(capsys.readouterr().out) == fresh
+    assert observations == [("spot", "spot", db)]
+
+
 def test_command_api_budget_auto_refreshes_stale_cache(
     tmp_path, monkeypatch, capsys
 ) -> None:

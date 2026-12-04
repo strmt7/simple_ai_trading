@@ -21,7 +21,7 @@ from .types import RuntimeConfig
 def read_api_budget_cache(
     db_path: str | Path, market_type: str
 ) -> dict[str, object] | None:
-    """Read the most recent usable retained budget sample for a market.
+    """Read the latest retained budget sample for a market when usable.
 
     Args:
         db_path: Existing SQLite market-data path.
@@ -123,7 +123,7 @@ def command_api_budget(
     market_type = getattr(args, "market", None) or runtime.market_type
     db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
     report: ApiBudgetReport | Mapping[str, object] | None
-    cached = read_api_budget_cache(db_path, market_type)
+    cached = None if force_refresh else read_api_budget_cache(db_path, market_type)
     max_age_seconds = max(60, min(120, int(getattr(args, "max_age_seconds", 90) or 90)))
     should_refresh = force_refresh or (
         not cached_only
@@ -138,7 +138,7 @@ def command_api_budget(
         try:
             report = _refresh_report(runtime, market_type, db_path)
         except (BinanceAPIError, OSError, ValueError) as exc:
-            if cached is None or force_refresh:
+            if cached is None:
                 print(f"API budget refresh failed: {exc}", file=sys.stderr)
                 return 2
             print(

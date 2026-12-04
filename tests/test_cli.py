@@ -1280,6 +1280,35 @@ def test_recent_artifacts_survives_removal_after_observing_a_file(
     assert _artifact_summary(retained).startswith("retained.json command=json")
 
 
+def test_dashboard_reads_only_the_displayed_report_previews(tmp_path, monkeypatch):
+    import os
+    from simple_ai_trading import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    reports = tmp_path / "data"
+    reports.mkdir()
+    for index in range(8):
+        path = reports / f"report-{index}.json"
+        path.write_text('{"command":"backtest"}', encoding="utf-8")
+        os.utime(path, ns=(index * 1_000_000_000, index * 1_000_000_000))
+
+    previews = []
+    original_preview = cli._artifact_summary
+
+    def read_preview(path):
+        previews.append(path.name)
+        return original_preview(path)
+
+    monkeypatch.setattr(cli, "_artifact_summary", read_preview)
+
+    dashboard = cli._menu_dashboard_snapshot()
+
+    assert previews == ["report-7.json", "report-6.json", "report-5.json"]
+    assert "report-7.json" in dashboard and "report-5.json" in dashboard
+    assert "report-4.json" not in dashboard
+
+
 def test_show_recent_artifacts_handles_empty_and_populated(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setattr("simple_ai_trading.cli._recent_artifacts", lambda: [])
     assert _show_recent_artifacts() == 0

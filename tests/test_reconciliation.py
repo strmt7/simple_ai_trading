@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from simple_ai_trading import reconciliation
 from simple_ai_trading.positions import OpenPosition, PositionsStore
 from simple_ai_trading.reconciliation import exchange_exposures_from_account, reconcile_account_positions
 from simple_ai_trading.types import RuntimeConfig
@@ -216,6 +217,52 @@ def test_reconcile_rejects_malformed_spot_account_payload(tmp_path: Path) -> Non
     assert report.invalid_account_payload_count == 1
     assert report.warnings == ["spot_balances_missing_or_not_list"]
     assert report.mismatches[0].reason == "account_payload_invalid:spot_balances_missing_or_not_list"
+
+
+def test_spot_reconciliation_rejects_an_unsupported_quote_scope(tmp_path: Path) -> None:
+    store = PositionsStore(tmp_path)
+    runtime = RuntimeConfig(market_type="spot", quote_asset="EUR")
+    account = {"balances": [{"asset": "BTC", "free": "0.1", "locked": "0.05"}]}
+
+    with pytest.raises(ValueError, match="spot_reconciliation_quote_unsupported"):
+        exchange_exposures_from_account(account, runtime, [])
+
+    result = reconcile_account_positions(account, runtime, store)
+
+    assert not result.ok
+    assert result.exchange_exposures == []
+    assert result.external_exchange_exposure_count == 0
+    assert result.invalid_account_payload_count == 0
+    assert [item.reason for item in result.mismatches] == [
+        "spot_reconciliation_quote_unsupported"
+    ]
+    assert result.warnings == ["spot_reconciliation_quote_unsupported"]
+
+
+def test_spot_reconciliation_uses_one_account_validation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = PositionsStore(tmp_path)
+    runtime = RuntimeConfig(market_type="spot", quote_asset="USDT")
+    account = {"balances": [{"asset": "BTC", "free": "0.125", "locked": "0.125"}]}
+    observations = []
+    validate = reconciliation.account_quantity_rejection
+
+    def record_validation(payload, market_type):
+        observations.append((payload, market_type))
+        return validate(payload, market_type)
+
+    monkeypatch.setattr(reconciliation, "account_quantity_rejection", record_validation)
+
+    report = reconcile_account_positions(account, runtime, store)
+
+    assert observations == [(account, "spot")]
+    assert report.symbols_checked == ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+    assert [(item.symbol, item.qty) for item in report.exchange_exposures] == [
+        ("BTCUSDT", 0.25)
+    ]
+    assert not report.ok
+    assert report.external_exchange_exposure_count == 1
 
 
 def test_reconcile_rejects_non_mapping_account_payload(tmp_path: Path) -> None:
