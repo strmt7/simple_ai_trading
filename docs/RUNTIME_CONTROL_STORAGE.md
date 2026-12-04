@@ -172,6 +172,14 @@ encoded size limit. Status reports malformed or oversized marker data as
 unavailable. Pause, Resume and startup preserve an unreadable original marker.
 Stop can still record a protective request in that profile.
 
+Local Pause and Resume compare the original marker before publishing
+their result. Stop completion compares the exact marker written when
+Stop began. Each new write gets a unique revision, including in a
+mode-less profile. A command that reports changed control preserves
+the newer marker. Use status to inspect its current state and any
+separately reported durable Binance result.
+[Competing local controls](review/2026-12-02/runtime-architecture/review.md#preserve-competing-legacy-autonomous-control)
+
 The Binance autonomous paper worker records a new control revision at each
 state change. It checks that revision after inference and again under the local
 interlock after the book read, before creating a paper order intent. A Pause

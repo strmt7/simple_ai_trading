@@ -612,6 +612,10 @@ Stop and verify that the competing marker remains byte-for-byte intact.
 Complete a Stop during Resume review and replace a Stop during reduction.
 Verify both newer revisions survive. Repeat during model plan preparation
 and cleanup, including a new Resume during a prepared opening.
+Repeat the competing Pause, Resume and Stop checks through the legacy
+autonomous CLI. Use identical timestamps and notes in a mode-less
+profile and a retained paper profile. Verify each operation reports
+the local marker separately from any durable controller action.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -625,6 +629,7 @@ report includes that committed close.
 · [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
 · [Paper marker scope](review/2026-12-02/runtime-architecture/review.md#scope-the-polymarket-paper-marker-to-paper-execution)
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)
+· [Legacy autonomous controls](review/2026-12-02/runtime-architecture/review.md#preserve-competing-legacy-autonomous-control)
 
 ## First workstation qualification
 

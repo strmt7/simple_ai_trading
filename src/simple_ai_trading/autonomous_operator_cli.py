@@ -16,6 +16,7 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousControlChanged,
     AutonomousControlUnavailable,
     AutonomousStopPending,
     default_paper_journal_path,
@@ -156,16 +157,41 @@ def command_autonomous(args: argparse.Namespace) -> int:
 _LOCAL_CONTROL_WRITE_FAILED = "Local control state could not be saved."
 
 
-def _write_local_control(control: AutonomousControl, state: str, *, note: str) -> bool:
+def _publish_local_control(
+    control: AutonomousControl,
+    state: str,
+    *,
+    note: str,
+    expected_marker: dict[str, object] | None = None,
+) -> dict[str, object] | None:
+    """Publish local state for an operator command and retain its marker.
+
+    Args:
+        control: Local marker for the selected autonomous profile.
+        state: Requested operator state.
+        note: Explanation stored in the marker.
+        expected_marker: Prior marker to compare under the interlock, if supplied.
+
+    Returns:
+        The published marker, or None when local storage is unavailable.
+
+    Raises:
+        AutonomousControlChanged: Another operator replaced the expected marker.
+        AutonomousStopPending: An active state would replace a pending Stop.
+    """
     try:
-        control.write(state, note=note)
+        return control.publish(state, note=note, expected_marker=expected_marker)
     except OSError:
-        return False
-    return True
+        return None
 
 
 def _finish_idle_paper_stop(
-    store: PositionsStore, control: AutonomousControl, journal_path: Path, receipt: str
+    store: PositionsStore,
+    control: AutonomousControl,
+    journal_path: Path,
+    receipt: str,
+    *,
+    stop_marker: dict[str, object],
 ) -> int:
     from .binance_paper import read_binance_paper_journal
 
@@ -186,13 +212,18 @@ def _finish_idle_paper_stop(
                         f"tracked_positions={len(positions)} "
                         f"paper-journal=inventory:{inventory},blocking:{blocking},errors:{errors}"
                     )
-                elif _write_local_control(
-                    control, STATE_STOPPED, note="CLI stop; verified paper flat"
+                elif _publish_local_control(
+                    control,
+                    STATE_STOPPED,
+                    note="CLI stop; verified paper flat",
+                    expected_marker=stop_marker,
                 ):
                     print(f"autonomous: STOPPED; tracked_positions=0{receipt}")
                     return 0
                 else:
                     detail = _LOCAL_CONTROL_WRITE_FAILED
+    except AutonomousControlChanged as exc:
+        detail = str(exc)
     except (OSError, ValueError):
         detail = "paper journal unavailable or position recovery pending"
     print(f"autonomous: STOPPING; close_incomplete {detail}{receipt}", file=sys.stderr)
@@ -235,10 +266,12 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             ):
                 controller.set_paused(paused, reason=f"operator_{action}")
                 durable_applied = True
-            saved = _write_local_control(control, state, note=f"CLI {action}")
+            saved = _publish_local_control(
+                control, state, note=f"CLI {action}", expected_marker=previous
+            )
             detail = _LOCAL_CONTROL_WRITE_FAILED
-        except AutonomousStopPending as exc:
-            saved = False
+        except (AutonomousStopPending, AutonomousControlChanged) as exc:
+            saved = None
             detail = str(exc)
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
             print(
@@ -269,7 +302,9 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             ):
                 stop_epoch = controller.request_stop().stop_epoch
         except (RuntimeControlError, OSError, sqlite3.Error) as exc:
-            local_saved = _write_local_control(control, STATE_STOPPING, note="CLI stop")
+            local_saved = _publish_local_control(
+                control, STATE_STOPPING, note="CLI stop"
+            )
             state = STATE_STOPPING if local_saved else "Stop unavailable"
             if not local_saved:
                 receipt += f"\n{_LOCAL_CONTROL_WRITE_FAILED}"
@@ -281,7 +316,8 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             return 2
         if stop_epoch is not None:
             receipt += f"\nBinance Stop latched at epoch {stop_epoch}."
-        if not _write_local_control(control, STATE_STOPPING, note="CLI stop"):
+        stop_marker = _publish_local_control(control, STATE_STOPPING, note="CLI stop")
+        if stop_marker is None:
             if stop_epoch is None:
                 print(
                     f"autonomous: Stop unavailable. {_LOCAL_CONTROL_WRITE_FAILED}{receipt}",
@@ -311,6 +347,7 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
         if (
             not positions
             and stop_epoch is None
+            and stop_marker is not None
             and previous_state in {STATE_STOPPED, STATE_STOPPING}
             and previous.get("execution") != "live"
         ):
@@ -321,7 +358,9 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
             except OSError:
                 has_paper_journal = True
             if has_paper_journal or previous.get("execution") == "paper":
-                return _finish_idle_paper_stop(store, control, journal_path, receipt)
+                return _finish_idle_paper_stop(
+                    store, control, journal_path, receipt, stop_marker=stop_marker
+                )
         if previous_state == STATE_STOPPED:
             if positions:
                 print(
@@ -337,9 +376,20 @@ def command_autonomous_control(args: argparse.Namespace) -> int:
                     f"tracked_positions=0{receipt}"
                 )
                 return 0
-            if not _write_local_control(
-                control, STATE_STOPPED, note="CLI stop; already flat"
-            ):
+            try:
+                completed = _publish_local_control(
+                    control,
+                    STATE_STOPPED,
+                    note="CLI stop; already flat",
+                    expected_marker=stop_marker,
+                )
+            except AutonomousControlChanged as exc:
+                print(
+                    f"autonomous: Stop completion superseded. {exc}{receipt}",
+                    file=sys.stderr,
+                )
+                return 2
+            if not completed:
                 print(
                     f"autonomous: STOPPING. {_LOCAL_CONTROL_WRITE_FAILED}{receipt}",
                     file=sys.stderr,

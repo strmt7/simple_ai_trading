@@ -2255,6 +2255,33 @@ broker and paper plan modules matched their staged source.
 | Wheel | `1de683b2c2e688aab1d837bbab78369c87e4ee28158db5166b17438bfbdf8a9f` |
 | Source distribution | `fac9fb57f3b762e256bfc59f7df50a75d41ec702a500851753f3bf20605f4c11` |
 
+## Preserve competing legacy autonomous control
+
+The legacy operator command compares the observed local marker before
+recording Pause or Resume. Its two idle Stop completion paths compare
+the marker written by that Stop. Each new marker has a unique revision,
+including when the original profile leaves execution mode unset. The
+command continues to report any durable Binance action separately from
+its local result.
+
+Concurrent tests completed a Stop during Pause and Resume review and
+replaced an idle Stop in profiles with and without a paper journal.
+The competing Stop used the same note and wall-clock time. Both paths
+preserved its revision and returned an incomplete result. Fault tests
+also distinguished an unavailable durable Stop from an unavailable
+local completion write.
+
+The Python 3.13 scope passed 257 tests, followed by two focused
+storage-failure cases. All 20 changed executable application lines
+were covered. Twenty-four control tests passed on each of locked
+Python 3.11 and the offline-installed Python 3.14 wheel. The source
+distribution and wheel matched across 612 application modules.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `9689f82159fd2184a417c8e2f8335263ad01a7ac8c902411ffc2593192c7ad68` |
+| Source distribution | `8495533ca6781a6a0a014d0c2a7e502f4d110d8b5f38e51d7375b79c6a15152b` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

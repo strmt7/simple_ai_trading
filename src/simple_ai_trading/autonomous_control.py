@@ -166,11 +166,14 @@ class AutonomousControl:
             ):
                 raise AutonomousControlChanged()
             mode = execution or self.execution_scope or previous.get("execution")
-            payload = {"state": state, "note": note, "ts_ms": now_ms()}
+            payload = {
+                "state": state,
+                "note": note,
+                "ts_ms": now_ms(),
+                "revision": uuid4().hex,
+            }
             if isinstance(mode, str) and mode in _VALID_EXECUTION_MODES:
                 payload["execution"] = mode
-                if mode == "paper":
-                    payload["revision"] = uuid4().hex
             body = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode(
                 "utf-8"
             )

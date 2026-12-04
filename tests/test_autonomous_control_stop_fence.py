@@ -6,10 +6,11 @@ import sys
 
 import pytest
 
-from simple_ai_trading import autonomous_operator_cli
+from simple_ai_trading import autonomous_control, autonomous_operator_cli
 from simple_ai_trading.autonomous_control import (
     STATE_PAUSED,
     STATE_RUNNING,
+    STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
     AutonomousControlUnavailable,
@@ -73,6 +74,99 @@ def test_legacy_pause_resume_preserve_a_competing_process_stop(
     assert main(["autonomous", action, "--data-dir", str(tmp_path)]) == 2
     assert "Stop is unresolved" in capsys.readouterr().err
     assert original_operation and marker.path.read_bytes() == original_operation[0]
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_legacy_pause_resume_preserve_a_stop_completed_during_review(
+    tmp_path, capsys, monkeypatch, action
+):
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(
+        STATE_RUNNING if action == "pause" else STATE_PAUSED, execution="paper"
+    )
+    before = []
+    check = autonomous_operator_cli.binance_control_required
+
+    def complete_stop(*args, **kwargs):
+        marker.write(STATE_STOPPING, note="operator Stop")
+        marker.write(STATE_STOPPED, note="worker verified flat")
+        before.append(marker.path.read_bytes())
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(
+        autonomous_operator_cli, "binance_control_required", complete_stop
+    )
+    assert main(["autonomous", action, "--data-dir", str(tmp_path)]) == 2
+    assert "control changed" in capsys.readouterr().err
+    assert marker.state() == STATE_STOPPED
+    assert marker.path.read_bytes() == before[0]
+
+
+@pytest.mark.parametrize("paper_journal", [False, True])
+def test_legacy_idle_stop_preserves_a_new_request(
+    tmp_path, capsys, monkeypatch, paper_journal
+):
+    marker = AutonomousControl(tmp_path / "state.json")
+    monkeypatch.setattr(autonomous_control, "now_ms", lambda: 10)
+    execution = "paper" if paper_journal else None
+    marker.write(STATE_STOPPED, note="already flat", execution=execution)
+    if paper_journal:
+        import duckdb
+
+        from simple_ai_trading.paper_execution import PaperOrderJournal
+
+        with duckdb.connect(str(tmp_path / "paper_execution.duckdb")) as connection:
+            PaperOrderJournal(connection)
+    before = []
+    load = autonomous_operator_cli.PositionsStore.load_validated_open
+
+    def replace_stop(store, **kwargs):
+        result = load(store, **kwargs)
+        marker.write(STATE_STOPPING, note="CLI stop")
+        before.append(marker.path.read_bytes())
+        return result
+
+    monkeypatch.setattr(
+        autonomous_operator_cli.PositionsStore, "load_validated_open", replace_stop
+    )
+    assert main(["autonomous", "stop", "--data-dir", str(tmp_path)]) == 2
+    assert "control changed" in capsys.readouterr().err
+    assert marker.state() == STATE_STOPPING
+    assert marker.path.read_bytes() == before[0]
+
+
+@pytest.mark.parametrize("failed_phase", ["durable_request", "local_completion"])
+def test_legacy_stop_reports_which_write_failed(
+    tmp_path, capsys, monkeypatch, failed_phase
+):
+    marker = AutonomousControl(tmp_path / "state.json")
+    marker.write(STATE_STOPPED)
+    if failed_phase == "durable_request":
+        monkeypatch.setattr(
+            autonomous_operator_cli, "binance_control_required", lambda *_a, **_k: True
+        )
+
+        def unavailable(_self):
+            raise OSError("synthetic durable controller failure")
+
+        monkeypatch.setattr(
+            autonomous_operator_cli.BinanceRuntimeControl, "request_stop", unavailable
+        )
+        expected = "durable Binance Stop unavailable"
+    else:
+        publish = AutonomousControl.publish
+
+        def incomplete(self, state, **kwargs):
+            if state == STATE_STOPPED:
+                raise OSError("synthetic local completion failure")
+            return publish(self, state, **kwargs)
+
+        monkeypatch.setattr(AutonomousControl, "publish", incomplete)
+        expected = "Local control state could not be saved"
+
+    assert main(["autonomous", "stop", "--data-dir", str(tmp_path)]) == 2
+    assert expected in capsys.readouterr().err
+    assert marker.state() == STATE_STOPPING
 
 
 def test_autonomous_start_preserves_pending_stop_before_runtime_preflight(
