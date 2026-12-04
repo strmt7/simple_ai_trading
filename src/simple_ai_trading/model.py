@@ -3576,7 +3576,45 @@ def _optional_float(raw: Any) -> float | None:
     return value
 
 
+def _load_finite_linear_value(raw: Any, field: str) -> float:
+    """Read one persisted linear model parameter.
+
+    Args:
+        raw: Decoded JSON value, including legacy numeric strings.
+        field: Parameter location to identify in a load error.
+
+    Returns:
+        The finite parameter used by the model scorer.
+
+    Raises:
+        ModelLoadError: The parameter is missing or cannot be read as a finite number.
+    """
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModelLoadError(
+            f"Model payload {field} must contain finite numeric values"
+        ) from exc
+    if isinstance(raw, bool) or not math.isfinite(value):
+        raise ModelLoadError(
+            f"Model payload {field} must contain finite numeric values"
+        )
+    return value
+
+
 def _load_ensemble_members(raw: Any, feature_dim: int) -> list[EnsembleMember]:
+    """Read the fitted linear members stored in a model artifact.
+
+    Args:
+        raw: Decoded ensemble section, or None when no members were saved.
+        feature_dim: Required length of each member's coefficient vectors.
+
+    Returns:
+        The validated members in their stored order.
+
+    Raises:
+        ModelLoadError: A member has invalid coefficients or training metadata.
+    """
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -3585,11 +3623,23 @@ def _load_ensemble_members(raw: Any, feature_dim: int) -> list[EnsembleMember]:
     for index, entry in enumerate(raw):
         if not isinstance(entry, dict):
             raise ModelLoadError(f"Model payload ensemble member {index} is not an object")
+        context = f"ensemble member {index}"
+        weights = entry.get("weights")
+        means = entry.get("feature_means")
+        stds = entry.get("feature_stds")
+        if not (
+            isinstance(weights, list)
+            and isinstance(means, list)
+            and isinstance(stds, list)
+        ):
+            raise ModelLoadError(f"Model payload {context} coefficients must be arrays")
+        if (
+            len(weights) != feature_dim
+            or len(means) != feature_dim
+            or len(stds) != feature_dim
+        ):
+            raise ModelLoadError(f"Model payload {context} dimension mismatch")
         try:
-            weights = [float(value) for value in entry["weights"]]
-            means = [float(value) for value in entry["feature_means"]]
-            stds = [float(value) for value in entry["feature_stds"]]
-            bias = float(entry["bias"])
             seed = int(entry.get("seed", 7))
             epochs = int(entry.get("epochs", 0))
             best_epoch = (
@@ -3599,21 +3649,30 @@ def _load_ensemble_members(raw: Any, feature_dim: int) -> list[EnsembleMember]:
             )
             training_loss = _optional_float(entry.get("training_loss"))
             validation_loss = _optional_float(entry.get("validation_loss"))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ModelLoadError(f"Model payload ensemble member {index} is invalid") from exc
-        if len(weights) != feature_dim or len(means) != feature_dim or len(stds) != feature_dim:
-            raise ModelLoadError(f"Model payload ensemble member {index} dimension mismatch")
-        members.append(EnsembleMember(
-            weights=weights,
-            bias=bias,
-            feature_means=means,
-            feature_stds=stds,
-            seed=seed,
-            epochs=epochs,
-            best_epoch=best_epoch,
-            training_loss=training_loss,
-            validation_loss=validation_loss,
-        ))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ModelLoadError(f"Model payload {context} is invalid") from exc
+        members.append(
+            EnsembleMember(
+                weights=[
+                    _load_finite_linear_value(value, f"{context} weights")
+                    for value in weights
+                ],
+                bias=_load_finite_linear_value(entry.get("bias"), f"{context} bias"),
+                feature_means=[
+                    _load_finite_linear_value(value, f"{context} feature_means")
+                    for value in means
+                ],
+                feature_stds=[
+                    _load_finite_linear_value(value, f"{context} feature_stds")
+                    for value in stds
+                ],
+                seed=seed,
+                epochs=epochs,
+                best_epoch=best_epoch,
+                training_loss=training_loss,
+                validation_loss=validation_loss,
+            )
+        )
     return members
 
 
@@ -3903,14 +3962,20 @@ def load_model(
     candidate_count = evidence_integer(payload.get("model_candidate_count"))
     candidate_name = payload.get("model_selected_candidate")
     return TrainedModel(
-        weights=list(float(w) for w in weights),
-        bias=float(payload["bias"]),
+        weights=[_load_finite_linear_value(value, "weights") for value in weights],
+        bias=_load_finite_linear_value(payload.get("bias"), "bias"),
         feature_dim=dim,
         epochs=int(payload["epochs"]),
         feature_version=str(model_version),
-        feature_signature=str(payload_signature) if payload_signature is not None else None,
-        feature_means=list(float(x) for x in means),
-        feature_stds=list(float(x) for x in stds),
+        feature_signature=str(payload_signature)
+        if payload_signature is not None
+        else None,
+        feature_means=[
+            _load_finite_linear_value(value, "feature_means") for value in means
+        ],
+        feature_stds=[
+            _load_finite_linear_value(value, "feature_stds") for value in stds
+        ],
         learning_rate=float(payload.get("learning_rate", 0.05)),
         l2_penalty=float(payload.get("l2_penalty", 1e-4)),
         seed=int(payload.get("seed", 7)),

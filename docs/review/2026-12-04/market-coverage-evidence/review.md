@@ -1758,3 +1758,39 @@ across the package archives.
 | Installed Python JUnit SHA-256 | `628d543b2b9221f17cf793f7a610e2fd9f78d669a3a0ce670f2dbd85e69adec7` |
 | Wheel SHA-256 | `fc1a32d1c74c2a3832aa0790e17d5c6067010bb0a7289c61d47aafd01787d35f` |
 | Source distribution SHA-256 | `fb7f654161658e52b5d520d5fe0c61623ebf27d085f27bed2c508aea42b84b84` |
+
+## Validate the saved linear model parameters
+
+The loader requires finite weights, bias, feature means and standard
+deviations in standalone models and ensemble members. A member must have
+three coefficient arrays of the declared dimension. Finite legacy integer
+and decimal strings remain readable. The Python JSON decoder can return
+nonfinite float values for malformed numerical input, so valid artifact
+shape alone cannot qualify the parameters.
+[Python JSON number handling](https://docs.python.org/3.14/library/json.html#infinite-and-nan-number-values) · [Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+1. Load a synthetic standalone and ensemble model containing a NaN weight.
+   The previous scorer returned `1.0` for both. Verify each now reports the
+   invalid parameter before producing a score.
+2. Repeat with missing bias, infinite and unrepresentable numbers, a
+   boolean weight, an object entry and a string in place of each member
+   vector. Verify the diagnostics identify the affected model field.
+3. Load equivalent finite values encoded as numeric strings. Use a legacy
+   zero normalization scale and verify the standalone and ensemble
+   probabilities agree with the original finite calculation.
+
+The parent failed 19 of 21 focused cases. All 356 cases passed on source
+Python 3.13. Locked Python 3.11 and installed Python 3.14 each passed 355,
+with one existing Torch test skipped because its optional package was absent.
+The 19 changed executable lines had coverage, and 617 Python modules agreed
+across the package archives.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Model module Git blob | `c7184fc99c94cc7e727cbdf0f20773fc03d4ebf4` |
+| Baseline JUnit SHA-256 | `132af58bd03f3ffbf4d45cb93f5d1959aa296be16a1d733f0fea66c3143aaee6` |
+| Source JUnit SHA-256 | `65e021ba01f4981c8652a3373aaebd900522695e798b4e1a7021845cb608b706` |
+| Locked Python JUnit SHA-256 | `8017d46b562f808c9709df22b0b427a4b3fe41f5a7e8fda46e1e6144b56fc487` |
+| Installed Python JUnit SHA-256 | `4720f269fc0934804efb3b3a59e4a5b25fa54df179803ccab851d0c23c901dfa` |
+| Wheel SHA-256 | `a4dcd1abcd9e58abf23914eb791f6024b2f543042a7543cb6c76df862b8a4c34` |
+| Source distribution SHA-256 | `2e6051368d92a5a77b4e0235ac7dc1855635639b8a9a49da74b0713517786a6f` |

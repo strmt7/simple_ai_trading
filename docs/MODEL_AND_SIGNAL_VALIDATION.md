@@ -69,6 +69,10 @@ of that length. It accepts legacy integer strings and integral floats as
 dimensions. An expected feature version, signature or dimension supplied by
 the caller must match the artifact.
 
+Standalone linear models and ensemble members require finite weights, bias,
+feature means and standard deviations. Ensemble coefficient vectors must be
+JSON arrays. Finite legacy numeric strings keep their scoring values.
+
 The backtest command identifies a requested model that is unavailable or
 fails the loader's feature checks. Review the saved report's `model_loaded`
 field before comparing model performance. A false value records a neutral

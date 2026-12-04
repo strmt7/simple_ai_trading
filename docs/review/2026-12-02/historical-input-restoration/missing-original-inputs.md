@@ -368,3 +368,30 @@ local edges, with zero unresolved targets or cycles.
 | Ordered Python source manifest | `6ebf53ec5814bec69ed1dfe37d03848a65617ea7e6fb129648c20e3aeaf55d8f` |
 | Ordered eager local import edges | `319a9ab5db494fddacc3b50c6b7ea8b009544a696d66eea73482862b365856d0` |
 | Public function and method documentation inventory | `17e8349c51cb20e06149bffc5483f29045f7a37ff158d0fa21c05837b9acff38` |
+
+## CPU verification after market data and model fallback refactors
+
+Source Python 3.13 at `009fa697f803042f6f4c2b74356a34000b5d12a6`
+completed 12,713 cases across 1,012 paths and eight groups. It recorded
+12,625 passes, 80 skips, eight original-input failures and zero errors.
+All eight failed identities match the previous checkpoint. The generated
+Windows command contract matched.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/009fa697f803042f6f4c2b74356a34000b5d12a6)
+
+Locked Python 3.11.18 compiled 2,220 Python files containing 1,088,415
+lines. Its eager application import inventory counted 617 modules and
+2,439 local edges with zero unresolved targets or cycles. The public
+inventory found 5,011 functions and methods across 610 modules. Of those,
+3,245 lacked docstrings, 2,872 with inputs lacked an argument section and
+4,158 with an annotated value lacked a return or yield section. Use these
+counts to prioritize contract review and track progress while reviewing
+behavior and call sites separately.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `fde90f083f4baa6d0093e8502a50b742f1d4625cb487472ff2428de9285e5981` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `7f5ff82754ab5f59136952102af848266208f89d62efd24f82bf7d1eaeeaf83c` |
+| Ordered Python source manifest | `d3499c042b77185c76c834787a95b42cda4c36f4d2ab0acfc84f096da19a7431` |
+| Ordered eager local import edges | `215983e9d11f27f3a1dc61fbf78e7a6d0a93d3ce9bea78a9a2cba28f9c79534f` |
+| Public function and method documentation inventory | `248f609ab769a2659dd5d1969c642f28b79b0a2515608e3ae02ea24d211a3609` |

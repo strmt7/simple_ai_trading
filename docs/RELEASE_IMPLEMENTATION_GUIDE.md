@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `9624c6c6` passed 12,601 CPU cases with 80 skips, eight matching original-input failures and zero errors. The generated Windows command contract matched. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-backtest-and-paper-accounting-refactors) |
+| Local Linux | `009fa697` passed 12,625 CPU cases with 80 skips, eight matching original-input failures and zero errors. The generated Windows command contract matched. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-market-data-and-model-fallback-refactors) |
 | Hosted Linux | `1d87f943` passed 12,609 tests with 99 skips, eight matching original-input failures and zero errors. All eight changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47387449458/job/145241194299) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `9624c6c6` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940698) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940023) |
@@ -574,6 +574,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    identifies its neutral fallback. Load the same valid model with exact
    legacy dimension encodings and verify its feature contract.
    [Model artifact header verification](review/2026-12-04/market-coverage-evidence/review.md#validate-the-model-artifact-header)
+   Try nonfinite weights, bias and feature statistics in standalone models
+   and ensembles. Verify the loader reports the rejected field before any
+   score is produced. Check that finite legacy values produce the same score.
+   [Linear model parameter verification](review/2026-12-04/market-coverage-evidence/review.md#validate-the-saved-linear-model-parameters)
    For signed startup, exercise candle and L2 replay evidence with integer
    counts and finite timing metrics. Confirm the readiness report blocks
    fractional gaps, coverage above one and malformed warning lists.

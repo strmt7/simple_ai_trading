@@ -868,6 +868,89 @@ def test_load_model_rejects_invalid_ensemble_members(tmp_path: Path) -> None:
             load_model(model_path, expected_feature_dim=1)
 
 
+@pytest.mark.parametrize("ensemble", [False, True])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("weights", [float("nan")]),
+        ("bias", float("inf")),
+        ("bias", 10**400),
+        ("bias", None),
+        ("feature_means", ["nan"]),
+        ("feature_stds", [float("-inf")]),
+        ("weights", [True]),
+        ("weights", [{}]),
+    ],
+)
+def test_load_model_rejects_invalid_linear_parameters(
+    tmp_path: Path, field: str, value: object, ensemble: bool
+) -> None:
+    model_path = tmp_path / "invalid_parameter.json"
+    parameters: dict[str, object] = {
+        "weights": [0.1],
+        "bias": 0.0,
+        "feature_means": [0.0],
+        "feature_stds": [1.0],
+    }
+    payload = {"feature_version": "v1", "feature_dim": 1, "epochs": 3, **parameters}
+    if ensemble:
+        payload["ensemble_members"] = [{**parameters, field: value}]
+    else:
+        payload[field] = value
+    model_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    field_label = f"ensemble member 0 {field}" if ensemble else field
+    with pytest.raises(
+        ModelLoadError, match=f"{field_label} must contain finite numeric values"
+    ):
+        load_model(model_path)
+
+
+@pytest.mark.parametrize("field", ["weights", "feature_means", "feature_stds"])
+def test_load_model_requires_arrays_for_ensemble_vectors(
+    tmp_path: Path, field: str
+) -> None:
+    model_path = tmp_path / "invalid_member_array.json"
+    parameters: dict[str, object] = {
+        "weights": [0.1],
+        "bias": 0.0,
+        "feature_means": [0.0],
+        "feature_stds": [1.0],
+    }
+    payload = {
+        "feature_version": "v1",
+        "feature_dim": 1,
+        "epochs": 3,
+        **parameters,
+        "ensemble_members": [{**parameters, field: "1"}],
+    }
+    model_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(
+        ModelLoadError, match="ensemble member 0 coefficients must be arrays"
+    ):
+        load_model(model_path)
+
+
+@pytest.mark.parametrize("ensemble", [False, True])
+def test_load_model_preserves_finite_legacy_linear_values(
+    tmp_path: Path, ensemble: bool
+) -> None:
+    model_path = tmp_path / "legacy_values.json"
+    parameters: dict[str, object] = {
+        "weights": ["2"],
+        "bias": "-0.5",
+        "feature_means": ["0.25"],
+        "feature_stds": ["0"],
+    }
+    payload = {"feature_version": "v1", "feature_dim": 1, "epochs": 3, **parameters}
+    if ensemble:
+        payload["ensemble_members"] = [parameters]
+    model_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert load_model(model_path).predict_proba((1.0,)) == pytest.approx(0.7310585786)
+
+
 def test_load_model_rejects_oversized_lightgbm_tree_payload(tmp_path: Path) -> None:
     model_path = tmp_path / "oversized_lightgbm.json"
     payload: dict[str, object] = {
