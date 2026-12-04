@@ -690,6 +690,65 @@ def test_model_readiness_rejects_malformed_walk_forward_evidence(
         assert_model_promoted(model)
 
 
+def _retained_fold_result(**changes: object) -> dict[str, object]:
+    return {
+        "realized_pnl": 1.2,
+        "max_drawdown": 0.025,
+        "stopped_by_drawdown": False,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize(
+    ("fold_change", "allowed"),
+    [
+        ({}, True),
+        ({"accepted": False}, False),
+        ({"index": 1}, False),
+        ({"test_start": 80}, False),
+        ({"test_start": "82"}, False),
+        ({"train_rows": 79}, False),
+        ({"result": None}, False),
+        ({"result": _retained_fold_result(stopped_by_drawdown=True)}, False),
+        ({"result": _retained_fold_result(liquidation_events=1, stopped_by_liquidation=True)}, False),
+        ({"result": _retained_fold_result(max_drawdown="0.025")}, False),
+        ({"result": _retained_fold_result(realized_pnl=0.9)}, False),
+    ],
+)
+def test_model_readiness_reconciles_walk_forward_fold_details(
+    fold_change: dict[str, object], allowed: bool
+) -> None:
+    model = _model()
+    report = model.execution_validation["walk_forward_gate"]
+    folds: list[dict[str, object]] = [
+        {
+            "index": index,
+            "accepted": True,
+            "score": 0.08,
+            "train_start": 30 * index,
+            "train_end": 30 * index + 80,
+            "test_start": 30 * index + 82,
+            "test_end": 30 * index + 122,
+            "purge_gap": 2,
+            "train_rows": 80,
+            "test_rows": 40,
+            "result": _retained_fold_result(),
+        }
+        for index in range(3)
+    ]
+    folds[0].update(fold_change)
+    report["folds"] = folds
+
+    readiness = build_model_readiness_report(model)
+
+    assert readiness.allowed is allowed
+    assert any(
+        check.label == "execution validation"
+        and check.status == ("ok" if allowed else "block")
+        for check in readiness.checks
+    )
+
+
 def test_model_readiness_blocks_legacy_and_observe_only_meta_policies() -> None:
     legacy = _model()
     legacy.meta_label_policy["evidence_schema_version"] = (

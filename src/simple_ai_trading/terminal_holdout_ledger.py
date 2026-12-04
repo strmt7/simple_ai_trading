@@ -14,6 +14,7 @@ from typing import Any, Mapping, cast
 from .assets import is_supported_major_symbol, normalize_symbol
 from .model_evidence import evidence_integer as terminal_evidence_integer
 from .model_evidence import evidence_number as terminal_evidence_number
+from .model_evidence import result_is_liquidation_free as terminal_result_is_liquidation_free
 from .types import config_paths
 
 LEDGER_SCHEMA_VERSION = "terminal-holdout-ledger-v2"
@@ -46,22 +47,6 @@ def _sha256(value: object, *, label: str) -> str:
     if len(digest) != 64 or any(character not in _HEX_DIGITS for character in digest):
         raise ValueError(f"{label} must be a SHA-256 digest")
     return digest
-
-
-def terminal_result_is_liquidation_free(result: object) -> bool:
-    """Check the liquidation evidence of a terminal backtest result.
-
-    Args:
-        result: Terminal result payload to inspect.
-
-    Returns:
-        True when the result records a false stop flag and an integer zero count.
-    """
-    return (
-        isinstance(result, Mapping)
-        and result.get("stopped_by_liquidation") is False
-        and terminal_evidence_integer(result.get("liquidation_events")) == 0
-    )
 
 
 def _strict_int(value: object, *, label: str) -> int:

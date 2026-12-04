@@ -873,6 +873,7 @@ def test_model_lab_financial_sanity_blocks_skipped_walk_forward_evidence() -> No
             "worst_score": None,
             "worst_realized_pnl": None,
             "worst_max_drawdown": None,
+            "folds": [],
         }
     }
 
@@ -882,6 +883,7 @@ def test_model_lab_financial_sanity_blocks_skipped_walk_forward_evidence() -> No
     blocked_paths = {check.path for check in report.checks if check.status == "block"}
     assert "outcomes[0].walk_forward_gate.regular.reason" in blocked_paths
     assert "outcomes[0].walk_forward_gate.regular.fold_count" in blocked_paths
+    assert "outcomes[0].walk_forward_gate.regular.folds" not in blocked_paths
 
 
 def test_model_lab_financial_sanity_blocks_failed_walk_forward_fold_counts() -> None:
@@ -919,6 +921,27 @@ def test_model_lab_financial_sanity_rejects_coerced_walk_forward_evidence(
     assert not report.allowed
     assert any(
         check.status == "block" and check.path == f"outcomes[0].walk_forward_gate.regular.{field}"
+        for check in report.checks
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("folds", []), ("folds", "unavailable"), ("worst_score", 0.09)],
+)
+def test_model_lab_financial_sanity_blocks_inconsistent_walk_forward_folds(
+    field: str, value: object
+) -> None:
+    payload = _model_lab_payload_with_symbols(["BTCUSDT"])
+    gate = _accepted_walk_forward_gate()
+    gate[field] = value
+    payload["outcomes"][0]["walk_forward_gate"] = {"regular": gate}  # type: ignore[index]
+
+    report = build_model_lab_financial_sanity_report(payload)
+
+    assert not report.allowed
+    assert any(
+        check.status == "block" and check.path == "outcomes[0].walk_forward_gate.regular.folds"
         for check in report.checks
     )
 

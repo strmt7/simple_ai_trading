@@ -8,6 +8,16 @@ from dataclasses import dataclass
 
 _MIN_EVIDENCE_INTEGER = -(1 << 63)
 _MAX_EVIDENCE_INTEGER = (1 << 63) - 1
+_NO_FOLD_DETAILS = object()
+_FOLD_WINDOW_FIELDS = (
+    "train_start",
+    "train_end",
+    "test_start",
+    "test_end",
+    "purge_gap",
+    "train_rows",
+    "test_rows",
+)
 
 
 def evidence_integer(value: object) -> int | None:
@@ -42,6 +52,60 @@ def evidence_number(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def result_is_liquidation_free(result: object) -> bool:
+    """Check the liquidation evidence of an evaluated backtest result.
+
+    Args:
+        result: Backtest result payload to inspect.
+
+    Returns:
+        True when the result records a false stop flag and an integer zero count.
+    """
+    return (
+        isinstance(result, Mapping)
+        and result.get("stopped_by_liquidation") is False
+        and evidence_integer(result.get("liquidation_events")) == 0
+    )
+
+
+def _fold_test_start(fold: Mapping[str, object]) -> int | None:
+    indexes = []
+    for field in _FOLD_WINDOW_FIELDS:
+        number = evidence_integer(fold.get(field))
+        if number is None:
+            return None
+        indexes.append(number)
+    train_start, train_end, test_start, test_end, gap, train_rows, test_rows = indexes
+    if not (
+        0 <= train_start < train_end
+        and gap > 0
+        and train_end + gap == test_start < test_end
+        and train_end - train_start == train_rows
+        and test_end - test_start == test_rows
+    ):
+        return None
+    return test_start
+
+
+def _fold_result_metrics(result: object) -> tuple[float, float] | None:
+    if not isinstance(result, Mapping):
+        return None
+    if (
+        result.get("accepted", True) is not True
+        or result.get("stopped_by_drawdown") is not False
+    ):
+        return None
+    if (
+        "stopped_by_liquidation" in result or "liquidation_events" in result
+    ) and not result_is_liquidation_free(result):
+        return None
+    pnl = evidence_number(result.get("realized_pnl"))
+    drawdown = evidence_number(result.get("max_drawdown"))
+    if pnl is None or pnl <= 0.0 or drawdown is None or not 0.0 <= drawdown <= 1.0:
+        return None
+    return pnl, drawdown
+
+
 @dataclass(frozen=True)
 class WalkForwardEvidence:
     """Typed summary of a reported purged walk-forward gate."""
@@ -53,6 +117,7 @@ class WalkForwardEvidence:
     worst_score: float | None
     worst_realized_pnl: float | None
     worst_max_drawdown: float | None
+    folds: object = _NO_FOLD_DETAILS
 
     @classmethod
     def from_report(cls, raw: Mapping[str, object]) -> WalkForwardEvidence:
@@ -73,6 +138,7 @@ class WalkForwardEvidence:
             worst_score=evidence_number(raw.get("worst_score")),
             worst_realized_pnl=evidence_number(raw.get("worst_realized_pnl")),
             worst_max_drawdown=evidence_number(raw.get("worst_max_drawdown")),
+            folds=raw.get("folds", _NO_FOLD_DETAILS),
         )
 
     @property
@@ -83,6 +149,60 @@ class WalkForwardEvidence:
             and self.accepted_folds >= 0
             and self.accepted_folds == self.fold_count
         )
+
+    @property
+    def fold_details_error(self) -> str | None:
+        """Return the first inconsistency in the supplied fold records."""
+        folds = self.folds
+        if folds is _NO_FOLD_DETAILS:
+            return None
+        if not isinstance(folds, list) or len(folds) != self.fold_count:
+            return "fold details do not match the reported fold count"
+        if not folds:
+            return None
+
+        worst_score = math.inf
+        worst_pnl = math.inf
+        worst_drawdown = 0.0
+        windows = 0
+        results = 0
+        previous_test_start = -1
+        for index, fold in enumerate(folds):
+            if (
+                not isinstance(fold, Mapping)
+                or evidence_integer(fold.get("index")) != index
+            ):
+                return "fold records must have consecutive indexes"
+            score = evidence_number(fold.get("score"))
+            if fold.get("accepted") is not True or score is None or score <= 0.0:
+                return "a retained fold failed or lacks a positive finite score"
+            worst_score = min(worst_score, score)
+            if any(field in fold for field in _FOLD_WINDOW_FIELDS):
+                test_start = _fold_test_start(fold)
+                if test_start is None or test_start <= previous_test_start:
+                    return "fold windows must preserve the purge gap and move forward"
+                previous_test_start = test_start
+                windows += 1
+            if "result" in fold:
+                metrics = _fold_result_metrics(fold["result"])
+                if metrics is None:
+                    return "a retained fold has invalid performance or stop evidence"
+                pnl, drawdown = metrics
+                worst_pnl = min(worst_pnl, pnl)
+                worst_drawdown = max(worst_drawdown, drawdown)
+                results += 1
+
+        if windows not in (0, len(folds)) or results not in (0, len(folds)):
+            return "retained fold windows or results are incomplete"
+        if worst_score != self.worst_score or (
+            results
+            and (
+                worst_pnl != self.worst_realized_pnl
+                or worst_drawdown != self.worst_max_drawdown
+            )
+        ):
+            return "retained fold metrics do not match the reported worst values"
+        return None
 
     @property
     def accepted(self) -> bool:
@@ -99,6 +219,7 @@ class WalkForwardEvidence:
             and self.worst_realized_pnl > 0.0
             and self.worst_max_drawdown is not None
             and 0.0 <= self.worst_max_drawdown <= 1.0
+            and self.fold_details_error is None
         )
 
 

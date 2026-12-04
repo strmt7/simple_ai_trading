@@ -49,3 +49,44 @@ The accepted review fixture produced identical prompt bytes across revisions.
 | Model Lab blob | `c9918b5bf7dfff165ca75d642e70d3f87f0ab275` |
 | Financial sanity blob | `fd87514f83546167573bd1e9f8b5951418adc5ec` |
 | AI review blob | `02a1bf9ac9de9e38f6c31bdcf9a1b62d750ff795` |
+
+## Retained fold reconciliation
+
+An accepted summary could previously pass with a retained fold that failed,
+repeated another fold's index, or violated the recorded purge gap. Model Lab,
+readiness and the financial report now check details when the report carries a
+fold list. The AI precheck blocks on any such financial report error before
+provider capability checks. The compact AI prompt still uses the summary.
+
+The validator checks list length, consecutive indexes, accepted status and
+the lowest retained score. Recorded training and test windows must reconcile
+their row counts and leave the declared gap between the training end and test
+start. Test starts must advance across folds. Successive test windows may
+overlap when training uses a smaller step. The gap is measured in rows, and
+causal labeling still depends on the input timestamps.
+[Chronological split reference](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) · [Retained source](../../2026-12-02/runtime-architecture/research.md)
+
+When individual outcomes are supplied, each fold must report positive finite
+realized PnL, valid drawdown and no recorded stop. The reported worst PnL and
+drawdown must match those outcomes. The original July 3 producer emitted
+drawdown and cash metrics before liquidation fields were introduced. The
+validator can read that version and checks liquidation fields whenever they
+are supplied. Summary-only reports and lists containing just indexes, scores
+and accepted flags continue through their applicable checks.
+[First walk-forward producer](https://github.com/strmt7/simple_ai_trading/commit/dbda8c68b) · [Liquidation fields](https://github.com/strmt7/simple_ai_trading/commit/68efe2008)
+
+Eleven regression checks reproduced incorrect acceptance on the previous
+revision. The revised Python 3.13 scope passed 309 tests. Locked Python 3.11
+and installed Python 3.14 each passed 229. Coverage exercised all 73
+executable lines identified in the diff, and the archives matched across
+613 application modules. Adding consistent fold details to the accepted
+review fixture produced the same compact prompt bytes.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `86a0ed900e5e16a7fdb444eac1d5180568dc45a808a375df68d70debc736993b` |
+| Source distribution SHA-256 | `56d4fc40ab556083772763e375aa92a7cdbee55ec17235eb7bcb87c7170d1c1e` |
+| Shared evidence blob | `f1fd11fcb3ce47e4e0059d21486efb4dabeb0805` |
+| Financial sanity blob | `00231752ad27246a6a51a5e4541aef9d714f5bf3` |
+| Terminal ledger blob | `01174e75db14d6a24cf92ffdbe3635eeae7f1efb` |
+| Chronological split source receipt SHA-256 | `8770f1d63ffab638259b2268f1f449b3947f7f66de06ebf56a5a18e47c100c84` |

@@ -101,6 +101,26 @@ def test_model_lab_promotion_requires_exact_walk_forward_evidence(
     assert outcome.error == (None if allowed else "purged_walk_forward_failed")
 
 
+@pytest.mark.parametrize(
+    "fold_change",
+    [
+        {"accepted": False},
+        {"result": {"realized_pnl": 1.2, "max_drawdown": 0.025, "stopped_by_drawdown": False}},
+    ],
+)
+def test_model_lab_promotion_rejects_inconsistent_fold_details(tmp_path, fold_change):
+    passed = {"passed": True, "reason": None, "reasons": []}
+    folds = [
+        {"index": index, "accepted": True, "score": 0.08}
+        for index in range(3)
+    ]
+    folds[1].update(fold_change)
+    outcome = _outcome(tmp_path, [passed], walk_forward_overrides={"folds": folds})
+
+    assert outcome.accepted is False
+    assert outcome.error == "purged_walk_forward_failed"
+
+
 def test_infinite_selected_score_does_not_promote(tmp_path):
     passed = {"passed": True, "reason": None, "reasons": []}
     assert _outcome(tmp_path, [passed], score=float("inf")).accepted is False

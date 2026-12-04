@@ -740,13 +740,21 @@ def test_ai_review_blocks_before_model_call_with_invalid_terminal_holdout(
     )
 
 
-def test_ai_review_blocks_coerced_walk_forward_fold_count(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("fold_count", "3"), ("folds", [
+        {"index": 0, "accepted": True, "score": 0.08},
+        {"index": 1, "accepted": False, "score": 0.08},
+        {"index": 2, "accepted": True, "score": 0.09},
+    ])],
+)
+def test_ai_review_blocks_invalid_walk_forward_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, value: object
 ) -> None:
     report_path = tmp_path / "model_lab_report.json"
     _write_report(report_path, accepted=True)
     payload = json.loads(report_path.read_text(encoding="utf-8"))
-    payload["outcomes"][0]["walk_forward_gate"]["regular"]["fold_count"] = "3"
+    payload["outcomes"][0]["walk_forward_gate"]["regular"][field] = value
     report_path.write_text(json.dumps(payload), encoding="utf-8")
 
     def unexpected_capability_check(*_args, **_kwargs):
@@ -759,7 +767,7 @@ def test_ai_review_blocks_coerced_walk_forward_fold_count(
 
     assert not review.approved
     assert any(
-        "walk_forward_gate.regular.fold_count" in warning
+        f"walk_forward_gate.regular.{field}" in warning
         for warning in review.deterministic_precheck["financial_sanity_warnings"]
     )
 

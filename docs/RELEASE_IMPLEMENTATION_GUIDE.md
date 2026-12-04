@@ -519,6 +519,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    finite metrics, positive worst-fold score and realized PnL, and a recorded
    drawdown between zero and one.
    [Walk-forward evidence](review/2026-12-04/walk-forward-evidence/review.md)
+   Reconcile any retained fold records with that summary. Verify indexes,
+   chronological windows, purge gaps and the worst values derived from the
+   supplied results. Rehearse a historical summary-only report and an
+   original detailed report before rejecting a contradictory detail set.
+   [Fold detail reconciliation](review/2026-12-04/walk-forward-evidence/review.md#retained-fold-reconciliation)
 5. Qualify CPU behavior and numerical parity first. On the GPU workstation,
    identify the real backend, precision and driver, then measure useful
    end-to-end throughput and decision latency under the intended load.

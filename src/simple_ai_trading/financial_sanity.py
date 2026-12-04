@@ -1095,6 +1095,17 @@ def _walk_forward_objective_checks(
             hard_high=1.0,
         )
     )
+    details_error = evidence.fold_details_error
+    if details_error is not None:
+        checks.append(
+            _check(
+                "block",
+                "purged walk-forward",
+                details_error,
+                path=f"{report_path}.folds",
+                limit="consistent retained folds",
+            )
+        )
     return checks
 
 
