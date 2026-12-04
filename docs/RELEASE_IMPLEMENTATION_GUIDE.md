@@ -632,6 +632,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    candles-only database. Verify accurate missing slots, the blocked
    unavailable result and identical existing database bytes.
    [Read-only optimization verification](review/2026-12-02/runtime-architecture/review.md#inspect-optimization-coverage-without-database-writes)
+   Read legacy candle fields and current raw and bucketed trade data
+   through the prefilled loaders. Verify absent storage stays absent.
+   Commit a candle immediately after a backfill read and confirm the
+   earlier result and its coverage still describe the returned rows.
+   [Read-only optimization inputs](review/2026-12-02/runtime-architecture/review.md#read-prefilled-optimization-inputs-without-initializing-storage)
    Audit an older receipt with matching ZIP and sidecar digests and a
    conflicting canonical path. Verify strict health blocks and a checksum
    status audit still displays the stored ZIP verification result.

@@ -268,6 +268,13 @@ missing slots when both bounds are supplied. Database provisioning and
 network backfill remain explicit ingestion operations.
 [Read-only optimization health verification](review/2026-12-02/runtime-architecture/review.md#inspect-optimization-coverage-without-database-writes)
 
+Prefilled candle and aggregate trade reads use the existing database.
+Candle reads keep the optional fields present in a legacy schema and
+default omitted fields to zero. A missing aggregate table yields an
+empty tape. When backfill is enabled, the optimizer measures coverage
+from the same candle rows it returns after synchronization.
+[Retained optimization input verification](review/2026-12-02/runtime-architecture/review.md#read-prefilled-optimization-inputs-without-initializing-storage)
+
 Use `api-budget --cached-only` to inspect the retained sample. A missing
 cache path stays absent. Use `--refresh` to request fresh public counters.
 Choose one cache policy per invocation. Automatic refresh measures

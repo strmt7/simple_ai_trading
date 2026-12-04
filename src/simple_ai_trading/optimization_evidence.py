@@ -535,10 +535,36 @@ def fetch_full_history(
     start_ms: int | None = None,
     end_ms: int | None = None,
 ) -> list[Candle]:
-    with MarketDataStore(db_path) as store:
-        candles = store.fetch_candles(symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms)
-    if candles:
-        return candles
+    """Load retained candle history, with optional backfill for an empty selection.
+
+    Args:
+        client: Public market client used only for an allowed backfill.
+        symbol: Exchange market symbol.
+        interval: Binance candle interval.
+        db_path: Existing history database or destination for an allowed backfill.
+        market_type: Market type associated with the candles.
+        batch_size: Maximum requested candle count per backfill page.
+        allow_network_backfill: Let synchronization populate an empty selection.
+        start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+        end_ms: Optional inclusive latest candle open in UTC milliseconds.
+
+    Returns:
+        Chronological retained candles within the selected window.
+
+    Raises:
+        ValueError: Required prefill is absent or the synchronized selection
+            has no candles or has missing slots.
+        BinanceAPIError: The permitted backfill fails.
+        sqlite3.Error: The retained database cannot be read.
+    """
+    path = Path(db_path)
+    if path.exists():
+        with MarketDataStore(path, read_only=True) as store:
+            candles = store.fetch_candles(
+                symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms
+            )
+        if candles:
+            return candles
     if not allow_network_backfill:
         raise ValueError(f"market database has no prefilled candles for {symbol} {market_type} {interval}")
 
@@ -557,13 +583,11 @@ def fetch_full_history(
     )
     if result.status == "fail":
         raise BinanceAPIError("; ".join(result.errors) or f"failed to backfill {symbol} {interval}")
-    with MarketDataStore(db_path) as store:
-        candles = store.fetch_candles(symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms)
-        quality = store.coverage_quality(
+    with MarketDataStore(path, read_only=True) as store:
+        candles, quality = store.fetch_candles_with_coverage(
             symbol,
             market_type,
             interval,
-            interval_milliseconds(interval),
             start_ms=start_ms,
             end_ms=end_ms,
         )
@@ -583,9 +607,26 @@ def fetch_aggregate_trades_for_window(
     end_ms: int | None = None,
     limit: int | None = None,
 ) -> list[AggTrade]:
-    """Load raw aggregate trades that are already persisted for the requested window."""
+    """Read retained aggregate trades from one existing market store.
 
-    with MarketDataStore(db_path) as store:
+    Args:
+        db_path: SQLite market-data database to read if it exists.
+        symbol: Exchange market symbol.
+        market_type: Market type associated with the aggregate trades.
+        start_ms: Optional inclusive earliest trade time in UTC milliseconds.
+        end_ms: Optional inclusive latest trade time in UTC milliseconds.
+        limit: Maximum number of the latest trades, if supplied.
+
+    Returns:
+        Trades in chronological order, or an empty list when tape is unavailable.
+
+    Raises:
+        sqlite3.Error: The existing database cannot be read.
+    """
+    path = Path(db_path)
+    if not path.exists():
+        return []
+    with MarketDataStore(path, read_only=True) as store:
         return store.fetch_agg_trades(
             symbol,
             market_type,
@@ -605,9 +646,27 @@ def fetch_aggregate_trade_buckets_for_window(
     end_ms: int | None = None,
     limit: int | None = None,
 ) -> list[AggTradeBucket]:
-    """Load SQL-aggregated trade-tape buckets for scalable feature generation."""
+    """Read UTC-aligned aggregate trade buckets without opening a writer.
 
-    with MarketDataStore(db_path) as store:
+    Args:
+        db_path: SQLite market-data database to read if it exists.
+        symbol: Exchange market symbol.
+        market_type: Market type associated with the aggregate trades.
+        bucket_ms: Bucket width in milliseconds, with a minimum of one.
+        start_ms: Optional inclusive earliest trade time in UTC milliseconds.
+        end_ms: Optional inclusive latest trade time in UTC milliseconds.
+        limit: Maximum number of the latest nonempty buckets, if supplied.
+
+    Returns:
+        Buckets in ascending open-time order, or an empty list when tape is unavailable.
+
+    Raises:
+        sqlite3.Error: The existing database cannot be read.
+    """
+    path = Path(db_path)
+    if not path.exists():
+        return []
+    with MarketDataStore(path, read_only=True) as store:
         return store.fetch_agg_trade_buckets(
             symbol,
             market_type,

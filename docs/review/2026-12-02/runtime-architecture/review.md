@@ -3157,3 +3157,39 @@ Three tool tests passed separately on Python 3.13 and locked Python
 | Tool locked Python 3.11 JUnit SHA-256 | `7469f2fcc4ad84819dd872455ff32e7cea86270d8b180b9ccfba16a420320176` |
 | Wheel SHA-256 | `3224fe60407a713ba9dcb8217b5ad74cb08f0d614f176b5c09a8706db39cae99` |
 | Sdist SHA-256 | `6e986486746b3b37895f06d99cc3bac2109292e3f3a2aeb536d934fbd0272814` |
+
+## Read prefilled optimization inputs without initializing storage
+
+Prefilled candle and tape readers open existing SQLite files in
+read-only mode. The candle query projects present legacy fields and
+supplies zero for optional columns the schema omits. A database with
+no aggregate table has no prefilled trade rows or buckets.
+
+1. Read a legacy candle with a stored quote volume and omitted
+   trade-count and taker-buy columns. Verify the values, archive
+   health and original database bytes. Repeat without prefilled
+   storage and verify an absent directory stays absent.
+2. Read a retained raw trade and its UTC-aligned bucket with writer
+   setup unavailable. Verify the raw identity, taker notional and
+   original database bytes. Repeat with an older schema that has
+   no aggregate table.
+3. Perform an allowed synthetic backfill. Commit a third candle from
+   another connection after the first two are read. Check the first
+   selection remains contiguous and the inserted candle is visible
+   to a subsequent read.
+
+Four candle-loading cases and three tape cases failed on the parent.
+The final scope passed 293 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel, with zero failures,
+errors or skips. All 29 measured application lines had coverage and
+all 617 application modules matched the staged source in the wheel.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market store Git blob | `27eeca70bc1f999589088038a1d311e1cba84d31` |
+| Optimization evidence Git blob | `405c92a968e18ae1cf6b52ab98bdf2cb0c0ab282` |
+| Baseline candle failures JUnit SHA-256 | `dc7a4ea585624f796094da0ad196ced3be5a142cd4d66d959c818d793dc16a18` |
+| Baseline tape failures JUnit SHA-256 | `ab73dec91c567b3263d61527d69b416e73e7308e3d0e74bde12dc7d64f610bfa` |
+| Source JUnit SHA-256 | `8a9cbce02ef311af79e05b8faceb50f6b5f7b7f16247b1709eaed1ad1722d833` |
+| Wheel SHA-256 | `485b073397b9434826bc985415fc13d299ab6f88b802740f71398865f61b8d80` |
+| Sdist SHA-256 | `b733046fd27f0cd06b953df89c9ca03bb2e0f9c243453b67a3d448a7b98004fe` |

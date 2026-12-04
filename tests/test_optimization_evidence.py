@@ -18,7 +18,7 @@ from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.execution_simulation import SymbolExecutionProfile
 from simple_ai_trading.features import FeatureAccelerationError, ModelRow
 from simple_ai_trading import optimization_evidence as oe
-from simple_ai_trading.market_store import MarketDataStore
+from simple_ai_trading.market_store import AggTrade, MarketDataStore
 from simple_ai_trading.model import HybridExpert, TrainedModel
 from simple_ai_trading.objective import get_objective
 from simple_ai_trading.types import StrategyConfig
@@ -1028,7 +1028,7 @@ def test_optimizer_health_preserves_a_missing_database_path(
     assert "database_unavailable" in report["reasons"]
 
 
-def test_optimizer_health_reads_legacy_candles_without_schema_setup(
+def test_optimizer_reads_legacy_candles_without_schema_setup(
     tmp_path: Path,
 ) -> None:
     db_path = tmp_path / "legacy.sqlite"
@@ -1038,11 +1038,11 @@ def test_optimizer_health_reads_legacy_candles_without_schema_setup(
             CREATE TABLE candles (
                 symbol TEXT, market_type TEXT, interval TEXT, open_time INTEGER,
                 open REAL, high REAL, low REAL, close REAL, volume REAL,
-                close_time INTEGER, source TEXT, ingested_at_ms INTEGER,
+                close_time INTEGER, source TEXT, ingested_at_ms INTEGER, quote_volume REAL,
                 PRIMARY KEY (symbol, market_type, interval, open_time)
             );
             INSERT INTO candles VALUES (
-                'BTCUSDC', 'spot', '1s', 1000, 100, 101, 99, 100, 1, 1999, 'legacy', 2000
+                'BTCUSDC', 'spot', '1s', 1000, 100, 101, 99, 100, 1, 1999, 'legacy', 2000, 99.5
             );
             """
         )
@@ -1057,6 +1057,15 @@ def test_optimizer_health_reads_legacy_candles_without_schema_setup(
     assert report["status"] == "ok"
     assert report["rows"] == 1
     assert report["archive_status_counts"] == {}
+    candles = oe.fetch_full_history(
+        _SelectionClient(),
+        "BTCUSDC",
+        "1s",
+        db_path=db_path,
+        market_type="spot",
+        allow_network_backfill=False,
+    )
+    assert candles == [Candle(1000, 100, 101, 99, 100, 1, 1999, quote_volume=99.5)]
     assert db_path.read_bytes() == original
 
 
@@ -2084,10 +2093,19 @@ def test_write_csv_supports_compressed_graph_data(tmp_path: Path) -> None:
     assert "1,1000.0" in payload
 
 
+@pytest.mark.parametrize("with_other_table", [False, True])
 def test_fetch_full_history_refuses_network_backfill_when_prefill_required(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    with_other_table: bool,
 ) -> None:
+    db_path = tmp_path / "profile" / "empty.sqlite"
+    original = None
+    if with_other_table:
+        db_path.parent.mkdir()
+        with closing(sqlite3.connect(db_path)) as connection:
+            connection.execute("CREATE TABLE metadata(schema_version INTEGER)")
+        original = db_path.read_bytes()
     called = False
 
     def fail_sync(*_args, **_kwargs):
@@ -2102,12 +2120,105 @@ def test_fetch_full_history_refuses_network_backfill_when_prefill_required(
             _SelectionClient(),
             "BTCUSDT",
             "1s",
-            db_path=tmp_path / "empty.sqlite",
+            db_path=db_path,
             market_type="spot",
             allow_network_backfill=False,
         )
 
     assert called is False
+    if original is None:
+        assert not db_path.parent.exists()
+    else:
+        assert db_path.read_bytes() == original
+
+
+def test_full_history_checks_coverage_of_the_rows_it_returns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    returned = [_candle(0), _candle(1)]
+    inserted_after_read = _candle(3)
+
+    def backfill(*_a: object, **_k: object) -> SimpleNamespace:
+        with MarketDataStore(db_path) as writer:
+            writer.upsert_candles("BTCUSDC", "spot", "1s", returned)
+        return SimpleNamespace(status="ok")
+
+    fetch = MarketDataStore.fetch_candles
+    inserted = False
+
+    def fetch_and_publish(store: MarketDataStore, *args, **kwargs) -> list[Candle]:
+        nonlocal inserted
+        candles = fetch(store, *args, **kwargs)
+        if candles and not inserted:
+            with MarketDataStore(db_path) as writer:
+                writer.upsert_candles("BTCUSDC", "spot", "1s", [inserted_after_read])
+            inserted = True
+        return candles
+
+    monkeypatch.setattr(oe, "sync_market_data", backfill)
+    monkeypatch.setattr(MarketDataStore, "fetch_candles", fetch_and_publish)
+    candles = oe.fetch_full_history(
+        _SelectionClient(), "BTCUSDC", "1s", db_path=db_path
+    )
+    assert candles == returned
+    assert inserted
+    with MarketDataStore(db_path, read_only=True) as reader:
+        assert reader.fetch_candles("BTCUSDC", "spot", "1s") == [
+            *returned,
+            inserted_after_read,
+        ]
+
+
+@pytest.mark.parametrize("with_legacy_schema", [False, True])
+def test_missing_optimization_tape_remains_unmodified(
+    tmp_path: Path,
+    with_legacy_schema: bool,
+) -> None:
+    db_path = tmp_path / "profile" / "market.sqlite"
+    original = None
+    if with_legacy_schema:
+        db_path.parent.mkdir()
+        with closing(sqlite3.connect(db_path)) as prior:
+            prior.execute("CREATE TABLE metadata(schema_version INTEGER)")
+        original = db_path.read_bytes()
+
+    options = dict(db_path=db_path, symbol="BTCUSDC", market_type="spot")
+    assert oe.fetch_aggregate_trades_for_window(**options) == []
+    assert oe.fetch_aggregate_trade_buckets_for_window(**options) == []
+    if original is None:
+        assert not db_path.parent.exists()
+    else:
+        assert db_path.read_bytes() == original
+
+
+def test_optimization_reads_tape_without_writer_setup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    trade = AggTrade("BTCUSDC", "spot", 10, 100, 2, 20, 20, 1500, False)
+    with MarketDataStore(db_path) as store:
+        store.upsert_agg_trades("BTCUSDC", "spot", [trade])
+    original = db_path.read_bytes()
+
+    def reject_writer_setup(*_args: object) -> None:
+        raise AssertionError("an optimization tape read opened the writer")
+
+    monkeypatch.setattr(MarketDataStore, "_init_schema", reject_writer_setup)
+    options = dict(
+        db_path=db_path,
+        symbol="BTCUSDC",
+        market_type="spot",
+        start_ms=1200,
+        end_ms=1700,
+    )
+    assert oe.fetch_aggregate_trades_for_window(**options) == [trade]
+    (bucket,) = oe.fetch_aggregate_trade_buckets_for_window(**options, bucket_ms=1000)
+    assert bucket.open_time == 1000
+    assert bucket.total_notional == bucket.buy_notional == 200.0
+    assert db_path.read_bytes() == original
 
 
 def test_train_round_model_uses_selection_slice_not_holdout_for_threshold_and_inversion(

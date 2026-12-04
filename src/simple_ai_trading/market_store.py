@@ -995,14 +995,28 @@ class MarketDataStore:
             limit: Maximum number of the latest eligible rows, when supplied.
 
         Returns:
-            The selected candles in chronological order.
+            The selected candles in chronological order. Missing optional fields
+            in a legacy read-only store default to zero.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
+        native_columns: tuple[str, ...] = (
+            "quote_volume",
+            "trade_count",
+            "taker_buy_base_volume",
+            "taker_buy_quote_volume",
+        )
+        if self._mode == "ro":
+            available = self._table_columns(conn, "candles")
+            if not available:
+                return []
+            native_columns = tuple(
+                name if name in available else f"0 AS {name}" for name in native_columns
+            )
         rows = conn.execute(
-            """
+            f"""
             SELECT open_time, open, high, low, close, volume, close_time,
-                   quote_volume, trade_count, taker_buy_base_volume, taker_buy_quote_volume
+                   {", ".join(native_columns)}
             FROM candles
             WHERE symbol = ?
               AND market_type = ?
@@ -1039,7 +1053,13 @@ class MarketDataStore:
         ]
 
     def fetch_candles_with_coverage(
-        self, symbol: str, market_type: str, interval: str
+        self,
+        symbol: str,
+        market_type: str,
+        interval: str,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
     ) -> tuple[list[Candle], CandleCoverageQuality]:
         """Read a full series and calculate coverage from the returned rows.
 
@@ -1047,17 +1067,25 @@ class MarketDataStore:
             symbol: Exchange market symbol.
             market_type: Market type associated with the candles.
             interval: Binance candle interval used to measure missing slots.
+            start_ms: Optional inclusive earliest candle open in UTC milliseconds.
+            end_ms: Optional inclusive latest candle open in UTC milliseconds.
 
         Returns:
             Candles in chronological order and coverage for those same rows.
         """
-        candles = self.fetch_candles(symbol, market_type, interval)
+        start_ms = None if start_ms is None else int(start_ms)
+        end_ms = None if end_ms is None else int(end_ms)
+        candles = self.fetch_candles(
+            symbol, market_type, interval, start_ms=start_ms, end_ms=end_ms
+        )
         quality = _coverage_from_ordered_opens(
             symbol.upper(),
             market_type,
             interval,
             interval_milliseconds(interval),
             (candle.open_time for candle in candles),
+            start_ms=start_ms,
+            end_ms=end_ms,
         )
         return candles, quality
 
@@ -1443,9 +1471,12 @@ class MarketDataStore:
 
         Returns:
             Trades ordered by ascending exchange time and aggregate ID.
+            A legacy read-only store without an aggregate table returns no rows.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
+        if self._mode == "ro" and not self._table_columns(conn, "agg_trades"):
+            return []
         rows = conn.execute(
             """
             SELECT symbol, market_type, agg_trade_id, price, quantity, first_trade_id, last_trade_id,
@@ -1536,10 +1567,13 @@ class MarketDataStore:
 
         Returns:
             Buckets in open-time order with prices, turnover and taker totals.
+            A legacy read-only store without an aggregate table returns no buckets.
         """
         width = max(1, int(bucket_ms))
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
+        if self._mode == "ro" and not self._table_columns(conn, "agg_trades"):
+            return []
         rows = conn.execute(
             """
             WITH normalized AS (
