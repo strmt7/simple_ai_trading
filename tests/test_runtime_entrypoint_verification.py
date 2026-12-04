@@ -152,6 +152,59 @@ def test_data_health_preserves_utc_precision_and_tolerates_unrenderable_clocks()
     assert _data_health_iso((1 << 63) - 1) == ""
 
 
+@pytest.mark.parametrize(
+    ("damage", "reason"),
+    [
+        (None, "database_unavailable"),
+        (b"unreadable sqlite data", "database_read_failed"),
+    ],
+)
+def test_data_health_reports_an_unavailable_database_without_writing(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    damage: bytes | None,
+    reason: str,
+) -> None:
+    directory = tmp_path / "market data %"
+    db_path = directory / "market.sqlite"
+    if damage is not None:
+        directory.mkdir()
+        db_path.write_bytes(damage)
+    args = [
+        "data-health",
+        "--db",
+        str(db_path),
+        "--symbol",
+        "BTCUSDC",
+        "--market",
+        "spot",
+        "--interval",
+        "1m",
+        "--json",
+    ]
+    assert entrypoint.main(args) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "block"
+    assert result["reasons"] == [reason]
+    assert result["items"] == []
+    if damage is None:
+        assert not directory.exists()
+    else:
+        assert db_path.read_bytes() == damage
+
+
+def test_data_health_text_reports_a_missing_database(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_path = tmp_path / "market.sqlite"
+    assert entrypoint.main(["data-health", "--db", str(db_path)]) == 2
+    result = capsys.readouterr()
+    assert "data-health: status=block symbols=0" in result.out
+    assert "warning: database_unavailable" in result.err
+    assert not db_path.exists()
+
+
 def _run_without_numerical_handlers(
     code: str, arguments: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:

@@ -67,6 +67,20 @@ def test_native_archive_origin_migration_preserves_existing_candles(
         assert origin is None
 
 
+def test_opening_only_an_existing_market_store_preserves_a_missing_path(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "market data %" / "market.sqlite"
+    store = MarketDataStore(db_path, create=False)
+    with pytest.raises(sqlite3.OperationalError):
+        store.connect()
+    assert not db_path.parent.exists()
+    with MarketDataStore(db_path) as writer:
+        assert writer.archive_files() == []
+    with store:
+        assert store.archive_files() == []
+
+
 def test_market_data_store_retries_after_schema_initialization_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

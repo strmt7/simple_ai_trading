@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sqlite3
 import sys
 
 from .config import load_runtime
@@ -64,48 +65,60 @@ def command_data_health(
         return 2
 
     items: list[dict[str, object]] = []
-    with MarketDataStore(db_path) as store:
-        if not symbols:
-            symbols = [
-                series.symbol
-                for series in store.candle_series(
-                    market_type=market_filter, interval=interval_filter
-                )
-            ]
-        for symbol in symbols:
-            quality, archives = store.coverage_with_archives(
-                symbol, market_filter, interval_filter, step_ms
-            )
-            assessment = assess_market_history(
-                quality,
-                archives,
-                min_rows=min_rows,
-                min_coverage_ratio=min_coverage_ratio,
-                max_gap_count=max_gap_count,
-                require_verified_checksum=require_verified_checksum,
-            )
-            items.append(
-                {
-                    "status": assessment.status,
-                    "symbol": quality.coverage.symbol,
-                    "market_type": quality.coverage.market_type,
-                    "interval": quality.coverage.interval,
-                    "rows": quality.coverage.count,
-                    "expected_rows": quality.expected_count,
-                    "first_open_time": quality.coverage.first_open_time,
-                    "last_open_time": quality.coverage.last_open_time,
-                    "first_utc": _data_health_iso(quality.coverage.first_open_time),
-                    "last_utc": _data_health_iso(quality.coverage.last_open_time),
-                    "coverage_ratio": quality.coverage_ratio,
-                    "gap_count": quality.gap_count,
-                    "archive_status_counts": assessment.archive_status_counts,
-                    "checksum_status_counts": assessment.checksum_status_counts,
-                    "completed_verified_archive_count": assessment.completed_verified_archive_count,
-                    "verified_native_archive_rows": assessment.verified_native_archive_rows,
-                    "reasons": list(assessment.reasons),
-                    "warnings": list(assessment.warnings),
-                }
-            )
+    database_issue = ""
+    try:
+        if db_path.is_file():
+            with MarketDataStore(db_path, create=False) as store:
+                if not symbols:
+                    symbols = [
+                        series.symbol
+                        for series in store.candle_series(
+                            market_type=market_filter, interval=interval_filter
+                        )
+                    ]
+                for symbol in symbols:
+                    quality, archives = store.coverage_with_archives(
+                        symbol, market_filter, interval_filter, step_ms
+                    )
+                    assessment = assess_market_history(
+                        quality,
+                        archives,
+                        min_rows=min_rows,
+                        min_coverage_ratio=min_coverage_ratio,
+                        max_gap_count=max_gap_count,
+                        require_verified_checksum=require_verified_checksum,
+                    )
+                    items.append(
+                        {
+                            "status": assessment.status,
+                            "symbol": quality.coverage.symbol,
+                            "market_type": quality.coverage.market_type,
+                            "interval": quality.coverage.interval,
+                            "rows": quality.coverage.count,
+                            "expected_rows": quality.expected_count,
+                            "first_open_time": quality.coverage.first_open_time,
+                            "last_open_time": quality.coverage.last_open_time,
+                            "first_utc": _data_health_iso(
+                                quality.coverage.first_open_time
+                            ),
+                            "last_utc": _data_health_iso(
+                                quality.coverage.last_open_time
+                            ),
+                            "coverage_ratio": quality.coverage_ratio,
+                            "gap_count": quality.gap_count,
+                            "archive_status_counts": assessment.archive_status_counts,
+                            "checksum_status_counts": assessment.checksum_status_counts,
+                            "completed_verified_archive_count": assessment.completed_verified_archive_count,
+                            "verified_native_archive_rows": assessment.verified_native_archive_rows,
+                            "reasons": list(assessment.reasons),
+                            "warnings": list(assessment.warnings),
+                        }
+                    )
+        else:
+            database_issue = "database_unavailable"
+    except (OSError, sqlite3.Error, ValueError):
+        items.clear()
+        database_issue = "database_read_failed"
 
     overall_status = (
         "ok" if items and all(item["status"] == "ok" for item in items) else "block"
@@ -122,6 +135,8 @@ def command_data_health(
         "require_verified_checksum": require_verified_checksum,
         "items": items,
     }
+    if database_issue:
+        payload["reasons"] = [database_issue]
     if getattr(args, "json", False):
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
@@ -130,6 +145,8 @@ def command_data_health(
             f"status={overall_status} symbols={len(items)} market={market_filter} interval={interval_filter} "
             f"min_rows={min_rows} min_coverage={min_coverage_ratio:.4f} max_gaps={max_gap_count}"
         )
+        if database_issue:
+            print(f"warning: {database_issue}", file=sys.stderr)
         for item in items:
             print(
                 f"{item['symbol']} {item['status']} rows={item['rows']} "

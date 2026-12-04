@@ -2804,3 +2804,34 @@ distribution matched 616 application modules.
 | CLI parser blob | `8ab9c15922c3db55fa1acf2d542855cde4dcb97b` |
 | Offline wheel | `7d7f16c0a8419b4c7ea01abd4e7d590fe9fc20d3f27402d620321c5af02da20c` |
 | Offline source archive | `3aae6302cb33e7a17e22f04954253b20c34148e20a76a7548b4c7e36931c7528` |
+
+## Require an existing market database for health
+
+The health handler opens the selected market database in SQLite's
+existing-file mode. Existing schemas can receive the store's normal
+compatibility migrations. The handler leaves a missing database and
+its proposed parent absent. It reports an unavailable or unreadable
+database with a blocked verdict and no series observations.
+[SQLite URI modes](https://sqlite.org/uri.html)
+
+1. Select an absent path and confirm status two, the
+   `database_unavailable` reason, and an absent database and parent.
+2. Select a damaged database. Confirm `database_read_failed` in JSON
+   and compare the file bytes before and after the command.
+3. Attempt to open an absent database through the store's existing-file
+   option. Create that path through the regular writer and verify the
+   same store can open it. Exercise spaces and a percent sign in the path.
+
+The baseline created a missing database or raised a traceback for
+damaged SQLite bytes. Source Python 3.13, locked Python 3.11 and
+installed Python 3.14 each passed 295 tests with the correction. Diff
+coverage covered all 25 measured changed lines. Wheel and source
+distribution matched 616 application modules.
+
+| Verified source or artifact | Git blob or SHA-256 |
+| --- | --- |
+| SQLite URI source capture SHA-256 | `669140aad5714d260485c2f77da6653c8d20ff45be2bca9e4e1836634aeb729c` |
+| Market health handler blob | `e40a79013cd057b6840d6f7d8d56b95be8d87862` |
+| Market data store blob | `0feee9e26f64a3cc4d37b044086dc726d2d32351` |
+| Offline wheel | `524845e0fa18e0863af6bacf5289e10166e196f6c6680cabb214b3712ed0b255` |
+| Offline source archive | `4f95c108249b06fbf962ac49070948445a6e5d591d80ff6f482054442676b603` |

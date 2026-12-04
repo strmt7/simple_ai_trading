@@ -376,15 +376,29 @@ class DerivativesArchiveFileRecord:
 class MarketDataStore:
     """Small SQLite store optimized for append/update market-data ingestion."""
 
-    def __init__(self, path: str | Path = "data/market_data.sqlite") -> None:
+    def __init__(
+        self, path: str | Path = "data/market_data.sqlite", *, create: bool = True
+    ) -> None:
+        """Configure a lazily opened market-data store.
+
+        Args:
+            path: SQLite database path.
+            create: Allow SQLite to create a database and its parent directory.
+        """
         self.path = Path(path)
+        self._create = create
         self._conn: sqlite3.Connection | None = None
 
     def connect(self) -> sqlite3.Connection:
         """Return the initialized SQLite connection for this store."""
         if self._conn is None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(self.path)
+            if self._create:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                conn = sqlite3.connect(self.path)
+            else:
+                conn = sqlite3.connect(
+                    self.path.resolve().as_uri() + "?mode=rw", uri=True
+                )
             try:
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA journal_mode=WAL")
