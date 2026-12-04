@@ -92,6 +92,16 @@ outcomes. The source scope must be text and identify an eligible Binance
 data source. AI review runs these deterministic financial checks before
 provider preflight. [Model Lab verification](review/2026-12-04/market-coverage-evidence/review.md#model-lab-and-ai-review)
 
+## Bounded candle reports
+
+For fixed-cadence intervals, include missing candle steps at each requested
+boundary when the window contains an observation. Backtest panel windows
+use candle closes. Optimization history is selected by candle opens and
+uses the open timestamp for its bounds. The report names the window clock
+and records the observed close span. Repeated closes count once in the
+coverage fraction. An empty window reports zero coverage and failed
+integrity. [Window verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

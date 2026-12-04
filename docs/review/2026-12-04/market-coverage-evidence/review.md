@@ -66,3 +66,41 @@ matched 614 application modules from the source distribution.
 | Wheel SHA-256 | `0537c49fbeebc66f121b0e2d1c225b590cc44a4c5b91eee232e72c94f65b6969` |
 | Source distribution SHA-256 | `a27b93f1ca909ad9b1a4dbcbd940a118ac9815aaeccd4dba3ba1da978dc7245c` |
 | Financial sanity blob | `7bc065c44338c2e08d43ef6f5d7649aa8d1e1f6b` |
+
+## Bounded candle windows
+
+A fixed-cadence coverage report measures whole missing steps between each
+requested bound and the earliest or latest observation. Backtest panel
+windows select candle closes. Optimization history selects candle opens.
+The report records the selected clock and retains the observed close times
+as the evaluated span. Its gap count includes each missing edge as one gap.
+The fraction counts distinct closes against the expected slots.
+
+1. Retain three consecutive closed candles from a requested seven-slot
+   window. Check for two gaps and a fraction of `3 / 7`.
+2. Select by open time with close times one millisecond before the next
+   open. Check that the open-filtered request detects both missing edges
+   and still reports its observed close span.
+3. Use a single repeated close beside an incomplete edge and one whole
+   missing step. Verify the fraction is `0.5`. Verify an empty window
+   reports zero coverage and failed integrity.
+
+Three regressions failed on the parent revision. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed all 342 tests, with
+all 42 changed executable lines covered. The built wheel matched 614
+application modules from the source distribution. Monthly windows retain
+the previous nominal-cadence calculation pending calendar-aware coverage.
+
+On 250,000 synthetic ordered one-second candles, the full-history report
+matched the parent field for field. On this host, median runtime across
+five calls fell from 111.16 ms to 54.54 ms. Peak traced Python allocations
+fell from 14,055,688 to 2,055,944 bytes in separate calls. The measurement
+describes coverage reporting on that input.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `d52ef7c456ce6b74cc93cdf03d160327665df25ec19b910f82e9fa787b0f0925` |
+| Source distribution SHA-256 | `5d9fe73a448cad6ace0c749953cc765d85a862fd8c15aaa9bc8c4f353f4745f8` |
+| Coverage report blob | `9fac862d54c1c09cafd9ca0216d8dec55c6b0c53` |
+| Optimization evidence blob | `c532f8c289458cd4d8d32add58d307a320d67d7d` |
+| Allocation and runtime receipt | `4e12c3dbf734f96e6fe417057ab957fc8c1dc66c3e08db2a7be454f7b17bee51` |

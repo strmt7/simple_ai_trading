@@ -67,6 +67,97 @@ def test_describe_candle_coverage_marks_bounded_window() -> None:
     assert "operator_requested_bounded_window" in report.notes
 
 
+def test_describe_candle_coverage_counts_both_missing_window_edges() -> None:
+    candles = [
+        _candle(180_000, 240_000),
+        _candle(60_000, 120_000),
+        _candle(120_000, 180_000),
+    ]
+
+    report = describe_candle_coverage(
+        symbol="ETHUSDC",
+        market_type="spot",
+        interval="1m",
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=2,
+        requested_start_ms=0,
+        requested_end_ms=360_000,
+    )
+
+    assert report.gap_count == 2
+    assert report.coverage_ratio == 3 / 7
+    assert report.largest_gap_ms == 120_000
+    assert report.integrity_status == "fail"
+    assert "requested_window_applied_to_candle_close_time" in report.truth_basis
+
+
+def test_describe_candle_coverage_uses_open_time_for_open_filtered_windows() -> None:
+    candles = [
+        _candle(60_000, 119_999),
+        _candle(120_000, 179_999),
+        _candle(180_000, 239_999),
+    ]
+
+    report = describe_candle_coverage(
+        symbol="ETHUSDC",
+        market_type="futures",
+        interval="1m",
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=2,
+        requested_start_ms=0,
+        requested_end_ms=240_000,
+        requested_window_clock="open_time",
+    )
+
+    assert report.gap_count == 2
+    assert report.coverage_ratio == 3 / 5
+    assert report.used_start_ms == 119_999
+    assert report.used_end_ms == 239_999
+    assert "requested_window_applied_to_candle_open_time" in report.truth_basis
+
+
+def test_describe_candle_coverage_counts_unique_closes_and_complete_edge_steps() -> (
+    None
+):
+    candle = _candle(60_000, 120_000)
+    candles = [candle, candle]
+
+    report = describe_candle_coverage(
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1m",
+        available_candles=candles,
+        used_candles=candles,
+        rows_used=1,
+        requested_start_ms=60_001,
+        requested_end_ms=180_000,
+    )
+
+    assert report.candles_used == 2
+    assert report.gap_count == 1
+    assert report.coverage_ratio == 0.5
+
+
+def test_describe_candle_coverage_blocks_an_empty_window() -> None:
+    report = describe_candle_coverage(
+        symbol="BTCUSDC",
+        market_type="spot",
+        interval="1m",
+        available_candles=[_candle(0, 60_000)],
+        used_candles=[],
+        rows_used=0,
+        requested_start_ms=120_000,
+        requested_end_ms=180_000,
+    )
+
+    assert report.coverage_ratio == 0.0
+    assert report.used_start_ms is None
+    assert report.integrity_status == "fail"
+    assert "no_candles_used" in report.integrity_warnings
+
+
 def test_describe_candle_coverage_marks_recent_api_limit_as_not_full_history() -> None:
     candles = [_candle(0, 60_000), _candle(60_000, 120_000)]
 

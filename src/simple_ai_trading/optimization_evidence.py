@@ -4452,6 +4452,7 @@ def build_round_evidence(
                 rows_used=max(0, len(candles) - 1),
                 requested_start_ms=data_start_ms,
                 requested_end_ms=data_end_ms,
+                requested_window_clock="open_time",
                 source_scope=(
                     "binance_windowed_public_market_data"
                     if data_start_ms is not None or data_end_ms is not None

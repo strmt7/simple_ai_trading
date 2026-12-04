@@ -545,6 +545,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Model Lab's financial check. Verify AI review reports those field paths
    before provider preflight.
    [Model Lab coverage acceptance](review/2026-12-04/market-coverage-evidence/review.md#model-lab-and-ai-review)
+   Reproduce a bounded candle window with missing bars at both edges.
+   Check its reported gap count, distinct-candle fraction and window clock.
+   Include a duplicate close and an empty window.
+   [Bounded candle verification](review/2026-12-04/market-coverage-evidence/review.md#bounded-candle-windows)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original
