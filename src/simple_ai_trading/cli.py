@@ -3116,12 +3116,13 @@ def _filter_candles_for_time_window(  # skipcq: PY-R1000
 
     Args:
         candles: Source candles in their original order.
-        lookback_days: Optional whole-day window measured from the latest close.
+        lookback_days: Optional whole-day window ending at the latest retained close.
         from_date: Lower bound as an ISO date, datetime or epoch milliseconds.
         to_date: Upper bound in the same formats. A date includes its entire UTC day.
 
     Returns:
-        The candles inside the requested window in their original order.
+        Candles inside the requested open-time bounds. A rolling lookback
+        first retains valid closed candles in ascending open time.
 
     Raises:
         ValueError: The selected window is malformed, conflicting or reversed.
@@ -3136,7 +3137,7 @@ def _filter_candles_for_time_window(  # skipcq: PY-R1000
     if start_ms is not None and end_ms is not None and start_ms > end_ms:
         raise ValueError("from_date must be <= to_date")
 
-    filtered = list(candles)
+    filtered = list(candles) if lookback_days is None else clean_candles(candles)
     if lookback_days is not None and filtered:
         latest_close = max(int(candle.close_time) for candle in filtered)
         start_ms = latest_close - (lookback_days * 24 * 60 * 60 * 1000)
@@ -10870,16 +10871,18 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
         print("No valid candidates evaluated.")
         return 2
     try:
-        grid = product(
-            _tuning_axis(args.min_risk, args.max_risk, args.steps, field="risk"),
-            _tuning_axis(
-                args.min_leverage, args.max_leverage, args.steps, field="leverage"
-            ),
-            _tuning_axis(
-                args.min_threshold, args.max_threshold, args.steps, field="threshold"
-            ),
-            _tuning_axis(args.min_take, args.max_take, args.steps, field="take-profit"),
-            _tuning_axis(args.min_stop, args.max_stop, args.steps, field="stop-loss"),
+        risks = _tuning_axis(args.min_risk, args.max_risk, args.steps, field="risk")
+        leverages = _tuning_axis(
+            args.min_leverage, args.max_leverage, args.steps, field="leverage"
+        )
+        thresholds = _tuning_axis(
+            args.min_threshold, args.max_threshold, args.steps, field="threshold"
+        )
+        takes = _tuning_axis(
+            args.min_take, args.max_take, args.steps, field="take-profit"
+        )
+        stops = _tuning_axis(
+            args.min_stop, args.max_stop, args.steps, field="stop-loss"
         )
     except ValueError as exc:
         print(f"Tune grid invalid: {exc}", file=sys.stderr)
@@ -10915,14 +10918,23 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     regime_scores = precompute_backtest_regime_scores(test_rows, cfg)
     liquidity_adjustments = precompute_backtest_liquidity_adjustments(test_rows, cfg)
 
+    grid = product(
+        dict.fromkeys(max(0.0001, risk) for risk in risks),
+        dict.fromkeys(
+            max(1.0, min(float(max_leverage), leverage)) for leverage in leverages
+        ),
+        dict.fromkeys(max(0.05, min(0.95, threshold)) for threshold in thresholds),
+        dict.fromkeys(max(0.0, min(0.99, take)) for take in takes),
+        dict.fromkeys(max(0.0, min(0.99, stop)) for stop in stops),
+    )
     for risk, leverage, threshold, take, stop in grid:
         candidate = replace(
             cfg,
-            risk_per_trade=max(0.0001, risk),
-            leverage=max(1.0, min(float(max_leverage), leverage)),
-            signal_threshold=max(0.05, min(0.95, threshold)),
-            take_profit_pct=max(0.0, min(0.99, take)),
-            stop_loss_pct=max(0.0, min(0.99, stop)),
+            risk_per_trade=risk,
+            leverage=leverage,
+            signal_threshold=threshold,
+            take_profit_pct=take,
+            stop_loss_pct=stop,
         )
         candidate_result = run_backtest(
             test_rows,

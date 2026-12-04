@@ -128,6 +128,10 @@ liquidity adjustments are prepared once for that evaluation window.
 The command requires every generated grid value to be finite before
 any optional futures leverage lookup or model fit.
 [Tuning grid verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-enumerate-the-tuning-grid)
+A rolling lookback ends at the latest retained closed candle. Settings
+that become identical after execution limits are applied share one
+replay. Distinct settings retain the order of their first occurrence.
+[Distinct tuning replay verification](review/2026-12-04/market-coverage-evidence/review.md#tune-closed-history-and-distinct-execution-settings)
 
 The CLI and panel backtests publish strict JSON. All replay commands
 reject a nonfinite starting balance before reading candles. The equity

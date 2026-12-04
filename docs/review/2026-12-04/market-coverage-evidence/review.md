@@ -2272,3 +2272,94 @@ changed executable lines had coverage. The archives agreed on 617 modules.
 | Final installed Python JUnit SHA-256 | `cdacfb474b6d8444391faa3e6f24e719fcae90e2d6a66101fe0c9bee608b9fb0` |
 | Final wheel SHA-256 | `a4df53f7d89d17306a98aa80e03d63c19bb3b3b844a2197e1a0b55762a91ad07` |
 | Final source distribution SHA-256 | `31076485f33593f4efccd84a28202e68c610f4b16dfa21acd70c7e7475b922b1` |
+
+## Tune closed history and distinct execution settings
+
+A rolling tuning window derives its start from the latest retained
+closed candle. A forming record cannot move the window forward. The
+command computes each finite parameter axis before any optional leverage
+lookup. Once the execution limits are known, it keeps the first occurrence
+of each effective axis value and replays the resulting settings in their
+original priority order. Identical scores keep the first eligible setting.
+
+1. Append a candle whose close is two days after the evaluation clock.
+   Confirm a one-day lookback still selects the two retained closed bars.
+2. Submit three steps per axis with risk, leverage, threshold and
+   stop-loss values that collapse at their execution limits. Verify the
+   three take-profit candidates each run once and the first wins a tie.
+3. Replay the same 200 synthetic candles five times per version.
+   Both versions fit once and scored 48 rows. Complete results for
+   each distinct configuration, the selected settings and command
+   output matched exactly. Replays fell from 243 to three. Median
+   CPU command time fell from 213 to 22 ms in this fixture.
+
+The preceding output-validation candidate failed both focused cases.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 23 selected cases with zero failures, errors or skips.
+All seven changed executable lines had coverage. The archives agreed
+on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `6a7683d64be45c7ee6d277344c4a52e781023dc5` |
+| Baseline JUnit SHA-256 | `99067c142e83f70b00f0f2bf2baee6fe7de0c82e3e5a097530105e5c83583042` |
+| Source JUnit SHA-256 | `12d29cff6c7b24a2b3a44968668fe78a002d5d6aaef17c1830001c0223654f60` |
+| Locked Python JUnit SHA-256 | `7deeb5da88737b244b9edfd82c6044ec99b09bd306bb3ca2fed80bbcb5a7eded` |
+| Installed Python JUnit SHA-256 | `75365edb8b183bd71442ff689e14bd6e6e7b17a86572d4ee6bbb3101d64476e0` |
+| CPU rehearsal SHA-256 | `ac63ae76baec482d14722edf4e930f8364daced0a92239ea782b39b743166ed2` |
+| Exact distinct replay result SHA-256 | `3840b2b8691f35325a7b7fb564a88f21959926a4e5b934f2dae3c188fb3342f9` |
+| Wheel SHA-256 | `7b86c6167d0866242e94c09e3d2fd5c3c04a7f958a6c830a72f18a2bafb1c766` |
+| Source distribution SHA-256 | `e424aea69cb2ef6ee84d43fce31bdbf741878b7f9904e26805a87f2f00d3ea92` |
+
+## Handle corrupt model files through ordinary replay
+
+Invalid UTF-8 now reaches the saved model's documented load-error path.
+Direct callers still receive a JSON decoding error for invalid JSON
+syntax. The panel handles both as an unavailable model, publishes a
+neutral result and identifies the fallback. The CLI backtest, chart and
+evaluation stop with a model diagnostic. All cases retain the artifact
+bytes so a separate recovery can inspect the original file.
+[CPython JSON decoding contract](https://docs.python.org/3.14/library/json.html#json.loads)
+[Retained source receipt](../../2026-12-02/runtime-architecture/research.md#independent-local-control-and-malformed-state)
+
+1. Read an invalid UTF-8 model through the saved model loader and the
+   three model-dependent CLI commands. Verify the error identifies
+   UTF-8 and the commands write no result.
+2. Run the panel with invalid UTF-8 bytes and truncated JSON. Verify
+   both runs publish a neutral report with `model_loaded` false and
+   preserve the selected artifact. The registered panel command also
+   emitted its neutral-baseline notice in a CPU rehearsal.
+3. Read truncated UTF-8 JSON directly. Verify the direct loader keeps
+   its syntax-error contract.
+
+The preceding tuning candidate failed all six focused cases. Source
+Python 3.13 passed all 172 selected cases. Locked Python 3.11 and
+installed Python 3.14 each passed 171 cases with one existing optional
+Torch skip. All runs had zero failures and errors. All six changed
+executable lines had coverage. The archives agreed on 617 modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Model module Git blob | `25c6b4eb7f1cc3cf34826bd2eba4527cf1f044ee` |
+| Panel module Git blob | `c49cd05938ec98d022b9cd046a83abfb106d4620` |
+| Baseline JUnit SHA-256 | `f70aa1442f87f1fb99c8af41fb3a65c706de8311e264818c96be30104af283e9` |
+| Source JUnit SHA-256 | `61f40746a646a2f8b99d7be015b4633651af501ea158b3d165fad158ffd3a842` |
+| Locked Python JUnit SHA-256 | `a4c7a35e169dca76c7ed47799d72ba84332c4951480d102799fb5cd393b8a85e` |
+| Installed Python JUnit SHA-256 | `341f3ee45a54a48af0e0e9a9ccab5c040f3a43ec0177195a14bbfa06479e0056` |
+| CLI panel rehearsal SHA-256 | `5abd1578d75d08413345016b65fa41ebadfc7145ec2c41b0608d7017ab94d545` |
+| Wheel SHA-256 | `c9da349a31dea36d433c6cdc164c5ab1c91d9e263b82d2af0cc46ab20e53d301` |
+| Source distribution SHA-256 | `a727e5c14d4f4586bc868d0ff789ce7d6c631c9e35706f0e86524bac8f65b717` |
+
+### Combined tuning and model input verification
+
+The final candidate collected 195 cases on each runtime. Source Python
+3.13 passed all 195. Locked Python 3.11 and installed Python 3.14 passed
+194 with one existing optional Torch skip. The same 617-module wheel was
+reused for the combined run. All 13 changed executable lines in the
+combined patch had coverage.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined source JUnit | `b5b81756c7741729962cac14bfce348b5d14874b3d8d2a5457e7117085d491a4` |
+| Combined locked Python JUnit | `67c5652be766d91da10fc1e9d2b06255d4c1a1fbde1fece1e4a87b85693fb8aa` |
+| Combined installed Python JUnit | `32f53e89d45ce55e7239894637d60ddc66e38c7ec9a37aa8c4166b13f25de681` |

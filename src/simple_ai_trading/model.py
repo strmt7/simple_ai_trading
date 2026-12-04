@@ -3960,9 +3960,13 @@ def load_model(
     Raises:
         OSError: The model file cannot be read.
         json.JSONDecodeError: The file contains invalid JSON syntax.
-        ModelLoadError: The decoded artifact fails its model or feature checks.
+        ModelLoadError: The file is not UTF-8 or fails its model or feature checks.
     """
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ModelLoadError("Model file must contain UTF-8 JSON") from exc
+    payload = json.loads(text)
     if not isinstance(payload, dict):
         raise ModelLoadError("Model payload must be a JSON object")
     model_version = payload.get("feature_version")

@@ -251,7 +251,7 @@ def _load_panel_model(
     resolved = Path(path)
     try:
         return loader(resolved), resolved.as_posix()
-    except (FileNotFoundError, ModelLoadError):
+    except (FileNotFoundError, ModelLoadError, json.JSONDecodeError):
         return None, resolved.as_posix()
 
 

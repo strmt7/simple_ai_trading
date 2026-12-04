@@ -12,7 +12,7 @@ GitHub connector. The user owns release approval.
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
 | Local Linux | `c3ced125` passed 12,716 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-candle-and-tuning-refactors) |
-| Hosted Linux | `9624c6c6` passed 12,634 tests with 99 skips, eight matching original-input failures and zero errors. All six changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47392743966/job/145257940531) |
+| Hosted Linux | `c3ced125` passed 12,749 tests with 99 skips, eight matching original-input failures and zero errors. All 27 changed executable lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811329) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `c3ced125` passed the hosted Windows native UI and recovery job, including the portable candidate build. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811992) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811951) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
@@ -574,6 +574,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    identifies its neutral fallback. Load the same valid model with exact
    legacy dimension encodings and verify its feature contract.
    [Model artifact header verification](review/2026-12-04/market-coverage-evidence/review.md#validate-the-model-artifact-header)
+   Supply invalid UTF-8 bytes and truncated JSON. Verify the panel warns,
+   publishes a neutral report and leaves the original artifact intact.
+   The CLI backtest, chart and evaluation should return a model error
+   without writing a result for the malformed model.
+   [Corrupt model verification](review/2026-12-04/market-coverage-evidence/review.md#handle-corrupt-model-files-through-ordinary-replay)
    Try nonfinite weights, bias and feature statistics in standalone models
    and ensembles. Verify the loader reports the rejected field before any
    score is produced. Check that finite legacy values produce the same score.
@@ -668,6 +673,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    overflows. Verify each request exits before a leverage lookup or fit.
    Compare the valid grid's candidate order, replays and selected settings.
    [Tuning grid verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-enumerate-the-tuning-grid)
+   Add a still-forming candle to a rolling lookback and verify
+   the window ends at the latest valid close. Request grid ranges
+   that meet the same execution limits and verify each distinct
+   strategy replays once in first-occurrence order.
+   [Distinct tuning replay verification](review/2026-12-04/market-coverage-evidence/review.md#tune-closed-history-and-distinct-execution-settings)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

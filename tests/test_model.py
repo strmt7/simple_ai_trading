@@ -371,6 +371,20 @@ def test_torch_training_normalization_matches_population_stats() -> None:
     assert trained.training_loss is not None
 
 
+def test_load_model_distinguishes_utf8_and_json_syntax_failures(tmp_path: Path) -> None:
+    model_path = tmp_path / "model.json"
+    model_path.write_bytes(b"\xff")
+
+    with pytest.raises(ModelLoadError, match="UTF-8") as error:
+        load_model(model_path)
+
+    assert isinstance(error.value.__cause__, UnicodeDecodeError)
+
+    model_path.write_text("{", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        load_model(model_path)
+
+
 def test_load_model_backwards_compatibility(tmp_path: Path) -> None:
     model_path = tmp_path / "legacy_model.json"
     model_path.write_text(

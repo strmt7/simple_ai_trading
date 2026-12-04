@@ -5898,6 +5898,55 @@ def test_tune_uses_futures_leverage_for_eligible_local_data(
     assert leverage == [expected]
 
 
+def test_tune_replays_each_effective_setting_once_and_keeps_first_tie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "load_runtime", RuntimeConfig)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(240)
+    )
+    monkeypatch.setattr(
+        cli,
+        "train",
+        lambda *_args, **_kwargs: SimpleNamespace(predict_proba=lambda _: 0.5),
+    )
+    replays: list[StrategyConfig] = []
+    selected: list[StrategyConfig] = []
+
+    def replay(_rows, _model, cfg, **_kwargs):
+        replays.append(cfg)
+        return SimpleNamespace(realized_pnl=1.0, total_fees=0.0, closed_trades=1)
+
+    monkeypatch.setattr(cli, "run_backtest", replay)
+    monkeypatch.setattr(cli, "save_strategy", selected.append)
+    args = argparse.Namespace(
+        input="history.json",
+        compute_backend="cpu",
+        save_best=True,
+        steps=3,
+        min_risk=0.0,
+        max_risk=0.00005,
+        min_leverage=21.0,
+        max_leverage=23.0,
+        min_threshold=-1.0,
+        max_threshold=0.0,
+        min_take=0.03,
+        max_take=0.05,
+        min_stop=-0.02,
+        max_stop=0.0,
+    )
+
+    assert cli.command_tune(args) == 0
+    assert [cfg.take_profit_pct for cfg in replays] == pytest.approx([0.03, 0.04, 0.05])
+    assert selected == replays[:1]
+    assert all(
+        (cfg.risk_per_trade, cfg.leverage, cfg.signal_threshold, cfg.stop_loss_pct)
+        == (0.0001, 20.0, 0.05, 0.0)
+        for cfg in replays
+    )
+
+
 @pytest.mark.parametrize(("steps", "expected_status"), [(0, 2), (2, 0)])
 def test_tune_reuses_the_fit_and_scored_rows_for_each_candidate(
     monkeypatch, steps: int, expected_status: int
@@ -6287,6 +6336,35 @@ def test_command_live_spot_leverage_override_is_inactive(
         == 0
     )
     assert "Leverage override is spot-inactive" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["backtest", "backtest-chart", "evaluate"])
+def test_model_commands_report_non_utf8_artifacts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    from dataclasses import asdict
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(compute_backend="cpu"))
+    path = tmp_path / "model.json"
+    path.write_bytes(b"\xff")
+    data = tmp_path / "candles.json"
+    data.write_text(
+        json.dumps([asdict(candle) for candle in _simple_candles(120)]),
+        encoding="utf-8",
+    )
+    args = [command, "--input", str(data), "--model", str(path)]
+    if command != "evaluate":
+        args += ["--compute-backend", "cpu"]
+
+    assert cli.main(args) == 2
+    diagnostic = capsys.readouterr().err
+    assert "Model load failed" in diagnostic and "UTF-8" in diagnostic
+    assert path.read_bytes() == b"\xff"
+    assert not list(tmp_path.glob("*_run_*.json"))
 
 
 @pytest.mark.parametrize("command", ["backtest", "backtest-chart"])

@@ -63,9 +63,9 @@ that recorded window.
 
 ## Saved model feature contract
 
-The model loader reads a JSON object with a feature version, a positive
-integer feature dimension and feature means, standard deviations and weights
-of that length. It accepts legacy integer strings and integral floats as
+The model loader reads a UTF-8 JSON object with a feature version, a
+positive integer feature dimension, and feature means, standard deviations
+and weights of that length. It accepts legacy integer strings and integral floats as
 dimensions. An expected feature version, signature or dimension supplied by
 the caller must match the artifact.
 
@@ -81,10 +81,11 @@ limits, cooldown minutes, and position hold or exit-grace bars. Rate
 overrides must fit the simulator's finite numeric range. An invalid
 override leaves the corresponding operator setting in effect.
 
-The backtest command identifies a requested model that is unavailable or
-fails the loader's feature checks. Review the saved report's `model_loaded`
-field before comparing model performance. A false value records a neutral
-baseline run. [Backtest workflow](../README.md#run-a-bounded-backtest)
+The backtest panel warns when a requested model is missing or its file
+cannot be decoded as a usable model. A false `model_loaded` field records
+a neutral baseline run. The CLI backtest, equity chart and evaluation
+return a model diagnostic for a malformed artifact.
+[Backtest workflow](../README.md#run-a-bounded-backtest) · [Corrupt model verification](review/2026-12-04/market-coverage-evidence/review.md#handle-corrupt-model-files-through-ordinary-replay)
 
 For a standard backtest, the saved signature must match the selected
 strategy's feature order, windows and label threshold. Select an objective

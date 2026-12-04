@@ -445,3 +445,19 @@ inventory found 5,011 functions and methods across 610 modules. Of those,
 | Ordered Python source manifest | `f60ba1b2693f1e88131ce3792372a92d4b1baee09f61d03af45cafc0f7a1ec24` |
 | Ordered eager local import edges | `215983e9d11f27f3a1dc61fbf78e7a6d0a93d3ce9bea78a9a2cba28f9c79534f` |
 | Public function and method documentation inventory | `af619e2d39b7f58e16d2e50a9ddfbae92fb19e4afb65d6fd9b930ad211fded19` |
+
+## Hosted verification after candle and tuning refactors
+
+GitHub's Linux job for `c3ced1251e17b3919a123d9132970f6d0156b27a`
+passed 12,749 tests with 99 skips, eight original-input failures and
+zero errors. Its failed-case digest matched the local CPU run and
+the preceding hosted checkpoint. All 27 changed executable lines
+had coverage. GitHub's native Windows and locked Python 3.14 wheel
+jobs passed on the same commit.
+[Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811329) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811992) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47415124872/job/145339811951)
+
+| Verification artifact | Value |
+| --- | --- |
+| Exact failed case identities SHA-256 | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Hosted result artifact | `15890291223` |
+| Hosted result artifact SHA-256 | `8c343851213cbb7b91fede5321ea1d9bac4ec63da43683f3d10dc7cd91b9bed7` |

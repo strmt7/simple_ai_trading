@@ -1416,6 +1416,22 @@ def test_filter_candles_for_time_window_handles_lookback_and_ranges() -> None:
     assert len(ranged) == 1
 
 
+def test_tuning_lookback_uses_the_latest_closed_candle(monkeypatch) -> None:
+    from simple_ai_trading import market_data
+
+    start = 1_700_000_000_000
+    monkeypatch.setattr(market_data.time, "time", lambda: (start + 2_000) / 1000)
+    previous = Candle(start - 120_000, 1, 1, 1, 1, 1, start - 60_001)
+    latest = Candle(start - 60_000, 1, 1, 1, 1, 1, start - 1)
+    forming = Candle(start, 1, 1, 1, 1, 1, start + 2 * 86_400_000 - 1)
+
+    selected = _filter_candles_for_time_window(
+        [previous, latest, forming], lookback_days=1
+    )
+
+    assert selected == [previous, latest]
+
+
 def test_tuning_window_accepts_offset_and_epoch_bounds_on_candle_opens() -> None:
     start = 1_704_067_200_000
     candles = [

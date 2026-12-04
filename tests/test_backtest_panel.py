@@ -569,6 +569,29 @@ def test_panel_coverage_counts_unique_candles_closed_at_start(tmp_path: Path) ->
     assert mixed.data_coverage.used_end_ms == last.close_time
 
 
+@pytest.mark.parametrize("contents", [b"{", b"\xff"])
+def test_run_panel_uses_neutral_baseline_for_corrupt_model_file(
+    tmp_path: Path, contents: bytes
+) -> None:
+    path = tmp_path / "corrupt-model.json"
+    path.write_bytes(contents)
+    request = BacktestRequest(
+        interval="1m", model_path=str(path), compute_backend="cpu"
+    )
+    report = run_panel(
+        request,
+        StrategyConfig(),
+        candles_loader=lambda _: _synthetic_candles(),
+        report_dir=tmp_path / "reports",
+    )
+
+    assert not report.model_loaded
+    assert report.model_path_resolved == path.as_posix()
+    assert report.rows_used > 0
+    assert (tmp_path / "reports" / report.filename).is_file()
+    assert path.read_bytes() == contents
+
+
 def test_run_panel_rejects_nonfinite_computed_model_scores(tmp_path: Path) -> None:
     strategy = StrategyConfig()
     model = _zero_model(len(strategy.enabled_features))
