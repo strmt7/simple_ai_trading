@@ -2187,6 +2187,30 @@ The changed broker matched the staged source and installed file.
 | Paper broker Git blob | `f9839f029feed1bd428411503c9c5575a7bc0121` |
 | Wheel SHA-256 | `1c90ed2d26ffc77cb14aa8a001d224242256259bf67aaee1c453f16dbe79cee8` |
 
+## Hold paper opening authority through publication
+
+Manual CLI openings and model paper plans use the operator marker observed
+before preparing the simulated order. The broker stages the journal writes
+before acquiring the shared marker lock. It verifies the original marker
+and holds that lock through commit. A changed marker rolls back the intent,
+events and replay context. Resume writes a new paper revision. Existing
+mode-less running markers remain eligible when their complete contents
+match the original observation.
+
+A Stop published after context insertion left the journal flat and the
+marker stopped. Pause and Pause followed by Resume each rejected the
+prepared CLI opening. The paper plan returned its operator Pause or Stop
+state without publishing an opening. A separate process acquired the marker
+lock during context staging, was excluded during commit, and acquired it
+again after the opening returned.
+
+The Python 3.13 paper scope passed 141 tests and the shared marker and
+recovery scope passed another 18. Seven focused tests passed on each of
+Python 3.11 with locked dependencies and Python 3.14 with the candidate
+source. The combined Python 3.13 run covered 29 of 30 changed executable
+lines. The uncovered branch raises an admission failure when the marker
+changes and remains in a running state during a model plan.
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

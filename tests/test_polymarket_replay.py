@@ -5224,6 +5224,92 @@ def test_polymarket_paper_cli_reports_positions_from_its_reconciliation_snapshot
         assert later["positions"] == []
 
 
+@pytest.mark.parametrize(
+    ("ending_state", "legacy"),
+    [("PAUSED", False), ("STOPPED", True), ("RUNNING", False), (None, True)],
+    ids=["pause", "legacy-stop", "pause-resume", "legacy-open"],
+)
+def test_polymarket_paper_cli_checks_operator_control_at_publication(
+    tmp_path, monkeypatch, capsys, ending_state, legacy
+):
+    database = tmp_path / "paper-cli-control.duckdb"
+    control = tmp_path / "paper-control.json"
+    run_id = "paper-cli-control"
+    with PolymarketEvidenceStore(database) as store:
+        _finish_replay_store(store, run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as operator:
+        coordinator = PolymarketPaperCoordinator(operator, control_path=control)
+        if legacy:
+            coordinator.control.write("RUNNING")
+        else:
+            assert coordinator.resume()["execution"] == "paper"
+
+        select_execution = PolymarketPaperBroker._select_execution
+        record_context = PolymarketPaperBroker._record_context
+
+        def stop_after_staging(broker, *args, **kwargs):
+            record_context(broker, *args, **kwargs)
+            assert coordinator.stop_all_positions(submission_latency_ms=5).stopped
+
+        def change_control(broker, *args, **kwargs):
+            if ending_state == "PAUSED":
+                coordinator.pause()
+            elif ending_state == "RUNNING":
+                coordinator.pause()
+                coordinator.resume()
+            return select_execution(broker, *args, **kwargs)
+
+        if ending_state == "STOPPED":
+            monkeypatch.setattr(
+                PolymarketPaperBroker, "_record_context", stop_after_staging
+            )
+        else:
+            monkeypatch.setattr(
+                PolymarketPaperBroker, "_select_execution", change_control
+            )
+        args = [
+            "polymarket-paper",
+            "--database",
+            str(database),
+            "--run-id",
+            run_id,
+            "--control-path",
+            str(control),
+            "--action",
+            "open",
+            "--position-id",
+            "cli-controlled-open",
+            "--event-id",
+            operator.replay.books[0].event_id,
+            "--outcome",
+            "Up",
+            "--quantity",
+            "5",
+            "--limit-price",
+            "0.50",
+            "--latency-ms",
+            "5",
+            "--json",
+        ]
+        code = cli.main(args)
+        output = capsys.readouterr()
+        if ending_state is None:
+            assert code == 0
+            assert json.loads(output.out)["positions"][0]["remaining_quantity"] == "5"
+        else:
+            assert code == 2
+            assert "Paper opening control changed" in output.err
+            assert coordinator.control.state() == ending_state
+            assert not operator.reconcile().journal.inventory
+            if ending_state != "RUNNING":
+                assert cli.main(args) == 2
+                assert (
+                    f"paper control blocks open while {ending_state}"
+                    in capsys.readouterr().err
+                )
+
+
 def test_polymarket_broker_binds_fok_ai_delay_and_submission_latency(
     tmp_path,
 ) -> None:
@@ -5459,6 +5545,38 @@ def _single_trade_model_plan(
         plan_sha256=_sha(_canonical(plan_identity)),
     )
     return plan, research
+
+
+@pytest.mark.parametrize("action", ["pause", "stop"])
+def test_polymarket_model_plan_honors_control_during_opening_preparation(
+    tmp_path, monkeypatch, action
+):
+    database = tmp_path / "paper-plan-control.duckdb"
+    run_id = "paper-plan-control"
+    plan, _ = _single_trade_model_plan(database, run_id=run_id)
+
+    with PolymarketPaperBroker(database, run_id=run_id) as broker:
+        coordinator = PolymarketPaperCoordinator(
+            broker, control_path=tmp_path / "model-control.json"
+        )
+        select_execution = broker._select_execution
+
+        def interrupt(*args, **kwargs):
+            if action == "pause":
+                coordinator.pause()
+            else:
+                assert coordinator.stop_all_positions(submission_latency_ms=5).stopped
+            return select_execution(*args, **kwargs)
+
+        monkeypatch.setattr(broker, "_select_execution", interrupt)
+        result = run_polymarket_paper_plan(broker, coordinator, plan)
+        assert not broker.reconcile().journal.inventory
+        if action == "pause":
+            assert result.status == "PAUSED"
+            assert result.final_control_state == "PAUSED"
+        else:
+            assert result.status == "STOPPING"
+            assert result.final_control_state == "STOPPED"
 
 
 def test_verified_model_plan_uses_owned_paper_lifecycle_and_recorder_identity(

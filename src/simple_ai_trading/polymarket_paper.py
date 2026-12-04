@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -18,6 +18,7 @@ from .autonomous import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    PaperOpeningControlChanged,
 )
 from .paper_execution import (
     PaperExecutionResult,
@@ -470,6 +471,7 @@ class PolymarketPaperBroker:
         submission_latency_ms: int,
         closing_position: bool,
         expected_revision: int,
+        opening_guard: AbstractContextManager[None] | None = None,
     ) -> tuple[
         PaperExecutionResult, _ExecutionSelection, PolymarketPaperPosition | None
     ]:
@@ -483,6 +485,7 @@ class PolymarketPaperBroker:
             submission_latency_ms: Minimum delay from intent creation.
             closing_position: Apply the execution against its owned lot.
             expected_revision: Revision used to prepare the order.
+            opening_guard: Optional operator admission held through publication.
 
         Returns:
             Execution result, selected replay evidence and the opening
@@ -509,7 +512,7 @@ class PolymarketPaperBroker:
             self.journal,
             fee=market.fee_schedule.fee_model(),
         )
-        with self._write_at_revision(expected_revision):
+        with ExitStack() as publication, self._write_at_revision(expected_revision):
             result = adapter.execute_aggressive(
                 intent,
                 snapshot,
@@ -529,6 +532,9 @@ class PolymarketPaperBroker:
                 if not closing_position and result.filled_quantity > 0
                 else None
             )
+            if opening_guard is not None:
+                # The outer stack holds the marker until the journal commits.
+                publication.enter_context(opening_guard)
         return result, selection, position
 
     def open_position(
@@ -542,6 +548,7 @@ class PolymarketPaperBroker:
         submission_latency_ms: int,
         decision_delay_ms: int = 0,
         order_type: str = "FAK",
+        opening_guard: AbstractContextManager[None] | None = None,
     ) -> tuple[PolymarketPaperPosition | None, PaperExecutionResult]:
         """Simulate and journal an opening buy against the retained replay.
 
@@ -554,6 +561,7 @@ class PolymarketPaperBroker:
             submission_latency_ms: Positive submission delay in milliseconds.
             decision_delay_ms: Additional simulated decision time in milliseconds.
             order_type: FAK or FOK execution policy.
+            opening_guard: Optional operator admission checked before writing.
 
         Returns:
             Paper inventory at opening publication if filled, together with
@@ -621,6 +629,7 @@ class PolymarketPaperBroker:
             submission_latency_ms=latency,
             closing_position=False,
             expected_revision=expected_revision,
+            opening_guard=opening_guard,
         )
         return position, result
 
@@ -1466,12 +1475,51 @@ class PolymarketPaperCoordinator:
         )
 
     def status(self) -> dict[str, object]:
+        """Read the current local operator state.
+
+        Returns:
+            The marker fields with their control path and recorder run.
+        """
         payload = dict(self.control.read())
         payload["path"] = str(self.control.path)
         payload["run_id"] = self.broker.replay.run_id
         return payload
 
+    def opening_guard(
+        self, marker: dict[str, object] | None = None
+    ) -> AbstractContextManager[None]:
+        """Prepare the local control check for a paper opening.
+
+        Args:
+            marker: Running marker already observed by the caller, or None
+                to read the current marker.
+
+        Returns:
+            Context manager that verifies the marker and holds its interlock
+            until publication finishes.
+
+        Raises:
+            PaperOpeningControlChanged: The observed marker cannot admit an opening.
+        """
+        observed = self.control.read() if marker is None else dict(marker)
+        state = observed.get("state")
+        if state != STATE_RUNNING or observed.get("execution") not in (None, "paper"):
+            raise PaperOpeningControlChanged(
+                f"Polymarket paper control blocks open while {state}"
+            )
+        return self.control.admit_paper_open(observed)
+
     def require_open_allowed(self) -> PolymarketPaperReconciliation:
+        """Inspect the operator state and journal before preparing an opening.
+
+        Returns:
+            The preliminary reconciliation. Use the opening guard to verify
+            the observed marker through publication.
+
+        Raises:
+            ValueError: Operator or journal state blocks an opening.
+            duckdb.Error: Recorder or journal evidence could not be read.
+        """
         state = self.control.state()
         if state != STATE_RUNNING:
             raise ValueError(f"Polymarket paper control blocks open while {state}")
@@ -1483,6 +1531,15 @@ class PolymarketPaperCoordinator:
         return reconciliation
 
     def pause(self) -> dict[str, object]:
+        """Pause paper openings and return the current operator report.
+
+        Returns:
+            Marker, control path and recorder run after Pause.
+
+        Raises:
+            ValueError: The current state cannot enter Pause.
+            OSError: The control marker could not be published.
+        """
         state = self.control.state()
         if state == STATE_PAUSED:
             return self.status()
@@ -1495,6 +1552,16 @@ class PolymarketPaperCoordinator:
         return self.status()
 
     def resume(self) -> dict[str, object]:
+        """Resume paper openings under a new running revision.
+
+        Returns:
+            Marker, control path and recorder run after Resume.
+
+        Raises:
+            ValueError: A pending Stop or unresolved journal blocks Resume.
+            OSError: The control marker could not be published.
+            duckdb.Error: Recorder or journal evidence could not be read.
+        """
         state = self.control.state()
         if state == STATE_STOPPING:
             raise ValueError("Polymarket paper cannot resume while Stop is unresolved")
@@ -1506,6 +1573,7 @@ class PolymarketPaperCoordinator:
         self.control.write(
             STATE_RUNNING,
             note=f"Polymarket run {self.broker.replay.run_id} resumed",
+            execution="paper",
         )
         return self.status()
 
@@ -1514,6 +1582,19 @@ class PolymarketPaperCoordinator:
         *,
         submission_latency_ms: int,
     ) -> PolymarketPaperStopReport:
+        """Publish Stop and reduce or settle eligible paper inventory.
+
+        Args:
+            submission_latency_ms: Positive simulated close delay in milliseconds.
+
+        Returns:
+            Owned-close and settlement outcomes with remaining obligations.
+
+        Raises:
+            ValueError: The requested close latency is invalid.
+            OSError: The control marker could not be published.
+            duckdb.Error: Recorder or journal evidence could not be read.
+        """
         self.control.write(
             STATE_STOPPING,
             note=f"Polymarket run {self.broker.replay.run_id} Stop requested",

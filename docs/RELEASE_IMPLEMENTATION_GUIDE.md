@@ -14,7 +14,7 @@ GitHub connector. The user owns release approval.
 | Local Linux | The feedback and recovery contract candidate passed 11,894 tests with 92 skips and zero errors. All eight failures match the original-input identities. | Recover the four original objects and shared 60-snapshot population. [Candidate results](review/2026-12-02/runtime-architecture/review.md#learning-feedback-and-a-later-prepared-replacement) · [Missing inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) |
 | Hosted Linux | `5621943fe` passed 11,959 tests with 99 skips, eight exact original-input failures and zero errors. The changed-line coverage gate passed. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47218026027/job/144654498301) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. The provenance audit passed in the isolated checkout and on hosted Linux with no tracked `data/` entries. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md) |
-| Native Windows | `5621943fe` passed the native smoke, terminal regressions and owned recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47218026027/job/144654498770) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47218026027/job/144654499043) |
+| Native Windows | `e64cc1b1d` passed the native smoke, terminal regressions and owned recovery suites. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47226111400/job/144684355127) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47226111400/job/144684355236) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -603,6 +603,9 @@ using a database with a retained paper position from the prior package.
 Settle an opening after commit and before the opening caller returns.
 Verify the caller receives its fill and a fresh status shows the
 settlement with zero open inventory.
+Repeat an opening with Pause, Stop and Pause followed by Resume between
+preparation and publication. Verify the marker remains at the latest
+operator revision and the prepared opening leaves no journal rows.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -613,6 +616,7 @@ report includes that committed close.
 · [Order publication verification](review/2026-12-02/runtime-architecture/review.md#commit-polymarket-paper-orders-with-their-context)
 · [Competing paper writes](review/2026-12-02/runtime-architecture/review.md#reject-competing-polymarket-paper-writes)
 · [Opening result verification](review/2026-12-02/runtime-architecture/review.md#return-the-committed-polymarket-paper-opening)
+· [Operator control at publication](review/2026-12-02/runtime-architecture/review.md#hold-paper-opening-authority-through-publication)
 
 ## First workstation qualification
 

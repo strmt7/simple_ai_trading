@@ -7355,7 +7355,7 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                         sort_keys=True,
                     )
             elif action == "open":
-                coordinator.require_open_allowed()
+                opening_guard = coordinator.opening_guard()
                 event_id = required("event_id")
                 outcome = required("outcome")
                 matches = [
@@ -7376,6 +7376,7 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
                     submission_latency_ms=int(required("latency_ms")),
                     decision_delay_ms=int(getattr(args, "decision_delay_ms", 0)),
                     order_type=str(getattr(args, "order_type", "FAK")),
+                    opening_guard=opening_guard,
                 )
                 operation["position"] = None if position is None else asdict(position)
                 operation["execution"] = asdict(result)

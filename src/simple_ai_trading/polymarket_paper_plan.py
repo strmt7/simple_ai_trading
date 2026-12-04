@@ -10,7 +10,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .autonomous import STATE_PAUSED, STATE_RUNNING, STATE_STOPPING
+from .autonomous import (
+    STATE_PAUSED,
+    STATE_RUNNING,
+    STATE_STOPPED,
+    STATE_STOPPING,
+    PaperOpeningControlChanged,
+)
 from .paper_execution import paper_intent_id
 from .polymarket_paper import PolymarketPaperBroker, PolymarketPaperCoordinator
 from .polymarket_publication import validate_polymarket_model_artifact
@@ -468,7 +474,8 @@ def run_polymarket_paper_plan(
         for _group_start, group_trades in sorted(groups.items()):
             opened: list[tuple[str, Mapping[str, object]]] = []
             for trade in group_trades:
-                state = coordinator.control.state()
+                marker = coordinator.control.read()
+                state = marker["state"]
                 if state == STATE_PAUSED:
                     status = "PAUSED"
                     break
@@ -480,7 +487,6 @@ def run_polymarket_paper_plan(
                     status = "FAILED"
                     errors.append(f"control_state:{state}")
                     break
-                coordinator.require_open_allowed()
                 key = (
                     str(trade["decision_book_event_id"]),
                     str(trade["outcome"]),
@@ -507,16 +513,28 @@ def run_polymarket_paper_plan(
                     skipped_expired += 1
                     matched += 1
                     continue
-                position, execution = broker.open_position(
-                    position_id=str(trade["sample_id"]),
-                    decision=decision,
-                    outcome=str(trade["outcome"]),
-                    quantity=trade["quantity"],
-                    maximum_price=trade["limit_price"],
-                    submission_latency_ms=int(trade["submission_latency_ms"]),
-                    decision_delay_ms=int(trade["decision_delay_ms"]),
-                    order_type="FOK",
-                )
+                try:
+                    position, execution = broker.open_position(
+                        position_id=str(trade["sample_id"]),
+                        decision=decision,
+                        outcome=str(trade["outcome"]),
+                        quantity=trade["quantity"],
+                        maximum_price=trade["limit_price"],
+                        submission_latency_ms=int(trade["submission_latency_ms"]),
+                        decision_delay_ms=int(trade["decision_delay_ms"]),
+                        order_type="FOK",
+                        opening_guard=coordinator.opening_guard(marker),
+                    )
+                except PaperOpeningControlChanged:
+                    state = coordinator.control.state()
+                    if state == STATE_PAUSED:
+                        status = "PAUSED"
+                    elif state in (STATE_STOPPING, STATE_STOPPED):
+                        status = "STOPPING"
+                        errors.append("operator_stop_requested")
+                    else:
+                        raise
+                    break
                 attempted += 1
                 intent_id = paper_intent_id(
                     "polymarket",

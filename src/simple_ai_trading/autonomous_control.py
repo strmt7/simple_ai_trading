@@ -141,11 +141,13 @@ class AutonomousControl:
             raise OSError("Local autonomous state interlock is unavailable") from exc
 
     @contextmanager
-    def admit_paper_open(self, revision: str) -> Iterator[None]:
+    def admit_paper_open(self, revision: str | dict[str, object]) -> Iterator[None]:
         """Fence local paper admission using a previously observed active state.
 
         Args:
-            revision: Revision observed before building the opening proposal.
+            revision: Revision or complete paper control marker observed
+                before preparing the opening. A complete legacy marker
+                can lack an execution mode and revision.
 
         Yields:
             Permission for the local paper journal operation. Complete any
@@ -158,12 +160,17 @@ class AutonomousControl:
         """
         with self._interlock():
             current = self.read()
-            if (
-                not revision
-                or current.get("state") != STATE_RUNNING
-                or current.get("execution") != "paper"
-                or current.get("revision") != revision
-            ):
+            if isinstance(revision, str):
+                unchanged = (
+                    bool(revision)
+                    and current.get("execution") == "paper"
+                    and current.get("revision") == revision
+                )
+            else:
+                unchanged = (
+                    current.get("execution") in (None, "paper") and current == revision
+                )
+            if current.get("state") != STATE_RUNNING or not unchanged:
                 raise PaperOpeningControlChanged("Paper opening control changed.")
             yield
 
