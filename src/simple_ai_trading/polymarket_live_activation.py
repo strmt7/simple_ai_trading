@@ -14,10 +14,10 @@ import time
 from typing import Mapping
 
 from .polymarket_live import PolymarketLiveBlocked
+from .runtime_defaults import DEFAULT_POLYMARKET_LIVE_ACTIVATION
 
 
 POLYMARKET_LIVE_ACTIVATION_SCHEMA_VERSION = "polymarket-live-activation-v1"
-DEFAULT_POLYMARKET_LIVE_ACTIVATION = Path("data/polymarket/live-activation.json")
 _MAXIMUM_ACTIVATION_BYTES = 64 * 1024
 _MAXIMUM_REFERENCE_LENGTH = 1024
 _RISK_LEVELS = frozenset({"conservative", "regular", "aggressive"})

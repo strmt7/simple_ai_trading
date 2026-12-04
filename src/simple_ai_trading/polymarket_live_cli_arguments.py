@@ -6,7 +6,7 @@ import argparse
 from decimal import Decimal
 from pathlib import Path
 
-from .polymarket_live_activation import DEFAULT_POLYMARKET_LIVE_ACTIVATION
+from .runtime_defaults import DEFAULT_POLYMARKET_LIVE_ACTIVATION
 
 
 DEFAULT_POLYMARKET_LIVE_LEDGER = Path("data/polymarket/live-ownership.sqlite3")

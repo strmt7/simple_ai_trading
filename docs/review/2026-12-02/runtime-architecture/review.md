@@ -3039,3 +3039,48 @@ lines had coverage. All 617 wheel modules matched the staged source.
 | Source JUnit SHA-256 | `572528bd6c7020ab65009fc160309c6dfb1c06c80f95412e04a779d153c836cf` |
 | Wheel SHA-256 | `20329839f54386ee1b245117f882b691bb5f9c432b0a7bceff0fb566e7023a50` |
 | Sdist SHA-256 | `b6aaa68f26bad00e8a48b0c874a8a64503addd65f82494a3fffbb7a5bcc52820` |
+
+## Discover venue commands before loading execution handlers
+
+The installed parser builds the Binance capital-policy and Polymarket
+live command descriptions from registration code and shared defaults.
+Dispatch loads the policy stores and activation implementation when
+their handler needs them. Both commands keep their recorded arguments
+and default paths.
+[Python subcommand registration](https://docs.python.org/3/library/argparse.html#sub-commands)
+
+1. Make policy, positions, runtime control and Polymarket activation
+   modules unavailable in a fresh process. Verify parser discovery and
+   each venue's default action and path. The earlier parser imported
+   the Binance policy while building its command registry and failed.
+2. Compare root and all 112 command help texts byte-for-byte. Check the
+   generated Windows header against the installed parser fingerprint.
+3. Exercise the normal capital-policy and Polymarket operator dispatch
+   paths with synthetic profiles.
+
+Seven interleaved cold process pairs produced the same help digest and
+route count for both versions. Median setup and help rendering time
+changed from 169.35 ms to 113.10 ms. Median peak RSS changed from
+25,784 KiB to 22,068 KiB, and the imported module count fell from 243
+to 185.
+
+The focused scope passed 111 tests each on Python 3.13 source, locked
+Python 3.11 and the installed Python 3.14 wheel. Each run had zero
+failures, errors or skips. All 13 measured application lines had
+coverage and all 617 wheel modules matched the staged source. A
+separate installed Python 3.14 probe matched the native contract hash.
+The C++20 compiler accepted the retained header.
+
+| Verified source or artifact | Digest |
+| --- | --- |
+| Binance parser and handler Git blob | `fa8e6784552cb8ba5acaebe1e3b2198ad95763ca` |
+| Polymarket parser Git blob | `49db4b8b46a7bb9f4a29a8550f50d493c55705e8` |
+| Polymarket activation Git blob | `dd217e6bafaf0018e7e51d53b5da3e9abf7bf5ce` |
+| Runtime defaults Git blob | `1cf9a0b66a0cc93f564af4475556a343675300fa` |
+| Python argparse retained source SHA-256 | `899fb33f6a25e6add71dea389b4f226b79dc1d890fba7d13593630bfea94a071` |
+| Native parser contract SHA-256 | `213f06d9844b1e8844bcb7f1daf383f53e64cc1704d8a04c79b315ea1fd98bac` |
+| Combined help SHA-256 | `7d4634056d0b53ddb0def1115d81341c28f980b1d06f014b5f8d8cf7b4a328c9` |
+| Cold process timing SHA-256 | `6d510c9e2a47d65e0007b9e8ad5e14c8944d059cc4fb28875c52f85719c407f8` |
+| Source JUnit SHA-256 | `ebf21ef54a0ddf6d7abee6f60097f45346f35943df7fa1a5f7b0e4169206b05c` |
+| Wheel SHA-256 | `8b6fd44a2b6e0d408e0572a3b11233f7e4ad4874d5a09af80c9ef7a192e06696` |
+| Sdist SHA-256 | `b36e32bdc5a3e50efa8d63587c4af5ee0748508cff7deb4ed6853293e1b290b1` |

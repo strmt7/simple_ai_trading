@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import json
+import argparse
 from pathlib import Path
-import sqlite3
-import sys
-
-from .binance_capital_policy import BinanceCapitalPolicy, BinanceCapitalPolicyStore
-from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
-from .positions import PositionsStore
 
 
-def register_binance_capital_policy_command(subparsers):
+def register_binance_capital_policy_command(
+    subparsers: argparse._SubParsersAction,  # noqa: SLF001 - argparse has no public type
+) -> None:
+    """Register arguments for the local Binance capital policy.
+
+    Args:
+        subparsers: The installed CLI's command registry.
+    """
     parser = subparsers.add_parser(
         "capital-policy",
         help="inspect or explicitly activate an enrolled Binance loss policy offline",
@@ -44,7 +45,23 @@ def register_binance_capital_policy_command(subparsers):
     parser.set_defaults(func=command_capital_policy)
 
 
-def command_capital_policy(args):
+def command_capital_policy(args: argparse.Namespace) -> int:
+    """Inspect, activate or recover the policy for a local Binance profile.
+
+    Args:
+        args: Parsed action, profile path, and exact enrollment or policy inputs.
+
+    Returns:
+        Zero after the requested action, or two if the action is blocked.
+    """
+    import json
+    import sqlite3
+    import sys
+
+    from .binance_capital_policy import BinanceCapitalPolicy, BinanceCapitalPolicyStore
+    from .binance_runtime_control import BinanceRuntimeControl, RuntimeControlError
+    from .positions import PositionsStore
+
     payload = {
         "schema_version": "binance-capital-policy-operator-v1",
         "action": args.action,

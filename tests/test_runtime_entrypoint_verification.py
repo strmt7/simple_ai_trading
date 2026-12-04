@@ -70,6 +70,31 @@ assert "polymarket-live" in choices
     assert result.returncode == 0, result.stderr
 
 
+def test_runtime_parser_discovers_venue_routes_without_execution_handlers() -> None:
+    code = """
+for name in (
+    "simple_ai_trading.binance_capital_policy",
+    "simple_ai_trading.binance_runtime_control",
+    "simple_ai_trading.polymarket_live",
+    "simple_ai_trading.polymarket_live_activation",
+    "simple_ai_trading.positions",
+):
+    sys.modules[name] = None
+
+from simple_ai_trading import entrypoint
+
+parser = entrypoint._build_parser()
+policy = parser.parse_args(["capital-policy", "--data-dir", "retained"])
+assert policy.action == "inspect"
+assert str(policy.data_dir) == "retained"
+live = parser.parse_args(["polymarket-live"])
+assert live.action == "status"
+assert live.activation_output == "data/polymarket/live-activation.json"
+"""
+    result = _run_without_numerical_handlers(code)
+    assert result.returncode == 0, result.stderr
+
+
 def test_data_health_runs_without_the_numerical_command_handlers(
     tmp_path: Path,
 ) -> None:
