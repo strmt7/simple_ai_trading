@@ -2,12 +2,73 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from simple_ai_trading.api import Candle
 from simple_ai_trading.market_store import MarketDataStore
+
+
+@pytest.mark.parametrize("with_checksums", [False, True])
+def test_market_data_store_preserves_legacy_archive_counts(
+    tmp_path: Path, with_checksums: bool
+) -> None:
+    db_path = tmp_path / "legacy-market.sqlite"
+    url = "https://data.binance.vision/legacy.zip"
+    with closing(sqlite3.connect(db_path)) as prior:
+        prior.execute(
+            """CREATE TABLE archive_files(
+                url TEXT PRIMARY KEY, symbol TEXT NOT NULL, market_type TEXT NOT NULL,
+                interval TEXT NOT NULL, period TEXT NOT NULL, status TEXT NOT NULL,
+                rows_inserted INTEGER NOT NULL, bytes_downloaded INTEGER NOT NULL,
+                sha256 TEXT NOT NULL, error TEXT NOT NULL, started_at_ms INTEGER NOT NULL,
+                completed_at_ms INTEGER
+            )"""
+        )
+        prior.execute(
+            "INSERT INTO archive_files VALUES (?, 'BTCUSDC', 'spot', '1s', "
+            "'2026-01-01', 'complete', 2, 100, ?, '', 15, 16)",
+            (url, "a" * 64),
+        )
+        if with_checksums:
+            prior.execute("ALTER TABLE archive_files ADD COLUMN checksum_sha256 TEXT")
+            prior.execute("ALTER TABLE archive_files ADD COLUMN checksum_status TEXT")
+            prior.execute(
+                "UPDATE archive_files SET checksum_sha256=?, checksum_status='verified'",
+                ("A" * 64,),
+            )
+        prior.commit()
+
+    with MarketDataStore(db_path) as store:
+        (receipt,) = store.archive_files(url=url)
+        assert receipt.rows_inserted == 2 and receipt.rows_validated is None
+        assert receipt.has_candle_evidence
+        assert receipt.has_verified_checksum is with_checksums
+
+
+def test_market_data_store_retries_after_schema_initialization_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = MarketDataStore(tmp_path / "reopened-market.sqlite")
+    connections = []
+
+    def fail_initialization(conn: sqlite3.Connection) -> None:
+        connections.append(conn)
+        raise sqlite3.OperationalError("schema initialization interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_init_schema", fail_initialization)
+        with pytest.raises(
+            sqlite3.OperationalError, match="schema initialization interrupted"
+        ):
+            store.connect()
+    (failed,) = connections
+    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+        failed.execute("SELECT 1")
+    with store:
+        assert store.archive_files() == []
 
 
 def test_market_data_store_null_open_time_does_not_change_coverage(

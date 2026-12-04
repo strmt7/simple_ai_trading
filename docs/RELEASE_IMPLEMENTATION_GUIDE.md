@@ -576,6 +576,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify both health routes accept agreeing ZIP and sidecar SHA-256
    digests and reject inconsistent digests in a completed receipt.
    [Digest admission verification](review/2026-12-04/market-coverage-evidence/review.md#match-archive-checksums-at-admission)
+   Recheck byte-identical verified history and confirm zero changed rows
+   while strict health retains its eligible count. Verify a legacy receipt
+   migrates and an archive with zero validated rows stays ineligible.
+   [Archive replay verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-validated-evidence-on-archive-replay)
    Retry a previously unverified archive under `--require-checksum` and
    verify the sidecar before admitting the result. Reuse an existing matched
    receipt, then request the URL with a conflicting series and verify the

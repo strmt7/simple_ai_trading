@@ -62,7 +62,7 @@ def assess_market_history(
             continue
         if not item.has_verified_checksum:
             mismatches += 1
-        elif item.rows_inserted > 0:
+        elif item.has_candle_evidence:
             completed_verified += 1
     first = quality.coverage.first_open_time
     last = quality.coverage.last_open_time

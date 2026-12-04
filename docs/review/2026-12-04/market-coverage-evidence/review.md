@@ -776,3 +776,33 @@ wheel matched 615 application modules from the source distribution.
 | Archive ingestion blob | `468bf7baf91bd30b186cc5362d47baa5d8713fec` |
 | SQLite market store blob | `c9a306ac790aa36e31ebd916efd96ce74d71d0b4` |
 | Prior concurrent enrollment receipt | `f0ffb4f73924966b16d9f859adfea2af4dff12729bd07ec2f88f64e79c44bc89` |
+
+## Preserve validated evidence on archive replay
+
+Archive receipts record validated candle rows separately from inserts and
+updates. An identical verified replay can validate the original rows while
+changing zero records. Health uses the validated count when present and
+the recorded write count for legacy receipts. A strict retry can fill in
+missing evidence from a legacy receipt that recorded zero writes.
+
+1. Import a verified ZIP, then recheck its identical bytes with `--force`.
+   Verify zero rows change and strict health continues to qualify the receipt.
+2. Repeat with a ZIP containing a candle that fails normalization. Verify
+   the completed receipt records zero validated rows and cannot by itself
+   qualify existing candle coverage.
+3. Open an older database before and after the checksum columns were
+   introduced. Verify migration preserves old receipt counts and digests.
+   Interrupt initialization and confirm the same store can retry.
+
+On the parent, the identical replay lost strict health qualification.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 135 tests, covering all 32 changed executable lines. The built
+wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `d01d38808ce90f62cc9560e8beb284526a287439a1b355130e100cb014cd10a7` |
+| Source distribution SHA-256 | `2eb562a10224fcb0089a3d643095989f6512662a4ea24d500225c7fc5a004148` |
+| Archive ingestion blob | `b691cf0bbd7c1a1d1b3514bc9bd463a3a87ff6a3` |
+| Market history assessment blob | `738d928359e1454c5ad3ae40b4b22439ae9cb008` |
+| SQLite market store blob | `b5c733c2b84b9642646fd15ec94bee89f33e91bf` |

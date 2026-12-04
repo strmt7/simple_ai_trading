@@ -662,11 +662,12 @@ def test_ingest_archive_url_skips_completed_file(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("retained_status", "matching_hashes", "expected_status"),
+    ("retained_status", "matching_hashes", "prior_rows", "expected_status"),
     [
-        ("verified", True, "skipped"),
-        ("unavailable", False, "complete"),
-        ("verified", False, "complete"),
+        ("verified", True, 1, "skipped"),
+        ("unavailable", False, 1, "complete"),
+        ("verified", False, 1, "complete"),
+        ("verified", True, 0, "complete"),
     ],
 )
 def test_ingest_archive_url_requires_a_matching_retained_checksum(
@@ -674,6 +675,7 @@ def test_ingest_archive_url_requires_a_matching_retained_checksum(
     monkeypatch: pytest.MonkeyPatch,
     retained_status: str,
     matching_hashes: bool,
+    prior_rows: int,
     expected_status: str,
 ) -> None:
     url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
@@ -704,7 +706,7 @@ def test_ingest_archive_url_requires_a_matching_retained_checksum(
         store.complete_archive_file(
             url=url,
             status="complete",
-            rows_inserted=1,
+            rows_inserted=prior_rows,
             bytes_downloaded=123,
             sha256=digest,
             checksum_sha256=digest if matching_hashes else "a" * 64,
@@ -805,6 +807,58 @@ def test_ingest_archive_url_keeps_scope_enrolled_during_lookup(
         assert downloads == []
         assert store.archive_files(url=url) == enrolled_receipts
         assert store.fetch_candles(symbol, "spot", "1s") == []
+
+
+@pytest.mark.parametrize("valid_candle", [True, False])
+def test_archive_reverification_preserves_candle_admission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid_candle: bool
+) -> None:
+    db_path = tmp_path / "reverification.sqlite"
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDC/1s/BTCUSDC-1s-2026-01-01.zip"
+    fixture = tmp_path / "archive.zip"
+    start = 1_767_225_600_000
+    opened = 100 if valid_candle else 0
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            "candle.csv",
+            f"{start},{opened},101,99,100,1,{start + 999},100,1\n",
+        )
+    raw = fixture.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+
+    def fake_download(_url: str, *, timeout: int) -> tuple[Path, int, str]:
+        fixture.write_bytes(raw)
+        return fixture, len(raw), digest
+
+    monkeypatch.setattr(binance_archive, "_download_to_temp", fake_download)
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    series = dict(symbol="BTCUSDC", market_type="spot", interval="1s")
+    health_options = dict(
+        **series, db_path=db_path, min_rows=1, require_verified_checksum=True
+    )
+    expected_status = "ok" if valid_candle else "block"
+    with MarketDataStore(db_path) as store:
+        if not valid_candle:
+            retained = Candle(start, 100, 101, 99, 100, 1, start + 999)
+            store.upsert_candles(**series, candles=[retained])
+        first = ingest_archive_url(store, url=url, **series, require_checksum=True)
+        assert first.rows_inserted == int(valid_candle)
+        first_health = market_data_health_for_symbol(**health_options)
+        repeated = ingest_archive_url(
+            store, url=url, **series, require_checksum=True, force=True
+        )
+        repeated_health = market_data_health_for_symbol(**health_options)
+        (receipt,) = store.archive_files(url=url)
+
+    assert repeated.status == "complete"
+    assert repeated.rows_read == 1
+    assert repeated.rows_inserted == receipt.rows_inserted == 0
+    assert receipt.rows_validated == int(valid_candle)
+    for health in (first_health, repeated_health):
+        assert health["status"] == expected_status
+        assert health["completed_verified_archive_count"] == int(valid_candle)
 
 
 def test_ingest_archive_url_rejects_disabled_required_verification(

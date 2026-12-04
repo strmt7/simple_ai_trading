@@ -286,6 +286,7 @@ class ArchiveFileRecord:
     error: str
     started_at_ms: int
     completed_at_ms: int | None
+    rows_validated: int | None = None
 
     @property
     def has_verified_checksum(self) -> bool:
@@ -295,6 +296,14 @@ class ArchiveFileRecord:
             and re.fullmatch(r"[a-fA-F0-9]{64}", self.sha256) is not None
             and self.sha256.lower() == self.checksum_sha256.lower()
         )
+
+    @property
+    def has_candle_evidence(self) -> bool:
+        """Return whether the receipt records validated candles."""
+        count = (
+            self.rows_inserted if self.rows_validated is None else self.rows_validated
+        )
+        return count > 0
 
     def asdict(self) -> dict[str, object]:
         return asdict(self)
@@ -361,13 +370,19 @@ class MarketDataStore:
         self._conn: sqlite3.Connection | None = None
 
     def connect(self) -> sqlite3.Connection:
+        """Return the initialized SQLite connection for this store."""
         if self._conn is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(self.path)
-            self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA synchronous=NORMAL")
-            self._init_schema()
+            conn = sqlite3.connect(self.path)
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                self._init_schema(conn)
+            except BaseException:
+                conn.close()
+                raise
+            self._conn = conn
         return self._conn
 
     def close(self) -> None:
@@ -382,8 +397,7 @@ class MarketDataStore:
     def __exit__(self, _exc_type, _exc, _tb) -> None:
         self.close()
 
-    def _init_schema(self) -> None:
-        conn = self.connect()
+    def _init_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS candles (
@@ -484,6 +498,7 @@ class MarketDataStore:
                 period TEXT NOT NULL,
                 status TEXT NOT NULL,
                 rows_inserted INTEGER NOT NULL DEFAULT 0,
+                rows_validated INTEGER,
                 bytes_downloaded INTEGER NOT NULL DEFAULT 0,
                 sha256 TEXT NOT NULL DEFAULT '',
                 checksum_sha256 TEXT NOT NULL DEFAULT '',
@@ -601,11 +616,24 @@ class MarketDataStore:
         return {str(row["name"]) for row in rows}
 
     def _ensure_archive_file_columns(self, conn: sqlite3.Connection) -> None:
-        columns = self._table_columns(conn, "archive_files")
-        if "checksum_sha256" not in columns:
-            conn.execute("ALTER TABLE archive_files ADD COLUMN checksum_sha256 TEXT NOT NULL DEFAULT ''")
-        if "checksum_status" not in columns:
-            conn.execute("ALTER TABLE archive_files ADD COLUMN checksum_status TEXT NOT NULL DEFAULT 'unverified'")
+        required = {"checksum_sha256", "checksum_status", "rows_validated"}
+        if required <= self._table_columns(conn, "archive_files"):
+            return
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            columns = self._table_columns(conn, "archive_files")
+            if "checksum_sha256" not in columns:
+                conn.execute(
+                    "ALTER TABLE archive_files ADD COLUMN checksum_sha256 TEXT NOT NULL DEFAULT ''"
+                )
+            if "checksum_status" not in columns:
+                conn.execute(
+                    "ALTER TABLE archive_files ADD COLUMN checksum_status TEXT NOT NULL DEFAULT 'unverified'"
+                )
+            if "rows_validated" not in columns:
+                conn.execute(
+                    "ALTER TABLE archive_files ADD COLUMN rows_validated INTEGER"
+                )
 
     def record_microstructure_capture(self, payload: Mapping[str, object]) -> int:
         """Persist one immutable L2 capture manifest and its per-symbol evidence."""
@@ -1678,6 +1706,7 @@ class MarketDataStore:
         rows_inserted: int,
         bytes_downloaded: int,
         sha256: str,
+        rows_validated: int | None = None,
         checksum_sha256: str = "",
         checksum_status: str = "unverified",
         error: str = "",
@@ -1691,6 +1720,7 @@ class MarketDataStore:
             rows_inserted: Number of inserted or updated candle rows.
             bytes_downloaded: Size of the downloaded ZIP in bytes.
             sha256: SHA-256 digest calculated for the ZIP.
+            rows_validated: Validated candle rows applied to the store, when measured.
             checksum_sha256: Digest supplied by the checksum sidecar, when available.
             checksum_status: Outcome of the ZIP checksum comparison.
             error: Error detail to retain with a failed attempt.
@@ -1702,6 +1732,7 @@ class MarketDataStore:
             UPDATE archive_files
             SET status = ?,
                 rows_inserted = ?,
+                rows_validated = ?,
                 bytes_downloaded = ?,
                 sha256 = ?,
                 checksum_sha256 = ?,
@@ -1713,6 +1744,7 @@ class MarketDataStore:
             (
                 status,
                 max(0, int(rows_inserted)),
+                None if rows_validated is None else max(0, int(rows_validated)),
                 max(0, int(bytes_downloaded)),
                 str(sha256 or ""),
                 str(checksum_sha256 or ""),
@@ -1770,7 +1802,7 @@ class MarketDataStore:
             where.append("status = ?")
             params.append(status)
         query = """
-            SELECT url, symbol, market_type, interval, period, status, rows_inserted,
+            SELECT url, symbol, market_type, interval, period, status, rows_inserted, rows_validated,
                    bytes_downloaded, sha256, checksum_sha256, checksum_status,
                    error, started_at_ms, completed_at_ms
             FROM archive_files
@@ -1794,7 +1826,16 @@ class MarketDataStore:
                 checksum_status=str(row["checksum_status"]),
                 error=str(row["error"]),
                 started_at_ms=int(row["started_at_ms"]),
-                completed_at_ms=(int(row["completed_at_ms"]) if row["completed_at_ms"] is not None else None),
+                completed_at_ms=(
+                    int(row["completed_at_ms"])
+                    if row["completed_at_ms"] is not None
+                    else None
+                ),
+                rows_validated=(
+                    int(row["rows_validated"])
+                    if row["rows_validated"] is not None
+                    else None
+                ),
             )
             for row in rows
         ]

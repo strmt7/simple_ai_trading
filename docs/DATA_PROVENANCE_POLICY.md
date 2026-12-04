@@ -142,6 +142,12 @@ Health reports a checksum mismatch when a completed receipt claims
 verification and its stored digests are invalid or disagree.
 [Digest admission verification](review/2026-12-04/market-coverage-evidence/review.md#match-archive-checksums-at-admission)
 
+New archive receipts distinguish validated candle rows from physical
+inserts and updates. Rechecking identical bytes can retain checksum
+qualification with zero writes. Legacy receipts use their recorded write
+count when the validated count is absent.
+[Archive replay verification](review/2026-12-04/market-coverage-evidence/review.md#preserve-validated-evidence-on-archive-replay)
+
 When `archive-sync` requires a checksum, it reuses a completed receipt
 only when the stored archive and checksum digests match. It checks prior
 unverified receipts again. Use `--force` to recheck a completed receipt

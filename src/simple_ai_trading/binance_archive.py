@@ -970,7 +970,10 @@ def ingest_archive_url(
         and (not prior.period or not period or prior.period == period)
     )
     retained_verified = (
-        prior is not None and prior.period == period and prior.has_verified_checksum
+        prior is not None
+        and prior.period == period
+        and prior.has_verified_checksum
+        and (prior.rows_validated is not None or prior.has_candle_evidence)
     )
     if (
         scope_matches
@@ -1030,6 +1033,7 @@ def ingest_archive_url(
         )
     zip_path: Path | None = None
     rows_inserted = 0
+    rows_validated = 0
     rows_read = 0
     bytes_downloaded = 0
     sha256 = ""
@@ -1174,6 +1178,7 @@ def ingest_archive_url(
                     source=source,
                     ingested_at_ms=ingested_at_ms,
                 )
+                rows_validated += len(cleaned)
                 batch.clear()
                 observed = time.monotonic()
                 if (
@@ -1201,10 +1206,12 @@ def ingest_archive_url(
                 source=source,
                 ingested_at_ms=ingested_at_ms,
             )
+            rows_validated += len(cleaned)
         store.complete_archive_file(
             url=url,
             status="complete",
             rows_inserted=rows_inserted,
+            rows_validated=rows_validated,
             bytes_downloaded=bytes_downloaded,
             sha256=sha256,
             checksum_sha256=checksum_sha256,
@@ -1240,6 +1247,7 @@ def ingest_archive_url(
             url=url,
             status="error",
             rows_inserted=rows_inserted,
+            rows_validated=rows_validated,
             bytes_downloaded=bytes_downloaded,
             sha256=sha256,
             checksum_sha256=checksum_sha256,
