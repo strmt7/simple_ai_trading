@@ -313,6 +313,11 @@ metadata invocation returned `v0.1.0-beta.2026win` as the tag value and
 `0.1.0-beta.1` as the package version. The verified parser blob was
 `a03bdee190a9348490115a699b4bdb18d161828f`.
 
+The retained December 4 SemVer and uv documentation page receipts have
+SHA-256 digests
+`937313e8ddfccbec5b3362b9c0cfa335e97af34efa4a66ef8afdc0bed5974c0c`
+and `7525459696cbcd8ffa946628b088b2c566fe397a0d38c3156926597afcf7631e`.
+
 ## Candidate output retries
 
 The portable build reserves `python-dist` before launching the Python builder

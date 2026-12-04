@@ -118,13 +118,17 @@ acceptance continues to require a diagnostic record in a Model Lab report.
 [Original producer](https://github.com/strmt7/simple_ai_trading/commit/0542079da) · [Distinct candidate profiles](https://github.com/strmt7/simple_ai_trading/commit/704fa4ea4)
 
 Bailey et al. describe a broader combinatorially symmetric cross-validation
-procedure. Arian et al. compare several out-of-sample methods in a controlled
-environment and on market data. A 2026 financial forecasting study separately
-compares random splits with rolling and expanding walk-forward evaluation.
-The release procedure keeps the two-panel check, chronological fold evidence,
-and sealed terminal holdout as independently required evidence for current
-artifacts.
-[Bailey et al.](https://doi.org/10.21314/jcf.2016.322) · [Arian et al.](https://doi.org/10.1016/j.knosys.2024.112477) · [Barcan et al.](https://www.sciencedirect.com/science/article/pii/S1877050926027560)
+procedure. The Arian et al. preprint compares several out-of-sample methods
+in a controlled financial simulation. The release procedure requires the
+two-panel check, chronological fold evidence, and sealed terminal holdout
+independently for current artifacts.
+[Bailey et al.](https://scholarworks.wmich.edu/math_pubs/42/) · [Arian et al.](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4686376)
+
+The retained affiliation-archive and author-preprint page receipts have
+SHA-256 digests
+`9938458a90a900de6e7b43418fddc0b3fbc7b141c29f9163fa21c7753ed08923`
+and `475edcba8b5d2e674f13cc1a1209875b8073c3fcef31afc73651143e25b009cc`.
+Two 2026 publisher pages were unavailable for source verification.
 
 1. Verify a current artifact contains an available, passing diagnostic and
    that the stored ratio stays within the configured maximum.

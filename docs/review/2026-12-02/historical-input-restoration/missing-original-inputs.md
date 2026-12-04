@@ -51,3 +51,25 @@ both child bindings must agree before the snapshots can qualify.
    failure-case digest and retain the original receipts and logs.
 
 [Option and premium receipts](../../../model-research/action-value/binance-commodity-option-perpetual-lower-bound-v1-2026-08-27.json) · [bStock receipt](../../../model-research/action-value/binance-bstock-reference-parity-v1-2026-08-26.json) · [Polymarket receipt](../../../model-research/polymarket/complete-set-holding-yield-reconciliation-v3-2026-08-26.json)
+
+## Local CPU integration checkpoint
+
+The local Python 3.13 run at `99c0b969c720812d0d1e97fe2f7137b154e813a3`
+covered 12,256 tests in eight sequential groups. The scope excluded eight
+dedicated accelerator and cybersecurity test files. It reported 12,168
+passes, 80 skips, zero errors and the same eight historical failures.
+The failed-case SHA-256 stayed
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+
+A local lexical-cache group lacked its required disk headroom on the first
+attempt. Completed scratch test copies were removed while retaining their
+package artifacts and reports. The affected group was rerun on the same
+source tree with more than 512 MiB available. The final group results
+retained the original-input failures.
+
+The follow-up inventory checked 257,620 files across verification scratch
+directories and a prior candidate checkout. It excluded repository
+object stores, installed dependencies and provider caches. It found
+zero files with the four expected byte lengths and zero named book
+snapshots. The scan receipt SHA-256 is
+`7336453328bf4197c9b8097a19c55d6c67b760b3f7b134a367bb1d523e617e26`.
