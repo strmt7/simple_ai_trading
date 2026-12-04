@@ -118,7 +118,18 @@ def _matches_blob(path: Path, oid: str, size: int) -> bool:
 
 
 def restore_original_research_inputs(root: Path) -> None:
-    """Restore the frozen test inputs without overwriting local data."""
+    """Restore missing frozen research inputs at their original locations.
+
+    Args:
+        root: Expected checkout holding the retained Git objects.
+
+    Returns:
+        None after every original input is present with its verified bytes.
+
+    Raises:
+        ValueError: The retained tree, archive or local input differs from
+            the frozen source contract.
+    """
     root = root.resolve()
     tree = (
         subprocess.check_output(
@@ -131,23 +142,27 @@ def restore_original_research_inputs(root: Path) -> None:
     )
     if tree != _RETAINED_DATA_TREE:
         raise ValueError("retained data tree differs from the original")
-    entries = subprocess.check_output(
-        [
-            *_GIT_OBJECTS,
-            "ls-tree",
-            "-r",
-            "-z",
-            "-l",
-            "--full-tree",
-            _RETAINED_DATA_SOURCE,
-            "--",
-            "data",
-        ],
-        cwd=root,
-        timeout=10,
+    entries = (
+        subprocess.check_output(
+            [
+                *_GIT_OBJECTS,
+                "ls-tree",
+                "-r",
+                "-z",
+                "-l",
+                "--full-tree",
+                _RETAINED_DATA_SOURCE,
+                "--",
+                "data",
+            ],
+            cwd=root,
+            timeout=10,
+        )
+        .decode("utf-8")
+        .split("\0")[:-1]
     )
     pending: dict[str, tuple[str, int]] = {}
-    for entry in entries.decode("utf-8").split("\0")[:-1]:
+    for entry in entries:
         metadata, name = entry.split("\t", 1)
         mode, kind, oid, width = metadata.split()
         if (mode, kind) != ("100644", "blob"):
@@ -167,19 +182,23 @@ def restore_original_research_inputs(root: Path) -> None:
     with TemporaryDirectory(prefix=".restore-research-", dir=data) as temporary:
         stage = Path(temporary)
         packed = stage / "historical-data.tar"
+        archive_command = [
+            *_GIT_OBJECTS,
+            "--literal-pathspecs",
+            "archive",
+            "--format=tar",
+            f"--output={packed}",
+            _RETAINED_DATA_SOURCE,
+            "--",
+        ]
+        archive_paths = ("data",) if len(pending) == len(entries) else tuple(pending)
+        if os.name == "nt":
+            # CreateProcessW reserves one UTF-16 code unit for the terminator.
+            command_line = subprocess.list2cmdline([*archive_command, *archive_paths])
+            if len(command_line.encode("utf-16-le")) // 2 >= 32_767:
+                archive_paths = ("data",)
         subprocess.run(
-            [
-                *_GIT_OBJECTS,
-                "archive",
-                "--format=tar",
-                f"--output={packed}",
-                _RETAINED_DATA_SOURCE,
-                "--",
-                "data",
-            ],
-            cwd=root,
-            check=True,
-            timeout=60,
+            [*archive_command, *archive_paths], cwd=root, check=True, timeout=60
         )
         verified: dict[str, Path] = {}
         with tarfile.open(packed, "r:") as archive:

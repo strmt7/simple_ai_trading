@@ -49,3 +49,28 @@ Windows job also passed. [Linux job](https://github.com/strmt7/simple_ai_trading
 | Retired path list with Git NUL framing | `85e1fa494151f150920545f1aaab15f480ac15d86efcf9004126b969fbb85b73` |
 | Full isolated JUnit | `960213d2a4f5b79a3d28c8754d1b6da7f6fd060be5c1e01b1dd26be24a4bd4b6` |
 | Focused archival JUnit | `e0e907057f5bb4c8158a719d054e866c71d07006fe14ccf9d450c07d5d03d698` |
+
+## Partial restoration
+
+The preparation tool verifies all existing input bytes and sends only the
+missing paths to Git when repairing a partial checkout. A fresh checkout
+uses the original data directory archive. Partial path selection keeps
+Git's original tree attributes and falls back to the full input directory
+if the Windows command line would exceed its UTF-16 limit.
+[Git archive attributes](https://git-scm.com/docs/git-archive#_attributes)
+
+A disposable checkout restored all 370 artifacts from the frozen Git tree
+and then restored one deliberately removed test file. The fresh archive
+was 67,266,560 bytes. The repair archive was 10,240 bytes and the other
+369 timestamps matched. The restored file matched its original SHA-256.
+
+The partial-restore regression reproduced full-directory selection on the
+parent revision. The source Python 3.13 and locked Python 3.11 suites each
+passed 45 tests. The scope covered all eight changed executable lines,
+including a simulated Windows command-length fallback and an ignored
+archive member during partial restoration.
+
+| Reviewed record | Git blob or SHA-256 |
+| --- | --- |
+| Preparation tool blob | `d59df6ce688ea070dc2c1b0b05e20d214f2ada27` |
+| Fresh and partial restoration receipt | `2280a867b62f6ee6409d397e7b19b93bd7858b3491636730f793ff6c3dfb09ba` |
