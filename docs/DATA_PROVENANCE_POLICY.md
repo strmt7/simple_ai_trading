@@ -125,6 +125,9 @@ with that model. Probabilities, regime scores and threshold-neutral
 liquidity adjustments are prepared once for that evaluation window.
 [Tuning fit verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-the-fitted-model-across-the-tuning-grid)
 [Replay input verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-prepared-inputs-across-tuning-replays)
+The command requires every generated grid value to be finite before
+any optional futures leverage lookup or model fit.
+[Tuning grid verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-enumerate-the-tuning-grid)
 
 Backtest reports use strict JSON. A starting balance outside the finite
 numeric range fails before input loading. A nonfinite result fails before

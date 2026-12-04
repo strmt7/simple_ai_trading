@@ -645,6 +645,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    replay inputs. Verify each evaluation row is scored once and all
    candidates reuse the window's regime and liquidity data.
    [Replay input verification](review/2026-12-04/market-coverage-evidence/review.md#reuse-prepared-inputs-across-tuning-replays)
+   Submit NaN, infinity and finite endpoints whose grid calculation
+   overflows. Verify each request exits before a leverage lookup or fit.
+   Compare the valid grid's candidate order, replays and selected settings.
+   [Tuning grid verification](review/2026-12-04/market-coverage-evidence/review.md#validate-and-enumerate-the-tuning-grid)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

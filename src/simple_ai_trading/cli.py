@@ -12,6 +12,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
+from itertools import product
 import json
 import math
 import random
@@ -10774,6 +10775,29 @@ def command_train(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     return 0
 
 
+def _tuning_axis(lower: float, upper: float, steps: int, *, field: str) -> list[float]:
+    """Build the ordered values for a single tuning parameter.
+
+    Args:
+        lower: First candidate value.
+        upper: Last candidate value when more than one step is requested.
+        steps: Number of values to produce.
+        field: User-facing setting named in a validation error.
+
+    Returns:
+        Values evenly spaced from the lower to the upper bound.
+
+    Raises:
+        ValueError: A generated value is outside the finite numeric range.
+    """
+    spread = upper - lower
+    divisions = max(steps - 1, 1)
+    values = [lower + spread * index / divisions for index in range(steps)]
+    if not all(map(math.isfinite, values)):
+        raise ValueError(f"{field} bounds must yield finite tuning values")
+    return values
+
+
 def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     """Compare execution settings on one fitted model and one evaluation window.
 
@@ -10815,6 +10839,21 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     if args.steps <= 0:
         print("No valid candidates evaluated.")
         return 2
+    try:
+        grid = product(
+            _tuning_axis(args.min_risk, args.max_risk, args.steps, field="risk"),
+            _tuning_axis(
+                args.min_leverage, args.max_leverage, args.steps, field="leverage"
+            ),
+            _tuning_axis(
+                args.min_threshold, args.max_threshold, args.steps, field="threshold"
+            ),
+            _tuning_axis(args.min_take, args.max_take, args.steps, field="take-profit"),
+            _tuning_axis(args.min_stop, args.max_stop, args.steps, field="stop-loss"),
+        )
+    except ValueError as exc:
+        print(f"Tune grid invalid: {exc}", file=sys.stderr)
+        return 2
     max_leverage = MAX_AUTONOMOUS_LEVERAGE
     if runtime.market_type == "futures" and runtime.api_key and runtime.api_secret:
         try:
@@ -10829,32 +10868,9 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     train_rows = rows[:split]
     test_rows = rows[split:]
 
-    risks: Iterable[float] = [
-        args.min_risk + (args.max_risk - args.min_risk) * i / max(args.steps - 1, 1)
-        for i in range(args.steps)
-    ]
-    levs: Iterable[float] = [
-        args.min_leverage
-        + (args.max_leverage - args.min_leverage) * i / max(args.steps - 1, 1)
-        for i in range(args.steps)
-    ]
-    thrs: Iterable[float] = [
-        args.min_threshold
-        + (args.max_threshold - args.min_threshold) * i / max(args.steps - 1, 1)
-        for i in range(args.steps)
-    ]
-    takes: Iterable[float] = [
-        args.min_take + (args.max_take - args.min_take) * i / max(args.steps - 1, 1)
-        for i in range(args.steps)
-    ]
-    stops: Iterable[float] = [
-        args.min_stop + (args.max_stop - args.min_stop) * i / max(args.steps - 1, 1)
-        for i in range(args.steps)
-    ]
-    best: StrategyConfig = cfg
+    best: StrategyConfig | None = None
     fallback: StrategyConfig | None = None
     fallback_score = float("-inf")
-    tuned = False
     best_score = float("-inf")
     model = train(
         train_rows,
@@ -10869,51 +10885,38 @@ def command_tune(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
     regime_scores = precompute_backtest_regime_scores(test_rows, cfg)
     liquidity_adjustments = precompute_backtest_liquidity_adjustments(test_rows, cfg)
 
-    for risk in risks:
-        for leverage in levs:
-            for threshold in thrs:
-                for take in takes:
-                    for stop in stops:
-                        candidate = StrategyConfig(
-                            **{
-                                **cfg.asdict(),
-                                "risk_per_trade": max(0.0001, risk),
-                                "leverage": max(
-                                    1.0, min(float(max_leverage), leverage)
-                                ),
-                                "signal_threshold": max(0.05, min(0.95, threshold)),
-                                "take_profit_pct": max(0.0, min(0.99, take)),
-                                "stop_loss_pct": max(0.0, min(0.99, stop)),
-                            },
-                        )
-                        candidate_result = run_backtest(
-                            test_rows,
-                            model,
-                            candidate,
-                            market_type=runtime.market_type,
-                            starting_cash=1000.0,
-                            compute_backend=compute_backend,
-                            score_batch_size=batch_size,
-                            precomputed_probabilities=probabilities,
-                            precomputed_score_backend=score_backend,
-                            precomputed_regime_scores=regime_scores,
-                            precomputed_liquidity_adjustments=liquidity_adjustments,
-                        )
-                        score = _tune_score(candidate_result, starting_cash=1000.0)
-                        candidate_stopped = bool(
-                            getattr(candidate_result, "stopped_by_drawdown", False)
-                        )
-                        if candidate_stopped:
-                            if score > fallback_score:
-                                fallback_score = score
-                                fallback = candidate
-                            continue
-                        if score > best_score:
-                            best_score = score
-                            best = candidate
-                            tuned = True
-        # no valid candidate should silently keep -inf
-    if not tuned:
+    for risk, leverage, threshold, take, stop in grid:
+        candidate = replace(
+            cfg,
+            risk_per_trade=max(0.0001, risk),
+            leverage=max(1.0, min(float(max_leverage), leverage)),
+            signal_threshold=max(0.05, min(0.95, threshold)),
+            take_profit_pct=max(0.0, min(0.99, take)),
+            stop_loss_pct=max(0.0, min(0.99, stop)),
+        )
+        candidate_result = run_backtest(
+            test_rows,
+            model,
+            candidate,
+            market_type=runtime.market_type,
+            starting_cash=1000.0,
+            compute_backend=compute_backend,
+            score_batch_size=batch_size,
+            precomputed_probabilities=probabilities,
+            precomputed_score_backend=score_backend,
+            precomputed_regime_scores=regime_scores,
+            precomputed_liquidity_adjustments=liquidity_adjustments,
+        )
+        score = _tune_score(candidate_result, starting_cash=1000.0)
+        if getattr(candidate_result, "stopped_by_drawdown", False):
+            if score > fallback_score:
+                fallback_score = score
+                fallback = candidate
+            continue
+        if score > best_score:
+            best_score = score
+            best = candidate
+    if best is None:
         if fallback is not None:
             best = fallback
             best_score = fallback_score

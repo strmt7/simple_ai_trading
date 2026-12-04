@@ -2074,3 +2074,35 @@ lines had coverage. The package archives agreed on 617 Python modules.
 | Exact replay result SHA-256 | `c20a81553cbdf698546c1365d9a50dd9c8b8310c8a44074be892513f1bee4e57` |
 | Wheel SHA-256 | `1aac0522793a6974beacd5684b0657e68d306a6948d5147a9ea1d9cde1e5c882` |
 | Source distribution SHA-256 | `52a4d6e1d57364e498a52bfb58e4fd762b6640a12ea49fc203c8b95a61b834ea` |
+
+## Validate and enumerate the tuning grid
+
+The tuning command generates the five ordered parameter axes once and
+iterates their Cartesian product. Candidate configuration replaces just the
+five tuned fields. Grid values must be finite before any optional futures
+leverage lookup or model fit.
+
+1. Supply NaN risk, infinite take profit and finite stop-loss bounds
+   whose subtraction overflows. Verify each request identifies the
+   affected parameter and exits before any lookup, fit or replay.
+2. Run an ordered two-step grid and verify its candidate order, tie
+   handling and selected settings. Five CPU samples per version with
+   200 synthetic candles produced identical digests for all 32 replay
+   configurations and results, selected settings and command output.
+
+The parent failed all three malformed-grid cases. Source Python 3.13,
+locked Python 3.11 and installed Python 3.14 each passed 22 selected cases
+with zero failures, errors or skips. All 27 changed executable lines had
+coverage. The package archives agreed on 617 Python modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| CLI module Git blob | `c25ec0357c48a756726f625ad2e29c68bd96d92d` |
+| Baseline JUnit SHA-256 | `f1895f7c1c15fcd961d651895f0f275daf997cf2e8cbac27e5a79e335a4b3957` |
+| Source JUnit SHA-256 | `64fa2674cebcec70782cbb94dac5d97c52198db92e45b92c0d8c4593cfc2c8ae` |
+| Locked Python JUnit SHA-256 | `97b705f59e63139ee2070665426e1261dd80f1e8cff2047dbdde39fd508acd42` |
+| Installed Python JUnit SHA-256 | `dc324c3fb80e88bdcd7dcb6fe5f3a31edae5751cd5c447ed2691821ddfebe68c` |
+| CPU rehearsal SHA-256 | `c4f8991727a5ab85f473142b6f1ef6fb2254aefe1ff5f7519460cf1f37032e35` |
+| Exact replay result SHA-256 | `c20a81553cbdf698546c1365d9a50dd9c8b8310c8a44074be892513f1bee4e57` |
+| Wheel SHA-256 | `61d1fe091c59a7155999c41765c4967ea18d4d99d7af49e7487e8fd442d89de7` |
+| Source distribution SHA-256 | `cdef6663377ff16b3edd89b6f92a4fb4a5df6e24d41173c1467d2bcfa14d68a5` |

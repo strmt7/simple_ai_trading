@@ -5963,6 +5963,70 @@ def test_tune_reuses_the_fit_and_scored_rows_for_each_candidate(
         assert scored == []
 
 
+@pytest.mark.parametrize(
+    ("bounds", "field"),
+    [
+        ({"min_risk": float("nan")}, "risk"),
+        ({"max_leverage": float("inf")}, "leverage"),
+        ({"min_take": -1e308, "max_take": 1e308}, "take-profit"),
+    ],
+)
+def test_tune_rejects_nonfinite_grids_before_lookup_or_fit(
+    monkeypatch, capsys, bounds: dict[str, float], field: str
+) -> None:
+    runtime = RuntimeConfig(
+        market_type="futures", api_key="fixture-key", api_secret="fixture-secret"
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles(240)
+    )
+    calls = []
+
+    def build_client(_runtime):
+        calls.append("leverage")
+        return SimpleNamespace(get_max_leverage=lambda _symbol: 10.0)
+
+    def train(_rows, **_kwargs):
+        calls.append("fit")
+        return SimpleNamespace(predict_proba=lambda _features: 0.5)
+
+    monkeypatch.setattr(cli, "_build_client", build_client)
+    monkeypatch.setattr(cli, "train", train)
+    monkeypatch.setattr(
+        cli,
+        "run_backtest",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            realized_pnl=1.0, total_fees=0.0, closed_trades=1
+        ),
+    )
+    grid = {
+        "min_risk": 0.002,
+        "max_risk": 0.003,
+        "min_leverage": 1.0,
+        "max_leverage": 2.0,
+        "min_threshold": 0.58,
+        "max_threshold": 0.65,
+        "min_take": 0.02,
+        "max_take": 0.03,
+        "min_stop": 0.01,
+        "max_stop": 0.02,
+    }
+    grid.update(bounds)
+    args = argparse.Namespace(
+        input="history.json",
+        compute_backend="cpu",
+        save_best=False,
+        steps=2,
+        **grid,
+    )
+
+    assert cli.command_tune(args) == 2
+    assert f"Tune grid invalid: {field} bounds" in capsys.readouterr().err
+    assert calls == []
+
+
 def test_command_tune_needs_more_rows(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())
