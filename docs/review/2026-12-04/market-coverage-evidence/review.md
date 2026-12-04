@@ -806,3 +806,34 @@ wheel matched 615 application modules from the source distribution.
 | Archive ingestion blob | `b691cf0bbd7c1a1d1b3514bc9bd463a3a87ff6a3` |
 | Market history assessment blob | `738d928359e1454c5ad3ae40b4b22439ae9cb008` |
 | SQLite market store blob | `b5c733c2b84b9642646fd15ec94bee89f33e91bf` |
+
+## Prepare closed candles for recent Model Lab runs
+
+Both public data modes collect closed candles before Model Lab starts
+training. In recent mode, `--limit` counts retained candles. In
+full-history mode, it chooses the requested page size. Requests respect
+the Spot and Futures caps. The CLI and native command descriptions use
+the same meanings.
+
+1. Return a full recent page containing one closed and one open candle.
+   Verify the next request retrieves an older closed candle and the
+   training input and coverage both contain two closed intervals.
+2. Request 2,000 candles. Verify the first request caps the page at 1,000
+   on Spot and 1,500 on Futures.
+3. Replay full-history overlap, then compare the generated native command
+   contract with Python's parser. The regenerated header also passed a
+   C++20 syntax check.
+
+Three regression cases failed on the parent. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 128 tests. All four
+changed executable lines were covered. A separate generated-contract test
+passed on the source tree. The built wheel matched 615 application
+modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `6ac815d4a0a05ca564f7863aa4ba577bb2a8978985d25cc1167000167a3d72e8` |
+| Source distribution SHA-256 | `138663a65cd31d88ea4d59a21cb91781741b8614a4332443d8f7441fb2aaa565` |
+| Model Lab blob | `94350318c12823bfcc1511a1d84989584d337f53` |
+| CLI parser blob | `1408ec35162a03c3d4da508364ff52788c0a346b` |
+| Generated native contract blob | `e50794e9db31121665cde2202b28e88b5655ec9b` |

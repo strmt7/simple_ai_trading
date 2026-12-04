@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"e3f3c4185767fee715a24b552539b933e4add7a888d160f28e636066ad0bd372";
+inline constexpr const wchar_t* kCommandContractSha256 = L"f1395a0d0772062f75580fb7883ddb9664c8e8a259cc1e931e8672ee4e1f0494";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -666,7 +666,7 @@ inline constexpr CommandOptionSpec kOptions_model_lab[] = {
     {L"--objective", L"objective", L"", L"", L"objective/risk level to run; repeatable", L"1", false, true, true},
     {L"--max-symbols", L"max_symbols", L"", L"6", L"", L"1", false, true, false},
     {L"--max-scan", L"max_scan", L"", L"250", L"", L"1", false, true, false},
-    {L"--limit", L"limit", L"", L"1000", L"candles per selected symbol", L"1", false, true, false},
+    {L"--limit", L"limit", L"", L"1000", L"closed candles per symbol, or the requested page size with --full-history", L"1", false, true, false},
     {L"--quote-asset", L"quote_asset", L"", L"", L"override runtime quote asset for this lab run", L"1", false, true, false},
     {L"--interval", L"interval", L"", L"", L"override runtime interval for this lab run", L"1", false, true, false},
     {L"--full-history", L"full_history", L"", L"false", L"page klines backward for each selected symbol until no older closed candles are returned", L"0", false, false, false},

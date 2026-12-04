@@ -635,6 +635,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify invalid duplicates leave earlier valid candles available and the
    retained coverage matches the series passed to training.
    [Model Lab pagination verification](review/2026-12-04/market-coverage-evidence/review.md#share-closed-candle-pagination-with-model-lab)
+   Repeat with a recent-candle limit and a still-open latest interval.
+   Verify the older closed candle fills the limit and the exchange
+   request caps match the selected market.
+   [Recent Model Lab verification](review/2026-12-04/market-coverage-evidence/review.md#prepare-closed-candles-for-recent-model-lab-runs)
    Rehearse incremental monthly sync across common and leap Februaries
    and across a year boundary. Verify the request starts at the next UTC
    monthly open and the resulting series reports full coverage.

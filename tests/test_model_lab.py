@@ -95,9 +95,10 @@ class _ThreeLiquidClient(_Client):
 
 
 class _PagedHistoryClient(_Client):
-    def __init__(self, *, overlap: bool = False) -> None:
+    def __init__(self, *, overlap: bool = False, open_latest: bool = False) -> None:
         self.kline_calls: list[int | None] = []
         self.overlap = overlap
+        self.open_latest = open_latest
 
     def get_klines(self, symbol: str, interval: str, *, limit: int = 500, end_time: int | None = None):
         self.kline_calls.append(end_time)
@@ -105,6 +106,8 @@ class _PagedHistoryClient(_Client):
             indexes = [2, 3]
         elif self.overlap:
             indexes = [1, 2] if end_time == 119_999 else [0]
+        elif self.open_latest:
+            indexes = [1]
         else:
             indexes = [0, 1]
         return [
@@ -115,7 +118,9 @@ class _PagedHistoryClient(_Client):
                 low=99.0,
                 close=100.0 + index,
                 volume=10.0,
-                close_time=index * 60_000 + 59_000,
+                close_time=999_999
+                if self.open_latest and index == 3
+                else index * 60_000 + 59_000,
                 quote_volume=(
                     float("nan")
                     if self.overlap and end_time is not None and index == 2
@@ -462,11 +467,16 @@ def test_run_model_lab_ranks_liquid_symbols_and_writes_report(tmp_path: Path, mo
     assert stamped.execution_validation["temporal_robustness"]["accepted"] is True
 
 
-@pytest.mark.parametrize("overlap", [False, True])
-def test_run_model_lab_full_history_paginates_and_labels_data_scope(
-    tmp_path: Path, monkeypatch, overlap: bool
+@pytest.mark.parametrize("mode", ["full", "overlap", "recent"])
+def test_run_model_lab_pages_only_closed_history(
+    tmp_path: Path, monkeypatch, mode: str
 ) -> None:
+    from simple_ai_trading import market_data
+
+    training_opens = []
+
     def fake_suite(candles, strategy, **kwargs):
+        training_opens.extend(candle.open_time for candle in candles)
         return SimpleNamespace(
             outcomes=[SimpleNamespace(
                 objective="regular",
@@ -479,7 +489,11 @@ def test_run_model_lab_full_history_paginates_and_labels_data_scope(
             summary_path=kwargs["summary_path"],
         )
 
-    client = _PagedHistoryClient(overlap=overlap)
+    full_history = mode != "recent"
+    client = _PagedHistoryClient(
+        overlap=mode == "overlap", open_latest=not full_history
+    )
+    monkeypatch.setattr(market_data.time, "time", lambda: 240.0)
     monkeypatch.setattr("simple_ai_trading.model_lab.run_training_suite", fake_suite)
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_under_stress", lambda *_a, **_k: _Stress(True))
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_temporal_robustness", lambda *_a, **_k: _Robustness(True))
@@ -500,15 +514,41 @@ def test_run_model_lab_full_history_paginates_and_labels_data_scope(
         max_symbols=1,
         limit=2,
         compute_backend="cpu",
-        full_history=True,
+        full_history=full_history,
     )
 
-    expected = [None, 119_999, 59_999] if overlap else [None, 119_999]
-    assert client.kline_calls == expected
+    expected_requests = (
+        [None, 119_999, 59_999] if mode == "overlap" else [None, 119_999]
+    )
+    assert client.kline_calls == expected_requests
+    expected_opens = (
+        [0, 60_000, 120_000, 180_000] if full_history else [60_000, 120_000]
+    )
+    assert training_opens == expected_opens
     assert report.outcomes[0].data_coverage is not None
-    assert report.outcomes[0].data_coverage["source_scope"] == "binance_full_history"
-    assert report.outcomes[0].data_coverage["candles_used"] == 4
-    assert report.outcomes[0].data_coverage["full_available_history_used"] is True
+    expected_scope = "binance_full_history" if full_history else "binance_recent_limit"
+    assert report.outcomes[0].data_coverage["source_scope"] == expected_scope
+    assert report.outcomes[0].data_coverage["candles_used"] == len(expected_opens)
+    assert (
+        report.outcomes[0].data_coverage["full_available_history_used"] is full_history
+    )
+
+
+@pytest.mark.parametrize(
+    ("market_type", "exchange_limit"), [("spot", 1000), ("futures", 1500)]
+)
+def test_model_lab_caps_large_recent_page_requests(
+    market_type: str, exchange_limit: int
+) -> None:
+    calls = []
+
+    def get_klines(_symbol, _interval, *, limit):
+        calls.append(limit)
+        return []
+
+    client = SimpleNamespace(market_type=market_type, get_klines=get_klines)
+    assert model_lab._candles_for_symbol(client, "BTCUSDC", "1m", 2000) == []
+    assert calls == [exchange_limit]
 
 
 def test_run_model_lab_can_train_from_sqlite_second_level_data(tmp_path: Path, monkeypatch) -> None:

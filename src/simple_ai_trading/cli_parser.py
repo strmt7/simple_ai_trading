@@ -2726,7 +2726,10 @@ def build_legacy_parser(
     parser_model_lab.add_argument("--max-symbols", type=int, default=6)
     parser_model_lab.add_argument("--max-scan", type=int, default=250)
     parser_model_lab.add_argument(
-        "--limit", type=int, default=1000, help="candles per selected symbol"
+        "--limit",
+        type=int,
+        default=1000,
+        help="closed candles per symbol, or the requested page size with --full-history",
     )
     parser_model_lab.add_argument(
         "--quote-asset",

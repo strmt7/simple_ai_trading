@@ -201,9 +201,9 @@ all native fields. Its limit counts retained records. Earlier pages can
 fill the limit after a full page includes invalid or still-open candles.
 [Candle export verification](review/2026-12-04/market-coverage-evidence/review.md#export-closed-candles-with-native-fields)
 
-Model Lab's full-history fetch shares the closed-candle paging rules.
-Coverage and training use the same normalized result.
-[Model Lab pagination verification](review/2026-12-04/market-coverage-evidence/review.md#share-closed-candle-pagination-with-model-lab)
+Model Lab's recent and full-history fetches share the closed-candle
+paging rules. Coverage and training use the same normalized result.
+[Model Lab pagination verification](review/2026-12-04/market-coverage-evidence/review.md#prepare-closed-candles-for-recent-model-lab-runs)
 
 REST kline prices and any supplied native volume fields require finite
 numeric values. A malformed present amount raises a field-specific API

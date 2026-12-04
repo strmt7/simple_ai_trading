@@ -109,29 +109,28 @@ def _safe_symbol_path(symbol: str) -> str:
     return "".join(character if character.isalnum() else "_" for character in symbol.upper())
 
 
-def _candles_for_symbol(client: BinanceClient, symbol: str, interval: str, limit: int) -> list[Candle]:
-    return client.get_klines(symbol, interval, limit=max(1, int(limit)))
-
-
-def _candles_for_symbol_full_history(
+def _candles_for_symbol(
     client: BinanceClient,
     symbol: str,
     interval: str,
+    limit: int,
     *,
-    batch_size: int,
+    full_history: bool = False,
 ) -> list[Candle]:
-    """Fetch the available closed history for one Model Lab series.
+    """Fetch closed candles for one Model Lab series.
 
     Args:
         client: Public Binance market-data client.
         symbol: Exchange market symbol.
         interval: Binance candlestick interval.
-        batch_size: Requested page size before applying the exchange limit.
+        limit: Maximum retained candles, or page size in full-history mode.
+        full_history: Request all available closed candles.
 
     Returns:
         Chronological candles retained by the shared history collector.
     """
-    request_limit = max(1, min(max_limit(getattr(client, "market_type", "spot")), int(batch_size)))
+    requested_rows = max(1, int(limit))
+    batch_size = min(max_limit(getattr(client, "market_type", "spot")), requested_rows)
 
     def fetch_page(limit: int, end_time: int | None) -> list[Candle]:
         kwargs: dict[str, int] = {"limit": limit}
@@ -139,7 +138,11 @@ def _candles_for_symbol_full_history(
             kwargs["end_time"] = end_time
         return client.get_klines(symbol, interval, **kwargs)
 
-    return collect_closed_candles(fetch_page, batch_size=request_limit)
+    return collect_closed_candles(
+        fetch_page,
+        batch_size=batch_size,
+        limit=None if full_history else requested_rows,
+    )
 
 
 def _candles_for_symbol_from_db(
@@ -624,14 +627,13 @@ def run_model_lab(
                     db_path=market_db_path,
                 )
                 if market_db_path is not None
-                else _candles_for_symbol_full_history(
+                else _candles_for_symbol(
                     client,
                     symbol,
                     runtime.interval,
-                    batch_size=max(1, int(limit)),
+                    limit,
+                    full_history=full_history,
                 )
-                if full_history
-                else _candles_for_symbol(client, symbol, runtime.interval, limit)
             )
             candles_by_symbol[symbol] = candles
             suite = run_training_suite(
