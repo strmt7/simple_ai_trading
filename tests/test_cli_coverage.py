@@ -19,6 +19,7 @@ from simple_ai_trading.advanced_model import (
 )
 from simple_ai_trading.api import (
     BinanceAPIError,
+    BinanceClient,
     Candle,
     CommissionRates,
     SymbolConstraints,
@@ -8901,6 +8902,55 @@ def test_command_fetch_pages_past_invalid_and_open_candles(
     )
     assert load_candles_from_json(str(output)) == [earlier, later]
     assert calls == [(2, None), (2, 119_999)]
+
+
+def test_command_fetch_ignores_negative_kline_open_when_paging(
+    tmp_path, monkeypatch
+) -> None:
+    from simple_ai_trading import market_data
+    from simple_ai_trading.backtest_panel import load_candles_from_json
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig())
+    monkeypatch.setattr(market_data.time, "time", lambda: 180.0)
+    earlier, later, latest = _simple_candles(3)
+
+    def kline(candle: Candle) -> list[int | str]:
+        return [
+            candle.open_time,
+            str(candle.open),
+            str(candle.high),
+            str(candle.low),
+            str(candle.close),
+            str(candle.volume),
+            candle.close_time,
+        ]
+
+    calls = []
+
+    def request_list(method, endpoint, *, params, label):
+        assert (method, endpoint, label) == ("GET", "/api/v3/klines", "kline")
+        end_time = params.get("endTime")
+        calls.append((params["limit"], end_time))
+        if end_time is None:
+            negative = replace(latest, open_time=-1)
+            forming = replace(latest, open_time=180_000, close_time=240_000)
+            return [kline(negative), kline(latest), kline(forming)]
+        return [kline(earlier), kline(later)]
+
+    client = BinanceClient("", "")
+    monkeypatch.setattr(client, "ensure_symbol", lambda _symbol: None)
+    monkeypatch.setattr(client, "_request_list", request_list)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    output = tmp_path / "closed.json"
+    assert (
+        cli.command_fetch(
+            argparse.Namespace(symbol=None, interval=None, limit=3, output=str(output))
+        )
+        == 0
+    )
+    assert load_candles_from_json(str(output)) == [earlier, later, latest]
+    assert calls == [(3, None), (2, 119_999)]
 
 
 def test_command_fetch_batches_large_requests(tmp_path, monkeypatch) -> None:

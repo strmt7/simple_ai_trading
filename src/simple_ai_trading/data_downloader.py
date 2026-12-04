@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from .api import BinanceAPIError, BinanceClient, Candle
+from .api import BinanceAPIError, BinanceClient
 from .api_budget import build_api_budget_report
 from .assets import DEFAULT_SYMBOL, is_supported_major_symbol, normalize_symbol
 from .intervals import (
@@ -16,7 +16,7 @@ from .intervals import (
     utc_month_timestamp,
     validate_interval,
 )
-from .market_data import clean_candles, parse_market_integer
+from .market_data import Candle, candle_open_time, clean_candles, parse_market_integer
 from .market_store import MarketDataStore
 
 
@@ -237,18 +237,24 @@ def _sync_backfill_candles(
             break
         received_count = len(chunk)
         rows_received += received_count
-        if end_time is not None:
-            chunk = [candle for candle in chunk if candle.open_time <= end_time]
-            if not chunk:
-                errors.append(
-                    "klines: page has no opens at or before the requested end time"
-                )
-                break
+        chunk = [
+            candle
+            for candle in chunk
+            if (opened := candle_open_time(candle)) is not None
+            and (end_time is None or opened <= end_time)
+        ]
+        if not chunk:
+            errors.append(
+                "klines: latest page has no usable candle opens"
+                if end_time is None
+                else "klines: page has no opens at or before the requested end time"
+            )
+            break
         chunk_stats = _store_candle_chunk(store, symbol, market_type, interval, chunk, now_ms)
         rows_changed += chunk_stats.rows_changed
         if remaining_closed is not None:
             remaining_closed -= chunk_stats.closed_rows
-        earliest_open = min(candle.open_time for candle in chunk)
+        earliest_open = int(min(candle.open_time for candle in chunk))
         next_end = earliest_open - 1
         if received_count < request_limit or next_end < 0:
             break

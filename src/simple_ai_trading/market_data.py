@@ -274,6 +274,24 @@ def clean_candles(
     )
 
 
+def candle_open_time(candle: object) -> int | None:
+    """Read the exact open clock used for backward candle pagination.
+
+    Args:
+        candle: A candidate record from a candle page.
+
+    Returns:
+        The UTC millisecond open within the storage range, or None when
+        the record cannot provide a valid cursor. Other fields may be invalid.
+    """
+    if not isinstance(candle, Candle):
+        return None
+    opened = candle.open_time
+    if isinstance(opened, bool) or not isinstance(opened, Integral):
+        return None
+    return int(opened) if 0 <= opened <= _MAX_MARKET_INTEGER else None
+
+
 def collect_closed_candles(
     fetch_page: Callable[[int, int | None], list[Candle]],
     *,
@@ -281,6 +299,9 @@ def collect_closed_candles(
     limit: int | None = None,
 ) -> list[Candle]:
     """Collect valid closed candles by paging backward through their opens.
+
+    A valid open clock can advance a page even when the candle is still
+    forming or other fields make it unsuitable for retention.
 
     Args:
         fetch_page: Returns a page for a row budget and an inclusive upper
@@ -303,10 +324,18 @@ def collect_closed_candles(
             break
         for candle in clean_candles(chunk, now_ms=cutoff_ms):
             candles_by_open_time[candle.open_time] = candle
-        next_end_time = min(candle.open_time for candle in chunk) - 1
-        if next_end_time < 0 or (end_time is not None and next_end_time >= end_time):
-            break
         if len(chunk) < request_limit:
+            break
+        earliest_open = min(
+            (
+                opened
+                for candle in chunk
+                if (opened := candle_open_time(candle)) is not None
+            ),
+            default=0,
+        )
+        next_end_time = earliest_open - 1
+        if next_end_time < 0 or (end_time is not None and next_end_time >= end_time):
             break
         end_time = next_end_time
 

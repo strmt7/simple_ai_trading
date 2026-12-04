@@ -736,6 +736,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    out-of-range page. Check the row budget, retained data and operator
    warning against the requested bounds.
    [Backfill page verification](review/2026-12-04/market-coverage-evidence/review.md#bound-sqlite-backfill-pages-to-their-requests)
+   Repeat candle export and SQLite backfill with a negative opening clock.
+   Verify the earliest usable opening advances the request. Supply a
+   page with unusable clocks only and check the SQLite diagnostic.
+   [Candle cursor verification](review/2026-12-04/market-coverage-evidence/review.md#advance-candle-pages-with-valid-open-clocks)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

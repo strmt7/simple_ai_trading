@@ -339,6 +339,12 @@ Model Lab's recent and full-history fetches share the closed-candle
 paging rules. Coverage and training use the same normalized result.
 [Model Lab pagination verification](review/2026-12-04/market-coverage-evidence/review.md#prepare-closed-candles-for-recent-model-lab-runs)
 
+The exporter, Model Lab and SQLite backfill derive each backward cursor
+from an exact nonnegative candle open within the storage range. A usable
+open can advance paging when a candle is still forming or has invalid
+amounts. SQLite reports a page with no usable opens in the requested range.
+[Candle cursor verification](review/2026-12-04/market-coverage-evidence/review.md#advance-candle-pages-with-valid-open-clocks)
+
 REST kline prices and any supplied native volume fields require finite
 numeric values. A malformed present amount raises a field-specific API
 error. Omitted legacy fields default to zero.

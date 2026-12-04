@@ -16,7 +16,7 @@ from simple_ai_trading.data_downloader import (
     sync_market_data,
 )
 import simple_ai_trading.storage as storage
-from simple_ai_trading.market_data import clean_candles
+from simple_ai_trading.market_data import candle_open_time, clean_candles
 from simple_ai_trading.market_store import AggTrade, MarketDataStore
 from simple_ai_trading.storage import write_json_atomic
 
@@ -69,6 +69,28 @@ def test_clean_candles_rejects_invalid_clocks_counts_and_auxiliary_volumes(
 
     assert clean_candles([invalid], now_ms=120_000) == []
     assert clean_candles([original, invalid], now_ms=120_000) == [original]
+
+
+@pytest.mark.parametrize(
+    ("opened", "expected"),
+    [
+        (False, None),
+        (0.5, None),
+        (-1, None),
+        (0, 0),
+        (2**63 - 1, 2**63 - 1),
+        (2**63, None),
+    ],
+)
+def test_candle_open_time_requires_an_exact_storage_clock(
+    opened: object, expected: int | None
+) -> None:
+    record = replace(_candle(0), open_time=opened)
+    assert candle_open_time(record) == expected
+
+
+def test_candle_open_time_rejects_a_non_candle_record() -> None:
+    assert candle_open_time({"open_time": 0}) is None
 
 
 def test_sync_market_data_rejects_non_major_symbol_before_io(tmp_path) -> None:
@@ -779,6 +801,57 @@ def test_sync_backfill_only_counts_candles_inside_the_page_bound(
     assert result.kline_rows_received == sum(map(len, pages))
     with MarketDataStore(db) as store:
         assert store.fetch_candles("BTCUSDC", "spot", "1m") == expected_rows
+
+
+@pytest.mark.parametrize("usable_clock", [False, True])
+def test_sync_backfill_uses_only_valid_open_clocks(
+    tmp_path, usable_clock: bool
+) -> None:
+    older, latest = _candle(60_000), _candle(120_000)
+    negative_open = _candle(-1)
+    forming = _candle(180_000, close_time=240_000)
+
+    class MalformedPageClient(_SyncClient):
+        requests: list[tuple[int, int | None]]
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.requests = []
+
+        def get_klines(self, _symbol, _interval, *, limit, end_time=None):
+            self.requests.append((limit, end_time))
+            if end_time is None:
+                if usable_clock:
+                    return [negative_open, latest, forming]
+                return [negative_open, _candle(-2), _candle(-3)]
+            return [older]
+
+    client = MalformedPageClient()
+    db = tmp_path / "clock.sqlite"
+    result = sync_market_data(
+        client,
+        MarketDataSyncConfig(
+            db_path=db,
+            interval="1m",
+            rows=2,
+            batch_size=3,
+            now_ms=180_000,
+            include_futures_metrics=False,
+        ),
+    )
+    with MarketDataStore(db) as store:
+        rows = store.fetch_candles("BTCUSDC", "spot", "1m")
+    if usable_clock:
+        assert result.status == "ok"
+        assert client.requests == [(3, None), (1, 119_999)]
+        assert result.kline_rows_received == 4
+        assert rows == [older, latest]
+    else:
+        assert result.status == "fail"
+        assert client.requests == [(3, None)]
+        assert result.kline_rows_received == 3
+        assert not rows
+        assert result.errors == ["klines: latest page has no usable candle opens"]
 
 
 def test_sync_market_data_incremental_mode_skips_duplicate_candle_writes(tmp_path) -> None:

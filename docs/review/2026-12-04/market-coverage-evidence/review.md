@@ -1279,3 +1279,39 @@ All 18 changed executable lines had coverage. The wheel matched all
 | Source JUnit SHA-256 | `8687f0b517df01978f79ff282fe50b8f2d28a09532e1c87a42d8ede1be666a3c` |
 | Wheel SHA-256 | `df33d528245603db4b409bc72d54906705123c31100680c7395e844e36817d17` |
 | Sdist SHA-256 | `fef911b70b827a3c9817d82de371b6338e5e9a125ee7400ea5ec80417dad78d3` |
+
+## Advance candle pages with valid open clocks
+
+The JSON exporter, Model Lab and SQLite backfill use exact nonnegative
+open times within the signed 64-bit storage range. A valid open can move
+the cursor even when its candle has invalid quantities or is still
+forming. The Binance Spot kline endpoint identifies each candle by its
+open time and accepts an inclusive upper timestamp.
+[Binance Spot kline reference](https://github.com/binance/binance-spot-api-docs/blob/95ee7ad7cb206007aa11ff0326258ae2c2315cd8/rest-api.md#klinecandlestick-data)
+
+1. Replay a full Spot response with a negative open, a closed candle
+   beginning at 120,000 ms and a still-forming candle. Verify the export
+   asks for older candles through 119,999 ms and returns three valid rows.
+2. Repeat through SQLite backfill. Verify both closed candles persist
+   and the received-row counter still counts the malformed row.
+3. Return only malformed clocks to SQLite. Verify the report names the
+   unusable page and reads zero candles from the database.
+4. Check zero, the largest signed 64-bit open, a fractional value, a
+   boolean, an overflow value and a non-candle record.
+
+The parent export stopped after one valid row. Its SQLite backfill
+stopped after the first page and gave no usable-clock diagnostic for
+an entirely malformed page. Source Python 3.13, locked Python 3.11
+and installed Python 3.14 each passed 107 cases with zero failures,
+errors or skips. All 18 changed executable lines had coverage.
+The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market-data Git blob | `fe6b757e4ccba2230ff7fbe5a17aed27da2cf7dd` |
+| SQLite downloader Git blob | `ecba02d1d6b85721e90ce045c1f7cd2580c659dc` |
+| Baseline exporter JUnit SHA-256 | `1570a2925330ca84c2a2e7ad9712dea1c6a6cc0a7c9db37d583049efb879756e` |
+| Baseline backfill JUnit SHA-256 | `99518efcef4d8ac4be2fdf6388c542606ef098dfaa431ebddcf955ec8bc2ac55` |
+| Source JUnit SHA-256 | `074a5e25165d60a0643171bf57e61e1f3dc7657e311838f727240e85618156c7` |
+| Wheel SHA-256 | `4be581519d4456b2b9d16c53f591ee6bd784171896a5f66b870defbc7eb727c7` |
+| Source distribution SHA-256 | `40dcf1c2b65d60e730ba421bc333fb31d5482f97feca1765c5257a11bc941268` |
