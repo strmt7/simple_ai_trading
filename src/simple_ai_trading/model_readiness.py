@@ -458,7 +458,11 @@ def build_model_readiness_report(
                     _check(
                         "ok" if terminal_ledger_record_passed else "block",
                         "terminal holdout ledger",
-                        "durable reservation matches the local governance database",
+                        (
+                            "durable reservation matches the local governance database"
+                            if terminal_ledger_record_passed
+                            else "matching durable reservation is unavailable in the selected ledger"
+                        ),
                         metric=terminal_ledger_record_passed,
                         limit=True,
                     )

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from threading import Barrier
 
@@ -121,6 +122,7 @@ def test_reservation_is_durable_and_matches_final_evidence(tmp_path: Path) -> No
     assert finalized["status"] == "complete"
     assert finalized["result_status"] == "accepted"
     assert ledger.reservation(str(reserved["reservation_id"])) == finalized
+    assert ledger.reservation("f" * 64) is None
     assert ledger.evidence_matches(finalized)
     assert reservation_evidence_passed(
         finalized,
@@ -284,7 +286,7 @@ def test_raw_source_window_is_reserved_and_bound_to_evidence(tmp_path: Path) -> 
 def test_v1_upgrade_preserves_receipts_and_fences_open_old_connections(
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "legacy.sqlite3"
+    path = tmp_path / "legacy 100% #review" / "terminal.sqlite3"
     ledger = TerminalHoldoutLedger(path)
     reserved = _reserve(ledger)
     finalized = ledger.finalize(
@@ -299,7 +301,13 @@ def test_v1_upgrade_preserves_receipts_and_fences_open_old_connections(
             UPDATE governance_metadata SET value = 'terminal-holdout-ledger-v1'
             WHERE key = 'schema_version';
         """)
+        original = path.read_bytes()
+        assert ledger.reservation(str(reserved["reservation_id"])) == finalized
         assert ledger.evidence_matches(finalized)
+        assert path.read_bytes() == original
+        assert old_connection.execute(
+            "SELECT name FROM sqlite_schema WHERE name = 'terminal_holdout_source_windows'"
+        ).fetchone() is None
         assert old_connection.execute(
             "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
         ).fetchone() == ("terminal-holdout-ledger-v1",)
@@ -342,7 +350,9 @@ def test_v1_upgrade_preserves_receipts_and_fences_open_old_connections(
 def test_missing_source_record_cannot_reopen_a_v2_window(tmp_path: Path) -> None:
     path = tmp_path / "terminal.sqlite3"
     ledger = TerminalHoldoutLedger(path)
-    _reserve(ledger, source_interval={"start_timestamp": 900, "end_timestamp": 2_100})
+    reserved = _reserve(
+        ledger, source_interval={"start_timestamp": 900, "end_timestamp": 2_100}
+    )
     with sqlite3.connect(path) as connection:
         connection.execute("DELETE FROM terminal_holdout_source_windows")
 
@@ -350,6 +360,82 @@ def test_missing_source_record_cannot_reopen_a_v2_window(tmp_path: Path) -> None
         TerminalHoldoutLedgerError, match="source windows are incomplete"
     ):
         _reserve(ledger)
+    with pytest.raises(TerminalHoldoutLedgerError, match="source windows are incomplete"):
+        ledger.reservation(str(reserved["reservation_id"]))
+
+
+def test_legacy_read_preserves_schema_without_result_fingerprint(tmp_path: Path) -> None:
+    path = tmp_path / "legacy.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    reserved = _reserve(ledger)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript("""
+            DROP TRIGGER terminal_holdout_require_source_policy;
+            DROP TABLE terminal_holdout_source_windows;
+            ALTER TABLE terminal_holdout_reservations DROP COLUMN result_fingerprint;
+            UPDATE governance_metadata SET value = 'terminal-holdout-ledger-v1'
+            WHERE key = 'schema_version';
+        """)
+    original = path.read_bytes()
+
+    assert ledger.reservation(str(reserved["reservation_id"])) == reserved
+    assert path.read_bytes() == original
+
+
+def test_read_can_verify_evidence_while_an_existing_rollback_writer_is_reserved(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "terminal.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    reserved = _reserve(ledger)
+    finalized = ledger.finalize(
+        str(reserved["reservation_id"]),
+        result_status="accepted",
+        result_fingerprint=_RESULT_SHA,
+    )
+
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute("INSERT INTO governance_metadata VALUES ('test-only-key', 'value')")
+        assert ledger.evidence_matches(finalized)
+        assert writer.in_transaction
+
+
+def test_read_rejects_wal_without_changing_the_journal_mode(tmp_path: Path) -> None:
+    path = tmp_path / "terminal.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    reserved = _reserve(ledger)
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        with pytest.raises(TerminalHoldoutLedgerError, match="rollback journal mode"):
+            ledger.reservation(str(reserved["reservation_id"]))
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+
+
+@pytest.mark.parametrize("metadata_identity", [None, "f" * 64])
+def test_reservation_reads_reject_missing_or_different_ledger_identity(
+    tmp_path: Path, metadata_identity: str | None
+) -> None:
+    path = tmp_path / "terminal.sqlite3"
+    ledger = TerminalHoldoutLedger(path)
+    reserved = _reserve(ledger)
+    finalized = ledger.finalize(
+        str(reserved["reservation_id"]),
+        result_status="accepted",
+        result_fingerprint=_RESULT_SHA,
+    )
+    with closing(sqlite3.connect(path)) as connection, connection:
+        if metadata_identity is None:
+            connection.execute("DELETE FROM governance_metadata WHERE key = 'ledger_id'")
+        else:
+            connection.execute(
+                "UPDATE governance_metadata SET value = ? WHERE key = 'ledger_id'",
+                [metadata_identity],
+            )
+    original = path.read_bytes()
+
+    assert not ledger.evidence_matches(finalized)
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize(
@@ -474,7 +560,9 @@ def test_recreated_database_cannot_validate_old_evidence(tmp_path: Path) -> None
     )
     path.unlink()
 
+    assert TerminalHoldoutLedger(path).reservation(str(reserved["reservation_id"])) is None
     assert not TerminalHoldoutLedger(path).evidence_matches(finalized)
+    assert not path.exists()
 
 
 def test_schema_identity_mismatch_fails_closed(tmp_path: Path) -> None:

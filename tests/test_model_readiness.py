@@ -267,6 +267,21 @@ def test_model_readiness_can_require_authoritative_local_terminal_ledger(
         for check in report.checks
     )
 
+    absent_ledger = tmp_path / "absent profile 100%" / "terminal.sqlite3"
+    absent = build_model_readiness_report(
+        model,
+        require_terminal_ledger_record=True,
+        terminal_ledger_path=absent_ledger,
+    )
+    assert absent.allowed is False
+    assert any(
+        check.label == "terminal holdout ledger"
+        and check.status == "block"
+        and "unavailable in the selected ledger" in check.detail
+        for check in absent.checks
+    )
+    assert not absent_ledger.parent.exists()
+
     if source_interval is not None:
         terminal["reservation"]["source_interval"] = source_interval | {
             "end_timestamp": 2_120

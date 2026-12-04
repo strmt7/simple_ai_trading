@@ -211,23 +211,32 @@ class TerminalHoldoutLedger:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path is not None else default_terminal_holdout_ledger_path()
 
-    def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path, timeout=30.0, isolation_level=None)
+    def _connect(self, *, read_only: bool = False) -> sqlite3.Connection:
+        database: str | Path = self.path
+        if read_only:
+            database = self.path.resolve().as_uri() + "?mode=ro"
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(
+            database, uri=read_only, timeout=30.0, isolation_level=None
+        )
         connection.row_factory = sqlite3.Row
         try:
             connection.execute("PRAGMA busy_timeout=30000")
             current_mode = str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower()
-            if current_mode != "delete":
+            if not read_only and current_mode != "delete":
                 current_mode = str(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0]).lower()
             if current_mode != "delete":
                 raise TerminalHoldoutLedgerError(
                     f"terminal ledger must use rollback journal mode, got {current_mode!r}"
                 )
-            connection.execute("PRAGMA synchronous=FULL")
-            connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("PRAGMA trusted_schema=OFF")
-            self._initialize_schema(connection)
+            if read_only:
+                connection.execute("BEGIN")
+            else:
+                connection.execute("PRAGMA synchronous=FULL")
+                connection.execute("PRAGMA foreign_keys=ON")
+                self._initialize_schema(connection)
             quick_check = connection.execute("PRAGMA quick_check").fetchone()
             if quick_check is None or str(quick_check[0]).lower() != "ok":
                 raise TerminalHoldoutLedgerError("terminal ledger integrity check failed")
@@ -237,7 +246,34 @@ class TerminalHoldoutLedger:
             raise
 
     @staticmethod
-    def _initialize_schema(connection: sqlite3.Connection) -> None:
+    def _validate_schema(connection: sqlite3.Connection) -> str:
+        schema_row = connection.execute(
+            "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
+        ).fetchone()
+        if schema_row is None or str(schema_row[0]) not in {
+            _LEGACY_LEDGER_SCHEMA_VERSION,
+            LEDGER_SCHEMA_VERSION,
+        }:
+            raise TerminalHoldoutLedgerError("unsupported terminal ledger schema")
+        if (
+            schema_row[0] == LEDGER_SCHEMA_VERSION
+            and connection.execute(
+                """
+            SELECT 1 FROM terminal_holdout_reservations AS r
+            LEFT JOIN terminal_holdout_source_windows AS w USING (reservation_id)
+            WHERE w.reservation_id IS NULL OR w.start_timestamp > r.first_timestamp
+                OR w.end_timestamp < r.last_timestamp
+            LIMIT 1
+            """
+            ).fetchone()
+            is not None
+        ):
+            raise TerminalHoldoutLedgerError(
+                "terminal ledger source windows are incomplete"
+            )
+        return str(schema_row[0])
+
+    def _initialize_schema(self, connection: sqlite3.Connection) -> None:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS governance_metadata (
@@ -306,30 +342,7 @@ class TerminalHoldoutLedger:
             "INSERT OR IGNORE INTO governance_metadata (key, value) VALUES ('schema_version', ?)",
             [LEDGER_SCHEMA_VERSION],
         )
-        schema_row = connection.execute(
-            "SELECT value FROM governance_metadata WHERE key = 'schema_version'"
-        ).fetchone()
-        if schema_row is None or str(schema_row[0]) not in {
-            _LEGACY_LEDGER_SCHEMA_VERSION,
-            LEDGER_SCHEMA_VERSION,
-        }:
-            raise TerminalHoldoutLedgerError("unsupported terminal ledger schema")
-        if (
-            schema_row[0] == LEDGER_SCHEMA_VERSION
-            and connection.execute(
-                """
-            SELECT 1 FROM terminal_holdout_reservations AS r
-            LEFT JOIN terminal_holdout_source_windows AS w USING (reservation_id)
-            WHERE w.reservation_id IS NULL OR w.start_timestamp > r.first_timestamp
-                OR w.end_timestamp < r.last_timestamp
-            LIMIT 1
-            """
-            ).fetchone()
-            is not None
-        ):
-            raise TerminalHoldoutLedgerError(
-                "terminal ledger source windows are incomplete"
-            )
+        self._validate_schema(connection)
         ledger_row = connection.execute(
             "SELECT value FROM governance_metadata WHERE key = 'ledger_id'"
         ).fetchone()
@@ -406,7 +419,9 @@ class TerminalHoldoutLedger:
             "rows": int(row["rows"]),
             "dataset_fingerprint": str(row["dataset_fingerprint"]),
             "model_fingerprint": str(row["model_fingerprint"]),
-            "result_fingerprint": str(row["result_fingerprint"]),
+            "result_fingerprint": (
+                str(row["result_fingerprint"]) if "result_fingerprint" in row.keys() else ""
+            ),
             "status": str(row["status"]),
             "result_status": str(row["result_status"]),
             "error": str(row["error"]),
@@ -426,8 +441,19 @@ class TerminalHoldoutLedger:
 
     @staticmethod
     def _reservation_row(
-        connection: sqlite3.Connection, reservation_id: str
+        connection: sqlite3.Connection,
+        reservation_id: str,
+        *,
+        has_source_windows: bool = True,
     ) -> sqlite3.Row | None:
+        if not has_source_windows:
+            return connection.execute(
+                """
+                SELECT *, 0 AS includes_source_interval
+                FROM terminal_holdout_reservations WHERE reservation_id = ?
+                """,
+                [reservation_id],
+            ).fetchone()
         return connection.execute(
             """
             SELECT r.*, w.start_timestamp AS source_start, w.end_timestamp AS source_end,
@@ -452,6 +478,26 @@ class TerminalHoldoutLedger:
         model_fingerprint: str,
         source_interval: Mapping[str, int] | None = None,
     ) -> dict[str, object]:
+        """Reserve an evaluation window before exposing it to the selected model.
+
+        Args:
+            symbol: Supported major market symbol.
+            market_type: Spot or futures market.
+            objective: Risk objective of the competing model runs.
+            first_timestamp: First scored row timestamp in epoch milliseconds.
+            last_timestamp: Last scored row timestamp in epoch milliseconds.
+            rows: Number of scored rows in the reservation.
+            dataset_fingerprint: SHA-256 digest of the scored dataset.
+            model_fingerprint: SHA-256 digest of the selected model.
+            source_interval: Inclusive raw candle bounds enclosing the scored rows.
+
+        Returns:
+            The durable reservation and ledger identities with reserved status.
+
+        Raises:
+            TerminalHoldoutReuseError: An existing reservation overlaps this window.
+            ValueError: The reservation fields fail validation.
+        """
         contract = self._validate_contract(
             symbol=symbol,
             market_type=market_type,
@@ -576,6 +622,21 @@ class TerminalHoldoutLedger:
         result_fingerprint: str,
         error: str = "",
     ) -> dict[str, object]:
+        """Record the outcome of a reserved evaluation once.
+
+        Args:
+            reservation_id: SHA-256 identity returned by reserve.
+            result_status: Accepted, rejected or evaluation_error.
+            result_fingerprint: SHA-256 digest of the terminal result.
+            error: Optional explanation retained with the outcome.
+
+        Returns:
+            The completed or failed reservation with the result digest.
+
+        Raises:
+            TerminalHoldoutLedgerError: The reservation is absent or already finalized.
+            ValueError: The reservation ID, status or result digest is invalid.
+        """
         reservation = _sha256(reservation_id, label="reservation_id")
         result = str(result_status).strip().lower()
         if result not in _RESULT_STATUSES:
@@ -620,15 +681,61 @@ class TerminalHoldoutLedger:
             connection.close()
 
     def reservation(self, reservation_id: str) -> dict[str, object] | None:
+        """Read a reservation from an existing ledger without initializing it.
+
+        Args:
+            reservation_id: SHA-256 identity of the reservation to inspect.
+
+        Returns:
+            The retained reservation, or None if the ledger or row is absent.
+
+        Raises:
+            TerminalHoldoutLedgerError: The stored schema, ledger identity or
+                source windows fail verification.
+            ValueError: The reservation ID or stored ledger ID is malformed.
+            sqlite3.Error: The existing ledger cannot be read.
+        """
         reservation = _sha256(reservation_id, label="reservation_id")
-        connection = self._connect()
+        if not self.path.exists():
+            return None
+        connection = self._connect(read_only=True)
         try:
-            row = self._reservation_row(connection, reservation)
-            return self._row_payload(row) if row is not None else None
+            schema = self._validate_schema(connection)
+            ledger_row = connection.execute(
+                "SELECT value FROM governance_metadata WHERE key = 'ledger_id'"
+            ).fetchone()
+            if ledger_row is None:
+                raise TerminalHoldoutLedgerError("terminal ledger identity is missing")
+            ledger_id = _sha256(ledger_row[0], label="ledger_id")
+            has_source_windows = (
+                schema == LEDGER_SCHEMA_VERSION
+                or connection.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type = 'table' "
+                    "AND name = 'terminal_holdout_source_windows'"
+                ).fetchone() is not None
+            )
+            row = self._reservation_row(
+                connection, reservation, has_source_windows=has_source_windows
+            )
+            if row is None:
+                return None
+            if row["ledger_id"] != ledger_id:
+                raise TerminalHoldoutLedgerError(
+                    "terminal reservation ledger identity differs"
+                )
+            return self._row_payload(row)
         finally:
             connection.close()
 
     def evidence_matches(self, raw: object) -> bool:
+        """Check accepted evidence against its stored reservation.
+
+        Args:
+            raw: Candidate reservation payload to verify.
+
+        Returns:
+            True when the accepted evidence and existing ledger record match.
+        """
         if not reservation_evidence_passed(raw):
             return False
         assert isinstance(raw, Mapping)
