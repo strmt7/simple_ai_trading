@@ -527,6 +527,57 @@ def test_market_data_store_coverage_uses_one_snapshot(
     assert updated.coverage_ratio == 1.0
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"agg_trade_id": 10.75},
+        {"agg_trade_id": -1},
+        {"first_trade_id": 100.25},
+        {"trade_time_ms": 1_767_225_600_000.5},
+        {"price": float("inf")},
+        {"price": 1e200, "quantity": 1e200},
+        {"best_match": "unknown"},
+    ],
+)
+def test_market_data_store_rejects_an_invalid_aggregate_batch(
+    tmp_path: Path, fields: dict[str, object]
+) -> None:
+    trade = AggTrade("BTCUSDC", "spot", 10, 100, 1, 100, 100, 1_767_225_600_000, False)
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        with pytest.raises(ValueError):
+            store.upsert_agg_trades(
+                "BTCUSDC",
+                "spot",
+                [replace(trade, agg_trade_id=9), replace(trade, **fields)],
+            )
+        assert store.fetch_agg_trades("BTCUSDC", "spot") == []
+
+
+def test_market_data_store_decodes_aggregate_text_flags(tmp_path: Path) -> None:
+    trade = AggTrade(
+        "BTCUSDC",
+        "spot",
+        9_007_199_254_740_993,
+        100,
+        1,
+        100,
+        100,
+        1_767_225_600_000,
+        "false",
+        "0",
+    )
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        assert store.upsert_agg_trades("BTCUSDC", "spot", [trade]) == 1
+        assert store.upsert_agg_trades("BTCUSDC", "spot", [trade]) == 0
+        (retained,) = store.fetch_agg_trades("BTCUSDC", "spot")
+        (bucket,) = store.fetch_agg_trade_buckets("BTCUSDC", "spot")
+    assert retained.agg_trade_id == trade.agg_trade_id
+    assert retained.is_buyer_maker is False
+    assert retained.best_match is False
+    assert bucket.buy_quantity == 1
+    assert bucket.sell_quantity == 0
+
+
 def test_market_data_store_roundtrip_agg_trades_with_dedup_and_windowing(tmp_path) -> None:
     trades = [
         AggTrade("BTCUSDT", "futures", 100, 70_000.0, 0.25, 500, 502, 1_717_200_000_123, False),

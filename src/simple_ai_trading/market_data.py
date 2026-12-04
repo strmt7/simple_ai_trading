@@ -45,7 +45,7 @@ def parse_market_integer(value: object, *, field: str = "market integer") -> int
     """
     if isinstance(value, bool):
         raise ValueError(f"{field} must be numeric")
-    token = str(value).strip()
+    token = value if type(value) is int else str(value).strip()
     try:
         numeric: int | Decimal = int(token)
     except ValueError:
@@ -81,6 +81,53 @@ def parse_market_amount(value: object) -> float:
     if not math.isfinite(amount):
         raise ValueError("market amounts must be finite")
     return amount
+
+
+def parse_aggregate_trade_amounts(
+    price: object, quantity: object
+) -> tuple[float, float]:
+    """Read positive trade amounts with a representable quote notional.
+
+    Args:
+        price: Execution price in quote units per base unit.
+        quantity: Executed size in base units.
+
+    Returns:
+        The finite execution price and quantity.
+
+    Raises:
+        ValueError: An amount or the resulting notional is invalid.
+    """
+    parsed_price = parse_market_amount(price)
+    parsed_quantity = parse_market_amount(quantity)
+    if (
+        min(parsed_price, parsed_quantity) <= 0.0
+        or not 0.0 < parsed_price * parsed_quantity < math.inf
+    ):
+        raise ValueError("aggregate trade amounts require a positive finite notional")
+    return parsed_price, parsed_quantity
+
+
+def parse_aggregate_trade_flag(value: object) -> bool:
+    """Read an aggregate-trade boolean flag.
+
+    Args:
+        value: Boolean or its documented numeric or text spelling.
+
+    Returns:
+        The decoded flag. An empty marker decodes as false.
+
+    Raises:
+        ValueError: The flag has an unrecognized spelling.
+    """
+    if isinstance(value, bool):
+        return value
+    token = str(value).strip().lower()
+    if token in {"true", "1", "yes"}:
+        return True
+    if token in {"false", "0", "no", ""}:
+        return False
+    raise ValueError("aggregate trade flag must be boolean")
 
 
 def parse_candle_rows(

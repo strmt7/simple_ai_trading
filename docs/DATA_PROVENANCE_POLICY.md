@@ -206,6 +206,12 @@ The archive parser rejects unrecognized buyer-maker and best-match flags.
 This keeps ambiguous side information out of derived taker volume.
 [Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
 
+The aggregate-trade store validates each insert batch before writing.
+Trade IDs and clocks retain exact integer values, and amounts must
+produce a finite positive quote notional. CSV and direct writes use the
+same flag and amount readers.
+[Aggregate store verification](review/2026-12-04/market-coverage-evidence/review.md#validate-aggregate-trades-before-storage)
+
 When a Binance file has a known archive period, each candle open and raw
 aggregate trade timestamp must fall inside that UTC period. An out-of-period
 row stops ingestion and the receipt records any valid chunks already written.

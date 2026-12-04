@@ -20,6 +20,11 @@ from .intervals import (
     utc_month_index,
     utc_month_window,
 )
+from .market_data import (
+    parse_aggregate_trade_amounts,
+    parse_aggregate_trade_flag,
+    parse_market_integer,
+)
 
 
 _SQLITE_INTEGER_MIN = -(1 << 63)
@@ -1251,33 +1256,64 @@ class MarketDataStore:
         source: str = "binance_public_archive_aggTrades",
         ingested_at_ms: int | None = None,
     ) -> int:
+        """Validate and retain aggregate trades for a single market series.
+
+        Args:
+            symbol: Exchange market symbol used for the retained series.
+            market_type: Market type used for the retained series.
+            trades: Aggregate trades to apply in input order.
+            source: Source label stored with each trade.
+            ingested_at_ms: Optional explicit write time in epoch milliseconds.
+
+        Returns:
+            The number of inserted or materially updated trades.
+
+        Raises:
+            ValueError: A row has invalid amounts, IDs, time or side flags.
+        """
         if not trades:
             return 0
         normalized_symbol = symbol.upper()
-        ingested = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
+        ingested = (
+            self._now_ms()
+            if ingested_at_ms is None
+            else parse_market_integer(ingested_at_ms, field="trade ingestion time")
+        )
         rows: list[tuple[object, ...]] = []
         for trade in trades:
-            price = float(trade.price)
-            quantity = float(trade.quantity)
-            trade_time_ms = int(trade.trade_time_ms)
-            if price <= 0.0 or quantity <= 0.0 or trade_time_ms <= 0:
-                raise ValueError("aggregate trade rows require positive price, quantity, and trade_time_ms")
-            first_trade_id = int(trade.first_trade_id)
-            last_trade_id = int(trade.last_trade_id)
-            if last_trade_id < first_trade_id:
-                raise ValueError("aggregate trade last_trade_id must be greater than or equal to first_trade_id")
+            price, quantity = parse_aggregate_trade_amounts(trade.price, trade.quantity)
+            trade_id = parse_market_integer(
+                trade.agg_trade_id, field="aggregate trade ID"
+            )
+            trade_time_ms = parse_market_integer(
+                trade.trade_time_ms, field="trade time"
+            )
+            first_trade_id = parse_market_integer(
+                trade.first_trade_id, field="first trade ID"
+            )
+            last_trade_id = parse_market_integer(
+                trade.last_trade_id, field="last trade ID"
+            )
+            if (
+                trade_id < 0
+                or trade_time_ms <= 0
+                or not 0 <= first_trade_id <= last_trade_id
+            ):
+                raise ValueError(
+                    "aggregate trades require nonnegative ordered IDs and a positive time"
+                )
             rows.append(
                 (
                     normalized_symbol,
                     market_type,
-                    int(trade.agg_trade_id),
+                    trade_id,
                     price,
                     quantity,
                     first_trade_id,
                     last_trade_id,
                     trade_time_ms,
-                    1 if bool(trade.is_buyer_maker) else 0,
-                    1 if bool(trade.best_match) else 0,
+                    int(parse_aggregate_trade_flag(trade.is_buyer_maker)),
+                    int(parse_aggregate_trade_flag(trade.best_match)),
                     source,
                     ingested,
                 )
@@ -1340,6 +1376,18 @@ class MarketDataStore:
         end_ms: int | None = None,
         limit: int | None = None,
     ) -> list[AggTrade]:
+        """Read the retained aggregate trades for a market series.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the trades.
+            start_ms: Optional inclusive earliest trade time.
+            end_ms: Optional inclusive latest trade time.
+            limit: Optional maximum number of the newest matching trades.
+
+        Returns:
+            Trades ordered by ascending exchange time and aggregate ID.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         rows = conn.execute(
@@ -1372,6 +1420,17 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
     ) -> AggTradeCoverage:
+        """Measure the retained count and bounds of aggregate trades.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the trades.
+            start_ms: Optional inclusive earliest trade time.
+            end_ms: Optional inclusive latest trade time.
+
+        Returns:
+            The count and extrema of trade times and aggregate IDs.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         row = conn.execute(
@@ -1409,6 +1468,19 @@ class MarketDataStore:
         end_ms: int | None = None,
         limit: int | None = None,
     ) -> list[AggTradeBucket]:
+        """Group retained aggregate trades into UTC-aligned time buckets.
+
+        Args:
+            symbol: Exchange market symbol.
+            market_type: Market type associated with the trades.
+            bucket_ms: Width of each bucket in milliseconds, with a minimum of one.
+            start_ms: Optional inclusive earliest trade time.
+            end_ms: Optional inclusive latest trade time.
+            limit: Optional maximum number of the newest nonempty buckets.
+
+        Returns:
+            Buckets in open-time order with prices, turnover and taker totals.
+        """
         width = max(1, int(bucket_ms))
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()

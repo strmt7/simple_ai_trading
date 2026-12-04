@@ -623,6 +623,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Replace an aggregate trade's maker or best-match flag with unrecognized
    text. Verify the record cannot alter inferred taker volume.
    [Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
+   Insert a direct aggregate-trade batch containing a fractional identity,
+   an overflowing notional or ambiguous side flags. Verify validation
+   rejects the whole batch. Replay valid rows and compare the retained
+   exact IDs, update counts and taker totals.
+   [Aggregate store verification](review/2026-12-04/market-coverage-evidence/review.md#validate-aggregate-trades-before-storage)
    Rehearse incremental sync with a partially populated database and verify
    the latest-open query uses the requested series and its existing index.
    [Incremental lookup verification](review/2026-12-04/market-coverage-evidence/review.md#read-the-latest-open-through-the-series-index)

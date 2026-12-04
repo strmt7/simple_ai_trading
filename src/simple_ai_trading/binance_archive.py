@@ -7,7 +7,6 @@ import csv
 from datetime import date, datetime, timezone
 import hashlib
 import io
-import math
 import re
 import tempfile
 import time
@@ -23,7 +22,12 @@ from uuid import uuid4
 from defusedxml import ElementTree
 
 from .api import Candle
-from .market_data import clean_candles, parse_market_integer
+from .market_data import (
+    clean_candles,
+    parse_aggregate_trade_amounts,
+    parse_aggregate_trade_flag,
+    parse_market_integer,
+)
 from .market_store import AggTrade, MarketDataStore
 
 
@@ -753,15 +757,6 @@ class _AggTradeSecond:
     taker_buy_quote_volume: float
 
 
-def _parse_aggregate_flag(value: str) -> bool:
-    token = str(value).strip().lower()
-    if token in {"true", "1", "yes"}:
-        return True
-    if token in {"false", "0", "no", ""}:
-        return False
-    raise ValueError("archive aggregate trade flag must be boolean")
-
-
 def _parse_agg_trade_row(
     row: Sequence[str],
     *,
@@ -782,26 +777,19 @@ def _parse_agg_trade_row(
         return None
     try:
         agg_trade_id = parse_market_integer(row[0])
-        price = float(row[1])
-        quantity = float(row[2])
+        price, quantity = parse_aggregate_trade_amounts(row[1], row[2])
         first_id = parse_market_integer(row[3]) if row[3] else 0
         last_id = parse_market_integer(row[4]) if row[4] else first_id
         timestamp = normalize_archive_timestamp_ms(row[5])
-        buyer_is_maker = _parse_aggregate_flag(row[6]) if len(row) > 6 else False
+        buyer_is_maker = parse_aggregate_trade_flag(row[6]) if len(row) > 6 else False
         best_match = (
-            _parse_aggregate_flag(row[7])
+            parse_aggregate_trade_flag(row[7])
             if len(row) > 7 and str(row[7]).strip()
             else True
         )
     except (TypeError, ValueError, OverflowError):
         return None
-    if (
-        agg_trade_id < 0
-        or not 0.0 < price < math.inf
-        or not 0.0 < quantity < math.inf
-        or timestamp <= 0
-        or not 0 <= first_id <= last_id
-    ):
+    if agg_trade_id < 0 or timestamp <= 0 or not 0 <= first_id <= last_id:
         return None
     return AggTrade(
         symbol=symbol.upper(),

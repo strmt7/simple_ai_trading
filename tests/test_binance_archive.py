@@ -1273,6 +1273,11 @@ def test_archive_aggregate_trade_rejects_malformed_fields(
     assert binance_archive._parse_agg_trade_row(row) is None
 
 
+def test_archive_aggregate_trade_rejects_an_overflowing_notional() -> None:
+    row = ["1", "1e200", "1e200", "10", "11", "1740000000000000", "false", "true"]
+    assert binance_archive._parse_agg_trade_row(row) is None
+
+
 @pytest.mark.parametrize(
     ("maker", "best", "expected"),
     [

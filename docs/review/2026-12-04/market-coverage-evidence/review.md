@@ -1045,3 +1045,35 @@ result and validation descriptions where applicable.
 | Source distribution SHA-256 | `8c1c21f6bb0947dba8c047fdcd1f08aa2e9a3ec94d38c97644bf76f743a49d08` |
 | Archive ingestion blob | `cb0b6dee24868e7e5367e83b03ccf38c7ab2eccb` |
 | Market health assessment blob | `ed2cdbe78a0c9b01dc464c83ab581b2e16475675` |
+
+## Validate aggregate trades before storage
+
+The direct SQLite writer and the CSV importer share the amount and flag
+readers. The store validates exact IDs, timestamps, trade amounts and
+flags before writing a batch. Both routes require an individually
+representable positive finite quote notional.
+[Binance Public Data aggregate trade columns](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#aggtrades)
+
+1. Submit a batch whose second trade has a fractional ID or clock,
+   negative ID, infinite price, overflowing notional or ambiguous flag.
+   Verify that neither row reaches the store.
+2. Read text false flags with an exact ID beyond the binary float integer
+   precision limit. Replay the row and verify zero physical changes and
+   the original taker totals.
+3. Give the CSV parser finite operands with an overflowing product.
+   Verify it rejects the row before raw storage or candle derivation.
+
+All nine new cases failed on the parent. Source Python 3.13, locked
+Python 3.11 and installed Python 3.14 each passed 272 tests. Diff coverage
+covered all 29 measured changed lines. Wheel and source distribution
+matched 615 application modules. The aggregate writer and three read
+methods now document arguments, window order and returned data.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Synthetic reproduction SHA-256 | `d5037f545b497b91084bb283332930e56c4816868b3cc046207bb04558f08938` |
+| Wheel SHA-256 | `6fbff546d02e6f099528c54d8c86072943f2cab7b58e9b247eef0c856461de00` |
+| Source distribution SHA-256 | `ff4f622f7f4b41fb4fe3b85add74261ee034042e0d7380af188cd68a93793825` |
+| Market data primitives blob | `5af3779421db2e58426dd3cded803e4c1a712b83` |
+| Market store blob | `25629f3ebee0da7f0a79fcb305244d1fd59195bd` |
+| Archive ingestion blob | `850661204b6a016f115c92899b54fb8417750df2` |
