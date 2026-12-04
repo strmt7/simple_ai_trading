@@ -1659,3 +1659,33 @@ executable lines had coverage. The wheel matched 617 source modules.
 | Source JUnit SHA-256 | `92d1ebc0bb081e45413470af2eb54aed81c1e799354963917bf78b05e45ae673` |
 | Wheel SHA-256 | `6e4856920b48f31be6eb5d1fe5d91bfd6f53ef85000f99a0fd36a14457c68dd3` |
 | Source distribution SHA-256 | `b3ff2295c7010c916181df25383de4cbf0440e54612095d645e7bf7c822674a1` |
+
+## Keep market health results for unaffected symbols
+
+Market health discovers retained symbol names before decoding candle clocks.
+An invalid retained value blocks its own series and leaves other series in
+the report. The blocked series includes the field diagnostic and unavailable
+row and coverage metrics. The aggregate command exits two. File-wide
+SQLite errors keep the database-level diagnostic.
+
+1. Retain one Spot series with an exact candle clock and one with a
+   fractional clock. Run market health with automatic discovery and
+   again with both symbols selected explicitly.
+2. Verify JSON and terminal reports retain the healthy result and name
+   the blocked series. Check that the database bytes stay identical.
+3. Keep the existing missing-file, legacy database, WAL and archive
+   coverage checks in the installed command suite.
+
+The parent discarded both symbol results for either selection route.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 60 cases with zero failures, errors or skips. All 16 changed
+executable lines had coverage. The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market health CLI Git blob | `9455b201a3d74d08adb347ee1768046f1542a40e` |
+| Market storage Git blob | `deb20740c9d82b604c1d0a4030495ecbef44802a` |
+| Baseline JUnit SHA-256 | `096ba0b36b37284e7be051f5a9ffadcf9389c09437c406b72ecf5564e40d0610` |
+| Source JUnit SHA-256 | `95e79f1278a80a6e9fdd378f90769e6b6c37ee32de798a7cf830963d4d489d7f` |
+| Wheel SHA-256 | `5dbd595604847d3c9721abdf257e28590eddcacd79af25043a00d3cd21979cf2` |
+| Source distribution SHA-256 | `9726949f8e87574e66a88a9c77d6851e9cf23c44130cf502b49e0d5cef47877a` |

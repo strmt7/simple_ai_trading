@@ -612,6 +612,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    synthetic legacy writer. Verify coverage exits two and an exact
    legacy text trade count survives decoding.
    [SQLite decoding verification](review/2026-12-04/market-coverage-evidence/review.md#read-exact-sqlite-candle-clocks-and-trade-counts)
+   Select a valid and an invalid series on the same connection. Confirm
+   explicit selection and automatic discovery preserve the healthy report
+   and leave the aggregate blocked.
+   [Symbol health verification](review/2026-12-04/market-coverage-evidence/review.md#keep-market-health-results-for-unaffected-symbols)
    Count the sessions across a repeated foreground sync. Fail secondary
    session creation and a SQLite operation, then verify every created
    session closes. Test an unsupported export interval and a failed

@@ -1184,6 +1184,26 @@ class MarketDataStore:
             last_open_time=_retained_open_bound(row["last_open_time"]),
         )
 
+    def candle_symbols(self, market_type: str, interval: str) -> list[str]:
+        """List symbols with retained rows for the selected market series.
+
+        Args:
+            market_type: Product associated with the candles.
+            interval: Binance candle interval.
+
+        Returns:
+            Symbol names in alphabetical order.
+        """
+        rows = self.connect().execute(
+            """
+            SELECT DISTINCT symbol FROM candles
+            WHERE market_type = ? AND interval = ?
+            ORDER BY symbol
+            """,
+            (market_type, interval),
+        )
+        return [str(row["symbol"]) for row in rows]
+
     def candle_series(
         self,
         *,

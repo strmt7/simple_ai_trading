@@ -155,6 +155,11 @@ cadence. Readers preserve exact legacy numeric text and report a read
 failure on fractional or negative values.
 [SQLite candle decoding](review/2026-12-04/market-coverage-evidence/review.md#read-exact-sqlite-candle-clocks-and-trade-counts)
 
+Market health reports invalid retained values against the affected symbol
+and keeps other selected symbols visible. The aggregate status remains
+blocked and metrics for the unreadable series are unavailable.
+[Symbol health verification](review/2026-12-04/market-coverage-evidence/review.md#keep-market-health-results-for-unaffected-symbols)
+
 Training and Model Lab read existing candle databases without initializing
 the writer. Training checks the available rows before an allowed download.
 Declining the download leaves the missing path absent. Model Lab records

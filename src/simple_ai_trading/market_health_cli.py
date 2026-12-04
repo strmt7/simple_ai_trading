@@ -33,6 +33,7 @@ def command_data_health(
 
     Returns:
         Zero when all selected series qualify, or two when health blocks.
+        A series with invalid retained values reports its own failure.
     """
     if runtime is None:
         runtime = load_runtime()
@@ -73,31 +74,52 @@ def command_data_health(
         if db_path.is_file():
             with MarketDataStore(db_path, read_only=True) as store:
                 if not symbols:
-                    symbols = [
-                        series.symbol
-                        for series in store.candle_series(
-                            market_type=market_filter, interval=interval_filter
-                        )
-                    ]
+                    symbols = store.candle_symbols(market_filter, interval_filter)
                 for symbol in symbols:
-                    quality, archives = store.coverage_with_archives(
-                        symbol,
-                        market_filter,
-                        interval_filter,
-                        step_ms,
-                        start_ms=start_ms,
-                        end_ms=end_ms,
-                    )
-                    assessment = assess_market_history(
-                        quality,
-                        archives_overlapping_window(
-                            archives, start_ms=start_ms, end_ms=end_ms
-                        ),
-                        min_rows=min_rows,
-                        min_coverage_ratio=min_coverage_ratio,
-                        max_gap_count=max_gap_count,
-                        require_verified_checksum=require_verified_checksum,
-                    )
+                    try:
+                        quality, archives = store.coverage_with_archives(
+                            symbol,
+                            market_filter,
+                            interval_filter,
+                            step_ms,
+                            start_ms=start_ms,
+                            end_ms=end_ms,
+                        )
+                        assessment = assess_market_history(
+                            quality,
+                            archives_overlapping_window(
+                                archives, start_ms=start_ms, end_ms=end_ms
+                            ),
+                            min_rows=min_rows,
+                            min_coverage_ratio=min_coverage_ratio,
+                            max_gap_count=max_gap_count,
+                            require_verified_checksum=require_verified_checksum,
+                        )
+                    except ValueError as exc:
+                        database_issue = "database_read_failed"
+                        items.append(
+                            {
+                                "status": "block",
+                                "symbol": symbol,
+                                "market_type": market_filter,
+                                "interval": interval_filter,
+                                "rows": None,
+                                "expected_rows": None,
+                                "first_open_time": None,
+                                "last_open_time": None,
+                                "first_utc": "",
+                                "last_utc": "",
+                                "coverage_ratio": None,
+                                "gap_count": None,
+                                "archive_status_counts": None,
+                                "checksum_status_counts": None,
+                                "completed_verified_archive_count": None,
+                                "verified_native_archive_rows": None,
+                                "reasons": [database_issue],
+                                "warnings": [str(exc)],
+                            }
+                        )
+                        continue
                     items.append(
                         {
                             "status": assessment.status,
@@ -163,14 +185,17 @@ def command_data_health(
         )
         if has_requested_window:
             print(f"requested candle opens start_ms={start_ms} end_ms={end_ms}")
-        if database_issue:
+        if database_issue and not items:
             print(f"warning: {database_issue}", file=sys.stderr)
         for item in items:
-            print(
-                f"{item['symbol']} {item['status']} rows={item['rows']} "
-                f"coverage={float(item['coverage_ratio']):.4f} gaps={item['gap_count']} "
-                f"checksum={item['checksum_status_counts']}"
-            )
+            if item["rows"] is None:
+                print(f"{item['symbol']} {item['status']} rows=unavailable")
+            else:
+                print(
+                    f"{item['symbol']} {item['status']} rows={item['rows']} "
+                    f"coverage={float(item['coverage_ratio']):.4f} gaps={item['gap_count']} "
+                    f"checksum={item['checksum_status_counts']}"
+                )
             for reason in item["reasons"]:
                 print(f"warning: {item['symbol']} {reason}", file=sys.stderr)
             for warning in item.get("warnings", []):

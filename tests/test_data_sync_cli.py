@@ -594,6 +594,54 @@ def test_training_auto_uses_the_database_when_the_file_is_absent(
     assert "Training data load failed" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("selection", [[], ["--symbols", "BTCUSDC,ETHUSDC"]])
+def test_market_health_keeps_other_series_when_one_clock_is_invalid(
+    tmp_path,
+    capsys,
+    selection,
+) -> None:
+    db = tmp_path / "market.sqlite"
+    with MarketDataStore(db) as store:
+        for symbol in ("BTCUSDC", "ETHUSDC"):
+            store.upsert_candles(symbol, "spot", "1m", [_candle(0)])
+        with store.connect() as connection:
+            connection.execute(
+                "UPDATE candles SET open_time=0.5 WHERE symbol='BTCUSDC'"
+            )
+    original = db.read_bytes()
+    options = [
+        "data-health",
+        "--db",
+        str(db),
+        "--market",
+        "spot",
+        "--interval",
+        "1m",
+        "--min-rows",
+        "1",
+        *selection,
+    ]
+    assert cli.main([*options, "--json"]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "block"
+    assert payload["symbol_count"] == 2
+    blocked, healthy = payload["items"]
+    assert blocked["symbol"] == "BTCUSDC"
+    assert blocked["status"] == "block"
+    assert blocked["rows"] is None
+    assert blocked["reasons"] == ["database_read_failed"]
+    assert "candle open time" in blocked["warnings"][0]
+    assert healthy["symbol"] == "ETHUSDC"
+    assert healthy["status"] == "ok" and healthy["rows"] == 1
+
+    assert cli.main(options) == 2
+    captured = capsys.readouterr()
+    assert "BTCUSDC block" in captured.out
+    assert "ETHUSDC ok rows=1" in captured.out
+    assert "BTCUSDC candle open time" in captured.err
+    assert db.read_bytes() == original
+
+
 def test_market_health_rejects_a_fractional_open_inside_an_exact_window(
     tmp_path,
     capsys,
