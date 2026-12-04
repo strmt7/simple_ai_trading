@@ -613,3 +613,29 @@ wheel matched 615 application modules from the source distribution.
 | Training data workflow blob | `4e1abea4b821c1c40f8e2fed742163e81088271e` |
 | CLI route blob | `183f362a452d6b9a666a46d6a529dbf3bab835cd` |
 | Training selection benchmark receipt | `e05c6eed3f240fe9513464147b130cee16624e79908b52c8717dbc6a16ea1ae8` |
+
+## Share closed-candle pagination with Model Lab
+
+The CLI exporter and Model Lab's full-history route share backward paging,
+the closed-candle cutoff and valid duplicate handling. Model Lab retains
+the exchange page-size cap and records coverage from the resulting series.
+
+1. Return two valid recent candles, followed by an older candle and an
+   invalid duplicate of a previously retained open.
+2. Verify Model Lab requests the third page, keeps the original valid
+   candle and reports coverage for all four closed intervals.
+3. Rehearse the same collector with bounded CLI export, including empty,
+   short, repeated and open-candle pages.
+
+The overlapping Model Lab fixture reported three candles on the parent
+revision. Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 111 tests. All 32 changed executable lines were covered. The
+built wheel matched 615 application modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `96bb9be047b7fec44cd30e58076a2857c43f02ecd7c3474ef63ee2c7bf6340da` |
+| Source distribution SHA-256 | `5089b6cb46d2e5476efe5b0dc9216be9e4e1ee6bee3012dccbd03bcfa22b2081` |
+| Market-data collector blob | `058c152f4580130a6a5cec3ed3205deab94a4655` |
+| Fetch workflow blob | `1c8269f4eb934a6fa0a5562e19414812ea7a35dd` |
+| Model Lab blob | `55a2ef0824f78964a3177b8daac92d1673429106` |

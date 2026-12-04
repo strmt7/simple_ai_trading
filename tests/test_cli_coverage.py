@@ -8709,12 +8709,12 @@ def test_command_fetch_retains_valid_duplicates_and_native_fields(
 def test_command_fetch_pages_past_invalid_and_open_candles(
     tmp_path, monkeypatch
 ) -> None:
-    from simple_ai_trading import data_workflows
+    from simple_ai_trading import market_data
     from simple_ai_trading.backtest_panel import load_candles_from_json
 
     monkeypatch.setenv("HOME", str(tmp_path))
     save_runtime(RuntimeConfig())
-    monkeypatch.setattr(data_workflows.time, "time", lambda: 120.0)
+    monkeypatch.setattr(market_data.time, "time", lambda: 120.0)
     earlier, later = _simple_candles(2)
     invalid = replace(later, open_time=120_000, close_time=120_000, trade_count=-1)
     unclosed = replace(later, open_time=120_001, close_time=180_000)

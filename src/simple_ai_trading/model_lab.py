@@ -13,7 +13,7 @@ from .financial_sanity import blocking_reasons, build_model_lab_financial_sanity
 from .intervals import max_limit
 from .market_store import MarketDataStore
 from .market_universe import MarketEligibility, rank_high_liquidity_universe
-from .market_data import clean_candles
+from .market_data import clean_candles, collect_closed_candles
 from .model import ModelLoadError, load_model, serialize_model
 from .model_evidence import walk_forward_gate_passed as _walk_forward_gate_passed
 from .portfolio_risk import PortfolioRiskReport, build_portfolio_risk_report
@@ -120,25 +120,26 @@ def _candles_for_symbol_full_history(
     *,
     batch_size: int,
 ) -> list[Candle]:
+    """Fetch the available closed history for one Model Lab series.
+
+    Args:
+        client: Public Binance market-data client.
+        symbol: Exchange market symbol.
+        interval: Binance candlestick interval.
+        batch_size: Requested page size before applying the exchange limit.
+
+    Returns:
+        Chronological candles retained by the shared history collector.
+    """
     request_limit = max(1, min(max_limit(getattr(client, "market_type", "spot")), int(batch_size)))
-    candles_by_open_time: dict[int, Candle] = {}
-    end_time = None
-    while True:
-        kwargs: dict[str, int] = {"limit": request_limit}
+
+    def fetch_page(limit: int, end_time: int | None) -> list[Candle]:
+        kwargs: dict[str, int] = {"limit": limit}
         if end_time is not None:
-            kwargs["end_time"] = int(end_time)
-        chunk = client.get_klines(symbol, interval, **kwargs)
-        if not chunk:
-            break
-        before = len(candles_by_open_time)
-        for candle in chunk:
-            candles_by_open_time[int(candle.open_time)] = candle
-        earliest_open = min(int(candle.open_time) for candle in chunk)
-        next_end = earliest_open - 1
-        if len(candles_by_open_time) == before or len(chunk) < request_limit or next_end == end_time or next_end < 0:
-            break
-        end_time = next_end
-    return clean_candles(candles_by_open_time.values())
+            kwargs["end_time"] = end_time
+        return client.get_klines(symbol, interval, **kwargs)
+
+    return collect_closed_candles(fetch_page, batch_size=request_limit)
 
 
 def _candles_for_symbol_from_db(

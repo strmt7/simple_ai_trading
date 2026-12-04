@@ -611,6 +611,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    selection. Confirm the first load warns about the retained gap and the
    next load returns the filled series with complete coverage.
    [Training selection verification](review/2026-12-04/market-coverage-evidence/review.md#measure-the-sqlite-training-selection)
+   Replay overlapping pages through Model Lab full-history training.
+   Verify invalid duplicates leave earlier valid candles available and the
+   retained coverage matches the series passed to training.
+   [Model Lab pagination verification](review/2026-12-04/market-coverage-evidence/review.md#share-closed-candle-pagination-with-model-lab)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

@@ -20,7 +20,7 @@ from .data_downloader import (
     render_sync_result,
     sync_market_data,
 )
-from .market_data import Candle, clean_candles
+from .market_data import Candle, collect_closed_candles
 from .market_store import MarketDataStore
 from .storage import write_json_atomic
 from .types import RuntimeConfig
@@ -187,30 +187,17 @@ def command_fetch(
             ensure_symbol(symbol)
         else:
             client.ensure_btcusdc()
-        candles_by_open_time: dict[int, Candle] = {}
-        cutoff_ms = int(time.time() * 1000)
-        end_time = None
-        while len(candles_by_open_time) < limit:
-            request_limit = min(batch_size, limit - len(candles_by_open_time))
-            chunk = client.get_klines(symbol, interval, limit=request_limit, end_time=end_time)
-            if not chunk:
-                break
-            for candle in clean_candles(chunk, now_ms=cutoff_ms):
-                candles_by_open_time[candle.open_time] = candle
-            next_end_time = min(candle.open_time for candle in chunk) - 1
-            if next_end_time < 0 or (
-                end_time is not None and next_end_time >= end_time
-            ):
-                break
-            if len(chunk) < request_limit:
-                break
-            end_time = next_end_time
+        candles = collect_closed_candles(
+            lambda page_limit, end_time: client.get_klines(
+                symbol, interval, limit=page_limit, end_time=end_time
+            ),
+            batch_size=batch_size,
+            limit=limit,
+        )
     except BinanceAPIError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
     candle_fields = tuple(field.name for field in fields(Candle))
-    open_times = sorted(candles_by_open_time)[-limit:]
-    candles = (candles_by_open_time[open_time] for open_time in open_times)
     payload = [
         {field: getattr(candle, field) for field in candle_fields} for candle in candles
     ]

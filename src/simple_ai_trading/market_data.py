@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from numbers import Integral
@@ -215,3 +215,45 @@ def clean_candles(
             continue
         by_open_time[int(candle.open_time)] = candle
     return [by_open_time[key] for key in sorted(by_open_time)]
+
+
+def collect_closed_candles(
+    fetch_page: Callable[[int, int | None], list[Candle]],
+    *,
+    batch_size: int,
+    limit: int | None = None,
+) -> list[Candle]:
+    """Collect valid closed candles by paging backward through their opens.
+
+    Args:
+        fetch_page: Returns a page for a row budget and an inclusive upper
+            bound on candle opens. None requests the latest page.
+        batch_size: Positive maximum page size supported by the client.
+        limit: Maximum number of retained candles. None requests full history.
+
+    Returns:
+        Candles in ascending open time, with the last valid row for each open.
+    """
+    candles_by_open_time: dict[int, Candle] = {}
+    cutoff_ms = int(time.time() * 1000)
+    end_time = None
+    while limit is None or len(candles_by_open_time) < limit:
+        request_limit = batch_size
+        if limit is not None:
+            request_limit = min(batch_size, limit - len(candles_by_open_time))
+        chunk = fetch_page(request_limit, end_time)
+        if not chunk:
+            break
+        for candle in clean_candles(chunk, now_ms=cutoff_ms):
+            candles_by_open_time[candle.open_time] = candle
+        next_end_time = min(candle.open_time for candle in chunk) - 1
+        if next_end_time < 0 or (end_time is not None and next_end_time >= end_time):
+            break
+        if len(chunk) < request_limit:
+            break
+        end_time = next_end_time
+
+    open_times = sorted(candles_by_open_time)
+    if limit is not None:
+        open_times = open_times[-limit:]
+    return [candles_by_open_time[open_time] for open_time in open_times]

@@ -95,13 +95,16 @@ class _ThreeLiquidClient(_Client):
 
 
 class _PagedHistoryClient(_Client):
-    def __init__(self) -> None:
+    def __init__(self, *, overlap: bool = False) -> None:
         self.kline_calls: list[int | None] = []
+        self.overlap = overlap
 
     def get_klines(self, symbol: str, interval: str, *, limit: int = 500, end_time: int | None = None):
         self.kline_calls.append(end_time)
         if end_time is None:
             indexes = [2, 3]
+        elif self.overlap:
+            indexes = [1, 2] if end_time == 119_999 else [0]
         else:
             indexes = [0, 1]
         return [
@@ -113,6 +116,11 @@ class _PagedHistoryClient(_Client):
                 close=100.0 + index,
                 volume=10.0,
                 close_time=index * 60_000 + 59_000,
+                quote_volume=(
+                    float("nan")
+                    if self.overlap and end_time is not None and index == 2
+                    else 1000.0
+                ),
             )
             for index in indexes[:limit]
         ]
@@ -454,7 +462,10 @@ def test_run_model_lab_ranks_liquid_symbols_and_writes_report(tmp_path: Path, mo
     assert stamped.execution_validation["temporal_robustness"]["accepted"] is True
 
 
-def test_run_model_lab_full_history_paginates_and_labels_data_scope(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("overlap", [False, True])
+def test_run_model_lab_full_history_paginates_and_labels_data_scope(
+    tmp_path: Path, monkeypatch, overlap: bool
+) -> None:
     def fake_suite(candles, strategy, **kwargs):
         return SimpleNamespace(
             outcomes=[SimpleNamespace(
@@ -468,7 +479,7 @@ def test_run_model_lab_full_history_paginates_and_labels_data_scope(tmp_path: Pa
             summary_path=kwargs["summary_path"],
         )
 
-    client = _PagedHistoryClient()
+    client = _PagedHistoryClient(overlap=overlap)
     monkeypatch.setattr("simple_ai_trading.model_lab.run_training_suite", fake_suite)
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_under_stress", lambda *_a, **_k: _Stress(True))
     monkeypatch.setattr("simple_ai_trading.model_lab.validate_suite_temporal_robustness", lambda *_a, **_k: _Robustness(True))
@@ -492,7 +503,8 @@ def test_run_model_lab_full_history_paginates_and_labels_data_scope(tmp_path: Pa
         full_history=True,
     )
 
-    assert len(client.kline_calls) == 2
+    expected = [None, 119_999, 59_999] if overlap else [None, 119_999]
+    assert client.kline_calls == expected
     assert report.outcomes[0].data_coverage is not None
     assert report.outcomes[0].data_coverage["source_scope"] == "binance_full_history"
     assert report.outcomes[0].data_coverage["candles_used"] == 4
