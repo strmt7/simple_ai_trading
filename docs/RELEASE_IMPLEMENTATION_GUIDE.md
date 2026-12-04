@@ -602,6 +602,9 @@ build metadata, license and README. The inventory receipt SHA-256 was
    valid chunks. Verify genuine idle intervals still produce carry-forward
    candles in a valid archive.
    [Aggregate trade validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-aggregate-trades-before-gap-filling)
+   Replace an aggregate trade's maker or best-match flag with unrecognized
+   text. Verify the record cannot alter inferred taker volume.
+   [Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
    Rehearse incremental sync with a partially populated database and verify
    the latest-open query uses the requested series and its existing index.
    [Incremental lookup verification](review/2026-12-04/market-coverage-evidence/review.md#read-the-latest-open-through-the-series-index)

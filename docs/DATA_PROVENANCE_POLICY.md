@@ -180,6 +180,10 @@ as an ingestion failure. Carry-forward candles require a valid source
 sequence through the idle interval.
 [Aggregate trade validation](review/2026-12-04/market-coverage-evidence/review.md#reject-malformed-aggregate-trades-before-gap-filling)
 
+The archive parser rejects unrecognized buyer-maker and best-match flags.
+This keeps ambiguous side information out of derived taker volume.
+[Aggregate flag verification](review/2026-12-04/market-coverage-evidence/review.md#decode-aggregate-trade-flags-explicitly)
+
 When a Binance file has a known archive period, each candle open and raw
 aggregate trade timestamp must fall inside that UTC period. An out-of-period
 row stops ingestion and the receipt records any valid chunks already written.

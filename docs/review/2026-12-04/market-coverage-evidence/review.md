@@ -916,3 +916,28 @@ application modules from the source distribution.
 | Market history assessment blob | `e5d81c0062ca453a230f663052d0daf3496970f9` |
 | CLI route blob | `70920f0aeecb14e77521293aa65328676757023c` |
 | Optimization route blob | `4ba40abfc12f85d0c7bee34626f003a4d0af56a7` |
+
+## Decode aggregate trade flags explicitly
+
+The archive parser accepts documented boolean flags and preserves legacy
+numeric, text and blank-field conventions. An unrecognized buyer-maker
+or best-match value fails row validation before either field can affect
+retained trades or derived volume.
+[Binance Public Data aggregate trade columns](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#aggtrades)
+
+1. Replace the buyer-maker value in a middle row with unrecognized text.
+   Verify the import records the malformed row and preserves earlier
+   valid chunks, with and without a header.
+2. Replace the optional best-match flag with unrecognized text, then
+   replay accepted values and legacy blank fields.
+
+Three new cases failed on the parent. Source Python 3.13, locked Python
+3.11 and installed Python 3.14 each passed 114 tests. All nine changed
+executable lines were covered. The built wheel matched 615 application
+modules from the source distribution.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `ed2a4d5541b66b602f8941dfb5d3cb0efcb4a902c7c1de40a608427f50b5b8f7` |
+| Source distribution SHA-256 | `cf5a529865611cc16ef6db4aa2f4df35feb3fc370d508eccf7b6bebcec4622a6` |
+| Archive ingestion blob | `e3fdc8689bce5aa75224e478080e3737ae858dfb` |

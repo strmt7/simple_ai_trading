@@ -568,8 +568,13 @@ class _AggTradeSecond:
     taker_buy_quote_volume: float
 
 
-def _parse_bool(value: str) -> bool:
-    return str(value).strip().lower() in {"true", "1", "yes"}
+def _parse_aggregate_flag(value: str) -> bool:
+    token = str(value).strip().lower()
+    if token in {"true", "1", "yes"}:
+        return True
+    if token in {"false", "0", "no", ""}:
+        return False
+    raise ValueError("archive aggregate trade flag must be boolean")
 
 
 def _parse_agg_trade_row(
@@ -597,8 +602,12 @@ def _parse_agg_trade_row(
         first_id = parse_market_integer(row[3]) if row[3] else 0
         last_id = parse_market_integer(row[4]) if row[4] else first_id
         timestamp = normalize_archive_timestamp_ms(row[5])
-        buyer_is_maker = _parse_bool(row[6]) if len(row) > 6 else False
-        best_match = _parse_bool(row[7]) if len(row) > 7 and str(row[7]).strip() else True
+        buyer_is_maker = _parse_aggregate_flag(row[6]) if len(row) > 6 else False
+        best_match = (
+            _parse_aggregate_flag(row[7])
+            if len(row) > 7 and str(row[7]).strip()
+            else True
+        )
     except (TypeError, ValueError, OverflowError):
         return None
     if (

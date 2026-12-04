@@ -398,8 +398,19 @@ def test_ingest_agg_trades_archive_aggregates_real_trades_to_one_second_candles(
 
 
 @pytest.mark.parametrize("with_header", [False, True])
+@pytest.mark.parametrize(
+    ("quantity", "maker_flag"),
+    [
+        pytest.param("NaN", "false", id="quantity"),
+        pytest.param("1", "unknown", id="maker-flag"),
+    ],
+)
 def test_agg_trades_archive_stops_before_turning_a_bad_trade_into_a_gap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_header: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    with_header: bool,
+    quantity: str,
+    maker_flag: str,
 ) -> None:
     url = "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2024-06-01.zip"
     zip_path = tmp_path / "aggregate-records.zip"
@@ -408,7 +419,7 @@ def test_agg_trades_archive_stops_before_turning_a_bad_trade_into_a_gap(
     body = [
         f"1,100,1,1,1,{start + 100},false",
         f"2,101,1,2,2,{start + 1100},false",
-        f"3,102,NaN,3,3,{start + 2100},false",
+        f"3,102,{quantity},3,3,{start + 2100},{maker_flag}",
         f"4,103,1,4,4,{start + 3100},false",
     ]
     if with_header:
@@ -1026,15 +1037,33 @@ def test_archive_aggregate_trade_keeps_integers_above_float_precision() -> None:
         (3, "0.5"),
         (3, "-1"),
         (4, "11.5"),
+        (7, "unknown"),
     ],
 )
-def test_archive_aggregate_trade_rejects_malformed_numbers(
+def test_archive_aggregate_trade_rejects_malformed_fields(
     index: int, invalid: str
 ) -> None:
-    row = ["1", "100", "1", "10", "11", "1740000000000000", "false"]
+    row = ["1", "100", "1", "10", "11", "1740000000000000", "false", "true"]
     row[index] = invalid
 
     assert binance_archive._parse_agg_trade_row(row) is None
+
+
+@pytest.mark.parametrize(
+    ("maker", "best", "expected"),
+    [
+        (" True ", "0", (True, False)),
+        ("No", "", (False, True)),
+        ("", "YES", (False, True)),
+    ],
+)
+def test_archive_aggregate_trade_preserves_supported_boolean_fields(
+    maker: str, best: str, expected: tuple[bool, bool]
+) -> None:
+    row = ["1", "100", "1", "10", "11", "1740000000000000", maker, best]
+    trade = binance_archive._parse_agg_trade_row(row)
+    assert trade is not None
+    assert (trade.is_buyer_maker, trade.best_match) == expected
 
 
 @pytest.mark.parametrize("count", ["2.5", "-1", str(2**63)])
