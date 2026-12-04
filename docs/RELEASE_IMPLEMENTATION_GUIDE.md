@@ -620,6 +620,9 @@ Complete a Stop between startup dispatch and CLI preparation, during
 model preparation, and during worker reconciliation. Each attempt must
 preserve the completed marker and skip publishing `RUNNING`. A worker
 that already opened its journal must close it on that exit.
+Replace or remove the marker while a worker is checking terminal
+inventory and closing its resources. Verify the worker exits and reports
+the control change while preserving the marker as found.
 For settlement, exercise a partial close and official resolution, then
 interrupt immediately after settlement commit. Reuse the original run and
 event through the public settlement command. Confirm one receipt with the
@@ -635,6 +638,7 @@ report includes that committed close.
 · [Competing operator actions](review/2026-12-02/runtime-architecture/review.md#preserve-newer-polymarket-paper-control-revisions)
 · [Legacy autonomous controls](review/2026-12-02/runtime-architecture/review.md#preserve-competing-legacy-autonomous-control)
 · [Autonomous startup](review/2026-12-02/runtime-architecture/review.md#preserve-stop-during-autonomous-worker-startup)
+· [Autonomous shutdown](review/2026-12-02/runtime-architecture/review.md#preserve-operator-control-during-worker-shutdown)
 
 ## First workstation qualification
 

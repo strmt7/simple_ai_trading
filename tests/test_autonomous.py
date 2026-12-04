@@ -1830,6 +1830,64 @@ def test_paper_worker_refuses_to_start_with_an_unreadable_closed_projection(tmp_
     assert not store.open_path.exists()
 
 
+@pytest.mark.parametrize(
+    "interruption", ["stop", "resume", "missing", "missing-during-tick", "unreadable"]
+)
+def test_paper_worker_shutdown_preserves_newer_control(tmp_path, interruption):
+    cfg = _make_config(tmp_path)
+    marker = AutonomousControl(cfg.control_path)
+    changes = []
+
+    def decide(*_args):
+        if interruption == "missing-during-tick":
+            marker.path.unlink()
+            changes.append(None)
+        return Decision(side="FLAT", confidence=0.0, mark_price=100.0)
+
+    def change_during_cleanup(_timeout):
+        if interruption == "missing-during-tick":
+            return True
+        if interruption == "missing":
+            marker.path.unlink()
+            changes.append(None)
+        elif interruption == "unreadable":
+            damaged = b'{"state":'
+            marker.path.write_bytes(damaged)
+            changes.append(damaged)
+        else:
+            if interruption == "stop":
+                marker.write(STATE_STOPPING, note="new operator Stop")
+            else:
+                marker.write(STATE_PAUSED, note="operator Pause")
+                marker.write(STATE_RUNNING, note="new operator Resume")
+            changes.append(marker.path.read_bytes())
+        return True
+
+    decide.close = change_during_cleanup
+    result = run_loop(
+        FakeClient(),
+        _runtime(),
+        _strategy(),
+        cfg,
+        decision_fn=decide,
+        sleep=lambda _delay: None,
+    )
+
+    assert len(changes) == 1
+    if interruption in {"missing", "missing-during-tick"}:
+        assert result.exit_reason == "local-control-unavailable"
+        assert not marker.path.exists()
+    elif interruption == "unreadable":
+        assert result.exit_reason == "local-control-unavailable"
+        assert marker.path.read_bytes() == changes[0]
+    else:
+        assert result.exit_reason == "local-control-changed"
+        assert result.final_state == (
+            STATE_STOPPING if interruption == "stop" else STATE_RUNNING
+        )
+        assert marker.path.read_bytes() == changes[0]
+
+
 def test_terminal_paper_worker_keeps_stopping_when_its_closed_projection_is_lost(
     tmp_path,
 ):

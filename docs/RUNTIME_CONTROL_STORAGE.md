@@ -186,6 +186,12 @@ requires that marker under the write interlock. A Stop that starts and
 completes during startup still blocks that attempt.
 [Worker startup verification](review/2026-12-02/runtime-architecture/review.md#preserve-stop-during-autonomous-worker-startup)
 
+During shutdown, the worker compares its last observed marker before
+publishing a terminal state. If another action replaced it or the
+file became unavailable, the CLI reports the control result and leaves
+the current marker as found.
+[Worker shutdown verification](review/2026-12-02/runtime-architecture/review.md#preserve-operator-control-during-worker-shutdown)
+
 The Binance autonomous paper worker records a new control revision at each
 state change. It checks that revision after inference and again under the local
 interlock after the book read, before creating a paper order intent. A Pause

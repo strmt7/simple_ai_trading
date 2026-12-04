@@ -14625,7 +14625,12 @@ def command_autonomous(
     """
     if args.action == "start":
         from .ai_start_gate import evaluate_ai_start_gate
-        from .autonomous import LOCAL_CONTROL_UNAVAILABLE, AutonomousConfig, run_loop
+        from .autonomous import (
+            LOCAL_CONTROL_CHANGED,
+            LOCAL_CONTROL_UNAVAILABLE,
+            AutonomousConfig,
+            run_loop,
+        )
         from .live_ai_assist import (
             AIAssistedDecisionFunction,
             AsyncLiveAIEntryReviewer,
@@ -14919,7 +14924,9 @@ def command_autonomous(
             f"opened={result.opened_trades} closed={result.closed_trades} skipped={result.skipped_entries}"
             f"{receipt if data_dir is not None else ''}"
         )
-        return 2 if result.exit_reason == LOCAL_CONTROL_UNAVAILABLE else 0
+        if result.exit_reason in (LOCAL_CONTROL_CHANGED, LOCAL_CONTROL_UNAVAILABLE):
+            return 2
+        return 0
     return command_autonomous_control(args)
 
 

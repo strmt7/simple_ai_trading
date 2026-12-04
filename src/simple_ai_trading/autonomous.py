@@ -71,6 +71,8 @@ from .autonomous_control import (
     STATE_STOPPED,
     STATE_STOPPING,
     AutonomousControl,
+    AutonomousControlChanged,
+    AutonomousControlUnavailable,
     PaperOpeningControlChanged,
     default_paper_journal_path,
 )
@@ -99,6 +101,7 @@ from .types import RuntimeConfig, StrategyConfig
 _MIN_INTERVAL_SECONDS = 1.0
 _API_BUDGET_LIVE_START_MAX_USED_RATIO = 0.80
 LOCAL_CONTROL_UNAVAILABLE = "local-control-unavailable"
+LOCAL_CONTROL_CHANGED = "local-control-changed"
 
 
 @dataclass
@@ -1039,7 +1042,7 @@ def run_loop(
                 f"{startup_lifecycle.asdict()}"
             )
     try:
-        control.publish(
+        loop_marker = control.publish(
             STATE_RUNNING,
             note=f"objective={objective.name}",
             execution="paper" if cfg.dry_run else "live",
@@ -1074,15 +1077,14 @@ def run_loop(
             )
         while True:
             iteration += 1
+            loop_marker = control.read()
+            state = str(loop_marker.get("state") or STATE_STOPPED)
             if cfg.dry_run:
-                paper_marker = control.read()
-                state = str(paper_marker.get("state") or STATE_STOPPED)
-                candidate_revision = paper_marker.get("revision")
+                candidate_revision = loop_marker.get("revision")
                 paper_revision = (
                     candidate_revision if isinstance(candidate_revision, str) else None
                 )
             else:
-                state = control.state()
                 paper_revision = None
             if stop_observed or _operator_stop_requested(state, opening_authority):
                 # An interrupted decision can leave its market reader blocked.
@@ -1872,8 +1874,18 @@ def run_loop(
                 "; ".join(terminal_reasons),
             )
         try:
+            if not loop_marker.get("ts_ms"):
+                exit_reason = LOCAL_CONTROL_UNAVAILABLE
             if exit_reason != LOCAL_CONTROL_UNAVAILABLE:
-                control.write(final_state, note=note)
+                control.publish(final_state, note=note, expected_marker=loop_marker)
+        except (AutonomousControlChanged, AutonomousControlUnavailable):
+            current = control.read()
+            if current.get("ts_ms"):
+                final_state = str(current["state"])
+                exit_reason = LOCAL_CONTROL_CHANGED
+            else:
+                exit_reason = LOCAL_CONTROL_UNAVAILABLE
+            logger.warning("autonomous exit retained operator control (%s)", exit_reason)
         finally:
             if paper_broker is not None:
                 paper_broker.close()

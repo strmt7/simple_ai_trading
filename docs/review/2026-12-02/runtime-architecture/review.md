@@ -2309,6 +2309,32 @@ staged and installed bytes.
 | Wheel | `05ffd5f0b17001977b473508bea5afd73fec362ce13a8d4210a9f5c5db26b2e4` |
 | Source distribution | `fadb8f394aa6205fdfaba119269f8377ba367409af005999f4c951a31b9fbbc9` |
 
+## Preserve operator control during worker shutdown
+
+A worker publishes its terminal state against the marker it observed
+at the start of its last iteration. A newer Stop or Resume stays in
+place while the worker closes its local resources. The worker leaves
+an absent marker absent and preserves unreadable marker bytes. The
+CLI reports changed or unavailable control with exit status 2.
+
+During paper shutdown, synthetic operators replaced the marker with
+a Stop or Resume, removed the file, or left it unreadable. Another test
+removed it while the worker was processing a tick. These exits preserved
+the resulting marker bytes or absence. Existing terminal reconciliation
+still leaves unresolved exposure in the worker's termination report.
+
+The Python 3.13 autonomous, CLI and paper scope passed 304 tests,
+covering all 19 changed executable application lines. Ten focused
+tests passed on each of locked Python 3.11 and the offline-installed
+Python 3.14 wheel. The source distribution and wheel matched across
+612 application modules, including the two changed modules verified
+on the installed candidate.
+
+| Reviewed distribution | SHA-256 |
+| --- | --- |
+| Wheel | `9178fa6089fd5a74fb12a91e8f0ff5223bf9e1765fcdca160c615dc437da59de` |
+| Source distribution | `b264057a5b65e91b23ba6c3233ca2a6d4224305670280ebf31b43c1fd0bff6ed` |
+
 ## FIFO paper cash and Polymarket settlement retry
 
 The journal loads related closing intents in stable order and streams their

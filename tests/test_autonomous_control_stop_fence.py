@@ -314,7 +314,12 @@ def test_autonomous_start_preserves_a_stop_completed_before_cli_dispatch(
     assert marker.path.read_bytes() == completed[0]
 
 
-def test_autonomous_start_reports_loss_of_paper_control(tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize(
+    "reason", ["local-control-unavailable", "local-control-changed"]
+)
+def test_autonomous_start_reports_changed_or_missing_paper_control(
+    tmp_path, capsys, monkeypatch, reason
+):
     from simple_ai_trading import autonomous, cli
     from simple_ai_trading.types import RuntimeConfig, StrategyConfig
 
@@ -339,12 +344,12 @@ def test_autonomous_start_reports_loss_of_paper_control(tmp_path, capsys, monkey
             closed_trades=0,
             opened_trades=0,
             skipped_entries=0,
-            exit_reason=autonomous.LOCAL_CONTROL_UNAVAILABLE,
+            exit_reason=reason,
         )
 
     monkeypatch.setattr(autonomous, "run_loop", lose_control)
     assert main(["autonomous", "start", "--paper", "--data-dir", str(tmp_path)]) == 2
-    assert "local-control-unavailable" in capsys.readouterr().out
+    assert reason in capsys.readouterr().out
 
 
 def test_oversized_auto_marker_is_rejected_before_decoder(tmp_path, monkeypatch):
