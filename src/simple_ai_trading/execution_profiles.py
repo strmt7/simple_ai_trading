@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import math
 import sqlite3
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .execution_simulation import SymbolExecutionProfile
+from .market_data import parse_market_amount
 from .market_store import MarketDataStore, TopOfBookSnapshot
 from .types import StrategyConfig
 
@@ -51,10 +51,18 @@ def execution_profile_from_top_of_book(
 
     Returns:
         The symbol profile applied by backtest fill simulation.
+
+    Raises:
+        ValueError: Spread is negative or nonfinite, or depth is nonpositive
+            or nonfinite.
     """
 
-    spread_bps = max(0.0, _finite(snapshot.spread_bps, 0.0))
-    depth_notional = max(0.0, _finite(snapshot.depth_notional, 0.0))
+    spread_bps = parse_market_amount(snapshot.spread_bps)
+    depth_notional = parse_market_amount(snapshot.depth_notional)
+    if spread_bps < 0.0 or depth_notional <= 0.0:
+        raise ValueError(
+            "execution profile requires nonnegative spread and positive depth"
+        )
     max_spread_bps = max(0.1, float(strategy.max_spread_bps))
     target_depth = _target_top_of_book_depth(strategy)
     spread_score = 1.0 - min(1.0, spread_bps / max_spread_bps)
@@ -108,7 +116,12 @@ def load_top_of_book_execution_profile(
             snapshot = store.latest_top_of_book(
                 symbol, market_type, available_by_ms=current_ms
             )
-    except (OSError, sqlite3.Error, ValueError) as exc:
+        profile = (
+            execution_profile_from_top_of_book(snapshot, strategy)
+            if snapshot is not None
+            else None
+        )
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
         return ExecutionProfileEvidence(
             profile=None,
             source="top_of_book",
@@ -125,7 +138,6 @@ def load_top_of_book_execution_profile(
                 f"available by {current_ms}"
             ),
         )
-    profile = execution_profile_from_top_of_book(snapshot, strategy)
     age_ms = current_ms - snapshot.ts_ms
     warning = None
     if age_ms > _STALE_TOP_OF_BOOK_MS:
@@ -147,14 +159,6 @@ def _target_top_of_book_depth(strategy: StrategyConfig) -> float:
     # configured 24h floor, capped, gives liquid pairs credit without pretending
     # a single top level must contain the whole daily-volume threshold.
     return max(10_000.0, min(250_000.0, float(strategy.min_quote_volume_usdc) * 0.001))
-
-
-def _finite(value: object, default: float) -> float:
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    return parsed if math.isfinite(parsed) else default
 
 
 def _clamp(value: float, low: float, high: float) -> float:

@@ -209,3 +209,49 @@ def test_execution_profile_distinguishes_absent_and_unreadable_book_storage(
     )
     assert expected in evidence.warning
     assert db.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "diagnostic"),
+    [
+        ("spread_bps", -1.0, "nonnegative"),
+        ("spread_bps", float("inf"), "finite"),
+        ("depth_notional", 0.0, "positive"),
+        ("depth_notional", float("inf"), "finite"),
+        ("ts_ms", 1_700_000_000_000.5, "snapshot time"),
+        ("ingested_at_ms", 1_700_000_000_010.5, "snapshot ingestion time"),
+    ],
+)
+def test_execution_profile_rejects_invalid_retained_spread_depth_and_clocks(
+    tmp_path,
+    field,
+    value,
+    diagnostic,
+) -> None:
+    db = tmp_path / "market.sqlite"
+    with MarketDataStore(db) as store:
+        store.insert_top_of_book_snapshot(
+            "binance",
+            "BTCUSDC",
+            "spot",
+            {"bidPrice": "100.0", "bidQty": "10", "askPrice": "100.05", "askQty": "8"},
+            ts_ms=1_700_000_000_000,
+            ingested_at_ms=1_700_000_000_010,
+        )
+        with store.connect() as connection:
+            connection.execute(
+                f"UPDATE top_of_book_snapshots SET {field} = ?", (value,)
+            )
+
+    original = db.read_bytes()
+    evidence = load_top_of_book_execution_profile(
+        db,
+        symbol="BTCUSDC",
+        market_type="spot",
+        strategy=StrategyConfig(),
+        now_ms=1_700_000_000_100,
+    )
+    assert evidence.profile is None
+    assert evidence.warning is not None
+    assert diagnostic in evidence.warning
+    assert db.read_bytes() == original

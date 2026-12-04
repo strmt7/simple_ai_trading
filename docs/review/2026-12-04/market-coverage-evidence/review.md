@@ -1630,3 +1630,32 @@ and the wheel matched 617 source modules.
 | Candidate Requests pool receipt SHA-256 | `378e72f532785d5d9fea893fc3d7aa95395ce5d797a8daac8b83fcb824560bdf` |
 | Wheel SHA-256 | `cf9b7fd49000b4bd103325751e89010486897f3532c313ff5942d9e3733eafe3` |
 | Source distribution SHA-256 | `9120a72452abb4a7934018fff5bcb7c3ac17414ea15622180affc7ea1c57c386` |
+
+## Qualify retained book clocks and execution amounts
+
+A retained execution profile requires exact capture and ingestion clocks,
+finite nonnegative spread and finite positive depth. A selected row
+with invalid evidence produces a diagnostic and supplies no execution
+profile. The local database remains read-only.
+
+1. Supply a retained book with a negative or overflowing spread,
+   zero or overflowing depth, or a fractional capture or ingestion clock.
+   Confirm the invalid field prevents use of the execution profile.
+2. Use a valid book and verify the reported price stress inputs and
+   millisecond age. Repeat with the existing book older than the
+   staleness threshold.
+3. Retain the protected SQLite source bytes through each observation.
+
+The parent produced a profile in all six invalid cases. Source Python
+3.13, locked Python 3.11 and installed Python 3.14 each passed 172 cases
+with zero failures, errors or skips. All seven measured changed
+executable lines had coverage. The wheel matched 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Execution profile Git blob | `2f73edc2263d2004d1b3752819bf882381858e84` |
+| Market storage Git blob | `eb28958c02147bb4479672ace0e0896839c2de63` |
+| Baseline JUnit SHA-256 | `08d8f8eb241805ec22ca945b99e971bde564c5a2f42e096840807b3be72ba9e3` |
+| Source JUnit SHA-256 | `92d1ebc0bb081e45413470af2eb54aed81c1e799354963917bf78b05e45ae673` |
+| Wheel SHA-256 | `6e4856920b48f31be6eb5d1fe5d91bfd6f53ef85000f99a0fd36a14457c68dd3` |
+| Source distribution SHA-256 | `b3ff2295c7010c916181df25383de4cbf0440e54612095d645e7bf7c822674a1` |

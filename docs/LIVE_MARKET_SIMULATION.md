@@ -186,9 +186,11 @@ does not qualify a matching tag, other model families or every execution caller.
   The read-only lookup selects the latest book captured and ingested by the
   observation time. The report records the source, spread, top-level depth,
   timestamp, liquidity score and any availability or staleness warning.
+  Exact clocks, finite nonnegative spread and finite positive depth are
+  required before the selected row can supply the execution profile.
   Use the applicable replay dataset to qualify execution at individual
   candle times.
-  [Execution profile verification](review/2026-12-04/market-coverage-evidence/review.md#read-execution-profiles-at-the-observation-time)
+  [Execution profile verification](review/2026-12-04/market-coverage-evidence/review.md#read-execution-profiles-at-the-observation-time) · [Retained book verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-retained-book-clocks-and-execution-amounts)
 - `exchangeInfo` proves the symbol exists and is trading.
 - Strategy thresholds decide if quote volume, trade count, spread, and liquidity score are acceptable.
 - Automatic universe ranking may derive volume and trade-count floors from the

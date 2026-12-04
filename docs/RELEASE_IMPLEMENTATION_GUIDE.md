@@ -597,6 +597,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.
    [Execution profile verification](review/2026-12-04/market-coverage-evidence/review.md#read-execution-profiles-at-the-observation-time)
+   Replace the retained spread, depth or exact clock with an invalid
+   value. Verify the execution profile is unavailable and the report
+   names the evidence failure.
+   [Retained book verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-retained-book-clocks-and-execution-amounts)
    Reproduce a missing February in a monthly candle series. Check bounded
    windows on the open and close clocks, including a leap year and a local
    file that records each close at the next open.

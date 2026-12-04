@@ -1855,7 +1855,7 @@ class MarketDataStore:
             symbol=str(row["symbol"]),
             market_type=str(row["market_type"]),
             provider=str(row["provider"]),
-            ts_ms=int(row["ts_ms"]),
+            ts_ms=parse_market_integer(row["ts_ms"], field="snapshot time"),
             bid_price=float(row["bid_price"]),
             bid_qty=float(row["bid_qty"]),
             ask_price=float(row["ask_price"]),
@@ -1864,7 +1864,9 @@ class MarketDataStore:
             spread=float(row["spread"]),
             spread_bps=float(row["spread_bps"]),
             depth_notional=float(row["depth_notional"]),
-            ingested_at_ms=int(row["ingested_at_ms"]),
+            ingested_at_ms=parse_market_integer(
+                row["ingested_at_ms"], field="snapshot ingestion time"
+            ),
         )
 
     def fetch_top_of_book(
@@ -1893,7 +1895,7 @@ class MarketDataStore:
             without the optional book table yields an empty list.
 
         Raises:
-            ValueError: The availability clock is malformed or out of range.
+            ValueError: An availability, capture or ingestion clock is invalid.
             sqlite3.Error: Existing book storage cannot be read.
         """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
@@ -1953,7 +1955,7 @@ class MarketDataStore:
             The newest eligible book, or None when the series has no match.
 
         Raises:
-            ValueError: The availability clock is malformed or out of range.
+            ValueError: An availability, capture or ingestion clock is invalid.
             sqlite3.Error: Existing book storage cannot be read.
         """
         rows = self.fetch_top_of_book(
