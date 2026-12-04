@@ -689,19 +689,19 @@
       "title": "Complete product and financial readiness audit"
     }
   ],
-  "updated_at_utc": "2026-12-04T14:18:00Z",
+  "updated_at_utc": "2026-12-04T15:05:04Z",
   "current_checkpoint": {
-    "inspected_production_source": "bf325e27cd86707c93aa81f91eaed6a2221c64d4",
+    "inspected_production_source": "68b69f3161416fa6578ca9d32b7615bd618ee805",
     "assessment_addendum": "docs/REPO_STATE_2026_11_11.md#current-checkpoint-addendum",
     "planning_evidence": "docs/RELEASE_IMPLEMENTATION_GUIDE.md",
     "harness_goal_status_verified": "active",
     "implementation_changed_by_planning_refresh": true,
     "full_goal_complete": false,
     "implementation_evidence": "docs/review/2026-12-02/runtime-architecture/review.md",
-    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-market-data-refactor",
+    "cpu_integration_evidence": "docs/review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-snapshot-refactor",
     "market_data_evidence": "docs/review/2026-12-04/market-coverage-evidence/review.md",
     "capital_loss_evidence": "docs/review/2026-12-02/paired-spot-cash/review.md#preserve-owned-reductions-during-a-loss-lockout",
-    "scope": "The CPU integration checkpoint at 01d99cfa passed 12,467 tests, with 80 skips, eight matching original-input failures, one venue import-map assertion and zero errors after a disk-capacity retry. The corrected venue and cache contracts passed 87 focused tests on Python 3.13 and locked Python 3.11. Hosted Windows and wheel smoke passed at 5ed137d9. The implementation guide links the retained evidence, remaining source review and profile acceptance."
+    "scope": "The CPU integration checkpoint at 68b69f31 passed 12,502 tests with 80 skips, eight matching original-input failures and zero errors. The repaired venue import map and cache test contracts passed in the full run. Candle coverage, archive proof and prefilled trade buckets share the admitted SQLite snapshot. Hosted Windows and wheel smoke passed at 5ed137d9. The implementation guide specifies original-input restoration, remaining source review and physical profile acceptance."
   },
   "next_actions": [
     {

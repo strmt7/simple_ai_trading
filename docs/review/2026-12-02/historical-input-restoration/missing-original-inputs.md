@@ -182,3 +182,32 @@ zero unresolved local targets or cycles.
 | Ordered Python source manifest | `d25c21dfc3a59a32a304ca7ac9a4e65849a673d0d41f5e3a5b00e4ca2da9c0b1` |
 | Ordered eager local import edges | `07e3517ca247e930e52bb6ba4ceffbadfc8de6ed54f982f1d7bfadec7d89ae2a` |
 | Public function and method documentation inventory | `225a5b6572605945de306dd9ac0bf4bc26690653323429cdfc5b9df7f445c85a` |
+
+## CPU verification after the snapshot refactor
+
+The local Python 3.13 run at `68b69f3161416fa6578ca9d32b7615bd618ee805`
+completed all 12,590 selected cases in 8 groups. It recorded
+12,502 passes, 80 skips, eight failures and zero errors. The failing
+case identities match the original-input checkpoint, including the
+shared Polymarket snapshot population. The venue import map and
+lexical-cache tests passed in this run.
+
+The pinned source tree is `0663521f1700c5ced148197db377b1eb62e88904`.
+Locked Python 3.11.18 compiled all 2,220 tracked Python files,
+covering 1,085,326 source lines. The top-level import inventory covered
+617 modules and 2,434 local edges, with zero unresolved local
+targets or cycles. The documentation inventory is a section count.
+Detailed caller review remains part of the implementation guide.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `d0b2192f41c0e14af2735489e81d068e8e276c3e4d235a51da6da82fa53a0fa3` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome summary | `ab8f616c8e66e342d9dfb7c882d21e00154839fa6afcbd73573c850c26bee075` |
+| Ordered Python source manifest | `7ac2a78ea5be00058375e040d14d3d1d7e734228e80d0f44932d5d284a3d4d71` |
+| Ordered eager local import edges | `6578de88ef2de74b87359b45e04ad7391eaeb83be23790abe0ae604d7c1d6052` |
+| Public function and method documentation inventory | `c85d72a82931ce73a62823c2e56f734a5e75c7c1c314db4a39d49992158d8ffd` |
+
+The four original source objects and the shared snapshot population
+remain required for a clean run.
+[Implementation guide](../../../RELEASE_IMPLEMENTATION_GUIDE.md)

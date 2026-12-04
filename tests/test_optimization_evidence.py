@@ -1811,7 +1811,7 @@ def test_market_data_health_warns_when_archive_error_is_superseded(tmp_path: Pat
             error="missing checksum sidecar",
         )
 
-    health = oe.market_data_health_for_symbol(
+    options = dict(
         db_path=db_path,
         symbol="ethusdt",
         market_type="spot",
@@ -1821,9 +1821,18 @@ def test_market_data_health_warns_when_archive_error_is_superseded(tmp_path: Pat
         require_verified_checksum=True,
     )
 
+    health = oe.market_data_health_for_symbol(**options)
     assert health["status"] == "ok"
     assert health["reasons"] == []
     assert health["warnings"] == ["superseded_archive_errors:1"]
+
+    blocked = oe.market_data_health_for_symbol(**options, min_span_years=1)
+    assert blocked["status"] == "block"
+    assert any(
+        reason.startswith("span_years_below_min:") for reason in blocked["reasons"]
+    )
+    assert "archive_errors:1" in blocked["reasons"]
+    assert blocked["warnings"] == []
 
 
 def test_market_data_health_blocks_span_below_min_years(tmp_path: Path) -> None:

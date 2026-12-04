@@ -167,10 +167,10 @@ def assess_market_history(
 
     errors = archive_counts.get("error", 0)
     if errors:
-        if rows_ok and gaps_ok and ratio_ok and not mismatches and checksum_ok:
-            warnings.append(f"superseded_archive_errors:{errors}")
-        else:
+        if reasons:
             reasons.append(f"archive_errors:{errors}")
+        else:
+            warnings.append(f"superseded_archive_errors:{errors}")
     return MarketHistoryHealth(
         span_days,
         span_years,

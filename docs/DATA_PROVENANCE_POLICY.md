@@ -122,7 +122,10 @@ becomes visible to the next read. [SQLite verification](review/2026-12-04/market
 
 The operator health command and pre-training check read candles and archive
 receipts in one SQLite transaction. They qualify coverage and checksum
-evidence from that same view. [Archive snapshot verification](review/2026-12-04/market-coverage-evidence/review.md#read-coverage-and-archive-receipts-together)
+evidence from that same view. A retained archive error is a superseded
+warning only when the current snapshot passes every admission gate.
+When the snapshot blocks, the error remains in the blocking reasons.
+[Archive snapshot verification](review/2026-12-04/market-coverage-evidence/review.md#read-coverage-and-archive-receipts-together) · [Archive error classification](review/2026-12-04/market-coverage-evidence/review.md#classify-retained-archive-errors-after-admission)
 
 The training loader measures coverage from the candle series it returns.
 A concurrent insert appears in the next selection and its coverage.

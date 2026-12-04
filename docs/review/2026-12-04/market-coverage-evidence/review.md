@@ -1213,3 +1213,30 @@ coverage. All 617 wheel modules matched the staged source.
 | Source JUnit SHA-256 | `468f0fe69d49ccfeca6736df9ae18ec21fc319d3cd21ba17305fab75cd343c75` |
 | Wheel SHA-256 | `df8440f438ff29ef88729a6b812330463faf6202ad037b1da0293a35e04c7552` |
 | Sdist SHA-256 | `f8ecf4738198bd2a9653df74263626efb6fdf8d87a41ea3ff0f1d8d7a1a8b36d` |
+
+## Classify retained archive errors after admission
+
+The market-history assessment records an archive failure as a superseded
+warning only after the current snapshot passes every admission gate.
+The decision uses the final reasons for the snapshot, including the
+minimum retained span.
+
+1. Store a complete verified archive with current native candle evidence
+   and a separate failed archive receipt in the same scope.
+2. Run optimization health with thresholds satisfied by the retained
+   rows. Confirm the archive error remains visible as a warning.
+3. Require a longer span from the same rows. Confirm that both the span
+   and archive error appear in the blocking reasons.
+
+The parent classified the failed receipt as superseded in the third case.
+Source Python 3.13, locked Python 3.11 and installed Python 3.14 each
+passed 40 focused cases with zero failures, errors or skips. Both changed
+executable lines had coverage. The wheel matched all 617 source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Market-history policy Git blob | `26841057385619009b624c2382eda4c0c11bbe85` |
+| Baseline JUnit SHA-256 | `6dcdf7d8f9acd397a536ae11b654441929775e48773f22b8dc084d357326a7a3` |
+| Source JUnit SHA-256 | `5e41fac9560ca42912994f61b9685cd02a7ff63de12ea2e5c0e0eddf20d1b0dd` |
+| Wheel SHA-256 | `3d93a90aff7134aca8318ea1bd8642d9b6b62f5936ea9887b9bc99d6b38c5d79` |
+| Sdist SHA-256 | `7fbdecea60cab790c7ce388a040fb6d293115c690e991cdfd808cbd150423605` |

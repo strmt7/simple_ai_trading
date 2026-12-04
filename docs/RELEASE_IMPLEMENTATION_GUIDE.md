@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `01d99cfa` passed 12,467 CPU cases with 80 skips, eight matching original-input failures, one venue import-map assertion and zero errors. The affected venue and cache tests pass after updating their verification contracts. | Recover the original inputs and run the repaired contracts in the next integrated checkpoint. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-market-data-refactor) · [Verification repair](review/2026-12-02/runtime-architecture/review.md#verify-the-venue-import-map-and-cache-test-capacity) |
+| Local Linux | `68b69f31` passed 12,502 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-the-snapshot-refactor) |
 | Hosted Linux | `5ed137d9` passed 12,408 tests with 98 skips, eight exact original-input failures and zero errors. Those eight case identities also appear in the current local checkpoint. | Recover the original inputs for the eight historical cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173718) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `5ed137d9` passed the hosted Windows Python 3.11 and native UI smoke job. The locked Python 3.14 wheel smoke passed on the same revision. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173455) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47325052307/job/145021173072) |
@@ -65,9 +65,9 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,220 tracked Python files at `01d99cfa`.
-Its top-level application import inventory found 617 modules and 2,433
-dependency edges, with zero unresolved relative targets and zero cycles.
+Locked Python 3.11.18 compiled all 2,220 tracked Python files at `68b69f31`.
+Its top-level application import inventory found 617 modules and 2,434
+dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
 Primary documentation identifies a linked SQLite version and checkpoint
@@ -81,10 +81,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `01d99cfa` documentation inventory found 5,004 publicly named module
+The `68b69f31` documentation inventory found 5,005 publicly named module
 functions and direct methods of public top-level classes across 610
-application modules. Of these, 3,279 had no docstring, 2,932 accepted
-arguments without an `Args` section and 4,224 annotated a value result
+application modules. Of these, 3,276 had no docstring, 2,926 accepted
+arguments without an `Args` section and 4,218 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
