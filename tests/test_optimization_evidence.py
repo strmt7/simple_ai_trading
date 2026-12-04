@@ -1044,6 +1044,113 @@ def test_market_data_health_reads_coverage_and_archives_from_one_snapshot(
     assert updated["checksum_status_counts"] == {"verified": 1}
 
 
+@pytest.mark.parametrize(
+    ("archive_status", "rows_inserted", "checksum_status"),
+    [
+        ("error", 3, "verified"),
+        ("started", 3, "verified"),
+        ("complete", 0, "verified"),
+        ("error", 3, "mismatch"),
+    ],
+)
+def test_market_data_health_requires_verified_archive_with_imported_rows(
+    tmp_path: Path, archive_status: str, rows_inserted: int, checksum_status: str
+) -> None:
+    db_path = tmp_path / "archive-health-completion.sqlite"
+    url = "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1s/BTCUSDT-1s-1970-01-01.zip"
+    digest = "a" * 64
+    archive_key = dict(
+        url=url,
+        symbol="BTCUSDT",
+        market_type="spot",
+        interval="1s",
+        period="1970-01-01",
+    )
+    with MarketDataStore(db_path) as store:
+        store.upsert_candles(
+            "BTCUSDT", "spot", "1s", [_candle(index) for index in range(3)]
+        )
+        store.begin_archive_file(**archive_key)
+        store.complete_archive_file(
+            url=url,
+            status="complete" if archive_status == "started" else archive_status,
+            rows_inserted=rows_inserted,
+            bytes_downloaded=1234,
+            sha256=digest,
+            checksum_sha256="b" * 64 if checksum_status == "mismatch" else digest,
+            checksum_status=checksum_status,
+        )
+        if archive_status == "started":
+            store.begin_archive_file(**archive_key)
+
+    report = oe.market_data_health_for_symbol(
+        db_path=db_path,
+        symbol="BTCUSDT",
+        market_type="spot",
+        interval="1s",
+        min_rows=3,
+        require_verified_checksum=True,
+    )
+
+    assert report["status"] == "block"
+    assert report["checksum_status_counts"] == {checksum_status: 1}
+    assert report["completed_verified_archive_count"] == 0
+    assert "no_verified_archive_checksum" in report["reasons"]
+    if checksum_status == "mismatch":
+        assert "checksum_mismatches:1" in report["reasons"]
+
+
+@pytest.mark.parametrize(
+    ("completion_evidence", "expected_status"),
+    [
+        ({}, "pass"),
+        ({"completed_verified_archive_count": 1}, "pass"),
+        ({"completed_verified_archive_count": 0}, "block"),
+        ({"completed_verified_archive_count": True}, "block"),
+        ({"completed_verified_archive_count": "1"}, "block"),
+    ],
+)
+def test_promotion_grade_contract_requires_supported_archive_completion(
+    completion_evidence: dict[str, object], expected_status: str
+) -> None:
+    symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+    health = [
+        {
+            "symbol": symbol,
+            "status": "ok",
+            "interval": "1s",
+            "market_type": "spot",
+            "gap_count": 0,
+            "coverage_ratio": 1.0,
+            "span_years": 1.0,
+            "checksum_status_counts": {"verified": 1},
+            **(completion_evidence if symbol == "BTCUSDT" else {}),
+        }
+        for symbol in symbols
+    ]
+
+    contract = oe.promotion_grade_contract(
+        market_type="spot",
+        quote_asset="USDT",
+        interval="1s",
+        selected_symbols=symbols,
+        data_health=health,
+        critical_analysis={"verdict": "pass"},
+        require_prefilled_data=True,
+        require_verified_checksum=True,
+        min_data_rows=100,
+        min_data_years=0.0,
+        min_coverage_ratio=0.995,
+        max_gap_count=0,
+        require_gpu=False,
+        backend_kind="cpu",
+    )
+
+    assert contract["status"] == expected_status
+    if expected_status == "block":
+        assert contract["reasons"] == ["data_health_missing_verified_checksum:BTCUSDT"]
+
+
 def test_market_data_health_supports_bounded_verified_window(tmp_path: Path) -> None:
     db_path = tmp_path / "market.sqlite"
     start_ms = oe.parse_evidence_timestamp_ms("2024-06-01")

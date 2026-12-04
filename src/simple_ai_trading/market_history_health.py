@@ -1,0 +1,106 @@
+"""Evaluate the candle and archive evidence consumed before optimization."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from typing import Sequence
+
+from .market_store import ArchiveFileRecord, CandleCoverageQuality
+
+_MS_PER_DAY = 86_400_000
+
+
+@dataclass(frozen=True)
+class MarketHistoryHealth:
+    span_days: float
+    span_years: float
+    archive_status_counts: dict[str, int]
+    checksum_status_counts: dict[str, int]
+    completed_verified_archive_count: int
+    reasons: tuple[str, ...]
+    warnings: tuple[str, ...]
+
+    @property
+    def status(self) -> str:
+        """Return the admission verdict associated with these diagnostics."""
+        return "block" if self.reasons else "ok"
+
+
+def assess_market_history(
+    quality: CandleCoverageQuality,
+    archives: Sequence[ArchiveFileRecord],
+    *,
+    min_rows: int,
+    min_coverage_ratio: float,
+    max_gap_count: int,
+    require_verified_checksum: bool,
+    min_span_years: float = 0.0,
+) -> MarketHistoryHealth:
+    """Apply the shared market-data health policy to one retained snapshot.
+
+    Args:
+        quality: Candle count, span and slot statistics for the requested window.
+        archives: Archive receipts that overlap the requested window.
+        min_rows: Minimum number of retained candles.
+        min_coverage_ratio: Minimum fraction of expected candle slots present.
+        max_gap_count: Maximum permitted number of missing slots.
+        require_verified_checksum: Require a completed verified archive that supplied candles.
+        min_span_years: Minimum duration spanned by the retained opens.
+
+    Returns:
+        The status, observed spans, archive counts and policy diagnostics.
+    """
+    archive_counts = dict(Counter(item.status or "unknown" for item in archives))
+    checksum_counts = dict(
+        Counter(item.checksum_status or "unknown" for item in archives)
+    )
+    completed_verified = sum(
+        item.status == "complete"
+        and item.checksum_status == "verified"
+        and item.rows_inserted > 0
+        for item in archives
+    )
+    first = quality.coverage.first_open_time
+    last = quality.coverage.last_open_time
+    span_ms = max(0, last - first) if first is not None and last is not None else 0
+    span_days = span_ms / _MS_PER_DAY
+    span_years = span_days / 365.25
+
+    rows_ok = quality.coverage.count >= min_rows
+    gaps_ok = quality.gap_count <= max_gap_count
+    ratio_ok = quality.coverage_ratio >= min_coverage_ratio
+    mismatches = checksum_counts.get("mismatch", 0)
+    checksum_ok = not require_verified_checksum or completed_verified > 0
+    reasons: list[str] = []
+    warnings: list[str] = []
+    if not rows_ok:
+        reasons.append(f"rows_below_min:{quality.coverage.count}/{min_rows}")
+    if span_years < min_span_years:
+        reasons.append(f"span_years_below_min:{span_years:.6f}/{min_span_years:.6f}")
+    if not gaps_ok:
+        reasons.append(f"gap_count_above_max:{quality.gap_count}/{max_gap_count}")
+    if not ratio_ok:
+        reasons.append(
+            f"coverage_ratio_below_min:{quality.coverage_ratio:.6f}/{min_coverage_ratio:.6f}"
+        )
+    if mismatches:
+        reasons.append(f"checksum_mismatches:{mismatches}")
+    if not checksum_ok:
+        reasons.append("no_verified_archive_checksum")
+
+    errors = archive_counts.get("error", 0)
+    if errors:
+        if rows_ok and gaps_ok and ratio_ok and not mismatches and checksum_ok:
+            warnings.append(f"superseded_archive_errors:{errors}")
+        else:
+            reasons.append(f"archive_errors:{errors}")
+    return MarketHistoryHealth(
+        span_days,
+        span_years,
+        archive_counts,
+        checksum_counts,
+        completed_verified,
+        tuple(reasons),
+        tuple(warnings),
+    )

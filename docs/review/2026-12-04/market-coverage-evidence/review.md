@@ -238,3 +238,38 @@ wheel matched 614 application modules from the source distribution.
 | SQLite market store blob | `632c79b3262c800fe9c61e5a6cf1e64972b182c6` |
 | Optimization evidence blob | `9d0b9c77c4e19fb0d8c1355ad224f8399c1aee7f` |
 | CLI blob | `1eddcb72b48529e9873589bdd3b65c8545438d95` |
+
+## Require a completed verified archive
+
+Binance documents per-ZIP SHA-256 sidecars and records replaced archives.
+The operator command and optimizer share a health assessment that checks
+completion as well as ZIP verification. It counts only completed verified
+receipts that supplied candles. The raw checksum breakdown still shows
+verification outcomes recorded during failed or restarted ingestion.
+[Binance Public Data reference](https://github.com/binance/binance-public-data/blob/d571690eb66760763b0bd6e27e8cd35603c7e244/README.md#checksum)
+
+1. Retain contiguous candles and record a verified ZIP whose import failed,
+   restarted, or inserted zero candles. Confirm required-checksum health
+   blocks and reports zero completed verified archives.
+2. Complete another verified archive with candle rows. Verify the report
+   counts it and retains any superseded error as a warning when the coverage
+   policy passes.
+3. Pass promotion fresh evidence with zero, a boolean or text in the count
+   field. Verify every malformed count blocks even when the raw checksum
+   count is positive. Repeat with a valid current report and the older
+   integer checksum summary.
+
+Five archive failures reproduced incorrect acceptance on the parent
+revision. Python 3.13 source, locked Python 3.11 and installed Python
+3.14 each passed all 314 tests, covering every one of the 67 changed
+executable lines. The built wheel matched 615 application modules from
+the source distribution. The official archive reference receipt has
+SHA-256 `f8203ebe91881c2903ed9470b983194d8a73618db687c5a3c2b8621fe47a410c`.
+
+| Verified object | SHA-256 or Git blob |
+| --- | --- |
+| Wheel SHA-256 | `6539c760e724e2b9e2b1293ac0478c8c45c7a6f077f273fd4c793f9ec195e621` |
+| Source distribution SHA-256 | `d7fa99892929325ad86648bd386a21c7f4e5eb41f243585e06c48a10619f9039` |
+| Shared health assessment blob | `f7e6e5c0476e0c74b2d5a1af4e4cb047a2216e0d` |
+| Optimization evidence blob | `3ba4d769cdebec4b75cb6acf1259f4671ccc96c3` |
+| CLI blob | `0e64bea48f38d6b50d504eae9d6f288fbc65cc24` |

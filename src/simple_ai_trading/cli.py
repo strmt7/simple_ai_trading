@@ -194,6 +194,7 @@ from .liquidity_session import (
 )
 from .live_artifacts import build_live_run_payload
 from .market_data import clean_candles
+from .market_history_health import assess_market_history
 from .market_store import MarketDataStore
 from .microstructure_data import capture_binance_futures_microstructure
 from .microstructure_runtime import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
@@ -5301,15 +5302,15 @@ def _data_health_iso(ts_ms: int | None) -> str:
         return ""
 
 
-def _count_by(items: Sequence[object], attr: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for item in items:
-        key = str(getattr(item, attr, "") or "unknown")
-        counts[key] = counts.get(key, 0) + 1
-    return counts
-
-
 def command_data_health(args: argparse.Namespace) -> int:
+    """Print retained market-data health for the selected local series.
+
+    Args:
+        args: Parsed database, series, coverage threshold and output options.
+
+    Returns:
+        Zero when all selected series qualify, or two when health blocks.
+    """
     runtime = load_runtime()
     market_filter = getattr(args, "market", None) or runtime.market_type
     interval_filter = getattr(args, "interval", None) or runtime.interval
@@ -5333,65 +5334,31 @@ def command_data_health(args: argparse.Namespace) -> int:
 
     items: list[dict[str, object]] = []
     with MarketDataStore(db_path) as store:
-        if symbols:
-            coverages = [
-                store.coverage(symbol, market_filter, interval_filter)
-                for symbol in symbols
+        if not symbols:
+            symbols = [
+                series.symbol
+                for series in store.candle_series(
+                    market_type=market_filter, interval=interval_filter
+                )
             ]
-        else:
-            coverages = store.candle_series(
-                market_type=market_filter, interval=interval_filter
-            )
-        for coverage in coverages:
+        for symbol in symbols:
             quality, archives = store.coverage_with_archives(
-                coverage.symbol, coverage.market_type, coverage.interval, step_ms
+                symbol, market_filter, interval_filter, step_ms
             )
-            archive_status_counts = _count_by(archives, "status")
-            checksum_status_counts = _count_by(archives, "checksum_status")
-            reasons: list[str] = []
-            warnings: list[str] = []
-            if quality.coverage.count < min_rows:
-                reasons.append(f"rows_below_min:{quality.coverage.count}/{min_rows}")
-            if quality.gap_count > max_gap_count:
-                reasons.append(
-                    f"gap_count_above_max:{quality.gap_count}/{max_gap_count}"
-                )
-            if quality.coverage_ratio < min_coverage_ratio:
-                reasons.append(
-                    f"coverage_ratio_below_min:{quality.coverage_ratio:.6f}/{min_coverage_ratio:.6f}"
-                )
-            if checksum_status_counts.get("mismatch", 0) > 0:
-                reasons.append(
-                    f"checksum_mismatches:{checksum_status_counts['mismatch']}"
-                )
-            if (
-                require_verified_checksum
-                and checksum_status_counts.get("verified", 0) <= 0
-            ):
-                reasons.append("no_verified_archive_checksum")
-            archive_error_count = archive_status_counts.get("error", 0)
-            if archive_error_count > 0:
-                superseded_by_verified_coverage = (
-                    quality.coverage.count >= min_rows
-                    and quality.gap_count <= max_gap_count
-                    and quality.coverage_ratio >= min_coverage_ratio
-                    and checksum_status_counts.get("mismatch", 0) <= 0
-                    and (
-                        not require_verified_checksum
-                        or checksum_status_counts.get("verified", 0) > 0
-                    )
-                )
-                if superseded_by_verified_coverage:
-                    warnings.append(f"superseded_archive_errors:{archive_error_count}")
-                else:
-                    reasons.append(f"archive_errors:{archive_error_count}")
-            item_status = "ok" if not reasons else "block"
+            assessment = assess_market_history(
+                quality,
+                archives,
+                min_rows=min_rows,
+                min_coverage_ratio=min_coverage_ratio,
+                max_gap_count=max_gap_count,
+                require_verified_checksum=require_verified_checksum,
+            )
             items.append(
                 {
-                    "status": item_status,
-                    "symbol": coverage.symbol,
-                    "market_type": coverage.market_type,
-                    "interval": coverage.interval,
+                    "status": assessment.status,
+                    "symbol": quality.coverage.symbol,
+                    "market_type": quality.coverage.market_type,
+                    "interval": quality.coverage.interval,
                     "rows": quality.coverage.count,
                     "expected_rows": quality.expected_count,
                     "first_open_time": quality.coverage.first_open_time,
@@ -5400,10 +5367,11 @@ def command_data_health(args: argparse.Namespace) -> int:
                     "last_utc": _data_health_iso(quality.coverage.last_open_time),
                     "coverage_ratio": quality.coverage_ratio,
                     "gap_count": quality.gap_count,
-                    "archive_status_counts": archive_status_counts,
-                    "checksum_status_counts": checksum_status_counts,
-                    "reasons": reasons,
-                    "warnings": warnings,
+                    "archive_status_counts": assessment.archive_status_counts,
+                    "checksum_status_counts": assessment.checksum_status_counts,
+                    "completed_verified_archive_count": assessment.completed_verified_archive_count,
+                    "reasons": list(assessment.reasons),
+                    "warnings": list(assessment.warnings),
                 }
             )
 

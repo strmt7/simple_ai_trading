@@ -58,6 +58,7 @@ from .features import ModelRow
 from .hybrid_models import optimize_hybrid_model_zoo, path_net_edge_bps
 from .intervals import interval_milliseconds, validate_interval
 from .market_edge import build_market_edge_report
+from .market_history_health import assess_market_history
 from .market_store import AggTrade, AggTradeBucket, MarketDataStore
 from .market_universe import (
     _exchange_symbol_map,
@@ -70,6 +71,7 @@ from .market_universe import (
 )
 from .model import TrainedModel, calibrate_probability_temperature, collect_feature_stats
 from .model import effective_training_backend_name
+from .model_evidence import evidence_integer
 from .objective import ObjectiveSpec, get_objective
 from .performance_charts import EquityPoint
 from .risk_controls import regime_unpredictability_requires_cooldown, stop_loss_sized_notional_pct
@@ -451,8 +453,16 @@ def promotion_grade_contract(
             reasons.append(f"data_health_coverage_below_gate:{symbol}")
         if float(health.get("span_years") or 0.0) < max(0.0, _finite(min_data_years, 0.0)):
             reasons.append(f"data_health_span_years_below_gate:{symbol}")
-        checksum_counts = health.get("checksum_status_counts")
-        if not isinstance(checksum_counts, Mapping) or int(checksum_counts.get("verified", 0) or 0) <= 0:
+        completed_verified = health.get("completed_verified_archive_count")
+        if "completed_verified_archive_count" not in health:
+            checksum_counts = health.get("checksum_status_counts")
+            completed_verified = (
+                checksum_counts.get("verified")
+                if isinstance(checksum_counts, Mapping)
+                else None
+            )
+        completed_count = evidence_integer(completed_verified)
+        if completed_count is None or completed_count <= 0:
             reasons.append(f"data_health_missing_verified_checksum:{symbol}")
 
     if critical_analysis.get("verdict") != "pass":
@@ -663,14 +673,6 @@ def fetch_aggregate_trade_buckets_for_window(
         )
 
 
-def _count_by(items: Sequence[object], attr: str) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for item in items:
-        key = str(getattr(item, attr, "") or "unknown")
-        counts[key] = counts.get(key, 0) + 1
-    return counts
-
-
 def market_data_health_for_symbol(
     *,
     db_path: Path,
@@ -685,7 +687,24 @@ def market_data_health_for_symbol(
     start_ms: int | None = None,
     end_ms: int | None = None,
 ) -> dict[str, object]:
-    """Return a fail-closed health report for one optimization data series."""
+    """Read and validate the retained data for one optimization series.
+
+    Args:
+        db_path: SQLite market-data database.
+        symbol: Exchange market symbol.
+        market_type: Market type associated with the candles and archives.
+        interval: Binance candle interval.
+        min_rows: Minimum number of candles required by the optimization.
+        min_coverage_ratio: Minimum fraction of expected slots present.
+        max_gap_count: Maximum permitted number of missing slots.
+        require_verified_checksum: Require a completed verified archive with candles.
+        min_span_years: Minimum duration spanned by the retained opens.
+        start_ms: Optional inclusive lower bound on candle opens.
+        end_ms: Optional inclusive upper bound on candle opens.
+
+    Returns:
+        The health verdict, measured coverage and archive receipt diagnostics.
+    """
 
     with MarketDataStore(db_path) as store:
         quality, archive_records = store.coverage_with_archives(
@@ -699,50 +718,17 @@ def market_data_health_for_symbol(
     archives = _filter_archives_for_window(
         archive_records, start_ms=start_ms, end_ms=end_ms
     )
-    archive_status_counts = _count_by(archives, "status")
-    checksum_status_counts = _count_by(archives, "checksum_status")
-    min_rows = max(0, int(min_rows))
-    max_gap_count = max(0, int(max_gap_count))
-    min_coverage_ratio = max(0.0, min(1.0, float(min_coverage_ratio)))
-    min_span_years = max(0.0, _finite(min_span_years, 0.0))
-    first_open_time = quality.coverage.first_open_time
-    last_open_time = quality.coverage.last_open_time
-    span_ms = (
-        max(0, int(last_open_time) - int(first_open_time))
-        if first_open_time is not None and last_open_time is not None
-        else 0
+    assessment = assess_market_history(
+        quality,
+        archives,
+        min_rows=max(0, int(min_rows)),
+        min_coverage_ratio=max(0.0, min(1.0, float(min_coverage_ratio))),
+        max_gap_count=max(0, int(max_gap_count)),
+        require_verified_checksum=require_verified_checksum,
+        min_span_years=max(0.0, _finite(min_span_years, 0.0)),
     )
-    span_days = span_ms / (24 * 60 * 60 * 1000)
-    span_years = span_days / 365.25
-    reasons: list[str] = []
-    warnings: list[str] = []
-    if quality.coverage.count < min_rows:
-        reasons.append(f"rows_below_min:{quality.coverage.count}/{min_rows}")
-    if span_years < min_span_years:
-        reasons.append(f"span_years_below_min:{span_years:.6f}/{min_span_years:.6f}")
-    if quality.gap_count > max_gap_count:
-        reasons.append(f"gap_count_above_max:{quality.gap_count}/{max_gap_count}")
-    if quality.coverage_ratio < min_coverage_ratio:
-        reasons.append(f"coverage_ratio_below_min:{quality.coverage_ratio:.6f}/{min_coverage_ratio:.6f}")
-    if checksum_status_counts.get("mismatch", 0) > 0:
-        reasons.append(f"checksum_mismatches:{checksum_status_counts['mismatch']}")
-    if require_verified_checksum and checksum_status_counts.get("verified", 0) <= 0:
-        reasons.append("no_verified_archive_checksum")
-    archive_error_count = archive_status_counts.get("error", 0)
-    if archive_error_count > 0:
-        superseded_by_verified_coverage = (
-            quality.coverage.count >= min_rows
-            and quality.gap_count <= max_gap_count
-            and quality.coverage_ratio >= min_coverage_ratio
-            and checksum_status_counts.get("mismatch", 0) <= 0
-            and (not require_verified_checksum or checksum_status_counts.get("verified", 0) > 0)
-        )
-        if superseded_by_verified_coverage:
-            warnings.append(f"superseded_archive_errors:{archive_error_count}")
-        else:
-            reasons.append(f"archive_errors:{archive_error_count}")
     return {
-        "status": "ok" if not reasons else "block",
+        "status": assessment.status,
         "symbol": symbol.upper(),
         "market_type": market_type,
         "interval": interval,
@@ -754,14 +740,15 @@ def market_data_health_for_symbol(
         "requested_end_ms": end_ms,
         "requested_start_utc": iso_utc(start_ms),
         "requested_end_utc": iso_utc(end_ms),
-        "span_days": span_days,
-        "span_years": span_years,
+        "span_days": assessment.span_days,
+        "span_years": assessment.span_years,
         "coverage_ratio": quality.coverage_ratio,
         "gap_count": quality.gap_count,
-        "archive_status_counts": archive_status_counts,
-        "checksum_status_counts": checksum_status_counts,
-        "reasons": reasons,
-        "warnings": warnings,
+        "archive_status_counts": assessment.archive_status_counts,
+        "checksum_status_counts": assessment.checksum_status_counts,
+        "completed_verified_archive_count": assessment.completed_verified_archive_count,
+        "reasons": list(assessment.reasons),
+        "warnings": list(assessment.warnings),
     }
 
 

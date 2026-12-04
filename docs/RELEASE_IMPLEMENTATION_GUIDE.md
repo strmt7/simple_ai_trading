@@ -565,6 +565,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    Confirm the operator command and optimization bind row counts and checksum
    receipts to the same snapshot. Observe the commit on the next health read.
    [Archive receipt snapshot](review/2026-12-04/market-coverage-evidence/review.md#read-coverage-and-archive-receipts-together)
+   Finish ZIP verification and interrupt ingestion. Check that the CLI and
+   optimizer both block under a required checksum policy. Complete another
+   verified archive with candles and confirm the eligible receipt count.
+   [Archive completion verification](review/2026-12-04/market-coverage-evidence/review.md#require-a-completed-verified-archive)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

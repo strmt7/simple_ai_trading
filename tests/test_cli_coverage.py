@@ -2871,8 +2871,18 @@ def test_command_archive_sync_max_files_zero_dry_runs_ranked_symbols(
     assert payload["errors"] == []
 
 
+@pytest.mark.parametrize(
+    ("archive_status", "rows_inserted", "expected_status", "expected_exit"),
+    [("complete", 3, "ok", 0), ("error", 3, "block", 2), ("complete", 0, "block", 2)],
+)
 def test_command_data_health_reports_verified_archive_coverage(
-    tmp_path, monkeypatch, capsys
+    tmp_path,
+    monkeypatch,
+    capsys,
+    archive_status,
+    rows_inserted,
+    expected_status,
+    expected_exit,
 ) -> None:
     db = tmp_path / "market.sqlite"
     candles = [
@@ -2901,8 +2911,8 @@ def test_command_data_health_reports_verified_archive_coverage(
         )
         store.complete_archive_file(
             url=url,
-            status="complete",
-            rows_inserted=3,
+            status=archive_status,
+            rows_inserted=rows_inserted,
             bytes_downloaded=123,
             sha256="a" * 64,
             checksum_sha256="a" * 64,
@@ -2926,12 +2936,15 @@ def test_command_data_health_reports_verified_archive_coverage(
                 json=True,
             )
         )
-        == 0
+        == expected_exit
     )
 
     payload = json.loads(capsys.readouterr().out)
-    assert payload["status"] == "ok"
+    assert payload["status"] == expected_status
     assert payload["items"][0]["checksum_status_counts"] == {"verified": 1}
+    assert payload["items"][0]["completed_verified_archive_count"] == int(
+        expected_status == "ok"
+    )
     assert payload["items"][0]["coverage_ratio"] == 1.0
 
 
