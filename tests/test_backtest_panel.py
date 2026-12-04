@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
@@ -436,6 +437,53 @@ def test_panel_rejects_reversed_window_before_reading_input(tmp_path: Path) -> N
             BacktestRequest(interval="1m", start_ms=20, end_ms=10),
             StrategyConfig(),
             candles_loader=candles_loader,
+            report_dir=output,
+        )
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "cash",
+    [float("nan"), float("inf"), float("-inf"), 10**400],
+    ids=["nan", "positive-infinity", "negative-infinity", "outside-float-range"],
+)
+def test_panel_rejects_nonfinite_starting_cash_before_reading_input(
+    tmp_path: Path,
+    cash: float,
+) -> None:
+    def candles_loader(_path: str) -> Sequence[Candle]:
+        pytest.fail("the panel read candles for an invalid starting balance")
+
+    output = tmp_path / "reports"
+    with pytest.raises(ValueError, match="starting cash.*finite"):
+        run_panel(
+            BacktestRequest(interval="1m", starting_cash=cash),
+            StrategyConfig(),
+            candles_loader=candles_loader,
+            report_dir=output,
+        )
+    assert not output.exists()
+
+
+def test_panel_refuses_to_publish_a_nonfinite_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from simple_ai_trading import backtest_panel
+
+    real_run_backtest = backtest_panel.run_backtest
+
+    def nonfinite_metrics(*args, **kwargs):
+        return replace(real_run_backtest(*args, **kwargs), realized_pnl=float("inf"))
+
+    monkeypatch.setattr(backtest_panel, "run_backtest", nonfinite_metrics)
+    output = tmp_path / "reports"
+    with pytest.raises(ValueError, match="JSON compliant"):
+        run_panel(
+            BacktestRequest(interval="1m", starting_cash=0.0),
+            StrategyConfig(),
+            candles_loader=lambda _path: [],
+            clock=lambda: 1_700_000_000.0,
             report_dir=output,
         )
     assert not output.exists()

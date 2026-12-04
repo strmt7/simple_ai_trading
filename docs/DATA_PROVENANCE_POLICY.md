@@ -115,6 +115,11 @@ milliseconds. A date-only upper bound includes the final millisecond of
 that UTC day. Each run publishes a separate report under `data/backtests`.
 [Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
 
+Backtest reports use strict JSON. A starting balance outside the finite
+numeric range fails before input loading. A nonfinite result fails before
+the report is published.
+[Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
+
 Optimization window bounds accept exact epoch milliseconds and ISO
 dates or datetimes. Datetimes without an offset use UTC. A date-only
 end bound includes the last millisecond of that UTC day. Reports keep

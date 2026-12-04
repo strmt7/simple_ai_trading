@@ -589,6 +589,10 @@ build metadata, license and README. The inventory receipt SHA-256 was
    reads no candles. Save two runs with the same finish time and confirm
    both remain readable in the local catalog.
    [Backtest window and report verification](review/2026-12-04/market-coverage-evidence/review.md#qualify-backtest-windows-and-publish-each-report)
+   Supply nonfinite starting cash and a synthetic nonfinite result.
+   Verify input admission and report serialization reject the respective
+   case before writing a report.
+   [Finite report verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-values-in-backtest-reports)
    Add future and late-ingested book rows to an execution database.
    Verify the backtest uses the last available book and a read-only
    diagnostic leaves older schemas unchanged.

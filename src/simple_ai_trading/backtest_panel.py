@@ -35,7 +35,7 @@ from .intervals import (
     estimate_candle_count,
     validate_interval,
 )
-from .market_data import parse_candle_rows
+from .market_data import parse_candle_rows, parse_market_amount
 from .model import ModelLoadError, TrainedModel, load_model
 from .objective import ObjectiveSpec, get_objective
 from .storage import write_bytes_atomic
@@ -271,10 +271,15 @@ def run_panel(
         The completed report with its published filename.
 
     Raises:
-        ValueError: The request window, model dimensions or input data is invalid.
+        ValueError: The request, input data, model dimensions or report amounts
+            are invalid.
         OSError: A required file cannot be read or the report cannot be saved.
     """
     interval = request.validated_interval()
+    try:
+        starting_cash = parse_market_amount(request.starting_cash)
+    except ValueError as exc:
+        raise ValueError("backtest starting cash must be a finite number") from exc
     if (
         request.start_ms is not None
         and request.end_ms is not None
@@ -325,7 +330,7 @@ def run_panel(
         rows,
         model,
         effective_strategy,
-        starting_cash=request.starting_cash,
+        starting_cash=starting_cash,
         market_type=request.market_type,
         symbol_profile=execution_profile.profile,
     )
@@ -366,7 +371,9 @@ def run_panel(
         tag=request.tag,
         filename=filename,
     )
-    payload = json.dumps(report.asdict(), indent=2, sort_keys=True, default=str)
+    payload = json.dumps(
+        report.asdict(), indent=2, sort_keys=True, default=str, allow_nan=False
+    )
     write_bytes_atomic(report_dir / filename, payload.encode("utf-8"))
     return report
 

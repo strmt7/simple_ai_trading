@@ -1524,3 +1524,33 @@ matched 617 source modules.
 | Source JUnit SHA-256 | `b2a9a678bf3a2d344f220209bb66f35df8789018d3fcf1e46a0f05050b29764c` |
 | Wheel SHA-256 | `be4bbd211c292bab16646c1323000fd3429b1f69bc2ccc0f5d837f29f827ba7a` |
 | Source distribution SHA-256 | `78e63ba80dc37649691a81ba5ed18800d93322a47aacfad274ad6cbfe08d4557` |
+
+## Require finite values in backtest reports
+
+The backtest panel qualifies starting cash against the finite numeric
+range before reading market data. It serializes generated reports as
+strict JSON before publishing the file. The CLI reports a data error
+when a computed amount cannot be represented.
+[Python JSON encoding](https://docs.python.org/3.14/library/json.html#json.dump)
+
+1. Supply NaN, either infinity, and an integer outside the supported
+   float range as starting cash. Verify the input reader stays idle.
+2. Provide finite starting cash and simulate a result containing an
+   infinite realized amount. Verify serialization rejects the report
+   and leaves the output directory absent.
+3. Run a qualified backtest and read its completed report using the
+   ordinary report catalog.
+
+The parent read inputs for all four invalid balances and published the
+nonfinite result. Source Python 3.13, locked Python 3.11 and installed
+Python 3.14 each passed 72 cases with zero failures, errors or skips.
+All six changed executable lines had coverage. The wheel matched 617
+source modules.
+
+| Verification artifact | Digest |
+| --- | --- |
+| Backtest panel Git blob | `aae76c2b45ac54a1eeb74a74a3d5f6c95cc087d8` |
+| Baseline JUnit SHA-256 | `70899c94c1dbe2d625d60fbe038a6b9ad9f44ae676cbadd82f6fcd66dfeba29a` |
+| Source JUnit SHA-256 | `e7dc09ba5865314ec4df7f455a7c52f1f964c4bd66c68eefc7e7f8d741090a82` |
+| Wheel SHA-256 | `d133e8dffdbaf22c56e320e4cc5921d3e661bc88cb52f5092174b96d32b5f3b6` |
+| Source distribution SHA-256 | `68ed5067105fcfd5ff06325541d25443a0b597a9d918604ba103568684f7c7c4` |
