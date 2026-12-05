@@ -668,6 +668,29 @@ def fit_binary_temperature(
     return 1.0, False, before, before
 
 
+def _admit_continuous_forecasts(
+    target: np.ndarray, prediction: np.ndarray, *, label: str
+) -> tuple[np.ndarray, np.ndarray]:
+    """Admit exact aligned finite real continuous forecast vectors.
+
+    Args:
+        target: Native observed gross-return vector in basis points.
+        prediction: Native aligned forecast vector in basis points.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Aligned nonempty float64 observation and forecast vectors.
+
+    Raises:
+        ValueError: A vector is empty, nonfinite, misaligned or inexact.
+    """
+    truth = _exact_float64_vector(target, label)
+    forecast = _exact_float64_vector(prediction, label)
+    if not truth.size or truth.shape != forecast.shape:
+        raise ValueError(label)
+    return truth, forecast
+
+
 def fit_continuous_slope(
     prediction: np.ndarray,
     target: np.ndarray,
@@ -683,27 +706,23 @@ def fit_continuous_slope(
         error before and after calibration in squared basis points.
 
     Raises:
-        ValueError: Calibration vectors are empty, misaligned or nonfinite.
+        ValueError: Calibration vectors or derived arithmetic are invalid.
     """
 
-    raw = np.asarray(prediction, dtype=np.float64)
-    truth = np.asarray(target, dtype=np.float64)
-    if (
-        raw.ndim != 1
-        or raw.shape != truth.shape
-        or len(raw) == 0
-        or not np.all(np.isfinite(raw))
-        or not np.all(np.isfinite(truth))
-    ):
-        raise ValueError("continuous calibration inputs are invalid")
-    before = float(np.mean(np.square(truth - raw)))
-    denominator = float(np.dot(raw, raw))
-    candidate = (
-        float(np.clip(np.dot(raw, truth) / denominator, 0.0, 4.0))
-        if denominator > 0.0
-        else 1.0
+    truth, raw = _admit_continuous_forecasts(
+        target, prediction, label="continuous calibration inputs are invalid"
     )
-    after = float(np.mean(np.square(truth - candidate * raw)))
+    with np.errstate(over="ignore", invalid="ignore"):
+        before = float(np.mean(np.square(truth - raw)))
+        denominator = float(np.dot(raw, raw))
+        numerator = float(np.dot(raw, truth)) if denominator > 0.0 else 0.0
+    if not all(math.isfinite(value) for value in (before, denominator, numerator)):
+        raise ValueError("continuous calibration arithmetic is non-finite")
+    candidate = (
+        float(np.clip(numerator / denominator, 0.0, 4.0)) if denominator > 0.0 else 1.0
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        after = float(np.mean(np.square(truth - candidate * raw)))
     if math.isfinite(after) and before - after > 1e-12:
         return candidate, True, before, after
     return 1.0, False, before, before

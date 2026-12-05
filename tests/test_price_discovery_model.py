@@ -219,3 +219,90 @@ def test_price_discovery_binary_forecast_admission_is_shared_and_once(monkeypatc
     assert metrics["log_loss"] == binary_log_loss(
         labels.astype(np.float64), probabilities
     )
+
+
+@pytest.mark.parametrize(
+    "target,prediction",
+    [
+        (np.array(["1", "0"]), np.array([0.8, 0.2])),
+        (np.array([True, False]), np.array([0.8, 0.2])),
+        (np.ma.array([1, 0], mask=[True, False]), np.array([0.8, 0.2])),
+        (np.array([1, 0]), np.array(["0.8", "0.2"])),
+        (np.array([1, 0]), np.array([True, False])),
+        (np.array([1, 0]), np.array([np.inf, 0.2])),
+        (np.array([1, 0]), np.array([np.nan, 0.2])),
+        (np.array([1, 0]), np.array([2**60 + 1, 0], dtype=np.int64)),
+        (np.array([1, 0]), np.array([[0.8], [0.2]])),
+        (np.array([1, 0]), np.array([0.8])),
+        (np.array([]), np.array([])),
+    ],
+)
+def test_price_discovery_continuous_forecasts_require_native_aligned_population(
+    target, prediction
+):
+    from simple_ai_trading.price_discovery_evaluation import (
+        continuous_loss_rows,
+        continuous_predictive_metrics,
+        spearman_rank_correlation,
+    )
+
+    for fn in (
+        continuous_loss_rows,
+        continuous_predictive_metrics,
+        spearman_rank_correlation,
+    ):
+        with pytest.raises(ValueError, match="inputs"):
+            fn(target, prediction)
+    with pytest.raises(ValueError, match="continuous calibration inputs"):
+        fit_continuous_slope(prediction, target)
+
+
+def test_price_discovery_continuous_losses_and_calibration_reject_nonfinite_arithmetic():
+    from simple_ai_trading.price_discovery_evaluation import (
+        continuous_loss_rows,
+        continuous_predictive_metrics,
+    )
+
+    huge = np.array([1e308, -1e308])
+    zero = np.zeros(2)
+    for fn in (continuous_loss_rows, continuous_predictive_metrics):
+        with pytest.raises(ValueError, match="arithmetic is non-finite"):
+            fn(huge, zero)
+    with pytest.raises(ValueError, match="arithmetic is non-finite"):
+        fit_continuous_slope(huge, huge)
+    with pytest.raises(ValueError, match="metrics are non-finite"):
+        continuous_predictive_metrics(
+            np.array([1e308, 1e308]), np.array([1e308, 1e308])
+        )
+
+
+def test_price_discovery_continuous_metric_admission_is_shared_and_once(monkeypatch):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading import price_discovery_model as model
+
+    target = np.array([1.0, 1.0, -1.0, 2.0])
+    prediction = np.array([0.5, 0.5, -0.2, 1.0])
+    original = model._admit_continuous_forecasts
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(evaluation, "_admit_continuous_forecasts", counted)
+    metrics = evaluation.continuous_predictive_metrics(target, prediction)
+    assert calls == [1]
+    assert metrics["Spearman"] == evaluation.spearman_rank_correlation(
+        target, prediction
+    )
+    assert (
+        len(
+            evaluation.continuous_loss_rows(target[:1], prediction[:1])[
+                "mean_squared_error"
+            ]
+        )
+        == 1
+    )
+    with pytest.raises(ValueError, match="Spearman inputs"):
+        evaluation.continuous_predictive_metrics(target[:1], prediction[:1])
+    assert np.isnan(evaluation.spearman_rank_correlation(np.ones(3), np.arange(3)))

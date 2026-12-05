@@ -11910,3 +11910,25 @@ architecture cases.
 | --- | --- |
 | Source JUnit | `a809437b38f87617b5c6356d9fc9382e78742f0054b03a94f5066a7cdbf0ea96` |
 | Locked Python 3.11 JUnit | `9f4f4ae81a4914e2bc3c651ff3e2f2b6a92d2e55cbe79cb44e7e1d5e5498bd5a` |
+
+## Admit native continuous price discovery forecasts and finite derived losses
+
+Share exact aligned native real forecast admission between calibration, proper scores and rank association. Reject invalid or lossy vectors before arithmetic, preserve the one-row loss contract and constant-rank undefined result, reject nonfinite derived losses or model metrics. Avoid repeated admission in aggregate metrics and retain ordinary generated calibration and score identity. Generated continuous forecast calibration and metric evidence retains exact digest f775139467fa51876c7d6e33935e3d7fd53d99c310a33f8280f82dae2ed51f95. Three software-only samples per implementation on 100,000 generated rows: calibration median 0.736 to 0.815 ms, traced peak 1,601,461 to 1,602,192 bytes; metrics median 21.907 to 23.302 ms, traced peak 5,702,051 to 5,702,563 bytes.
+The additional finite-arithmetic checks retain a modest measured cost; these samples do not establish a speedup.
+
+The prior source failed 8 of 13 selected regressions. Source passed
+all 315 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 280 supported cases without failures, skips or errors.
+All 34 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `45bee539408c0bf0098b3938d61ab0d32c3d4e2541b31d30e7ce431f74f60c58` |
+| Locked base JUnit | `7ee63f6301f94ee3cf06db73db838a143754d41365a4c2f4e32a121a08cdff54` |
+| Installed base wheel JUnit | `1f8375dd93821bd6cc53999ba831b5a01df05d0fb2e0760fc8a83968588a23c1` |
+| Prior-source regression JUnit | `3f66880131d9d9a8045897604828c101b9994f6affe0406a8706116ea0b5bfb5` |
+| Source distribution | `108684eab898c3731bb551610eb7c689164da79d251c7c0c51b3152352d7768c` |
+| Wheel built from source distribution | `233d85a38225e0ce5ebbff38d46f54e89bfeba1111612bbf0a2a4f3d031de21d` |
+| Synthetic software-only parity receipt | `3ce9ec427b639fc8c6abab5209c32caebbc48194cfca781e4d0e85da5a276285` |

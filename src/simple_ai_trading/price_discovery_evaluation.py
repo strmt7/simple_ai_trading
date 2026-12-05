@@ -11,7 +11,7 @@ import numpy as np
 
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
-from .array_contract import _stable_average_ranks
+from .array_contract import _require_finite_values, _stable_average_ranks
 
 from .depth_stress_screen import (
     benjamini_hochberg_q_values,
@@ -24,6 +24,7 @@ from .price_discovery_model import (
     PriceDiscoveryFoldPrediction,
     PriceDiscoveryPredictionRun,
     _admit_binary_forecasts,
+    _admit_continuous_forecasts,
 )
 from .price_discovery_spec import (
     HORIZONS_SECONDS,
@@ -121,19 +122,33 @@ def continuous_loss_rows(
         ValueError: Observations or forecasts are empty, misaligned or nonfinite.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    forecast = np.asarray(prediction, dtype=np.float64)
-    if (
-        truth.ndim != 1
-        or truth.shape != forecast.shape
-        or len(truth) == 0
-        or not np.all(np.isfinite(truth))
-        or not np.all(np.isfinite(forecast))
-    ):
-        raise ValueError("Round 72 continuous loss inputs are invalid")
-    error = forecast - truth
+    truth, forecast = _admit_continuous_forecasts(
+        target, prediction, label="Round 72 continuous loss inputs are invalid"
+    )
+    return _continuous_loss_rows_admitted(truth, forecast)
+
+
+def _continuous_loss_rows_admitted(
+    truth: np.ndarray, forecast: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Compute finite per-row errors on already admitted continuous forecasts.
+
+    Args:
+        truth: Aligned finite observed returns in basis points.
+        forecast: Aligned finite predicted returns in basis points.
+
+    Returns:
+        Squared and absolute error vectors in their retained units.
+
+    Raises:
+        ValueError: Derived absolute or squared errors are nonfinite.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        error = forecast - truth
+        squared = np.square(error)
+    _require_finite_values(squared, "Round 72 continuous loss arithmetic is non-finite")
     return {
-        "mean_squared_error": np.square(error),
+        "mean_squared_error": squared,
         "mean_absolute_error": np.abs(error),
     }
 
@@ -167,15 +182,28 @@ def spearman_rank_correlation(
         ValueError: Inputs are too small, misaligned or nonfinite.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    forecast = np.asarray(prediction, dtype=np.float64)
-    if (
-        truth.ndim != 1
-        or truth.shape != forecast.shape
-        or len(truth) < 2
-        or not np.all(np.isfinite(truth))
-        or not np.all(np.isfinite(forecast))
-    ):
+    truth, forecast = _admit_continuous_forecasts(
+        target, prediction, label="Round 72 Spearman inputs are invalid"
+    )
+    return _spearman_rank_correlation_admitted(truth, forecast)
+
+
+def _spearman_rank_correlation_admitted(
+    truth: np.ndarray, forecast: np.ndarray
+) -> float:
+    """Compute rank association on an admitted aligned continuous population.
+
+    Args:
+        truth: Aligned finite observed vector.
+        forecast: Aligned finite forecast vector.
+
+    Returns:
+        Dimensionless Spearman association, or NaN for constant ranks.
+
+    Raises:
+        ValueError: Fewer than two admitted observations.
+    """
+    if truth.size < 2:
         raise ValueError("Round 72 Spearman inputs are invalid")
     truth_rank = _average_ranks(truth)
     forecast_rank = _average_ranks(forecast)
@@ -333,18 +361,27 @@ def continuous_predictive_metrics(
         ValueError: Observations or forecasts are invalid.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    forecast = np.asarray(prediction, dtype=np.float64)
-    losses = continuous_loss_rows(truth, forecast)
-    return {
-        "rows": len(truth),
-        "mean_squared_error": float(np.mean(losses["mean_squared_error"])),
-        "mean_absolute_error": float(np.mean(losses["mean_absolute_error"])),
-        "Spearman": _finite_or_none(spearman_rank_correlation(truth, forecast)),
-        "sign_accuracy": float(np.mean(np.sign(truth) == np.sign(forecast))),
-        "mean_target_bps": float(np.mean(truth)),
-        "mean_prediction_bps": float(np.mean(forecast)),
-    }
+    truth, forecast = _admit_continuous_forecasts(
+        target, prediction, label="Round 72 continuous loss inputs are invalid"
+    )
+    losses = _continuous_loss_rows_admitted(truth, forecast)
+    with np.errstate(over="ignore", invalid="ignore"):
+        metrics = {
+            "rows": len(truth),
+            "mean_squared_error": float(np.mean(losses["mean_squared_error"])),
+            "mean_absolute_error": float(np.mean(losses["mean_absolute_error"])),
+            "Spearman": _finite_or_none(
+                _spearman_rank_correlation_admitted(truth, forecast)
+            ),
+            "sign_accuracy": float(np.mean(np.sign(truth) == np.sign(forecast))),
+            "mean_target_bps": float(np.mean(truth)),
+            "mean_prediction_bps": float(np.mean(forecast)),
+        }
+    if any(
+        value is not None and not math.isfinite(value) for value in metrics.values()
+    ):
+        raise ValueError("Round 72 continuous metrics are non-finite")
+    return metrics
 
 
 def day_metric_values(
