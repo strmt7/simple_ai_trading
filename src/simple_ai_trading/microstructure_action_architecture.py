@@ -395,13 +395,13 @@ def train_action_value_model(
     targets[valid_source_indexes, 1] = short_values[barrier_targets.valid]
     train = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(train_endpoints, dtype=np.int64),
+        train_endpoints,
         sequence_length=spec.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )
     tuning = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(tuning_endpoints, dtype=np.int64),
+        tuning_endpoints,
         sequence_length=spec.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )
@@ -699,7 +699,7 @@ def predict_action_value_model(
         raise ValueError("action-value prediction batch size must be positive")
     selected = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(endpoints, dtype=np.int64),
+        endpoints,
         sequence_length=model.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )

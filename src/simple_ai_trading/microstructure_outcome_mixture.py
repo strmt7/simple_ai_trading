@@ -908,8 +908,8 @@ def train_outcome_mixture_model(
     valid_source_indexes = barrier_targets.source_indexes[barrier_targets.valid]
     targets[valid_source_indexes, 0] = long_values[barrier_targets.valid]
     targets[valid_source_indexes, 1] = short_values[barrier_targets.valid]
-    requested_train = np.asarray(train_endpoints, dtype=np.int64)
-    requested_tuning = np.asarray(tuning_endpoints, dtype=np.int64)
+    requested_train = train_endpoints
+    requested_tuning = tuning_endpoints
     train = valid_sequence_endpoints(
         dataset.decision_time_ms,
         requested_train,
@@ -1192,7 +1192,7 @@ def predict_outcome_mixture_model(
         raise ValueError("outcome-mixture prediction batch size must be positive")
     selected = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(endpoints, dtype=np.int64),
+        endpoints,
         sequence_length=model.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )

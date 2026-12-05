@@ -395,6 +395,12 @@ maintained contract check on all 17 covered modules and compare
 non-docstring ASTs.
 [Architecture contracts](review/2026-12-02/runtime-architecture/review.md#complete-public-gross-and-action-value-architecture-contracts)
 
+Causal sequence and label uniqueness admission uses exact ordered clock
+and row vectors before any conversion. Verify unsigned and narrow
+integer widths, invalid selected labels, unselected missing sentinels,
+out-of-range context length and backend admission across neural roles.
+[Sequence and label verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-causal-sequence-and-label-clock-identities)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

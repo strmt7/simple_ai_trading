@@ -722,6 +722,11 @@ exact clocks, finite positive quotes, coherent side extrema and
 non-crossed BBO closes. Missing masked values and invalid paths do not
 qualify numerical evaluation.
 
+Causal sequence and label uniqueness selection requires exact ordered
+integer source row and clock identities before any cast. Selected label
+clocks follow their original decision; unselected missing labels retain
+the minus-one sentinel. Malformed roles cannot qualify training.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

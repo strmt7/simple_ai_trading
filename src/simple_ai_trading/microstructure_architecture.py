@@ -414,6 +414,24 @@ def causal_cusum_event_mask(
     return events
 
 
+def _exact_index_clock_vector(
+    values: np.ndarray, label: str, *, minimum: int = 0
+) -> np.ndarray:
+    if (
+        not isinstance(values, np.ndarray)
+        or values.ndim != 1
+        or values.dtype.kind not in "iu"
+        or (values.size and int(values.min()) < minimum)
+        or (
+            values.dtype.kind == "u"
+            and values.size
+            and int(values.max()) > np.iinfo(np.int64).max
+        )
+    ):
+        raise ValueError(label)
+    return values.astype(np.int64, copy=False)
+
+
 def valid_sequence_endpoints(
     decision_time_ms: np.ndarray,
     endpoints: np.ndarray,
@@ -436,18 +454,29 @@ def valid_sequence_endpoints(
         ValueError: Source order, endpoint bounds or sequence settings are invalid.
     """
 
-    times = np.asarray(decision_time_ms, dtype=np.int64)
-    selected = np.asarray(endpoints, dtype=np.int64)
-    length = int(sequence_length)
-    cadence_ms = int(cadence_seconds) * 1_000
-    if times.ndim != 1 or np.any(np.diff(times) <= 0):
+    times = _exact_index_clock_vector(
+        decision_time_ms, "sequence timestamps must be strictly increasing"
+    )
+    selected = _exact_index_clock_vector(
+        endpoints, "sequence endpoints must be strictly increasing"
+    )
+    if np.any(times[1:] <= times[:-1]):
         raise ValueError("sequence timestamps must be strictly increasing")
-    if selected.ndim != 1 or np.any(np.diff(selected) <= 0):
+    if np.any(selected[1:] <= selected[:-1]):
         raise ValueError("sequence endpoints must be strictly increasing")
-    if length <= 0 or cadence_ms <= 0:
+    if (
+        type(sequence_length) is not int
+        or not 0 < sequence_length <= np.iinfo(np.int64).max
+        or type(cadence_seconds) is not int
+        or not 0 < cadence_seconds <= np.iinfo(np.int64).max // 1_000
+    ):
         raise ValueError("sequence contract is invalid")
-    if selected.size and (selected[0] < 0 or selected[-1] >= len(times)):
+    length = sequence_length
+    cadence_ms = cadence_seconds * 1_000
+    if selected.size and selected[-1] >= len(times):
         raise ValueError("sequence endpoint lies outside the dataset")
+    if length > len(times):
+        return selected[:0].copy()
     if length == 1:
         return selected.copy()
     breaks = np.asarray(np.diff(times) != cadence_ms, dtype=np.int64)
@@ -478,21 +507,19 @@ def average_label_uniqueness(
         ValueError: Input identities, label lifecycle or result weights are invalid.
     """
 
-    times = np.asarray(decision_time_ms, dtype=np.int64)
-    exits = np.asarray(target_exit_time_ms, dtype=np.int64)
-    selected = np.asarray(endpoints, dtype=np.int64)
+    label = "label uniqueness inputs are invalid"
+    times = _exact_index_clock_vector(decision_time_ms, label)
+    exits = _exact_index_clock_vector(target_exit_time_ms, label, minimum=-1)
+    selected = _exact_index_clock_vector(endpoints, label)
     if (
-        times.ndim != 1
-        or exits.shape != times.shape
-        or selected.ndim != 1
+        exits.shape != times.shape
         or selected.size == 0
-        or selected[0] < 0
         or selected[-1] >= len(times)
-        or np.any(np.diff(selected) <= 0)
-        or np.any(np.diff(times) <= 0)
+        or np.any(selected[1:] <= selected[:-1])
+        or np.any(times[1:] <= times[:-1])
         or np.any(exits[selected] <= times[selected])
     ):
-        raise ValueError("label uniqueness inputs are invalid")
+        raise ValueError(label)
     end_positions = np.searchsorted(times, exits[selected], side="right") - 1
     end_positions = np.maximum(selected, np.minimum(end_positions, len(times) - 1))
     difference = np.zeros(len(times) + 1, dtype=np.int32)
@@ -1128,13 +1155,13 @@ def train_torch_gross_model(
         raise ValueError("gross architecture targets are invalid")
     train = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(train_endpoints, dtype=np.int64),
+        train_endpoints,
         sequence_length=spec.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )
     tuning = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(tuning_endpoints, dtype=np.int64),
+        tuning_endpoints,
         sequence_length=spec.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )
@@ -1367,7 +1394,7 @@ def predict_torch_gross_model(
         raise ValueError("gross neural prediction batch size must be positive")
     selected = valid_sequence_endpoints(
         dataset.decision_time_ms,
-        np.asarray(endpoints, dtype=np.int64),
+        endpoints,
         sequence_length=model.sequence_length,
         cadence_seconds=dataset.decision_cadence_seconds,
     )

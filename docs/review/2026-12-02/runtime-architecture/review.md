@@ -7792,3 +7792,37 @@ All 636 application modules matched between source distribution and wheel.
 | Non-docstring AST equivalence | `3af676f15fd00e09df1c11127b7c8e4a13ce4fc441a6dfe72827308542a3d1b3` |
 | Source distribution | `90643fcc986a339f9713eb6c8f0ffa79294b9bf6029964ba792afd733b090c90` |
 | Wheel built from source distribution | `f78dcad763538a4902a1c7ea249d5cdbd6b1322e408cc42225630efcb188b5cb` |
+
+## Admit exact causal sequence and label clock identities
+
+Shared sequence and label uniqueness admission uses actual
+one-dimensional signed or unsigned integer arrays with checked
+bounds before conversion. Decision clocks and source indexes are
+nonnegative and exactly ordered. Unselected missing label exits
+retain the original minus-one sentinel; selected exits must follow
+their decision. Sequence length and cadence require native bounded
+positive integers. An overlong context returns an empty selection
+without unrepresentable arithmetic.
+
+The gross, action-value and outcome-mixture neural entry points no
+longer cast requested role endpoints before the common validator.
+Malformed gross training roles fail before backend resolution.
+Valid narrow integer widths, empty selections and missing-label
+sentinels retain the original selected rows and uniqueness weights.
+
+The prior source failed 21 of 32 selected regressions. Source passed
+262 of 264 cases with 2 unavailable DirectML backend skips, no failures
+or errors. Locked Python 3.11 and installed Python 3.14 base each
+passed all 159 supported cases. The optional research modules were
+qualified on source; the base does not import the safetensors-based
+outcome mixture module. All 21 changed executable lines had coverage
+and all 636 application modules matched between source and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `bf902f8ec545bcdf3b9b7dd79f23a1d99e4f740b5efc5985975cc8f3cfec1431` |
+| Locked base JUnit | `58a015a0aaf3014f494e2f65b45d8df567fd75a15bd35d15764a30d6cedfc4c7` |
+| Installed base wheel JUnit | `c6ac0a1695e6fef6aca914fcc3c4953184aab1d098ccfeeb6b012f7990688d0a` |
+| Prior-source regression JUnit | `1d81b931adf02eb84bdd602f4228a2062c7b9097dbb9b73c1baedd972867f48f` |
+| Source distribution | `152edbd76451f95f2cf6c216df598ade416f0a48a40c969c227023f01964b6f5` |
+| Wheel built from source distribution | `3d9784287f74f161571ed84ce091c827a8ae1bcaa8276579cc420a9e2739e2c2` |

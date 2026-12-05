@@ -776,3 +776,140 @@ def test_lightgbm_baseline_rejects_invalid_contracts(lightgbm_model_bundle) -> N
             dataset,
             np.arange(900, 1_024),
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("decision_time_ms", np.array([0.0, 5000.0, 10000.0]), "timestamps"),
+        ("decision_time_ms", np.array([0, 5000, 2**63], dtype=np.uint64), "timestamps"),
+        ("decision_time_ms", np.array([0, 10000, 5000], dtype=np.uint64), "timestamps"),
+        ("decision_time_ms", np.array([-1, 5000, 10000]), "timestamps"),
+        ("decision_time_ms", np.array([[0, 5000, 10000]]), "timestamps"),
+        ("endpoints", np.array([0.0, 1.1]), "endpoints"),
+        ("endpoints", np.array([0, 2**63], dtype=np.uint64), "endpoints"),
+        ("endpoints", np.array([2, 1], dtype=np.uint64), "endpoints"),
+        ("endpoints", np.array([False, True]), "endpoints"),
+        ("endpoints", [0, 1], "endpoints"),
+        ("endpoints", np.array([-1, 0]), "endpoints"),
+        ("sequence_length", 1.9, "contract"),
+        ("sequence_length", "1", "contract"),
+        ("sequence_length", True, "contract"),
+        ("sequence_length", 2**63, "contract"),
+        ("cadence_seconds", 5.1, "contract"),
+        ("cadence_seconds", True, "contract"),
+        ("cadence_seconds", 2**63, "contract"),
+    ],
+)
+def test_causal_sequence_rejects_coerced_integer_identity(field, value, message):
+    args = {
+        "decision_time_ms": np.array([0, 5000, 10000], dtype=np.int64),
+        "endpoints": np.array([0, 1], dtype=np.int64),
+        "sequence_length": 1,
+        "cadence_seconds": 5,
+    }
+    with pytest.raises(ValueError, match=message):
+        valid_sequence_endpoints(**(args | {field: value}))
+
+
+def test_causal_sequence_preserves_unsigned_width_empty_and_long_context():
+    times = np.array([0, 5000, 10000], dtype=np.uint32)
+    endpoints = np.array([0, 1, 2], dtype=np.uint8)
+    np.testing.assert_array_equal(
+        valid_sequence_endpoints(
+            times, endpoints, sequence_length=2, cadence_seconds=5
+        ),
+        [1, 2],
+    )
+    assert (
+        valid_sequence_endpoints(
+            times, endpoints, sequence_length=2**62, cadence_seconds=5
+        ).size
+        == 0
+    )
+    assert (
+        valid_sequence_endpoints(
+            times, endpoints[:0], sequence_length=1, cadence_seconds=5
+        ).size
+        == 0
+    )
+    assert (
+        valid_sequence_endpoints(
+            times[:0], endpoints[:0], sequence_length=1, cadence_seconds=5
+        ).size
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("decision_time_ms", np.array([0.0, 5000.0, 10000.0])),
+        ("decision_time_ms", np.array([0, 10000, 5000], dtype=np.uint64)),
+        ("decision_time_ms", np.array([-1, 5000, 10000])),
+        ("target_exit_time_ms", np.array([5000.0, 10000.0, 15000.0])),
+        ("target_exit_time_ms", np.array([5000, 10000, 2**63], dtype=np.uint64)),
+        ("target_exit_time_ms", np.array([5000, -2, 15000])),
+        ("target_exit_time_ms", np.array([5000, 10000])),
+        ("target_exit_time_ms", np.array([0, 10000, 15000])),
+        ("endpoints", np.array([0.0, 2.0])),
+        ("endpoints", np.array([2, 0], dtype=np.uint64)),
+        ("endpoints", np.array([False, True])),
+    ],
+)
+def test_label_uniqueness_rejects_coerced_integer_identity(field, value):
+    args = {
+        "decision_time_ms": np.array([0, 5000, 10000], dtype=np.int64),
+        "target_exit_time_ms": np.array([5000, 10000, 15000], dtype=np.int64),
+        "endpoints": np.array([0, 2], dtype=np.int64),
+    }
+    with pytest.raises(ValueError, match="label uniqueness inputs"):
+        average_label_uniqueness(**(args | {field: value}))
+
+
+def test_label_uniqueness_preserves_unselected_missing_sentinel_and_integer_width():
+    times = np.array([0, 5000, 10000], dtype=np.int64)
+    exits = np.array([5000, -1, 15000], dtype=np.int64)
+    endpoints = np.array([0, 2], dtype=np.int64)
+    weights = average_label_uniqueness(times, exits, endpoints)
+    np.testing.assert_array_equal(
+        weights,
+        average_label_uniqueness(
+            times.astype(np.uint32), exits.astype(np.int32), endpoints.astype(np.uint8)
+        ),
+    )
+    with pytest.raises(ValueError, match="label uniqueness inputs"):
+        average_label_uniqueness(times, exits, np.array([1]))
+
+
+def test_neural_training_rejects_coerced_role_indexes_before_backend_access(
+    monkeypatch,
+):
+    dataset, actual = _dataset()
+    spec = GrossArchitectureSpec(
+        candidate_id="admission",
+        family="tabular_mlp",
+        sequence_length=1,
+        hidden_dim=8,
+        residual_blocks=1,
+        dropout=0.0,
+        gmadl_weight=0.2,
+    )
+    monkeypatch.setattr(
+        architecture,
+        "resolve_backend",
+        lambda *_args: pytest.fail("Malformed source role reached backend resolution"),
+    )
+    with pytest.raises(ValueError, match="sequence endpoints"):
+        train_torch_gross_model(
+            dataset,
+            actual,
+            train_endpoints=np.arange(700, dtype=np.float64),
+            tuning_endpoints=np.arange(700, 1024, dtype=np.int64),
+            spec=spec,
+            compute_backend="cpu",
+            seed=1,
+            batch_size=128,
+            max_epochs=1,
+            patience=1,
+        )
