@@ -815,6 +815,10 @@ Require native bounded placebo replicate and seed identities,
 aligned positive weights and finite real summary inputs.
 Repeat malformed and boundary contracts without changing the design.
 
+Placebo AUC uses the shared bounded weighted grouping calculation.
+Repeat equivalent normal and extreme class weights, deterministic
+permutations and the actual AUC domain.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

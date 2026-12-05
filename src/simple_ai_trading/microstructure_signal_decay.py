@@ -561,23 +561,37 @@ def _weighted_auc_group_value(
     sorted_y: np.ndarray,
     sorted_weight: np.ndarray,
     starts: np.ndarray,
-    positive_total: float,
-    negative_total: float,
+    positive_total: float | None = None,
+    negative_total: float | None = None,
     *,
     normalized: bool = False,
 ) -> float | None:
-    denominator = positive_total * negative_total
-    if not math.isfinite(denominator) or denominator < np.finfo(np.float64).tiny:
-        return None
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         positive = np.add.reduceat(sorted_weight * sorted_y, starts)
         negative = np.add.reduceat(sorted_weight * (1 - sorted_y), starts)
+        if positive_total is None:
+            positive_total = float(np.sum(positive))
+        if negative_total is None:
+            negative_total = float(np.sum(negative))
+        denominator = positive_total * negative_total
+        if not math.isfinite(denominator) or denominator < np.finfo(np.float64).tiny:
+            return None
         negative_before = np.cumsum(negative) - negative
         numerator = float(np.sum(positive * (negative_before + 0.5 * negative)))
     result = numerator / denominator
     if normalized and math.isfinite(result):
         return min(1.0, max(0.0, result))
     return result if 0.0 <= result <= 1.0 else None
+
+
+def _normalized_auc_weights(labels: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    normalized = np.empty_like(weights)
+    with np.errstate(under="ignore"):
+        for label in (0, 1):
+            selected = labels == label
+            selected_weights = weights[selected]
+            normalized[selected] = selected_weights / np.max(selected_weights)
+    return normalized
 
 
 def weighted_roc_auc(
@@ -636,10 +650,7 @@ def weighted_roc_auc(
     # Rescale each class independently: the AUC numerator and denominator
     # have the same factor, so the ratio is unchanged. This avoids a
     # nonrepresentable product of otherwise finite input weights.
-    normalized = np.empty_like(weight)
-    with np.errstate(under="ignore"):
-        normalized[is_positive] = positive_weights / np.max(positive_weights)
-        normalized[is_negative] = negative_weights / np.max(negative_weights)
+    normalized = _normalized_auc_weights(y, weight)
     positive_total = float(np.sum(normalized[is_positive]))
     negative_total = float(np.sum(normalized[is_negative]))
     # The scaled reductions are bounded by the number of observations;
@@ -1037,27 +1048,26 @@ def placebo_weighted_auc_distribution(
     rng = np.random.default_rng(seed)
     output = np.empty(count, dtype=np.float64)
     target_for_source = np.arange(len(scores), dtype=np.int64)
+    normalized_weights = None
     for replicate in range(count):
         for indexes in day_indexes:
             target_for_source[indexes] = rng.permutation(indexes)
         target_order = target_for_source[score_order]
         ordered_labels = labels[target_order]
-        ordered_weights = weights[target_order]
-        positive = np.add.reduceat(
-            ordered_weights * ordered_labels,
-            group_starts,
+        result = _weighted_auc_group_value(
+            ordered_labels, weights[target_order], group_starts
         )
-        negative = np.add.reduceat(
-            ordered_weights * (1 - ordered_labels),
-            group_starts,
-        )
-        positive_total = float(np.sum(positive))
-        negative_total = float(np.sum(negative))
-        negative_before = np.cumsum(negative) - negative
-        output[replicate] = float(
-            np.sum(positive * (negative_before + 0.5 * negative))
-            / (positive_total * negative_total)
-        )
+        if result is None:
+            if normalized_weights is None:
+                normalized_weights = _normalized_auc_weights(labels, weights)
+            result = _weighted_auc_group_value(
+                ordered_labels,
+                normalized_weights[target_order],
+                group_starts,
+                normalized=True,
+            )
+        assert result is not None
+        output[replicate] = result
     return output
 
 
@@ -1078,7 +1088,9 @@ def placebo_summary(observed: float | None, values: np.ndarray) -> dict[str, obj
 
     observed = _dataset_real_scalar(observed, "observed placebo statistic is undefined")
     samples = _gross_real_vector(values, "placebo samples are invalid")
-    if not samples.size:
+    if not 0.0 <= observed <= 1.0:
+        raise ValueError("observed placebo statistic is outside AUC bounds")
+    if not samples.size or np.any((samples < 0.0) | (samples > 1.0)):
         raise ValueError("placebo samples are invalid")
     return {
         "replicates": int(len(samples)),

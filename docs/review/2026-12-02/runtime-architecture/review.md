@@ -8624,3 +8624,29 @@ All 15 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `b55e2ebbcac21a4cef4f7531b1b0d526a7992ecc5513dfe5e6b303533789ff99` |
 | Source distribution | `d313b2a8bf518b01caa3c6223901d85e07c56abb559a293d812be2e03953b35c` |
 | Wheel built from source distribution | `3dc971d79eddef2337e94b8eb662a7e8eec8ed540e32652c92e880c38bbb1047` |
+
+## Reuse stable weighted AUC arithmetic for placebo diagnostics
+
+Weighted AUC and placebo AUC share the grouped tie arithmetic.
+The placebo preserves its ordinary group-total reduction order,
+and reuses class-normalized weights only if ordinary intermediates
+cannot be represented. Descriptive samples and observed AUC remain
+inside the mathematical interval from zero to one. The same fixed
+seed gives exactly the ordinary normalized result under extremely
+large or tiny finite weights.
+
+The prior source failed 7 of 7 selected regressions. Source passed
+all 157 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 157 supported cases without failures, skips or errors.
+All 27 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `df8820c11aa6fcbb3912260942e630b38bb853e241a52f2fd76fb3eea6b14071` |
+| Locked base JUnit | `8219d517beec43d0fbe35bb9db97863c9b7f7fb5e0cab6bfdadf737f72a81472` |
+| Installed base wheel JUnit | `5cbefd28517ba3ba148f9b42a6b4899f3d27de1f404acc7eab688b67643fea6b` |
+| Prior-source regression JUnit | `9a7a0b48ee2a9640b5ff3ef81349deb3e93ab49d90bf5f1fbe0d56572b3c6ce4` |
+| Source distribution | `4eb65499692db7f4e34a952e5e59da54a3018dd58c15f240d0cc9a439b0575d4` |
+| Wheel built from source distribution | `e86757b158d37b42236c6a58332903334cca2916b4b9d26ad653b914ed333105` |

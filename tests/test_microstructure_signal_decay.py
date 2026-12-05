@@ -772,3 +772,34 @@ def test_placebo_summary_requires_actual_finite_observed_statistic(value):
 def test_placebo_summary_requires_nonempty_finite_real_vector(samples):
     with pytest.raises(ValueError, match="placebo samples"):
         placebo_summary(0.5, samples)
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e300, 1e308])
+def test_placebo_auc_preserves_exact_bounded_results_for_extreme_weights(scale):
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    baseline = replace(path, uniqueness_weight=np.ones(path.rows))
+    extreme = replace(path, uniqueness_weight=np.full(path.rows, scale))
+    with np.errstate(all="raise"):
+        expected = placebo_weighted_auc_distribution(
+            baseline, signal, replicates=20, seed=42
+        )
+        actual = placebo_weighted_auc_distribution(
+            extreme, signal, replicates=20, seed=42
+        )
+    np.testing.assert_array_equal(actual, expected)
+    assert np.all((actual >= 0.0) & (actual <= 1.0))
+
+
+@pytest.mark.parametrize(
+    "observed, samples",
+    [
+        (-0.1, np.array([0.5])),
+        (1.1, np.array([0.5])),
+        (0.5, np.array([-0.1])),
+        (0.5, np.array([1.1])),
+    ],
+)
+def test_placebo_summary_requires_actual_auc_domain(observed, samples):
+    with pytest.raises(ValueError, match="placebo"):
+        placebo_summary(observed, samples)
