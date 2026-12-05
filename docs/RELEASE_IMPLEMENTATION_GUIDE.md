@@ -413,6 +413,13 @@ maximum. Repeat malformed numerical types, over-range values and
 valid narrow clock widths across source and installed package.
 [Dataset numerical verification](review/2026-12-02/runtime-architecture/review.md#qualify-shared-dataset-numerical-arrays-and-quote-ages)
 
+Gross midpoint returns preserve ordinary calculations and admit
+representable positive quotes before using a stable fallback for
+extreme ratios. CUSUM uses exact chronological clocks and finite real
+inputs. Repeat crossed quotes, negative volatility and low-precision
+widening.
+[Gross and causal calculation verification](review/2026-12-02/runtime-architecture/review.md#preserve-finite-gross-midpoint-and-causal-event-calculations)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

@@ -22,6 +22,7 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_NAMES,
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
+    _dataset_real_scalar,
     validate_microstructure_dataset,
 )
 
@@ -329,6 +330,22 @@ def _canonical_json(value: object) -> str:
     )
 
 
+def _execution_midpoint(bid: np.ndarray, ask: np.ndarray) -> np.ndarray:
+    if np.any(bid > ask):
+        raise ValueError("gross midpoint execution quote is crossed")
+    if np.result_type(bid.dtype, ask.dtype).kind != "f":
+        bid = bid.astype(np.float64)
+        ask = ask.astype(np.float64)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        midpoint = (bid + ask) / 2.0
+        overflow = ~np.isfinite(midpoint)
+        if np.any(overflow):
+            midpoint[overflow] = bid[overflow] / 2.0 + ask[overflow] / 2.0
+    if np.any(~np.isfinite(midpoint)) or np.any(midpoint <= 0.0):
+        raise ValueError("gross midpoint is not representable")
+    return midpoint
+
+
 def gross_midpoint_log_returns_bps(dataset: MicrostructureDataset) -> np.ndarray:
     """Return a symmetric gross forecast target from latency-aligned real quotes.
 
@@ -345,9 +362,20 @@ def gross_midpoint_log_returns_bps(dataset: MicrostructureDataset) -> np.ndarray
     validate_microstructure_dataset(dataset)
     if dataset.target_mode != "fixed_horizon":
         raise ValueError("gross midpoint targets require fixed-horizon quotes")
-    entry_mid = (dataset.entry_bid_price + dataset.entry_ask_price) / 2.0
-    exit_mid = (dataset.fixed_exit_bid_price + dataset.fixed_exit_ask_price) / 2.0
-    values = np.log(exit_mid / entry_mid) * 10_000.0
+    entry_mid = _execution_midpoint(dataset.entry_bid_price, dataset.entry_ask_price)
+    exit_mid = _execution_midpoint(
+        dataset.fixed_exit_bid_price, dataset.fixed_exit_ask_price
+    )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        values = np.log(exit_mid / entry_mid) * 10_000.0
+        unstable = ~np.isfinite(values)
+        if np.any(unstable):
+            dtype = np.result_type(values.dtype, np.float64)
+            values = values.astype(dtype, copy=False)
+            values[unstable] = (
+                np.log(exit_mid[unstable].astype(dtype))
+                - np.log(entry_mid[unstable].astype(dtype))
+            ) * 10_000.0
     return values
 
 
@@ -371,10 +399,8 @@ def causal_cusum_event_mask(
         ValueError: Settings, required features or numerical values are invalid.
     """
 
-    multiplier = float(volatility_multiplier)
-    floor = float(minimum_threshold_bps)
-    if not math.isfinite(multiplier) or not math.isfinite(floor):
-        raise ValueError("CUSUM settings must be finite")
+    multiplier = _dataset_real_scalar(volatility_multiplier, "CUSUM settings")
+    floor = _dataset_real_scalar(minimum_threshold_bps, "CUSUM settings")
     if multiplier <= 0.0 or floor <= 0.0:
         raise ValueError("CUSUM settings must be positive")
     try:
@@ -382,19 +408,32 @@ def causal_cusum_event_mask(
         volatility_index = dataset.feature_names.index("realized_volatility_60s_bps")
     except ValueError as exc:
         raise ValueError("CUSUM event features are missing") from exc
-    returns = np.asarray(dataset.features[:, return_index], dtype=np.float64)
-    volatility = np.asarray(
-        dataset.features[:, volatility_index],
-        dtype=np.float64,
+    times = _exact_index_clock_vector(
+        dataset.decision_time_ms, "CUSUM decision timestamps are invalid"
     )
-    thresholds = np.maximum(
-        floor,
-        multiplier * np.maximum(volatility, 0.0) * math.sqrt(60.0),
-    )
-    if not np.all(np.isfinite(returns)) or not np.all(np.isfinite(thresholds)):
+    features = dataset.features
+    if (
+        not isinstance(features, np.ndarray)
+        or features.shape != (dataset.rows, len(dataset.feature_names))
+        or features.dtype.kind not in "fiu"
+        or len(times) != dataset.rows
+        or np.any(times[1:] <= times[:-1])
+    ):
+        raise ValueError("CUSUM event feature or clock arrays are invalid")
+    with np.errstate(over="ignore", invalid="ignore"):
+        returns = np.asarray(features[:, return_index], dtype=np.float64)
+        volatility = np.asarray(features[:, volatility_index], dtype=np.float64)
+        thresholds = np.maximum(floor, multiplier * volatility * math.sqrt(60.0))
+    if (
+        not np.all(np.isfinite(returns))
+        or not np.all(np.isfinite(thresholds))
+        or not np.all(np.isfinite(volatility))
+    ):
         raise ValueError("CUSUM event inputs are non-finite")
+    if np.any(volatility < 0.0):
+        raise ValueError("CUSUM event volatility is negative")
     events = np.zeros(dataset.rows, dtype=bool)
-    days = dataset.decision_time_ms // _DAY_MS
+    days = times // _DAY_MS
     positive = 0.0
     negative = 0.0
     prior_day = int(days[0]) if dataset.rows else 0

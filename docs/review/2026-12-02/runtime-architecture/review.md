@@ -7904,3 +7904,40 @@ complete semantic review.
 | --- | --- |
 | Syntax and source manifest receipt | `62d305885e61525365ba42c00d696b8490c613ce21124cb2599778a608752ecf` |
 | Named public function documentation inventory | `2d82a74443ea756fda310713e413c6ed1d3a2c01275ea42dfd5ef609b5c4ecd7` |
+
+## Preserve finite gross midpoint and causal event calculations
+
+Gross midpoint targets reject crossed quote pairs and avoid integer
+addition overflow. Ordinary floating-point return calculations
+remain exactly equal. A nonrepresentable positive midpoint sum
+uses two half-price terms; nonrepresentable ratio or logarithm
+results use the difference of logs, widening only the unstable
+low-precision result. Extreme synthetic prices retain finite
+derived gross bps without changing the valid ordinary formula.
+
+CUSUM settings require finite real scalar values and exact aligned
+chronological clocks and numerical feature arrays. Negative
+realized volatility and unrepresentable thresholds are rejected.
+The initial changed-line coverage exposed two untested numerical
+defenses. The final low-precision widening and helper rejection
+cases cover the complete changed executable scope; the initial
+partial receipt is retained.
+
+The prior source failed 19 of 26 selected regression cases.
+Source passed 335 of 337 selected cases, with 2 unavailable
+DirectML backend skips. Locked Python 3.11 and installed Python 3.14
+each passed all 182 selected supported cases without failures,
+skips or errors.
+The broader optional architecture modules are source-only evidence.
+All 37 changed executable application lines had coverage.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `249cd0a95b522b378752fbf69dec1303e4744ef060c19431bd9d5539164cda1c` |
+| Locked JUnit | `6cf9937d598d5b7a1bf71c3760cfdd08be154e06b5e6a3727b9203b8c7b6a210` |
+| Installed wheel JUnit | `020279085d25a9d5f04e6e2bb1b261675654144f0334672fd8144935d58962b7` |
+| Prior-source regression JUnit | `7698e653c6ab405b752456b0215e49ae55ccaee43f76b8859f5d06856dbdb25d` |
+| Source distribution | `749111ee6edf4e66adf208ed0e1dfb771e306d528773ba0762669f4a3e3f1319` |
+| Wheel built from source distribution | `6571e0e37599cbfa5ea9728514c28235b17f478fa689003ad836190d3090f8ba` |
+| Initial partial changed-line coverage receipt | `e2f8c418e471f7b3b31d97fe12a86a0ae9308ad347813ea267259ec50f250792` |

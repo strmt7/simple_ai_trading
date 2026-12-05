@@ -737,6 +737,11 @@ actual boolean liquidity flags, and exact nonnegative entry and exit
 quote ages not exceeding their declared native maximum. Numerical
 execution assumptions cannot qualify through coercion.
 
+Gross midpoint labels require coherent positive quote pairs; unrepresentable
+intermediate ratios use the equivalent difference-of-logs calculation.
+CUSUM causal features require exact ordered clocks and finite
+nonnegative volatility evidence.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

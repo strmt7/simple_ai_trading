@@ -913,3 +913,145 @@ def test_neural_training_rejects_coerced_role_indexes_before_backend_access(
             max_epochs=1,
             patience=1,
         )
+
+
+def test_gross_midpoint_preserves_ordinary_float64_calculation_exactly():
+    dataset, _ = _dataset(32)
+    expected = (
+        np.log(
+            ((dataset.fixed_exit_bid_price + dataset.fixed_exit_ask_price) / 2.0)
+            / ((dataset.entry_bid_price + dataset.entry_ask_price) / 2.0)
+        )
+        * 10_000.0
+    )
+    np.testing.assert_array_equal(gross_midpoint_log_returns_bps(dataset), expected)
+
+
+def test_gross_midpoint_handles_large_prices_and_extreme_ratios_without_infinity():
+    dataset, _ = _dataset(3)
+    entry_bid = np.array([1e308, 1e-300, 1e300])
+    entry_ask = np.array([1.1e308, 2e-300, 2e300])
+    exit_bid = np.array([1.3e308, 1e300, 1e-300])
+    exit_ask = np.array([1.4e308, 2e300, 2e-300])
+    replaced = replace(
+        dataset,
+        entry_bid_price=entry_bid,
+        entry_ask_price=entry_ask,
+        fixed_exit_bid_price=exit_bid,
+        fixed_exit_ask_price=exit_ask,
+    )
+    actual = gross_midpoint_log_returns_bps(replaced)
+    expected = (
+        np.log(exit_bid / 2 + exit_ask / 2) - np.log(entry_bid / 2 + entry_ask / 2)
+    ) * 10000
+    assert np.all(np.isfinite(actual))
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-7)
+
+
+def test_gross_midpoint_handles_integer_price_sum_and_rejects_crossed_quotes():
+    dataset, _ = _dataset(3)
+    value = 2**62
+    entry_bid = np.full(3, value, dtype=np.int64)
+    entry_ask = np.full(3, value + 1024, dtype=np.int64)
+    exit_bid = np.full(3, value + 2048, dtype=np.int64)
+    exit_ask = np.full(3, value + 4096, dtype=np.int64)
+    replaced = replace(
+        dataset,
+        entry_bid_price=entry_bid,
+        entry_ask_price=entry_ask,
+        fixed_exit_bid_price=exit_bid,
+        fixed_exit_ask_price=exit_ask,
+    )
+    assert np.all(np.isfinite(gross_midpoint_log_returns_bps(replaced)))
+    with pytest.raises(ValueError, match="execution quote is crossed"):
+        gross_midpoint_log_returns_bps(
+            replace(dataset, entry_bid_price=dataset.entry_ask_price * 2)
+        )
+
+
+@pytest.mark.parametrize("field", ["volatility_multiplier", "minimum_threshold_bps"])
+@pytest.mark.parametrize("value", [True, np.bool_(False), "1.0", 10**400, np.inf])
+def test_cusum_requires_actual_finite_numeric_settings(field, value):
+    dataset, _ = _dataset(8)
+    params = {"volatility_multiplier": 1.0, "minimum_threshold_bps": 1.0}
+    with pytest.raises(ValueError, match="CUSUM settings"):
+        causal_cusum_event_mask(dataset, **(params | {field: value}))
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("decision_time_ms", np.array([0.0, 5000.0, 10000.0])),
+        ("decision_time_ms", np.array([0, 10000, 5000], dtype=np.uint64)),
+        ("decision_time_ms", np.array([-1, 5000, 10000])),
+        ("decision_time_ms", np.array([0, 5000, 2**63], dtype=np.uint64)),
+        ("decision_time_ms", np.array([0, 5000], dtype=np.int64)),
+        ("features", np.array([[1, 1], [1, 1], [1, 1]], dtype=bool)),
+        ("features", np.array([[1, 1], [1, 1], [1, 1]], dtype=complex)),
+        ("features", np.array([[1, 1], [1, 1], [1, 1]], dtype=object)),
+        ("features", np.array([[1.0, -1.0], [1.0, 1.0], [1.0, 1.0]])),
+        ("features", np.array([[1.0, np.inf], [1.0, 1.0], [1.0, 1.0]])),
+        ("features", np.ones((3, 1))),
+    ],
+)
+def test_cusum_requires_exact_clock_and_real_feature_arrays(field, replacement):
+    data = {
+        "feature_names": ("return_5s_bps", "realized_volatility_60s_bps"),
+        "features": np.ones((3, 2)),
+        "decision_time_ms": np.array([0, 5000, 10000], dtype=np.int64),
+        "rows": 3,
+    }
+    with pytest.raises(ValueError, match="CUSUM"):
+        causal_cusum_event_mask(
+            SimpleNamespace(**(data | {field: replacement})),
+            volatility_multiplier=1.0,
+            minimum_threshold_bps=1.0,
+        )
+
+
+def test_cusum_rejects_unrepresentable_threshold_and_keeps_empty_population():
+    dataset, _ = _dataset(8)
+    with pytest.raises(ValueError, match="non-finite"):
+        causal_cusum_event_mask(
+            dataset, volatility_multiplier=1e308, minimum_threshold_bps=1.0
+        )
+    data = SimpleNamespace(
+        feature_names=("return_5s_bps", "realized_volatility_60s_bps"),
+        features=np.empty((0, 2)),
+        decision_time_ms=np.empty(0, dtype=np.int64),
+        rows=0,
+    )
+    assert (
+        causal_cusum_event_mask(
+            data, volatility_multiplier=1.0, minimum_threshold_bps=1.0
+        ).size
+        == 0
+    )
+
+
+def test_gross_midpoint_widens_only_unrepresentable_low_precision_return():
+    dataset, _ = _dataset(3)
+    entry_bid = np.full(3, 0.001, dtype=np.float16)
+    entry_ask = np.full(3, 0.002, dtype=np.float16)
+    exit_bid = np.full(3, 1000.0, dtype=np.float16)
+    exit_ask = np.full(3, 1001.0, dtype=np.float16)
+    modified = replace(
+        dataset,
+        entry_bid_price=entry_bid,
+        entry_ask_price=entry_ask,
+        fixed_exit_bid_price=exit_bid,
+        fixed_exit_ask_price=exit_ask,
+    )
+    result = gross_midpoint_log_returns_bps(modified)
+    assert result.dtype == np.float64
+    assert np.all(np.isfinite(result))
+    expected = (
+        np.log(1000.5 / float((entry_bid[0] + entry_ask[0]) / np.float16(2.0)))
+        * 10000.0
+    )
+    np.testing.assert_allclose(result, expected, rtol=1e-12)
+
+
+def test_gross_midpoint_helper_rejects_nonpositive_result():
+    with pytest.raises(ValueError, match="midpoint is not representable"):
+        architecture._execution_midpoint(np.array([-2.0]), np.array([-1.0]))
