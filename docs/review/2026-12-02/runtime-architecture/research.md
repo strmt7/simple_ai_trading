@@ -1078,3 +1078,14 @@ the normalization behavior of other historical callers. Compare exact
 admission outcomes and synthetic timing before publication.
 
 [Python 3.11 re fullmatch](https://docs.python.org/3.11/library/re.html#re.Pattern.fullmatch)
+
+## Fixed tuning population scalar optimization, reviewed 2026-12-05
+
+SciPy's bounded scalar optimizer takes a one-variable scalar objective
+and finite fixed bounds. The retained temperature objective can close
+over the previously admitted tuning outcome and probability vectors.
+Validate their native values and shape once before optimizing, retain
+the registered bounds, tolerance, clipping and loss arithmetic, and
+compare ordinary generated calibration and score identities.
+
+[SciPy minimize_scalar](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize_scalar.html)

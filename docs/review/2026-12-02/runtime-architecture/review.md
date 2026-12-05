@@ -11866,3 +11866,26 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `54d318512263c645ca51f6e1429c3f171d9a747e67e7db711fb6b7cde6633c2c` |
 | Source distribution | `9cfd6fd689e1b1a6d1e40c88b0e780f01b6f52d45228febb7535fa9f1a322b33` |
 | Wheel built from source distribution | `9920098f0907083aeb44eb3a992fcdd8adbf627cd7fd975e679c8a1534cd9b28` |
+
+## Share native price discovery binary forecast admission and proper scores
+
+Admit aligned finite native binary outcomes and positive-class probabilities in [0,1] before clipping or calibration. Retain legitimate boolean outcome arrays and reject coercive or invalid probability arrays. Validate the fixed tuning population once before scalar temperature optimization, and compute per-row proper scores without a redundant aggregate log loss. Preserve exact generated ordinary calibration and metric outputs. Generated calibration, metrics and loss rows retain exact digest 8732637063b718c0cc84660499ee5ac033f931aa9be9dc395fc6f8aa46b5c56d. Three software-only samples per implementation on 100,000 generated rows: temperature median 66.379 to 67.543 ms, traced peak 4,808,072 to 4,808,192 bytes; metrics median 1032.058 to 1001.782 ms, traced peak 5,102,591 to 5,102,647 bytes.
+The temperature samples do not establish a runtime speedup; the structural validation reuse and exact results are the qualification. Initial scratch-only failures were isolated to the absent read-only implementation artifact path; rerun with the exact retained file available. The final source receipt covers all selected cases.
+
+The prior source failed 8 of 13 selected regressions. Source passed
+all 302 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 280 supported cases without failures, skips or errors.
+All 21 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `fd1efb0e4583005070a18d952b6f11e01199d331bc12248cb9b05e2d271901bb` |
+| Locked base JUnit | `4bf799c8887019fcbe6a8c81a6af52f7223c88a9dcc01bcb9b7247bbeec677f6` |
+| Installed base wheel JUnit | `ea539a96447341ecdcfe0937b09548f6d748ed8284eaf574d24ed13c5d631c66` |
+| Prior-source regression JUnit | `b3b7b43158c316027760e2a0bff4c439bc31a46b71d044a7a278bccf09de380a` |
+| Source distribution | `7455fe8f02389bb7ca348a1dbdf5107d8f0eb22bdee1ae1e23d26d424788735a` |
+| Wheel built from source distribution | `ff5998324fe54ad923c79b83157488e5dcfe07c75b8df3d9b117cf9438f68bd7` |
+| Synthetic software-only parity receipt | `7581f6404dd4b1bf1d986fd0f31e793cb81731a85b7a52c7ccb02dfb4a062452` |
+| Initial incomplete scratch fixture JUnit | `d8ecb9695ee81c56011f6887bb8f847d548adecc1c3082418cc16c72ee49ff9a` |

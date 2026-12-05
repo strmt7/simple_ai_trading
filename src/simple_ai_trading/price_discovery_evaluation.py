@@ -23,7 +23,7 @@ from .price_discovery_model import (
     ROUND72_SEED,
     PriceDiscoveryFoldPrediction,
     PriceDiscoveryPredictionRun,
-    binary_log_loss,
+    _admit_binary_forecasts,
 )
 from .price_discovery_spec import (
     HORIZONS_SECONDS,
@@ -72,11 +72,24 @@ def binary_loss_rows(
         ValueError: The outcome or probability contract is invalid.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    prediction = np.asarray(probability, dtype=np.float64)
-    binary_log_loss(truth, prediction)
-    if np.any((prediction < 0.0) | (prediction > 1.0)):
-        raise ValueError("Round 72 probabilities are outside [0,1]")
+    truth, prediction = _admit_binary_forecasts(
+        target, probability, label="Round 72 binary loss inputs are invalid"
+    )
+    return _binary_loss_rows_admitted(truth, prediction)
+
+
+def _binary_loss_rows_admitted(
+    truth: np.ndarray, prediction: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Compute per-row proper scores once on an admitted binary population.
+
+    Args:
+        truth: Aligned finite binary outcomes.
+        prediction: Aligned admitted positive-class probabilities.
+
+    Returns:
+        Per-row clipped log loss and unclipped Brier loss vectors.
+    """
     clipped = np.clip(
         prediction,
         _PROBABILITY_EPSILON,
@@ -274,9 +287,10 @@ def binary_predictive_metrics(
         ValueError: Outcomes or probabilities are invalid.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    prediction = np.asarray(probability, dtype=np.float64)
-    losses = binary_loss_rows(truth, prediction)
+    truth, prediction = _admit_binary_forecasts(
+        target, probability, label="Round 72 binary loss inputs are invalid"
+    )
+    losses = _binary_loss_rows_admitted(truth, prediction)
     positive = prediction >= 0.5
     prevalence = float(np.mean(truth))
     balanced = _balanced_accuracy(truth, positive)

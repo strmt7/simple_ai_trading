@@ -13,6 +13,7 @@ import lightgbm as lgb
 import numpy as np
 from scipy.optimize import minimize_scalar
 
+from .array_contract import _exact_float64_vector
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text as _canonical_json
 from .lightgbm_backend import (
@@ -537,39 +538,76 @@ def build_price_discovery_roles(
     return roles
 
 
+def _admit_binary_forecasts(
+    target: np.ndarray, probability: np.ndarray, *, label: str
+) -> tuple[np.ndarray, np.ndarray]:
+    """Admit exact aligned finite binary outcomes and positive probabilities.
+
+    Args:
+        target: Native real binary outcome vector or unmasked boolean vector.
+        probability: Native probability estimates within [0, 1].
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Aligned nonempty float64 outcome and probability vectors.
+
+    Raises:
+        ValueError: The vectors, binary outcomes or probabilities are invalid.
+    """
+    if (
+        isinstance(target, np.ndarray)
+        and target.ndim == 1
+        and target.dtype.kind == "b"
+        and not np.ma.is_masked(target)
+    ):
+        truth = np.asarray(target, dtype=np.float64)
+    else:
+        truth = _exact_float64_vector(target, label)
+    prediction = _exact_float64_vector(probability, label)
+    if (
+        not truth.size
+        or truth.shape != prediction.shape
+        or np.any((truth != 0.0) & (truth != 1.0))
+        or np.any((prediction < 0.0) | (prediction > 1.0))
+    ):
+        raise ValueError(label)
+    return truth, prediction
+
+
+def _binary_log_loss_admitted(truth: np.ndarray, probability: np.ndarray) -> float:
+    """Compute the unchanged clipped log loss on already admitted vectors.
+
+    Args:
+        truth: Aligned finite binary outcomes.
+        probability: Aligned admitted positive-class probabilities.
+
+    Returns:
+        Dimensionless mean negative log likelihood.
+    """
+    prediction = np.clip(probability, _PROBABILITY_EPSILON, 1.0 - _PROBABILITY_EPSILON)
+    return float(
+        -np.mean(truth * np.log(prediction) + (1.0 - truth) * np.log1p(-prediction))
+    )
+
+
 def binary_log_loss(target: np.ndarray, probability: np.ndarray) -> float:
     """Compute mean binary cross-entropy with the registered probability clipping.
 
     Args:
-        target: Nonempty aligned binary outcome vector.
-        probability: Positive-class estimates clipped to the registered epsilon
-            interval before computing the log loss.
+        target: Nonempty aligned native real or boolean binary outcome vector.
+        probability: Aligned native positive-class estimates in [0, 1]; exact
+            endpoints are clipped to the registered epsilon interval.
 
     Returns:
         Dimensionless mean negative log likelihood.
 
     Raises:
-        ValueError: Outcome or clipped prediction vectors are invalid.
+        ValueError: Outcome or probability vectors are invalid.
     """
-
-    truth = np.asarray(target, dtype=np.float64)
-    prediction = np.clip(
-        np.asarray(probability, dtype=np.float64),
-        _PROBABILITY_EPSILON,
-        1.0 - _PROBABILITY_EPSILON,
+    truth, prediction = _admit_binary_forecasts(
+        target, probability, label="binary log-loss inputs are invalid"
     )
-    if (
-        truth.ndim != 1
-        or truth.shape != prediction.shape
-        or len(truth) == 0
-        or not np.all(np.isfinite(truth))
-        or not np.all(np.isfinite(prediction))
-        or not np.all((truth == 0.0) | (truth == 1.0))
-    ):
-        raise ValueError("binary log-loss inputs are invalid")
-    return float(
-        -np.mean(truth * np.log(prediction) + (1.0 - truth) * np.log1p(-prediction))
-    )
+    return _binary_log_loss_admitted(truth, prediction)
 
 
 def _temperature_scale(probability: np.ndarray, temperature: float) -> np.ndarray:
@@ -607,11 +645,14 @@ def fit_binary_temperature(
         ValueError: Calibration vectors are invalid.
     """
 
-    raw = np.asarray(probability, dtype=np.float64)
-    truth = np.asarray(target, dtype=np.float64)
-    before = binary_log_loss(truth, raw)
+    truth, raw = _admit_binary_forecasts(
+        target, probability, label="binary log-loss inputs are invalid"
+    )
+    before = _binary_log_loss_admitted(truth, raw)
     result = minimize_scalar(
-        lambda value: binary_log_loss(truth, _temperature_scale(raw, float(value))),
+        lambda value: _binary_log_loss_admitted(
+            truth, _temperature_scale(raw, float(value))
+        ),
         bounds=(0.25, 4.0),
         method="bounded",
         options={"xatol": 1e-6},

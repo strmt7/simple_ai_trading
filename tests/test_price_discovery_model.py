@@ -161,3 +161,61 @@ def test_round72_real_lightgbm_fold_serializes_and_reloads_identically() -> None
         assert prediction.reload_max_absolute_prediction_difference <= 1e-12
         assert prediction.profitability_claim is False
         assert prediction.trading_authority is False
+
+
+@pytest.mark.parametrize(
+    "target,probability",
+    [
+        (np.array(["1", "0"]), np.array([0.8, 0.2])),
+        (np.array([2, 0]), np.array([0.8, 0.2])),
+        (np.ma.array([1, 0], mask=[True, False]), np.array([0.8, 0.2])),
+        (np.array([1, 0]), np.array(["0.8", "0.2"])),
+        (np.array([1, 0]), np.array([True, False])),
+        (np.array([1, 0]), np.array([np.inf, 0.2])),
+        (np.array([1, 0]), np.array([np.nan, 0.2])),
+        (np.array([1, 0]), np.array([1.1, 0.2])),
+        (np.array([1, 0]), np.array([-0.1, 0.2])),
+        (np.array([1, 0]), np.array([[0.8], [0.2]])),
+        (np.array([1, 0]), np.array([0.8])),
+        (np.array([]), np.array([])),
+    ],
+)
+def test_price_discovery_binary_forecasts_require_native_aligned_population(
+    target, probability
+):
+    from simple_ai_trading.price_discovery_evaluation import (
+        binary_loss_rows,
+        binary_predictive_metrics,
+    )
+
+    for fn in (binary_log_loss, binary_loss_rows, binary_predictive_metrics):
+        with pytest.raises(ValueError, match="binary.*inputs"):
+            fn(target, probability)
+    with pytest.raises(ValueError, match="binary log-loss inputs"):
+        fit_binary_temperature(probability, target)
+
+
+def test_price_discovery_binary_forecast_admission_is_shared_and_once(monkeypatch):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading import price_discovery_model as model
+
+    labels = np.array([True, False, True, False, True, False])
+    probabilities = np.array([1.0, 0.0, 0.8, 0.4, 0.65, 0.55])
+    original = model._admit_binary_forecasts
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    expected = fit_binary_temperature(probabilities, labels.astype(np.float64))
+    monkeypatch.setattr(model, "_admit_binary_forecasts", counted)
+    assert fit_binary_temperature(probabilities, labels) == expected
+    assert calls == [1]
+    calls.clear()
+    monkeypatch.setattr(evaluation, "_admit_binary_forecasts", counted)
+    metrics = evaluation.binary_predictive_metrics(labels, probabilities)
+    assert calls == [1]
+    assert metrics["log_loss"] == binary_log_loss(
+        labels.astype(np.float64), probabilities
+    )
