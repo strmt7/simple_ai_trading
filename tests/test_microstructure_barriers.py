@@ -368,3 +368,130 @@ def test_database_wrapper_separates_base_fill_from_protection_gap_stress() -> No
     assert targets.stress_long_net_bps[0] < 0.0
     assert targets.trading_authority is False
     assert targets.summary()["stress"]["long_outcomes"]["protection_gap_stop"] == 1
+
+
+def _aligned_barrier_targets(dataset):
+    from simple_ai_trading.microstructure_barriers import (
+        ADAPTIVE_BARRIER_SCHEMA_VERSION,
+        ADAPTIVE_BARRIER_TARGET_MODE,
+        AdaptiveBarrierTargets,
+    )
+
+    n = dataset.rows
+    valid = np.array([True, False, True])
+    pnl = np.array([1.0, np.nan, -1.0])
+    exits = dataset.long_exit_time_ms.copy()
+    exits[~valid] = -1
+    outcomes = np.array([0, -1, 1], dtype=np.int8)
+    return AdaptiveBarrierTargets(
+        schema_version=ADAPTIVE_BARRIER_SCHEMA_VERSION,
+        target_mode=ADAPTIVE_BARRIER_TARGET_MODE,
+        spec=_spec(),
+        source_indexes=np.arange(n, dtype=np.int64),
+        valid=valid,
+        stop_barrier_bps=np.full(n, 18.0),
+        take_barrier_bps=np.full(n, 27.0),
+        base_long_net_bps=pnl.copy(),
+        base_short_net_bps=pnl.copy(),
+        base_long_exit_time_ms=exits.copy(),
+        base_short_exit_time_ms=exits.copy(),
+        base_long_outcome=outcomes.copy(),
+        base_short_outcome=outcomes.copy(),
+        stress_long_net_bps=pnl.copy(),
+        stress_short_net_bps=pnl.copy(),
+        stress_long_exit_time_ms=exits.copy(),
+        stress_short_exit_time_ms=exits.copy(),
+        stress_long_outcome=outcomes.copy(),
+        stress_short_outcome=outcomes.copy(),
+    )
+
+
+@pytest.mark.parametrize(
+    "indexes",
+    [
+        np.array([0.0, 1.2, 2.0]),
+        np.array([0, 2, 1], dtype=np.uint64),
+        np.array([0, 1, 2**63], dtype=np.uint64),
+        np.array([-1, 0, 1]),
+        np.array([0, 0, 1]),
+        np.array([], dtype=np.int64),
+        np.array([[0, 1, 2]]),
+        [0, 1, 2],
+    ],
+)
+def test_adaptive_source_indexes_are_admitted_before_conversion_or_warehouse_access(
+    indexes,
+):
+    dataset = _dataset()
+    with pytest.raises(ValueError, match="source indexes"):
+        volatility_scaled_barriers(dataset, indexes, _spec())
+    with pytest.raises(ValueError, match="source indexes"):
+        build_adaptive_barrier_targets(None, dataset, indexes, _spec())
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("source_indexes", np.array([0.0, 1.2, 2.0])),
+        ("source_indexes", np.array([0, 2, 1], dtype=np.uint64)),
+        ("valid", np.array([1, 0, 1])),
+        ("valid", np.array([False, False, False])),
+        ("valid", [True, False, True]),
+        ("stop_barrier_bps", np.array([-1.0, 18.0, 18.0])),
+        ("stop_barrier_bps", np.array([0.0, 18.0, 18.0])),
+        ("stop_barrier_bps", np.array([True, True, True])),
+        ("take_barrier_bps", np.array([100.0, 100.0])),
+        ("take_barrier_bps", np.array([15.0, 27.0, 27.0])),
+        ("base_long_net_bps", np.array([1.0, np.inf, -1.0])),
+        ("base_long_net_bps", np.array([1.0, 0.0, -1.0])),
+        ("base_long_net_bps", np.array([np.inf, np.nan, -1.0])),
+        ("base_long_net_bps", np.array([[1.0], [np.nan], [-1.0]])),
+        ("base_long_exit_time_ms", np.array([900750.0, -1.0, 910750.0])),
+        (
+            "base_long_exit_time_ms",
+            np.array([900750, 2**64 - 1, 910750], dtype=np.uint64),
+        ),
+        ("base_long_exit_time_ms", np.array([900751, -1, 910750])),
+        ("base_long_exit_time_ms", np.array([900750, 0, 910750])),
+        ("base_long_outcome", np.array([0.0, -1.0, 1.0])),
+        ("base_long_outcome", np.array([8, -1, 1])),
+        ("base_long_outcome", np.array([0, 0, 1])),
+        ("trading_authority", 0),
+        ("profitability_claim", None),
+        ("leverage_applied", True),
+        ("spec", _spec(horizon_seconds=60)),
+        ("spec", None),
+    ],
+)
+def test_adaptive_target_arrays_reject_inconsistent_typed_evidence(field, value):
+    from dataclasses import replace
+    from simple_ai_trading.microstructure_barriers import (
+        validate_adaptive_barrier_targets,
+    )
+
+    dataset = _dataset()
+    with pytest.raises(ValueError, match="adaptive barrier"):
+        validate_adaptive_barrier_targets(
+            dataset, replace(_aligned_barrier_targets(dataset), **{field: value})
+        )
+
+
+def test_adaptive_target_arrays_preserve_valid_exact_integer_widths_and_invalid_sentinels():
+    from dataclasses import replace
+    from simple_ai_trading.microstructure_barriers import (
+        validate_adaptive_barrier_targets,
+    )
+
+    dataset = _dataset()
+    targets = _aligned_barrier_targets(dataset)
+    validate_adaptive_barrier_targets(dataset, targets)
+    validate_adaptive_barrier_targets(
+        dataset,
+        replace(
+            targets,
+            source_indexes=targets.source_indexes.astype(np.uint32),
+            base_long_outcome=targets.base_long_outcome.astype(np.int16),
+        ),
+    )
+    assert targets.valid_rows == 2
+    np.testing.assert_array_equal(targets.source_indexes, np.arange(3))

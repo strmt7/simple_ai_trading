@@ -365,6 +365,12 @@ Repeat the instrumented validation count, exact sparse source and exit
 identity, selected result digest and disposable runtime measurements.
 [Prepared trace verification](review/2026-12-02/runtime-architecture/review.md#reuse-prepared-synthetic-barrier-traces-across-threshold-selection)
 
+Adaptive barrier target admission requires ordered native indexes,
+aligned typed outcomes, real positive barriers and exact invalid-row
+sentinels. Repeat bad shapes, clocks, authority flags and mismatch
+with the selected dataset horizon.
+[Barrier array verification](review/2026-12-02/runtime-architecture/review.md#validate-exact-adaptive-barrier-target-arrays)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

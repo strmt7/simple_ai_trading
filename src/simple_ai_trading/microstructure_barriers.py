@@ -187,6 +187,20 @@ def _finite_quantiles(values: np.ndarray) -> dict[str, float]:
     }
 
 
+def _barrier_source_indexes(values: np.ndarray, rows: int) -> np.ndarray:
+    if (
+        not isinstance(values, np.ndarray)
+        or values.ndim != 1
+        or values.size == 0
+        or values.dtype.kind not in "iu"
+        or int(values[0]) < 0
+        or int(values[-1]) >= rows
+        or np.any(values[1:] <= values[:-1])
+    ):
+        raise ValueError("adaptive barrier source indexes are invalid")
+    return values.astype(np.int64, copy=False)
+
+
 def volatility_scaled_barriers(
     dataset: MicrostructureDataset,
     source_indexes: np.ndarray,
@@ -195,15 +209,8 @@ def volatility_scaled_barriers(
     """Convert a causal per-second volatility estimate into bounded path barriers."""
 
     validate_microstructure_dataset(dataset)
-    indexes = np.asarray(source_indexes, dtype=np.int64)
-    if (
-        indexes.ndim != 1
-        or indexes.size == 0
-        or np.any(np.diff(indexes) <= 0)
-        or indexes[0] < 0
-        or indexes[-1] >= dataset.rows
-        or dataset.horizon_seconds != spec.horizon_seconds
-    ):
+    indexes = _barrier_source_indexes(source_indexes, dataset.rows)
+    if dataset.horizon_seconds != spec.horizon_seconds:
         raise ValueError("adaptive barrier source indexes are invalid")
     try:
         feature_index = dataset.feature_names.index(spec.volatility_feature_name)
@@ -637,7 +644,7 @@ def build_adaptive_barrier_targets(
     """Build base and adverse-stress targets without loading the full path at once."""
 
     validate_microstructure_dataset(dataset)
-    indexes = np.asarray(source_indexes, dtype=np.int64)
+    indexes = _barrier_source_indexes(source_indexes, dataset.rows)
     stop, take = volatility_scaled_barriers(dataset, indexes, spec)
     rows = len(indexes)
     base = list(_empty_targets(rows))
@@ -779,73 +786,91 @@ def validate_adaptive_barrier_targets(
     if (
         targets.schema_version != ADAPTIVE_BARRIER_SCHEMA_VERSION
         or targets.target_mode != ADAPTIVE_BARRIER_TARGET_MODE
-        or targets.trading_authority
-        or targets.execution_claim
-        or targets.profitability_claim
-        or targets.portfolio_claim
-        or targets.leverage_applied
+        or any(
+            getattr(targets, name) is not False
+            for name in (
+                "trading_authority",
+                "execution_claim",
+                "profitability_claim",
+                "portfolio_claim",
+                "leverage_applied",
+            )
+        )
+        or not isinstance(targets.spec, AdaptiveBarrierSpec)
+        or type(targets.spec.horizon_seconds) is not int
+        or targets.spec.horizon_seconds != dataset.horizon_seconds
     ):
         raise ValueError("adaptive barrier target authority contract is invalid")
-    rows = targets.rows
-    arrays = (
-        targets.valid,
-        targets.stop_barrier_bps,
-        targets.take_barrier_bps,
+    indexes = _barrier_source_indexes(targets.source_indexes, dataset.rows)
+    shape = indexes.shape
+    valid = targets.valid
+    barriers = (targets.stop_barrier_bps, targets.take_barrier_bps)
+    pnl = (
         targets.base_long_net_bps,
         targets.base_short_net_bps,
-        targets.base_long_exit_time_ms,
-        targets.base_short_exit_time_ms,
-        targets.base_long_outcome,
-        targets.base_short_outcome,
         targets.stress_long_net_bps,
         targets.stress_short_net_bps,
+    )
+    exits = (
+        targets.base_long_exit_time_ms,
+        targets.base_short_exit_time_ms,
         targets.stress_long_exit_time_ms,
         targets.stress_short_exit_time_ms,
+    )
+    outcomes = (
+        targets.base_long_outcome,
+        targets.base_short_outcome,
         targets.stress_long_outcome,
         targets.stress_short_outcome,
     )
-    if rows <= 0 or any(len(values) != rows for values in arrays):
-        raise ValueError("adaptive barrier target arrays are inconsistent")
-    indexes = np.asarray(targets.source_indexes, dtype=np.int64)
-    valid = np.asarray(targets.valid, dtype=bool)
     if (
-        indexes[0] < 0
-        or indexes[-1] >= dataset.rows
-        or np.any(np.diff(indexes) <= 0)
-        or not np.any(valid)
-        or np.any(~np.isfinite(targets.stop_barrier_bps))
-        or np.any(~np.isfinite(targets.take_barrier_bps))
+        not isinstance(valid, np.ndarray)
+        or valid.dtype.kind != "b"
+        or valid.shape != shape
+        or any(
+            not isinstance(values, np.ndarray)
+            or values.shape != shape
+            or values.dtype.kind not in "fiu"
+            for values in (*barriers, *pnl)
+        )
+        or any(
+            not isinstance(values, np.ndarray)
+            or values.shape != shape
+            or values.dtype.kind not in "iu"
+            for values in (*exits, *outcomes)
+        )
+    ):
+        raise ValueError("adaptive barrier target arrays are inconsistent")
+    if (
+        not np.any(valid)
+        or any(not np.all(np.isfinite(values)) for values in barriers)
+        or np.any(targets.stop_barrier_bps <= 0.0)
         or np.any(targets.take_barrier_bps <= targets.stop_barrier_bps)
     ):
         raise ValueError("adaptive barrier indexes or barriers are invalid")
-    for values in (
-        targets.base_long_net_bps,
-        targets.base_short_net_bps,
-        targets.stress_long_net_bps,
-        targets.stress_short_net_bps,
-    ):
-        if np.any(~np.isfinite(values[valid])) or np.any(np.isfinite(values[~valid])):
+    invalid = ~valid
+    for values in pnl:
+        if np.any(~np.isfinite(values[valid])) or np.any(~np.isnan(values[invalid])):
             raise ValueError("adaptive barrier target validity mask differs from PnL")
-    earliest = dataset.decision_time_ms[indexes[valid]] + dataset.total_latency_ms
+    earliest = (
+        dataset.decision_time_ms[indexes[valid]].astype(np.int64, copy=False)
+        + dataset.total_latency_ms
+    )
     latest = earliest + targets.spec.horizon_seconds * 1_000
-    for values in (
-        targets.base_long_exit_time_ms,
-        targets.base_short_exit_time_ms,
-        targets.stress_long_exit_time_ms,
-        targets.stress_short_exit_time_ms,
-    ):
-        if np.any(values[valid] < earliest) or np.any(values[valid] > latest):
+    for values in exits:
+        if (
+            values.dtype.kind == "u"
+            and int(values.max(initial=0)) > np.iinfo(np.int64).max
+        ):
             raise ValueError("adaptive barrier exit time is outside the lifecycle")
-        if np.any(values[~valid] != -1):
+        clocks = values.astype(np.int64, copy=False)
+        if np.any(clocks[valid] < earliest) or np.any(clocks[valid] > latest):
+            raise ValueError("adaptive barrier exit time is outside the lifecycle")
+        if np.any(clocks[invalid] != -1):
             raise ValueError("adaptive barrier invalid rows carry exit times")
-    for values in (
-        targets.base_long_outcome,
-        targets.base_short_outcome,
-        targets.stress_long_outcome,
-        targets.stress_short_outcome,
-    ):
+    for values in outcomes:
         if np.any(~np.isin(values[valid], tuple(_OUTCOME_NAMES))) or np.any(
-            values[~valid] != -1
+            values[invalid] != -1
         ):
             raise ValueError("adaptive barrier outcomes are invalid")
 

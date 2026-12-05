@@ -7630,3 +7630,35 @@ All 50 changed executable application lines had coverage and all
 | Source distribution | `2935d225f068b4face1d75e4ca527f5aa97c374c1ce55ecdef8bc93e1cdfc47a` |
 | Wheel built from source distribution | `5b328f457ad56c74171e9236798772b5cced03ef9b03df37f99a74bf6cee44f9` |
 | Exact synthetic selection and timing comparison | `47185029b4996d276d0f13def931bc3cc59a3d3f728b0b5650d352fbb1a39b98` |
+
+## Validate exact adaptive barrier target arrays
+
+Both source-index entry points require an actual ordered integer
+array, bounded to the selected causal dataset. The outcome validator
+uses the same exact index admission, boolean validity masks, aligned
+real numerical values and exact integer clocks and outcome codes.
+Invalid rows must retain the original NaN and minus-one sentinels.
+Valid rows require finite outcomes, positive ordered barriers and
+safe lifecycle clocks. The source horizon must match the typed
+adaptive specification; all research-only authority flags are exact.
+
+Disposable outcomes with valid narrow integer widths and explicit
+invalid sentinels remain accepted without changing their identities.
+
+The preceding source failed 16 of 35 selected regression cases.
+Source passed 288 of 290 selected cases, with 2 DirectML
+backend skips on this CPU host. Locked Python 3.11 and installed
+Python 3.14 base each passed all 170 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 33 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1690963f53a9e79e823b5578832121086dccc98ad4171112dc0d79e7ea60b6e9` |
+| Locked base JUnit | `211ca6465d58d8500969bcce1386a147bd37642a03a9b207665904f35116f190` |
+| Installed base wheel JUnit | `5c90c50307a327d577ca6b6462012004d0a9702f8881bfd5b080d8b40a483426` |
+| Prior-source regression JUnit | `5a102a2517ed813e16f37d646296feabf29a9a316945f47d77c3ffbca7d48b57` |
+| Source distribution | `ff40c7e0867a43411a0e0978a150c9f27045ed48689806d9b7535e0274e9b39a` |
+| Wheel built from source distribution | `44cde46b30aaf6f40b3500b95bdd06d500fbe5656c5bf64a1a00349c17ef75fa` |

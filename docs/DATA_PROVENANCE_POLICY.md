@@ -708,6 +708,11 @@ Research policy scalar settings and risk controls require finite real
 values and exact nonnegative day and count identities. Do not qualify
 a threshold, penalty or evidence count through text or boolean coercion.
 
+Adaptive barrier outcomes bind exact ordered source indexes and matching
+lifecycle horizon. Invalid rows retain NaN PnL and minus-one clock and
+outcome sentinels; valid rows contain finite outcomes, positive ordered
+barriers and exact representable lifecycle clocks.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
