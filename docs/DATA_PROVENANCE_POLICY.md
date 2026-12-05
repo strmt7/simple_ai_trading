@@ -762,6 +762,11 @@ minimum-support identities with a representable next-day boundary.
 The causal event mask is boolean; the same exact lifecycle purge
 applies to each admitted contiguous role.
 
+Walk-forward recency weights require aligned, exact and ordered source
+row and clock identities. Source weights and optional half-life are finite
+real values. Reject decay or normalized float32 underflow rather than
+silently removing observations from training.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

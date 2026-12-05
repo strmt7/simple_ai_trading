@@ -337,3 +337,84 @@ def test_walkforward_role_slices_match_exact_original_masks():
             & (dataset.short_exit_time_ms < end * DAY_MS)
         )
         np.testing.assert_array_equal(getattr(plan, field), expected)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("indexes", np.array([0.0, 1.0, 2.0])),
+        ("indexes", np.array([0, 2, 1], dtype=np.uint64)),
+        ("indexes", np.array([-1, 0, 1])),
+        ("indexes", np.array([0, 1, 2**63], dtype=np.uint64)),
+        ("indexes", np.array([0, 0, 1])),
+        ("indexes", np.array([], dtype=np.int64)),
+        ("uniqueness", np.array([True, True, True])),
+        ("uniqueness", np.array(["1", "1", "1"])),
+        ("uniqueness", np.array([1, 1, 1], dtype=object)),
+        ("uniqueness", np.array([1, 0, 1])),
+        ("uniqueness", np.array([1, 2, np.inf])),
+        ("uniqueness", np.array([1, 2])),
+        ("half_life_days", True),
+        ("half_life_days", "3"),
+        ("half_life_days", 0.5),
+        ("half_life_days", np.inf),
+        ("half_life_days", 10**400),
+    ],
+)
+def test_recency_weights_require_exact_indexes_and_real_positive_weights(field, value):
+    dataset, _ = _dataset()
+    kwargs = {
+        "indexes": np.array([0, 1, 2], dtype=np.int64),
+        "uniqueness": np.ones(3),
+        "half_life_days": 3.0,
+    }
+    with pytest.raises(ValueError, match="walk-forward"):
+        recency_weighted_uniqueness(dataset, **(kwargs | {field: value}))
+
+
+def test_recency_weights_reject_invalid_source_clock_vectors_and_underflow():
+    dataset, _ = _dataset()
+    indexes = np.array([0, 1, 2], dtype=np.int64)
+    with pytest.raises(ValueError, match="uniqueness weights"):
+        recency_weighted_uniqueness(
+            replace(dataset, decision_time_ms=dataset.decision_time_ms.astype(float)),
+            indexes,
+            np.ones(3),
+            half_life_days=3.0,
+        )
+    extreme = dataset.decision_time_ms.copy()
+    extreme[1:] += 10_000 * DAY_MS
+    with pytest.raises(ValueError, match="recency weights are not representable"):
+        recency_weighted_uniqueness(
+            replace(dataset, decision_time_ms=extreme),
+            indexes,
+            np.ones(3),
+            half_life_days=1.0,
+        )
+    with pytest.raises(ValueError, match="normalized weights are not representable"):
+        recency_weighted_uniqueness(
+            dataset, indexes, np.array([1e-150, 1.0, 1.0]), half_life_days=None
+        )
+
+
+def test_recency_weights_preserve_valid_integer_width_and_normalize_large_finite_baseline():
+    dataset, _ = _dataset()
+    indexes = np.array([0, 1, 2], dtype=np.int64)
+    weights = recency_weighted_uniqueness(
+        dataset, indexes, np.array([1.0, 2.0, 3.0]), half_life_days=3.0
+    )
+    np.testing.assert_array_equal(
+        weights,
+        recency_weighted_uniqueness(
+            dataset,
+            indexes.astype(np.uint16),
+            np.array([1.0, 2.0, 3.0]),
+            half_life_days=np.float32(3.0),
+        ),
+    )
+    np.testing.assert_array_equal(
+        recency_weighted_uniqueness(
+            dataset, indexes, np.full(3, 1e308), half_life_days=None
+        ),
+        np.ones(3, dtype=np.float32),
+    )

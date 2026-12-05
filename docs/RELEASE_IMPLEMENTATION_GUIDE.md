@@ -460,6 +460,11 @@ Repeat malformed clocks, boundary overflow and exact sparse-mask
 parity before any fitting.
 [Walk-forward planning verification](review/2026-12-02/runtime-architecture/review.md#qualify-native-walk-forward-day-planning-and-role-slices)
 
+Walk-forward recency weighting admits exact ordered source identities and
+positive finite training weights. Repeat wide integer, extreme finite
+normalization and underflow rejection cases before fitting.
+[Recency weighting verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-walk-forward-recency-weighting)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

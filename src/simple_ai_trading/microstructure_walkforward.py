@@ -8,7 +8,12 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from .microstructure_architecture import GrossActionScoreBatch
+from .microstructure_architecture import (
+    GrossActionScoreBatch,
+    _exact_index_clock_vector,
+    _finite_mean,
+    _gross_real_vector,
+)
 from .microstructure_features import (
     MicrostructureDataset,
     _dataset_real_scalar,
@@ -330,32 +335,37 @@ def recency_weighted_uniqueness(
     Raises:
         ValueError: Weights or recency setting are invalid.
     """
-    selected = np.asarray(indexes, dtype=np.int64)
-    base = np.asarray(uniqueness, dtype=np.float64)
+    label = "walk-forward uniqueness weights are invalid"
+    selected = _exact_index_clock_vector(indexes, label)
+    base = _gross_real_vector(uniqueness, label)
+    times = _exact_index_clock_vector(dataset.decision_time_ms, label)
     if (
-        selected.ndim != 1
+        len(times) != dataset.rows
+        or np.any(times[1:] <= times[:-1])
         or base.shape != selected.shape
         or selected.size == 0
+        or selected[-1] >= len(times)
+        or np.any(selected[1:] <= selected[:-1])
         or np.any(base <= 0.0)
-        or not np.all(np.isfinite(base))
     ):
-        raise ValueError("walk-forward uniqueness weights are invalid")
+        raise ValueError(label)
     if half_life_days is None:
         output = base
     else:
-        half_life = float(half_life_days)
-        if not math.isfinite(half_life) or half_life < 1.0:
+        half_life = _dataset_real_scalar(half_life_days, "walk-forward half-life")
+        if half_life < 1.0:
             raise ValueError("walk-forward half-life is invalid")
-        age_days = (
-            int(np.max(dataset.decision_time_ms[selected]))
-            - dataset.decision_time_ms[selected]
-        ) / _DAY_MS
-        output = base * np.exp2(-age_days / half_life)
-    mean = float(np.mean(output))
-    if not math.isfinite(mean) or mean <= 0.0:
-        raise ValueError("walk-forward recency weights are non-finite")
-    normalized = output / mean
-    return normalized.astype(np.float32)
+        age_days = (int(times[selected[-1]]) - times[selected]) / _DAY_MS
+        with np.errstate(under="ignore"):
+            output = base * np.exp2(-age_days / half_life)
+    if np.any(output <= 0.0):
+        raise ValueError("walk-forward recency weights are not representable")
+    mean = _finite_mean(output)
+    with np.errstate(under="ignore", over="ignore", invalid="ignore"):
+        normalized = (output / mean).astype(np.float32)
+    if not np.all(np.isfinite(normalized)) or np.any(normalized <= 0.0):
+        raise ValueError("walk-forward normalized weights are not representable")
+    return normalized
 
 
 def _empty_trace() -> ActionTrace:

@@ -8173,3 +8173,27 @@ coverage and all 636 source and wheel application modules matched.
 | Prior-source regression JUnit | `54dd66533f75c138f80ec4387246edbf86af3d9cd561ef229925d2f7e87beac0` |
 | Source distribution | `569522023a46c25315f1b7003708feacccc7cc285f203584349b71779d6ec63d` |
 | Wheel built from source distribution | `abac9b0aa7ed84618f80376b2b5d675eb586d1278123d05c5dba43b984e4eb1b` |
+
+## Qualify exact walk forward recency weighting
+
+The weighting boundary rejects lossy source row and clock conversion,
+unordered or out-of-range identities, non-real or nonpositive weights,
+and invalid half-life values. Decay and normalized float32 weights must
+remain strictly positive and finite. Shared stable finite mean
+normalization preserves ordinary results and supports extreme finite
+baseline weights without overflowing an intermediate sum.
+
+The prior source failed 13 of 19 selected regressions. Source passed
+all 223 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 80 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `67c26bcf4c8ae4c82da2808502b02af638a4f6e0a10b2431ff681f06326332bd` |
+| Locked base JUnit | `8821d8970d8b1939176b3b60b768b32fc1541f543c42a8c775bc214c8ea0b1e1` |
+| Installed base wheel JUnit | `7118718d0f39491018a155063f3989f011bc388be4e5a1d79f99f9f146f9fb11` |
+| Prior-source regression JUnit | `8c0e8a927e991e07215906812a25e2d2885a08f6bf0024af570595bf3c6dbc7e` |
+| Source distribution | `0551ad842d0892f65fe7ff81e6aa0da6b0f2f269f027848182ff5fa182622d1e` |
+| Wheel built from source distribution | `785471d5b273d355a0b908759b5993ce7e489444c795118fddb121b8f8e199f1` |
