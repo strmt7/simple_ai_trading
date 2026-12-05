@@ -1194,3 +1194,19 @@ failed-case identities matched the prior checkpoint.
 | Combined JUnit | `4894d521287889dac0880d342ee191194ac1e6482bec9235f2ac71030b1c60b6` |
 | Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `e0b229f26977daf5bc8fc337c86272acdbe5e89376c60b142832cbae4d0a1b1b` |
+
+## CPU verification after status terminal ranking and API budget
+
+Source Python 3.13 at
+`0a484738845ce6656feb9c6d2fe8e198f5e188bc`
+completed 14,110 cases across 1,027 test paths and nine groups:
+14,022 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The selected path set adds the operator-status
+and API-budget contract test files. All eight failed-case identities
+matched the preceding checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `11152b96b73a3eb88696979b276a28d158c0044063f13c96c60311a963b9fe1e` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `f2c1a586c291fc73758101b8e5a1c20035d9356e24139928dbb6473264333572` |

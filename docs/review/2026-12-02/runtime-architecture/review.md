@@ -6420,3 +6420,83 @@ using disposable SQLite files and fake observations only.
 | Source distribution | `05e8310ae4266e6dd19778c0f543cdd90b9d757c258697f0272b03e7c94b7917` |
 | Wheel built from source distribution | `a52dbf6c4d4a58f4a67d5fdfd24d28e258051877846b1cb67ae18f5cd3695aeb` |
 | Prior-source regression JUnit | `41d1e7de2975c7948045fc5845b91e4ba512fba1c993d70a62852771b920fb88` |
+
+## Qualify exact execution observations before a simulated fill
+
+The existing adverse fill model retains its valid basis-point formulas,
+causal daily-volume preference and bar-volume fallback. Native trade
+counts are admitted as exact nonnegative integers, without losing
+identity above the binary64 exact-integer range.
+[Binance Spot market-data documentation](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)
+identifies the reported trade count and both volume units. Unusable
+optional volume or an unrepresentable derived quote notional retains
+the existing unavailable-volume fallback, not an observed zero.
+A large finite price range computes its midpoint without overflowing.
+
+Validate the immutable execution assumptions once at construction:
+finite nonnegative spread and component costs, exact nonnegative
+latency and a liquidity haircut between zero and one. Admit an exact
+buy or sell direction and finite quote notional. The magnitude retains
+the existing signed-notional compatibility. If the daily executable
+volume underflows, use the existing bar-volume fallback. A nonfinite
+total cost is invalid; a nonpositive or unrepresentable fill price uses
+the unavailable-price sentinel. An already-open replay position cannot
+apply an unavailable exit price to cash. The buy/hold and label
+comparators retain their existing treatment of an impossible fill.
+
+Local synthetic comparisons used seven alternating 20,000-call
+batches with identical finite result fields. The median row-assumption
+calculation changed from 5.095 to 4.914 microseconds. A fill with
+reused validated assumptions changed from 1.596 to 1.839 microseconds.
+Validating the immutable record once avoided the much larger overhead
+of re-parsing every cost component at every fill. These are local
+calculation timings, not economic or market-execution claims.
+
+## Execution observation candidate verification
+
+The selected 332 cases passed with 322 passes and ten optional
+capability skips in source Python 3.13, and 320 passes and 12 skips
+each in locked Python 3.11 and installed Python 3.14. There were no
+failures or errors. All 80 measured changed executable application
+lines had coverage. The prior implementation failed 48 of 58 selected
+execution contract checks. The source distribution and rebuilt wheel
+matched 636 application modules. All 14 publicly named execution
+simulation functions and methods now have applicable argument and
+result sections, from six missing docstrings, 11 missing argument
+sections and 14 missing result sections. No accelerator or original
+economic population was used for this candidate.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f12e0fa85075614c65e05c8bf3319e72605399663d6af95e6848cfc440d13642` |
+| Locked JUnit | `0c56346a246ebcf72d24be86d9bd75ba564143e96e7e06e7f72eab49d0b872f7` |
+| Installed wheel JUnit | `dacd3874c341908e559c5df8822fd18daa2bf6a91007a9c4561360801ecd17ea` |
+| Source distribution | `80dd41f6c54e2837042363f4d353e7bcabb84adde44315fc8212bc8a64a62b13` |
+| Wheel built from source distribution | `771fbb35f36dec9b35726aa6bbe7ec7be6e2298efada4d10cb2c7e2dd26bd8d2` |
+| Prior-source regression JUnit | `e9727caed65b513e129f46586f27a46d784e6cf48553b8446dc20f69baaf4810` |
+| Finite fill and assumption comparison | `4e94443e48c41e0dcb51cc53a70c3a7d50fb95500e171cf9b8e4843b75d1329f` |
+
+Locked Python 3.11.18 compiled all 2,254 tracked Python files at
+`0a484738`, containing 1,107,122 lines. The 636 application modules
+and 2,531 eager local import edges had no unresolved target or cycle.
+The public contract inventory counted 5,074 functions and methods
+across 629 modules: 3,031 missing docstrings, 2,704 missing argument
+sections and 3,948 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `e7cc14c025768ed54155b835288c7b59436a15b939bc5f815f4d08b12c7e72d7` |
+| Ordered eager local import edges | `d9563fd053aea1f13f0229ecc88b7c3990cdf99f20d0a4b314a26771616f8877` |
+| Public function and method documentation inventory | `afd25d0ac4f89b2aa74b083ff01649818c2e9dbe3c15fc8bcb71ecfcc5e23af8` |
+
+Hosted Linux at `17b8d2c6` passed 13,939 tests with 99 skips,
+the exact eight original-input failures and zero errors. All 66
+measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/job/145644822809)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/artifacts/15930327449)
+(`e76a6b42bdb4711c345a13964b16eacf4a0e4bec16438b74452b0d9212a51190`)
+
+Both hosted native Windows and locked Python 3.14 wheel jobs
+passed at `0a484738`.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/job/145651792435)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/job/145651792530)

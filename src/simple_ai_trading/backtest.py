@@ -591,6 +591,8 @@ def _close_position(
         assumptions=execution_assumptions,
     )
     exit_price = exit_fill.fill_price
+    if not math.isfinite(exit_price) or exit_price <= 0.0:
+        raise ValueError("Simulated exit fill has no positive finite price")
     realized = position_side * (exit_price - entry_price) * qty
     exit_fee = abs(exit_price * qty) * fee_rate
     return (

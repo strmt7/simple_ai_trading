@@ -583,6 +583,13 @@ bounds cannot trigger sampling. Preserve the original database and
 distinguish an automatic cached fallback from a successful refresh.
 [API budget verification](review/2026-12-02/runtime-architecture/review.md#admit-api-budget-scope-and-freshness-before-sampling)
 
+Simulation admits exact native trade counts and finite adverse cost
+assumptions. Unavailable volume uses the existing conservative fallback;
+do not describe it as an observed zero. An impossible simulated exit
+cannot become a cash application. Valid finite execution formulas
+and original economic populations remain unchanged.
+[Execution observation verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-execution-observations-before-a-simulated-fill)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

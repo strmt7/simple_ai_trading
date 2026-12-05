@@ -98,6 +98,9 @@ evidence when those families are selected.
   preserve integer observation identity, report-clock fallback and raw
   payloads. Explicit retention bounds are atomic and invalid bounds never
   start a database operation.
+- [Execution observation qualification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-execution-observations-before-a-simulated-fill)
+  retains exact trade counts and finite adverse assumptions. An impossible
+  simulated exit cannot produce a replay cash receipt.
 - [Typed entry-risk evidence](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
   rejects malformed counts, directions, limits and flags, and writes
   unavailable metrics as null. Valid entry gates and stop-sized risk
