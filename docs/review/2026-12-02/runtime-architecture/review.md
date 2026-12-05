@@ -7363,3 +7363,29 @@ created or certified by these synthetic checks.
 | Prior-source regression JUnit | `895ed18832d33ef8561591cd11f56b013bf680e8312ea434ec056633f2ccff95` |
 | Source distribution | `14e681ea5fffe331ac220563ff722734fb14de9086e9e213607dfb108dfe5b77` |
 | Wheel built from source distribution | `b01cfc16ffafa80646e20341d774599b8156a398454c1c269c3b9f327ba963b6` |
+
+## Complete the public model function contracts
+
+Eleven model functions and methods now document the complete named
+input and result contracts. The descriptions distinguish research-only
+artifact loads from accepted inference, causal concatenation, selected
+candidate identity, terminal evaluation, deployment refit and durable
+artifact publication. The caller still owns terminal reservation and
+qualification before evaluation.
+
+The maintained AST contract suite covers eleven modules and 80 named
+public functions and methods. The prior source failed the new model
+module check. All 264 selected cases passed in source, locked Python
+3.11 and installed Python 3.14, with no skips, failures or errors.
+The non-docstring AST was identical and all 636 application modules
+matched between the source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9db40724c227f85e05776d371852cffec420a229446b9cc514db56530999f341` |
+| Locked JUnit | `176476980d18f22d148f7bb8bcff8741643902199f4bd9d8b9ec0fbce082bf07` |
+| Installed wheel JUnit | `3404b5e900ec8bcc749b01bde5eae04325c980daf1dd51401cf1231bfb3b2bc9` |
+| Prior-source regression JUnit | `4d3a21bb75fd76ffd57b39451ce64adc9e2badb1b3f53afd13ecde0bbaf87de7` |
+| Source distribution | `57d127d8e5ea0735750096506dd8bea27e37aa5269c2df21282d3c4f195ffd29` |
+| Wheel built from source distribution | `93473c28562d6870c18df92dc32f9a553544bb9b4a9d6b33c11c8d2d620febc3` |
+| Non-docstring AST equivalence | `7b43835501b74d89905b56cc094cf681691ae02b5d64a3eff099b3e89261268b` |

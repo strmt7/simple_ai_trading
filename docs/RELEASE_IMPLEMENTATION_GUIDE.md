@@ -320,6 +320,11 @@ date parsing, day boundaries, the maximum supported calendar day,
 reversed bounds and a greater-than-36,600-day request.
 [Corpus calendar verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-and-bounded-corpus-calendar-evidence)
 
+Model public interfaces now document named arguments, return evidence
+and relevant failures. The maintained contract check covers eleven
+modules; verify normalized AST parity for documentation-only changes.
+[Model contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-public-model-function-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

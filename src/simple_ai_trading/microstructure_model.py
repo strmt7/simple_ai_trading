@@ -307,9 +307,21 @@ class MicrostructureModelArtifact:
 
     @property
     def promotion_eligible(self) -> bool:
+        """Inspect the artifact's retained acceptance status.
+
+        Returns:
+            True only for the accepted status. Independent live artifact,
+            freshness, account and execution gates remain required.
+        """
         return self.status == "accepted"
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the complete retained model evidence.
+
+        Returns:
+            Fresh nested mapping of model, feature and evaluation evidence,
+            with rejection reasons and feature names as lists.
+        """
         payload = asdict(self)
         payload["rejection_reasons"] = list(self.rejection_reasons)
         payload["feature_names"] = list(self.feature_names)
@@ -406,6 +418,29 @@ class MicrostructureActionScorer:
         quote_time_ms: int,
         observation_time_ms: int,
     ) -> MicrostructureActionPrediction:
+        """Score a causal feature vector against current executable quote evidence.
+
+        Args:
+            features: Values in the live engine's registered feature order.
+            decision_time_ms: UTC decision millisecond clock at model cadence.
+            order_notional_quote: Positive proposed size in quote currency.
+            close_bid: Current executable bid price.
+            close_ask: Current executable ask price.
+            close_bid_qty: Available quantity at the bid.
+            close_ask_qty: Available quantity at the ask.
+            quote_time_ms: Native quote event time in milliseconds.
+            observation_time_ms: Observed exchange time in milliseconds.
+
+        Returns:
+            Long, short or flat prediction with after-cost expected values,
+            calibrated probabilities, liquidity participation and policy reason.
+
+        Raises:
+            ValueError: Features, selected clock, quote or model output is invalid.
+            MicrostructureModelExpiredError: Enforced model freshness has expired.
+
+        A model prediction does not authorize order submission.
+        """
         matrix = np.asarray(features, dtype=np.float32)
         if matrix.shape != (len(MICROSTRUCTURE_FEATURE_NAMES),):
             raise ValueError(
@@ -691,7 +726,18 @@ def _record_from_mapping(record_type, value: object, label: str):
 
 
 def load_microstructure_model_artifact(path: str | Path) -> MicrostructureModelArtifact:
-    """Load a research artifact for deterministic terminal/refit recovery workflows."""
+    """Load a research artifact for deterministic terminal/refit recovery workflows.
+
+    Args:
+        path: Local persisted UTF-8 model artifact JSON.
+
+    Returns:
+        Parsed research artifact and retained evaluation evidence.
+
+    Raises:
+        ValueError: Artifact bytes, schema, status, feature identity or
+            persisted evidence cannot qualify the research contract.
+    """
 
     target = Path(path)
     try:
@@ -896,7 +942,23 @@ def load_microstructure_action_scorer(
     require_accepted: bool = True,
     as_of_ms: int | None = None,
 ) -> MicrostructureActionScorer:
-    """Load an inference scorer only after validating the full live contract."""
+    """Load an inference scorer only after validating the full live contract.
+
+    Args:
+        path: Local persisted model artifact JSON.
+        require_accepted: Require terminal, refit and shadow acceptance
+            for live inference. False is reserved for research scoring.
+        as_of_ms: Optional observed UTC millisecond clock for freshness.
+
+    Returns:
+        Validated local inference scorer with the selected model evidence.
+
+    Raises:
+        ValueError: Model status, schema, features or acceptance evidence
+            fails the selected inference contract.
+        MicrostructureModelExpiredError: The selected deployment model expired.
+        OSError: The artifact cannot be read.
+    """
 
     target = Path(path)
     encoded = target.read_bytes()
@@ -1236,6 +1298,18 @@ def load_microstructure_action_scorer(
 def concatenate_microstructure_datasets(
     datasets: Sequence[MicrostructureDataset],
 ) -> MicrostructureDataset:
+    """Combine compatible retained datasets into one chronological population.
+
+    Args:
+        datasets: Nonempty sequence sharing source and model contracts.
+
+    Returns:
+        New dataset with every aligned row array in sorted decision order.
+
+    Raises:
+        ValueError: No input, conflicting source/model contracts or
+            duplicate decision clocks.
+    """
     if not datasets:
         raise ValueError("at least one microstructure dataset is required")
     first = datasets[0]
@@ -2059,6 +2133,27 @@ def train_microstructure_action_value_model(
     evaluate_terminal: bool = False,
     progress: ModelProgressCallback | None = None,
 ) -> MicrostructureModelArtifact:
+    """Fit the selected microstructure action-value candidate without terminal use.
+
+    Args:
+        dataset: Selected causal feature and executable outcome population.
+        risk_level: Conservative, regular or aggressive risk profile.
+        compute_backend: Requested numerical training backend.
+        seed: Reproducible training seed.
+        minimum_promotion_days: Required population span for promotion gates.
+        deployment_calibration_days: Reserved deployment calibration duration.
+        maximum_model_age_seconds: Requested deployment freshness limit.
+        evaluate_terminal: Legacy option; must remain false so terminal
+            consumption is separate from candidate training.
+        progress: Optional stage, completed-step and total-step callback.
+
+    Returns:
+        Candidate or rejected artifact with retained validation, source
+        and fixed training contract evidence.
+
+    Raises:
+        ValueError: Configuration, causal dataset or training evidence is invalid.
+    """
     risk = str(risk_level).strip().lower()
     if risk not in _RISK_LEVELS:
         raise ValueError("risk_level must be conservative, regular, or aggressive")
@@ -2400,6 +2495,17 @@ def _candidate_payload_sha256(artifact: MicrostructureModelArtifact) -> str:
 
 
 def microstructure_candidate_sha256(artifact: MicrostructureModelArtifact) -> str:
+    """Fingerprint one unrejected candidate before terminal evaluation.
+
+    Args:
+        artifact: Candidate artifact with no consumed terminal result.
+
+    Returns:
+        Canonical SHA-256 binding the original candidate payload.
+
+    Raises:
+        ValueError: Candidate status or terminal evidence is incompatible.
+    """
     if artifact.status != "candidate" or artifact.rejection_reasons:
         raise ValueError("only an unrejected candidate can be fingerprinted for terminal evaluation")
     if artifact.terminal_evaluated_at is not None or artifact.terminal_metrics is not None:
@@ -2678,7 +2784,21 @@ def refit_validated_microstructure_model(
     compute_backend: str = "auto",
     progress: ModelProgressCallback | None = None,
 ) -> MicrostructureModelArtifact:
-    """Refit fixed validated estimators on all labeled rows for bounded live use."""
+    """Refit fixed validated estimators on all labeled rows for bounded live use.
+
+    Args:
+        artifact: Terminal-validated artifact with exact preceding evidence.
+        dataset: Original compatible labeled feature and outcome population.
+        compute_backend: Requested refit backend.
+        progress: Optional stage, completed-step and total-step callback.
+
+    Returns:
+        Shadow candidate retaining the original validated artifact and
+        deployment-specific fitted models, calibration and expiry evidence.
+
+    Raises:
+        ValueError: Terminal evidence, source contract or refit state is invalid.
+    """
 
     if artifact.status != "validated" or artifact.rejection_reasons:
         raise ValueError("deployment refit requires a terminal-validated artifact")
@@ -2864,7 +2984,25 @@ def evaluate_microstructure_model_terminal(
     compute_backend: str = "auto",
     progress: ModelProgressCallback | None = None,
 ) -> MicrostructureModelArtifact:
-    """Evaluate one selected candidate exactly once on its terminal segment."""
+    """Evaluate one selected candidate exactly once on its terminal segment.
+
+    Args:
+        artifact: Unrejected candidate with qualified prequential evidence.
+        dataset: Original compatible source and selected terminal population.
+        compute_backend: Requested numerical evaluation backend.
+        progress: Optional stage, completed-step and total-step callback.
+
+    Returns:
+        Terminal-evaluated artifact with validated or rejected status
+        and retained outcome evidence.
+
+    Raises:
+        ValueError: Candidate, source identity, terminal contract or
+            previous consumption evidence is invalid.
+
+    The caller owns the separate durable terminal reservation; this
+    function does not reserve or release a population.
+    """
 
     if artifact.schema_version != MICROSTRUCTURE_MODEL_SCHEMA_VERSION:
         raise ValueError("microstructure model schema is not supported")
@@ -3062,6 +3200,19 @@ def save_microstructure_model_artifact(
     artifact: MicrostructureModelArtifact,
     path: str | Path,
 ) -> str:
+    """Serialize a model artifact and replace its local destination.
+
+    Args:
+        artifact: Model and retained research or deployment evidence.
+        path: Selected destination for UTF-8 JSON.
+
+    Returns:
+        SHA-256 of the exact published artifact bytes.
+
+    Raises:
+        ValueError: The serialized artifact has non-finite JSON evidence.
+        OSError: Staging, flushing or replacement fails.
+    """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     encoded = (
