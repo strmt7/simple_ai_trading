@@ -186,16 +186,6 @@ class TrainedLightGBMHurdleModel:
     leverage_applied: bool = False
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
 def _canonical_value_sha256(value: object) -> str:
     digest = hashlib.sha256()
     encoder = json.JSONEncoder(
@@ -206,16 +196,22 @@ def _canonical_value_sha256(value: object) -> str:
     return digest.hexdigest()
 
 
+def _target_spec_sha256(
+    schema_version: str, target_mode: str, spec: AdaptiveBarrierSpec
+) -> str:
+    return _canonical_value_sha256(
+        {
+            "schema_version": schema_version,
+            "target_mode": target_mode,
+            "spec": asdict(spec),
+        }
+    )
+
+
 def _target_contract_sha256(targets: AdaptiveBarrierTargets) -> str:
-    return hashlib.sha256(
-        _canonical_json(
-            {
-                "schema_version": targets.schema_version,
-                "target_mode": targets.target_mode,
-                "spec": asdict(targets.spec),
-            }
-        ).encode("ascii")
-    ).hexdigest()
+    return _target_spec_sha256(
+        targets.schema_version, targets.target_mode, targets.spec
+    )
 
 
 def _model_payload(model: TrainedLightGBMHurdleModel) -> dict[str, object]:
@@ -394,15 +390,9 @@ def _validate_model_contract(
         expected_names = microstructure_feature_names(model.feature_version)
     except ValueError as exc:
         raise ValueError("LightGBM hurdle feature contract is unsupported") from exc
-    expected_target_hash = hashlib.sha256(
-        _canonical_json(
-            {
-                "schema_version": model.target_schema_version,
-                "target_mode": model.target_mode,
-                "spec": asdict(model.target_spec),
-            }
-        ).encode("ascii")
-    ).hexdigest()
+    expected_target_hash = _target_spec_sha256(
+        model.target_schema_version, model.target_mode, model.target_spec
+    )
     expected_class_roles = {"train", "early_stop", "calibration"}
     expected_role_rows = {
         "train": model.training_rows,

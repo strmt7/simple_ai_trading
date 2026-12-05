@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields
-import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
@@ -54,6 +52,7 @@ from .microstructure_outcome_lightgbm import (
     _validate_native_artifact_fields,
     _target_arrays,
     _target_contract_sha256,
+    _target_spec_sha256,
     _validate_hurdle_specification,
     _validate_indexes,
     _validate_weights,
@@ -396,16 +395,6 @@ def _selective_ensemble_arrays(
     return action, vectors, matrices
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
 def _model_payload(model: TrainedSelectiveActionLightGBMModel) -> dict[str, object]:
     value = asdict(model)
     value.pop("model_sha256")
@@ -520,15 +509,9 @@ def _validate_model_contract(
     *,
     reload_boosters: bool,
 ) -> None:
-    expected_target_hash = hashlib.sha256(
-        _canonical_json(
-            {
-                "schema_version": model.target_schema_version,
-                "target_mode": model.target_mode,
-                "spec": asdict(model.target_spec),
-            }
-        ).encode("ascii")
-    ).hexdigest()
+    expected_target_hash = _target_spec_sha256(
+        model.target_schema_version, model.target_mode, model.target_spec
+    )
     authority = (
         model.trading_authority,
         model.execution_claim,

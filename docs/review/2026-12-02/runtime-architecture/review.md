@@ -9686,3 +9686,27 @@ All 11 changed executable application lines had coverage, and all
 | Source distribution | `ebebc413c7821562a6c1782d02f8bef0afdd16a8fac9a22121ad1070f8ef3b69` |
 | Wheel built from source distribution | `ce3a22d13f758c80fd2e9279f6b695bf3ba07523ef87848863b09519cded8930` |
 | Exact result and local cost comparison | `3034c9e5ce6aaa391c92b17979b4934f6cf19d31dc0735bce030e08e7ce4e7b7` |
+
+## Share the canonical adaptive target specification digest
+
+Four LightGBM model families reuse one canonical adaptive target digest
+for training and artifact validation. Remove repeated JSON settings and
+sha256 construction without changing the bound target schema, mode or
+parameter identity. The original canonical JSON reference and both source
+implementations produce the same digest.
+
+The preceding implementation also passed the selected exact parity regression. Source passed
+all 353 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 294 supported cases without failures, skips or errors.
+All 7 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2bd1ce245e6cff82034d08a23300073d1410697dc446b5a1960f28faa9fcb82a` |
+| Locked base JUnit | `6e02258d565e07ed5b353365a3fe4c8590bb593d4dfe5ebf14a307eb4c239d96` |
+| Installed base wheel JUnit | `105b7448d3935aaf9dee0346958ebf160c58172644895160029c7d3f1b16cbd1` |
+| Prior-source regression JUnit | `6dd5938820a8a4ce04b037a4ed81fe5a9d178fe3bcfabc586e2dab1e4200c277` |
+| Source distribution | `6f0f9b48e0b3455464408ece142f43af914340b7bca3248f234ed9ab57cf8dca` |
+| Wheel built from source distribution | `6fcd38e6817567017b53e544e80e6fa7b99b2aaeb7350cbb7ba1ae8789f310c8` |

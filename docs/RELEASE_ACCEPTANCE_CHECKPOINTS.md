@@ -574,3 +574,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Stream canonical model digests with bounded temporaries.** The five model families share an incremental canonical JSON digest. The complete canonical hash remains exact. For six synthetic 16 KiB text heads, median runtime was 0.301 to 0.373 ms and traced peak allocation fell from 198,652 to 37,264 bytes. For six synthetic 2 MiB text heads, median runtime fell from 40.342 to 29.636 ms and peak allocation fell from 25,473,284 to 4,249,648 bytes. These are local synthetic serialization measurements only.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#stream-canonical-model-digests-with-bounded-temporaries)
+
+**Share the canonical adaptive target specification digest.** Four LightGBM model families reuse one canonical adaptive target digest for training and artifact validation. Remove repeated JSON settings and sha256 construction without changing the bound target schema, mode or parameter identity. The original canonical JSON reference and both source implementations produce the same digest.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-canonical-adaptive-target-specification-digest)

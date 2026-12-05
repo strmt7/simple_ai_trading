@@ -956,3 +956,51 @@ def test_streaming_model_digest_matches_canonical_serialization_exactly():
     assert _canonical_value_sha256(payload) == expected
     with pytest.raises(ValueError):
         _canonical_value_sha256({"invalid": float("nan")})
+
+
+def test_lightgbm_target_contract_digest_matches_canonical_frozen_schema():
+    import hashlib
+    import json
+    from dataclasses import asdict
+    from types import SimpleNamespace
+    from simple_ai_trading.microstructure_barriers import (
+        ADAPTIVE_BARRIER_SCHEMA_VERSION,
+        ADAPTIVE_BARRIER_TARGET_MODE,
+        AdaptiveBarrierSpec,
+    )
+    from simple_ai_trading.microstructure_outcome_lightgbm import (
+        _target_contract_sha256,
+    )
+
+    spec = AdaptiveBarrierSpec(
+        horizon_seconds=900,
+        volatility_feature_name="realized_volatility_300s_bps",
+        stop_volatility_multiple=1.0,
+        take_volatility_multiple=1.5,
+        minimum_stop_bps=18.0,
+        maximum_stop_bps=60.0,
+        minimum_take_bps=27.0,
+        maximum_take_bps=90.0,
+        base_protection_delay_ms=250,
+        stress_protection_delay_ms=750,
+        trigger_execution_slippage_bps=1.0,
+    )
+    targets = SimpleNamespace(
+        schema_version=ADAPTIVE_BARRIER_SCHEMA_VERSION,
+        target_mode=ADAPTIVE_BARRIER_TARGET_MODE,
+        spec=spec,
+    )
+    expected = hashlib.sha256(
+        json.dumps(
+            {
+                "schema_version": targets.schema_version,
+                "target_mode": targets.target_mode,
+                "spec": asdict(spec),
+            },
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
+        ).encode("ascii")
+    ).hexdigest()
+    assert _target_contract_sha256(targets) == expected
