@@ -1047,3 +1047,14 @@ contiguous, strided, endian-swapped, empty and NaN-bearing synthetic
 arrays rather than changing the identity schema.
 
 [NumPy nditer](https://numpy.org/doc/stable/reference/generated/numpy.nditer.html)
+
+## Native persisted dataclass field admission, reviewed 2026-12-05
+
+Python's dataclass generator derives fields from annotations but does
+not ordinarily validate their annotated types. An apparently well-typed
+deserialized object therefore still requires explicit checks before
+native model reconstruction. Admit structural split and ensemble evidence,
+aligned counts and finite native metric fields at persistence and replay
+boundaries; preserve ordinary generated artifacts and exact replay.
+
+[Python 3.11 dataclasses](https://docs.python.org/3.11/library/dataclasses.html)

@@ -1006,6 +1006,8 @@ non-finite selected labels and empty eligible populations.
 
 **Consolidate native finite binary64 scalar admission.** Consolidate identical native scalar admission across payoff specifications, impact-absorption pretraining and training, paired LightGBM and cross-asset calibration. Retain the payoff private import alias while removing duplicate implementations; use the shared tape-depth boundary helper. Static source and installed-wheel tests require one implementation. Generated CPU paired-model/calibration output retains digest 141d4f95e98347707ba98ce5d916a655744e4d50278fdcd22b3e609db4226965 and the cross-asset replay retains 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. The maintained private contract inventory covers 19 functions after removing the redundant payoff definition.
 
+**Admit nested tape depth model and evaluation evidence before reconstruction.** Require exact native research artifact training metadata, ensemble keys and iteration counts, strictly purged role clocks, consistent evaluation counts and finite native metrics before saving, loading or reconstructing a tape/depth forecast. Do not coerce native model text. Validate malformed evidence before any model reconstruction. The same generated artifact and held-forward replay retain exact digest 5c504168f5470eed8884057261387157fa5a64f312eb32a852c65071e1ee328a.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

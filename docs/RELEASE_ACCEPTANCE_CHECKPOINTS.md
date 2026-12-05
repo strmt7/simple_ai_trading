@@ -853,3 +853,6 @@ regression. Use the established threshold-selection simulations wording;
 preserve executable ASTs and verify the entire repository authored
 terminology surface before publication.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#align-cross-asset-evaluation-documentation-with-financial-terminology)
+
+**Admit nested tape depth model and evaluation evidence before reconstruction.** Require exact native research artifact training metadata, ensemble keys and iteration counts, strictly purged role clocks, consistent evaluation counts and finite native metrics before saving, loading or reconstructing a tape/depth forecast. Do not coerce native model text. Validate malformed evidence before any model reconstruction. The same generated artifact and held-forward replay retain exact digest 5c504168f5470eed8884057261387157fa5a64f312eb32a852c65071e1ee328a.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-nested-tape-depth-model-and-evaluation-evidence-before-reconstruction)

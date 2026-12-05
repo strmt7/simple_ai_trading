@@ -80,6 +80,141 @@ def test_tape_depth_signal_policy_requires_native_scalars(field, value) -> None:
         replace(policy, **{field: value})
 
 
+def test_tape_depth_nested_artifact_evidence_is_admitted_before_replay(
+    tmp_path, monkeypatch
+) -> None:
+    dataset = _predictive_dataset(6000)
+    artifact = train_tape_depth_forecaster(
+        dataset, compute_backend="cpu", minimum_segment_rows=256
+    )
+
+    def unexpected_booster(**kwargs):
+        pytest.fail("Malformed evidence reached native model reconstruction")
+
+    monkeypatch.setattr(tape_model.lgb, "Booster", unexpected_booster)
+    for change, match in (
+        ({"seed": True}, "training metadata"),
+        ({"seed": 2**31}, "training metadata"),
+        ({"model_family": "unknown"}, "training metadata"),
+        ({"backend_kind": []}, "training metadata"),
+        ({"backend_device": ""}, "training metadata"),
+        ({"total_latency_ms": False}, "training metadata"),
+        ({"total_latency_ms": -1}, "training metadata"),
+        ({"horizon_seconds": 0}, "training metadata"),
+        ({"model_strings": []}, "model ensemble"),
+        ({"model_strings": {}}, "model ensemble"),
+        ({"model_strings": artifact.model_strings | {"mean": 1}}, "model ensemble"),
+        ({"best_iterations": []}, "model ensemble"),
+        ({"best_iterations": {}}, "model ensemble"),
+        (
+            {"best_iterations": artifact.best_iterations | {"mean": True}},
+            "model ensemble",
+        ),
+        ({"best_iterations": artifact.best_iterations | {"mean": 0}}, "model ensemble"),
+        ({"split": replace(artifact.split, train_rows=True)}, "split evidence"),
+        ({"split": replace(artifact.split, train_rows=0)}, "split evidence"),
+        ({"split": replace(artifact.split, purge_ms=0)}, "split evidence"),
+        ({"split": replace(artifact.split, purged_rows=-1)}, "split evidence"),
+        (
+            {
+                "split": replace(
+                    artifact.split, train_end_ms=artifact.split.tuning_start_ms
+                )
+            },
+            "split evidence",
+        ),
+        (
+            {
+                "split": replace(
+                    artifact.split, train_end_ms=artifact.split.tuning_start_ms - 1
+                )
+            },
+            "split evidence",
+        ),
+        (
+            {
+                "split": replace(
+                    artifact.split,
+                    tuning_end_ms=artifact.split.calibration_start_ms - 1,
+                )
+            },
+            "split evidence",
+        ),
+        (
+            {
+                "split": replace(
+                    artifact.split,
+                    calibration_end_ms=artifact.split.evaluation_start_ms - 1,
+                )
+            },
+            "split evidence",
+        ),
+        (
+            {"evaluation_metrics": replace(artifact.evaluation_metrics, rows=True)},
+            "metric evidence",
+        ),
+        (
+            {"evaluation_metrics": replace(artifact.evaluation_metrics, rows=-1)},
+            "metric evidence",
+        ),
+        (
+            {"evaluation_metrics": replace(artifact.evaluation_metrics, rows=1)},
+            "metric evidence",
+        ),
+        (
+            {
+                "evaluation_metrics": replace(
+                    artifact.evaluation_metrics,
+                    calibration_threshold_rows=artifact.evaluation_metrics.rows + 1,
+                )
+            },
+            "metric evidence",
+        ),
+        (
+            {
+                "evaluation_metrics": replace(
+                    artifact.evaluation_metrics,
+                    calibration_threshold_long_rows=artifact.evaluation_metrics.rows
+                    + 1,
+                )
+            },
+            "metric evidence",
+        ),
+        (
+            {
+                "evaluation_metrics": replace(
+                    artifact.evaluation_metrics, direction_auc="1"
+                )
+            },
+            "metric evidence",
+        ),
+        (
+            {
+                "evaluation_metrics": replace(
+                    artifact.evaluation_metrics, direction_auc=10**400
+                )
+            },
+            "metric evidence",
+        ),
+    ):
+        invalid = replace(artifact, **change)
+        path = tmp_path / "invalid.json"
+        path.write_text(json.dumps(invalid.asdict()), encoding="utf-8")
+        with pytest.raises(ValueError, match=match):
+            load_tape_depth_model_artifact(path)
+        with pytest.raises(ValueError, match=match):
+            score_tape_depth_evaluation(invalid, dataset)
+        output = tmp_path / "invalid-save.json"
+        with pytest.raises(ValueError, match=match):
+            save_tape_depth_model_artifact(invalid, output)
+        assert not output.exists()
+
+    with pytest.raises(ValueError, match="split evidence"):
+        score_tape_depth_evaluation(replace(artifact, split={}), dataset)
+    with pytest.raises(ValueError, match="metric evidence"):
+        score_tape_depth_evaluation(replace(artifact, evaluation_metrics={}), dataset)
+
+
 def test_tape_depth_loader_rejects_non_native_metadata(tmp_path) -> None:
     artifact = train_tape_depth_forecaster(
         _predictive_dataset(6000), compute_backend="cpu", minimum_segment_rows=256

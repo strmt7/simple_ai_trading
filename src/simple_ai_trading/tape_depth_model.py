@@ -21,6 +21,7 @@ from .array_contract import (
 )
 from .json_contract import canonical_json_text, decode_strict_json
 from .lightgbm_backend import (
+    SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     _MAXIMUM_LIGHTGBM_INT,
     _MINIMUM_LIGHTGBM_INT,
     lightgbm_backend_parameters,
@@ -983,6 +984,122 @@ def train_tape_depth_forecaster(
     )
 
 
+def _validate_artifact_evidence(artifact: TapeDepthModelArtifact) -> None:
+    """Admit native split, model and metric evidence before replay or persistence.
+
+    Args:
+        artifact: Research artifact containing retained ensemble and evaluation
+            evidence without coercion.
+
+    Raises:
+        ValueError: The retained metadata, split or metrics are structurally
+            inconsistent with the registered tape/depth artifact contract.
+    """
+    if (
+        type(artifact.model_family) is not str
+        or artifact.model_family != "lightgbm_direction_huber_quantile_ensemble"
+        or type(artifact.backend_kind) is not str
+        or artifact.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
+        or any(
+            type(value) is not str or not value.strip()
+            for value in (
+                artifact.symbol,
+                artifact.backend_device,
+                artifact.lightgbm_version,
+                artifact.trained_at,
+            )
+        )
+        or type(artifact.seed) is not int
+        or not _MINIMUM_LIGHTGBM_INT <= artifact.seed <= _MAXIMUM_LIGHTGBM_INT - 3
+        or any(
+            type(value) is not int
+            for value in (
+                artifact.horizon_seconds,
+                artifact.total_latency_ms,
+                artifact.decision_cadence_seconds,
+                artifact.maximum_depth_age_ms,
+            )
+        )
+        or artifact.total_latency_ms < 0
+        or min(
+            artifact.horizon_seconds,
+            artifact.decision_cadence_seconds,
+            artifact.maximum_depth_age_ms,
+        )
+        <= 0
+    ):
+        raise ValueError("tape/depth artifact training metadata is invalid")
+    required_models = {"direction", "mean", "lower", "upper"}
+    if (
+        not isinstance(artifact.model_strings, Mapping)
+        or set(artifact.model_strings) != required_models
+        or any(
+            type(value) is not str or not value.strip()
+            for value in artifact.model_strings.values()
+        )
+        or not isinstance(artifact.best_iterations, Mapping)
+        or set(artifact.best_iterations) != required_models
+        or any(
+            type(value) is not int or not 0 < value <= _MAXIMUM_LIGHTGBM_INT
+            for value in artifact.best_iterations.values()
+        )
+    ):
+        raise ValueError("tape/depth artifact model ensemble is incomplete or invalid")
+    split = artifact.split
+    if (
+        type(split) is not TapeDepthSplitEvidence
+        or any(type(getattr(split, field.name)) is not int for field in fields(split))
+        or min(
+            split.train_rows,
+            split.tuning_rows,
+            split.calibration_rows,
+            split.evaluation_rows,
+        )
+        <= 0
+        or split.purge_ms <= 0
+        or split.purged_rows < 0
+        or not 0
+        <= split.train_end_ms
+        < split.tuning_start_ms
+        <= split.tuning_end_ms
+        < split.calibration_start_ms
+        <= split.calibration_end_ms
+        < split.evaluation_start_ms
+        or split.train_end_ms + split.purge_ms >= split.tuning_start_ms
+        or split.tuning_end_ms + split.purge_ms >= split.calibration_start_ms
+        or split.calibration_end_ms + split.purge_ms >= split.evaluation_start_ms
+    ):
+        raise ValueError("tape/depth artifact split evidence is invalid")
+    metrics = artifact.evaluation_metrics
+    if type(metrics) is not TapeDepthForecastMetrics:
+        raise ValueError("tape/depth artifact metric evidence is invalid")
+    count_fields = (
+        "rows",
+        "calibration_threshold_rows",
+        "calibration_threshold_long_rows",
+        "calibration_threshold_short_rows",
+    )
+    if (
+        any(
+            type(getattr(metrics, name)) is not int or getattr(metrics, name) < 0
+            for name in count_fields
+        )
+        or metrics.rows != split.evaluation_rows
+        or metrics.calibration_threshold_rows > metrics.rows
+        or metrics.calibration_threshold_rows
+        != (
+            metrics.calibration_threshold_long_rows
+            + metrics.calibration_threshold_short_rows
+        )
+        or any(
+            not _finite_native_float64_number(getattr(metrics, field.name))
+            for field in fields(metrics)
+            if field.name not in count_fields
+        )
+    ):
+        raise ValueError("tape/depth artifact metric evidence is invalid")
+
+
 def _metrics_match(
     expected: TapeDepthForecastMetrics,
     actual: TapeDepthForecastMetrics,
@@ -1038,6 +1155,7 @@ def score_tape_depth_evaluation(
     _validate_signal_policy(artifact.signal_policy)
     if artifact.signal_policy.risk_level != artifact.risk_level:
         raise ValueError("tape/depth artifact risk policy differs from its risk level")
+    _validate_artifact_evidence(artifact)
     if (
         artifact.symbol != dataset.symbol
         or artifact.feature_version != dataset.feature_version
@@ -1078,13 +1196,10 @@ def score_tape_depth_evaluation(
         abs_tol=1e-12,
     ):
         raise ValueError("tape/depth training weight scale differs from the artifact")
-    required_models = {"direction", "mean", "lower", "upper"}
-    if set(artifact.model_strings) != required_models:
-        raise ValueError("tape/depth artifact model ensemble is incomplete")
     try:
         models = {
-            name: lgb.Booster(model_str=str(artifact.model_strings[name]))
-            for name in sorted(required_models)
+            name: lgb.Booster(model_str=artifact.model_strings[name])
+            for name in sorted(artifact.model_strings)
         }
     except (LightGBMError, TypeError, ValueError) as exc:
         raise ValueError("tape/depth artifact model strings are invalid") from exc
@@ -1212,6 +1327,7 @@ def save_tape_depth_model_artifact(
     """
     if artifact.trading_authority is not False or artifact.execution_claim is not False:
         raise ValueError("gross tape/depth artifacts cannot carry execution authority")
+    _validate_artifact_evidence(artifact)
     write_json_atomic(Path(path), artifact.asdict(), indent=2, sort_keys=True)
 
 
@@ -1331,9 +1447,11 @@ def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
         values["training_weight_scale_bps"] = training_weight_scale_bps
         values["probability_calibration"] = probability_calibration
         values["signal_policy"] = signal_policy
-        return TapeDepthModelArtifact(**values)
+        artifact = TapeDepthModelArtifact(**values)
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("tape/depth artifact fields are incomplete") from exc
+    _validate_artifact_evidence(artifact)
+    return artifact
 
 
 __all__ = [
