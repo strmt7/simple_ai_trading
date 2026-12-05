@@ -847,22 +847,33 @@ def direction_metrics(
     )
 
 
-def _ordered_path_day_slices(
-    path: HorizonPath,
-) -> tuple[np.ndarray, tuple[tuple[int, int], ...]]:
+def _path_decision_clocks(path: HorizonPath) -> np.ndarray:
     label = "signal-decay path decision clocks are invalid"
     times = _exact_index_clock_vector(path.decision_time_ms, label)
     if len(times) != path.rows or np.any(times[1:] <= times[:-1]):
         raise ValueError(label)
+    return times
+
+
+def _contiguous_utc_day_slices(
+    times: np.ndarray,
+) -> tuple[tuple[int, int], ...]:
     if not times.size:
-        return times, ()
+        return ()
     days = times // _DAY_MS
     boundaries = np.flatnonzero(days[1:] != days[:-1]) + 1
     starts = np.concatenate(([0], boundaries))
     ends = np.concatenate((boundaries, [len(times)]))
-    return times, tuple(
+    return tuple(
         (int(first), int(end)) for first, end in zip(starts, ends, strict=True)
     )
+
+
+def _ordered_path_day_slices(
+    path: HorizonPath,
+) -> tuple[np.ndarray, tuple[tuple[int, int], ...]]:
+    times = _path_decision_clocks(path)
+    return times, _contiguous_utc_day_slices(times)
 
 
 def daily_direction_metrics(
@@ -1074,7 +1085,7 @@ def ranked_event_outcomes(
         non-executable event outcome flags.
 
     Raises:
-        ValueError: A requested subset size is not positive.
+        ValueError: Requested sizes or exact ordered decision clocks are invalid.
     """
 
     values = _signal_vector(path, signal)
@@ -1086,6 +1097,7 @@ def ranked_event_outcomes(
         path.delayed_long_liquidity_eligible,
         path.delayed_short_liquidity_eligible,
     )
+    times = _path_decision_clocks(path)
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -1097,7 +1109,7 @@ def ranked_event_outcomes(
     eligible_indexes = np.flatnonzero(finite & (side != 0) & delayed_liquid)
     order = np.lexsort(
         (
-            path.decision_time_ms[eligible_indexes],
+            times[eligible_indexes],
             -np.abs(values[eligible_indexes]),
         )
     )
@@ -1151,7 +1163,7 @@ def placebo_weighted_auc_distribution(
         One weighted direction AUC per replicate in generated order.
 
     Raises:
-        ValueError: Signal, replicate count or two-class target is invalid.
+        ValueError: Signal, replicate count, clocks or two-class target is invalid.
     """
 
     label = "placebo contract is invalid"
@@ -1174,7 +1186,7 @@ def placebo_weighted_auc_distribution(
     if weights.shape != (path.rows,) or np.any(weights <= 0.0):
         raise ValueError(label)
     weights = weights[valid]
-    days = path.decision_time_ms[valid] // _DAY_MS
+    times = _path_decision_clocks(path)[valid]
     if len(np.unique(labels)) != 2:
         raise ValueError("placebo direction target has one class")
     score_order = np.argsort(scores, kind="stable")
@@ -1182,14 +1194,15 @@ def placebo_weighted_auc_distribution(
     group_starts = np.flatnonzero(
         np.concatenate(([True], ordered_scores[1:] != ordered_scores[:-1]))
     )
-    day_indexes = [np.flatnonzero(days == day) for day in np.unique(days)]
+    day_slices = _contiguous_utc_day_slices(times)
+    source_indexes = np.arange(len(scores), dtype=np.int64)
     rng = np.random.default_rng(seed)
     output = np.empty(count, dtype=np.float64)
-    target_for_source = np.arange(len(scores), dtype=np.int64)
+    target_for_source = source_indexes.copy()
     normalized_weights = None
     for replicate in range(count):
-        for indexes in day_indexes:
-            target_for_source[indexes] = rng.permutation(indexes)
+        for first, end in day_slices:
+            target_for_source[first:end] = rng.permutation(source_indexes[first:end])
         target_order = target_for_source[score_order]
         ordered_labels = labels[target_order]
         result = _weighted_auc_group_value(

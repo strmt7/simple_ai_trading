@@ -624,6 +624,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Reject hidden masks throughout signal decay evidence.** Signal-decay diagnostics reject hidden masks in signals, row-selection masks, labels, zero-latency quotes and validity flags, routed and ranked paths and placebo outcome evidence before conversion or conditional selection could discard the invalid-cell marker. Explicit exclusions remain supported.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-throughout-signal-decay-evidence)
 
+**Reuse exact chronological UTC day partitions.** Ranked event and placebo calculations validate exact ordered decision clocks through the daily direction contract. Placebo partitions use contiguous UTC day slices rather than repeated full-population equality scans. The explicit reference permutation preserves the same seed, order, exclusions, ties and weighted AUC for multiple UTC days with differing class weights.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-exact-chronological-utc-day-partitions)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

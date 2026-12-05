@@ -1105,3 +1105,58 @@ def test_signal_decay_rejects_masked_historical_quote_and_outcome_arrays():
                 ),
                 signal,
             )
+
+
+def test_ranked_and_placebo_require_exact_ordered_decision_clocks():
+    path = _supported_signal_path()
+    times = path.decision_time_ms
+    invalid = (
+        times.astype(float),
+        times[::-1],
+        times[:-1],
+        np.repeat(times[0], path.rows),
+    )
+    signal = np.sign(path.delayed_midquote_return_bps)
+    for clocks in invalid:
+        changed = replace(path, decision_time_ms=clocks)
+        for diagnostic in (
+            lambda p: ranked_event_outcomes(p, signal, requested_counts=(1,)),
+            lambda p: placebo_weighted_auc_distribution(
+                p, signal, replicates=2, seed=0
+            ),
+        ):
+            with pytest.raises(ValueError, match="decision clocks"):
+                diagnostic(changed)
+
+
+def test_placebo_contiguous_day_partitions_preserve_seed_and_exclusions():
+    dataset = _dataset(rows=13)
+    path = build_horizon_path(
+        dataset, np.arange(12), _zero_latency_quotes(dataset), horizon_seconds=5
+    )
+    times = path.decision_time_ms + np.repeat([0, _DAY_MS, 4 * _DAY_MS], 4)
+    path = replace(
+        path,
+        decision_time_ms=times,
+        uniqueness_weight=np.power(2.0, np.arange(12)),
+    )
+    signal = np.array(
+        [3.0, -1.0, 2.0, -2.0, 1.0, 3.0, np.nan, 2.0, 3.0, -1.0, 2.0, 0.0]
+    )
+    valid = np.isfinite(signal) & (path.delayed_midquote_return_bps != 0.0)
+    scores = signal[valid]
+    labels = (path.delayed_midquote_return_bps[valid] > 0.0).astype(np.int8)
+    weights = path.uniqueness_weight[valid]
+    days = times[valid] // _DAY_MS
+    rng = np.random.default_rng(47)
+    expected = []
+    for _ in range(25):
+        permuted = scores.copy()
+        for day in np.unique(days):
+            indexes = np.flatnonzero(days == day)
+            permuted[rng.permutation(indexes)] = scores[indexes]
+        expected.append(weighted_roc_auc(labels, permuted, weights))
+    np.testing.assert_array_equal(
+        placebo_weighted_auc_distribution(path, signal, replicates=25, seed=47),
+        expected,
+    )

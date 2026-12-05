@@ -852,6 +852,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reject hidden masks throughout signal decay evidence.** Signal-decay diagnostics reject hidden masks in signals, row-selection masks, labels, zero-latency quotes and validity flags, routed and ranked paths and placebo outcome evidence before conversion or conditional selection could discard the invalid-cell marker. Explicit exclusions remain supported.
 
+**Reuse exact chronological UTC day partitions.** Ranked event and placebo calculations validate exact ordered decision clocks through the daily direction contract. Placebo partitions use contiguous UTC day slices rather than repeated full-population equality scans. The explicit reference permutation preserves the same seed, order, exclusions, ties and weighted AUC for multiple UTC days with differing class weights.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

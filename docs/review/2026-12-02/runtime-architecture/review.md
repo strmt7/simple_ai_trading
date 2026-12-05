@@ -9174,3 +9174,27 @@ All 8 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `533c63dd7a98c3a4a2413613b8fb8f1c20cc11ad17825b64109d73d531d8308d` |
 | Source distribution | `5e50285cc427f0e79315e796cdb2c24ac7551be95cd5a76da124df1505e9f091` |
 | Wheel built from source distribution | `f7c743630424a77d136ec51c77974e72c2c7528c09d4714c20cef381213815a4` |
+
+## Reuse exact chronological UTC day partitions
+
+Ranked event and placebo calculations validate exact ordered decision clocks
+through the daily direction contract. Placebo partitions use contiguous UTC
+day slices rather than repeated full-population equality scans. The explicit
+reference permutation preserves the same seed, order, exclusions, ties and
+weighted AUC for multiple UTC days with differing class weights.
+
+The prior source failed 1 of 2 selected regressions. Source passed
+all 755 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 755 supported cases without failures, skips or errors.
+All 15 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1a6cd969d7f8eeacce909937430057aa2e44dc8f89e016f4fef4a736378d48e2` |
+| Locked base JUnit | `1be5450659b1746c7d0868c22212182d08eacd2dcf6afb6ef34858dc1b082ab0` |
+| Installed base wheel JUnit | `a1078812c4ba1698faf0d01d1c2589c5bb8e7f28df2c3739672ecfcbbaab70cf` |
+| Prior-source regression JUnit | `3b48a7ff46976bad36c7fe96392eb074df57fb49574ba5a74ee56e7366c19300` |
+| Source distribution | `0de5706bdd9a74604b3fc516d36734855348b9b730f608c4f77216cce95f8cf8` |
+| Wheel built from source distribution | `333def79f0e45a7adfa9c0fb94f86e9964448bca278431db89803eebbe97b40f` |
