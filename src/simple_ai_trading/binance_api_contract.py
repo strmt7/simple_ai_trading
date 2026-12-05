@@ -51,3 +51,29 @@ def default_base_url(
     if demo:
         return BINANCE_SPOT_DEMO, "api"
     return (BINANCE_SPOT_TESTNET if testnet else BINANCE_SPOT_LIVE, "api")
+
+
+def has_api_credentials(runtime: object) -> bool:
+    """Check whether the selected settings contain both credential values.
+
+    Args:
+        runtime: Settings object with Binance API key and secret fields.
+
+    Returns:
+        True when both fields contain text after trimming surrounding whitespace.
+    """
+    api_key = str(getattr(runtime, "api_key", "") or "").strip()
+    api_secret = str(getattr(runtime, "api_secret", "") or "").strip()
+    return bool(api_key and api_secret)
+
+
+def credential_required_message(action: str) -> str:
+    """Describe the missing-credentials step for a signed operator action.
+
+    Args:
+        action: Visible name of the command or operation.
+
+    Returns:
+        Text that directs the operator to connection settings.
+    """
+    return f"{action} requires Binance API key and secret in Connection settings."

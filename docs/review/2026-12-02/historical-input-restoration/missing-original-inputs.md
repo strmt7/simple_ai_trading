@@ -892,3 +892,51 @@ or yield sections.
 | Ordered Python source manifest | `1a393fbfaf440822307cfcfdc8d858f9d46ec30e9e76f89b9a7d864e31615b53` |
 | Ordered eager local import edges | `26d9cc1d1eb6539e054f0d65ef38dc584c3bb7e69024eed0a5e8c66b0ee7f6d1` |
 | Public function and method documentation inventory | `2767cc7ec607925d56e081a9de8b74ab0084272084a5a41bfcbd256fd3978544` |
+
+## Hosted verification after independent validation queues
+
+Hosted Python 3.12 completed the following checkpoints. Both
+matched the same eight exact historical-input failures with zero
+errors. The native Windows and locked wheel jobs both passed for
+both revisions. The job-specific queues allowed the newer Windows
+and wheel jobs to progress while the earlier Linux job was active.
+
+| Source revision | Passes | Skips | Failures | Changed lines covered |
+| --- | ---: | ---: | ---: | ---: |
+| [124dfa4a](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473686) | 12,917 | 99 | 8 | 144 of 144 |
+| [7e95c98d](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621120) | 12,932 | 99 | 8 | 52 of 52 |
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact failed cases for both revisions | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| [124dfa4a hosted coverage](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/artifacts/15907074673) | `b7fc501bf76d66683d9275a96b60aeeefc13c3681ce2bcfa35c93b738a5036e3` |
+| [7e95c98d hosted coverage](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/artifacts/15908159503) | `5d99654f57c765e9c6549cdcb28c7a4263bf51d40c1755eb13b5932b6debfc9a` |
+
+## CPU verification after independent queues and strict observations
+
+Source Python 3.13 at `7e95c98d7ed233135b89f1eb476fc6c9631a5501`
+completed 12,987 cases across 1,013 test paths and eight groups.
+It reported 12,899 passes, 80 skips, eight original-input failures
+and zero errors. The eight exact failed test identities and
+ordered test paths matched the preceding checkpoint. The
+generated Windows command contract matched the CLI parser.
+The runner reused two verified completed groups after a storage
+interruption and reran the incomplete third group on the original
+tree before completing groups four through eight.
+
+Locked Python 3.11.18 compiled 2,222 files with 1,093,866 Python
+lines at `7e95c98d`. The 618 application modules and 2,447
+eager local dependency edges had zero unresolved targets and
+zero cycles. The public contract inventory counted 5,021 functions
+and methods across 611 modules. Of these, 3,117 lacked
+docstrings, 2,783 with inputs lacked argument sections and 4,062
+with annotated results lacked return or yield sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `4c086c086534767bc4931f8b87f12920a4156816556e13a6a6500fbc7c5dfa9a` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `341dd4bf18f891213f0e003b923ff6ab787e001e040dad0ebef41870321d84bc` |
+| Ordered Python source manifest | `c44df6071b797591c885240d2e031b8e0d04f9fa98cae043cc1bebf9269762f3` |
+| Ordered eager local import edges | `26d9cc1d1eb6539e054f0d65ef38dc584c3bb7e69024eed0a5e8c66b0ee7f6d1` |
+| Public function and method documentation inventory | `7b32e3f146516ac103fd4f7b9d93515f21e9229958e3ec28cc731c1f7481493a` |

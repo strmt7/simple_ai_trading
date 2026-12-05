@@ -404,7 +404,10 @@ Authenticated order reconciliation:
 - Reconciliation returns a nonzero status for exchange-only exposure,
   local-only exposure, unverified live exposure, malformed account or
   ledger data, quantity mismatches and report publication failures.
-  A failed publication preserves the prior report.
+  An unrepresentable derived futures notional is an account-payload
+  error; an unrepresentable sum of local quantities is a ledger-integrity
+  error. The report must contain only finite JSON numbers. A failed
+  publication preserves the prior report.
 - Signed `live --live` startup runs the same reconciliation check before it is allowed
   to resume exposure. A pre-existing exchange position without a matching
   bot-owned ledger position is a startup block, not an implicit adoption. This

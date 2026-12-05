@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `124dfa4a` passed 12,884 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-storage-and-console-lifecycle-changes) |
-| Hosted Linux | `d3f0449d` passed 12,862 tests with 99 skips, eight matching original-input failures and zero errors. All seven measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47453076090/job/145463478625) |
+| Local Linux | `7e95c98d` passed 12,899 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-independent-queues-and-strict-observations) |
+| Hosted Linux | `7e95c98d` passed 12,932 tests with 99 skips, eight matching original-input failures and zero errors. All 52 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621120) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `124dfa4a` passed the hosted native UI and recovery job, the portable installation lifecycle and the corrected transport regression. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473825) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473914) |
+| Native Windows | `7e95c98d` passed the hosted native UI and recovery job, including the portable installation lifecycle. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488620838) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621125) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -71,7 +71,7 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,222 tracked Python files at `124dfa4a`.
+Locked Python 3.11.18 compiled all 2,222 tracked Python files at `7e95c98d`.
 Its top-level application import inventory found 618 modules and 2,447
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
@@ -87,7 +87,7 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `124dfa4a` documentation inventory found 5,020 publicly named module
+The `7e95c98d` documentation inventory found 5,021 publicly named module
 functions and direct methods of public top-level classes across 611
 application modules. Of these, 3,117 had no docstring, 2,783 accepted
 arguments without an `Args` section and 4,062 annotated a value result
@@ -108,10 +108,11 @@ build metadata, license and README. The inventory receipt SHA-256 was
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and
-locked-wheel evidence for a candidate. For the first hosted run using
-these groups, verify that Windows and wheel jobs can start while the
-previous Linux run is still active. Record the job IDs and exact
+locked-wheel evidence for a candidate. The first run using these
+groups confirmed that Windows and wheel jobs can progress while the
+previous Linux run is still active. Continue to record job IDs and exact
 source revisions for each completed check.
+[Concurrent job evidence](review/2026-12-02/runtime-architecture/review.md#verify-independent-ci-queues-on-successive-main-revisions)
 [Hosted validation queues](review/2026-12-02/runtime-architecture/review.md#give-each-hosted-validation-job-its-own-queue)
 
 1. Start from clean `main`. Record the actual commit, lock and applicable
@@ -195,6 +196,12 @@ source revisions for each completed check.
    capability contract. Give the user the resolved scope and its observation
    state at the point of action, including unreadable directories or lost
    enrollment.
+   Check the installed reconciliation path before loading numerical
+   handlers. Use a missing profile and malformed account and local
+   quantity totals. Verify the account and integrity diagnostics differ,
+   their values remain finite, the owned session closes, and a failed
+   report write preserves the previous output.
+   [Standalone reconciliation and sync](review/2026-12-02/runtime-architecture/review.md#run-basic-reconciliation-and-sync-without-the-full-cli-module) · [Finite reconciliation](review/2026-12-02/runtime-architecture/review.md#keep-reconciliation-diagnostics-finite)
 3. Keep existing enrollment identity when reusing a directory. For an actual
    move, define a separate transaction that verifies the original controller,
    execution marker, journal and position pair before migration. Require a

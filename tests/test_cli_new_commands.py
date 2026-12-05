@@ -616,6 +616,41 @@ def test_command_reconcile_validates_tolerance_before_reading_the_account(
     assert output.read_bytes() == b"retained report"
 
 
+def test_command_reconcile_preserves_a_prior_report_on_nonfinite_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    closed: list[bool] = []
+    runtime = RuntimeConfig(
+        market_type="futures", testnet=True, api_key="fixture", api_secret="fixture"
+    )
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: closed.append(True)),
+        get_account=lambda: {"positions": []},
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    outcome = SimpleNamespace(
+        ok=False, asdict=lambda: {"ok": False, "notional": float("inf")}
+    )
+    monkeypatch.setattr(
+        "simple_ai_trading.reconciliation.reconcile_account_positions",
+        lambda *_args, **_kwargs: outcome,
+    )
+    output = tmp_path / "reconciliation.json"
+    retained = b'{"previous":true}\n'
+    output.write_bytes(retained)
+    args = argparse.Namespace(json=True, output=output, quantity_tolerance=0.0)
+
+    assert cli.command_reconcile(args) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "reconcile failed to publish report" in captured.err
+    assert closed == [True]
+    assert output.read_bytes() == retained
+    assert not list(tmp_path.glob(".reconciliation.json.*.tmp"))
+
+
 def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, capsys, tmp_path):
     monkeypatch.chdir(tmp_path)
 
@@ -638,8 +673,9 @@ def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, cap
     assert "exchange_exposure_without_local_position" in out
 
 
+@pytest.mark.parametrize("as_json", [True, False])
 def test_command_reconcile_reports_unsupported_spot_quote(
-    monkeypatch, capsys, tmp_path
+    monkeypatch, capsys, tmp_path, as_json: bool
 ):
     monkeypatch.chdir(tmp_path)
     closed = []
@@ -656,12 +692,18 @@ def test_command_reconcile_reports_unsupported_spot_quote(
     monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: Client())
     output = tmp_path / "reconciliation.json"
-    args = argparse.Namespace(json=True, output=output, quantity_tolerance=1e-8)
+    args = argparse.Namespace(json=as_json, output=output, quantity_tolerance=1e-8)
 
     assert cli.command_reconcile(args) == 2
 
-    visible = json.loads(capsys.readouterr().out)
-    assert visible == json.loads(output.read_text(encoding="utf-8"))
+    captured = capsys.readouterr()
+    visible = json.loads(output.read_text(encoding="utf-8"))
+    if as_json:
+        assert visible == json.loads(captured.out)
+    else:
+        assert "reconcile: mismatch market=spot" in captured.out
+        assert "spot_reconciliation_quote_unsupported: BTCUSDC" in captured.out
+        assert "warning: spot_reconciliation_quote_unsupported" in captured.out
     assert not visible["ok"]
     assert visible["mismatches"][0]["reason"] == "spot_reconciliation_quote_unsupported"
     assert closed == [True]

@@ -40,6 +40,10 @@ from .operator_status_cli import (
     command_compact_status,
     report_configuration,
 )
+from .binance_api_contract import (
+    credential_required_message as _credential_required_message,
+    has_api_credentials as _has_api_credentials,
+)
 from .binance_account_validation import (
     account_quantity_rejection,
     futures_balance_rejection,
@@ -388,12 +392,6 @@ def _allows_signed_execution(runtime) -> bool:
     return bool(runtime.testnet or getattr(runtime, "demo", False))
 
 
-def _has_api_credentials(runtime) -> bool:
-    api_key = str(getattr(runtime, "api_key", "") or "").strip()
-    api_secret = str(getattr(runtime, "api_secret", "") or "").strip()
-    return bool(api_key and api_secret)
-
-
 def _model_taker_fee_compatibility_error(
     model: TrainedModel | None,
     required_taker_fee_bps: float,
@@ -414,10 +412,6 @@ def _model_taker_fee_compatibility_error(
             f"{required:.4f} bps. Retrain and promote under current execution costs."
         )
     return None
-
-
-def _credential_required_message(action: str) -> str:
-    return f"{action} requires Binance API key and secret in Connection settings."
 
 
 def _credential_failure_message(action: str, exc: Exception) -> str:
@@ -4280,77 +4274,22 @@ def command_recover_close(args: argparse.Namespace) -> int:
 
 
 def command_reconcile(args: argparse.Namespace) -> int:
-    """Compare the selected local positions with the configured account.
+    """Run the shared reconciliation command using the legacy CLI adapters.
 
     Args:
-        args: Parsed profile, base-quantity tolerance, report path and JSON option.
+        args: Parsed profile, quantity tolerance and output options.
 
     Returns:
-        Zero after publishing a qualifying exposure comparison, or two for
-        a mismatch, unavailable account evidence or a report write failure.
+        The exit status from the account comparison and report publication.
     """
-    from .reconciliation import (
-        normalize_reconciliation_tolerance,
-        reconcile_account_positions,
-        reconciliation_report_path,
+    from .reconciliation_cli import command_reconcile as reconcile
+
+    return reconcile(
+        args,
+        profile_loader=_autonomous_profile_store,
+        runtime_loader=load_runtime,
+        connection_factory=_connection_client,
     )
-    from .storage import write_json_atomic
-
-    try:
-        store = _autonomous_profile_store(getattr(args, "data_dir", None))
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    try:
-        tolerance = normalize_reconciliation_tolerance(
-            getattr(args, "quantity_tolerance", 1e-8)
-        )
-        output = reconciliation_report_path(store, getattr(args, "output", None))
-    except (OSError, ValueError) as exc:
-        print(f"reconcile failed: {exc}", file=sys.stderr)
-        return 2
-    runtime = load_runtime()
-    if not _has_api_credentials(runtime):
-        print(_credential_required_message("Reconciliation"), file=sys.stderr)
-        return 2
-    try:
-        with _connection_client(runtime) as client:
-            account = client.get_account()
-        report = reconcile_account_positions(
-            account,
-            runtime,
-            store,
-            quantity_tolerance=tolerance,
-        )
-    except (BinanceAPIError, OSError, ValueError) as exc:
-        print(f"reconcile failed: {exc}", file=sys.stderr)
-        return 2
-    payload = report.asdict()
-    try:
-        write_json_atomic(output, payload, indent=2, sort_keys=True)
-    except OSError as exc:
-        print(f"reconcile failed to publish report: {exc}", file=sys.stderr)
-        return 2
-    if getattr(args, "json", False):
-        print(json.dumps(payload, indent=2))
-    else:
-        status = "ok" if report.ok else "mismatch"
-        print(
-            f"reconcile: {status} market={report.market_type} "
-            f"local_live={report.local_live_open_count} paper={report.local_paper_open_count} "
-            f"exchange={report.exchange_exposure_count}"
-        )
-        for mismatch in report.mismatches:
-            print(
-                f"  {mismatch.reason}: {mismatch.symbol} {mismatch.side} "
-                f"local={mismatch.local_qty:.8f} exchange={mismatch.exchange_qty:.8f} "
-                f"diff={mismatch.difference:+.8f}"
-            )
-        for warning in report.warnings:
-            print(f"  warning: {warning}")
-        print(f"  report -> {output}")
-    return 0 if report.ok else 2
-
 
 def command_universe(args: argparse.Namespace) -> int:
     from .assets import normalize_symbols

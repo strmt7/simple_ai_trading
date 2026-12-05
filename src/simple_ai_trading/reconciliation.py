@@ -19,6 +19,12 @@ from .types import RuntimeConfig
 
 @dataclass(frozen=True)
 class ExchangeExposure:
+    """A position or balance projected from one exchange account snapshot.
+
+    Quantity is denominated in the base asset. Entry price and notional are
+    denominated in the configured quote asset when valuation is available.
+    """
+
     symbol: str
     market_type: str
     side: str
@@ -28,11 +34,22 @@ class ExchangeExposure:
     source: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the report fields.
+
+        Returns:
+            A fresh mapping of exposure identity, quantities, valuation and source.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ReconciliationMismatch:
+    """A difference or unusable observation in a scoped reconciliation.
+
+    Local and exchange quantities use the same base asset unit.
+    Difference is the exchange quantity minus the local quantity.
+    """
+
     symbol: str
     side: str
     local_qty: float
@@ -41,11 +58,22 @@ class ReconciliationMismatch:
     reason: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the report fields.
+
+        Returns:
+            A fresh mapping of the affected instrument, quantities and reason.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ReconciliationReport:
+    """Outcome of one account comparison against the selected local profile.
+
+    The report qualifies only when it has no mismatches. The exposure and
+    integrity counters describe the input snapshot used for this comparison.
+    """
+
     ok: bool
     market_type: str
     symbols_checked: list[str]
@@ -63,6 +91,11 @@ class ReconciliationReport:
     ledger_integrity_error_count: int = 0
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the report fields.
+
+        Returns:
+            A summary with independent nested exposure, mismatch and warning records.
+        """
         return {
             "ok": self.ok,
             "market_type": self.market_type,
@@ -166,6 +199,8 @@ def _exposures_from_futures_account(
         qty = abs(amount)
         entry_price = max(0.0, _finite(item.get("entryPrice")))
         notional = abs(_finite(item.get("notional"), qty * entry_price))
+        if not math.isfinite(notional):
+            raise ValueError("futures_notional_outside_numeric_range")
         exposures.append(ExchangeExposure(
             symbol=symbol,
             market_type="futures",
@@ -262,7 +297,10 @@ def _aggregate_local(positions: Sequence[OpenPosition]) -> dict[tuple[str, str],
     totals: dict[tuple[str, str], float] = {}
     for position in positions:
         key = (str(position.symbol).upper(), str(position.side).upper())
-        totals[key] = totals.get(key, 0.0) + max(0.0, float(position.qty))
+        total = totals.get(key, 0.0) + max(0.0, float(position.qty))
+        if not math.isfinite(total):
+            raise OverflowError(f"quantity_outside_numeric_range:{key[0]}:{key[1]}")
+        totals[key] = total
     return totals
 
 
@@ -338,12 +376,18 @@ def reconcile_account_positions(
     scope_rejection = _spot_quote_scope_rejection(runtime)
     symbols = _symbol_set(runtime, open_positions)
     comparable = account_rejection is None and scope_rejection is None
-    exposures = (
-        _project_exchange_exposures(account, runtime, symbols)
-        if comparable and isinstance(account, Mapping)
-        else []
-    )
-    local = _aggregate_local(verified_live_positions)
+    exposures: list[ExchangeExposure] = []
+    if comparable and isinstance(account, Mapping):
+        try:
+            exposures = _project_exchange_exposures(account, runtime, symbols)
+        except ValueError as exc:
+            account_rejection = str(exc)
+            comparable = False
+    try:
+        local = _aggregate_local(verified_live_positions)
+    except OverflowError as exc:
+        ledger_integrity_errors = [*ledger_integrity_errors, str(exc)]
+        local = {}
     exchange = _aggregate_exchange(exposures)
     # A comparison requires usable inventory on both sides.
     keys = (

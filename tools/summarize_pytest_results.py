@@ -7,8 +7,10 @@ from collections import Counter
 from collections.abc import Iterator
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 import xml.etree.ElementTree as ET
 
 
@@ -76,15 +78,51 @@ def summarize(report: Path) -> dict[str, object]:
     }
 
 
+def _same_file(report: Path, output: Path) -> bool:
+    if report.resolve() == output.resolve():
+        return True
+    try:
+        return report.samefile(output)
+    except FileNotFoundError:
+        return False
+
+
+def _write_summary(output: Path, encoded: str) -> None:
+    temporary: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=output.parent,
+            prefix=f".{output.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(encoded)
+        os.replace(temporary, output)
+    except BaseException as error:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                error.add_note(
+                    f"Could not remove temporary summary {temporary}: {cleanup_error}"
+                )
+        raise
+
+
 def main() -> None:
     """Read the requested pytest report and write its outcome summary."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if _same_file(args.report, args.output):
+        parser.error("--output must differ from the JUnit report")
     summary = summarize(args.report)
     encoded = json.dumps(summary, indent=2) + "\n"
-    args.output.write_text(encoded, encoding="utf-8")
+    _write_summary(args.output, encoded)
     print(json.dumps(summary, separators=(",", ":")))
 
 

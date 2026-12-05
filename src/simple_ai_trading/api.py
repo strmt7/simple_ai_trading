@@ -1597,6 +1597,15 @@ def build_runtime_client(
     *,
     factory: Callable[..., BinanceClient] = BinanceClient,
 ) -> BinanceClient:
+    """Construct a Binance client for the selected market environment.
+
+    Args:
+        runtime: Selected market, account credentials and request limits.
+        factory: Client constructor accepting the runtime's connection options.
+
+    Returns:
+        A client configured for the selected runtime.
+    """
     return factory(
         api_key=runtime.api_key,
         api_secret=runtime.api_secret,

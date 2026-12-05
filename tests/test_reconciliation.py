@@ -52,6 +52,56 @@ def test_reconcile_rejects_tolerance_outside_float_range(tmp_path: Path) -> None
     assert list(tmp_path.iterdir()) == []
 
 
+def test_reconcile_blocks_an_unrepresentable_exchange_notional(tmp_path: Path) -> None:
+    account = {
+        "positions": [
+            {"symbol": "BTCUSDC", "positionAmt": "1e308", "entryPrice": "1e308"}
+        ]
+    }
+    runtime = RuntimeConfig(market_type="futures")
+    report = reconcile_account_positions(account, runtime, PositionsStore(tmp_path))
+
+    assert not report.ok
+    assert report.invalid_account_payload_count == 1
+    assert report.exchange_exposures == []
+    assert (
+        report.mismatches[0].reason
+        == "account_payload_invalid:futures_notional_outside_numeric_range"
+    )
+    json.dumps(report.asdict(), allow_nan=False)
+    with pytest.raises(ValueError, match="futures_notional_outside_numeric_range"):
+        exchange_exposures_from_account(account, runtime, [])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_reconcile_blocks_an_unrepresentable_local_quantity_total(
+    tmp_path: Path,
+) -> None:
+    store = PositionsStore(tmp_path)
+    first = replace(_position(), qty=1e308, entry_price=1.0, notional=1e308)
+    second = replace(
+        first,
+        id="second",
+        open_client_order_id="sait-o-second",
+        open_exchange_order_id="23456",
+    )
+    store.record_open(first)
+    store.record_open(second)
+    retained = store.open_path.read_bytes()
+
+    runtime = RuntimeConfig(market_type="futures")
+    report = reconcile_account_positions({"positions": []}, runtime, store)
+
+    assert not report.ok
+    assert report.ledger_integrity_error_count == 1
+    assert (
+        report.mismatches[0].reason
+        == "local_ledger_integrity_failed:quantity_outside_numeric_range:BTCUSDC:LONG"
+    )
+    json.dumps(report.asdict(), allow_nan=False)
+    assert store.open_path.read_bytes() == retained
+
+
 def test_reconcile_futures_matches_live_local_position(tmp_path: Path) -> None:
     store = PositionsStore(root=tmp_path)
     store.record_open(_position(qty=0.5))

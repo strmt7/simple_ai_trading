@@ -95,6 +95,105 @@ assert live.activation_output == "data/polymarket/live-activation.json"
     assert result.returncode == 0, result.stderr
 
 
+def test_data_sync_validates_series_without_numerical_handlers(tmp_path: Path) -> None:
+    database = tmp_path / "market.sqlite"
+    result = _run_without_numerical_handlers(
+        "import os\n"
+        "os.environ['HOME'] = sys.argv[2]\n"
+        "from simple_ai_trading.entrypoint import main\n"
+        "raise SystemExit(main(sys.argv[3:]))\n",
+        (
+            str(tmp_path),
+            "data-sync",
+            "--market",
+            "futures",
+            "--interval",
+            "1s",
+            "--db",
+            str(database),
+        ),
+    )
+
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "Interval '1s' is not supported on futures" in result.stderr
+    assert not database.exists()
+
+
+def test_reconcile_validates_the_profile_without_numerical_handlers(
+    tmp_path: Path,
+) -> None:
+    profile = tmp_path / "missing execution profile"
+    output = tmp_path / "reconciliation.json"
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\n"
+        "import os\n"
+        "os.environ.pop('SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR', None)\n"
+        "raise SystemExit(main(sys.argv[2:]))\n",
+        ("reconcile", "--data-dir", str(profile), "--output", str(output), "--json"),
+    )
+
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "No autonomous state in the selected profile" in result.stderr
+    assert str(profile) in result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("fail_observation", [False, True])
+def test_installed_reconcile_publishes_and_closes_its_account_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fail_observation: bool,
+) -> None:
+    from types import SimpleNamespace
+
+    from simple_ai_trading import reconciliation_cli
+    from simple_ai_trading.config import save_runtime
+    from simple_ai_trading.types import RuntimeConfig
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("SIMPLE_AI_TRADING_GUI_AUTONOMOUS_DATA_DIR", raising=False)
+    runtime = RuntimeConfig(
+        market_type="spot", testnet=True, api_key="fixture", api_secret="fixture"
+    )
+    save_runtime(runtime)
+    events: list[str] = []
+
+    def account():
+        events.append("read")
+        if fail_observation:
+            raise OSError("synthetic account failure")
+        return {"balances": []}
+
+    def client(settings: RuntimeConfig):
+        assert settings.market_type == "spot"
+        return SimpleNamespace(
+            session=SimpleNamespace(close=lambda: events.append("close")),
+            get_account=account,
+        )
+
+    monkeypatch.setattr(reconciliation_cli, "build_runtime_client", client)
+    path = tmp_path / "reconciliation.json"
+
+    assert entrypoint.main(["reconcile", "--json", "--output", str(path)]) == (
+        2 if fail_observation else 0
+    )
+    captured = capsys.readouterr()
+    if fail_observation:
+        assert "reconcile failed: synthetic account failure" in captured.err
+        assert captured.out == ""
+        assert not path.exists()
+    else:
+        assert captured.err == ""
+        payload = json.loads(captured.out)
+        assert payload["ok"] is True
+        assert payload == json.loads(path.read_text(encoding="utf-8"))
+    assert events == ["read", "close"]
+
+
 def test_data_health_runs_without_the_numerical_command_handlers(
     tmp_path: Path,
 ) -> None:

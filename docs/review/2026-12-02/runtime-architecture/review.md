@@ -4845,3 +4845,98 @@ same 618 application modules.
 | `src/simple_ai_trading/risk_workflows.py` 5–10, 54–75 | `0d59425da023a6446fd1e0079a387c8e2c200ad1` | Reject an unusable explicit futures leverage before building the risk report. |
 | `src/simple_ai_trading/tui.py` 1110–1130, 1282–1306 | `c75ab13a959fd06a4cb269350a71f182f0f7d426` | Serialize connection observations and publish only the latest result. |
 | `.github/workflows/ci.yml` 18–24, 110–117, 247–255 | `e6296c85f72404c31f7142af956630d50c125683` | Define independent queues for Linux integration, the locked wheel and native Windows. |
+
+## Keep reconciliation diagnostics finite
+
+A futures observation whose derived notional overflows reports
+an invalid account payload. A local same-instrument quantity total
+that overflows reports a position integrity error. Both paths
+produce finite structured diagnostics and preserve the underlying
+position data. The CLI's strict JSON writer provides a final
+admission check before replacing the prior report or emitting JSON.
+
+Supply finite operands with an unrepresentable product and two
+retained positions with an unrepresentable total. Verify the
+typed report distinguishes the account and local evidence errors.
+Inject a nonfinite field into an otherwise complete report and
+verify status two, empty stdout and preservation of the previous
+report. The earlier command could publish Infinity.
+[JSON number contract](https://www.rfc-editor.org/rfc/rfc8259.html#section-6)
+
+## Preserve raw test evidence during summary publication
+
+The test summary CLI rejects output paths that refer to its JUnit
+input, including through an existing hard link. It writes a separate
+temporary summary in the destination directory and publishes the
+complete document atomically. If replacement fails, the previous
+summary and original XML stay intact. An additional cleanup
+diagnostic retains the initial exception.
+
+Test identical paths and hard links to the report. Inject replacement
+and cleanup failures against a retained summary. On the full
+12,942-case checkpoint, the JSON artifact and compact console
+result matched the earlier formatter byte for byte.
+
+## Run basic reconciliation and sync without the full CLI module
+
+The installed CLI dispatches account reconciliation and data sync
+directly to their command modules. Reconciliation uses the shared
+profile, credential and session contracts. Data sync uses the
+same validated series and detached-worker behavior through its
+standalone handler. Legacy wrappers delegate through their existing
+configuration and client adapters.
+
+In a fresh interpreter, block the general CLI and numerical imports.
+Run reconciliation with a missing profile and data sync with an
+unsupported futures interval. Verify their existing diagnostics and
+exit statuses before any client or output file is created. Direct
+legacy handler tests continue to exercise report and downloader
+behavior using offline fixtures.
+
+Five fresh CPU processes per route produced identical diagnostics
+and exit statuses before and after isolating the handlers. The
+reconciliation fixture loaded 1,768 then 429 modules and used
+median CPU time of 1,526.961 ms then 131.138 ms. The data-sync
+fixture loaded 1,768 then 390 modules and used median CPU time
+of 1,374.995 ms then 124.002 ms.
+
+## Verify independent CI queues on successive main revisions
+
+The first hosted CI run with job-level concurrency started its
+Windows job while Linux coverage for the preceding main revision
+was still running. The new locked wheel job completed in the
+same interval. The code and package checks therefore continue
+to produce their own evidence during a longer integration run.
+Both the new Windows and locked wheel jobs passed. The new Linux
+run matched the original-input failure set and covered all 52
+changed executable lines.
+[Current Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488620838) · [Current wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621125) · [Earlier Linux coverage](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473686)
+
+## Reconciliation and data-sync candidate verification
+
+Source Python 3.13, locked Python 3.11 and the installed Python
+3.14 wheel each passed the same 104 selected application cases.
+The summary tool passed six cases on source and locked Python.
+Coverage reached all 87 changed executable application lines and
+all 26 changed executable summary-tool lines. The wheel was built
+from the candidate source distribution; all 619 application Python
+modules matched between the two artifacts, and the seven selected
+modules matched the exact candidate index and installed bytes. The
+installed test runner bound imports to the installed package before
+loading the candidate test files.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source application JUnit | `b47cfb31be087cdfbb244094581eb0343088ab6c340e72af629751319442bd89` |
+| Locked application JUnit | `4022f982c2375a6487271ae41b1b5ebb16b32ef7413a138ec35eb75eff324e32` |
+| Installed wheel JUnit | `0e1d36f74bb5d6e89d4e0415845527e9b4851d6d54bd6c46b4b0d7fac4a021d4` |
+| Source tool JUnit | `020d7fe6b2d284014426504e8f553ee938ba250acb3a71c934665e0d57b353cb` |
+| Locked tool JUnit | `7688e60f815df98e1d2dc333350bdd2c3b7793089edac0e07a1681036578b463` |
+| Source distribution | `ec44ec075b3b7537844982de941b08d5df827da98a96966565dabfe95930c478` |
+| Wheel from exact source distribution | `a13116ce3c71a815477b4e0936f3b7715fac1acc799278d362743b84a3ac9466` |
+
+The installed checks exercised an offline account fixture through
+reconciliation's actual command entry point and verified owned
+client cleanup on success and failure. The cold command timings
+measure local startup only; they do not establish financial,
+provider or live-trading performance.

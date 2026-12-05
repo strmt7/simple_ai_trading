@@ -14,8 +14,14 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Protocol
 
-from .api import BinanceAPIError, BinanceClient, owned_market_client
+from .api import (
+    BinanceAPIError,
+    BinanceClient,
+    build_runtime_client,
+    owned_market_client,
+)
 from .assets import is_supported_major_symbol, normalize_symbol
+from .config import load_runtime
 from .data_downloader import (
     MarketDataSyncConfig,
     MarketDataSyncResult,
@@ -230,8 +236,8 @@ def _reap_unpublished_data_sync(process: BackgroundProcess) -> None:
 def command_data_sync(
     args: argparse.Namespace,
     *,
-    load_runtime_fn: Callable[[], RuntimeConfig],
-    build_client_fn: Callable[[RuntimeConfig], BinanceClient],
+    load_runtime_fn: Callable[[], RuntimeConfig] = load_runtime,
+    build_client_fn: Callable[[RuntimeConfig], BinanceClient] = build_runtime_client,
     sync_market_data_fn: Callable[..., MarketDataSyncResult] = sync_market_data,
     render_sync_result_fn: Callable[[MarketDataSyncResult], str] = render_sync_result,
     sleep_fn: Callable[[float], None] = time.sleep,
