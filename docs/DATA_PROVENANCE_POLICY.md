@@ -958,6 +958,8 @@ non-finite selected labels and empty eligible populations.
 
 **Validate sequential specifications and exact reward source values.** Require native model geometry, training and optimizer parameters, distinct seeds and finite bootstrap/cost specification. Reuse actual selected role admission, reject lossy reward inputs and nonfinite transition outputs. Nine ordinary synthetic reward arrays, scale and frozen specification match digest 78b8498ab09f7a0119517cf11a4ef504ee56284c8f1d1562448b128330b0cb76.
 
+**Validate sequential Bellman and quantile tensor axes.** Validate actual floating Torch tensor ranks, exact position and quantile axes, aligned devices, nonempty dimensions, finite native discount and cost, and representable normal-positive Huber threshold before arithmetic. No new device transfer or numerical kernel is required. Six ordinary CPU loss, gradient and Bellman tensors match digest fff30faa655cc572610d437b474abce5c75c188cd08bdbdf37fa267ffa42aa62.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

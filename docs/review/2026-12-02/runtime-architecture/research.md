@@ -973,3 +973,17 @@ output checks rather than changing global floating-point error behavior.
 [NumPy errstate](https://numpy.org/doc/2.4/reference/generated/numpy.errstate.html)
 · [NumPy isfinite](https://numpy.org/doc/2.4/reference/generated/numpy.isfinite.html)
 · [NumPy isinf](https://numpy.org/doc/2.4/reference/generated/numpy.isinf.html)
+
+## Explicit tensor axes and representable scalar parameters, reviewed 2026-12-05
+
+The PyTorch 2.15 documentation describes automatic broadcasting of
+singleton dimensions and the type-specific numerical limits exposed
+by finfo. Admit exact positional and quantile axes, floating dtype and
+device metadata before the existing loss arithmetic. For the Huber
+threshold, require a positive normal representable scalar; for the
+transition cost, allow a finite two-unit charge within the return dtype.
+Do not add device data synchronization to these metadata checks.
+The current CPU comparisons do not qualify DirectML support or memory.
+
+[PyTorch broadcasting semantics](https://docs.pytorch.org/docs/2.15/notes/broadcasting.html)
+· [PyTorch type information](https://docs.pytorch.org/docs/2.15/type_info.html#torch-finfo)

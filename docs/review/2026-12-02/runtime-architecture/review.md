@@ -10918,3 +10918,24 @@ All 42 changed executable application lines had coverage, and all
 | Source distribution | `b4a20eb29e71f3daed3ccaba32e1d94b1ca1d7db5e500a7958b797a95f539532` |
 | Wheel built from source distribution | `52bb13cee8be35b40fcfaba6cefd8a77cb7266e291637feba87ec297d1293b19` |
 | Exact ordinary reward and specification parity | `3c036b3a2457d86dc75d5d3bfb741b1fee3334ff8fa9022b2683f0a96f7f5566` |
+
+## Validate sequential Bellman and quantile tensor axes
+
+Validate actual floating Torch tensor ranks, exact position and quantile axes, aligned devices, nonempty dimensions, finite native discount and cost, and representable normal-positive Huber threshold before arithmetic. No new device transfer or numerical kernel is required. Six ordinary CPU loss, gradient and Bellman tensors match digest fff30faa655cc572610d437b474abce5c75c188cd08bdbdf37fa267ffa42aa62.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 262 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2d53ae71a43d93d0ecdf7782eb90d147737ce9681e5e98c398375579b654afaa` |
+| Locked base JUnit | `2f2e12440d542b419da51fcae6d7146bb8cce49b7054c10f3874dde70a82d5cd` |
+| Installed base wheel JUnit | `87670161c2706eda19112db169b6b77a31c959982de525313818160877844dea` |
+| Prior-source regression JUnit | `f1c7d6f97068320ddcbbeff8ce23c9523cf5cd5c5da8e807a8392edb54732af6` |
+| Source distribution | `6d3cbe11c7e8938668761176bab74c11ebbb3ef38c25278600f94b5dc5944d70` |
+| Wheel built from source distribution | `35f954857d495da0c7d30d9479e4a69dde73b1a06fea0d33567f260a55899359` |
+| Exact ordinary CPU Bellman and loss parity | `f4f1936f0668813bc21f3277d078f6d6ae9965e65903bae02c7aee79beb1d0ee` |

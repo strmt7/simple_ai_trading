@@ -417,9 +417,25 @@ def quantile_huber_loss(
             invalid.
     """
 
-    if predictions.shape != targets.shape or predictions.ndim != 5:
-        raise ValueError("Round 54 quantile tensors have invalid dimensions")
-    if predictions.shape[3] != len(QUANTILE_LEVELS) or kappa <= 0.0:
+    if (
+        not isinstance(predictions, torch.Tensor)
+        or not isinstance(targets, torch.Tensor)
+        or predictions.ndim != 5
+        or predictions.shape != targets.shape
+        or predictions.shape[1:4] != (len(ACTIONS), len(ACTIONS), len(QUANTILE_LEVELS))
+        or predictions.shape[0] == 0
+        or predictions.shape[-1] == 0
+        or not predictions.is_floating_point()
+        or not targets.is_floating_point()
+        or predictions.device != targets.device
+    ):
+        raise ValueError("Round 54 quantile tensors have invalid dimensions or dtypes")
+    if (
+        not _finite_native_scalar(kappa)
+        or not torch.finfo(predictions.dtype).tiny
+        <= kappa
+        <= torch.finfo(predictions.dtype).max
+    ):
         raise ValueError("Round 54 quantile loss contract is invalid")
     levels = torch.tensor(
         QUANTILE_LEVELS,
@@ -469,9 +485,23 @@ def bellman_quantile_targets(
         Batch-by-prior-position-by-action-by-quantile-by-time target tensor.
 
     Raises:
-        ValueError: Next-Q tensor dimensions or discount are invalid.
+        ValueError: Return and next-Q tensor axes, dtypes, devices, discount or
+            cost are invalid.
     """
 
+    if (
+        not isinstance(normalized_returns, torch.Tensor)
+        or normalized_returns.ndim != 2
+        or min(normalized_returns.shape) <= 0
+        or not normalized_returns.is_floating_point()
+        or not isinstance(online_next_q, torch.Tensor)
+        or not isinstance(target_next_q, torch.Tensor)
+        or not online_next_q.is_floating_point()
+        or not target_next_q.is_floating_point()
+        or online_next_q.device != normalized_returns.device
+        or target_next_q.device != normalized_returns.device
+    ):
+        raise ValueError("Round 54 next-Q tensors have invalid dimensions or dtypes")
     expected = (
         normalized_returns.shape[0],
         len(ACTIONS),
@@ -481,8 +511,15 @@ def bellman_quantile_targets(
     )
     if online_next_q.shape != expected or target_next_q.shape != expected:
         raise ValueError("Round 54 next-Q tensors have invalid dimensions")
-    if not 0.0 < discount_factor < 1.0:
+    if not _finite_native_scalar(discount_factor) or not 0.0 < discount_factor < 1.0:
         raise ValueError("Round 54 Bellman discount is invalid")
+    if (
+        not _finite_native_scalar(normalized_one_way_cost)
+        or not 0
+        <= normalized_one_way_cost
+        <= torch.finfo(normalized_returns.dtype).max / 2
+    ):
+        raise ValueError("Round 54 Bellman transition cost is invalid")
     positions = torch.tensor(
         ACTIONS,
         dtype=normalized_returns.dtype,

@@ -370,3 +370,61 @@ def test_sequential_reward_scale_and_transition_require_exact_native_values():
             transition_reward_bps(values, invalid)
     with pytest.raises(ValueError):
         transition_reward_bps(np.array([-1e308]), 8e307)
+
+
+def test_sequential_quantile_and_bellman_tensor_admission_precedes_arithmetic():
+    predictions = torch.zeros(2, 3, 3, 5, 4)
+    targets = torch.ones_like(predictions)
+    for first, second in (
+        (predictions.numpy(), targets),
+        (predictions, targets.numpy()),
+        (predictions[:, :, :, :, 0], targets[:, :, :, :, 0]),
+        (predictions, targets[:1]),
+        (predictions[:, :1], targets[:, :1]),
+        (predictions[:0], targets[:0]),
+        (predictions[..., :0], targets[..., :0]),
+        (predictions.to(torch.int64), targets),
+        (predictions, targets.to(torch.int64)),
+        (predictions, torch.empty_like(targets, device="meta")),
+    ):
+        with pytest.raises(ValueError):
+            quantile_huber_loss(first, second)
+    for invalid in (True, 0, -1, np.nan, np.inf, 1e-100, 1e100):
+        with pytest.raises(ValueError):
+            quantile_huber_loss(predictions, targets, kappa=invalid)
+    assert quantile_huber_loss(predictions, targets, kappa=1).item() > 0
+    returns = torch.zeros(2, 4)
+    kwargs = dict(normalized_one_way_cost=0.1, discount_factor=0.95)
+    for first, second, third in (
+        (returns.numpy(), predictions, targets),
+        (returns[0], predictions, targets),
+        (returns[:0], predictions[:0], targets[:0]),
+        (returns.to(torch.int64), predictions, targets),
+        (returns, predictions.numpy(), targets),
+        (returns, predictions, targets.numpy()),
+        (returns, predictions.to(torch.int64), targets),
+        (returns, predictions, targets.to(torch.int64)),
+        (returns, torch.empty_like(predictions, device="meta"), targets),
+        (returns, predictions, torch.empty_like(targets, device="meta")),
+        (returns, predictions[:1], targets),
+        (returns, predictions, targets[..., :1]),
+    ):
+        with pytest.raises(ValueError):
+            bellman_quantile_targets(first, second, third, **kwargs)
+    for invalid in (True, -1, np.nan, np.inf, 1e100):
+        with pytest.raises(ValueError):
+            bellman_quantile_targets(
+                returns,
+                predictions,
+                targets,
+                **{**kwargs, "normalized_one_way_cost": invalid},
+            )
+    for invalid in (True, 0, 1, np.nan, np.inf):
+        with pytest.raises(ValueError):
+            bellman_quantile_targets(
+                returns, predictions, targets, **{**kwargs, "discount_factor": invalid}
+            )
+    assert (
+        bellman_quantile_targets(returns, predictions, targets, **kwargs).shape
+        == predictions.shape
+    )
