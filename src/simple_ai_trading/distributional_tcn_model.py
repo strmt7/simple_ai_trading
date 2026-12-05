@@ -17,7 +17,12 @@ from torch import nn
 from torch.nn import functional as F
 
 from .array_contract import _array_collection_sha256 as _array_identity
-from .array_contract import _real_numeric_array, _time_major_millisecond_grid
+from .array_contract import (
+    _exact_float64_vector,
+    _ordered_millisecond_clock,
+    _real_numeric_array,
+    _time_major_millisecond_grid,
+)
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from .stateful_turnover_model import StatefulHourlyDataset
@@ -274,21 +279,33 @@ def compounded_forward_returns(
     Args:
         hourly_return_bps: Hourly return grid in basis points, with one column
             per registered symbol.
-        horizons: Positive horizon lengths in hours, in requested output order.
+        horizons: Nonempty sequence of positive native integer hours in requested order.
 
     Returns:
         Float32 time-by-symbol-by-horizon returns in basis points; incomplete
         tails are NaN.
 
     Raises:
-        ValueError: Grid dimensions, wealth path or horizon are invalid.
+        ValueError: Grid dimensions, wealth path, horizons or finite output storage are invalid.
     """
 
-    values = np.asarray(hourly_return_bps, dtype=np.float64)
-    if values.ndim != 2 or values.shape[1] != len(SYMBOLS):
-        raise ValueError("Round 44 hourly return matrix has invalid dimensions")
+    label = "Round 44 hourly return matrix has invalid dimensions"
+    values = _real_numeric_array(hourly_return_bps, 2, label)
+    if values.shape[1] != len(SYMBOLS) or values.shape[0] == 0:
+        raise ValueError(label)
+    values = _exact_float64_vector(
+        values.ravel(), "Round 44 hourly returns cannot be compounded"
+    ).reshape(values.shape)
+    if not isinstance(horizons, Sequence) or isinstance(horizons, (str, bytes)):
+        raise ValueError("Round 44 horizons are invalid")
+    horizons = tuple(horizons)
+    if not horizons or any(
+        type(horizon) is not int or not 0 < horizon <= values.shape[0]
+        for horizon in horizons
+    ):
+        raise ValueError("Round 44 horizons are invalid")
     fractions = values / 10_000.0
-    if not np.isfinite(fractions).all() or np.any(fractions <= -1.0):
+    if np.any(fractions <= -1.0):
         raise ValueError("Round 44 hourly returns cannot be compounded")
     cumulative = np.vstack(
         (
@@ -302,11 +319,13 @@ def compounded_forward_returns(
         dtype=np.float32,
     )
     for horizon_index, horizon in enumerate(horizons):
-        if horizon <= 0 or horizon > values.shape[0]:
-            raise ValueError(f"Round 44 horizon is invalid: {horizon}")
         count = values.shape[0] - horizon + 1
-        compounded = np.expm1(cumulative[horizon:] - cumulative[:-horizon])
-        output[:count, :, horizon_index] = (10_000.0 * compounded).astype(np.float32)
+        with np.errstate(over="ignore", invalid="ignore"):
+            compounded = np.expm1(cumulative[horizon:] - cumulative[:-horizon])
+            stored = (10_000.0 * compounded).astype(np.float32)
+        if not np.isfinite(stored).all():
+            raise ValueError("Round 44 compounded targets cannot fit finite float32")
+        output[:count, :, horizon_index] = stored
     return output
 
 
@@ -400,21 +419,31 @@ def role_mask(dataset: DistributionalDataset, role_name: str) -> np.ndarray:
 
     Raises:
         KeyError: The requested role does not exist.
-        ValueError: The role has no eligible complete targets.
+        ValueError: The source clock or target axes are invalid, or the role has
+            no eligible complete targets.
     """
+    if type(role_name) is not str:
+        raise KeyError(role_name)
     role = next((value for value in ROLES if value.name == role_name), None)
     if role is None:
         raise KeyError(role_name)
+    label = "Round 44 role source clock and targets are invalid"
+    if not isinstance(dataset, DistributionalDataset):
+        raise ValueError(label)
+    clock = _ordered_millisecond_clock(dataset.timestamps_ms, "Round 44 role")
+    targets = _real_numeric_array(dataset.forward_return_bps, 3, label)
+    maximum_target_delta = (max(HORIZONS) * 60 + 1) * MINUTE_MS
+    if (
+        targets.shape != (clock.size, len(SYMBOLS), len(HORIZONS))
+        or np.any(np.diff(clock) != 3_600_000)
+        or np.any(clock >= 2**63 - maximum_target_delta)
+    ):
+        raise ValueError(label)
     start = _date_ms(role.start)
     end = _end_exclusive_ms(role.end)
-    target_end = dataset.timestamps_ms + (max(HORIZONS) * 60 + 1) * MINUTE_MS
-    complete_targets = np.all(np.isfinite(dataset.forward_return_bps), axis=(1, 2))
-    mask = (
-        (dataset.timestamps_ms >= start)
-        & (dataset.timestamps_ms < end)
-        & (target_end < end)
-        & complete_targets
-    )
+    target_end = clock + maximum_target_delta
+    complete_targets = np.all(np.isfinite(targets), axis=(1, 2))
+    mask = (clock >= start) & (clock < end) & (target_end < end) & complete_targets
     if not np.any(mask):
         raise ValueError(f"Round 44 role is empty or target-incomplete: {role_name}")
     return mask

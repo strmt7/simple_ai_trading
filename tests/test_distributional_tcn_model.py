@@ -324,3 +324,60 @@ def test_distributional_source_requires_actual_complete_native_grid():
     assert np.array_equal(
         result.timestamps_ms, source.decision_time_ms[:: len(SYMBOLS)]
     )
+
+
+def test_compounded_targets_require_actual_native_inputs_and_finite_storage():
+    hourly = np.zeros((4, len(SYMBOLS)), dtype=np.float64)
+    for invalid in (
+        hourly.tolist(),
+        np.ma.array(hourly, mask=True),
+        hourly.astype(bool),
+        hourly.astype(complex),
+        np.empty((0, len(SYMBOLS))),
+        np.zeros((4, 1)),
+        np.full(hourly.shape, 2**60 + 1, dtype=np.int64),
+        np.full(hourly.shape, np.inf),
+        np.full(hourly.shape, 1e30),
+    ):
+        with pytest.raises(ValueError):
+            compounded_forward_returns(invalid, horizons=(4,))
+    for invalid in ((), (True,), (1.0,), (-1,), (5,), "1", np.array([1])):
+        with pytest.raises(ValueError):
+            compounded_forward_returns(hourly, horizons=invalid)
+    values = np.arange(12, dtype=np.float32).reshape(3, 4).T
+    result = compounded_forward_returns(values, horizons=[4, 1, 1])
+    expected = compounded_forward_returns(values.astype(np.float64), horizons=(4, 1, 1))
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_distributional_roles_require_exact_clock_and_target_grid():
+    dataset = _evaluation_dataset()
+    expected = role_mask(dataset, "evaluation")
+    assert np.array_equal(
+        role_mask(
+            replace(dataset, timestamps_ms=dataset.timestamps_ms.astype(np.uint64)),
+            "evaluation",
+        ),
+        expected,
+    )
+    for changes in (
+        {"timestamps_ms": dataset.timestamps_ms.tolist()},
+        {"timestamps_ms": dataset.timestamps_ms.astype(np.float64)},
+        {"timestamps_ms": np.ma.array(dataset.timestamps_ms, mask=True)},
+        {
+            "timestamps_ms": dataset.timestamps_ms
+            + (2**63 - 1 - int(dataset.timestamps_ms[-1]))
+        },
+        {"timestamps_ms": dataset.timestamps_ms + np.arange(dataset.timestamps)},
+        {"forward_return_bps": np.ma.array(dataset.forward_return_bps, mask=True)},
+        {"forward_return_bps": dataset.forward_return_bps[..., :-1]},
+        {"forward_return_bps": np.full(dataset.forward_return_bps.shape, np.nan)},
+    ):
+        with pytest.raises(ValueError):
+            role_mask(replace(dataset, **changes), "evaluation")
+    with pytest.raises(KeyError):
+        role_mask(dataset, "unknown")
+    with pytest.raises(KeyError):
+        role_mask(dataset, np.array(["evaluation"]))
+    with pytest.raises(ValueError):
+        role_mask(object(), "evaluation")

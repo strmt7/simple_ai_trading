@@ -10641,3 +10641,24 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `901c1fcc09497d29084107fe3baf2fad3930b4d45db7e97e83fb8c4fa3a63bbe` |
 | Wheel built from source distribution | `99ad2b74364cb06a114076927adf1b9bc9df09d70007fd2b0cf9336725109156` |
 | Exact ordinary source and inventory parity | `038bd12ac73f41697b0fde26ad90de1a47b1d451812671ee33c1682af1c62078` |
+
+## Require finite distributional targets and exact chronological roles
+
+Admit exact actual return arrays, native positive horizon sequences and finite float32 forward-target storage while retaining the frozen compounding law and NaN incomplete tails. Bound integer target-end arithmetic and require exact chronological role clocks and target axes. Six synthetic compounding and role populations match digest 2958780c998ad59094e58c652d59f3c10bfe7c6267523d1d2f28e7446807836f.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 241 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 195 supported cases without failures, skips or errors.
+All 31 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `53017f825b34ea12da397b035e7b4fb2c7a66c18b0c86908d8cf96dbc8729192` |
+| Locked base JUnit | `2d69d5c311546b9d1f2467cd8bbcb27ef6160a1247b5fd277df4016c1f373932` |
+| Installed base wheel JUnit | `b2e22ced0a841d5abeb50ea8b0c7f1ed37e72e23191d4c931cbf0fe487578211` |
+| Prior-source regression JUnit | `54dae4faeabb572afa62cc6ebb1580faad1db5a41c723617479bb9753607df78` |
+| Source distribution | `5a93b983d205524fc8f9b4f4c137fe30a0edc5bcb5b6654f74e097566c4a5865` |
+| Wheel built from source distribution | `6b3781fc0d426de5a7ac0cf0f627997c8a168a235daf9966628bada5cd01feaa` |
+| Exact ordinary forward target and role parity | `44673e1711023becc0a9e5d24ad7a3ea3d7f8ced6bd8902af60a2432e3937c71` |

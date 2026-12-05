@@ -703,3 +703,6 @@ each candidate publication.
 
 **Share exact chronological source grids across stateful models.** Share time-major integer clock, registered symbol and exact cadence admission across inventory and distributional source consumers; validate actual feature and target axes and unique native names. Preserve the original distributional clock dtype in its digest and correct time-major terminology in the legacy hourly source docs. Three synthetic clock-dtype dataset digests and one exact fixed-base replay digest match the predecessor.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-chronological-source-grids-across-stateful-models)
+
+**Require finite distributional targets and exact chronological roles.** Admit exact actual return arrays, native positive horizon sequences and finite float32 forward-target storage while retaining the frozen compounding law and NaN incomplete tails. Bound integer target-end arithmetic and require exact chronological role clocks and target axes. Six synthetic compounding and role populations match digest 2958780c998ad59094e58c652d59f3c10bfe7c6267523d1d2f28e7446807836f.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-finite-distributional-targets-and-exact-chronological-roles)
