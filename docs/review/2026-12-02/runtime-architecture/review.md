@@ -8323,3 +8323,26 @@ All 3 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `1ec5e8e31932e5fd17efc0c3250413e7f56e8aed31f0d0d33032d5a708a6765a` |
 | Source distribution | `7daa7a6a8d72cd6538aef4dffda4953368a4a365dc06eac8307799cfab5b7bf6` |
 | Wheel built from source distribution | `ad1cc3a1976953d705b586f9cd303944b1e4ec2895309218b5e67515041f3669` |
+
+## Qualify retained prequential aggregate gate and suppression evidence
+
+Fold boundary suppression counts and completed aggregate gate
+evidence share the typed record verifier. Missing or lossy count
+identities and non-real metric representations are rejected; the
+original absolute 1e-12 aggregate tolerance and financial qualification
+conditions remain unchanged.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 457 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 457 supported cases without failures, skips or errors.
+All 2 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d3d77a9c698b9223fa156edb8b977de00289ad5a656be70bd2f166b0adb75660` |
+| Locked base JUnit | `8edfbf3f72a4ceee601daa59d0c21834fd000355b7805c17cd90c73bf826c5d1` |
+| Installed base wheel JUnit | `50e09e0ac6017ae76ef9b6741f271f10979dd516dc6e71b2d306b992b815c712` |
+| Prior-source regression JUnit | `44e4d980c2483850841651e8d6a469732c04e35ce5dce747c4ba0a25620534fa` |
+| Source distribution | `4547473b45acefbbd6d55a6740396c5ad0e3bd1e5a1e77ec5a1f45b85f19cd6b` |
+| Wheel built from source distribution | `850b75ff1923f9a2b8d795a6d69b1dde4d24d92ea4c563261a39c056bcf03cd8` |

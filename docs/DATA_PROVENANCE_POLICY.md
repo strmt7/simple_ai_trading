@@ -783,6 +783,10 @@ Use the same prequential source-data contract in report creation
 and verification. Repeat typed split clocks, exact real economics,
 feature identities and no-order flags.
 
+Prequential aggregate gates and non-overlap suppression counts
+require exact integer identity and finite real metric evidence.
+Repeat typed scalar regressions while preserving the locked tolerances.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

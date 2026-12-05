@@ -2208,10 +2208,11 @@ def attach_verified_prequential_evidence(
             asdict(local_fold_metrics),
             label=f"fold {fold_number} local-reset metrics",
         )
-        if int(fold.get("cross_boundary_suppressed_actions") or 0) != fold_suppressed[
-            fold_number
-        ]:
-            raise ValueError("prequential fold suppression evidence drifted")
+        _assert_record_matches(
+            fold,
+            {"cross_boundary_suppressed_actions": fold_suppressed[fold_number]},
+            label=f"fold {fold_number} suppression evidence",
+        )
         fold_mask = np.flatnonzero(
             (dataset.decision_time_ms[expected_indexes] >= int(fold["evaluation_start_ms"]))
             & (
@@ -2248,37 +2249,24 @@ def attach_verified_prequential_evidence(
         "regular": 0.60,
         "aggressive": 0.50,
     }[artifact.risk_level]
-    if (
-        int(aggregate.get("minimum_required_trades") or 0) != minimum_trades
-        or int(aggregate.get("profitable_folds") or -1) != profitable_folds
-        or int(aggregate.get("complete_folds") or 0) != planned_folds
-        or not math.isclose(
-            float(aggregate.get("profitable_fold_ratio") or 0.0),
-            profitable_ratio,
-            rel_tol=0.0,
-            abs_tol=1e-12,
-        )
-        or not math.isclose(
-            float(aggregate.get("minimum_profitable_fold_ratio") or 0.0),
-            minimum_profitable_ratio,
-            rel_tol=0.0,
-            abs_tol=1e-12,
-        )
-        or not math.isclose(
-            float(aggregate.get("static_selection_mean_daily_net_bps") or 0.0),
-            artifact.selection_confidence.mean_daily_net_bps,
-            rel_tol=0.0,
-            abs_tol=1e-12,
-        )
-        or not math.isclose(
-            float(aggregate.get("prequential_minus_static_mean_daily_net_bps") or 0.0),
-            confidence.mean_daily_net_bps
-            - artifact.selection_confidence.mean_daily_net_bps,
-            rel_tol=0.0,
-            abs_tol=1e-12,
-        )
-    ):
-        raise ValueError("prequential aggregate gate evidence drifted")
+    _assert_record_matches(
+        aggregate,
+        {
+            "minimum_required_trades": minimum_trades,
+            "profitable_folds": profitable_folds,
+            "complete_folds": planned_folds,
+            "profitable_fold_ratio": profitable_ratio,
+            "minimum_profitable_fold_ratio": minimum_profitable_ratio,
+            "static_selection_mean_daily_net_bps": artifact.selection_confidence.mean_daily_net_bps,
+            "prequential_minus_static_mean_daily_net_bps": (
+                confidence.mean_daily_net_bps
+                - artifact.selection_confidence.mean_daily_net_bps
+            ),
+        },
+        label="aggregate gate evidence",
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    )
     if (
         metrics.trades < minimum_trades
         or metrics.total_net_bps <= 0.0

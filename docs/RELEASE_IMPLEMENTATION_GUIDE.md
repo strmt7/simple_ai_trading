@@ -490,6 +490,11 @@ and verification. Repeat typed split clocks, exact real economics,
 feature identities and no-order flags.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-exact-prequential-data-contract-across-report-and-attachment)
 
+Prequential aggregate gates and non-overlap suppression counts
+require exact integer identity and finite real metric evidence.
+Repeat typed scalar regressions while preserving the locked tolerances.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-retained-prequential-aggregate-gate-and-suppression-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
