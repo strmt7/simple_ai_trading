@@ -164,6 +164,17 @@ def replay_fixed_base_inventory(path: InventoryCashPath) -> InventoryCashReplay:
     sunk pre-path cash. A modeled quantity change is a monotone net transition;
     boundary funding encloses old/new and intervening partial quantities once.
     Unchanged holdings use the supplied event law, including shared boundaries.
+
+    Args:
+        path: Validated source-bound inventory path with exact fractional
+            prices, quantities and settlement evidence.
+
+    Returns:
+        Exact conditional inventory cash intervals, event bounds, trade costs
+        and aggregate cash.
+
+    Raises:
+        ValueError: The supplied path is not a validated inventory cash path.
     """
     if not isinstance(path, InventoryCashPath):
         raise ValueError("inventory cash replay requires a validated path")

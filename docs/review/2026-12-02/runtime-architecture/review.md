@@ -10501,3 +10501,23 @@ All 22 changed executable application lines had coverage, and all
 | Source distribution | `4954c135057669465c74ff0fced9d94b0870149cbf39c17c1af0375bb1780eb5` |
 | Wheel built from source distribution | `82d3b107bf59b4a989cd88968e7b04830edfe02f57e18641078401237016cd4d` |
 | Exact digest and local cost comparison | `f596488e0cb98ebda17592519d0c09a9a8fa0b355a57d267bc19526191f378af` |
+
+## Document stateful scheduling and inventory replay interfaces
+
+Document seventeen additional named scheduling, feature, training, legacy replay, gate and exact fixed-base inventory interfaces. Preserve executable ASTs and conditional economic limitations. The maintained contract covers 347 interfaces across 48 modules.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 170 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 170 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d2c5d5be5a3257f31a91a27a6a4f0b6ec331b1f138a9d4ef44ffcdebe3ee849b` |
+| Locked base JUnit | `ff733215ad3dc9a2c3050538fc2363acd3794fadcf3ee45ed39977ec359205c6` |
+| Installed base wheel JUnit | `7d3cc4c840214c394aa5da10b272288f76393b227374772ecc9d3f12a1da50c9` |
+| Prior-source regression JUnit | `aa6439810461717459dc729b8f3469c22d6632a1b2997ca709e5267d58da2eac` |
+| Source distribution | `1a55979996f4f34777cbe7f66cc337dab5cbe7973bd64b8d601f64760909a4c6` |
+| Wheel built from source distribution | `c4418e1ff26d9953bd7d478c9c4d9575d949adf7abc894d0cee9a11a83a12c67` |

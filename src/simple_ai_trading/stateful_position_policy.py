@@ -26,7 +26,25 @@ def stateful_position_schedule(
     maximum_holding_hours: int,
     cost_filter_multiplier: float,
 ) -> PositionSchedule:
-    """Apply the existing forecast/turnover policy without reading label outcomes."""
+    """Apply the existing forecast/turnover policy without reading label outcomes.
+
+    Args:
+        forecasts: Finite hour-by-symbol forecast array in basis points.
+        mode: Long-only or long-short policy identifier.
+        cost_bps: Positive one-way cost in basis points.
+        maximum_holding_hours: Positive native integer holding limit below
+            32767.
+        cost_filter_multiplier: Positive multiplier for the transition cost
+            hurdle.
+
+    Returns:
+        Positions, ages in hours, transition units and reasons, final exit units
+        and holding durations.
+
+    Raises:
+        ValueError: The forecast shape, values, mode or policy parameters are
+            invalid.
+    """
     if (
         forecasts.ndim != 2
         or min(forecasts.shape) <= 0

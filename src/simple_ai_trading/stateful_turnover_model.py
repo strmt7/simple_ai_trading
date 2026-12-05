@@ -66,6 +66,11 @@ class MonthlySchedule:
     evaluation_end: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the frozen monthly date windows.
+
+        Returns:
+            A new dictionary of schedule fields.
+        """
         return asdict(self)
 
 
@@ -153,9 +158,25 @@ class StatefulHourlyDataset:
 
     @property
     def rows(self) -> int:
+        """Count the retained symbol-major hourly rows.
+
+        Returns:
+            The number of baseline feature rows.
+        """
         return int(self.baseline_features.shape[0])
 
     def feature_view(self, feature_set: str) -> np.ndarray:
+        """Select the retained feature matrix without copying.
+
+        Args:
+            feature_set: Registered baseline or augmented feature-set identifier.
+
+        Returns:
+            The selected row-aligned feature array.
+
+        Raises:
+            KeyError: The feature set is not registered.
+        """
         if feature_set == FEATURE_SETS[0]:
             return self.baseline_features
         if feature_set == FEATURE_SETS[1]:
@@ -163,6 +184,17 @@ class StatefulHourlyDataset:
         raise KeyError(feature_set)
 
     def names_for(self, feature_set: str) -> tuple[str, ...]:
+        """Select the ordered feature names.
+
+        Args:
+            feature_set: Registered baseline or augmented feature-set identifier.
+
+        Returns:
+            The names in the order of the corresponding feature matrix.
+
+        Raises:
+            KeyError: The feature set is not registered.
+        """
         if feature_set == FEATURE_SETS[0]:
             return self.feature_names
         if feature_set == FEATURE_SETS[1]:
@@ -191,6 +223,11 @@ class StatefulModelArtifact:
     top_feature_gain: tuple[tuple[str, float], ...]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize model artifact and reload evidence.
+
+        Returns:
+            The field mapping with feature gains represented as named records.
+        """
         value = asdict(self)
         value["top_feature_gain"] = [
             {"feature": name, "gain": gain} for name, gain in self.top_feature_gain
@@ -226,6 +263,11 @@ class ReplayResult:
     metrics: Mapping[str, object]
 
     def summary(self) -> dict[str, object]:
+        """Copy the top-level replay metrics mapping.
+
+        Returns:
+            A shallow dictionary of the recorded metrics.
+        """
         return dict(self.metrics)
 
 
@@ -261,7 +303,19 @@ def build_ai_factor_matrix(
     baseline_features: np.ndarray,
     feature_names: tuple[str, ...],
 ) -> np.ndarray:
-    """Evaluate the six frozen finite factor programs without dynamic code."""
+    """Evaluate the six frozen finite factor programs without dynamic code.
+
+    Args:
+        baseline_features: Baseline feature matrix with one row per decision.
+        feature_names: Ordered names corresponding to matrix columns.
+
+    Returns:
+        A float32 matrix of six causal factor values per row.
+
+    Raises:
+        ValueError: Dimensions, required feature names or derived values are
+            invalid.
+    """
 
     if baseline_features.ndim != 2 or baseline_features.shape[1] != len(feature_names):
         raise ValueError("Round 43 baseline feature dimensions are inconsistent")
@@ -305,7 +359,24 @@ def build_stateful_hourly_dataset(
     *,
     progress: ProgressCallback | None = None,
 ) -> StatefulHourlyDataset:
-    """Build the compact causal hourly matrix directly from verified minute data."""
+    """Build the compact causal hourly matrix directly from verified minute data.
+
+    Args:
+        panel: Verified minute series keyed by registered symbol.
+        funding: Supplied funding state keyed by registered symbol.
+        source_evidence: Provenance certificate for the retained source
+            population.
+        progress: Optional callback receiving a phase identifier and progress
+            mapping.
+
+    Returns:
+        Symbol-major baseline and augmented hourly features, signed utility,
+        funding and source identity.
+
+    Raises:
+        ValueError: Required source alignment or derived feature evidence is
+            invalid.
+    """
 
     reference = panel[SYMBOLS[0]]
     index = np.arange(reference.open_time_ms.size, dtype=np.int64)
@@ -454,6 +525,18 @@ def schedule_masks(
     dataset: StatefulHourlyDataset,
     schedule: MonthlySchedule,
 ) -> dict[str, np.ndarray]:
+    """Construct disjoint monthly training, stopping, calibration and evaluation roles.
+
+    Args:
+        dataset: Retained legacy hourly dataset.
+        schedule: Frozen monthly date windows.
+
+    Returns:
+        A mapping of role names to aligned boolean row masks.
+
+    Raises:
+        ValueError: Any role is empty or roles overlap.
+    """
     masks = {
         "training": _window_mask(
             dataset, start=schedule.training_start, end=schedule.training_end
@@ -539,7 +622,22 @@ def train_stateful_forecasts(
     compute_backend: str,
     progress: ProgressCallback | None = None,
 ) -> ForecastBundle:
-    """Fit the twelve frozen monthly OpenCL-first regressors."""
+    """Fit the twelve frozen monthly OpenCL-first regressors.
+
+    Args:
+        dataset: Legacy signed hourly dataset with retained source evidence.
+        model_dir: Directory in which to persist model artifacts.
+        compute_backend: Requested registered LightGBM backend.
+        progress: Optional callback receiving a phase identifier and progress
+            mapping.
+
+    Returns:
+        Monthly predictions, model reload evidence, diagnostics and backend
+        identity.
+
+    Raises:
+        ValueError: The dataset or role evidence is invalid.
+    """
 
     if not isinstance(dataset, StatefulHourlyDataset):
         raise ValueError("legacy signed trainer requires a legacy hourly dataset")
@@ -980,6 +1078,24 @@ def replay_stateful_policy(
     cost_bps: float,
     seed: int,
 ) -> ReplayResult:
+    """Replay the frozen stateful forecast and turnover policy.
+
+    Args:
+        dataset: Legacy hourly dataset supplying the evaluation targets.
+        predictions: Row-aligned forecast values in basis points.
+        feature_set: Registered feature-set identifier used to label the result.
+        mode: Long-only or long-short policy identifier.
+        cost_scenario: Label for the supplied cost scenario.
+        cost_bps: Positive one-way transaction cost in basis points.
+        seed: Seed for the replay metric bootstrap.
+
+    Returns:
+        Positions, ages, transitions, signed legacy return arrays and
+        conditional metrics.
+
+    Raises:
+        ValueError: Replay mode, cost or retained evaluation grid is invalid.
+    """
     if mode not in MODES or cost_bps <= 0.0:
         raise ValueError("Round 43 replay mode or cost is invalid")
     timestamps, forecasts, targets = _evaluation_grid(dataset, predictions)
@@ -1044,6 +1160,24 @@ def replay_independent_hourly(
     cost_bps: float,
     seed: int,
 ) -> ReplayResult:
+    """Replay the independent hourly entry and exit comparator.
+
+    Args:
+        dataset: Legacy hourly dataset supplying evaluation targets.
+        predictions: Row-aligned forecasts in basis points.
+        feature_set: Feature-set identifier used to label the result.
+        mode: Long-only or long-short comparator mode.
+        cost_scenario: Label for the supplied cost scenario.
+        cost_bps: One-way transaction cost in basis points.
+        seed: Seed for the replay metric bootstrap.
+
+    Returns:
+        Independent hourly positions, round-trip transitions and conditional
+        legacy metrics.
+
+    Raises:
+        ValueError: The mode or retained evaluation grid is invalid.
+    """
     timestamps, forecasts, targets = _evaluation_grid(dataset, predictions)
     if mode == "long_only":
         desired = np.where(forecasts > 0.0, 1, 0).astype(np.int8)
@@ -1103,6 +1237,21 @@ def replay_always_long(
     cost_bps: float,
     seed: int,
 ) -> ReplayResult:
+    """Replay the continuously long fixed-sleeve legacy comparator.
+
+    Args:
+        dataset: Legacy hourly dataset supplying evaluation targets.
+        cost_scenario: Label for the supplied cost scenario.
+        cost_bps: One-way transaction cost in basis points.
+        seed: Seed for the replay metric bootstrap.
+
+    Returns:
+        Long positions, entry and terminal exit costs and conditional legacy
+        metrics.
+
+    Raises:
+        ValueError: The retained evaluation grid is invalid.
+    """
     evaluation = np.zeros(dataset.rows, dtype=np.float32)
     timestamps, forecasts, targets = _evaluation_grid(dataset, evaluation)
     positions = np.ones_like(targets, dtype=np.int8)
@@ -1157,6 +1306,17 @@ def evaluate_stateful_gate(
     *,
     all_models_exact_reload: bool,
 ) -> dict[str, object]:
+    """Evaluate the frozen legacy stateful gate without changing thresholds.
+
+    Args:
+        base: Replay result at base costs.
+        stress: Replay result at stress costs.
+        all_models_exact_reload: Whether all retained model predictions reloaded
+            exactly.
+
+    Returns:
+        Overall pass flag, individual checks and failed check names.
+    """
     stress_symbols = {
         str(row["symbol"]): row
         for row in stress.metrics["symbols"]  # type: ignore[index]
@@ -1208,6 +1368,20 @@ def evaluate_ai_uplift(
     baseline_stress: ReplayResult,
     augmented_stress: ReplayResult,
 ) -> dict[str, object]:
+    """Evaluate the registered paired long-only factor uplift checks.
+
+    Args:
+        baseline_base: Baseline-feature replay at base costs.
+        augmented_base: Augmented-feature replay at base costs.
+        baseline_stress: Baseline-feature replay at stress costs.
+        augmented_stress: Augmented-feature replay at stress costs.
+
+    Returns:
+        Overall pass flag, checks, reasons and paired stress bootstrap evidence.
+
+    Raises:
+        ValueError: A supplied result is not long-only.
+    """
     for result in (
         baseline_base,
         augmented_base,
