@@ -1134,9 +1134,13 @@ def test_polymarket_authority_modules_keep_venue_boundaries_independent() -> Non
                     for alias in node.names
                 )
                 if filename == "json_contract.py":
+                    # The fixed lowercase digest check uses only standard-library
+                    # regular expressions, with no venue or native model dependency.
                     assert all(
-                        alias.name in {"hashlib", "json", "math"}
+                        alias.name in {"hashlib", "json", "math", "re"}
                         for alias in node.names
+                    ), (
+                        f"{filename} imports an unreviewed standard library or dependency"
                     )
 
 

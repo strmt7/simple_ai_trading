@@ -886,3 +886,9 @@ terminology surface before publication.
 
 **Share native price discovery binary forecast admission and proper scores.** Admit aligned finite native binary outcomes and positive-class probabilities in [0,1] before clipping or calibration. Retain legitimate boolean outcome arrays and reject coercive or invalid probability arrays. Validate the fixed tuning population once before scalar temperature optimization, and compute per-row proper scores without a redundant aggregate log loss. Preserve exact generated ordinary calibration and metric outputs. Generated calibration, metrics and loss rows retain exact digest 8732637063b718c0cc84660499ee5ac033f931aa9be9dc395fc6f8aa46b5c56d. Three software-only samples per implementation on 100,000 generated rows: temperature median 66.379 to 67.543 ms, traced peak 4,808,072 to 4,808,192 bytes; metrics median 1032.058 to 1001.782 ms, traced peak 5,102,591 to 5,102,647 bytes. The temperature samples do not establish a runtime speedup; the structural validation reuse and exact results are the qualification.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-native-price-discovery-binary-forecast-admission-and-proper-scores)
+
+**Retain the neutral standard library dependency boundary.**
+The narrow static allowlist explicitly admits the standard-library fixed
+digest matcher while preserving every venue-independent authority rule.
+Run the focused architecture assertion before publication.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#retain-the-neutral-standard-library-dependency-boundary)

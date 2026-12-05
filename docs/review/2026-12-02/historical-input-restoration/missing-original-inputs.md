@@ -1673,3 +1673,37 @@ publication rather than relabelling the earlier exact test result.
 | Original eight failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Current nine failed-case identities | `fae6ab61f246dd4c6e4715cd047f732b3c8af65e9608bddf38250c6aaf6ff368` |
 | Reconciled outcome receipt | `5d9eccc591378ec134ee9c08833640870c240ea3b8f20f3d9a44006693156f4f` |
+
+## CPU verification after tape report and price discovery evaluation contracts
+
+Source Python 3.13 on
+`9872da00a8e6601e7e7941424e5cfff54d2370d1`
+completed 16,635 cases over 1,034 selected paths and ten groups:
+16,546 passed, 80 skipped, eight unchanged original-input failures,
+one static neutral-dependency allowlist assertion and zero errors.
+The previous authored financial-terminology regression no longer fails.
+The additional test path verifies canonical JSON evidence in ten optional
+CPU model modules. The remaining static assertion concerns precisely the
+new standard-library regular-expression import in the neutral JSON
+contract. The publication corrects that narrow allowlist separately;
+no venue boundary or economic acceptance rule changes.
+
+The completed `7609829a` hosted Linux job recorded 16,470 passed,
+99 skipped, exactly the eight original-input failed-case identities,
+zero errors and no changed executable coverage lines. Native Windows
+and locked wheel passed. The intermediate `daf5fe73` Linux job was
+superseded; its Windows and wheel jobs passed. Ruff, Vulture, Super
+Linter and CodeQL completed successfully for `9872da00`; its full CI
+result was not yet available when recorded.
+
+[Verified full Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47578547431/job/145857447599)
+· [Verified native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47578547431/job/145857447245)
+· [Verified locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47578547431/job/145857447441)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47581647306)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `c113a58ca9a20c94abfc8d13c1c2f4b486d51509913d289bf76fcf93b2d0e0d4` |
+| Original eight failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Current nine failed-case identities | `37bfa21040820ad36bf8ce1027a9fe2c4421ccfbe939fcf10cc78792b9e748fc` |
+| Reconciled outcome receipt | `5b4b2fe718aede76cb0731186ff0d830e81476c8216919a835c0e1cb69be4283` |

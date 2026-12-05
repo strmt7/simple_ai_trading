@@ -78,6 +78,13 @@ superseded labels in authored documentation, Windows UI text, publication
 generators, and tracked evidence filenames while preserving immutable raw model
 responses and backward-compatible serialized identifiers.
 
+When changing the shared neutral JSON or runtime-control contracts, also
+exercise the explicit venue-independence import boundary before publication:
+
+```powershell
+uv run --no-sync python -m pytest -q tests/test_polymarket_live_cli.py::test_polymarket_authority_modules_keep_venue_boundaries_independent
+```
+
 CodeQL runs `security-extended` queries against Python and a real manual build
 of the native Win32 C++ app. It uploads SARIF on pushes, pull requests, manual
 runs, and a weekly schedule; it does not replace dependency or secret scanning.

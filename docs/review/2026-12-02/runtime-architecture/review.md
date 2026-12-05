@@ -11889,3 +11889,24 @@ All 21 changed executable application lines had coverage, and all
 | Wheel built from source distribution | `ff5998324fe54ad923c79b83157488e5dcfe07c75b8df3d9b117cf9438f68bd7` |
 | Synthetic software-only parity receipt | `7581f6404dd4b1bf1d986fd0f31e793cb81731a85b7a52c7ccb02dfb4a062452` |
 | Initial incomplete scratch fixture JUnit | `d8ecb9695ee81c56011f6887bb8f847d548adecc1c3082418cc16c72ee49ff9a` |
+
+## Retain the neutral standard library dependency boundary
+
+The exact CPU suite identified one static allowlist assertion after the
+shared JSON contract introduced the compiled lowercase SHA-256 predicate.
+Python's standard-library `re` module supplies that fixed-format matcher.
+Admit precisely `re` alongside the existing `hashlib`, `json`, and
+`math` imports in the neutral dependency test. No local package dependency,
+venue, account, model or native order adapter is admitted. Keep all other
+neutral and authority import rules unchanged, and run the focused authority
+architecture assertion during future publication preflights.
+
+Only the static test and documentation changed; the prior qualified package
+source inputs and its installed-wheel evidence are identical. Source and
+locked Python 3.11 each passed all 56 selected strict JSON and authority
+architecture cases.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a809437b38f87617b5c6356d9fc9382e78742f0054b03a94f5066a7cdbf0ea96` |
+| Locked Python 3.11 JUnit | `9f4f4ae81a4914e2bc3c651ff3e2f2b6a92d2e55cbe79cb44e7e1d5e5498bd5a` |
