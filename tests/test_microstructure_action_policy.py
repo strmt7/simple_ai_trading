@@ -543,3 +543,145 @@ def test_action_policy_preserves_exact_valid_integer_array_widths():
         strength_threshold_bps=0.0,
     )
     assert expected_trace == actual
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("profile", []),
+        ("epistemic_penalty", True),
+        ("epistemic_penalty", "1.0"),
+        ("epistemic_penalty", 10**400),
+        ("minimum_profitable_probability", np.bool_(True)),
+        ("minimum_member_agreement", True),
+        ("maximum_epistemic_std_bps", "5"),
+        ("maximum_epistemic_std_bps", float("inf")),
+        ("minimum_lower_bound_bps", "-20"),
+    ],
+)
+def test_action_policy_requires_native_scalar_spec(field, value):
+    with pytest.raises(ValueError, match="adaptive action policy"):
+        _spec(**{field: value})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("minimum_trades", 5.9),
+        ("minimum_trades", True),
+        ("minimum_trades", "5"),
+        ("minimum_trades", -1),
+        ("minimum_trades", 2**63),
+        ("minimum_total_net_bps", False),
+        ("maximum_drawdown_bps", "20"),
+        ("maximum_drawdown_bps", float("inf")),
+        ("minimum_positive_day_ratio", True),
+        ("minimum_worst_trade_bps", "-20"),
+        ("minimum_profit_factor", "1.0"),
+        ("minimum_profit_factor", 10**400),
+    ],
+)
+def test_action_policy_requires_native_risk_gate_scalars(field, value):
+    dataset = _dataset()
+    trace = simulate_barrier_action_trace(
+        dataset,
+        _targets(dataset),
+        _score(dataset),
+        scenario="base",
+        strength_threshold_bps=0.0,
+    )
+    with pytest.raises(ValueError, match="risk controls"):
+        barrier_trace_gate_reasons(
+            trace, expected_days=(0,), gates=_gates(**{field: value})
+        )
+
+
+@pytest.mark.parametrize(
+    "days", [(0.9,), ("0",), (False,), (-1,), (2**63,), (0, 0), "0", np.array(0), {0}]
+)
+def test_action_policy_requires_exact_expected_days(days):
+    dataset = _dataset()
+    trace = simulate_barrier_action_trace(
+        dataset,
+        _targets(dataset),
+        _score(dataset),
+        scenario="base",
+        strength_threshold_bps=0.0,
+    )
+    with pytest.raises(ValueError, match="expected days"):
+        barrier_trace_gate_reasons(trace, expected_days=days, gates=_gates())
+
+
+@pytest.mark.parametrize(
+    "threshold", ["1", True, float("nan"), float("inf"), 10**400, -1.0]
+)
+def test_action_policy_requires_finite_numeric_score_threshold(threshold):
+    dataset = _dataset()
+    with pytest.raises(ValueError, match="adaptive action score"):
+        simulate_barrier_action_trace(
+            dataset,
+            _targets(dataset),
+            _score(dataset),
+            scenario="base",
+            strength_threshold_bps=threshold,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("quantiles", ("0.5",)),
+        ("quantiles", (False,)),
+        ("quantiles", (float("nan"),)),
+        ("quantiles", np.array(0.5)),
+        ("quantiles", "1"),
+        ("quantiles", {0.5}),
+        ("quantiles", (0.5, 0.5)),
+        ("drawdown_penalty", "0.5"),
+        ("drawdown_penalty", False),
+        ("drawdown_penalty", float("inf")),
+        ("drawdown_penalty", 10**400),
+    ],
+)
+def test_action_policy_requires_finite_numeric_selection_controls(field, value):
+    dataset = _dataset()
+    inputs = {
+        "quantiles": (0.5,),
+        "expected_days": (0,),
+        "gates": _gates(),
+        "drawdown_penalty": 0.5,
+    }
+    with pytest.raises(ValueError, match="threshold policy"):
+        select_barrier_threshold(
+            dataset, _targets(dataset), _score(dataset), **(inputs | {field: value})
+        )
+
+
+def test_action_policy_preserves_valid_numeric_scalar_types():
+    dataset = _dataset()
+    targets = _targets(dataset)
+    score = _score(dataset)
+    inputs = {
+        "quantiles": (0.5,),
+        "expected_days": (0,),
+        "gates": _gates(),
+        "drawdown_penalty": 0.5,
+    }
+    expected = select_barrier_threshold(dataset, targets, score, **inputs)
+    alternative = select_barrier_threshold(
+        dataset,
+        targets,
+        score,
+        **(
+            inputs
+            | {
+                "quantiles": np.asarray([0.5]),
+                "expected_days": np.asarray([0], dtype=np.uint64),
+                "gates": _gates(
+                    minimum_trades=np.int64(5), maximum_drawdown_bps=np.float32(20.0)
+                ),
+                "drawdown_penalty": np.float32(0.5),
+            }
+        ),
+    )
+    assert alternative == expected

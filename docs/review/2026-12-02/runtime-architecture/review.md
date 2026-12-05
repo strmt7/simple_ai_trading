@@ -7563,3 +7563,31 @@ complete semantic review.
 | --- | --- |
 | Syntax and source manifest receipt | `7b4623a1e604802449c3f066c36472eb0075c177fa4263816ceb8bb162f791d6` |
 | Named public function documentation inventory | `946f67099258254d76434aeaa4dcf0c21b7b7d5258f574bacf8be4be64c8c825` |
+
+## Require typed action policy scalar and risk controls
+
+Research policy specifications reject boolean and string values,
+unrepresentable finite-number conversions and invalid profiles.
+Thresholds, quantiles and adverse utility penalties require finite
+real values; expected days and minimum trade counts require exact
+nonnegative integers. The six gate fields are normalized once per
+gate evaluation rather than repeatedly converted at each comparison.
+Valid Python and NumPy numerical scalars and ordered one-dimensional
+numeric sequences preserve the selected result.
+
+The preceding source failed 32 of 48 selected regression cases.
+Source passed 175 of 175 selected cases without skips. Locked Python 3.11 and installed
+Python 3.14 base each passed all 118 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 40 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `6762cabda75536c81a487a09d70bdc9c82e017b231121c3b357b02af5ff4a32e` |
+| Locked base JUnit | `4e57502756a0f3f61f123a242fcc3def9d64ebf69ef08a8c5cc5cfe7cc0f6ad3` |
+| Installed base wheel JUnit | `0fc5636400f051c604595d5b28452a50238b4cb1bed5b38dbb6dd8e9e013591b` |
+| Prior-source regression JUnit | `266e5df4b365e3de4e3dcd6cebc61f7a0cfee60fdbc2ea985433476e847cd625` |
+| Source distribution | `43561529d7ebcbbf80072afa5420f4f65d98be53386f82dae8a7a3716acb656c` |
+| Wheel built from source distribution | `68c431c713ae31bd3983e168733356c40e8afcfefe61de4d0e499770d5f1d83e` |

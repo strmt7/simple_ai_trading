@@ -37,6 +37,31 @@ _GATE_FIELDS = {
 }
 
 
+def _finite_policy_scalar(value: object, label: str) -> float:
+    if not isinstance(value, (int, float, np.integer, np.floating)) or isinstance(
+        value, (bool, np.bool_)
+    ):
+        raise ValueError(f"adaptive action {label} must be finite real numbers")
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(
+            f"adaptive action {label} must be finite real numbers"
+        ) from exc
+    if not math.isfinite(number):
+        raise ValueError(f"adaptive action {label} must be finite real numbers")
+    return number
+
+
+def _policy_integer(value: object, label: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"adaptive action {label} is invalid")
+    number = int(value)
+    if not 0 <= number <= np.iinfo(np.int64).max:
+        raise ValueError(f"adaptive action {label} is invalid")
+    return number
+
+
 @dataclass(frozen=True)
 class ActionPolicySpec:
     profile: str
@@ -54,10 +79,10 @@ class ActionPolicySpec:
             self.maximum_epistemic_std_bps,
             self.minimum_lower_bound_bps,
         )
-        if self.profile not in _PROFILES:
+        if not isinstance(self.profile, str) or self.profile not in _PROFILES:
             raise ValueError("adaptive action policy profile is unsupported")
-        if not all(math.isfinite(float(value)) for value in values):
-            raise ValueError("adaptive action policy values must be finite")
+        for value in values:
+            _finite_policy_scalar(value, "policy values")
         if (
             not 0.0 <= self.epistemic_penalty <= 5.0
             or not 0.5 <= self.minimum_profitable_probability < 1.0
@@ -356,7 +381,7 @@ def simulate_barrier_action_trace(
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, targets)
-    threshold = float(strength_threshold_bps)
+    threshold = _finite_policy_scalar(strength_threshold_bps, "score threshold")
     endpoints = _ordered_policy_endpoints(score.endpoint_indexes, "score")
     side = score.side
     strength = _finite_policy_array(score.strength_bps, "score")
@@ -376,7 +401,6 @@ def simulate_barrier_action_trace(
         or np.any((side == 0) != (strength == 0.0))
         or score.profile not in _PROFILES
         or not _only_research_claims(score)
-        or not math.isfinite(threshold)
         or threshold < 0.0
     ):
         raise ValueError("adaptive action score contract is invalid")
@@ -444,7 +468,14 @@ def _positive_day_ratio(
     trace: BarrierActionTrace,
     expected_days: Sequence[int],
 ) -> float:
-    days = tuple(int(value) for value in expected_days)
+    if (
+        isinstance(expected_days, (str, bytes))
+        or not isinstance(expected_days, (Sequence, np.ndarray))
+        or isinstance(expected_days, np.ndarray)
+        and expected_days.ndim != 1
+    ):
+        raise ValueError("adaptive action expected days are invalid")
+    days = tuple(_policy_integer(value, "expected days") for value in expected_days)
     if not days or len(set(days)) != len(days):
         raise ValueError("adaptive action expected days are invalid")
     daily = {day: 0.0 for day in days}
@@ -477,36 +508,44 @@ def barrier_trace_gate_reasons(
     """
     if set(gates) != _GATE_FIELDS:
         raise ValueError("adaptive action risk controls are incomplete")
-    values = tuple(float(gates[name]) for name in _GATE_FIELDS)
+    minimum_trades = _policy_integer(gates["minimum_trades"], "risk controls")
+    minimum_total_net = _finite_policy_scalar(
+        gates["minimum_total_net_bps"], "risk controls"
+    )
+    maximum_drawdown = _finite_policy_scalar(
+        gates["maximum_drawdown_bps"], "risk controls"
+    )
+    minimum_positive_ratio = _finite_policy_scalar(
+        gates["minimum_positive_day_ratio"], "risk controls"
+    )
+    minimum_worst_trade = _finite_policy_scalar(
+        gates["minimum_worst_trade_bps"], "risk controls"
+    )
+    minimum_profit_factor = _finite_policy_scalar(
+        gates["minimum_profit_factor"], "risk controls"
+    )
     if (
-        not all(math.isfinite(value) for value in values)
-        or int(gates["minimum_trades"]) < 1
-        or float(gates["minimum_total_net_bps"]) < 0.0
-        or float(gates["maximum_drawdown_bps"]) <= 0.0
-        or not 0.0 <= float(gates["minimum_positive_day_ratio"]) <= 1.0
-        or float(gates["minimum_worst_trade_bps"]) >= 0.0
-        or float(gates["minimum_profit_factor"]) < 1.0
+        minimum_trades < 1
+        or minimum_total_net < 0.0
+        or maximum_drawdown <= 0.0
+        or not 0.0 <= minimum_positive_ratio <= 1.0
+        or minimum_worst_trade >= 0.0
+        or minimum_profit_factor < 1.0
     ):
         raise ValueError("adaptive action risk controls are invalid")
     metrics = trace.metrics
     reasons: list[str] = []
-    if metrics.trades < int(gates["minimum_trades"]):
+    if metrics.trades < minimum_trades:
         reasons.append("minimum_trades_not_met")
-    if metrics.total_net_bps <= float(gates["minimum_total_net_bps"]):
+    if metrics.total_net_bps <= minimum_total_net:
         reasons.append("total_net_gate_failed")
-    if metrics.max_drawdown_bps > float(gates["maximum_drawdown_bps"]):
+    if metrics.max_drawdown_bps > maximum_drawdown:
         reasons.append("drawdown_gate_failed")
-    if _positive_day_ratio(trace, expected_days) < float(
-        gates["minimum_positive_day_ratio"]
-    ):
+    if _positive_day_ratio(trace, expected_days) < minimum_positive_ratio:
         reasons.append("positive_day_ratio_gate_failed")
-    if metrics.trades and metrics.worst_trade_bps < float(
-        gates["minimum_worst_trade_bps"]
-    ):
+    if metrics.trades and metrics.worst_trade_bps < minimum_worst_trade:
         reasons.append("worst_trade_gate_failed")
-    if metrics.profit_factor is None or metrics.profit_factor < float(
-        gates["minimum_profit_factor"]
-    ):
+    if metrics.profit_factor is None or metrics.profit_factor < minimum_profit_factor:
         reasons.append("profit_factor_gate_failed")
     return reasons
 
@@ -539,13 +578,21 @@ def select_barrier_threshold(
         ValueError: Threshold, score, trace or risk contracts are invalid.
     """
 
-    requested = tuple(float(value) for value in quantiles)
-    penalty = float(drawdown_penalty)
+    if (
+        isinstance(quantiles, (str, bytes))
+        or not isinstance(quantiles, (Sequence, np.ndarray))
+        or isinstance(quantiles, np.ndarray)
+        and quantiles.ndim != 1
+    ):
+        raise ValueError("adaptive action threshold policy is invalid")
+    requested = tuple(
+        _finite_policy_scalar(value, "threshold policy") for value in quantiles
+    )
+    penalty = _finite_policy_scalar(drawdown_penalty, "threshold policy")
     if (
         not requested
         or len(set(requested)) != len(requested)
-        or any(not math.isfinite(value) or not 0.0 < value < 1.0 for value in requested)
-        or not math.isfinite(penalty)
+        or any(not 0.0 < value < 1.0 for value in requested)
         or penalty < 0.0
     ):
         raise ValueError("adaptive action threshold policy is invalid")

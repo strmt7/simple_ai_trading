@@ -704,6 +704,10 @@ positions, aligned finite real values, valid probability and agreement
 domains, explicit signed sides, boolean eligibility and exact false
 authority flags before evaluation.
 
+Research policy scalar settings and risk controls require finite real
+values and exact nonnegative day and count identities. Do not qualify
+a threshold, penalty or evidence count through text or boolean coercion.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
