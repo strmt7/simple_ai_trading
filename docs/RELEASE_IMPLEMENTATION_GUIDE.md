@@ -470,6 +470,11 @@ admission, including method units, source labels and actual finite
 policy values. Repeat inactive-score validation before abstention.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-shared-exact-gross-score-and-walk-forward-policy-contracts)
 
+Prepare walk-forward score and source evidence once for calibration.
+Repeat exact individual trace, source identity, empty trace and
+calibration result parity; preserve local cost measurements.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-prepared-walk-forward-action-traces-across-calibration-quantiles)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

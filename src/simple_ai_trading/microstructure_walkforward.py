@@ -387,6 +387,102 @@ def _empty_trace() -> ActionTrace:
     return ActionTrace(metrics, (), (), (), (), ())
 
 
+@dataclass(frozen=True)
+class _PreparedActionTrace:
+    endpoints: np.ndarray
+    timestamps: np.ndarray
+    gross: np.ndarray
+    strength: np.ndarray
+    long_exit_times: np.ndarray
+    short_exit_times: np.ndarray
+    long_targets: np.ndarray
+    short_targets: np.ndarray
+    long_edge: np.ndarray
+    short_edge: np.ndarray
+    probability: np.ndarray
+    long_eligible: np.ndarray
+    short_eligible: np.ndarray
+
+
+def _prepare_action_trace(
+    dataset: MicrostructureDataset,
+    actual_gross_bps: np.ndarray,
+    score: GrossActionScoreBatch,
+    label: str,
+) -> _PreparedActionTrace:
+    validate_microstructure_dataset(dataset)
+    endpoints, side, strength = _gross_score_arrays(score, label, max_rows=dataset.rows)
+    gross = _gross_real_vector(actual_gross_bps, label)
+    if gross.shape != (dataset.rows,):
+        raise ValueError(label)
+    timestamps = dataset.decision_time_ms[endpoints]
+    decision_day = timestamps // _DAY_MS
+    long_exit_times = dataset.long_exit_time_ms[endpoints]
+    short_exit_times = dataset.short_exit_time_ms[endpoints]
+    long_eligible = (
+        (side == 1)
+        & (long_exit_times // _DAY_MS == decision_day)
+        & dataset.long_liquidity_eligible[endpoints]
+    )
+    short_eligible = (
+        (side == -1)
+        & (short_exit_times // _DAY_MS == decision_day)
+        & dataset.short_liquidity_eligible[endpoints]
+    )
+    return _PreparedActionTrace(
+        endpoints=endpoints,
+        timestamps=timestamps,
+        gross=gross[endpoints],
+        strength=strength,
+        long_exit_times=long_exit_times,
+        short_exit_times=short_exit_times,
+        long_targets=dataset.long_net_bps[endpoints],
+        short_targets=dataset.short_net_bps[endpoints],
+        long_edge=np.where(side == 1, strength, -1.0),
+        short_edge=np.where(side == -1, strength, -1.0),
+        probability=np.ones(len(endpoints), dtype=np.float64),
+        long_eligible=long_eligible,
+        short_eligible=short_eligible,
+    )
+
+
+def _simulate_prepared_action_trace(
+    prepared: _PreparedActionTrace, threshold: float
+) -> ActionTrace:
+    trace = _simulate_non_overlapping_trace(
+        timestamps=prepared.timestamps,
+        long_exit_times=prepared.long_exit_times,
+        short_exit_times=prepared.short_exit_times,
+        long_targets=prepared.long_targets,
+        short_targets=prepared.short_targets,
+        long_edge=prepared.long_edge,
+        short_edge=prepared.short_edge,
+        long_probability=prepared.probability,
+        short_probability=prepared.probability,
+        edge_threshold=threshold,
+        probability_threshold=1.0,
+        long_eligible=prepared.long_eligible,
+        short_eligible=prepared.short_eligible,
+    )
+    positions = np.searchsorted(
+        prepared.timestamps, np.asarray(trace.timestamps, dtype=np.int64)
+    )
+    gross_values = tuple(
+        float(side) * float(prepared.gross[position])
+        for position, side in zip(positions, trace.sides, strict=True)
+    )
+    return ActionTrace(
+        metrics=trace.metrics,
+        gross_bps=gross_values,
+        net_bps=trace.pnls,
+        sides=trace.sides,
+        timestamps_ms=trace.timestamps,
+        source_endpoint_indexes=tuple(
+            int(prepared.endpoints[position]) for position in positions
+        ),
+    )
+
+
 def simulate_action_trace(
     dataset: MicrostructureDataset,
     actual_gross_bps: np.ndarray,
@@ -410,56 +506,11 @@ def simulate_action_trace(
     """
 
     label = "walk-forward action trace contract is invalid"
-    validate_microstructure_dataset(dataset)
-    endpoints, side, strength = _gross_score_arrays(score, label, max_rows=dataset.rows)
-    gross = _gross_real_vector(actual_gross_bps, label)
     threshold = _dataset_real_scalar(strength_threshold, label)
-    if gross.shape != (dataset.rows,) or threshold < 0.0:
+    if threshold < 0.0:
         raise ValueError(label)
-    decision_day = dataset.decision_time_ms[endpoints] // _DAY_MS
-    long_same_day = dataset.long_exit_time_ms[endpoints] // _DAY_MS == decision_day
-    short_same_day = dataset.short_exit_time_ms[endpoints] // _DAY_MS == decision_day
-    long_eligible = (
-        (side == 1) & long_same_day & dataset.long_liquidity_eligible[endpoints]
-    )
-    short_eligible = (
-        (side == -1) & short_same_day & dataset.short_liquidity_eligible[endpoints]
-    )
-    negative = np.full(len(endpoints), -1.0, dtype=np.float64)
-    trace = _simulate_non_overlapping_trace(
-        timestamps=dataset.decision_time_ms[endpoints],
-        long_exit_times=dataset.long_exit_time_ms[endpoints],
-        short_exit_times=dataset.short_exit_time_ms[endpoints],
-        long_targets=dataset.long_net_bps[endpoints],
-        short_targets=dataset.short_net_bps[endpoints],
-        long_edge=np.where(side == 1, strength, negative),
-        short_edge=np.where(side == -1, strength, negative),
-        long_probability=np.ones(len(endpoints), dtype=np.float64),
-        short_probability=np.ones(len(endpoints), dtype=np.float64),
-        edge_threshold=threshold,
-        probability_threshold=1.0,
-        long_eligible=long_eligible,
-        short_eligible=short_eligible,
-    )
-    timestamp_to_position = {
-        int(timestamp): position
-        for position, timestamp in enumerate(dataset.decision_time_ms[endpoints])
-    }
-    source_indexes: list[int] = []
-    gross_values: list[float] = []
-    for timestamp, trade_side in zip(trace.timestamps, trace.sides, strict=True):
-        position = timestamp_to_position[int(timestamp)]
-        source_index = int(endpoints[position])
-        source_indexes.append(source_index)
-        gross_values.append(float(trade_side) * float(gross[source_index]))
-    return ActionTrace(
-        metrics=trace.metrics,
-        gross_bps=tuple(gross_values),
-        net_bps=trace.pnls,
-        sides=trace.sides,
-        timestamps_ms=trace.timestamps,
-        source_endpoint_indexes=tuple(source_indexes),
-    )
+    prepared = _prepare_action_trace(dataset, actual_gross_bps, score, label)
+    return _simulate_prepared_action_trace(prepared, threshold)
 
 
 def _positive_day_ratio(trace: ActionTrace) -> float:
@@ -503,11 +554,6 @@ def select_calibrated_threshold(
     """
 
     label = "walk-forward threshold score contract is invalid"
-    validate_microstructure_dataset(dataset)
-    endpoints, side, values = _gross_score_arrays(score, label, max_rows=dataset.rows)
-    gross = _gross_real_vector(actual_gross_bps, label)
-    if gross.shape != (dataset.rows,):
-        raise ValueError(label)
     policy_label = "walk-forward threshold policy is invalid"
     if (
         isinstance(quantiles, (str, bytes))
@@ -533,19 +579,9 @@ def select_calibrated_threshold(
         or drawdown_penalty < 0.0
     ):
         raise ValueError(policy_label)
-    decision_day = dataset.decision_time_ms[endpoints] // _DAY_MS
-    long_eligible = (
-        (side == 1)
-        & dataset.long_liquidity_eligible[endpoints]
-        & (dataset.long_exit_time_ms[endpoints] // _DAY_MS == decision_day)
-    )
-    short_eligible = (
-        (side == -1)
-        & dataset.short_liquidity_eligible[endpoints]
-        & (dataset.short_exit_time_ms[endpoints] // _DAY_MS == decision_day)
-    )
-    active = (values > 0.0) & (long_eligible | short_eligible)
-    if not np.any(active):
+    prepared = _prepare_action_trace(dataset, actual_gross_bps, score, label)
+    active_values = prepared.strength[prepared.long_eligible | prepared.short_eligible]
+    if not active_values.size:
         return ThresholdSelection(
             accepted=False,
             threshold=None,
@@ -557,13 +593,8 @@ def select_calibrated_threshold(
     candidates: list[dict[str, object]] = []
     accepted: list[tuple[tuple[float, float, int], float, float, ActionTrace]] = []
     for quantile in requested:
-        threshold = float(np.quantile(values[active], quantile))
-        trace = simulate_action_trace(
-            dataset,
-            gross,
-            score,
-            strength_threshold=threshold,
-        )
+        threshold = float(np.quantile(active_values, quantile))
+        trace = _simulate_prepared_action_trace(prepared, threshold)
         positive_day_ratio = _positive_day_ratio(trace)
         reasons: list[str] = []
         if trace.metrics.trades < minimum_trades:

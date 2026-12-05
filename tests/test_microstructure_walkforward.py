@@ -558,3 +558,59 @@ def test_trace_and_calibration_preserve_valid_widths_and_inactive_reason():
     invalid = replace(dataset, decision_time_ms=dataset.decision_time_ms.astype(float))
     with pytest.raises(ValueError):
         select_calibrated_threshold(invalid, gross, inactive, **controls)
+
+
+def test_threshold_calibration_reuses_prepared_source_and_matches_individual_traces(
+    monkeypatch,
+):
+    from simple_ai_trading import microstructure_walkforward as walkforward
+
+    dataset, gross = _dataset(days=4, rows_per_day=120)
+    endpoints = np.arange(0, dataset.rows, 2, dtype=np.int64)
+    side = np.where(gross[endpoints] > 0.0, 1, -1).astype(np.int8)
+    side[1::5] = -1
+    side[::7] = 0
+    strength = np.where(side != 0, np.resize([0.4, 0.8, 1.2, 1.6, 2.0], len(side)), 0.0)
+    score = GrossActionScoreBatch(endpoints, side, strength, "mean", "basis_points")
+    requested = (0.2, 0.4, 0.6, 0.8)
+    controls = {
+        "quantiles": requested,
+        "minimum_trades": 1,
+        "maximum_drawdown_bps": 500.0,
+        "minimum_positive_day_ratio": 0.0,
+        "drawdown_penalty": 0.25,
+    }
+    original = walkforward.validate_microstructure_dataset
+    validated = []
+
+    def count_validation(source):
+        validated.append(source.rows)
+        return original(source)
+
+    monkeypatch.setattr(
+        walkforward, "validate_microstructure_dataset", count_validation
+    )
+    result = select_calibrated_threshold(dataset, gross, score, **controls)
+    assert validated == [dataset.rows]
+    assert len(result.candidates) == len(requested)
+    for candidate in result.candidates:
+        individual = simulate_action_trace(
+            dataset, gross, score, strength_threshold=candidate["threshold"]
+        )
+        assert individual.asdict()["metrics"] == candidate["metrics"]
+        expected_indexes = tuple(
+            int(np.searchsorted(dataset.decision_time_ms, timestamp))
+            for timestamp in individual.timestamps_ms
+        )
+        assert individual.source_endpoint_indexes == expected_indexes
+        assert individual.gross_bps == tuple(
+            float(gross[index]) * side
+            for index, side in zip(expected_indexes, individual.sides, strict=True)
+        )
+    assert result.accepted
+    assert result.selected_trace == simulate_action_trace(
+        dataset, gross, score, strength_threshold=result.threshold
+    )
+    empty = simulate_action_trace(dataset, gross, score, strength_threshold=3.0)
+    assert empty.metrics.trades == 0
+    assert empty.source_endpoint_indexes == empty.gross_bps == ()

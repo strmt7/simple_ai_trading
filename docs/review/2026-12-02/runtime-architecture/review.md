@@ -8221,3 +8221,33 @@ All 34 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `79139b7b9ba73971703049a38fd7c1061f2b5d7ec3ac5729a5d95f45cb85328e` |
 | Source distribution | `ef302da468d2175ec080360b7034a739728aae51de2bc2872d1dae8c0904c5be` |
 | Wheel built from source distribution | `7361675726a0e4d945022a5aeff5e90ba6a665cd1d57c89dc69e83e29160b21f` |
+
+## Reuse prepared walk forward action traces across calibration quantiles
+
+The threshold search validates the source and prepares selected
+clocks, outcomes, same-day eligibility and score arrays once. Each
+quantile runs the same non-overlapping simulator over this preparation.
+Retained trade indexes are recovered with ordered timestamp lookup
+rather than constructing a full Python timestamp dictionary.
+
+Across seven repetitions on 22,400 synthetic rows, 11,200 score
+endpoints and nine quantiles, the complete selected result digest
+matched. Median calibration time declined from 36.703 to 17.204 ms;
+Python-traced temporary peak declined from 3,175,028 to 2,765,474
+bytes. This measures computation, not investment performance.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 274 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 131 supported cases without failures, skips or errors.
+All 41 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `171d7df37d5e8bb3e984248c710895c4e044cb36cd177f9ed6a82939046c6f03` |
+| Locked base JUnit | `f2c74c070e7ab8968bd1ebeb383f79c7b4b9795090f53e065aada0b7df4c15cd` |
+| Installed base wheel JUnit | `efb112c96dbdca15d5d96eacba2fff724530a31917afff1b396e91d5ef910e85` |
+| Prior-source regression JUnit | `50bc5617457cfffe44811d2ee9946304823dfeb03e2c5632329fc33a51771ab5` |
+| Source distribution | `f87b31a09810da3dfcfc4e95d431aa0fad2a6452b53415145aec980f3db31730` |
+| Wheel built from source distribution | `b5ce95cd8c9623456590b270b44e19f6712ab8e0d3d95bac069f00b275bf756a` |
+| Exact trace and local cost comparison | `0b15e8f8e35f6cbb58b184ca9971ab85337147c069b33ab292f2f64b661ecbe9` |
