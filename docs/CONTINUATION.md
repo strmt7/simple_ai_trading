@@ -85,6 +85,9 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Local doctor and native saved metrics](review/2026-12-02/runtime-architecture/review.md#separate-local-doctor-from-numerical-execution-and-verify-compatible-rows)
+  uses shared standard and advanced compatibility, strict local candle
+  inputs and finite diagnostic evidence before reporting readiness.
 - [Local readiness and capture operator](review/2026-12-02/runtime-architecture/review.md#local-readiness-and-capture-candidate-verification)
   checks selected candle cadence, finite feature stability and bounded
   public capture lifecycle with synthetic transport and storage fixtures.

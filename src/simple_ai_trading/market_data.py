@@ -147,20 +147,28 @@ def _decode_candle_object(
     return fields if len(fields) == len(pairs) else None
 
 
-def load_candle_json(path: str | Path, *, require_volume: bool = False) -> list[Candle]:
+def load_candle_json(
+    path: str | Path,
+    *,
+    require_volume: bool = False,
+    reject_invalid_rows: bool = False,
+) -> list[Candle]:
     """Load retained OHLCV records from a UTF-8 JSON candle list.
 
     Args:
         path: Local candle file in UTF-8 with an optional leading byte order mark.
         require_volume: Require the primary volume field on every row.
+        reject_invalid_rows: Reject the entire input when a record is malformed
+            instead of silently dropping it.
 
     Returns:
-        Valid candles in file order. Rows with repeated field names
-        or invalid candle fields are skipped.
+        Valid candles in file order. When strict row checking is disabled,
+        rows with repeated field names or invalid candle fields are skipped.
 
     Raises:
         OSError: The file could not be read.
-        ValueError: The file is malformed or its top-level value is not a list.
+        ValueError: The file is malformed, its top-level value is not a list,
+            or strict row checking finds at least one unusable candle.
     """
     document = Path(path).read_text(encoding="utf-8-sig")
     try:
@@ -171,7 +179,13 @@ def load_candle_json(path: str | Path, *, require_volume: bool = False) -> list[
         ) from exc
     if not isinstance(payload, list):
         raise ValueError(f"Expected candle list in JSON file: {path}")
-    return parse_candle_rows(payload, require_volume=require_volume)
+    candles = parse_candle_rows(payload, require_volume=require_volume)
+    if reject_invalid_rows and len(candles) != len(payload):
+        invalid_count = len(payload) - len(candles)
+        raise ValueError(
+            f"Invalid candle rows in {path}: {invalid_count} of {len(payload)} records"
+        )
+    return candles
 
 
 def parse_candle_rows(

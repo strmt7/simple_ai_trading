@@ -1482,3 +1482,32 @@ def test_sync_market_data_handles_kline_error_empty_and_short_page(tmp_path) -> 
     assert short.candles_inserted == 1
     assert short.kline_requests == 1
     assert short.kline_rows_received == 1
+
+
+@pytest.mark.parametrize(
+    "bad_row",
+    [
+        "null",
+        '{"open_time":60000,"close_time":119999,"open":100,"high":101,"low":99,"close":100}',
+        '{"open_time":60000,"close_time":119999,"open":100,"high":101,"low":99,"close":100,"volume":NaN}',
+        '{"open_time":60000,"open_time":60001,"close_time":119999,"open":100,"high":101,"low":99,"close":100,"volume":1}',
+        '{"open_time":60000,"close_time":119999,"open":100,"high":90,"low":99,"close":100,"volume":1}',
+    ],
+)
+def test_strict_candle_json_keeps_input_and_rejects_dropped_rows(
+    tmp_path: Path, bad_row: str
+) -> None:
+    from simple_ai_trading.market_data import load_candle_json
+
+    path = tmp_path / "candles.json"
+    good = '{"open_time":0,"close_time":59999,"open":100,"high":101,"low":99,"close":100,"volume":1}'
+    body = f"[{good},{bad_row}]".encode("utf-8")
+    path.write_bytes(body)
+    assert len(load_candle_json(path, require_volume=True)) == 1
+    with pytest.raises(ValueError, match="1 of 2 records"):
+        load_candle_json(path, require_volume=True, reject_invalid_rows=True)
+    assert path.read_bytes() == body
+    path.write_text(f"[{good}]", encoding="utf-8")
+    assert (
+        len(load_candle_json(path, require_volume=True, reject_invalid_rows=True)) == 1
+    )

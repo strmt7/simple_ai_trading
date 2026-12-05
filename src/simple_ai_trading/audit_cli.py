@@ -12,7 +12,7 @@ from .market_data import Candle, load_candle_json
 from .types import RuntimeConfig, StrategyConfig
 
 
-def _load_candles(path: str, *, label: str) -> list[Candle] | None:
+def load_readiness_candles(path: str, *, label: str) -> list[Candle] | None:
     """Load the selected local readiness input without numerical handlers.
 
     Args:
@@ -23,7 +23,7 @@ def _load_candles(path: str, *, label: str) -> list[Candle] | None:
         The retained records, or None when reading fails.
     """
     try:
-        return load_candle_json(path, require_volume=True)
+        return load_candle_json(path, require_volume=True, reject_invalid_rows=True)
     except (OSError, ValueError) as exc:
         print(f"{label}: {exc}", file=sys.stderr)
         return None
@@ -34,7 +34,7 @@ def command_audit(
     *,
     runtime_loader: Callable[[], RuntimeConfig] | None = None,
     strategy_loader: Callable[[], StrategyConfig] | None = None,
-    candle_loader: Callable[..., list[Candle] | None] = _load_candles,
+    candle_loader: Callable[..., list[Candle] | None] = load_readiness_candles,
 ) -> int:
     """Evaluate a local candle file, model and risk configuration.
 

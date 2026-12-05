@@ -301,8 +301,9 @@ def test_default_local_audit_loader_requires_volume_and_reports_unavailable_inpu
     )
     assert command_audit(args) == 2
     captured = capsys.readouterr()
-    assert "[fix] raw candles: 0" in captured.out
-    assert captured.err == ""
+    assert captured.out == ""
+    assert "Invalid candle rows" in captured.err
+    assert "1 of 1 records" in captured.err
     path.write_text("{}", encoding="utf-8")
     assert command_audit(args) == 2
     assert "Audit data load failed" in capsys.readouterr().err

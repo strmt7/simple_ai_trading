@@ -8,7 +8,7 @@ import random
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from statistics import mean, pstdev
-from typing import Any, Iterable, List, Sequence, Tuple, cast
+from typing import Any, Iterable, List, Mapping, Sequence, Tuple, cast
 
 from .compute import (
     BackendInfo,
@@ -3957,6 +3957,45 @@ def _decode_model_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return fields
 
 
+def _saved_probability_metric(
+    payload: Mapping[str, object],
+    name: str,
+    *,
+    maximum: float | None = None,
+    positive: bool = False,
+    default: float | None = None,
+) -> float | None:
+    """Read a present, typed finite metric without coercing persisted evidence.
+
+    Args:
+        payload: Decoded model artifact object.
+        name: Original quality or probability metric field.
+        maximum: Optional inclusive upper bound.
+        positive: Require a strictly positive value when present.
+        default: Value for an omitted field; optional metrics default to None.
+
+    Returns:
+        Finite metric in its original units, or None for absent optional evidence.
+
+    Raises:
+        ModelLoadError: Present evidence has an invalid numeric type or range.
+    """
+    raw = payload.get(name, default)
+    if raw is None and default is None:
+        return None
+    value = evidence_number(raw)
+    if (
+        value is None
+        or value < 0.0
+        or (positive and value == 0.0)
+        or (maximum is not None and value > maximum)
+    ):
+        raise ModelLoadError(
+            f"Model payload {name} must contain a valid finite numeric metric"
+        )
+    return value
+
+
 def load_model(
     path: Path,
     *,
@@ -3979,7 +4018,8 @@ def load_model(
         OSError: The model file cannot be read.
         json.JSONDecodeError: The file contains invalid JSON syntax.
         ModelLoadError: The file has invalid UTF-8, exceeds the decoder's
-            nesting limit, has repeated fields, or fails its model or feature checks.
+            nesting limit, has repeated fields, or fails its model, feature
+            or typed probability evidence checks.
     """
     try:
         payload = json.loads(
@@ -4107,48 +4147,39 @@ def load_model(
             if payload.get("validation_loss") is not None
             else None
         ),
-        quality_score=(
-            float(payload["quality_score"])
-            if payload.get("quality_score") is not None
-            else None
-        ),
+        quality_score=_saved_probability_metric(payload, "quality_score", maximum=1.0),
         quality_warnings=[
             str(value)
             for value in payload.get("quality_warnings", [])
             if isinstance(value, str)
         ],
-        probability_temperature=float(payload.get("probability_temperature", 1.0)),
+        probability_temperature=cast(
+            float,
+            _saved_probability_metric(
+                payload, "probability_temperature", positive=True, default=1.0
+            ),
+        ),
         probability_inverted=payload.get("probability_inverted") is True,
-        probability_calibration_size=int(payload.get("probability_calibration_size", 0)),
-        probability_log_loss_before=(
-            float(payload["probability_log_loss_before"])
-            if payload.get("probability_log_loss_before") is not None
-            else None
+        probability_calibration_size=int(
+            payload.get("probability_calibration_size", 0)
         ),
-        probability_log_loss_after=(
-            float(payload["probability_log_loss_after"])
-            if payload.get("probability_log_loss_after") is not None
-            else None
+        probability_log_loss_before=_saved_probability_metric(
+            payload, "probability_log_loss_before"
         ),
-        probability_brier_before=(
-            float(payload["probability_brier_before"])
-            if payload.get("probability_brier_before") is not None
-            else None
+        probability_log_loss_after=_saved_probability_metric(
+            payload, "probability_log_loss_after"
         ),
-        probability_brier_after=(
-            float(payload["probability_brier_after"])
-            if payload.get("probability_brier_after") is not None
-            else None
+        probability_brier_before=_saved_probability_metric(
+            payload, "probability_brier_before", maximum=1.0
         ),
-        probability_ece_before=(
-            float(payload["probability_ece_before"])
-            if payload.get("probability_ece_before") is not None
-            else None
+        probability_brier_after=_saved_probability_metric(
+            payload, "probability_brier_after", maximum=1.0
         ),
-        probability_ece_after=(
-            float(payload["probability_ece_after"])
-            if payload.get("probability_ece_after") is not None
-            else None
+        probability_ece_before=_saved_probability_metric(
+            payload, "probability_ece_before", maximum=1.0
+        ),
+        probability_ece_after=_saved_probability_metric(
+            payload, "probability_ece_after", maximum=1.0
         ),
         probability_calibration_backend_requested=str(
             payload.get("probability_calibration_backend_requested", "cpu") or "cpu"

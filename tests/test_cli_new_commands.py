@@ -40,11 +40,19 @@ def test_microstructure_capture_reports_compatible_conversion_profile(
         assert name == "hftbacktest"
         return None
 
+    from simple_ai_trading import microstructure_capture_cli
+
     monkeypatch.setattr(
-        cli, "importlib", SimpleNamespace(util=SimpleNamespace(find_spec=find_spec))
+        microstructure_capture_cli,
+        "importlib",
+        SimpleNamespace(util=SimpleNamespace(find_spec=find_spec)),
     )
     monkeypatch.setattr(
-        cli, "sys", SimpleNamespace(version_info=python_version, stderr=cli.sys.stderr)
+        microstructure_capture_cli,
+        "sys",
+        SimpleNamespace(
+            version_info=python_version, stderr=microstructure_capture_cli.sys.stderr
+        ),
     )
     args = argparse.Namespace(symbols="BTCUSDT", convert=True)
 

@@ -14480,3 +14480,23 @@ def test_microstructure_capture_default_profile_without_legacy_cli(
     )
     assert db.is_file()
     assert json.loads(capsys.readouterr().out)["catalog_changes"] == 1
+
+
+def test_legacy_audit_rejects_mixed_invalid_candle_input(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = tmp_path / "candles.json"
+    path.write_text(
+        '[{"open_time":0,"close_time":59999,"open":100,"high":101,"low":99,"close":100,"volume":1},null]',
+        encoding="utf-8",
+    )
+    assert (
+        cli.command_audit(
+            argparse.Namespace(input=str(path), model=str(tmp_path / "missing.json"))
+        )
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Invalid candle rows" in captured.err

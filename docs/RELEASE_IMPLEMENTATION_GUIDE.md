@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `0e375ba3` passed 13,035 CPU cases with 80 skips, exactly eight original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-and-native-verification-after-archive-planning-separation) |
-| Hosted Linux | `7a5e04a5` passed 12,943 tests with 99 skips, eight original-input failures and the since-corrected stale fixture. All 87 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/job/145587800552) |
+| Local Linux | `7d558379` passed 13,143 CPU cases with 80 skips, eight original-input failures, two since-corrected conversion fixtures and zero errors. The previous `0e375ba3` run matched the eight original-input failures exactly. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-local-readiness-and-capture-lifecycle) |
+| Hosted Linux | `c2dfd65c` passed 13,017 tests with 99 skips, exactly eight original-input failures and zero errors. All 111 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211905) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `0e375ba3` passed the hosted native UI and recovery job and locked Python 3.14 wheel smoke, following the corrected integration fixtures at `c2dfd65c`. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/job/145600405175) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/job/145600404977) |
+| Native Windows | `7d558379` passed the hosted native UI and recovery job. `a00bd5e8` passed the native and locked Python 3.14 wheel checks; the next wheel exposed two stale conversion fixtures corrected in this candidate. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47498735118/job/145607684493) · [Prior passing wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47498295912/job/145606306727) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -80,8 +80,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,226 tracked Python files at `a00bd5e8`.
-Its top-level application import inventory found 622 modules and 2,468
+Locked Python 3.11.18 compiled all 2,228 tracked Python files at `7d558379`.
+Its top-level application import inventory found 624 modules and 2,477
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -96,10 +96,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `a00bd5e8` documentation inventory found 5,028 publicly named module
-functions and direct methods of public top-level classes across 615
-application modules. Of these, 3,090 had no docstring, 2,768 accepted
-arguments without an `Args` section and 4,031 annotated a value result
+The `7d558379` documentation inventory found 5,032 publicly named module
+functions and direct methods of public top-level classes across 617
+application modules. Of these, 3,084 had no docstring, 2,759 accepted
+arguments without an `Args` section and 4,021 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -997,6 +997,13 @@ source revisions for each completed check.
    invalid bounds, missing conversion support, failing raw writers,
    a failing transport teardown and a failed catalog write.
    [Local readiness](review/2026-12-02/runtime-architecture/review.md#use-configured-candle-cadence-and-one-full-history-readiness-calculation) · [Capture lifecycle](review/2026-12-02/runtime-architecture/review.md#retain-public-capture-failures-and-independently-close-owned-resources)
+   Supply a local file containing valid and malformed candle rows.
+   Preserve the original and reject silently reduced readiness inputs.
+   Qualify local doctor with absent data, an incompatible saved model,
+   insufficient compatible rows, finite drift diagnostics and the
+   recognized advanced signature. Reject invalid persisted probability
+   metrics without replacing their original files.
+   [Strict candle input](review/2026-12-02/runtime-architecture/review.md#reject-silently-dropped-local-candle-rows-in-readiness-commands) · [Local doctor](review/2026-12-02/runtime-architecture/review.md#separate-local-doctor-from-numerical-execution-and-verify-compatible-rows) · [Saved metrics](review/2026-12-02/runtime-architecture/review.md#preserve-native-types-in-saved-probability-evidence)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

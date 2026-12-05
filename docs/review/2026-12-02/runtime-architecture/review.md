@@ -5441,3 +5441,91 @@ missing argument sections and 4,031 missing return or yield sections.
 | Ordered Python source manifest | `3c4389b33c790c20103725ae7c9e74a1a2192d203a3592989f2d8f28e1d96bec` |
 | Ordered eager local import edges | `29776c24e110ace82143c2e64ff23f4927bb5545127e841149a80231ee8c6caf` |
 | Public function and method documentation inventory | `58489ceb7be5a6a2e1e89bd00b7be54213179ef0543cd0a3533b33190bf668c3` |
+
+## Reject silently dropped local candle rows in readiness commands
+
+The common JSON candle reader retains the established permissive mode
+for callers that explicitly accept usable rows from a mixed input.
+Local audit and doctor instead request strict row retention. A malformed
+record, duplicate JSON field, missing required volume or invalid market
+amount fails the entire readiness input and reports the exact rejected
+count. Keep the file byte-for-byte unchanged. The legacy CLI adapters
+select the same strict boundary.
+
+## Separate local doctor from numerical execution and verify compatible rows
+
+The installed doctor command loads the selected configuration and local
+paths independently of the general CLI. Standard and advanced saved
+model signature resolution, artifact loading and row construction use
+one shared compatibility module. The legacy CLI retains its existing
+injectable model and row adapters. Only explicit online diagnostics load
+the existing connection adapter.
+
+A compatible model with insufficient feature history cannot pass by
+omitting the drift check. Require finite quality, calibration and drift
+metrics within their declared ranges. Unknown drift status, unavailable
+model rows and failed feature construction produce a blocking diagnostic.
+The actual standard artifact and its synthetic candle input can be
+audited even when the general command handlers are unavailable.
+
+Five fresh CPU processes per revision produced identical missing-file
+reports and exit status. Median CPU time declined from 1,312.694 to
+77.707 ms; loaded modules from 1,769 to 189. The candidate did not need
+the general CLI or NumPy for this local preflight.
+
+## Preserve native types in saved probability evidence
+
+The saved model reader shares the typed finite evidence number contract.
+Optional quality, Brier and expected calibration error values must be
+numeric fractions between zero and one. Log loss must be finite and
+nonnegative. A present calibration temperature must be finite and
+strictly positive. Missing optional evidence remains absent; an omitted
+temperature retains its legacy identity default of one.
+
+Reject invalid present fields rather than converting Boolean or string
+values into plausible floating-point observations. Return the field-specific
+model load error and preserve the original artifact. The old implementation
+failed 31 of the 32 selected strict-candle, doctor and saved-evidence
+regressions against isolated original-revision fixtures.
+
+## Rebind the existing capture conversion fixture to the operator boundary
+
+The hosted locked wheel at `7d558379` identified two stale tests that
+patched the general CLI's former import discovery adapter. Rebind them
+to the standalone capture operator's dependency and interpreter adapters.
+Test both conversion diagnostics without importing a provider or creating
+a capture directory. The native Windows job passed at the same revision.
+[Prior wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47498735118/job/145607684807)
+· [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47498735118/job/145607684493)
+
+## Local doctor and stored evidence candidate verification
+
+Source Python 3.13 passed 734 of 735 selected cases; the unavailable
+DirectML test was skipped. Locked Python 3.11 and the installed Python
+3.14 wheel each passed 733 cases with that skip and one unavailable
+optional Torch test. No accelerator was qualified. All 189 measured
+changed executable application lines had coverage. The selected scope
+includes all 131 cases in the existing CLI new-command test module.
+The wheel rebuilt from the exact source distribution matched all 626
+application modules, and the seven changed application modules matched
+the actual installed bytes.
+
+Locked Python 3.11.18 compiled 2,228 tracked Python files and 1,099,354
+lines at `7d558379`. The 624 application modules and 2,477 eager
+local import edges had zero unresolved targets or cycles. The public
+contract inventory counted 5,032 candidates across 617 modules:
+3,084 missing docstrings, 2,759 missing argument sections and 4,021
+missing return or yield sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0b3c8ec880680db699d74b2bb6c652b706dab7a91b58368c99bef38c1571fcaa` |
+| Locked JUnit | `a1d9914ae779cec3aafa21b493748e86d4046f1f96163bf41e8b4366190543e4` |
+| Installed wheel JUnit | `2c28f01d16934d5213b04c268f7ab94f4b3eb5db671a7c1bdb12cda69fc68f8e` |
+| Source distribution | `d934869cdcbeec07d500dfb68c906c3a7cf44d9a538f053a955820ea948853e8` |
+| Wheel built from source distribution | `657eb1ba2979b53b10feb222f9faf2636f5b783332032375c944218937f694d8` |
+| Original-revision regression JUnit | `a5a2bc0253f496d0b79b1ca49ac78cdcf9244ad0c72af86e63db7788017ca1b7` |
+| Local doctor cold comparison | `20f1d793223edbf32c55f370be8258498294a4d0d65578760c31429a2a9f9c18` |
+| Ordered Python source manifest | `78d10d223e3d098fca97d3126fe68de34b2aa249a0be516b17abea756a4fea7a` |
+| Ordered eager local import edges | `a4b4bc73ab51b0c40b2f085534536746ff18ca8a3bda795c7d6b6da6a0d11dd4` |
+| Public function and method documentation inventory | `3c09bccc62e13c183d17d436dc0270246d0c5556a230212c324046538a45e31b` |

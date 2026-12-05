@@ -2324,3 +2324,133 @@ raise SystemExit(main(sys.argv[2:]))
     assert result.returncode == 2, result.stderr
     assert "timeout_seconds must be finite and positive" in result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize("profile", ["none", "runtime", "strategy"])
+def test_doctor_missing_files_without_numerical_handlers(
+    tmp_path: Path, profile: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+from simple_ai_trading.entrypoint import main
+from simple_ai_trading.types import config_paths
+os.environ["HOME"] = sys.argv[2]
+if sys.argv[3] != "none":
+    p = config_paths()[sys.argv[3]]
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("[]", encoding="utf-8")
+raise SystemExit(main(["doctor", "--input", str(Path(sys.argv[2]) / "missing.json"), "--model", str(Path(sys.argv[2]) / "missing-model.json")]))
+""",
+        (str(tmp_path), profile),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stderr == ""
+    if profile == "none":
+        assert "[fix] training data: missing" in result.stdout
+        assert "[fix] model artifact: missing" in result.stdout
+    else:
+        assert "[fix] local configuration: unavailable" in result.stdout
+
+
+@pytest.mark.parametrize("count", [50, 180])
+def test_doctor_actual_standard_model_without_general_cli(
+    tmp_path: Path, count: int
+) -> None:
+    from simple_ai_trading.features import feature_signature, make_rows
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.model import TrainedModel, serialize_model
+    from simple_ai_trading.types import StrategyConfig
+
+    package_root = Path(entrypoint.__file__).resolve().parents[1]
+    candles = [
+        Candle(
+            i * 60_000,
+            100 + i * 0.01,
+            101 + i * 0.01,
+            99 + i * 0.01,
+            100 + i * 0.01,
+            1,
+            (i + 1) * 60_000 - 1,
+        )
+        for i in range(180)
+    ]
+    from dataclasses import asdict
+
+    strategy = StrategyConfig()
+    rows = make_rows(
+        candles,
+        *strategy.feature_windows,
+        label_threshold=strategy.label_threshold,
+        enabled_features=strategy.enabled_features,
+    )
+    dim = len(rows[0].features)
+    artifact = tmp_path / "model.json"
+    serialize_model(
+        TrainedModel(
+            weights=[0.0] * dim,
+            bias=0.0,
+            feature_dim=dim,
+            epochs=1,
+            feature_means=list(rows[0].features),
+            feature_stds=[1000.0] * dim,
+            feature_signature=feature_signature(
+                *strategy.feature_windows,
+                strategy.label_threshold,
+                feature_version=strategy.feature_version,
+                enabled_features=strategy.enabled_features,
+            ),
+        ),
+        artifact,
+    )
+    data = tmp_path / "candles.json"
+    data.write_text(
+        json.dumps([asdict(candle) for candle in candles[:count]]), encoding="utf-8"
+    )
+    code = """
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+sys.modules["simple_ai_trading.cli"] = None
+from simple_ai_trading.config import save_runtime
+from simple_ai_trading.types import RuntimeConfig
+from simple_ai_trading.entrypoint import main
+import requests
+def no_request(*args, **kwargs):
+    raise AssertionError("local doctor must not use a venue")
+requests.Session.request = no_request
+save_runtime(RuntimeConfig(interval="1m"))
+raise SystemExit(main(sys.argv[3:]))
+"""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            code,
+            str(package_root),
+            str(tmp_path),
+            "doctor",
+            "--input",
+            str(data),
+            "--model",
+            str(artifact),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == (0 if count == 180 else 2), result.stderr
+    assert result.stderr == ""
+    assert "[ok] model artifact:" in result.stdout
+    if count == 180:
+        assert "[ok] feature drift:" in result.stdout
+    else:
+        assert (
+            "[fix] feature drift: no model-compatible feature rows available"
+            in result.stdout
+        )

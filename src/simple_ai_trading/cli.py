@@ -82,9 +82,6 @@ from .ai_runtime import (
 from .ai_model_provenance import load_local_ai_model_provenance
 from .advanced_model import (
     AdvancedFeatureConfig,
-    advanced_config_from_signature,
-    advanced_feature_signature,
-    default_config_for,
     make_advanced_inference_rows,
     make_advanced_rows,
 )
@@ -232,7 +229,6 @@ from .model import (
     evaluate_classification,
     evaluate,
     feature_drift_report,
-    ModelFeatureMismatchError,
     ModelLoadError,
     load_model,
     market_direction_from_probability,
@@ -1431,142 +1427,33 @@ def _connection_status(runtime: RuntimeConfig | None = None) -> _ConnectionObser
 
 def _readiness_report(
     *, input_path: str, model_path: str, online: bool = False
-) -> tuple[bool, list[str]]:  # skipcq: PY-R1000
-    runtime = load_runtime()
-    strategy = load_strategy()
-    checks: list[tuple[bool, str, str]] = []
+) -> tuple[bool, list[str]]:
+    """Build local readiness through the legacy operator adapters.
 
-    def add(ok: bool, label: str, detail: str) -> None:
-        checks.append((ok, label, detail))
+    Args:
+        input_path: Selected local candle JSON file.
+        model_path: Selected standard or advanced model artifact.
+        online: Explicitly request the existing connection check.
 
-    environment = _runtime_environment(runtime)
-    safe_execution = _allows_signed_execution(runtime)
-    mode = "paper" if runtime.dry_run else f"authenticated {environment}"
-    add(
-        safe_execution,
-        "safety target",
-        f"{environment} enabled" if safe_execution else "testnet/demo is disabled",
+    Returns:
+        Whether all required checks passed and ordered diagnostic lines.
+    """
+    from .readiness_cli import build_readiness_report
+
+    return build_readiness_report(
+        input_path=input_path,
+        model_path=model_path,
+        online=online,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        candle_loader=lambda path, *, label: _load_rows_for_command(
+            path, label=label, reject_invalid_rows=True
+        ),
+        model_loader=_load_readiness_model,
+        rows_builder=_readiness_model_rows,
+        drift_builder=feature_drift_report,
+        connection_loader=_connection_status,
     )
-    add(runtime.market_type in {"spot", "futures"}, "market type", runtime.market_type)
-    add(
-        runtime.dry_run or bool(runtime.api_key and runtime.api_secret),
-        "execution credentials",
-        f"{mode}; credentials {'present' if runtime.api_key and runtime.api_secret else 'not configured'}",
-    )
-    add(
-        0.01 <= strategy.signal_threshold <= 0.99,
-        "signal threshold",
-        f"{strategy.signal_threshold:.3f}",
-    )
-    add(
-        strategy.risk_per_trade > 0 and strategy.max_position_pct > 0,
-        "risk sizing",
-        f"risk={strategy.risk_per_trade} max_position={strategy.max_position_pct}",
-    )
-    add(
-        bool(strategy.enabled_features),
-        "feature set",
-        ",".join(strategy.enabled_features),
-    )
-
-    data_file = Path(input_path)
-    candles = None
-    if data_file.exists():
-        candles = _load_rows_for_command(
-            str(data_file), label="Readiness data load failed"
-        )
-        candle_count = len(candles) if candles is not None else 0
-        add(
-            candle_count > max(strategy.feature_windows),
-            "training data",
-            f"{candle_count} candles at {data_file}",
-        )
-    else:
-        add(False, "training data", f"missing {data_file}")
-
-    model_file = Path(model_path)
-    if model_file.exists():
-        try:
-            model, model_kind = _load_readiness_model(model_file, strategy)
-        except (OSError, ValueError) as exc:
-            add(
-                False,
-                "model artifact",
-                f"{model_file} is not usable with current strategy ({exc})",
-            )
-        else:
-            add(
-                True,
-                "model artifact",
-                f"{model_file} dim={model.feature_dim} kind={model_kind}",
-            )
-            effective_strategy = apply_model_strategy_overrides(strategy, model)
-            if effective_strategy.asdict() != strategy.asdict():
-                add(
-                    True,
-                    "model strategy overlay",
-                    (
-                        f"threshold={effective_strategy.signal_threshold:.3f} "
-                        f"risk={effective_strategy.risk_per_trade:.4f} "
-                        f"stop={effective_strategy.stop_loss_pct:.4f} "
-                        f"take={effective_strategy.take_profit_pct:.4f}"
-                    ),
-                )
-            quality_score = getattr(model, "quality_score", None)
-            if quality_score is not None:
-                warnings = list(getattr(model, "quality_warnings", []) or [])
-                warning_text = "; ".join(str(item) for item in warnings[:2]) or "none"
-                add(
-                    float(quality_score) >= 0.45,
-                    "model quality",
-                    f"score={float(quality_score):.2f} warnings={warning_text}",
-                )
-            probability_brier = getattr(model, "probability_brier_after", None)
-            if probability_brier is not None:
-                probability_temperature = float(
-                    getattr(model, "probability_temperature", 1.0) or 1.0
-                )
-                probability_ece = getattr(model, "probability_ece_after", None)
-                probability_detail = (
-                    f"temperature={probability_temperature:.2f} "
-                    f"brier={float(probability_brier):.3f}"
-                )
-                if probability_ece is not None:
-                    probability_detail += f" ece={float(probability_ece):.3f}"
-                add(
-                    float(probability_brier) <= 0.35
-                    and (probability_ece is None or float(probability_ece) <= 0.20),
-                    "probability calibration",
-                    probability_detail,
-                )
-            if candles is not None:
-                rows = _readiness_model_rows(candles, effective_strategy, model)
-                if rows:
-                    drift = feature_drift_report(rows[-min(50, len(rows)) :], model)
-                    drift_warning = "; ".join(drift.warnings[:2]) or "none"
-                    add(
-                        drift.status != "fail",
-                        "feature drift",
-                        (
-                            f"status={drift.status} max_z={drift.max_abs_z:.2f} "
-                            f"outliers={drift.outlier_fraction:.1%} warnings={drift_warning}"
-                        ),
-                    )
-    else:
-        add(False, "model artifact", f"missing {model_file}")
-
-    if online:
-        observed = _connection_status(runtime)
-        add(
-            observed.credentials == "valid",
-            "exchange connectivity",
-            observed.text,
-        )
-
-    lines = [
-        f"[{'ok' if ok else 'fix'}] {label}: {detail}" for ok, label, detail in checks
-    ]
-    return all(ok for ok, _label, _detail in checks), lines
 
 
 def _runtime_quote_asset(runtime: RuntimeConfig) -> str:
@@ -3116,21 +3003,43 @@ def _jittered_seconds(base_seconds: float, jitter_seconds: float) -> float:
     return base + (_JITTER_RANDOM.uniform(0.0, jitter) if jitter else 0.0)
 
 
-def _rows_from_json(path: str, *, require_volume: bool = True) -> list[Candle]:
+def _rows_from_json(
+    path: str,
+    *,
+    require_volume: bool = True,
+    reject_invalid_rows: bool = False,
+) -> list[Candle]:
     """Load local candles for an operator or training command.
 
     Args:
         path: Path to the local JSON candle list.
         require_volume: Require volume on each record for the caller.
+        reject_invalid_rows: Fail when any record cannot be retained.
 
     Returns:
         Parsed candles in file order with native fields retained.
     """
-    return load_candle_json(path, require_volume=require_volume)
+    return load_candle_json(
+        path, require_volume=require_volume, reject_invalid_rows=reject_invalid_rows
+    )
 
 
-def _load_rows_for_command(path: str, *, label: str) -> list[Candle] | None:
+def _load_rows_for_command(
+    path: str, *, label: str, reject_invalid_rows: bool = False
+) -> list[Candle] | None:
+    """Read local candles and emit one command-specific error when unavailable.
+
+    Args:
+        path: Local JSON candle file.
+        label: Diagnostic prefix supplied by the operator command.
+        reject_invalid_rows: Fail when any original row would be dropped.
+
+    Returns:
+        Parsed candles, or None when the requested file cannot be retained.
+    """
     try:
+        if reject_invalid_rows:
+            return _rows_from_json(path, reject_invalid_rows=True)
         return _rows_from_json(path)
     except (OSError, ValueError) as exc:
         print(f"{label}: {exc}", file=sys.stderr)
@@ -3238,14 +3147,10 @@ def _build_model_rows(
     Returns:
         Chronological labeled model rows, or an empty list for short history.
     """
-    return make_rows(
-        candles,
-        strategy.feature_windows[0],
-        strategy.feature_windows[1],
-        lookahead=1,
-        label_threshold=strategy.label_threshold,
-        enabled_features=strategy.enabled_features,
-        compute_backend=compute_backend,
+    from .model_compatibility import build_standard_rows
+
+    return build_standard_rows(
+        candles, strategy, compute_backend=compute_backend, row_builder=make_rows
     )
 
 
@@ -3322,50 +3227,58 @@ def _resolve_symbol_constraints(runtime, client) -> SymbolConstraints | None:
 
 
 def _strategy_feature_signature(strategy: StrategyConfig) -> str:
-    return feature_signature(
-        strategy.feature_windows[0],
-        strategy.feature_windows[1],
-        strategy.label_threshold,
-        feature_version=strategy.feature_version,
-        enabled_features=strategy.enabled_features,
-    )
+    """Read the selected strategy's standard feature identity.
+
+    Args:
+        strategy: Feature windows, version, selection and label threshold.
+
+    Returns:
+        Canonical standard feature signature.
+    """
+    from .model_compatibility import strategy_feature_signature
+
+    return strategy_feature_signature(strategy, signature_builder=feature_signature)
 
 
 def _advanced_objective_for_model(
     model: TrainedModel,
     strategy: StrategyConfig,
 ) -> tuple[str, AdvancedFeatureConfig] | None:
-    model_signature = getattr(model, "feature_signature", None)
-    if not model_signature:
-        return None
-    for objective_name in available_objectives():
-        feature_cfg = default_config_for(objective_name, strategy.enabled_features)
-        if advanced_feature_signature(feature_cfg) == str(model_signature):
-            return objective_name, feature_cfg
-    feature_cfg = advanced_config_from_signature(
-        str(model_signature), strategy.enabled_features
-    )
-    if feature_cfg is not None:
-        return "custom", feature_cfg
-    return None
+    """Resolve the saved artifact's recognized advanced feature contract.
+
+    Args:
+        model: Saved model carrying its feature signature.
+        strategy: Effective feature selection.
+
+    Returns:
+        Advanced objective and configuration, or None for another contract.
+    """
+    from .model_compatibility import advanced_objective_for_model
+
+    return advanced_objective_for_model(model, strategy)
 
 
 def _load_readiness_model(
     model_path: Path, strategy: StrategyConfig
 ) -> tuple[TrainedModel, str]:
-    try:
-        return _load_runtime_model(model_path, strategy), "runtime"
-    except ModelFeatureMismatchError as runtime_error:
-        model = load_model(
-            model_path,
-            expected_feature_version=strategy.feature_version,
-            expected_feature_dim=None,
-        )
-        advanced = _advanced_objective_for_model(model, strategy)
-        if advanced is None:
-            raise runtime_error
-        objective_name, _feature_cfg = advanced
-        return model, f"advanced:{objective_name}"
+    """Read a compatible standard or advanced model.
+
+    Args:
+        model_path: Selected local artifact.
+        strategy: Expected feature version and feature selection.
+
+    Returns:
+        Model and recognized compatibility classification.
+    """
+    from .model_compatibility import load_readiness_model
+
+    return load_readiness_model(
+        model_path,
+        strategy,
+        standard_loader=_load_runtime_model,
+        model_loader=load_model,
+        advanced_resolver=_advanced_objective_for_model,
+    )
 
 
 def _readiness_model_rows(
@@ -3375,11 +3288,28 @@ def _readiness_model_rows(
     *,
     compute_backend: str | None = None,
 ) -> list[ModelRow]:
-    advanced = _advanced_objective_for_model(model, strategy)
-    if advanced is not None:
-        _objective_name, feature_cfg = advanced
-        return make_advanced_rows(candles, feature_cfg, compute_backend=compute_backend)
-    return _build_model_rows(candles, strategy, compute_backend=compute_backend)
+    """Build labeled rows for the model's own feature contract.
+
+    Args:
+        candles: Retained candle population.
+        strategy: Effective feature and label configuration.
+        model: Verified model with its original signature.
+        compute_backend: Optional requested feature backend.
+
+    Returns:
+        Compatible chronological rows, possibly empty.
+    """
+    from .model_compatibility import readiness_model_rows
+
+    return readiness_model_rows(
+        candles,
+        strategy,
+        model,
+        compute_backend=compute_backend,
+        standard_builder=_build_model_rows,
+        advanced_builder=make_advanced_rows,
+        advanced_resolver=_advanced_objective_for_model,
+    )
 
 
 def _backtest_rows_for_model(
@@ -3488,12 +3418,22 @@ def _live_model_feature_signature(
 
 
 def _load_runtime_model(model_path: Path, strategy: StrategyConfig) -> TrainedModel:
-    strategy_signature = _strategy_feature_signature(strategy)
-    return load_model(
+    """Load a runtime model against the selected standard feature contract.
+
+    Args:
+        model_path: Selected local artifact.
+        strategy: Expected standard signature and feature version.
+
+    Returns:
+        Compatible saved model.
+    """
+    from .model_compatibility import load_standard_model
+
+    return load_standard_model(
         model_path,
-        expected_feature_version=strategy.feature_version,
-        expected_feature_signature=strategy_signature,
-        expected_feature_dim=None,
+        strategy,
+        model_loader=load_model,
+        signature_loader=_strategy_feature_signature,
     )
 
 
@@ -4205,6 +4145,14 @@ def _connect_runtime(runtime: RuntimeConfig) -> int:
 
 
 def command_doctor(args: argparse.Namespace) -> int:
+    """Render the readiness report through the legacy operator CLI.
+
+    Args:
+        args: Parsed data path, model artifact and explicit online option.
+
+    Returns:
+        Zero if all required readiness findings pass, otherwise two.
+    """
     ok, lines = _readiness_report(
         input_path=args.input, model_path=args.model, online=bool(args.online)
     )
@@ -4229,7 +4177,9 @@ def command_audit(args: argparse.Namespace) -> int:
         args,
         runtime_loader=load_runtime,
         strategy_loader=load_strategy,
-        candle_loader=_load_rows_for_command,
+        candle_loader=lambda path, *, label: _load_rows_for_command(
+            path, label=label, reject_invalid_rows=True
+        ),
     )
 
 

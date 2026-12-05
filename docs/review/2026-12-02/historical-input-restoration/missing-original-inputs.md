@@ -1040,3 +1040,39 @@ sections.
 | Ordered Python source manifest | `9f3dfe2b59a1e0529649fe85870770c986b929c508b8b1487aacbf20d29f579a` |
 | Ordered eager local import edges | `c45cd2a8de836a8c5cdfe9ee7bb03d85e1d3b8d899acf67169d3f1f82f64b7cb` |
 | Public function and method documentation inventory | `258bb43775f467f58db483af9b145e573f599fff371aed6938a883839a9a8821` |
+
+## Hosted CPU verification after capture catalog correction
+
+Hosted Python 3.12 at `c2dfd65c` passed 13,017 tests with 99
+skips, eight failures and zero errors. The failed-case digest
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`
+matches the original-input baseline. All 111 measured changed
+executable application lines had coverage. The coverage archive
+contains the original hosted report.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211905)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/artifacts/15923347583)
+(`3e41a8f186db918194314aff9367abe34dc9b5456786536c43b2e2871cd678ae`)
+
+The hosted Linux job at `a00bd5e8` was superseded, while both
+native Windows and locked wheel jobs passed. Its full preceding
+local CPU checkpoint at `0e375ba3` is retained above.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47498295912/job/145606306554)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47498295912/job/145606306727)
+
+## CPU verification after local readiness and capture lifecycle
+
+Source Python 3.13 at
+`7d558379eeb6f094ef7068d08d8996b757c84af0`
+completed 13,233 cases across 1,013 paths and nine groups:
+13,143 passed, 80 skipped, ten failed and zero errors.
+Eight failures matched the exact original-input set. The other
+two cases were the same stale capture conversion adapters that
+the hosted locked wheel detected. Both pass in the corrected
+735-case candidate scope, including the actual installed wheel.
+[Fixture correction](../runtime-architecture/review.md#rebind-the-existing-capture-conversion-fixture-to-the-operator-boundary)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `c35ce14ceeb098d2d1ffa02b290339de4489b3303fa9eec92103fb414ebb4ef7` |
+| Original eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt with both new fixture identities | `f511cb25139de334713e9b0c734ee4b00f95d3acbc995441051e7729e32e8fbe` |

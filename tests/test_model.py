@@ -1323,3 +1323,83 @@ def test_temperature_calibration_auto_records_cpu_fallback_when_gpu_scan_fails(
     assert report.calibration_backend_requested == "auto"
     assert report.calibration_backend_kind == "cpu"
     assert "temperature calibration failed" in report.calibration_backend_reason
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("quality_score", True),
+        ("quality_score", "0.9"),
+        ("quality_score", float("nan")),
+        ("quality_score", -0.1),
+        ("quality_score", 1.01),
+        ("probability_temperature", 0.0),
+        ("probability_temperature", -1.0),
+        ("probability_temperature", True),
+        ("probability_temperature", None),
+        ("probability_temperature", float("inf")),
+        ("probability_log_loss_before", -0.1),
+        ("probability_log_loss_after", float("inf")),
+        ("probability_log_loss_after", "0.1"),
+        ("probability_brier_before", -0.01),
+        ("probability_brier_after", True),
+        ("probability_brier_after", 1.1),
+        ("probability_ece_before", float("nan")),
+        ("probability_ece_after", -0.01),
+        ("probability_ece_after", 1.01),
+    ],
+)
+def test_saved_probability_evidence_rejects_invalid_native_values(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    path = tmp_path / "model.json"
+    payload = {
+        "feature_version": "v1",
+        "feature_dim": 1,
+        "weights": [0.0],
+        "bias": 0.0,
+        "epochs": 1,
+        "feature_means": [0.0],
+        "feature_stds": [1.0],
+        field: value,
+    }
+    body = json.dumps(payload).encode("utf-8")
+    path.write_bytes(body)
+    with pytest.raises(ModelLoadError, match=field):
+        load_model(path)
+    assert path.read_bytes() == body
+
+
+def test_saved_probability_evidence_retains_valid_metrics_and_missing_defaults(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "model.json"
+    payload = {
+        "feature_version": "v1",
+        "feature_dim": 1,
+        "weights": [0.0],
+        "bias": 0.0,
+        "epochs": 1,
+        "feature_means": [0.0],
+        "feature_stds": [1.0],
+        "quality_score": 1,
+        "probability_temperature": 0.5,
+        "probability_log_loss_before": 1.5,
+        "probability_log_loss_after": 0,
+        "probability_brier_before": 1,
+        "probability_brier_after": 0,
+        "probability_ece_before": None,
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result = load_model(path)
+    assert result.quality_score == 1.0
+    assert result.probability_temperature == 0.5
+    assert result.probability_log_loss_before == 1.5
+    assert result.probability_log_loss_after == 0.0
+    assert result.probability_brier_before == 1.0
+    assert result.probability_brier_after == 0.0
+    assert result.probability_ece_before is None
+    assert result.probability_ece_after is None
+    del payload["probability_temperature"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_model(path).probability_temperature == 1.0

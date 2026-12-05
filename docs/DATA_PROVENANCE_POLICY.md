@@ -502,6 +502,12 @@ fails; the command reports its original manifest path. Invalid duration,
 timeout or symbol scope stops before storage or provider acquisition.
 [Public capture lifecycle](review/2026-12-02/runtime-architecture/review.md#retain-public-capture-failures-and-independently-close-owned-resources)
 
+The readiness commands reject a candle JSON population when any original
+row cannot be retained. The permissive general reader remains available
+for explicitly filtered inputs. Local doctor requires compatible rows
+and finite drift evidence before qualifying a saved model.
+[Strict input and doctor verification](review/2026-12-02/runtime-architecture/review.md#reject-silently-dropped-local-candle-rows-in-readiness-commands)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
