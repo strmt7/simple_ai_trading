@@ -6876,3 +6876,42 @@ market capture, real transport, account or device was used.
 | Source distribution | `6e7533ad77b53e6206168a24bfffebbf0cd03b0a62ab5bb75a2cadb2ce31c7d1` |
 | Wheel built from source distribution | `d084a9b9ad635d6c659f77cc5c29160b628f8b950bd94ac2bbc38d9d1104b81f` |
 | Prior-source regression JUnit | `cffd74e81a3f156b24d605e77203c58b4bfd57463d89c8dd1b4c7fe96030b5f8` |
+
+## Bind meta-label sample extraction to the complete retained outcomes
+
+A meta-label training report consumes the exact closed trade log
+from its selected replay. Require the declared closed count to
+equal the retained population. Each opening time binds one model
+row by an exact nonnegative signed 64-bit clock; duplicates,
+reversed boundaries and unmatched outcomes invalidate the report.
+Spot requires the exact long side, futures admits the exact long
+or short side, and an unknown market cannot inherit Spot semantics.
+Finite after-cost return and cash evidence and a finite primary
+probability in the unit interval must exist. Do not silently remove
+a malformed loss, convert an unavailable result to zero, or replace
+an invalid score with neutral probability.
+
+The training suite already records an unavailable-policy warning
+on a report validation failure. The candidate does not change
+valid sample order, chronological splitting, threshold selection,
+bootstrap calculations or the meaning of a zero return. On the
+existing 90-row synthetic fixture both sample and complete report
+digests matched the previous implementation exactly.
+
+The prior implementation failed 52 of 53 selected regression cases.
+Source passed 358 of 368 with ten optional skips. Locked Python
+3.11 and installed Python 3.14 each passed 356 with 12 optional
+skips; all had zero failures or errors. All 36 measured changed
+executable application lines had coverage. All 636 wheel and source
+distribution application modules matched. No historical study,
+external scoring provider or GPU was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `21f841fdc7efd8c81d6e92934424d3880ff9e7310fb82c77221ced844293097f` |
+| Locked JUnit | `fe1aff4963eb1de8192b3e9751ccefae018cd5c1c996bc6cf052c189f3290f30` |
+| Installed wheel JUnit | `3bb72a593d7cab37868b62e5613aa16c1feee86229e635bc77b6c947d95f6276` |
+| Source distribution | `8daa5333da5b3fd389d7cfa67a20db1f0ec27173431c98e8f232c727235b412c` |
+| Wheel built from source distribution | `9e1d1f9d6c8469be2d586e2c0d126a92f86f072de0185f70a6c36dc3f2b1456e` |
+| Prior-source regression JUnit | `c23ea4aef2c00e0a08de709502359f2aa41d8b58f5f052be25d847840b3510fa` |
+| Exact synthetic sample and report parity receipt | `d4ade7805007d54c1ea02765dd9287129f52967bbd5813fad567cfa0cd7c76d5` |

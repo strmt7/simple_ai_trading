@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from simple_ai_trading import meta_label as meta_label_module
@@ -57,9 +59,7 @@ def _rows() -> list[ModelRow]:
         ModelRow(
             timestamp=index * 60_000,
             close=100.0 + index,
-            features=(
-                (0.8 if index < 42 or 54 <= index < 84 else 0.1),
-            ),
+            features=((0.8 if index < 42 or 54 <= index < 84 else 0.1),),
             label=1,
         )
         for index in range(90)
@@ -82,9 +82,7 @@ def _result() -> BacktestResult:
                 4.0 if positive(index) else (-1.0 if high_signal(index) else -2.0)
             ),
             "return_pct": (
-                0.004
-                if positive(index)
-                else (-0.001 if high_signal(index) else -0.002)
+                0.004 if positive(index) else (-0.001 if high_signal(index) else -0.002)
             ),
         }
         for index in range(90)
@@ -157,11 +155,7 @@ def test_chronological_split_purges_positions_overlapping_validation() -> None:
     samples = tuple(
         meta_label_module.MetaLabelSample(
             opened_at=index * 60_000,
-            closed_at=(
-                validation_start
-                if index == 30
-                else index * 60_000 + 30_000
-            ),
+            closed_at=(validation_start if index == 30 else index * 60_000 + 30_000),
             side=1,
             probability=0.8,
             adjusted_probability=0.8,
@@ -202,14 +196,8 @@ def test_calibration_only_edge_is_rejected_on_later_validation() -> None:
             "opened_at": index * 60_000,
             "closed_at": index * 60_000 + 30_000,
             "side": 1,
-            "net_pnl": (
-                2.0 if index < 54 else (1.0 if index < 78 else -4.0)
-            ),
-            "return_pct": (
-                0.002
-                if index < 54
-                else (0.001 if index < 78 else -0.004)
-            ),
+            "net_pnl": (2.0 if index < 54 else (1.0 if index < 78 else -4.0)),
+            "return_pct": (0.002 if index < 54 else (0.001 if index < 78 else -0.004)),
         }
         for index in range(90)
     )
@@ -420,9 +408,7 @@ def test_apply_meta_label_policy_classifies_take_downsize_skip_and_invalid() -> 
     assert take.validation_sample_count == 36
     assert take.expected_after_cost_pnl == pytest.approx(16.0)
     assert take.validation_bootstrap_samples == 2_000
-    assert take.validation_bootstrap_lower_after_cost_return == pytest.approx(
-        0.0005
-    )
+    assert take.validation_bootstrap_lower_after_cost_return == pytest.approx(0.0005)
 
     downsize = apply_meta_label_policy(
         policy,
@@ -766,3 +752,129 @@ def test_meta_label_validator_rejects_take_count_exceeding_validation_population
         "invalid_meta_label_action_partition",
     )
     assert _apply_observation(policy).reason == "invalid_meta_label_action_partition"
+
+
+def _one_sample():
+    row = _rows()[1]
+    outcome = _result()
+    return [row], replace(outcome, closed_trades=1, trade_log=(outcome.trade_log[1],))
+
+
+def _extract_fixture(rows, result, *, market="spot", model=None):
+    return extract_meta_label_samples(
+        rows,
+        model if model is not None else _model(),
+        StrategyConfig(confidence_beta=1.0),
+        result,
+        market_type=market,
+    )
+
+
+@pytest.mark.parametrize("field", ["opened_at", "closed_at"])
+@pytest.mark.parametrize(
+    "value", [True, 60_000.0, 60_000.5, "60000", -1, 1 << 63, None]
+)
+def test_meta_sample_rejects_non_native_trade_clocks(field, value):
+    rows, result = _one_sample()
+    trade = {**result.trade_log[0], field: value}
+    with pytest.raises(ValueError, match="nonnegative int64"):
+        _extract_fixture(rows, replace(result, trade_log=(trade,)))
+
+
+@pytest.mark.parametrize("value", [True, 60_000.0, "60000", -1, 1 << 63])
+def test_meta_sample_rejects_non_native_row_clocks(value):
+    rows, result = _one_sample()
+    with pytest.raises(ValueError, match="row timestamp"):
+        _extract_fixture([replace(rows[0], timestamp=value)], result)
+
+
+@pytest.mark.parametrize("side", [True, 1.0, 1.5, "1", 0, 2, -1])
+def test_meta_sample_does_not_coerce_spot_trade_side(side):
+    rows, result = _one_sample()
+    trade = {**result.trade_log[0], "side": side}
+    with pytest.raises(ValueError, match="invalid market side"):
+        _extract_fixture(rows, replace(result, trade_log=(trade,)))
+
+
+@pytest.mark.parametrize("field", ["net_pnl", "return_pct"])
+@pytest.mark.parametrize("value", [True, None, float("nan"), float("inf"), "invalid"])
+def test_meta_sample_rejects_unavailable_after_cost_economics(field, value):
+    rows, result = _one_sample()
+    trade = {**result.trade_log[0], field: value}
+    with pytest.raises(ValueError, match="after-cost economics"):
+        _extract_fixture(rows, replace(result, trade_log=(trade,)))
+
+
+@pytest.mark.parametrize("value", [True, None, float("nan"), float("inf"), -0.1, 1.1])
+def test_meta_sample_rejects_unavailable_primary_signal(monkeypatch, value):
+    rows, result = _one_sample()
+    monkeypatch.setattr(TrainedModel, "predict_proba", lambda *_: value)
+    with pytest.raises(ValueError, match="primary probability"):
+        _extract_fixture(rows, result)
+
+
+@pytest.mark.parametrize("count,log", [(2, ()), (True, ({},)), (1, None), (1, (None,))])
+def test_meta_sample_rejects_incomplete_retained_outcomes(count, log):
+    rows, result = _one_sample()
+    with pytest.raises(ValueError, match="retained outcomes|trade record"):
+        _extract_fixture(rows, replace(result, closed_trades=count, trade_log=log))
+
+
+def test_meta_sample_rejects_ambiguous_or_missing_matching_rows():
+    rows, result = _one_sample()
+    with pytest.raises(ValueError, match="duplicate"):
+        _extract_fixture(rows * 2, result)
+    with pytest.raises(ValueError, match="matched ordered"):
+        _extract_fixture([], result)
+    trade = {**result.trade_log[0], "closed_at": rows[0].timestamp - 1}
+    with pytest.raises(ValueError, match="matched ordered"):
+        _extract_fixture(rows, replace(result, trade_log=(trade,)))
+
+
+@pytest.mark.parametrize("market", ["unknown", "", None])
+def test_meta_sample_rejects_unknown_market(market):
+    rows, result = _one_sample()
+    with pytest.raises(ValueError, match="recognized market"):
+        _extract_fixture(rows, result, market=market)
+
+
+def test_meta_sample_preserves_large_integer_clocks_and_futures_short():
+    rows, result = _one_sample()
+    timestamp = (1 << 53) + 1
+    rows = [replace(rows[0], timestamp=timestamp)]
+    trade = {
+        **result.trade_log[0],
+        "opened_at": timestamp,
+        "closed_at": timestamp + 2,
+        "side": -1,
+    }
+    samples = _extract_fixture(
+        rows, replace(result, trade_log=(trade,)), market="FUTURES"
+    )
+    assert len(samples) == 1
+    sample = samples[0]
+    assert sample.opened_at == timestamp
+    assert sample.closed_at == timestamp + 2
+    assert sample.side == -1
+    assert sample.net_pnl == trade["net_pnl"]
+    assert sample.return_pct == trade["return_pct"]
+
+
+def test_meta_sample_returns_empty_for_an_exact_empty_population():
+    rows, result = _one_sample()
+    assert _extract_fixture(rows, replace(result, closed_trades=0, trade_log=())) == []
+
+
+def test_meta_report_cannot_qualify_a_population_with_a_missing_loss():
+    outcome = _result()
+    trade_log = list(outcome.trade_log)
+    trade_log[-1] = {**trade_log[-1], "net_pnl": None}
+    with pytest.raises(ValueError, match="after-cost economics"):
+        build_meta_label_report(
+            _rows(),
+            _model(),
+            StrategyConfig(confidence_beta=1.0),
+            replace(outcome, trade_log=tuple(trade_log)),
+            objective_name="regular",
+            market_type="spot",
+        )

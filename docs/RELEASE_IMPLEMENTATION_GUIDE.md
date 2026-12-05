@@ -241,6 +241,12 @@ exact native trade IDs and invalidated pending quotes. Qualification of
 actual migrated streams remains independent.
 [Stream product verification](review/2026-12-02/runtime-architecture/review.md#qualify-the-explicit-usd-m-stream-product)
 
+Meta-label sample extraction requires the complete declared closed trade
+population, exact matching row clocks, valid market sides and finite
+after-cost outcomes and primary probabilities. Repeat incomplete,
+duplicated and malformed evidence and compare the exact valid report.
+[Sample extraction verification](review/2026-12-02/runtime-architecture/review.md#bind-meta-label-sample-extraction-to-the-complete-retained-outcomes)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

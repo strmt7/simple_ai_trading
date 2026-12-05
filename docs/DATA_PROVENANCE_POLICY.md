@@ -628,6 +628,11 @@ retain their independent selected symbol and route checks. Capture
 keeps original bytes, counts rejected events and cannot qualify a
 conflicting product for synchronized replay or live aggregation.
 
+Meta-label training binds every declared closed replay trade to one
+exact opening row and a valid closing clock, market side, primary score
+and finite after-cost outcome. Incomplete or malformed retained evidence
+invalidates the report rather than removing a loss or substituting zero.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

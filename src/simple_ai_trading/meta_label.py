@@ -123,14 +123,6 @@ class MetaLabelDecision:
         return asdict(self)
 
 
-def _finite(value: object, default: float = 0.0) -> float:
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    return parsed if math.isfinite(parsed) else default
-
-
 def _finite_or_none(value: object) -> float | None:
     if type(value) is float:
         return value if math.isfinite(value) else None
@@ -572,6 +564,12 @@ def apply_meta_label_policy(
     return MetaLabelDecision(True, "skip", 0.0, strength, "meta_label_skip")
 
 
+def _sample_clock(value: object, field: str) -> int:
+    if type(value) is not int or not 0 <= value <= (1 << 63) - 1:
+        raise ValueError(f"meta-label {field} must be a nonnegative int64")
+    return value
+
+
 def extract_meta_label_samples(
     rows: Sequence[ModelRow],
     model: TrainedModel,
@@ -590,47 +588,83 @@ def extract_meta_label_samples(
         market_type: Spot or futures market for directional thresholds.
 
     Returns:
-        Existing matched simulated outcome samples in replay trade order.
+        Complete matched simulated outcome samples in replay trade order.
+
+    Raises:
+        ValueError: The retained closed population, exact clocks, market
+            side, after-cost economics or primary signal is invalid.
     """
 
-    rows_by_time = {int(row.timestamp): row for row in rows}
+    if not isinstance(market_type, str) or market_type.lower() not in {
+        "spot",
+        "futures",
+    }:
+        raise ValueError("meta-label samples require a recognized market")
+    market = market_type.lower()
+    trade_log = result.trade_log
+    if (
+        not isinstance(trade_log, (tuple, list))
+        or type(result.closed_trades) is not int
+        or result.closed_trades != len(trade_log)
+    ):
+        raise ValueError("meta-label closed trade count differs from retained outcomes")
+    if not trade_log:
+        return []
+    rows_by_time: dict[int, ModelRow] = {}
+    for row in rows:
+        timestamp = _sample_clock(row.timestamp, "row timestamp")
+        if timestamp in rows_by_time:
+            raise ValueError("duplicate meta-label row timestamp")
+        rows_by_time[timestamp] = row
     threshold = model_decision_threshold(model, strategy.signal_threshold)
-    long_threshold, short_threshold = model_direction_thresholds(model, strategy.signal_threshold, market_type=market_type)
+    long_threshold, short_threshold = model_direction_thresholds(
+        model, strategy.signal_threshold, market_type=market
+    )
     samples: list[MetaLabelSample] = []
-    for trade in getattr(result, "trade_log", ()) or ():
+    for trade in trade_log:
         if not isinstance(trade, dict):
-            continue
-        opened_at = int(_finite(trade.get("opened_at"), -1))
-        if "closed_at" not in trade:
-            continue
-        closed_at = int(_finite(trade.get("closed_at"), -1))
+            raise ValueError("meta-label trade record must be an object")
+        opened_at = _sample_clock(trade.get("opened_at"), "opened_at")
+        closed_at = _sample_clock(trade.get("closed_at"), "closed_at")
         row = rows_by_time.get(opened_at)
         if row is None or closed_at < opened_at:
-            continue
-        side = int(_finite(trade.get("side"), 0))
-        if side == 0:
-            continue
-        probability = _finite(model.predict_proba(row.features), 0.5)
+            raise ValueError("meta-label trade lacks a matched ordered observation")
+        side = trade.get("side")
+        if (
+            type(side) is not int
+            or side not in (1, -1)
+            or (market == "spot" and side < 0)
+        ):
+            raise ValueError("meta-label trade has an invalid market side")
+        net_pnl = _finite_or_none(trade.get("net_pnl"))
+        return_pct = _finite_or_none(trade.get("return_pct"))
+        if net_pnl is None or return_pct is None:
+            raise ValueError("meta-label trade has unavailable after-cost economics")
+        probability = _finite_or_none(model.predict_proba(row.features))
+        if probability is None or not 0.0 <= probability <= 1.0:
+            raise ValueError("meta-label primary probability is unavailable")
         adjusted = confidence_adjusted_probability(probability, strategy.confidence_beta)
         side_threshold = threshold
-        if str(market_type).lower() == "futures":
+        if market == "futures":
             if side > 0 and long_threshold is not None:
                 side_threshold = long_threshold
             elif side < 0 and short_threshold is not None:
                 side_threshold = 1.0 - short_threshold
-        net_pnl = _finite(trade.get("net_pnl"))
-        return_pct = _finite(trade.get("return_pct"))
-        samples.append(MetaLabelSample(
-            opened_at=opened_at,
-            closed_at=closed_at,
-            side=1 if side > 0 else -1,
-            probability=float(probability),
-            adjusted_probability=float(adjusted),
-            signal_strength=float(_signal_strength(adjusted, side_threshold, side, market_type)),
-            net_pnl=float(net_pnl),
-            return_pct=float(return_pct),
-            profitable=bool(net_pnl > 0.0 and return_pct > 0.0),
-        ))
+        samples.append(
+            MetaLabelSample(
+                opened_at=opened_at,
+                closed_at=closed_at,
+                side=side,
+                probability=probability,
+                adjusted_probability=adjusted,
+                signal_strength=_signal_strength(
+                    adjusted, side_threshold, side, market
+                ),
+                net_pnl=net_pnl,
+                return_pct=return_pct,
+                profitable=net_pnl > 0.0 and return_pct > 0.0,
+            )
+        )
     return samples
 
 
@@ -672,6 +706,10 @@ def build_meta_label_report(
 
     Returns:
         Chronologically qualified policy and its after-cost evidence report.
+
+    Raises:
+        ValueError: Retained outcome evidence cannot qualify a complete
+            meta-label sample population.
     """
 
     from .objective import get_objective
