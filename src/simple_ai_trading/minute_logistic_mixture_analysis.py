@@ -11,6 +11,7 @@ from typing import Mapping, Sequence
 import numpy as np
 from scipy.stats import rankdata, spearmanr
 
+from ._temporal_replay_contract import _prepare_fixed_replay
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from .derivatives_hurdle_data import EXECUTION_CHARGE_BPS
 from .minute_logistic_mixture_tcn_model import (
@@ -901,61 +902,34 @@ def replay_fixed_trades(
         equity, without placing orders.
 
     Raises:
+        ValueError: Candidate, scenario, charge, sequence or viability timeline is invalid.
         RuntimeError: Event ownership, target, overlap or replay identity fails.
     """
-    evaluation_indices = np.flatnonzero(dataset.role_masks["viability"])
-    start_ms = int(dataset.timestamps_ms[evaluation_indices[0]])
     step_ms = DECISION_INTERVAL_MINUTES * MINUTE_MS
-    latest_booked_time = max(
-        (((trade.exit_time_ms + step_ms - 1) // step_ms) * step_ms for trade in trades),
-        default=int(dataset.timestamps_ms[evaluation_indices[-1]]),
+    prepared = _prepare_fixed_replay(
+        dataset,
+        trades,
+        candidate_id=candidate_id,
+        scenario=scenario,
+        execution_charge_bps=execution_charge_bps,
+        trade_type=MinuteMixtureTrade,
+        horizon_indexes={
+            horizon: index for index, horizon in enumerate(HORIZONS_MINUTES)
+        },
+        step_ms=step_ms,
+        round_name="Round 48",
     )
-    end_ms = max(
-        int(dataset.timestamps_ms[evaluation_indices[-1]]),
-        int(latest_booked_time),
+    trades = prepared.trades
+    timeline = np.arange(
+        prepared.start_ms, prepared.end_ms + step_ms, step_ms, dtype=np.int64
     )
-    timeline = np.arange(start_ms, end_ms + step_ms, step_ms, dtype=np.int64)
     portfolio_return_bps = np.zeros(timeline.size, dtype=np.float64)
     symbol_return_bps = np.zeros((timeline.size, len(SYMBOLS)), dtype=np.float64)
     outcomes: list[dict[str, object]] = []
     trade_net: list[float] = []
-    free_at_ms = np.zeros(len(SYMBOLS), dtype=np.int64)
-    for trade in trades:
-        if (
-            trade.candidate_id != candidate_id
-            or trade.symbol_index < 0
-            or trade.symbol_index >= len(SYMBOLS)
-            or trade.symbol != SYMBOLS[trade.symbol_index]
-            or trade.decision_index < 0
-            or trade.decision_index >= dataset.timestamps
-            or not dataset.role_masks["viability"][trade.decision_index]
-            or trade.decision_time_ms
-            != int(dataset.timestamps_ms[trade.decision_index])
-            or trade.horizon_minutes not in HORIZONS_MINUTES
-            or trade.side not in (-1, 1)
-        ):
-            raise RuntimeError("Round 48 trade ownership contract failed")
-        horizon_index = HORIZONS_MINUTES.index(trade.horizon_minutes)
-        source_target = float(
-            dataset.signed_target_bps[
-                trade.decision_index, trade.symbol_index, horizon_index
-            ]
-        )
-        expected_exit = trade.decision_time_ms + (trade.horizon_minutes + 1) * MINUTE_MS
-        if (
-            abs(source_target - trade.realized_signed_target_bps) > 1e-6
-            or trade.exit_time_ms != expected_exit
-            or trade.decision_time_ms < free_at_ms[trade.symbol_index]
-        ):
-            raise RuntimeError("Round 48 trade target or overlap contract failed")
-        free_at_ms[trade.symbol_index] = trade.exit_time_ms
-        net_bps = trade.side * source_target - execution_charge_bps
-        expected_base = trade.side * source_target - EXECUTION_CHARGE_BPS
-        if scenario == "base" and abs(net_bps - expected_base) > 1e-6:
-            raise RuntimeError("Round 48 target-to-replay identity failed")
-        booked_time = ((trade.exit_time_ms + step_ms - 1) // step_ms) * step_ms
+    for trade, net_bps, booked_time in prepared.admitted:
         position = int(np.searchsorted(timeline, booked_time))
-        if position >= timeline.size:
+        if position >= timeline.size or int(timeline[position]) != booked_time:
             raise RuntimeError("Round 48 trade books outside evaluation timeline")
         sleeve_net = SLEEVE_FRACTION * net_bps
         symbol_return_bps[position, trade.symbol_index] += sleeve_net

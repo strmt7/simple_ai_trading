@@ -616,3 +616,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the minute mixture research analysis interfaces.** Document six additional temporal mixture analysis interfaces with named inputs, source identities, outputs and applicable errors; the executable AST is unchanged. The maintained contract now covers 267 interfaces in 33 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-minute-mixture-research-analysis-interfaces)
+
+**Share exact fixed temporal replay source admission.** Extract one typed source admission boundary shared by the fixed action hurdle and minute mixture replays. Preserve each family horizon mapping and research calculation; validate candidates, scenarios, exact ordered event identities and finite source outcomes before timeline booking. Both families check exact booking-grid alignment. All twelve synthetic base and stress result records matched byte for byte with digest efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-fixed-temporal-replay-source-admission)

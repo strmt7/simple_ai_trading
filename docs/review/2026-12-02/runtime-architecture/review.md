@@ -10000,3 +10000,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `dfc06ea8f16d1973812e4ebde82b3b727cddd05a521a28edcad84f629a488919` |
 | Source distribution | `1e4660257fa92129f214d1a6bd4dffd0afc0bccb8856d8dd758d2c279744bf2d` |
 | Wheel built from source distribution | `81651b5b1533da8a58cde033ec2b37f48d724f4c4ea039b0bb5f75ff0c4abfbf` |
+
+## Share exact fixed temporal replay source admission
+
+Extract one typed source admission boundary shared by the fixed action hurdle and minute mixture replays. Preserve each family horizon mapping and research calculation; validate candidates, scenarios, exact ordered event identities and finite source outcomes before timeline booking. Both families check exact booking-grid alignment. All twelve synthetic base and stress result records matched byte for byte with digest efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63.
+
+The prior source failed 2 of 3 selected regressions. Source passed
+all 62 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 33 supported cases without failures, skips or errors.
+All 66 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0beb2f3df16becd4461241fc31d9f536edbdf04772f0b29ab0557e048edebcd9` |
+| Locked base JUnit | `5336455d3a4c80a560e8eca3d65810740c1eedf48904b6c5d44515778804a510` |
+| Installed base wheel JUnit | `8e673e9bc43603e2abe89bc1f38cca7bcb109f32386ec7a9b049eac67760c007` |
+| Prior-source regression JUnit | `27bc7e6509d401e9522e19029a44c9ea1450ac2f6bce43d3727c879d9256dbf9` |
+| Source distribution | `b507abbbd92423d851942e31e682f512df8abcb0e4702cd1b9f94c478ef48be2` |
+| Wheel built from source distribution | `35fa72f106aff23a46ad2153becebf22876f91115d268263de5729adeaa02a4e` |
+| Exact synthetic replay result parity | `efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63` |

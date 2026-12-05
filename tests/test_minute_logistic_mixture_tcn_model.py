@@ -334,3 +334,85 @@ def test_temporal_scaler_fits_only_actual_nonempty_training_support() -> None:
         fit_robust_feature_scaler(dataset)
     with pytest.raises(ValueError, match="training scaler"):
         fit_robust_target_scaler(dataset)
+
+
+def test_minute_replay_requires_exact_shared_source_admission() -> None:
+    dataset = _replay_dataset()
+    trade = _trade()
+    kwargs = {
+        "candidate_id": "single_logistic_tcn",
+        "scenario": "base",
+        "execution_charge_bps": 12.0,
+    }
+    for changes, reason in (
+        ({"trade_id": ""}, "ownership"),
+        ({"side": True}, "ownership"),
+        ({"horizon_minutes": 20}, "ownership"),
+        ({"realized_signed_target_bps": float("nan")}, "target or overlap"),
+        ({"exit_time_ms": 17 * 60_000}, "target or overlap"),
+    ):
+        with pytest.raises(RuntimeError, match=reason):
+            replay_fixed_trades(dataset, (replace(trade, **changes),), **kwargs)
+    with pytest.raises(RuntimeError, match="ownership"):
+        replay_fixed_trades(dataset, (trade, trade), **kwargs)
+    for changes, reason in (
+        ({"candidate_id": ""}, "candidate identity"),
+        ({"scenario": "unknown"}, "scenario"),
+        ({"scenario": []}, "scenario"),
+        ({"execution_charge_bps": True}, "execution charge"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            replay_fixed_trades(dataset, (), **(kwargs | changes))
+    with pytest.raises(RuntimeError, match="target-to-replay identity"):
+        replay_fixed_trades(dataset, (), **(kwargs | {"execution_charge_bps": 16.0}))
+    with pytest.raises(ValueError, match="ordered sequence"):
+        replay_fixed_trades(dataset, iter((trade,)), **kwargs)
+    with pytest.raises(ValueError, match="no evaluation timeline"):
+        replay_fixed_trades(
+            replace(
+                dataset,
+                role_masks={"viability": np.zeros(dataset.timestamps, dtype=bool)},
+            ),
+            (),
+            **kwargs,
+        )
+
+
+def test_minute_replay_binds_each_horizon_and_exact_booking_clock() -> None:
+    dataset = _replay_dataset()
+    dataset.signed_target_bps[0, 0, 1] = 30.0
+    trade = replace(
+        _trade(),
+        horizon_minutes=30,
+        exit_time_ms=31 * 60_000,
+        realized_signed_target_bps=30.0,
+    )
+    kwargs = {
+        "candidate_id": "single_logistic_tcn",
+        "scenario": "base",
+        "execution_charge_bps": 12.0,
+    }
+    result = replay_fixed_trades(dataset, (trade,), **kwargs)
+    assert result.trade_outcomes[0]["realized_net_bps"] == 18.0
+    assert result.trade_outcomes[0]["booked_time_ms"] == 35 * 60_000
+    shifted = replace(dataset, timestamps_ms=dataset.timestamps_ms + 60_000)
+    with pytest.raises(RuntimeError, match="books outside"):
+        replay_fixed_trades(
+            shifted,
+            (replace(trade, decision_time_ms=60_000, exit_time_ms=32 * 60_000),),
+            **kwargs,
+        )
+
+
+def test_minute_replay_checks_derived_base_identity_at_float_boundary() -> None:
+    dataset = _replay_dataset()
+    signed = dataset.signed_target_bps.astype(np.float64)
+    signed[0, 0, 0] = 1e7
+    with pytest.raises(RuntimeError, match="target-to-replay identity"):
+        replay_fixed_trades(
+            replace(dataset, signed_target_bps=signed),
+            (_trade(realized_target_bps=1e7),),
+            candidate_id="single_logistic_tcn",
+            scenario="base",
+            execution_charge_bps=12.0 + 1e-6,
+        )

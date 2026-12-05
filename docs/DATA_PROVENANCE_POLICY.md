@@ -900,6 +900,8 @@ non-finite selected labels and empty eligible populations.
 
 **Qualify temporal scalers at the training and prediction boundaries.** Require actual real unmasked temporal arrays, exact dimensions, finite positive fitted scaling vectors, actual aligned nonempty boolean training masks, and finite representable float32 outputs. Preserve ordinary arithmetic and clipping, and keep training fit restricted to training rows. The bounded finite scan of a synthetic 32768-by-3-by-71 float32 feature grid reduced traced peak temporary allocation from 6,988,754 to 67,234 bytes; interleaved median runtime increased from 1.553 to 1.806 ms. This isolates the scan, not end-to-end training.
 
+**Share exact fixed temporal replay source admission.** Extract one typed source admission boundary shared by the fixed action hurdle and minute mixture replays. Preserve each family horizon mapping and research calculation; validate candidates, scenarios, exact ordered event identities and finite source outcomes before timeline booking. Both families check exact booking-grid alignment. All twelve synthetic base and stress result records matched byte for byte with digest efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
