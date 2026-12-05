@@ -640,6 +640,8 @@ def _one_inference_value(model: lgb.Booster, batch: np.ndarray, label: str) -> f
 
 
 def _artifact_float(value: object, label: str) -> float:
+    if not _is_real_numeric(value):
+        raise ValueError(f"microstructure model {label} is invalid")
     try:
         parsed = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
@@ -650,12 +652,7 @@ def _artifact_float(value: object, label: str) -> float:
 
 
 def _artifact_int(value: object, label: str) -> int:
-    if isinstance(value, bool):
-        raise ValueError(f"microstructure model {label} is invalid")
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError(f"microstructure model {label} is invalid") from exc
+    return nonnegative_native_integer(value, f"microstructure model {label}")
 
 
 def _model_strings_sha256(models: Mapping[str, object]) -> str:
@@ -1037,6 +1034,10 @@ def load_microstructure_action_scorer(
         OSError: The artifact cannot be read.
     """
 
+    if type(require_accepted) is not bool:
+        raise ValueError("require_accepted must be a boolean")
+    if as_of_ms is not None:
+        as_of_ms = nonnegative_native_integer(as_of_ms, "as_of_ms")
     target = Path(path)
     encoded = target.read_bytes()
     try:
@@ -1321,9 +1322,9 @@ def load_microstructure_action_scorer(
             if pair[0] <= 0.0:
                 raise ValueError(f"microstructure deployment {side} calibration is invalid")
             deployment_calibration[side] = pair
-        if as_of_ms is not None and int(as_of_ms) > expires_at_ms:
+        if as_of_ms is not None and as_of_ms > expires_at_ms:
             raise MicrostructureModelExpiredError(
-                f"microstructure deployment model expired at {expires_at_ms}; as_of={int(as_of_ms)}"
+                f"microstructure deployment model expired at {expires_at_ms}; as_of={as_of_ms}"
             )
         active_models = deployment_models
         calibration = deployment_calibration

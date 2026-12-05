@@ -689,6 +689,11 @@ Each raw estimator output is exactly one real finite value; a
 probability outside the unit interval cannot be calibrated into an
 accepted value.
 
+Numerical artifact evidence admitted for runtime qualification uses
+exact nonnegative signed 64-bit identities and finite real values.
+Boolean or string coercion does not qualify numerical evidence; caller
+flags and optional as-of clocks are admitted before artifact reads.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

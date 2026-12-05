@@ -7428,3 +7428,29 @@ formatted package and selected test paths were requalified.
 | Wheel built from source distribution | `ea53adf1f248bdd9f4f1d9f4d94c096140e445a87b6beb4634b6aa4fbc5bb6c0` |
 | Prior-source regression JUnit | `51413e8c618694462585fc8a4ea06889a96ebac347a80b2a52bbd9afdb54f9ec` |
 | Synthetic prediction and timing comparison | `6e11355a3c4ac2bb74c429276300b216c64e5953c2d02d8e4eef02e5d936bc53` |
+
+## Require native numerical model artifact evidence
+
+Runtime numerical evidence now uses exact nonnegative signed 64-bit
+integer identities and finite real numbers, not text or boolean
+coercion. The caller must supply an actual acceptance boolean and an
+optional exact nonnegative as-of millisecond clock before any read.
+Valid numeric artifact values retain their existing interpretation.
+
+The prior source failed 19 of 24 selected regression cases. Source,
+locked Python 3.11 and installed Python 3.14 each passed all 337 cases
+without skips, failures or errors. All eight changed executable
+application lines had coverage and the source distribution and wheel
+matched all 636 application modules.
+
+The final changed-range formatting was AST-equivalent and the exact
+formatted package and selected test paths were requalified.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9fdc34c5b80d5f839a41f66184e0589b0dbef661c06586e983d5d8cac1583f0a` |
+| Locked JUnit | `e26db3a218a374c39f8ea41e99564ea8d031e8a9d05c8bd80f0adc8c0977869d` |
+| Installed wheel JUnit | `9055dd10061020bb70c3af0cd264258ec5b208a9d2d5aeb95c74dd694277036a` |
+| Source distribution | `fac6cd7e94ece68b593b1badf3a4d6732a2a0bd433263187ab8b0f87a56e071f` |
+| Wheel built from source distribution | `8b7179195bf0add01b852b81b4692d312eec5008f0664e35a110993b2d647bcc` |
+| Prior-source regression JUnit | `47defe506eb195df562d0a7081e83112a92861be407efda155148d7097216bb9` |

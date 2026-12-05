@@ -331,6 +331,11 @@ types, overflow, underflow, malformed scalar estimator results and
 out-of-range probabilities. Compare valid prediction receipts.
 [Numerical inference verification](review/2026-12-02/runtime-architecture/review.md#reject-unrepresentable-numerical-inference-evidence-before-scoring)
 
+Persisted model clocks, counts and numerical economics must be native
+typed values. Repeat malformed numeric evidence and invalid loader
+flags against disposable artifact files, before loading estimators.
+[Native artifact verification](review/2026-12-02/runtime-architecture/review.md#require-native-numerical-model-artifact-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

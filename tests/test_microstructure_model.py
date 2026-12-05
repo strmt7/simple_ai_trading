@@ -1312,3 +1312,66 @@ def test_inference_preserves_valid_numeric_inputs_and_negative_magnitude_clip(
     negative = _numeric_scorer.score(**inputs)
     _numeric_scorer.models["long_win_magnitude"].output = np.array([0.0])
     assert _numeric_scorer.score(**inputs) == negative
+
+
+@pytest.mark.parametrize(
+    ("path", "replacement"),
+    [
+        (("horizon_seconds",), 60.9),
+        (("total_latency_ms",), "100"),
+        (("max_quote_age_ms",), 1000.9),
+        (("decision_cadence_seconds",), 5.1),
+        (("minimum_promotion_days",), -1),
+        (("unique_utc_days",), 2**63),
+        (("terminal_metrics", "trades"), 40.9),
+        (("selection_confidence", "active_days"), True),
+        (("dataset_summary", "source_evidence", "source_manifest_rows"), 100000.9),
+        (("taker_fee_bps",), True),
+        (("additional_slippage_bps_per_side",), "1.0"),
+        (("calendar_day_coverage_ratio",), True),
+        (("terminal_metrics", "profit_factor"), "1.5"),
+        (("terminal_metrics", "total_net_bps"), float("inf")),
+        (("terminal_metrics", "max_drawdown_bps"), 10**400),
+    ],
+)
+def test_runtime_artifact_requires_native_numeric_evidence(
+    tmp_path, monkeypatch, path, replacement
+):
+    payload = _runtime_artifact_payload()
+    node = payload
+    for part in path[:-1]:
+        node = node[part]
+    node[path[-1]] = replacement
+    artifact_path = tmp_path / "invalid-fields.json"
+    artifact_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    def unexpected_booster(**_kwargs):
+        pytest.fail("Invalid artifact evidence reached estimator loading")
+
+    monkeypatch.setattr(
+        "simple_ai_trading.microstructure_model.lgb.Booster", unexpected_booster
+    )
+    with pytest.raises(ValueError, match="microstructure model"):
+        load_microstructure_action_scorer(artifact_path)
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("require_accepted", 0),
+        ("require_accepted", ""),
+        ("require_accepted", None),
+        ("require_accepted", np.bool_(True)),
+        ("as_of_ms", -1),
+        ("as_of_ms", 0.9),
+        ("as_of_ms", "0"),
+        ("as_of_ms", False),
+        ("as_of_ms", 2**63),
+    ],
+)
+def test_runtime_artifact_rejects_invalid_loader_arguments_before_read(
+    tmp_path, field, replacement
+):
+    absent = tmp_path / "not-present.json"
+    with pytest.raises(ValueError, match=field):
+        load_microstructure_action_scorer(absent, **{field: replacement})
