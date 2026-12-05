@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
+from fractions import Fraction
 import gzip
 import hashlib
 import json
@@ -22,7 +23,11 @@ from .microstructure_data import (
     BINANCE_FUTURES_PUBLIC_STREAM_URL,
     MICROSTRUCTURE_SCHEMA_VERSION,
 )
-from .microstructure_validation import require_usdm_event
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+    require_usdm_event,
+)
 from .microstructure_live import (
     LiveMicrostructurePrediction,
     LiveTopOfBook,
@@ -410,17 +415,34 @@ def _write_trades(path: Path, trades: Sequence[VirtualShadowTrade]) -> str:
         raise
 
 
-def _event_payload(raw: object) -> Mapping[str, object] | None:
+def _event_payload(raw: object, *, symbol: str) -> Mapping[str, object] | None:
     if not isinstance(raw, Mapping):
-        return None
+        raise ValueError("shadow capture envelope must be an object")
     data = raw.get("data", raw)
     if not isinstance(data, Mapping):
-        return None
+        raise ValueError("shadow capture event must be an object")
     require_usdm_event(data)
-    event_type = str(data.get("e") or "")
-    if event_type not in {"bookTicker", "trade", "aggTrade"}:
+    if data.get("s") != symbol:
+        raise ValueError("shadow capture symbol differs")
+    stream = raw.get("stream")
+    if "stream" in raw and (
+        not isinstance(stream, str) or not stream.startswith(symbol.lower() + "@")
+    ):
+        raise ValueError("shadow capture stream differs")
+    event_type = data.get("e")
+    if event_type == "depthUpdate":
         return None
+    if event_type not in ("bookTicker", "trade", "aggTrade"):
+        raise ValueError("unsupported shadow capture event")
     return data
+
+
+def _receipt_ms(received_ns: int, offset_floor_ns: int) -> int:
+    # The receipt has whole nanoseconds; flooring the offset once preserves
+    # the exact floor of the corrected exchange millisecond on every line.
+    return nonnegative_native_integer(
+        (received_ns + offset_floor_ns) // 1_000_000, "shadow observed exchange clock"
+    )
 
 
 def replay_shadow_capture(
@@ -432,8 +454,39 @@ def replay_shadow_capture(
     entry_cutoff_ms: int | None,
     snapshot_received_at_ns: int | None = None,
 ) -> ShadowReplayResult:
-    """Replay a just-captured public feed through the exact no-order live engine."""
+    """Replay a just-captured public feed through the exact no-order live engine.
 
+    Args:
+        scorer: Selected symbol and causal microstructure action scorer.
+        synchronized_raw_path: Compressed raw stream after a snapshot bridge.
+        settlement_delay_ms: Exact nonnegative finalization delay in milliseconds.
+        clock_offset_ms: Declared finite exchange clock estimate in milliseconds.
+        entry_cutoff_ms: Optional exact last eligible entry clock.
+        snapshot_received_at_ns: Optional exact physical snapshot receipt.
+
+    Returns:
+        Virtual replay outcomes, counts and retained timing evidence, with no orders.
+
+    Raises:
+        ValueError: Invalid scope, receipt, timing or unusable replay interval.
+    """
+    if (
+        type(clock_offset_ms) not in (int, float)
+        or not math.isfinite(clock_offset_ms)
+        or abs(clock_offset_ms) > 60_000
+    ):
+        raise ValueError("shadow clock offset is invalid")
+    offset_floor_ns = math.floor(
+        Fraction.from_float(float(clock_offset_ms)) * 1_000_000
+    )
+    delay = nonnegative_native_integer(settlement_delay_ms, "shadow settlement delay")
+    cutoff_ms = (
+        None
+        if entry_cutoff_ms is None
+        else positive_native_integer(entry_cutoff_ms, "shadow entry cutoff")
+    )
+    if snapshot_received_at_ns is not None:
+        positive_native_integer(snapshot_received_at_ns, "shadow snapshot receipt")
     boundary = (
         None
         if snapshot_received_at_ns is None
@@ -443,15 +496,9 @@ def replay_shadow_capture(
     )
     coordinator = StreamingMicrostructureCoordinator(
         scorer,
-        settlement_delay_ms=int(settlement_delay_ms),
+        settlement_delay_ms=delay,
         decision_not_before_ms=boundary or 0,
     )
-    offset_ms = float(clock_offset_ms)
-    if not math.isfinite(offset_ms) or abs(offset_ms) > 60_000.0:
-        raise ValueError("shadow clock offset is invalid")
-    cutoff_ms = None if entry_cutoff_ms is None else int(entry_cutoff_ms)
-    if cutoff_ms is not None and cutoff_ms <= 0:
-        raise ValueError("shadow entry cutoff must be positive")
     ledger = _VirtualShadowLedger(scorer, entry_cutoff_ms=cutoff_ms)
     first_event_ms = 0
     last_event_ms = 0
@@ -466,16 +513,26 @@ def replay_shadow_capture(
         raise ValueError("shadow capture cannot be opened") from exc
     with source:
         for line_number, line in enumerate(source, start=1):
-            stripped = line.strip()
-            if not stripped:
+            stripped = line.rstrip("\n")
+            if not stripped.strip():
                 continue
             try:
                 received_at, raw_json = stripped.split(" ", 1)
-                received_at_ns = int(received_at)
-                if received_at_ns <= 0 or received_at_ns < last_received_at_ns:
+                if not received_at.isascii() or not received_at.isdecimal():
+                    raise ValueError("capture receipt must be decimal nanoseconds")
+                received_at_ns = positive_native_integer(
+                    int(received_at), "shadow receipt"
+                )
+                if received_at_ns < last_received_at_ns:
                     raise ValueError("capture receive timestamps are not monotonic")
                 raw = json.loads(raw_json)
-                payload = _event_payload(raw)
+                payload = _event_payload(raw, symbol=scorer.symbol)
+                last_received_at_ns = received_at_ns
+                if payload is not None:
+                    observed_exchange_ms = _receipt_ms(received_at_ns, offset_floor_ns)
+                    event_time_ms = positive_native_integer(
+                        payload.get("E"), "shadow event clock"
+                    )
             except (ValueError, json.JSONDecodeError) as exc:
                 invalid_events += 1
                 raise ValueError(
@@ -483,16 +540,10 @@ def replay_shadow_capture(
                 ) from exc
             if payload is None:
                 continue
-            last_received_at_ns = received_at_ns
-            observed_exchange_ms = int(received_at_ns / 1_000_000.0 + offset_ms)
             last_observed_exchange_ms = max(
                 last_observed_exchange_ms,
                 observed_exchange_ms,
             )
-            event_time_ms = int(payload.get("E", 0) or 0)
-            if event_time_ms <= 0:
-                invalid_events += 1
-                continue
             if first_event_ms <= 0:
                 first_event_ms = event_time_ms
             last_event_ms = max(last_event_ms, event_time_ms)

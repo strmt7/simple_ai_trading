@@ -544,3 +544,122 @@ def test_shadow_does_not_admit_explicit_coin_m_event(tmp_path, event_name):
             clock_offset_ms=0.0,
             entry_cutoff_ms=None,
         )
+
+
+@pytest.mark.parametrize(
+    "offset", [True, "0", None, float("nan"), float("inf"), 60_001]
+)
+def test_shadow_requires_declared_finite_numeric_offset_before_read(tmp_path, offset):
+    with pytest.raises(ValueError, match="shadow clock offset"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(),
+            tmp_path / "missing.gz",
+            clock_offset_ms=offset,
+            entry_cutoff_ms=None,
+        )
+
+
+@pytest.mark.parametrize(
+    "field", ["settlement_delay_ms", "entry_cutoff_ms", "snapshot_received_at_ns"]
+)
+@pytest.mark.parametrize("value", [True, 1.0, 1.5, "1", -1, 1 << 63])
+def test_shadow_rejects_coerced_clock_bounds_before_read(tmp_path, field, value):
+    options = {"clock_offset_ms": 0.0, "entry_cutoff_ms": None, field: value}
+    with pytest.raises(ValueError, match="native integer"):
+        replay_shadow_capture(_AlwaysLongScorer(), tmp_path / "missing.gz", **options)
+
+
+def _single_shadow_line(path, clock, payload):
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(f"{clock} {json.dumps(payload)}\n")
+
+
+@pytest.mark.parametrize(
+    "clock",
+    [
+        "+1700000000000000000",
+        "1700_000000000000000",
+        "١٧٠٠",
+        "0",
+        str(1 << 63),
+        " 1700000000000000000",
+    ],
+)
+def test_shadow_receipt_requires_exact_decimal_nanoseconds(tmp_path, clock):
+    path = tmp_path / "raw.gz"
+    _single_shadow_line(path, clock, {"s": "BTCUSDT", "e": "depthUpdate"})
+    with pytest.raises(ValueError, match="shadow capture line 1 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(), path, clock_offset_ms=0.0, entry_cutoff_ms=None
+        )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        {"data": None},
+        {"s": "ETHUSDT", "e": "depthUpdate"},
+        {"s": "BTCUSDT", "e": "unknown"},
+        {"stream": "ethusdt@depth", "data": {"s": "BTCUSDT", "e": "depthUpdate"}},
+        {"stream": None, "data": {"s": "BTCUSDT", "e": "depthUpdate"}},
+    ],
+)
+def test_shadow_does_not_skip_invalid_native_envelope(tmp_path, payload):
+    path = tmp_path / "raw.gz"
+    _single_shadow_line(path, "1700000000000000000", payload)
+    with pytest.raises(ValueError, match="shadow capture line 1 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(), path, clock_offset_ms=0.0, entry_cutoff_ms=None
+        )
+
+
+@pytest.mark.parametrize("clock", [True, 1.0, 1.25, "1", None, 0, 1 << 63])
+def test_shadow_does_not_coerce_native_event_clock(tmp_path, clock):
+    path = tmp_path / "raw.gz"
+    _single_shadow_line(
+        path, "1700000000000000000", {"s": "BTCUSDT", "e": "bookTicker", "E": clock}
+    )
+    with pytest.raises(ValueError, match="shadow capture line 1 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(), path, clock_offset_ms=0.0, entry_cutoff_ms=None
+        )
+
+
+def test_shadow_tracks_receipt_order_even_for_ignored_depth(tmp_path):
+    path = tmp_path / "raw.gz"
+    payload = {"s": "BTCUSDT", "e": "depthUpdate", "st": 1}
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        for received in (1_700_000_000_001_000_000, 1_700_000_000_000_999_999):
+            handle.write(f"{received} {json.dumps(payload)}\n")
+    with pytest.raises(ValueError, match="shadow capture line 2 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(), path, clock_offset_ms=0.0, entry_cutoff_ms=None
+        )
+
+
+@pytest.mark.parametrize(
+    "offset", [0.0, -0.0000001, 0.0000001, 0.000001, -0.1, 1.9999999]
+)
+def test_shadow_receipt_floor_matches_exact_fraction(offset):
+    from fractions import Fraction
+    import math
+    from simple_ai_trading.microstructure_shadow import _receipt_ms
+
+    offset_ns = math.floor(Fraction.from_float(offset) * 1_000_000)
+    for receipt in (
+        1_700_000_000_000_000_000,
+        1_700_000_000_000_999_999,
+        (1 << 63) - 1,
+    ):
+        exact = math.floor(Fraction(receipt, 1_000_000) + Fraction.from_float(offset))
+        assert _receipt_ms(receipt, offset_ns) == exact
+
+
+def test_shadow_rejects_negative_corrected_receipt(tmp_path):
+    path = tmp_path / "raw.gz"
+    _single_shadow_line(path, "1", {"s": "BTCUSDT", "e": "bookTicker", "E": 1})
+    with pytest.raises(ValueError, match="shadow capture line 1 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(), path, clock_offset_ms=-1.0, entry_cutoff_ms=None
+        )

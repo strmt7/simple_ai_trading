@@ -253,6 +253,12 @@ aggregation. Repeat malformed native fields, exact duplicate quote
 identity, invalid exchange-clock reset and valid aggregate parity.
 [Live native identity verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-live-observations-and-reuse-the-qualified-quote)
 
+No-order shadow replay binds exact receipt nanoseconds, scope and
+nonregressing clock order, including ignored depth records. Repeat
+sub-millisecond rounding, invalid bounds and exact replay parity with
+a fixed synthetic clock before independent native capture acceptance.
+[Shadow receipt verification](review/2026-12-02/runtime-architecture/review.md#preserve-exact-physical-receipt-clocks-in-shadow-replay)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

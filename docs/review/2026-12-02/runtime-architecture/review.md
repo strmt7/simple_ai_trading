@@ -6955,3 +6955,42 @@ between the source distribution and installed wheel.
 | Wheel built from source distribution | `6cda8d370914058f60e2a2e513633db7d24e51e7088d78b5ffb2e801af810903` |
 | Prior-source regression JUnit | `11cfe4c51961fbb9143135abea3a03438c98880e295ad22b59fc1e0914a7025c` |
 | Exact aggregation and timing comparison | `51085c0c70604bba625a4170e8732a1e87adb97818353fa27acbcf1399a4409f` |
+
+## Preserve exact physical receipt clocks in shadow replay
+
+The no-order replay validates its finite declared clock offset,
+exact settlement delay, optional entry cutoff and snapshot receipt
+before opening the source. Each raw line requires ASCII decimal
+nanoseconds within the signed 64-bit range and a nonregressing
+physical receipt, including ignored depth observations. Require
+the selected symbol and the native USD-M event scope; reject a
+contradictory combined envelope or an unsupported event instead
+of silently discarding it.
+
+Compute the exact floor of the binary floating-point clock-offset
+estimate in nanoseconds once. Each corrected whole-millisecond
+clock is then an integer addition and division, preserving the
+documented snapshot availability interpretation and eliminating
+per-line float rounding near a millisecond boundary. Independent
+rational comparisons cover both sides of nanosecond and signed
+64-bit boundaries. A fixed-clock synthetic replay retained the
+exact same output digest, including 44 decisions, 13 virtual trades
+and zero submitted orders.
+
+The prior implementation failed 42 of 51 selected regression
+cases. The source, locked Python 3.11 and installed Python 3.14
+scopes each passed all 180 cases, with zero skips, failures and
+errors. All 35 measured changed executable application lines had
+coverage. All 636 application modules matched the source
+distribution and wheel. This verifies local receipt handling, not
+independent provider clock accuracy or economic performance.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `4c1f8733e7841bb789a3b364a9a0f2794260c1bec4e337d30ed78378daa13e6c` |
+| Locked JUnit | `9be3169884301bc5e0eec8fb9b6d794f53923cdb8be0b15625d5957ec18094f3` |
+| Installed wheel JUnit | `a6162ce998ef072126e1e6c3d82c8fc5dd26fa952420f6e96c18ee0f754ff645` |
+| Source distribution | `a16fe642977cafbf2e211593917f7b66fa0b65d897aff35e3226340762a43dff` |
+| Wheel built from source distribution | `18f7f75710f42cf7312af90b817a5f9762aefe9552d3548b5e56f6664d16d980` |
+| Prior-source regression JUnit | `befa1fa66045de0c21e9f12618735e9df9a56543920399796a1b6852b450eab6` |
+| Exact fixed-clock synthetic replay parity receipt | `1946f3d98242e72f374a644c1e36629303e7531ee22216b2214c8e75df5b62f2` |

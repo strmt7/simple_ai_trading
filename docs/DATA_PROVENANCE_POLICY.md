@@ -638,6 +638,11 @@ clocks and identifiers, the actual selected symbol and finite positive
 amounts. A malformed or regressed exchange clock invalidates pending
 observations and causal feature history rather than advancing them.
 
+No-order shadow replay requires exact physical receipt order across
+all native stream records, including depth messages it does not score.
+The corrected observation uses the declared offset with exact whole-
+millisecond floor semantics and does not claim independent clock accuracy.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
