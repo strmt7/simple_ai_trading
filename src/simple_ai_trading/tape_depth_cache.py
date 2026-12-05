@@ -10,13 +10,17 @@ from typing import Mapping
 
 import numpy as np
 
-from .assets import normalize_symbol
+from .array_contract import _millisecond_vector, _ordered_millisecond_clock
+from .assets import is_supported_major_symbol, normalize_symbol
 from .microstructure_warehouse import MicrostructureWarehouse
 from .tape_depth_features import (
     TAPE_DEPTH_FEATURE_NAMES,
     TAPE_DEPTH_FEATURE_VERSION,
     TAPE_DEPTH_TARGET_MODE,
     TapeDepthForecastDataset,
+    _admit_tape_depth_controls,
+    _native_tape_symbol,
+    _native_utc_milliseconds,
     tape_depth_dataset_fingerprint,
 )
 
@@ -72,8 +76,11 @@ def _canonical_json(value: object) -> str:
 
 
 def _is_sha256(value: object) -> bool:
-    text = str(value or "").lower()
-    return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
+    return (
+        type(value) is str
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
 
 
 def _validate_identifiers() -> None:
@@ -138,12 +145,23 @@ def tape_depth_dataset_cache_key(
         ValueError: Source evidence or requested interval is invalid.
     """
 
-    if not bool(source_evidence.get("verified")) or not _is_sha256(
-        source_evidence.get("manifest_fingerprint")
+    if (
+        not isinstance(source_evidence, Mapping)
+        or source_evidence.get("verified") is not True
+        or not _is_sha256(source_evidence.get("manifest_fingerprint"))
     ):
         raise ValueError("tape/depth cache requires verified source evidence")
-    start_ms = int(requested_start_ms)
-    end_ms = int(requested_end_ms)
+    normalized_symbol = normalize_symbol(_native_tape_symbol(symbol))
+    if not is_supported_major_symbol(normalized_symbol):
+        raise ValueError(f"unsupported tape/depth symbol: {normalized_symbol}")
+    _admit_tape_depth_controls(
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
+    )
+    start_ms = _native_utc_milliseconds(requested_start_ms, "requested_start_ms")
+    end_ms = _native_utc_milliseconds(requested_end_ms, "requested_end_ms")
     if start_ms > end_ms:
         raise ValueError("tape/depth cache interval is empty")
     contract = {
@@ -151,13 +169,13 @@ def tape_depth_dataset_cache_key(
         "feature_version": TAPE_DEPTH_FEATURE_VERSION,
         "feature_names": list(TAPE_DEPTH_FEATURE_NAMES),
         "target_mode": TAPE_DEPTH_TARGET_MODE,
-        "symbol": normalize_symbol(symbol),
+        "symbol": normalized_symbol,
         "requested_start_ms": start_ms,
         "requested_end_ms": end_ms,
-        "horizon_seconds": int(horizon_seconds),
-        "total_latency_ms": int(total_latency_ms),
-        "decision_cadence_seconds": int(decision_cadence_seconds),
-        "maximum_depth_age_ms": int(maximum_depth_age_ms),
+        "horizon_seconds": horizon_seconds,
+        "total_latency_ms": total_latency_ms,
+        "decision_cadence_seconds": decision_cadence_seconds,
+        "maximum_depth_age_ms": maximum_depth_age_ms,
         "source_evidence": dict(source_evidence),
     }
     return hashlib.sha256(_canonical_json(contract).encode("ascii")).hexdigest()
@@ -166,10 +184,26 @@ def tape_depth_dataset_cache_key(
 def _cache_key_for_dataset(dataset: TapeDepthForecastDataset) -> str:
     if dataset.rows < 1:
         raise ValueError("cannot cache an empty tape/depth dataset")
+    if dataset.symbol != normalize_symbol(_native_tape_symbol(dataset.symbol)):
+        raise ValueError("tape/depth cache dataset symbol is not normalized")
+    clock = _ordered_millisecond_clock(dataset.decision_time_ms, "tape/depth cache")
+    entry = _millisecond_vector(
+        dataset.target_entry_time_ms, "tape/depth cache entry clocks are invalid"
+    )
+    exit_times = _millisecond_vector(
+        dataset.target_exit_time_ms, "tape/depth cache exit clocks are invalid"
+    )
+    if (
+        entry.shape != clock.shape
+        or exit_times.shape != clock.shape
+        or np.any(entry <= clock)
+        or np.any(exit_times <= entry)
+    ):
+        raise ValueError("tape/depth cache label clocks are invalid")
     return tape_depth_dataset_cache_key(
         symbol=dataset.symbol,
-        requested_start_ms=int(dataset.decision_time_ms[0]),
-        requested_end_ms=int(dataset.decision_time_ms[-1]),
+        requested_start_ms=int(clock[0]),
+        requested_end_ms=int(clock[-1]),
         horizon_seconds=dataset.horizon_seconds,
         total_latency_ms=dataset.total_latency_ms,
         decision_cadence_seconds=dataset.decision_cadence_seconds,
@@ -202,10 +236,12 @@ def save_tape_depth_dataset_cache(
         or dataset.features.shape != (dataset.rows, len(TAPE_DEPTH_FEATURE_NAMES))
         or dataset.features.dtype != np.float32
     ):
-        raise ValueError("tape/depth dataset cannot be stored under this cache contract")
-    _ensure_cache_schema(warehouse)
+        raise ValueError(
+            "tape/depth dataset cannot be stored under this cache contract"
+        )
     cache_key = _cache_key_for_dataset(dataset)
     dataset_fingerprint = tape_depth_dataset_fingerprint(dataset)
+    _ensure_cache_schema(warehouse)
     connection = warehouse.connect()
     existing = connection.execute(
         f"SELECT dataset_fingerprint, row_count FROM {_MANIFEST_TABLE} WHERE cache_key = ?",
@@ -329,7 +365,6 @@ def load_tape_depth_dataset_cache(
         ValueError: Cache schema, manifest, rows or reconstructed fingerprint differs.
     """
 
-    _ensure_cache_schema(warehouse)
     cache_key = tape_depth_dataset_cache_key(
         symbol=symbol,
         requested_start_ms=requested_start_ms,
@@ -340,6 +375,7 @@ def load_tape_depth_dataset_cache(
         maximum_depth_age_ms=maximum_depth_age_ms,
         source_evidence=source_evidence,
     )
+    _ensure_cache_schema(warehouse)
     connection = warehouse.connect()
     manifest = connection.execute(
         f"SELECT * FROM {_MANIFEST_TABLE} WHERE cache_key = ?",

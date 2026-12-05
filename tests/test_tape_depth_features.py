@@ -1018,3 +1018,79 @@ def test_tape_depth_slice_reuses_causal_matrix_with_new_source_binding(tmp_path)
     assert sliced.summary()["dataset_fingerprint"] != dataset.summary()[
         "dataset_fingerprint"
     ]
+
+
+def test_tape_cache_native_request_admission_precedes_warehouse_access() -> None:
+    evidence = {"verified": True, "manifest_fingerprint": "a" * 64}
+    options = {
+        "symbol": "BTCUSDT",
+        "requested_start_ms": 1000,
+        "requested_end_ms": 2000,
+        "horizon_seconds": 60,
+        "total_latency_ms": 750,
+        "decision_cadence_seconds": 5,
+        "maximum_depth_age_ms": 60_000,
+        "source_evidence": evidence,
+    }
+    for change, match in (
+        ({"source_evidence": []}, "verified source evidence"),
+        ({"source_evidence": evidence | {"verified": 1}}, "verified source evidence"),
+        (
+            {"source_evidence": evidence | {"manifest_fingerprint": "A" * 64}},
+            "verified source evidence",
+        ),
+        ({"symbol": True}, "native string"),
+        ({"symbol": "UNKNOWN"}, "unsupported tape/depth symbol"),
+        ({"horizon_seconds": True}, "native integers"),
+        ({"horizon_seconds": 0}, "horizon_seconds"),
+        ({"total_latency_ms": -1}, "total_latency_ms"),
+        ({"decision_cadence_seconds": 61}, "decision_cadence_seconds"),
+        ({"maximum_depth_age_ms": 999}, "maximum_depth_age_ms"),
+        ({"requested_start_ms": 1000.5}, "UTC millisecond"),
+        ({"requested_end_ms": "2000"}, "UTC millisecond"),
+        ({"requested_start_ms": 2001}, "interval is empty"),
+    ):
+        invalid = options | change
+        with pytest.raises(ValueError, match=match):
+            cache_module.tape_depth_dataset_cache_key(**invalid)
+        with pytest.raises(ValueError, match=match):
+            load_tape_depth_dataset_cache(None, **invalid)
+
+
+def test_tape_cache_native_dataset_clocks_precede_warehouse_access() -> None:
+    times = np.array([1000, 2000], dtype=np.int64)
+    dataset = TapeDepthForecastDataset(
+        symbol="BTCUSDT",
+        feature_version=TAPE_DEPTH_FEATURE_VERSION,
+        feature_names=TAPE_DEPTH_FEATURE_NAMES,
+        target_mode=TAPE_DEPTH_TARGET_MODE,
+        horizon_seconds=60,
+        total_latency_ms=750,
+        decision_cadence_seconds=1,
+        maximum_depth_age_ms=60_000,
+        decision_time_ms=times,
+        target_entry_time_ms=times + 1000,
+        target_exit_time_ms=times + 61000,
+        target_entry_price=np.ones(2),
+        target_exit_price=np.ones(2),
+        gross_return_bps=np.zeros(2),
+        features=np.zeros((2, len(TAPE_DEPTH_FEATURE_NAMES)), dtype=np.float32),
+        source_evidence={"verified": True, "manifest_fingerprint": "a" * 64},
+    )
+    for change, match in (
+        ({"symbol": "btcusdt"}, "symbol is not normalized"),
+        ({"decision_time_ms": times.astype(float)}, "decision clock"),
+        ({"decision_time_ms": times[::-1]}, "decision clock"),
+        ({"target_entry_time_ms": times.astype(float)}, "entry clocks"),
+        ({"target_exit_time_ms": times.astype(float)}, "exit clocks"),
+        ({"target_entry_time_ms": times[:1]}, "label clocks"),
+        ({"target_exit_time_ms": times[:1]}, "label clocks"),
+        ({"target_entry_time_ms": times}, "label clocks"),
+        ({"target_exit_time_ms": times + 1000}, "label clocks"),
+        (
+            {"source_evidence": {"verified": 1, "manifest_fingerprint": "a" * 64}},
+            "verified source evidence",
+        ),
+    ):
+        with pytest.raises(ValueError, match=match):
+            save_tape_depth_dataset_cache(None, replace(dataset, **change))

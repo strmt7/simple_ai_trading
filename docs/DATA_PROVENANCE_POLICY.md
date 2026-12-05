@@ -1010,6 +1010,8 @@ non-finite selected labels and empty eligible populations.
 
 **Consolidate stable average ranks across six model evaluators.** Use one vectorized stable average-rank implementation across tape/depth, cross-asset, gross architecture, price discovery, epistemic and make/take evaluations. Preserve each schema's prior comparison dtype and zero- or one-based convention, including signed zero, ties and separate NaN positions. The maintained shared numeric boundary inventory covers 20 public and private functions. All six synthetic evaluation rank arrays retain digest 288de6ca03d9e426ff637cd3fdc28f570d7a2d5e4cce80528efaf45e81e19e1e. Three software-only samples per implementation on 500,000 generated tape rows: unique median 3752.670 to 71.024 ms, traced peak 8,001,000 to 16,501,255 bytes; tied median 1976.178 to 45.691 ms, traced peak 8,001,000 to 16,533,943 bytes. The temporary-memory tradeoff is explicit.
 
+**Admit exact source bound tape depth cache requests before storage.** Share the registered native horizon, latency, cadence and snapshot age controls between feature builds and cache requests. Require exact verified source fingerprints, supported symbol and UTC clock bounds before warehouse access. Validate normalized dataset symbol and aligned native decision and label clocks before cache writes. Preserve ordinary transactional reconstruction and exact generated cache identity. A generated source-bound request retains exact cache key d1d02964e87d4d6bc00f961e80047129d061c689828d452efc02d41ed7ab1db2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

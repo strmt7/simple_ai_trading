@@ -263,6 +263,43 @@ def _native_tape_symbol(value: object) -> str:
     return value
 
 
+def _admit_tape_depth_controls(
+    horizon_seconds: int,
+    total_latency_ms: int,
+    decision_cadence_seconds: int,
+    maximum_depth_age_ms: int,
+) -> None:
+    """Validate the shared native tape/depth build and cache controls.
+
+    Args:
+        horizon_seconds: Target horizon in seconds.
+        total_latency_ms: Decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds.
+        maximum_depth_age_ms: Maximum depth snapshot age in milliseconds.
+
+    Raises:
+        ValueError: A control is not a native integer within its registered bounds.
+    """
+    if any(
+        type(value) is not int
+        for value in (
+            horizon_seconds,
+            total_latency_ms,
+            decision_cadence_seconds,
+            maximum_depth_age_ms,
+        )
+    ):
+        raise ValueError("tape/depth dataset controls must be native integers")
+    if not 1 <= horizon_seconds <= 3_600:
+        raise ValueError("horizon_seconds must lie in [1, 3600]")
+    if not 0 <= total_latency_ms <= 60_000:
+        raise ValueError("total_latency_ms must lie in [0, 60000]")
+    if not 1 <= decision_cadence_seconds <= 60:
+        raise ValueError("decision_cadence_seconds must lie in [1, 60]")
+    if not 1_000 <= maximum_depth_age_ms <= 300_000:
+        raise ValueError("maximum_depth_age_ms must lie in [1000, 300000]")
+
+
 def tape_depth_source_evidence(
     warehouse: MicrostructureWarehouse,
     symbol: str,
@@ -946,30 +983,27 @@ def build_tape_depth_forecast_dataset(
     normalized_symbol = normalize_symbol(_native_tape_symbol(symbol))
     if not is_supported_major_symbol(normalized_symbol):
         raise ValueError(f"unsupported tape/depth symbol: {normalized_symbol}")
-    controls = (
+    _admit_tape_depth_controls(
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
+    )
+    if type(maximum_rows) is not int:
+        raise ValueError("tape/depth dataset controls must be native integers")
+    horizon, latency, cadence, depth_age, row_limit = (
         horizon_seconds,
         total_latency_ms,
         decision_cadence_seconds,
         maximum_depth_age_ms,
         maximum_rows,
     )
-    if any(type(value) is not int for value in controls):
-        raise ValueError("tape/depth dataset controls must be native integers")
-    horizon, latency, cadence, depth_age, row_limit = controls
     if start_ms is not None:
         start_ms = _native_utc_milliseconds(start_ms, "start_ms")
     if end_ms is not None:
         end_ms = _native_utc_milliseconds(end_ms, "end_ms")
     if start_ms is not None and end_ms is not None and start_ms > end_ms:
         raise ValueError("requested tape/depth interval is empty")
-    if not 1 <= horizon <= 3_600:
-        raise ValueError("horizon_seconds must lie in [1, 3600]")
-    if not 0 <= latency <= 60_000:
-        raise ValueError("total_latency_ms must lie in [0, 60000]")
-    if not 1 <= cadence <= 60:
-        raise ValueError("decision_cadence_seconds must lie in [1, 60]")
-    if not 1_000 <= depth_age <= 300_000:
-        raise ValueError("maximum_depth_age_ms must lie in [1000, 300000]")
     if row_limit < 1:
         raise ValueError("maximum_rows must be positive")
     available = warehouse.connect().execute(

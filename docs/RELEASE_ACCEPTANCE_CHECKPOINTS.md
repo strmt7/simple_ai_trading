@@ -862,3 +862,6 @@ terminology surface before publication.
 
 **Document depth stress price discovery evaluation and tape cache interfaces.** Document 24 distinct public classifier, proper-score evaluation, resampling, probability, cache identity and transactional reuse interfaces with named arguments, output dimensions and units, and applicable errors. Preserve all executable ASTs. The maintained public contract inventory covers 571 distinct interfaces across 64 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-depth-stress-price-discovery-evaluation-and-tape-cache-interfaces)
+
+**Admit exact source bound tape depth cache requests before storage.** Share the registered native horizon, latency, cadence and snapshot age controls between feature builds and cache requests. Require exact verified source fingerprints, supported symbol and UTC clock bounds before warehouse access. Validate normalized dataset symbol and aligned native decision and label clocks before cache writes. Preserve ordinary transactional reconstruction and exact generated cache identity. A generated source-bound request retains exact cache key d1d02964e87d4d6bc00f961e80047129d061c689828d452efc02d41ed7ab1db2.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-source-bound-tape-depth-cache-requests-before-storage)

@@ -11720,3 +11720,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `521fbcea0e24442553ceb5350b0be3279d9dada0c8023eea78e54e41bc3e31f9` |
 | Source distribution | `efc7703362ca26ddbb78205fda5cfb17013cb52e84b398541410f280e8e2c96f` |
 | Wheel built from source distribution | `f87c366945f35bafb2ece00e5ad30b145851bbd13f3fee206b7926a4a9857972` |
+
+## Admit exact source bound tape depth cache requests before storage
+
+Share the registered native horizon, latency, cadence and snapshot age controls between feature builds and cache requests. Require exact verified source fingerprints, supported symbol and UTC clock bounds before warehouse access. Validate normalized dataset symbol and aligned native decision and label clocks before cache writes. Preserve ordinary transactional reconstruction and exact generated cache identity. A generated source-bound request retains exact cache key d1d02964e87d4d6bc00f961e80047129d061c689828d452efc02d41ed7ab1db2.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 241 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 187 supported cases without failures, skips or errors.
+All 35 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `14a6b89e609aa4dd0740c7bc0a041af16106ee5537b8a17712003e01aa126998` |
+| Locked base JUnit | `c93e6ef999c29be8dd55ebf6567f7a1883a91bb6df1a089a584a9291923fefb1` |
+| Installed base wheel JUnit | `60fc265c1acf3b3b5e6917c1a8adcfb62e630c5d21b244e476389975e75e6141` |
+| Prior-source regression JUnit | `77514f91d8431626f46430ea7317c06a250c07a5eddc1e1f5f4d3a7bda0702f5` |
+| Source distribution | `6d0d955f89b5c97b86a353ee8d515ff158ed10cd7876123ec94c9ff2a67bc3f7` |
+| Wheel built from source distribution | `103b3469153d09cb17dc2b6d405d411d4f9c2bba182845db3163a0d099eab7fe` |
+| Synthetic software-only parity receipt | `5033143cd38c831f1ada6ce963f33d34db7d54bfc35375a4e4b98765ce67cc91` |
