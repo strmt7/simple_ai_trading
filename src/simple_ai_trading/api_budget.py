@@ -171,9 +171,16 @@ def build_api_budget_report(
         The budget status and available counters for each positive window.
 
     Raises:
-        ValueError: The supplied generation clock is not an exact integer.
+        ValueError: The supplied generation clock is not a nonnegative exact integer.
     """
 
+    clock = (
+        None
+        if generated_at_ms is None
+        else parse_market_integer(generated_at_ms, field="budget generation time")
+    )
+    if clock is not None and clock < 0:
+        raise ValueError("budget generation time must be nonnegative")
     limits = _limits_by_key(exchange_info)
     lines_by_key: dict[tuple[str, int, str], ApiBudgetLine] = {}
     headers = _headers_from_request_info(request_info)
@@ -252,11 +259,7 @@ def build_api_budget_report(
         status = "unknown"
     return ApiBudgetReport(
         status=status,
-        generated_at_ms=(
-            _now_ms()
-            if generated_at_ms is None
-            else parse_market_integer(generated_at_ms, field="budget generation time")
-        ),
+        generated_at_ms=_now_ms() if clock is None else clock,
         market_type=str(market_type or "spot"),
         lines=lines,
         retry_after_seconds=retry_after,

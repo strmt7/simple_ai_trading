@@ -28,14 +28,20 @@ def read_api_budget_cache(
         market_type: Market type associated with the sample.
 
     Returns:
-        The retained response, or None when the database or sample is unavailable.
+        The retained response, or None when the database or sample is unavailable
+        or the payload's explicit market conflicts with the selected market.
     """
     try:
         path = Path(db_path)
         if not path.is_file():
             return None
         with MarketDataStore(path, read_only=True) as store:
-            return store.latest_api_rate_limit_snapshot("binance", market_type)
+            payload = store.latest_api_rate_limit_snapshot("binance", market_type)
+        if payload is not None and (
+            "market_type" not in payload or payload["market_type"] == market_type
+        ):
+            return payload
+        return None
     except (OSError, sqlite3.Error):
         return None
 
@@ -77,13 +83,19 @@ def api_budget_snapshot_is_fresh(
     Args:
         payload: Retained budget response with a generated-at clock.
         now_ms: Optional explicit observation clock.
-        max_age_ms: Maximum permitted sample age in milliseconds.
+        max_age_ms: Exact nonnegative maximum sample age in milliseconds.
 
     Returns:
         Whether the sample has a valid clock within the specified age.
     """
+    try:
+        max_age = parse_market_integer(max_age_ms, field="API budget maximum age")
+    except ValueError:
+        return False
+    if max_age < 0:
+        return False
     age = api_budget_snapshot_age_ms(payload, now_ms=now_ms)
-    return age is not None and 0 <= age <= max(1, int(max_age_ms))
+    return age is not None and age <= max_age
 
 
 def _refresh_report(
@@ -100,35 +112,59 @@ def _refresh_report(
 def command_api_budget(
     args: argparse.Namespace,
     *,
-    runtime_loader: Callable[[], RuntimeConfig] = load_runtime,
+    runtime_loader: Callable[[], RuntimeConfig] | None = None,
 ) -> int:
     """Report a retained API budget sample or refresh its public counters.
 
     Args:
         args: Parsed market, cache policy, freshness and output options.
-        runtime_loader: Reader for the selected runtime configuration.
+        runtime_loader: Optional reader for the selected runtime; defaults to strict saved loading.
 
     Returns:
         Zero on a completed report, or two for an unsupported market,
-        conflicting options or a failed refresh.
+        invalid options, unavailable configuration or a failed refresh.
     """
-    cached_only = bool(getattr(args, "cached_only", False))
-    force_refresh = bool(getattr(args, "refresh", False))
-    if cached_only and force_refresh:
-        print(
-            "API budget: --cached-only and --refresh cannot be combined.",
-            file=sys.stderr,
+    try:
+        flags = {
+            flag: getattr(args, flag, False)
+            for flag in ("cached_only", "refresh", "json", "compact")
+        }
+        for flag, value in flags.items():
+            if type(value) is not bool:
+                raise ValueError(f"{flag} must be a boolean")
+        cached_only, force_refresh = flags["cached_only"], flags["refresh"]
+        if cached_only and force_refresh:
+            raise ValueError("--cached-only and --refresh cannot be combined.")
+        requested_age = getattr(args, "max_age_seconds", None)
+        max_age_seconds = (
+            90
+            if requested_age is None
+            else parse_market_integer(requested_age, field="API budget maximum age")
         )
+        if max_age_seconds < 0:
+            raise ValueError("API budget maximum age must be nonnegative")
+        max_age_seconds = max(60, min(120, max_age_seconds or 90))
+        selected_path = getattr(args, "db", "data/market_data.sqlite")
+        db_path = Path(selected_path)
+        if not str(selected_path).strip():
+            raise ValueError("API budget database path must be nonempty")
+    except (TypeError, ValueError, OverflowError) as exc:
+        print(f"API budget: {exc}", file=sys.stderr)
         return 2
-    runtime = runtime_loader()
-    market_type = getattr(args, "market", None) or runtime.market_type
+    try:
+        runtime = (
+            load_runtime(strict=True) if runtime_loader is None else runtime_loader()
+        )
+    except ValueError:
+        print("Local configuration is unavailable.", file=sys.stderr)
+        return 2
+    selected_market = getattr(args, "market", None)
+    market_type = runtime.market_type if selected_market is None else selected_market
     if market_type not in ("spot", "futures"):
         print("API budget: market must be spot or futures.", file=sys.stderr)
         return 2
-    db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
     report: ApiBudgetReport | Mapping[str, object] | None
     cached = None if force_refresh else read_api_budget_cache(db_path, market_type)
-    max_age_seconds = max(60, min(120, int(getattr(args, "max_age_seconds", 90) or 90)))
     should_refresh = force_refresh or (
         not cached_only
         and (
@@ -153,15 +189,20 @@ def command_api_budget(
     else:
         report = cached
 
-    if getattr(args, "json", False):
-        payload = (
-            report.asdict()
-            if hasattr(report, "asdict")
-            else (dict(report) if isinstance(report, Mapping) else {})
-        )
-        print(json.dumps(payload, indent=2, sort_keys=True))
+    if flags["json"]:
+        try:
+            payload = (
+                report.asdict()
+                if hasattr(report, "asdict")
+                else (dict(report) if isinstance(report, Mapping) else {})
+            )
+            document = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            print("API budget sample is unavailable.", file=sys.stderr)
+            return 2
+        print(document)
         return 0
-    if getattr(args, "compact", False):
+    if flags["compact"]:
         print(summarize_api_budget(report))
         return 0
     print(render_api_budget(report))

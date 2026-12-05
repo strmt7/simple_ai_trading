@@ -4948,7 +4948,7 @@ def command_api_budget(args: argparse.Namespace) -> int:
     """
     from .api_budget_cli import command_api_budget as report_api_budget
 
-    return report_api_budget(args, runtime_loader=load_runtime)
+    return report_api_budget(args, runtime_loader=lambda: load_runtime(strict=True))
 
 
 def command_polymarket_record(args: argparse.Namespace) -> int:

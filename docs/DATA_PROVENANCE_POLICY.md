@@ -576,6 +576,13 @@ scores or rejected rows; the internal negative-infinity ordering
 sentinel is not a persisted observation.
 [Ranking verification](review/2026-12-02/runtime-architecture/review.md#rank-candidates-with-one-retained-gate-evaluation)
 
+API budget snapshots retain the generation clock and selected market.
+An explicit conflicting market cannot qualify the selected cache;
+legacy payloads without a market remain readable. Invalid freshness
+bounds cannot trigger sampling. Preserve the original database and
+distinguish an automatic cached fallback from a successful refresh.
+[API budget verification](review/2026-12-02/runtime-architecture/review.md#admit-api-budget-scope-and-freshness-before-sampling)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

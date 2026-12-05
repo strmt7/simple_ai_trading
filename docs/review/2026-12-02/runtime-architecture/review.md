@@ -6374,3 +6374,49 @@ economic population, actual model server or accelerator was used.
 | Wheel built from source distribution | `6a1547acf9aeb3b4d5103e4b9b4ac3eeb2838a7fc7bdd060a21620f38c91b35e` |
 | Prior-source regression JUnit | `402f5c9ebf7a6a9132176b0c0504e4d3760f7f1625f32fa31151d51e0e90a57f` |
 | Finite ranking overhead comparison | `52914dcc24fffb54603a0dbf4871bc57a1d3cb380f7c0a6727b7436e1aed37d5` |
+
+## Admit API budget scope and freshness before sampling
+
+The local budget command validates exact nonnegative freshness counts,
+boolean options, the selected database path and conflicting refresh
+policy before loading the profile or reading the cache. It strictly
+loads the saved configuration for both entry points. The established
+automatic refresh range of 60 to 120 seconds is unchanged, including
+the 90-second default for an absent or zero command-level setting.
+The direct freshness predicate admits an exact nonnegative maximum
+age, including zero, and returns false for invalid limits.
+
+The latest retained budget payload must not contradict its selected
+market. A legacy payload with no explicit market retains compatibility,
+but a payload with a conflicting market is unavailable. Do not search
+backward for a different sample or change the original database. The
+generated report requires a nonnegative exact generation clock.
+JSON rendering rejects nonfinite values rather than publishing an
+unusable report. The existing distinction between explicit refresh
+failure and automatic refresh fallback remains intact.
+
+[Binance Spot limits](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/limits)
+and
+[USD-M Futures general information](https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info)
+describe the response counters. Retain the market identity and
+observation clock with those counters instead of pooling unlike scopes.
+
+## API budget candidate verification
+
+All 76 selected cases passed in source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 50 measured changed executable
+application lines had coverage. The prior implementation failed 31
+of 39 selected regressions. The source distribution and rebuilt wheel
+matched 636 application modules. Tests cover strict local settings,
+malformed limits, exact freshness, cached-only compatibility, scope
+mismatch, public-client ownership and the existing fallback policy,
+using disposable SQLite files and fake observations only.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `617b1772ef0164a8cc908f403cd8ec30b0807499f85b596756871b77316ee5f2` |
+| Locked JUnit | `34366d340c9ba941c9918a1ab0ad23779f27dd4953fbc684eb2fe722cf6b6498` |
+| Installed wheel JUnit | `a99a004850cbc6bd0303d0e4685cd9813f7ac379e9a8ff85785698dce67a5968` |
+| Source distribution | `05e8310ae4266e6dd19778c0f543cdd90b9d757c258697f0272b03e7c94b7917` |
+| Wheel built from source distribution | `a52dbf6c4d4a58f4a67d5fdfd24d28e258051877846b1cb67ae18f5cd3695aeb` |
+| Prior-source regression JUnit | `41d1e7de2975c7948045fc5845b91e4ba512fba1c993d70a62852771b920fb88` |

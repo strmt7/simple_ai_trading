@@ -92,6 +92,8 @@ evidence when those families are selected.
   rejects ambiguous saved configuration and heartbeat evidence, bounds
   the heartbeat read, and keeps plain output free of styling. Terminal
   rows now share the same estimated cell width and truncation policy.
+  [API budget qualification](review/2026-12-02/runtime-architecture/review.md#admit-api-budget-scope-and-freshness-before-sampling)
+  admits exact bounds and selected-market cache evidence before sampling.
 - [Exact raw observation clocks](review/2026-12-02/runtime-architecture/review.md#retain-exact-raw-observation-clocks-and-atomic-retention-bounds)
   preserve integer observation identity, report-clock fallback and raw
   payloads. Explicit retention bounds are atomic and invalid bounds never

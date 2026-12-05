@@ -2872,7 +2872,9 @@ def test_api_budget_refresh_failure_preserves_the_original_cache(
             store.insert_api_rate_limit_snapshot("binance", "spot", cached, ts_ms=1)
             == 1
         )
-    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda **_kwargs: RuntimeConfig(market_type="spot")
+    )
 
     def offline(_runtime):
         raise OSError("venue unavailable")
@@ -2910,7 +2912,9 @@ def test_api_budget_refresh_closes_its_public_client(
                 raise OSError("synthetic observation failure")
             return {"rateLimits": []}
 
-    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda **_kwargs: RuntimeConfig(market_type="spot")
+    )
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: PublicBudgetClient())
     db = tmp_path / "market.sqlite"
     args = argparse.Namespace(db=db, refresh=True, json=True)
@@ -2935,7 +2939,9 @@ def test_api_budget_refresh_survives_an_unreadable_cache(
     db = tmp_path / "market.sqlite"
     damaged = b"unreadable sqlite data"
     db.write_bytes(damaged)
-    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda **_kwargs: RuntimeConfig(market_type="spot")
+    )
     requests: list[bool] = []
 
     class PublicBudgetClient:
@@ -2995,7 +3001,9 @@ def test_api_budget_cached_only_skips_the_unusable_latest_snapshot(
             (broken,),
         )
         conn.commit()
-    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda **_kwargs: RuntimeConfig(market_type="spot")
+    )
 
     def unexpected_refresh(*_args):
         pytest.fail("cached-only budget reporting attempted a refresh")
@@ -3031,7 +3039,9 @@ def test_explicit_api_budget_refresh_skips_reading_the_cache(
         observations.append((runtime.market_type, market, path))
         return SimpleNamespace(asdict=lambda: fresh)
 
-    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda **_kwargs: RuntimeConfig(market_type="spot")
+    )
     monkeypatch.setattr(api_budget_cli, "read_api_budget_cache", unexpected_read)
     monkeypatch.setattr(api_budget_cli, "_refresh_report", refresh)
 

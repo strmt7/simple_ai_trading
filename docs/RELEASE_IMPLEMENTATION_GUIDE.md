@@ -187,6 +187,12 @@ rejections without reopening the original result population. The
 ordering sentinel is an internal value, not a JSON observation.
 [Ranking candidate verification](review/2026-12-02/runtime-architecture/review.md#objective-ranking-candidate-verification)
 
+API budget reporting requires valid sampling options and a strictly
+readable selected profile. Repeat exact freshness, cached-only scope
+mismatch, malformed generation clock and refresh failure with disposable
+SQLite stores and fake public clients.
+[API budget candidate verification](review/2026-12-02/runtime-architecture/review.md#api-budget-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and
