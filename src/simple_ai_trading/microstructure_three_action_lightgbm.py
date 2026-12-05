@@ -48,6 +48,7 @@ from .microstructure_features import (
     validate_microstructure_dataset,
 )
 from .microstructure_outcome_lightgbm import (
+    _read_model_artifact,
     _target_arrays,
     _target_contract_sha256,
     _validate_hurdle_specification,
@@ -1722,19 +1723,10 @@ def load_three_action_lightgbm_model(
         ValueError: Artifact is unreadable, oversized, or its contents fail validation.
     """
 
-    target = Path(path)
-    try:
-        size = target.stat().st_size
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("three-action artifact is unreadable") from exc
-    expected_fields = {field.name for field in fields(TrainedThreeActionLightGBMModel)}
-    if (
-        size <= 0
-        or size > _MAX_ARTIFACT_BYTES
-        or not isinstance(payload, dict)
-        or set(payload) != expected_fields
-    ):
+    payload = _read_model_artifact(path, _MAX_ARTIFACT_BYTES, "three-action")
+    if set(payload) != {
+        field.name for field in fields(TrainedThreeActionLightGBMModel)
+    }:
         raise ValueError("three-action artifact size or structure is invalid")
     authority_fields = (
         "trading_authority",

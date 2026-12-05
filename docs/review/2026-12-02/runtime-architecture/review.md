@@ -9563,3 +9563,27 @@ All 18 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `9f5c718671dadd8b264c8de93e0d01a26917bafd8385d47bdac82f8d21938a37` |
 | Source distribution | `efc20032ecb63b69b97b57763d5f64f50a7858d28ef1f2b3ce9952f217a7e4da` |
 | Wheel built from source distribution | `ba8a4e06345e0d2da535491aab6b5ed5483518cb884b1af7d4ebde27ba07eef5` |
+
+## Use bounded strict local model artifact decoding
+
+Five LightGBM families share the bounded local JSON reader. Qualify regular
+file identity and size on the opened descriptor before reading, verify the
+retained byte count, and use the existing strict JSON decoder for unique
+fields and finite numeric values. Canonical source artifacts retain exact
+round trips. Source tests include a retained synthetic model artifact.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 344 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 290 supported cases without failures, skips or errors.
+All 34 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `92a9ebcd1949c1ee1bd839331feec0088434c9eb70dca158aafc55db0e2f8efe` |
+| Locked base JUnit | `eadc086f3ce5b686bb35c50c160ed9637a40aa93f00eb334502a54dd5f963e9b` |
+| Installed base wheel JUnit | `d59e1fd8585c3d5662a8d6aed937d832c82cf85e31abb6c44fe02b9e889ac5a2` |
+| Prior-source regression JUnit | `46dcfb48fde8b0ab9c45aa94a23ba16adcf87bb7f2c000d3ef0ec1a6162573ed` |
+| Source distribution | `3d5ff0ff9afe3b047a847abc0b1f0b7a5a966c36921a23aafff930a7cd27a824` |
+| Wheel built from source distribution | `c131bb2252df68deb24242b866f52e376b86953a0d1f15c15a01cd5d3a89d990` |

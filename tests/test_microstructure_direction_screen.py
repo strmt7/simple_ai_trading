@@ -202,3 +202,19 @@ def test_direction_screen_utility_margin_training_uses_frozen_training_scale(
     assert 0.5 <= model.train_weight_multiplier_mean <= 3.0
     assert 0.5 <= model.early_stop_weight_multiplier_mean <= 3.0
     assert model.train_weight_multiplier_mean != 1.0
+
+
+def test_direction_screen_artifact_rejects_duplicate_retained_metadata(
+    direction_screen_bundle, tmp_path
+):
+    _, _, model = direction_screen_bundle
+    path = tmp_path / "model.json"
+    save_direction_screen_model(path, model)
+    document = path.read_text(encoding="utf-8")
+    duplicate = document.replace(
+        f'"seed": {model.seed}', f'"seed": {model.seed}, "seed": {model.seed}', 1
+    )
+    assert duplicate != document
+    path.write_text(duplicate, encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact"):
+        load_direction_screen_model(path)

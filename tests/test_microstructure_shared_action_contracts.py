@@ -827,3 +827,61 @@ def test_direction_utility_weights_preserve_ordinary_and_extreme_clipped_results
             ),
             [3.0, 0.5],
         )
+
+
+def test_lightgbm_model_artifact_reader_preserves_bounded_strict_json(tmp_path):
+    from simple_ai_trading.microstructure_outcome_lightgbm import _read_model_artifact
+
+    path = tmp_path / "model.json"
+    with pytest.raises(ValueError, match="artifact"):
+        _read_model_artifact(path, 100, "model")
+    with pytest.raises(ValueError, match="artifact"):
+        _read_model_artifact(tmp_path, 100, "model")
+    path.write_bytes(b'{"model":{"version":1},"value":0.5}')
+    assert _read_model_artifact(path, path.stat().st_size, "model") == {
+        "model": {"version": 1},
+        "value": 0.5,
+    }
+    with pytest.raises(ValueError, match="size or structure"):
+        _read_model_artifact(path, path.stat().st_size - 1, "model")
+    for raw in (
+        b"",
+        b"[]",
+        b'{"version":1,"version":2}',
+        b'{"nested":{"x":1,"x":2}}',
+        b'{"value":NaN}',
+        b'{"value":1e999}',
+        b'{"value":}',
+        b"\xff",
+    ):
+        path.write_bytes(raw)
+        with pytest.raises(ValueError, match="artifact"):
+            _read_model_artifact(path, 100, "model")
+
+
+def test_lightgbm_model_artifact_reader_rejects_unstable_or_unreadable_local_file(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from simple_ai_trading import microstructure_outcome_lightgbm as model
+
+    path = tmp_path / "model.json"
+    path.write_text("{}", encoding="utf-8")
+    original = model.os.fstat
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            model.os,
+            "fstat",
+            lambda fd: SimpleNamespace(st_mode=original(fd).st_mode, st_size=3),
+        )
+        with pytest.raises(ValueError, match="size or structure"):
+            model._read_model_artifact(path, 100, "model")
+    with monkeypatch.context() as patch:
+
+        def unreadable(*args, **kwargs):
+            raise OSError("unavailable local fixture")
+
+        patch.setattr(Path, "open", unreadable)
+        with pytest.raises(ValueError, match="unreadable"):
+            model._read_model_artifact(path, 100, "model")

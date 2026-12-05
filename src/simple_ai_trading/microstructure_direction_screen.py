@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Sequence
 
 import lightgbm as lgb
 import numpy as np
@@ -33,6 +33,7 @@ from .microstructure_features import (
 )
 from .microstructure_outcome_lightgbm import (
     _finite_spec_number,
+    _read_model_artifact,
     _target_arrays,
     _validate_indexes,
     _validate_weights,
@@ -708,15 +709,7 @@ def load_direction_screen_model(path: str | Path) -> TrainedDirectionScreenModel
         ValueError: Artifact is missing, unreadable, oversized or invalid.
     """
 
-    artifact = Path(path)
-    if not artifact.is_file() or artifact.stat().st_size > _MAXIMUM_ARTIFACT_BYTES:
-        raise ValueError("direction-screen artifact is missing or oversized")
-    try:
-        payload = json.loads(artifact.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise ValueError("direction-screen artifact is unreadable") from exc
-    if not isinstance(payload, Mapping):
-        raise ValueError("direction-screen artifact root is invalid")
+    payload = _read_model_artifact(path, _MAXIMUM_ARTIFACT_BYTES, "direction-screen")
     try:
         model = TrainedDirectionScreenModel(
             schema_version=str(payload["schema_version"]),

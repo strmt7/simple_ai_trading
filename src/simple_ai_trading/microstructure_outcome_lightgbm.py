@@ -6,12 +6,15 @@ from dataclasses import asdict, dataclass, fields
 import hashlib
 import json
 import math
+import os
+import stat
 from pathlib import Path
 from typing import Callable, Mapping
 
 import lightgbm as lgb
 import numpy as np
 
+from .json_contract import decode_strict_json
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
@@ -931,6 +934,36 @@ def save_lightgbm_hurdle_model(
     write_json_atomic(path, payload, indent=None, sort_keys=True)
 
 
+def _read_model_artifact(
+    path: str | Path, maximum_bytes: int, label: str
+) -> dict[str, object]:
+    target = Path(path)
+    size_error = f"{label} artifact size or structure is invalid"
+    unreadable = f"{label} artifact is unreadable"
+    try:
+        if not target.is_file():
+            raise ValueError(size_error)
+        with target.open("rb") as stream:
+            details = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(details.st_mode)
+                or not 0 < details.st_size <= maximum_bytes
+            ):
+                raise ValueError(size_error)
+            raw = stream.read(details.st_size + 1)
+        if len(raw) != details.st_size:
+            raise ValueError(size_error)
+    except OSError as exc:
+        raise ValueError(unreadable) from exc
+    try:
+        payload = decode_strict_json(raw.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise ValueError(unreadable) from exc
+    if not isinstance(payload, dict):
+        raise ValueError(size_error)
+    return payload
+
+
 def load_lightgbm_hurdle_model(path: str | Path) -> TrainedLightGBMHurdleModel:
     """Load and independently validate a complete LightGBM hurdle artifact.
 
@@ -944,14 +977,7 @@ def load_lightgbm_hurdle_model(path: str | Path) -> TrainedLightGBMHurdleModel:
         ValueError: Artifact cannot be read or its complete contract fails.
     """
 
-    target = Path(path)
-    try:
-        size = target.stat().st_size
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("LightGBM hurdle artifact is unreadable") from exc
-    if size <= 0 or size > _MAX_ARTIFACT_BYTES or not isinstance(payload, dict):
-        raise ValueError("LightGBM hurdle artifact size or structure is invalid")
+    payload = _read_model_artifact(path, _MAX_ARTIFACT_BYTES, "LightGBM hurdle")
     expected_keys = {field.name for field in fields(TrainedLightGBMHurdleModel)}
     if set(payload) != expected_keys:
         raise ValueError("LightGBM hurdle artifact contract is incomplete")

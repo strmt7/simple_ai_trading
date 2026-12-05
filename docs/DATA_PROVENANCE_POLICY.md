@@ -880,6 +880,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve bounded direction utility weights at finite extremes.** Direction utility vectors use actual aligned finite real evidence and a positive native scale. Ordinary margin weights are unchanged. If subtraction would overflow, scale opposite-sign operands before the bounded ratio so representable clipped results remain valid at extreme magnitudes. Synthetic regressions cover finite ordinary, near-maximum and tiny-scale inputs.
 
+**Use bounded strict local model artifact decoding.** Five LightGBM families share the bounded local JSON reader. Qualify regular file identity and size on the opened descriptor before reading, verify the retained byte count, and use the existing strict JSON decoder for unique fields and finite numeric values. Canonical source artifacts retain exact round trips. Source tests include a retained synthetic model artifact.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

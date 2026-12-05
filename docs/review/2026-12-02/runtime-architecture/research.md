@@ -869,3 +869,16 @@ economic or GPU performance.
 
 [LightGBM Dataset API](https://lightgbm.readthedocs.io/en/latest/pythonapi/lightgbm.Dataset.html)
 · [scikit-learn calibration](https://scikit-learn.org/stable/modules/calibration.html)
+
+## Local model artifact decoding, reviewed 2026-12-05
+
+The current Python JSON documentation distinguishes original ordered
+object pairs and decoder hooks from the default dictionary conversion.
+Use the existing strict decoder to preserve unique field identity and
+reject nonfinite numeric values. The current operating-system reference
+describes descriptor-based metadata through fstat; bound the retained
+file read using that opened file's regular-file metadata and exact byte
+count, separately from model schema and digest validation.
+
+[Python JSON decoder](https://docs.python.org/3.14/library/json.html)
+· [Python file descriptor metadata](https://docs.python.org/3.14/library/os.html#os.fstat)

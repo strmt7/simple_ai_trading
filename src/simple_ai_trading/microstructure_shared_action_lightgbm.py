@@ -47,6 +47,7 @@ from .microstructure_features import (
     _has_masked_cells,
 )
 from .microstructure_outcome_lightgbm import (
+    _read_model_artifact,
     _target_arrays,
     _target_contract_sha256,
     _validate_hurdle_specification,
@@ -1223,14 +1224,7 @@ def load_shared_action_lightgbm_model(
         ValueError: Artifact cannot be read or its full contract fails.
     """
 
-    target = Path(path)
-    try:
-        size = target.stat().st_size
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("shared-action artifact is unreadable") from exc
-    if size <= 0 or size > _MAX_ARTIFACT_BYTES or not isinstance(payload, dict):
-        raise ValueError("shared-action artifact size or structure is invalid")
+    payload = _read_model_artifact(path, _MAX_ARTIFACT_BYTES, "shared-action")
     if set(payload) != {field.name for field in fields(TrainedSharedActionLightGBMModel)}:
         raise ValueError("shared-action artifact contract is incomplete")
     authority_fields = (
