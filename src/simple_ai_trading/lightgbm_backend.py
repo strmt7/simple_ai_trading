@@ -53,12 +53,22 @@ class OpenCLDeviceIdentity:
     maximum_compute_units: int
 
     def as_dict(self) -> dict[str, object]:
+        """Serialize the complete enumerated device identity.
+
+        Returns:
+            Device metadata and the resolved board or device display name.
+        """
         output = asdict(self)
         output["display_name"] = self.board_name or self.device_name
         return output
 
     @property
     def display_name(self) -> str:
+        """Expose a human-readable GPU identity.
+
+        Returns:
+            Vendor board name when present, otherwise the device name.
+        """
         return self.board_name or self.device_name
 
 
@@ -125,7 +135,15 @@ def _opencl_optional_text(
 
 @lru_cache(maxsize=1)
 def discover_opencl_gpu_devices() -> tuple[OpenCLDeviceIdentity, ...]:
-    """Enumerate actual OpenCL GPU identities without an optional dependency."""
+    """Enumerate actual OpenCL GPU identities using the native library.
+
+    Returns:
+        Ordered GPU identities with platform/device identifiers, vendor,
+        driver, memory and compute-unit metadata.
+
+    Raises:
+        RuntimeError: The native library or GPU enumeration is unavailable.
+    """
 
     library = _opencl_library()
     get_platform_ids = library.clGetPlatformIDs
@@ -275,6 +293,18 @@ def selected_opencl_gpu_device(
     platform_id: int,
     device_id: int,
 ) -> OpenCLDeviceIdentity:
+    """Resolve one explicitly selected enumerated OpenCL GPU.
+
+    Args:
+        platform_id: Native OpenCL platform index.
+        device_id: Native GPU device index within that platform.
+
+    Returns:
+        The unique matching device identity.
+
+    Raises:
+        RuntimeError: No unique matching GPU is available.
+    """
     matching = [
         device
         for device in discover_opencl_gpu_devices()
@@ -382,6 +412,20 @@ def lightgbm_backend_parameters(
     therefore probes LightGBM itself and may use the deterministic CPU path.
     Explicit accelerator requests fail closed when either the requested tensor
     runtime or the compatible LightGBM target cannot execute a tree update.
+
+    Args:
+        compute_backend: Requested compute backend; auto may fall back to CPU.
+        seed: Base tree, feature, bagging and data-random reproducibility seed.
+        resolved_backend: Optional already resolved tensor runtime identity.
+        reproducible: Request deterministic CPU parameters or OpenCL FP64.
+        pin_opencl_device: Require a concrete enumerated GPU for OpenCL.
+
+    Returns:
+        LightGBM parameter dictionary, actual backend kind and device label.
+
+    Raises:
+        ValueError: Requested backend or option contract is invalid.
+        BackendUnavailableError: An explicitly requested backend cannot run.
     """
 
     if not isinstance(reproducible, bool):

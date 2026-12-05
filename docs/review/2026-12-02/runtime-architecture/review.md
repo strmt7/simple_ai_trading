@@ -9733,3 +9733,23 @@ checkpoint; do not describe the earlier full run as passing.
 | --- | --- |
 | Earlier full combined JUnit (17 failures) | `f068009ed66a4e456184f29036aa08eede44e9c024280b534690a4e4372da7dc` |
 | Corrected focused source JUnit | `bfe8d14f91a124809d5a4816d82c7ce294cf329f87fed8039b96374accbc2fc1` |
+
+## Document shared model backend and probability calibration interfaces
+
+Document seven additional public backend and calibration interfaces using named input and output contracts; preserve the executable AST. The maintained contract now covers 199 interfaces in 29 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 47 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 47 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9578627b31f6049206dc71ab5ebfed276db83216d936be089a997dff3cce69a4` |
+| Locked base JUnit | `13b4e2d886c88e72a6f4f9a43d3b042e61f559253c36c4179cac4eacba83d4ad` |
+| Installed base wheel JUnit | `ef8e68192f518f5eccde7647737a77fd94acfcc5be4053e6801cbf55c6ac18ea` |
+| Prior-source regression JUnit | `61de8da7b960daa3ae73e1dcc91feb0616e7f7260f70c972b34518263c36f72f` |
+| Source distribution | `ff6a094dabc5d5eaf23da4eb06570c1b5ff24070e6a2bdd98ced7df82486b620` |
+| Wheel built from source distribution | `db359113c5d5ba4c4806ba0d94db5eba7bfec95c1ea9106cc59ac619acbd24ee` |

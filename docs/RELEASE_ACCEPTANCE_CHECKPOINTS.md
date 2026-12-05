@@ -580,3 +580,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Reconcile the three-action diagnostic fixture with member consensus.** The complete CPU run found nine synthetic diagnostic failures in addition to the eight original-input failures. Correct the fixture's tied-member consensus without relaxing model validation or diagnostic assertions. All 157 focused tests passed; the next exact full CPU run remains required.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reconcile-the-three-action-diagnostic-fixture-with-member-consensus)
+
+**Document shared model backend and probability calibration interfaces.** Document seven additional public backend and calibration interfaces using named input and output contracts; preserve the executable AST. The maintained contract now covers 199 interfaces in 29 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-shared-model-backend-and-probability-calibration-interfaces)

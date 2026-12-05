@@ -1,4 +1,4 @@
-"""Enforce documented public interfaces across the causal microstructure stack."""
+"""Enforce documented public interfaces across the causal model stack."""
 
 from __future__ import annotations
 
@@ -38,6 +38,8 @@ _PUBLIC_MODULES = (
     "microstructure_direction_screen",
     "microstructure_selective_action_lightgbm",
     "microstructure_three_action_lightgbm",
+    "lightgbm_backend",
+    "probability_calibration",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

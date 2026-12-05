@@ -11,7 +11,18 @@ def apply_platt_scaling(
     probabilities: np.ndarray,
     calibration: tuple[float, float],
 ) -> np.ndarray:
-    """Apply a bounded affine transform in log-odds space."""
+    """Apply a bounded affine transform in log-odds space.
+
+    Args:
+        probabilities: Raw probability array, clipped away from zero and one.
+        calibration: Fitted (slope, intercept) in the frozen parameter bounds.
+
+    Returns:
+        Calibrated probabilities, preserving the input array shape.
+
+    Raises:
+        ValueError: Calibration slope or intercept is invalid.
+    """
 
     values = np.clip(np.asarray(probabilities, dtype=np.float64), 1e-6, 1.0 - 1e-6)
     logits = np.log(values / (1.0 - values))
@@ -32,7 +43,19 @@ def fit_platt_scaling(
     labels: np.ndarray,
     sample_weights: np.ndarray | None = None,
 ) -> tuple[float, float]:
-    """Fit bounded, optionally weighted Platt scaling with damped Newton steps."""
+    """Fit bounded, optionally weighted Platt scaling with damped Newton steps.
+
+    Args:
+        probabilities: One-dimensional raw probabilities, clipped at the endpoints.
+        labels: Aligned binary outcomes with at least two examples per class.
+        sample_weights: Optional aligned finite positive observation weights.
+
+    Returns:
+        Fitted slope in [0.05, 10] and intercept in [-10, 10].
+
+    Raises:
+        ValueError: Arrays, weights or class support are invalid.
+    """
 
     values = np.clip(np.asarray(probabilities, dtype=np.float64), 1e-6, 1.0 - 1e-6)
     outcomes = np.asarray(labels, dtype=np.float64)
