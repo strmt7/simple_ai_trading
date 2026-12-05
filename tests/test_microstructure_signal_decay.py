@@ -710,3 +710,65 @@ def test_signal_admission_preserves_nonfinite_exclusions_and_valid_numeric_width
         excessive = np.full(path.rows, np.finfo(np.longdouble).max, dtype=np.longdouble)
         with pytest.raises(ValueError, match="signal vector"):
             direction_metrics(path, excessive)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("replicates", True),
+        ("replicates", 1.5),
+        ("replicates", "1"),
+        ("replicates", 0),
+        ("replicates", 100001),
+        ("seed", True),
+        ("seed", -1),
+        ("seed", 1.5),
+        ("seed", "0"),
+        ("seed", 2**63),
+    ],
+)
+def test_placebo_requires_native_bounded_replicates_and_seed(field, value):
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    controls = {"replicates": 3, "seed": 0}
+    with pytest.raises(ValueError, match="placebo contract"):
+        placebo_weighted_auc_distribution(path, signal, **(controls | {field: value}))
+
+
+def test_placebo_requires_finite_positive_weights_before_permutation():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    for malformed in (path.uniqueness_weight[:-1], path.uniqueness_weight.tolist()):
+        with pytest.raises(ValueError, match="placebo contract"):
+            placebo_weighted_auc_distribution(
+                replace(path, uniqueness_weight=malformed), signal, replicates=3, seed=0
+            )
+    for weight in (np.nan, np.inf, -1.0, 0.0):
+        changed = path.uniqueness_weight.copy()
+        changed[0] = weight
+        with pytest.raises(ValueError, match="placebo contract"):
+            placebo_weighted_auc_distribution(
+                replace(path, uniqueness_weight=changed), signal, replicates=3, seed=0
+            )
+
+
+@pytest.mark.parametrize("value", [None, True, "0.5", np.nan, 10**400])
+def test_placebo_summary_requires_actual_finite_observed_statistic(value):
+    with pytest.raises(ValueError, match="observed placebo statistic"):
+        placebo_summary(value, np.array([0.3, 0.7]))
+
+
+@pytest.mark.parametrize(
+    "samples",
+    [
+        np.array([True]),
+        np.array(["0.5"]),
+        np.array([0.5], dtype=object),
+        np.array([]),
+        np.array([np.inf]),
+        np.ones((1, 1)),
+    ],
+)
+def test_placebo_summary_requires_nonempty_finite_real_vector(samples):
+    with pytest.raises(ValueError, match="placebo samples"):
+        placebo_summary(0.5, samples)

@@ -541,6 +541,11 @@ non-finite exclusions and exact boolean masks and requested counts.
 Repeat valid narrow widths and malformed populations.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-aligned-signal-vector-and-diagnostic-mask-admission)
 
+Require native bounded placebo replicate and seed identities,
+aligned positive weights and finite real summary inputs.
+Repeat malformed and boundary contracts without changing the design.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-bounded-placebo-controls-and-numerical-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

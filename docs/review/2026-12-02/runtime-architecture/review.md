@@ -8600,3 +8600,27 @@ All 25 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `70760a9c2686b94078791586c947e08c4736ecb0425512bfc33fa617d42f2d10` |
 | Source distribution | `a8da06792c98bb50dadeeb2a73db0948de48bc3bec7757107c9b02a8769cd8d3` |
 | Wheel built from source distribution | `bd3994de397b1d6cb1fc88a567e5099112b8af1223a896e2058e9677e43d41b9` |
+
+## Qualify bounded placebo controls and numerical evidence
+
+The within-day placebo function requires exact native positive
+replicate counts up to 100,000, a native nonnegative seed, and
+aligned finite positive uniqueness weights. The descriptive summary
+requires an actual finite statistic and a nonempty finite real
+sample vector. The frozen research design remains unchanged.
+
+The prior source failed 16 of 22 selected regressions. Source passed
+all 150 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 150 supported cases without failures, skips or errors.
+All 15 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e4ff1987a21f0a8a83abe52d58b43428a93abb81f14daf006ef7623b433bd984` |
+| Locked base JUnit | `dbb99f740a725566291aa5e34ffd6c65058764a63fc81e0628291f6fc1e3dd9e` |
+| Installed base wheel JUnit | `1c9a353c33b81618e9383d2c62d24334ef54bf0108e51dd3d363ff67920f408c` |
+| Prior-source regression JUnit | `b55e2ebbcac21a4cef4f7531b1b0d526a7992ecc5513dfe5e6b303533789ff99` |
+| Source distribution | `d313b2a8bf518b01caa3c6223901d85e07c56abb559a293d812be2e03953b35c` |
+| Wheel built from source distribution | `3dc971d79eddef2337e94b8eb662a7e8eec8ed540e32652c92e880c38bbb1047` |

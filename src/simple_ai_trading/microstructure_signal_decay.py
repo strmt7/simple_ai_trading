@@ -18,14 +18,19 @@ from .microstructure_architecture import (
 )
 from .microstructure_features import (
     MicrostructureDataset,
+    _dataset_real_scalar,
     _linear_cross_spread_cash_returns_bps,
     validate_microstructure_dataset,
 )
-from .microstructure_validation import positive_native_integer
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .microstructure_warehouse import MicrostructureWarehouse
 
 
 _DAY_MS = 86_400_000
+_MAX_PLACEBO_REPLICATES = 100_000
 
 
 @dataclass(frozen=True)
@@ -993,7 +998,7 @@ def placebo_weighted_auc_distribution(
     Args:
         path: Exact horizon path with direction outcomes and uniqueness weights.
         signal: Aligned signed signal; non-finite or flat outcomes are excluded.
-        replicates: Positive number of within-day permutations.
+        replicates: Positive number of within-day permutations, at most 100,000.
         seed: Seed for the local reproducible NumPy random generator.
 
     Returns:
@@ -1003,10 +1008,12 @@ def placebo_weighted_auc_distribution(
         ValueError: Signal, replicate count or two-class target is invalid.
     """
 
+    label = "placebo contract is invalid"
+    count = positive_native_integer(replicates, label)
+    seed = nonnegative_native_integer(seed, label)
+    if count > _MAX_PLACEBO_REPLICATES:
+        raise ValueError(label)
     values = _signal_vector(path, signal)
-    count = int(replicates)
-    if count <= 0:
-        raise ValueError("placebo contract is invalid")
     valid = (
         np.isfinite(values)
         & np.isfinite(path.delayed_midquote_return_bps)
@@ -1014,7 +1021,10 @@ def placebo_weighted_auc_distribution(
     )
     scores = values[valid]
     labels = np.asarray(path.delayed_midquote_return_bps[valid] > 0.0, dtype=np.int8)
-    weights = path.uniqueness_weight[valid]
+    weights = _gross_real_vector(path.uniqueness_weight, label)
+    if weights.shape != (path.rows,) or np.any(weights <= 0.0):
+        raise ValueError(label)
+    weights = weights[valid]
     days = path.decision_time_ms[valid] // _DAY_MS
     if len(np.unique(labels)) != 2:
         raise ValueError("placebo direction target has one class")
@@ -1024,7 +1034,7 @@ def placebo_weighted_auc_distribution(
         np.concatenate(([True], ordered_scores[1:] != ordered_scores[:-1]))
     )
     day_indexes = [np.flatnonzero(days == day) for day in np.unique(days)]
-    rng = np.random.default_rng(int(seed))
+    rng = np.random.default_rng(seed)
     output = np.empty(count, dtype=np.float64)
     target_for_source = np.arange(len(scores), dtype=np.int64)
     for replicate in range(count):
@@ -1066,10 +1076,9 @@ def placebo_summary(observed: float | None, values: np.ndarray) -> dict[str, obj
         ValueError: Observed statistic or placebo vector is undefined.
     """
 
-    samples = np.asarray(values, dtype=np.float64)
-    if observed is None or not math.isfinite(observed):
-        raise ValueError("observed placebo statistic is undefined")
-    if samples.ndim != 1 or samples.size == 0 or np.any(~np.isfinite(samples)):
+    observed = _dataset_real_scalar(observed, "observed placebo statistic is undefined")
+    samples = _gross_real_vector(values, "placebo samples are invalid")
+    if not samples.size:
         raise ValueError("placebo samples are invalid")
     return {
         "replicates": int(len(samples)),

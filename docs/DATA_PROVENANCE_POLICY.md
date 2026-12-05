@@ -811,6 +811,10 @@ Signal diagnostics share actual aligned real vectors, explicit
 non-finite exclusions and exact boolean masks and requested counts.
 Repeat valid narrow widths and malformed populations.
 
+Require native bounded placebo replicate and seed identities,
+aligned positive weights and finite real summary inputs.
+Repeat malformed and boundary contracts without changing the design.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
