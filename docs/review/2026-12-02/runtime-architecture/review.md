@@ -9128,3 +9128,26 @@ All 8 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `9bd02194702f03b96372e53a0a086e954708958ac8aec3e667f781160eeebf8e` |
 | Source distribution | `5a93ea0b62f1c8eb9744a53bd554df32dba39269455e1093db80a458897dd609` |
 | Wheel built from source distribution | `f55b7c6313ff5e1719bf6bf034c1d1a3f7f56de5585db41de1cb4f2714acffef` |
+
+## Reuse common hidden cell contract throughout action architecture
+
+Gross and action architecture, signed feature construction and shared action
+prediction reuse the common mask admission helper. Score sides and consensus
+reject hidden cells before conversion. Unmasked ndarray subclasses retain
+ordinary array admission. Explicit exclusions remain separate evidence.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 751 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 751 supported cases without failures, skips or errors.
+All 2 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `27be9073eefa6020bd153176a87b4d2f14e75810f43172236494a9bc01b1af64` |
+| Locked base JUnit | `b2c837d81666f0e7d2ddcc8eab40d51be2d78552d84307ca25f4550c77776147` |
+| Installed base wheel JUnit | `6cab0ab2d3a247e3220d88a19d010f4a260da336e9b319e597a64ae1365efcd5` |
+| Prior-source regression JUnit | `7ce461a0c947443c13c1f47eb34d308178165b6aaf6cc5353f599be01e3d6c98` |
+| Source distribution | `6ef0763fc03558538b85d313b89b9210937840d68e9fa9fa700302294427e3ac` |
+| Wheel built from source distribution | `58cbca2ee411ffbcfd73c605afa58d096e63e7c8523ce4dee6dab3c9f1bc737c` |

@@ -618,6 +618,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Reject hidden masks in dataset and cash quote evidence.** Centralize hidden-cell detection in the feature contract. Dataset creation and row selection reject hidden masks in row identities, features, clocks, numeric and liquidity evidence; selection requires an actual unmasked integer array. The shared cash quote calculation rejects hidden masked price evidence.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-in-dataset-and-cash-quote-evidence)
 
+**Reuse common hidden cell contract throughout action architecture.** Gross and action architecture, signed feature construction and shared action prediction reuse the common mask admission helper. Score sides and consensus reject hidden cells before conversion. Unmasked ndarray subclasses retain ordinary array admission. Explicit exclusions remain separate evidence.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-common-hidden-cell-contract-throughout-action-architecture)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

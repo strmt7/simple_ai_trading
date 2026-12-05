@@ -9,7 +9,7 @@ from typing import Sequence
 
 import numpy as np
 
-from .microstructure_features import MICROSTRUCTURE_FEATURE_NAMES
+from .microstructure_features import MICROSTRUCTURE_FEATURE_NAMES, _has_masked_cells
 
 
 ACTION_FEATURE_SCHEMA_VERSION = "direction-canonical-action-features-v1"
@@ -180,8 +180,7 @@ def _validate_source_features(
         or features.shape[0] <= 0
         or features.shape[1] != len(MICROSTRUCTURE_FEATURE_NAMES)
         or features.dtype.kind not in "fiu"
-        or np.ma.isMaskedArray(features)
-        and np.any(np.ma.getmaskarray(features))
+        or _has_masked_cells(features)
     ):
         raise ValueError("action feature source matrix is invalid")
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):

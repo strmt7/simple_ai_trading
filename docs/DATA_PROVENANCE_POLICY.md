@@ -848,6 +848,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reject hidden masks in dataset and cash quote evidence.** Centralize hidden-cell detection in the feature contract. Dataset creation and row selection reject hidden masks in row identities, features, clocks, numeric and liquidity evidence; selection requires an actual unmasked integer array. The shared cash quote calculation rejects hidden masked price evidence.
 
+**Reuse common hidden cell contract throughout action architecture.** Gross and action architecture, signed feature construction and shared action prediction reuse the common mask admission helper. Score sides and consensus reject hidden cells before conversion. Unmasked ndarray subclasses retain ordinary array admission. Explicit exclusions remain separate evidence.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

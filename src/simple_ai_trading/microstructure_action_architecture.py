@@ -32,6 +32,7 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
     validate_microstructure_dataset,
+    _has_masked_cells,
 )
 
 
@@ -755,8 +756,7 @@ def _finite_member_array(value: np.ndarray, label: str) -> np.ndarray:
     if (
         not isinstance(value, np.ndarray)
         or value.dtype.kind not in "fiu"
-        or np.ma.isMaskedArray(value)
-        and np.any(np.ma.getmaskarray(value))
+        or _has_masked_cells(value)
     ):
         raise ValueError(label)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):

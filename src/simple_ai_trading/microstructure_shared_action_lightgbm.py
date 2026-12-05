@@ -42,6 +42,7 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
     validate_microstructure_dataset,
+    _has_masked_cells,
 )
 from .microstructure_outcome_lightgbm import (
     _target_arrays,
@@ -259,12 +260,14 @@ def _validate_shared_prediction(member: SharedActionPredictionBatch) -> None:
     if any(
         not isinstance(side, np.ndarray)
         or side.dtype.kind not in "iu"
+        or _has_masked_cells(side)
         or side.shape != endpoints.shape
         or np.any(~np.isin(side, (-1, 0, 1)))
         for side in sides
     ) or (
         not isinstance(member.side_consensus, np.ndarray)
         or member.side_consensus.dtype.kind != "b"
+        or _has_masked_cells(member.side_consensus)
         or member.side_consensus.shape != endpoints.shape
     ):
         raise ValueError(label)

@@ -223,3 +223,37 @@ def test_shared_prediction_rejects_masked_clock_and_numerical_values():
     output = ensemble_shared_action_predictions((member, unmasked))
     np.testing.assert_array_equal(output.endpoint_indexes, member.endpoint_indexes)
     assert type(output.endpoint_indexes) is np.ndarray
+
+
+def test_action_side_and_consensus_evidence_cannot_hide_masked_cells():
+    from simple_ai_trading.microstructure_architecture import (
+        GrossActionScoreBatch,
+        _gross_score_arrays,
+    )
+
+    member = _member()
+    for field in (
+        "action_preference_side",
+        "advantage_preference_side",
+        "side_consensus",
+    ):
+        value = getattr(member, field)
+        with pytest.raises(ValueError, match="shared-action prediction"):
+            replace(member, **{field: np.ma.array(value, mask=[False, True, False])})
+    score = GrossActionScoreBatch(
+        np.array([1, 2, 3]),
+        np.array([1, -1, 0]),
+        np.array([1.0, 1.0, 0.0]),
+        "mean",
+        "basis_points",
+    )
+    with pytest.raises(ValueError, match="gross test"):
+        _gross_score_arrays(
+            replace(score, side=np.ma.array(score.side, mask=[False, True, False])),
+            "gross test",
+        )
+    actual = _gross_score_arrays(
+        replace(score, side=np.ma.array(score.side, mask=False)), "gross test"
+    )
+    np.testing.assert_array_equal(actual[1], score.side)
+    assert type(actual[1]) is np.ndarray

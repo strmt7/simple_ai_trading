@@ -846,3 +846,11 @@ avoid replicated inputs, but high-dimensional intermediate arrays may still
 increase memory cost. Prefer measured exact-output transformations and retain
 only the necessary intermediate state.
 [NumPy broadcasting guide](https://numpy.org/doc/stable/user/basics.broadcasting.html)
+
+## NumPy missing cell semantics, reviewed 2026-12-05
+
+NumPy masked arrays couple values with validity metadata; the ordinary
+underlying array can expose numeric payloads of missing cells. Detect actual
+masked entries before converting to ordinary arrays, and distinguish explicit
+row eligibility evidence from missing numeric evidence.
+[NumPy masked array guide](https://numpy.org/doc/stable/reference/maskedarray.generic.html)

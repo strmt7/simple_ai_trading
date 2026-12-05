@@ -24,6 +24,7 @@ from .microstructure_features import (
     MicrostructureDataset,
     _dataset_real_scalar,
     validate_microstructure_dataset,
+    _has_masked_cells,
 )
 
 
@@ -461,8 +462,7 @@ def _exact_index_clock_vector(
         not isinstance(values, np.ndarray)
         or values.ndim != 1
         or values.dtype.kind not in "iu"
-        or np.ma.isMaskedArray(values)
-        and np.any(np.ma.getmaskarray(values))
+        or _has_masked_cells(values)
         or (values.size and int(values.min()) < minimum)
         or (
             values.dtype.kind == "u"
@@ -662,8 +662,7 @@ def _gross_real_vector(value: np.ndarray, label: str) -> np.ndarray:
         not isinstance(value, np.ndarray)
         or value.ndim != 1
         or value.dtype.kind not in "fiu"
-        or np.ma.isMaskedArray(value)
-        and np.any(np.ma.getmaskarray(value))
+        or _has_masked_cells(value)
     ):
         raise ValueError(label)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
@@ -714,6 +713,7 @@ def _gross_score_arrays(
         or (max_rows is not None and endpoints[-1] >= max_rows)
         or not isinstance(score.side, np.ndarray)
         or score.side.dtype.kind not in "iu"
+        or _has_masked_cells(score.side)
         or score.side.shape != endpoints.shape
         or strength.shape != endpoints.shape
         or not isinstance(score.method, str)
@@ -725,7 +725,7 @@ def _gross_score_arrays(
         or np.any((score.side == 0) != (strength == 0.0))
     ):
         raise ValueError(label)
-    return endpoints, score.side.astype(np.int8, copy=False), strength
+    return endpoints, np.asarray(score.side, dtype=np.int8), strength
 
 
 def _gross_top_counts(requested: Sequence[int], label: str) -> tuple[int, ...]:
