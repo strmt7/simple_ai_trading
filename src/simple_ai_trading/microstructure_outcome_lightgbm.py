@@ -464,7 +464,29 @@ def train_lightgbm_hurdle_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: LightGBMProgressCallback | None = None,
 ) -> TrainedLightGBMHurdleModel:
-    """Fit one research-only hurdle member without accessing later roles."""
+    """Fit one research-only hurdle member without accessing later roles.
+
+    Args:
+        dataset: Exact causal feature matrix and execution evidence.
+        barrier_targets: Aligned adaptive-barrier outcomes and scenario contract.
+        train_endpoints: Ordered training role source indexes.
+        tuning_endpoints: Ordered later tuning role indexes, internally split
+            into purged early-stop and probability-calibration roles.
+        spec: Locked model and boosting hyperparameter contract.
+        target_scenario: Base or stressed after-cost target selection.
+        compute_backend: Requested qualified LightGBM compute profile.
+        seed: Reproducible native model seed.
+        train_sample_weights: Optional positive weights aligned to training rows.
+        tuning_sample_weights: Optional positive weights aligned to tuning rows.
+        progress: Optional callback receiving the completed training progress.
+
+    Returns:
+        Complete fitted hurdle, conditional quantile and calibration artifact
+        with source identities and no trading authority.
+
+    Raises:
+        ValueError: Role, target, model or fitting contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -752,7 +774,20 @@ def predict_lightgbm_hurdle_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> ActionValuePredictionBatch:
-    """Predict calibrated action values and direct conditional quantiles."""
+    """Predict calibrated action values and direct conditional quantiles.
+
+    Args:
+        model: Qualified fitted hurdle and conditional quantile artifact.
+        dataset: Source with the model's exact feature identities.
+        endpoints: Ordered source row indexes for prediction.
+
+    Returns:
+        Endpoint-aligned action probabilities, expected values and conditional
+        quantile forecasts in the research-only prediction batch.
+
+    Raises:
+        ValueError: Model, feature, endpoint or prediction contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     _validate_model_contract(model, reload_boosters=False)
@@ -854,7 +889,15 @@ def save_lightgbm_hurdle_model(
     path: str | Path,
     model: TrainedLightGBMHurdleModel,
 ) -> None:
-    """Atomically persist the complete model and its authority-denial contract."""
+    """Atomically persist the complete model and its authority-denial contract.
+
+    Args:
+        path: Destination JSON artifact path.
+        model: Complete fitted and independently reloadable model.
+
+    Raises:
+        ValueError: Model contract cannot be qualified before persistence.
+    """
 
     _validate_model_contract(model, reload_boosters=True)
     payload = {**_model_payload(model), "model_sha256": model.model_sha256}
@@ -862,7 +905,17 @@ def save_lightgbm_hurdle_model(
 
 
 def load_lightgbm_hurdle_model(path: str | Path) -> TrainedLightGBMHurdleModel:
-    """Load and independently validate a complete LightGBM hurdle artifact."""
+    """Load and independently validate a complete LightGBM hurdle artifact.
+
+    Args:
+        path: Retained bounded JSON artifact path.
+
+    Returns:
+        Verified fitted model, metadata, calibration and model identity.
+
+    Raises:
+        ValueError: Artifact cannot be read or its complete contract fails.
+    """
 
     target = Path(path)
     try:

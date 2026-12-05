@@ -575,6 +575,11 @@ Repeat ranked event mean and median with extreme finite values,
 non-finite selected labels and empty eligible populations.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#keep-ranked-signal-event-mean-and-median-representable)
 
+Outcome-hurdle and mixture model interfaces document each role,
+artifact and output contract. Repeat maintained public function
+checks and exact non-docstring AST parity.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#complete-public-lightgbm-and-outcome-mixture-model-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

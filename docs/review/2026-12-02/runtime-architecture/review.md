@@ -8793,3 +8793,33 @@ All 9 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `b22fc6711e5b1d2e14a8b1b61bed7f17f082293795b1d031e569420082b8a399` |
 | Source distribution | `c45361b66b92ed3a20dd727c6cf462ac49c4c6f5f5d99b96454b5720daca70dd` |
 | Wheel built from source distribution | `6cf9c980aa3eb0d33a85c844249d5b33060baf220f768783a6146ff07cf371a8` |
+
+## Complete public LightGBM and outcome mixture model contracts
+
+The eight named training, prediction, save and load functions now
+document every input, qualified result and relevant failure,
+including prior roles, calibration, continuity, persistence and
+the absence of trading authority. Both non-docstring ASTs match
+the preceding source. The maintained check now covers 158
+public interfaces across 22 causal modules.
+
+The optional outcome-mixture module is included in package byte
+verification and the installed documentation check without
+requiring its optional safetensors runtime in the base wheel.
+The additional source-only LightGBM spec cases do not train a model.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 26 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 22 supported cases without failures, skips or errors.
+No executable application lines changed in this documentation pass. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `6e91191c2e75da57a638877fe442e845a2b5f806f7bf5b9971c42c37e3134808` |
+| Locked base JUnit | `e316afe8ed2e33d82cd5086e975a0c7c7e9cceb48f36ff5fdd4cd8f6ae433f82` |
+| Installed base wheel JUnit | `a4bdf8f7906a375b6c2976ac7d09c783b7c6ace6a543f8d9241497a791e0a4d9` |
+| Prior-source regression JUnit | `ea4138ef75863306c93b62968d6da98d82bb72797e3d634041b78af7c3c7cdbf` |
+| Source distribution | `b8dbe9459a27a2a7959703d2e1569547fdff43ef07489ca97424dbfe067464b2` |
+| Wheel built from source distribution | `7e18aff2073afc136d59dbae3bc92653869a56763144fb8c9da1210ff200d369` |

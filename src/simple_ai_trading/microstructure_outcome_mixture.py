@@ -888,7 +888,31 @@ def train_outcome_mixture_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: Callable[[int, int, float, float], None] | None = None,
 ) -> TrainedOutcomeMixtureModel:
-    """Fit a research-only conditional win/loss outcome mixture."""
+    """Fit a research-only conditional win/loss outcome mixture.
+
+    Args:
+        dataset: Exact causal feature and execution source.
+        barrier_targets: Aligned adaptive-barrier base and stressed outcomes.
+        train_endpoints: Requested ordered training source endpoints.
+        tuning_endpoints: Requested later tuning source endpoints.
+        spec: Locked architecture, temporal context and loss contract.
+        target_scenario: Base or stressed after-cost target selection.
+        compute_backend: Requested qualified tensor compute profile.
+        seed: Reproducible local training seed.
+        batch_size: Positive training minibatch size.
+        max_epochs: Maximum completed training epochs.
+        patience: Early-stopping patience in epochs.
+        train_sample_weights: Optional weights aligned to requested training endpoints.
+        tuning_sample_weights: Optional weights aligned to requested tuning endpoints.
+        progress: Optional epoch callback receiving epoch, limit and role losses.
+
+    Returns:
+        Fitted mixture state, scalers, causal feature contract and research-only
+        model identity.
+
+    Raises:
+        ValueError: Source, target, roles or requested fitting contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -1181,6 +1205,21 @@ def predict_outcome_mixture_model(
     compute_backend: str,
     batch_size: int,
 ) -> ActionValuePredictionBatch:
+    """Predict outcome-mixture action values for contiguous source sequences.
+
+    Args:
+        model: Complete qualified fitted model and scaler state.
+        dataset: Causal source matching exact trained feature identities.
+        endpoints: Requested ordered source endpoints to qualify for continuity.
+        compute_backend: Requested supported tensor compute profile.
+        batch_size: Positive inference minibatch size.
+
+    Returns:
+        Research-only endpoint-aligned action value prediction batch.
+
+    Raises:
+        ValueError: Model, endpoint, feature or inference contract is invalid.
+    """
     validate_microstructure_dataset(dataset)
     _validate_model_contract(model)
     if (
@@ -1382,7 +1421,15 @@ def _canonicalize_safetensors_header(path: Path) -> None:
 def save_outcome_mixture_model(
     path: str | Path, model: TrainedOutcomeMixtureModel
 ) -> None:
-    """Atomically save every tensor and all metadata needed for exact reload."""
+    """Atomically save every tensor and all metadata needed for exact reload.
+
+    Args:
+        path: Destination safetensors artifact path.
+        model: Complete fitted model with qualified state and metadata.
+
+    Raises:
+        ValueError: Model contract is invalid before persistence.
+    """
 
     _validate_model_contract(model)
     target = Path(path)
@@ -1415,7 +1462,17 @@ def _metadata_json(metadata: Mapping[str, str], key: str, expected_type):
 
 
 def load_outcome_mixture_model(path: str | Path) -> TrainedOutcomeMixtureModel:
-    """Load and independently validate a complete outcome-mixture artifact."""
+    """Load and independently validate a complete outcome-mixture artifact.
+
+    Args:
+        path: Retained bounded safetensors artifact path.
+
+    Returns:
+        Verified model, feature scalers, tensor state and exact metadata.
+
+    Raises:
+        ValueError: Artifact, tensor or retained model identity is invalid.
+    """
 
     target = Path(path)
     try:
