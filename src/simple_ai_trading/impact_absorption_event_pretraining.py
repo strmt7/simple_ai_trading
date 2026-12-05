@@ -78,6 +78,12 @@ class Round74EventPretrainingConfig:
     device_run_group_size: int = 8
 
     def validate(self) -> None:
+        """Validate the bounded chronological target-free pretraining configuration.
+
+        Raises:
+            ValueError: Training counts, purge, validation split, optimizer or
+                grouping settings are invalid.
+        """
         integer_values = (
             self.maximum_epochs,
             self.early_stopping_patience,
@@ -116,6 +122,15 @@ class Round74EventPretrainingConfig:
             raise ValueError("Round 74 event pretraining configuration differs")
 
     def as_dict(self) -> dict[str, object]:
+        """Serialize and validate the complete target-free pretraining policy.
+
+        Returns:
+            Policy mapping including parameters, population roles and excluded data
+            uses.
+
+        Raises:
+            ValueError: The configuration is invalid.
+        """
         self.validate()
         return {
             "schema_version": ROUND74_EVENT_PRETRAINING_SCHEMA_VERSION,
@@ -156,6 +171,18 @@ class Round74EventPretrainingConfig:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, object]) -> Round74EventPretrainingConfig:
+        """Reconstruct the registered pretraining configuration from its complete mapping.
+
+        Args:
+            payload: Persisted policy mapping including exact schema and role
+                fields.
+
+        Returns:
+            Validated reconstructed pretraining configuration.
+
+        Raises:
+            ValueError: The supplied mapping does not match the policy contract.
+        """
         expected = cls()
         if dict(payload) == expected.as_dict():
             return expected
@@ -376,7 +403,22 @@ def build_round74_event_pretraining_split(
     *,
     config: Round74EventPretrainingConfig | None = None,
 ) -> Round74EventPretrainingSplit:
-    """Build per-run, per-symbol chronological tails from training data only."""
+    """Build per-run, per-symbol chronological tails from training data only.
+
+    Args:
+        batches: Ordered capture-run training batches containing admitted causal
+            features.
+        config: Optional bounded pretraining configuration; default policy
+            otherwise.
+
+    Returns:
+        Purged training and within-training validation indices, counts and
+        feature/source identities.
+
+    Raises:
+        ValueError: Configuration, run population or chronological split is
+            invalid.
+    """
 
     selected = config or Round74EventPretrainingConfig()
     selected.validate()
@@ -783,7 +825,28 @@ def pretrain_round74_event_encoder(
     split: Round74EventPretrainingSplit | None = None,
     execution_mode: str = "cohort",
 ) -> dict[str, object]:
-    """Initialize one causal encoder and return a target-free audit report."""
+    """Initialize one causal encoder and return a target-free audit report.
+
+    Args:
+        model: Supported causal event model whose encoder parameters are
+            initialized.
+        training_batches: Supplied training-only capture-run batches.
+        device: Previously qualified Torch device.
+        masked_feature_indices: Admitted continuous feature columns excluded
+            from the next-event loss.
+        config: Optional bounded pretraining configuration.
+        split: Optional exact prevalidated training-only split bound to these
+            feature batches.
+        execution_mode: Registered cohort or segmented training execution mode;
+            preflight is not training.
+
+    Returns:
+        Target-free pretraining audit report and exact encoder-state evidence.
+
+    Raises:
+        ValueError: Model, split, execution mode or feature/partition evidence
+            is invalid.
+    """
 
     selected = config or Round74EventPretrainingConfig()
     selected.validate()

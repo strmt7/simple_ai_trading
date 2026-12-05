@@ -11113,3 +11113,23 @@ separate gates.
 | Syntax inventory | `b2eab6822b1eca62a8e9b9611e8b308a1f3a370fd8fd8434d32044d518ae0624` |
 | Local import inventory | `d682ab782d54ca05c2f97115451effc7385bb4c9b0cd3f0b2acf835bb4713c92` |
 | Public API documentation inventory | `9fe57e5871e077650034dfdb39b4c872af639c88af77eb0eb32e6f604ae6cd97` |
+
+## Document causal event model and pretraining interfaces
+
+Document 24 public model and pretraining interfaces with exact tensor axes, causal population roles, units, hash evidence, outputs and applicable errors. Preserve executable ASTs. The maintained public contract check now covers 459 interfaces across 55 scoped modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 111 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 76 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e459dc1384477c8534770324245efb78dcb5bbff2128c5b0476d1bc55db3c32a` |
+| Locked base JUnit | `340626301645a193593913e7f06ae329cb25df9abf4c4a54056a7ef50b64c7b0` |
+| Installed base wheel JUnit | `16fa870a973cd5ba7bddef47f05d3fc2fda53dae54063114b800e56525f8eb94` |
+| Prior-source regression JUnit | `9ccc7eed9c2dbc6dc1c59a3700c0aea8aa0bc447a75fe801c9ec294b4962d321` |
+| Source distribution | `b0547bc6a1ec728a9a7d8de29831677437f5e6222b2c144b43bd85e099eb3da9` |
+| Wheel built from source distribution | `04281bd52a83c234db1392baf488a75a49b2ec67ee2da83a9990f873b85ea557` |

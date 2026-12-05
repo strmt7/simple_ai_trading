@@ -63,6 +63,15 @@ class Round74EventEpistemicDiagnostics:
     regime_unpredictability_probability_standard_deviation: torch.Tensor
 
     def validate(self, batch_size: int) -> None:
+        """Validate aligned population dispersion and probability bounds.
+
+        Args:
+            batch_size: Expected number of retained event-window rows.
+
+        Raises:
+            ValueError: Peer count, tensor axes, finite values or dispersion bounds
+                are invalid.
+        """
         expected_quantiles = (
             int(batch_size),
             len(ROUND74_EVENT_PAYOFF_HORIZONS_SECONDS),
@@ -97,6 +106,17 @@ class Round74EventEpistemicDiagnostics:
         self,
         selection: slice | torch.Tensor,
     ) -> Round74EventEpistemicDiagnostics:
+        """Select the same event rows from every dispersion tensor.
+
+        Args:
+            selection: Slice or Torch row-index tensor applied to the batch axis.
+
+        Returns:
+            Validated dispersion diagnostics for the selected rows.
+
+        Raises:
+            ValueError: The selected diagnostic contract is invalid.
+        """
         selected = Round74EventEpistemicDiagnostics(
             peer_count=self.peer_count,
             payoff_quantile_standard_deviation_bps=(
@@ -121,6 +141,14 @@ class Round74EventEpistemicDiagnostics:
         return selected
 
     def cpu(self) -> Round74EventEpistemicDiagnostics:
+        """Detach and transfer all dispersion evidence to CPU.
+
+        Returns:
+            Validated CPU diagnostics with the retained peer count.
+
+        Raises:
+            ValueError: The transferred diagnostics are invalid.
+        """
         selected = Round74EventEpistemicDiagnostics(
             peer_count=self.peer_count,
             payoff_quantile_standard_deviation_bps=(
@@ -147,6 +175,18 @@ class Round74EventEpistemicDiagnostics:
         cls,
         values: tuple[Round74EventEpistemicDiagnostics, ...],
     ) -> Round74EventEpistemicDiagnostics:
+        """Concatenate aligned diagnostics without changing ensemble membership.
+
+        Args:
+            values: Nonempty tuple of validated diagnostic batches sharing one peer
+                count.
+
+        Returns:
+            Combined batch-axis dispersion diagnostics.
+
+        Raises:
+            ValueError: The supplied panel or a combined diagnostic is invalid.
+        """
         if not values or len({value.peer_count for value in values}) != 1:
             raise ValueError("Round 74 epistemic diagnostic panel differs")
         for value in values:
@@ -189,6 +229,15 @@ class Round74EventModelOutput:
     epistemic_diagnostics: Round74EventEpistemicDiagnostics | None = None
 
     def validate(self, batch_size: int) -> None:
+        """Validate multi-horizon payoff, path-risk and probability head outputs.
+
+        Args:
+            batch_size: Expected event-window batch size.
+
+        Raises:
+            ValueError: Head shape, finite values, ordered quantile/path-risk or
+                probability consistency is invalid.
+        """
         expected_quantiles = (
             int(batch_size),
             len(ROUND74_EVENT_PAYOFF_HORIZONS_SECONDS),
@@ -429,6 +478,17 @@ class Round74EventPoolingLinear(nn.Module):
         self.heads = _Round74DistributionalHeads(self.input_features * 3)
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Predict from causal last-event, mean and dispersion summaries.
+
+        Args:
+            values: Batch-by-event-by-feature tensor with configured features.
+
+        Returns:
+            Multi-horizon payoff and path-risk quantiles and probability logits.
+
+        Raises:
+            ValueError: Input event tensor dimensions are invalid.
+        """
         return self.heads(
             _round74_pooling_summary(
                 values,
@@ -459,6 +519,17 @@ class Round74EventPoolingMLP(nn.Module):
         self.heads = _Round74DistributionalHeads(hidden_channels)
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Predict from a nonlinear encoding of causal event summaries.
+
+        Args:
+            values: Batch-by-event-by-feature tensor with configured features.
+
+        Returns:
+            Multi-horizon payoff and path-risk quantiles and probability logits.
+
+        Raises:
+            ValueError: Input event tensor dimensions are invalid.
+        """
         summary = _round74_pooling_summary(
             values,
             input_features=self.input_features,
@@ -541,11 +612,32 @@ class Round74CausalEventTCN(nn.Module):
         return encoded
 
     def encode_event_sequence(self, values: torch.Tensor) -> torch.Tensor:
-        """Return causal per-event states in batch, event, channel order."""
+        """Return causal per-event states in batch, event, channel order.
+
+        Args:
+            values: Batch-by-event-by-feature tensor within the TCN receptive field.
+
+        Returns:
+            Causal batch-by-event-by-channel encoder states.
+
+        Raises:
+            ValueError: Feature dimensions or the event-window length is invalid.
+        """
 
         return self._encode_events(values).transpose(1, 2)
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Predict payoff and risk from the terminal causal TCN state.
+
+        Args:
+            values: Batch-by-event-by-feature tensor within the TCN receptive field.
+
+        Returns:
+            Multi-horizon distributional and probability-head output.
+
+        Raises:
+            ValueError: Event-window dimensions are invalid.
+        """
         encoded = self.encode_event_sequence(values)
         return self.heads(self.readout(encoded[:, -1, :]))
 
@@ -700,11 +792,34 @@ class Round74CausalEventAttention(nn.Module):
         return self.final_norm(encoded)
 
     def encode_event_sequence(self, values: torch.Tensor) -> torch.Tensor:
-        """Return causal per-event states in batch, event, channel order."""
+        """Return causal per-event states in batch, event, channel order.
+
+        Args:
+            values: Batch-by-event-by-feature tensor within the frozen attention
+                sequence length.
+
+        Returns:
+            Causally masked batch-by-event-by-channel encoder states.
+
+        Raises:
+            ValueError: Event-window dimensions or sequence length are invalid.
+        """
 
         return self._encode_events(values)
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Predict payoff and risk from the terminal causal attention state.
+
+        Args:
+            values: Batch-by-event-by-feature tensor within the frozen sequence
+                length.
+
+        Returns:
+            Multi-horizon distributional and probability-head output.
+
+        Raises:
+            ValueError: Event-window dimensions are invalid.
+        """
         encoded = self.encode_event_sequence(values)
         return self.heads(self.readout(encoded[:, -1, :]))
 
@@ -771,7 +886,18 @@ class Round74StateConditionedFlow(nn.Module):
         return conditioned
 
     def encode_event_sequence(self, values: torch.Tensor) -> torch.Tensor:
-        """Return causal states from the conditioned base encoder."""
+        """Return causal states from the conditioned base encoder.
+
+        Args:
+            values: Batch-by-event-by-feature tensor including the admitted state
+                and flow features.
+
+        Returns:
+            Causal encoder states after contemporaneous state conditioning.
+
+        Raises:
+            ValueError: State conditioning or causal base encoder is invalid.
+        """
 
         return encode_round74_event_sequence(
             self.base_model,
@@ -779,11 +905,30 @@ class Round74StateConditionedFlow(nn.Module):
         )
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Apply state-conditioned flow modulation before the retained base model.
+
+        Args:
+            values: Batch-by-event-by-feature tensor including state and flow
+                features.
+
+        Returns:
+            Multi-horizon distributional and probability-head output.
+
+        Raises:
+            ValueError: Input or state-conditioned values are invalid.
+        """
         return self.base_model(self._state_conditioned_values(values))
 
 
 def round74_event_model_pretraining_channels(model: nn.Module) -> int | None:
-    """Return the causal encoder width, or None for pooled controls."""
+    """Return the causal encoder width, or None for pooled controls.
+
+    Args:
+        model: Event-model candidate or state-conditioned wrapper.
+
+    Returns:
+        Causal encoder channel count, or None for nonsequential controls.
+    """
 
     if isinstance(model, Round74StateConditionedFlow):
         return round74_event_model_pretraining_channels(model.base_model)
@@ -797,7 +942,19 @@ def round74_event_model_pretraining_channels(model: nn.Module) -> int | None:
 def round74_event_encoder_parameters(
     model: nn.Module,
 ) -> tuple[nn.Parameter, ...]:
-    """Return only parameters that produce causal per-event states."""
+    """Return only parameters that produce causal per-event states.
+
+    Args:
+        model: Supported causal encoder or state-conditioned wrapper.
+
+    Returns:
+        Ordered unique parameters of the causal encoder, excluding prediction
+        heads.
+
+    Raises:
+        ValueError: The model has no causal event encoder.
+        RuntimeError: The parameter panel is empty or repeats a parameter.
+    """
 
     if isinstance(model, Round74StateConditionedFlow):
         base_parameters = round74_event_encoder_parameters(model.base_model)
@@ -829,7 +986,18 @@ def encode_round74_event_sequence(
     model: nn.Module,
     values: torch.Tensor,
 ) -> torch.Tensor:
-    """Expose causal states without giving pooled controls a fake sequence."""
+    """Expose causal states without giving pooled controls a fake sequence.
+
+    Args:
+        model: Supported causal encoder or conditioned causal encoder.
+        values: Batch-by-event-by-feature input tensor.
+
+    Returns:
+        Finite causal states aligned to the batch and event axes.
+
+    Raises:
+        ValueError: Model or returned causal state panel is invalid.
+    """
 
     if isinstance(model, Round74StateConditionedFlow):
         encoded = model.encode_event_sequence(values)
@@ -851,6 +1019,20 @@ def build_round74_event_model(
     *,
     state_conditioned_flow: bool = False,
 ) -> nn.Module:
+    """Construct one registered event-model candidate.
+
+    Args:
+        candidate_id: Registered candidate identifier, normalized by stripping
+            and lowercasing.
+        state_conditioned_flow: Whether to wrap the candidate with the
+            registered state-conditioned flow gate.
+
+    Returns:
+        A new Torch candidate module.
+
+    Raises:
+        ValueError: Model candidate or conditioning flag is unsupported.
+    """
     selected = str(candidate_id).strip().lower()
     if not isinstance(state_conditioned_flow, bool):
         raise ValueError("Round 74 state-conditioned flow mode differs")
@@ -1089,7 +1271,39 @@ def round74_event_model_loss(
     adverse_weight: float = 0.20,
     unpredictability_weight: float = 0.10,
 ) -> tuple[torch.Tensor, Mapping[str, torch.Tensor]]:
-    """Validate public inputs and evaluate the proper probabilistic loss."""
+    """Validate public inputs and evaluate the proper probabilistic loss.
+
+    Args:
+        output: Validated model payoff, adverse-excursion and probability heads.
+        net_payoff_bps: Batch-by-horizon-by-side signed net-payoff targets in
+            basis points.
+        maximum_adverse_excursion_bps: Aligned nonnegative path adverse-
+            excursion targets in basis points.
+        adverse_selection: Aligned adverse-selection labels in [0, 1].
+        regime_unpredictable: Batch-by-horizon unpredictability labels in [0,
+            1].
+        action_eligibility: Optional aligned binary side-target eligibility,
+            defaulting to all eligible.
+        regime_unpredictability_eligibility: Optional binary horizon
+            eligibility, otherwise derived from side eligibility.
+        payoff_loss_scale_bps: Optional positive training-only aligned payoff
+            loss scales.
+        maximum_adverse_excursion_loss_scale_bps: Optional positive training-
+            only aligned excursion loss scales.
+        maximum_adverse_excursion_weight: Weight of the path-risk distributional
+            loss.
+        positive_weight: Weight of the positive-payoff proper score.
+        adverse_weight: Weight of the adverse-selection score.
+        unpredictability_weight: Weight of the regime-unpredictability score.
+
+    Returns:
+        Combined proper loss and named component tensors, without optimizing a
+        backtest metric.
+
+    Raises:
+        ValueError: Output, target, eligibility, scale or weight evidence is
+            invalid.
+    """
 
     return _round74_event_model_loss_impl(
         output,
@@ -1160,7 +1374,17 @@ def _fallback_messages(messages: list[str]) -> list[str]:
 def round74_event_model_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
-    """Run bounded forward/backward updates for every declared candidate."""
+    """Run bounded forward/backward updates for every declared candidate.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+
+    Returns:
+        Resolved Torch device and bounded software/backend probe evidence.
+
+    Raises:
+        RuntimeError: Backend, gradient or optimizer probe fails.
+    """
 
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)

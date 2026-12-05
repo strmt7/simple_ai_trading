@@ -768,3 +768,6 @@ probe on the intended GPU host when available.
 
 **Document shared private numeric and payoff contracts.** Document 17 private array, digest-writer, clock, mask, exact-conversion and payoff specification interfaces with named inputs, units, outputs and applicable errors. Preserve executable ASTs. A dedicated static test covers all 18 private and public functions in the two modules; the separate maintained public interface count remains 435 across 53 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-shared-private-numeric-and-payoff-contracts)
+
+**Document causal event model and pretraining interfaces.** Document 24 public model and pretraining interfaces with exact tensor axes, causal population roles, units, hash evidence, outputs and applicable errors. Preserve executable ASTs. The maintained public contract check now covers 459 interfaces across 55 scoped modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-causal-event-model-and-pretraining-interfaces)
