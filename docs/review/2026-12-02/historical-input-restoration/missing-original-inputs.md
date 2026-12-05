@@ -1577,3 +1577,30 @@ hosted Linux was still running.
 | Combined JUnit | `a16c3147cc863e85809b109e57109d28a31a8e7995f67a6904d4c2f592c48ba1` |
 | Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `d127457b90aa0d148f6be008e4ab6bfee3e95a73af6345b6770f6e4e6d094b76` |
+
+## CPU verification after historical source receipt correction
+
+Source Python 3.13 on
+`d9c0cd725835599b480c3fe0d40833580c37572e`
+completed 16,293 cases over 1,033 selected paths and ten groups:
+16,205 passed, 80 skipped, eight original-input failures and zero
+errors. The original eight failed-case identities are unchanged.
+The historical DirectML source receipt now passes without any GPU
+execution. No historical economic input was substituted.
+
+The preceding `5376c468` hosted Linux job passed 16,217 cases
+with 99 skips, nine failures and zero errors. Eight were the original
+source failures and one the since-corrected historical DirectML source
+receipt assertion. The current hosted native Windows, locked wheel and
+static jobs passed; Linux was still running when recorded.
+
+[Previous hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47562607187/job/145807112182)
+· [Current hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47565932568/job/145817550203)
+· [Current native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47565932568/job/145817550371)
+· [Current locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47565932568/job/145817550335)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `2a469889458258317e38ad31ce76fd0ca2c660d0d27a2251c4bc7538339ba3b9` |
+| Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `490371a4bc63d406c293b486980cb5fc95333601b8010c51e4473bb63fd83503` |

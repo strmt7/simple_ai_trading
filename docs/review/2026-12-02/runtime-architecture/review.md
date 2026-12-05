@@ -11085,3 +11085,31 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `a9dfb14de06e959520995b43e45269d9911bb8cdf3aa4fcaf0740174bf8a5dc4` |
 | Source distribution | `dda04ca3dec874dd6d762b031d92c018bb0185a796663d33a41a62ecc84662c7` |
 | Wheel built from source distribution | `a24dd58ff74e202ab49d85813d6903c65435173a09b65946ff49930da7f332a7` |
+
+## Exact static and CPU inventory after historical receipt correction
+
+Locked Python 3.11.18 compiled all 2,262 tracked Python files containing
+1,126,608 lines on `d9c0cd725835599b480c3fe0d40833580c37572e`.
+The application import inventory identifies 639 modules and
+2,592 direct local edges, no unresolved targets
+and no cycle. The public interface inventory contains 5,078 named
+functions and direct methods: 2,740 missing docstrings,
+2,389 missing Args sections and
+3,518 missing annotated result sections.
+The scoped static tests cover 435 public interfaces across 53 modules
+and 18 private or public functions across two further boundary modules.
+
+The exact revision completed 16,293 CPU cases:
+16,205 passed, 80 skipped, eight original-input failures and zero
+errors. The historical receipt now passes locally; the hosted static,
+native Windows and locked wheel jobs passed. Hosted Linux passed 16,236
+with 99 skips, exactly the eight original-input failures and zero errors.
+Current hardware,
+historical data restoration and physical desktop qualification remain
+separate gates.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `b2eab6822b1eca62a8e9b9611e8b308a1f3a370fd8fd8434d32044d518ae0624` |
+| Local import inventory | `d682ab782d54ca05c2f97115451effc7385bb4c9b0cd3f0b2acf835bb4713c92` |
+| Public API documentation inventory | `9fe57e5871e077650034dfdb39b4c872af639c88af77eb0eb32e6f604ae6cd97` |
