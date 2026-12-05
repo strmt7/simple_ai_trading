@@ -7243,3 +7243,29 @@ not provider latency or an economic result.
 | Wheel built from source distribution | `ef324222d6297fd2899437cb91bf7fb6f51ee91f77aa90151e1326cf1923b8e2` |
 | Prior-source regression JUnit | `62f03bb60b677e390ded9a68c8d62e88a1abb776532c66faa9d6245aaadf49ab` |
 | Exact fingerprint, timing and allocation comparison | `f25ac8603ea153cf73ab56ffc53defef0fac7e90d24604d00e009280391c031a` |
+
+## Reverify cached row identity on an idempotent save
+
+The existing-key path shares the complete manifest, ordered-row,
+data-contract and fingerprint readback used by cache loading. Only
+an identical reverified receipt can return success without writing.
+A different valid dataset remains a collision; a corrupted or
+incomplete retained receipt is rejected without replacement.
+
+Three disposable warehouse cases alter a retained row, change the
+manifest, or remove an expected row, then attempt to save the original
+dataset again. The prior source accepted all three; the candidate
+rejects each and preserves the retained evidence exactly. The source,
+locked Python 3.11 and installed Python 3.14 scopes each passed all
+153 cases with no skips, failures or errors. All ten changed
+executable application lines had coverage, and all 636 application
+modules matched between the wheel and source distribution.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `41971c114ef5092b731ec9b10b7d260ea15093e420353278cd6cbb5d25fb8158` |
+| Locked JUnit | `78dffde225e800fbd7725578b6c39dd4db374cc2724b347647495cb7ba977c47` |
+| Installed wheel JUnit | `e8098f320621bfd8f25991130003d02e9704892670c5824949463d4e97fbe862` |
+| Source distribution | `b4131b462f1749d25c9cdbaea4af2fcce82e9e591b25fbcc9cf3d85897270482` |
+| Wheel built from source distribution | `43fbdd23437fe374de37a0bd84e7b5f36dee12e0d8161825fccdf98b6f8515ca` |
+| Prior-source regression JUnit | `4064930df29487ec681506fad866b4b0a2afcf4f7c78f467ec5ba148128d67ac` |

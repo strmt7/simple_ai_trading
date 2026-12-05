@@ -668,6 +668,11 @@ request, including exact clock bounds, verified source flags and digest
 text. The retained dataset must match the requested native symbol and
 decision interval. Typed-buffer hashing preserves the existing digest.
 
+An idempotent cache save revalidates the same existing manifest and
+ordered rows used by cache loading. Do not return a successful existing
+key for an incomplete or contradictory retained population, and never
+replace its evidence implicitly.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

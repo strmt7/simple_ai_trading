@@ -296,6 +296,12 @@ manifest integer bounds, exact key and array-buffer fingerprint parity,
 and source-to-wheel documentation contracts.
 [Cache request verification](review/2026-12-02/runtime-architecture/review.md#admit-one-canonical-cache-request-and-hash-typed-array-buffers-directly)
 
+An idempotent cache save verifies the retained manifest, rows and
+fingerprint before returning its existing key. Repeat the changed row,
+malformed manifest and incomplete population cases without replacing
+original evidence.
+[Cache readback verification](review/2026-12-02/runtime-architecture/review.md#reverify-cached-row-identity-on-an-idempotent-save)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

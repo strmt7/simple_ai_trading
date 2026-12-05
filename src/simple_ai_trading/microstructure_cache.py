@@ -447,7 +447,7 @@ def save_microstructure_dataset_cache(
         require_full_history_inventory: Whether complete source inventory is required.
 
     Returns:
-        Exact request key, including on an identical existing cache receipt.
+        Exact request key, including on an identical reverified existing receipt.
 
     Raises:
         ValueError: Dataset, request, source evidence or existing identity differs.
@@ -485,13 +485,11 @@ def save_microstructure_dataset_cache(
     rows_table = _rows_table(dataset.feature_version)
     row_columns = _row_columns(dataset.feature_version)
     connection = warehouse.connect()
-    existing = connection.execute(
-        f"SELECT dataset_fingerprint, row_count FROM {_MANIFEST_TABLE} "
-        "WHERE cache_key = ?",
-        [cache_key],
-    ).fetchone()
+    existing, retained_fingerprint = _read_verified_cache(
+        connection, contract, cache_key
+    )
     if existing is not None:
-        if str(existing[0]) != dataset_fingerprint or int(existing[1]) != dataset.rows:
+        if retained_fingerprint != dataset_fingerprint or existing.rows != dataset.rows:
             raise ValueError(
                 "microstructure cache key collides with different evidence"
             )
@@ -595,18 +593,24 @@ def load_microstructure_dataset_cache(
     """
     contract = _cache_request_contract(**parameters)  # type: ignore[arg-type]
     cache_key = _cache_key(contract)
+    _ensure_cache_schema(warehouse, contract["feature_version"])
+    dataset, _ = _read_verified_cache(warehouse.connect(), contract, cache_key)
+    return dataset
+
+
+def _read_verified_cache(
+    connection, contract: Mapping[str, object], cache_key: str
+) -> tuple[MicrostructureDataset | None, str | None]:
     selected_feature_version = contract["feature_version"]
     selected_feature_names = tuple(contract["feature_names"])
-    _ensure_cache_schema(warehouse, selected_feature_version)
     rows_table = _rows_table(selected_feature_version)
     row_columns = _row_columns(selected_feature_version)
-    connection = warehouse.connect()
     manifest = connection.execute(
         f"SELECT * FROM {_MANIFEST_TABLE} WHERE cache_key = ?",
         [cache_key],
     ).fetchone()
     if manifest is None:
-        return None
+        return None, None
     metadata = {
         name: manifest[index]
         for index, (name, _data_type) in enumerate(_MANIFEST_COLUMNS)
@@ -680,9 +684,10 @@ def load_microstructure_dataset_cache(
         **arrays,
     )
     validate_microstructure_dataset(dataset)
-    if _fingerprint_validated(dataset) != metadata["dataset_fingerprint"]:
+    fingerprint = _fingerprint_validated(dataset)
+    if fingerprint != metadata["dataset_fingerprint"]:
         raise ValueError("microstructure cached dataset fingerprint differs")
-    return dataset
+    return dataset, fingerprint
 
 
 __all__ = [

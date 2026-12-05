@@ -483,3 +483,52 @@ def test_exact_cache_preserves_valid_alias_key_and_empty_fingerprint():
     empty = microstructure_dataset_fingerprint(_dataset(0))
     assert len(empty) == 64
     assert microstructure_dataset_fingerprint(_dataset(0)) == empty
+
+
+@pytest.mark.parametrize(
+    "defect,reason",
+    [
+        ("row", "fingerprint differs"),
+        ("manifest", "manifest failed"),
+        ("missing", "rows are incomplete"),
+    ],
+)
+def test_idempotent_cache_save_reverifies_the_retained_receipt(
+    tmp_path, defect, reason
+):
+    dataset = _dataset()
+    options = {
+        "requested_start_ms": 0,
+        "requested_end_ms": 1_000_000,
+        "require_full_history_inventory": False,
+    }
+    with MicrostructureWarehouse(tmp_path / "warehouse.duckdb") as warehouse:
+        key = save_microstructure_dataset_cache(warehouse, dataset, **options)
+        connection = warehouse.connect()
+        rows_table = _rows_table(warehouse)
+        if defect == "row":
+            connection.execute(
+                f"UPDATE {rows_table} SET long_net_bps = long_net_bps + 1 WHERE cache_key = ? AND decision_time_ms = ?",
+                [key, int(dataset.decision_time_ms[0])],
+            )
+        elif defect == "manifest":
+            connection.execute(
+                "UPDATE microstructure_dataset_cache_manifest SET schema_version = 'changed' WHERE cache_key = ?",
+                [key],
+            )
+        else:
+            connection.execute(
+                f"DELETE FROM {rows_table} WHERE cache_key = ? AND decision_time_ms = ?",
+                [key, int(dataset.decision_time_ms[0])],
+            )
+        before = connection.execute(
+            f"SELECT decision_time_ms, long_net_bps FROM {rows_table} WHERE cache_key = ? ORDER BY decision_time_ms",
+            [key],
+        ).fetchall()
+        with pytest.raises(ValueError, match=reason):
+            save_microstructure_dataset_cache(warehouse, dataset, **options)
+        after = connection.execute(
+            f"SELECT decision_time_ms, long_net_bps FROM {rows_table} WHERE cache_key = ? ORDER BY decision_time_ms",
+            [key],
+        ).fetchall()
+        assert after == before
