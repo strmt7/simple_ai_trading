@@ -118,6 +118,12 @@ class PairedActionSpec:
     gpu_use_dp_required: bool = True
 
     def validate(self) -> None:
+        """Validate the bounded paired-action boosting and clipping specification.
+
+        Raises:
+            ValueError: Model hyperparameters or required double-precision policy
+                differ.
+        """
         numeric = np.asarray(
             [
                 self.learning_rate,
@@ -162,19 +168,44 @@ class PairedActionPanel:
 
     @property
     def timestamps(self) -> int:
+        """Count the retained unique decision timestamps.
+
+        Returns:
+            Number of timestamp-axis entries.
+        """
         return int(self.timestamps_ms.size)
 
     @property
     def rows(self) -> int:
+        """Count paired rows across all timestamps, symbols and actions.
+
+        Returns:
+            Total number of timestamp-symbol-action combinations.
+        """
         return int(self.timestamps * len(SYMBOLS) * len(ACTION_NAMES))
 
     def flat_features(self) -> np.ndarray:
+        """Flatten timestamp, symbol and action axes in registered order.
+
+        Returns:
+            Two-dimensional row-by-feature array.
+        """
         return self.features.reshape(self.rows, self.features.shape[-1])
 
     def flat_stop_bps(self) -> np.ndarray:
+        """Flatten stop widths in the same paired row order.
+
+        Returns:
+            One-dimensional stop-width array in basis points.
+        """
         return self.stop_bps.reshape(self.rows)
 
     def flat_target_bps(self) -> np.ndarray:
+        """Flatten paired payoff targets in registered row order.
+
+        Returns:
+            One-dimensional payoff target array in basis points.
+        """
         return self.target_bps.reshape(self.rows)
 
 
@@ -190,6 +221,11 @@ class OuterFold:
     outer_end_ms: int
 
     def evidence(self) -> dict[str, object]:
+        """Report chronological fold boundaries and admitted row counts.
+
+        Returns:
+            Fold identifier, timestamp counts and UTC boundaries.
+        """
         return {
             "fold_id": self.fold_id,
             "training_timestamps": int(np.count_nonzero(self.training_mask)),
@@ -238,6 +274,12 @@ class PairedActionModel:
     leverage_applied: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the model and artifact provenance to JSON-compatible fields.
+
+        Returns:
+            Model metadata, feature and factor order, diagnostics, booster text and
+            authority fields.
+        """
         value = asdict(self)
         for name in (
             "base_feature_names",
@@ -267,6 +309,11 @@ class IsotonicCalibration:
     calibration_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the monotone calibration block evidence.
+
+        Returns:
+            Upper score bounds, fitted basis-point values, fit count and digest.
+        """
         return {
             "upper_score_bounds": list(self.upper_score_bounds),
             "calibrated_values_bps": list(self.calibrated_values_bps),
@@ -284,6 +331,12 @@ class QuantileCalibration:
     calibration_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the additive empirical quantile calibration.
+
+        Returns:
+            Quantile level, offset in basis points, training coverage, fit count and
+            digest.
+        """
         return asdict(self)
 
 
@@ -301,6 +354,11 @@ class PairedActionCalibration:
     profitability_claim: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Serialize every registered view calibration and chronological fit evidence.
+
+        Returns:
+            Complete paired point and lower-tail calibration artifact mapping.
+        """
         return {
             "schema_version": self.schema_version,
             "treatment_id": self.treatment_id,
@@ -339,7 +397,21 @@ def _date_ms(value: str) -> int:
 def action_conditioned_feature_names(
     source_feature_names: Sequence[str],
 ) -> tuple[str, ...]:
-    """Return the frozen paired-action names without reading market values."""
+    """Derive the frozen action-aligned feature names without inspecting values.
+
+    Return the frozen paired-action names without reading market values.
+
+    Args:
+        source_feature_names: Ordered unique source feature identifiers
+            including registered signed and semivolatility fields.
+
+    Returns:
+        Action-aligned names in source order followed by action_sign.
+
+    Raises:
+        ValueError: Required names are absent, duplicated or collide after
+            transformation.
+    """
 
     names = tuple(str(name) for name in source_feature_names)
     positions = {name: index for index, name in enumerate(names)}
@@ -384,7 +456,29 @@ def build_paired_action_panel(
     long_exit_time_ms: np.ndarray,
     short_exit_time_ms: np.ndarray,
 ) -> PairedActionPanel:
-    """Build exact paired long/short rows from one causal state tensor."""
+    """Construct exact paired long and short rows from one causal state tensor.
+
+    Build exact paired long/short rows from one causal state tensor.
+
+    Args:
+        features: Timestamp-by-symbol-by-feature causal state array.
+        feature_names: Ordered source feature identifiers.
+        timestamps_ms: Strictly increasing decision times in Unix milliseconds.
+        stop_bps: Timestamp-by-symbol positive stop widths in basis points.
+        long_target_bps: Long payoff targets in basis points.
+        short_target_bps: Short payoff targets in basis points.
+        long_exit_time_ms: Long label-path exit times in Unix milliseconds.
+        short_exit_time_ms: Short label-path exit times in Unix milliseconds.
+
+    Returns:
+        Paired timestamp-by-symbol-by-action feature, stop, payoff and exit
+        arrays.
+
+    Raises:
+        ValueError: Shape, chronological ordering, finite values or feature
+            names are invalid.
+        RuntimeError: Action alignment invariant fails.
+    """
 
     matrix = np.asarray(features, dtype=np.float32)
     timestamps = np.asarray(timestamps_ms, dtype=np.int64)
@@ -463,7 +557,24 @@ def build_monthly_outer_folds(
     outer_months: int = 12,
     training_start: str = "2022-01-01",
 ) -> tuple[OuterFold, ...]:
-    """Build expanding monthly folds with label-path separation."""
+    """Build expanding chronological folds with complete path embargoes.
+
+    Build expanding monthly folds with label-path separation.
+
+    Args:
+        panel: Paired action panel with all label-path exit times.
+        first_outer_month: First held-forward calendar month in YYYY-MM form.
+        outer_months: Number of consecutive outer months, between 2 and 60.
+        training_start: Inclusive earliest training date in YYYY-MM-DD form.
+
+    Returns:
+        Ordered monthly folds with distinct training, early stopping and outer
+        masks.
+
+    Raises:
+        ValueError: Calendar boundaries, minimum population or path separation
+            differs.
+    """
 
     if outer_months < 2 or outer_months > 60:
         raise ValueError("paired-action outer fold count is invalid")
@@ -526,7 +637,21 @@ def embargoed_interval_mask(
     start: str,
     end: str,
 ) -> np.ndarray:
-    """Select timestamps whose complete label path ends before the next role."""
+    """Select decisions whose full label paths end before the next role.
+
+    Select timestamps whose complete label path ends before the next role.
+
+    Args:
+        panel: Paired action panel including each action exit time.
+        start: Inclusive UTC start date in YYYY-MM-DD form.
+        end: Exclusive UTC end date in YYYY-MM-DD form.
+
+    Returns:
+        Boolean mask on the timestamp axis.
+
+    Raises:
+        ValueError: The interval is invalid or selects no timestamps.
+    """
 
     start_ms = _date_ms(start)
     end_ms = _date_ms(end)
@@ -670,6 +795,19 @@ def pinball_loss(
     *,
     alpha: float = Q20_ALPHA,
 ) -> float:
+    """Compute average asymmetric absolute quantile error.
+
+    Args:
+        truth: Observed target array.
+        prediction: Aligned quantile prediction array in the same units.
+        alpha: Quantile probability strictly between zero and one.
+
+    Returns:
+        Mean pinball loss in the input target units.
+
+    Raises:
+        ValueError: Shape, finite values or quantile level differs.
+    """
     actual = np.asarray(truth, dtype=np.float64)
     forecast = np.asarray(prediction, dtype=np.float64)
     if (
@@ -825,7 +963,39 @@ def train_paired_action_model(
     compute_backend: str,
     progress: ProgressCallback | None = None,
 ) -> PairedActionTrainingResult:
-    """Fit rolling models, retain honest OOF scores, then perform one final refit."""
+    """Fit rolling models, retain held-forward predictions and perform one final refit.
+
+    Fit rolling models, retain honest OOF scores, then perform one final refit.
+
+    Args:
+        treatment_id: Registered treatment identifier.
+        view_id: Raw or stop-normalized target view identifier.
+        objective_id: Conditional mean or lower-tail objective.
+        seed: Deterministic LightGBM random seed.
+        panel: Paired action training panel.
+        outer_folds: Two or more disjoint outer folds with embargoed training
+            and early stopping.
+        final_refit_mask: Timestamp mask for final model fitting.
+        prediction_probe_mask: Timestamp mask for serialized model reload
+            comparison.
+        factor_values: Optional aligned causal factor tensor.
+        factor_feature_names: Ordered identifiers of optional factors.
+        source_dataset_sha256: Bound source feature dataset digest.
+        payoff_dataset_sha256: Bound payoff dataset digest.
+        design_sha256: Bound model-design digest.
+        spec: Validated boosting and factor-clipping specification.
+        compute_backend: Selected LightGBM backend identifier.
+        progress: Optional callback receiving a stage name and progress mapping.
+
+    Returns:
+        Reload-verified fitted model, held-forward predictions and baseline in
+        basis points, and OOF mask.
+
+    Raises:
+        ValueError: Registered treatment, folds, arrays, specification or
+            evidence differs.
+        RuntimeError: Model training or reload parity fails.
+    """
 
     spec.validate()
     if view_id not in VIEW_IDS or objective_id not in OBJECTIVE_IDS:
@@ -1062,7 +1232,22 @@ def predict_paired_action_model(
     panel: PairedActionPanel,
     factor_values: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Predict both candidate actions with the final frozen clipping bounds."""
+    """Predict paired action values with the retained model and fit-only bounds.
+
+    Predict both candidate actions with the final frozen clipping bounds.
+
+    Args:
+        model: Validated content-bound LightGBM artifact.
+        panel: Paired action panel with matching feature order.
+        factor_values: Optional aligned factors matching the retained factor
+            schema.
+
+    Returns:
+        Timestamp-by-symbol-by-action forecast in basis points.
+
+    Raises:
+        ValueError: Model, feature schema or prediction panel differs.
+    """
 
     _validate_model(model, reload=True)
     if panel.feature_names != model.base_feature_names:
@@ -1096,6 +1281,16 @@ def predict_paired_action_model(
 
 
 def save_paired_action_model(path: str | Path, model: PairedActionModel) -> None:
+    """Atomically persist a validated local model artifact.
+
+    Args:
+        path: Destination JSON artifact path.
+        model: Hash-bound, reloadable paired-action model.
+
+    Raises:
+        ValueError: Model or artifact identity differs.
+        OSError: The artifact cannot be written.
+    """
     _validate_model(model, reload=True)
     payload = model.asdict()
     encoded = _canonical_json(payload).encode("utf-8")
@@ -1105,6 +1300,18 @@ def save_paired_action_model(path: str | Path, model: PairedActionModel) -> None
 
 
 def load_paired_action_model(path: str | Path) -> PairedActionModel:
+    """Load and verify a persisted LightGBM model artifact.
+
+    Args:
+        path: Local model JSON artifact path.
+
+    Returns:
+        Validated paired-action model including native booster text.
+
+    Raises:
+        ValueError: Artifact is missing, oversized, malformed or fails model
+            validation.
+    """
     source = Path(path)
     if not source.is_file() or source.stat().st_size > _MAX_ARTIFACT_BYTES:
         raise ValueError("paired-action model artifact is missing or oversized")
@@ -1139,6 +1346,18 @@ def fit_isotonic_calibration(
     score_bps: np.ndarray,
     truth_bps: np.ndarray,
 ) -> IsotonicCalibration:
+    """Fit a weighted monotone mapping after grouping equal prediction scores.
+
+    Args:
+        score_bps: Finite held-forward point scores in basis points.
+        truth_bps: Aligned observed payoff values in basis points.
+
+    Returns:
+        Hash-bound isotonic calibration with ordered score block upper bounds.
+
+    Raises:
+        ValueError: Fewer than 100 aligned finite scores are available.
+    """
     score = np.asarray(score_bps, dtype=np.float64).reshape(-1)
     truth = np.asarray(truth_bps, dtype=np.float64).reshape(-1)
     if (
@@ -1185,6 +1404,18 @@ def apply_isotonic_calibration(
     calibration: IsotonicCalibration,
     score_bps: np.ndarray,
 ) -> np.ndarray:
+    """Apply the fitted monotone score mapping using bounded block lookup.
+
+    Args:
+        calibration: Hash-bound fitted isotonic calibration.
+        score_bps: Finite score array in basis points.
+
+    Returns:
+        Calibrated payoff values in basis points with input shape preserved.
+
+    Raises:
+        ValueError: Calibration identity or score values differ.
+    """
     if (
         not calibration.upper_score_bounds
         or len(calibration.upper_score_bounds)
@@ -1215,6 +1446,20 @@ def fit_quantile_calibration(
     *,
     alpha: float = Q20_ALPHA,
 ) -> QuantileCalibration:
+    """Fit an empirical additive quantile residual offset.
+
+    Args:
+        prediction_bps: Held-forward quantile prediction array in basis points.
+        truth_bps: Aligned observed payoff array in basis points.
+        alpha: Target quantile probability strictly between zero and one.
+
+    Returns:
+        Hash-bound fitted offset and empirical coverage evidence.
+
+    Raises:
+        ValueError: Shape, finite values, fit count or quantile probability
+            differs.
+    """
     prediction = np.asarray(prediction_bps, dtype=np.float64).reshape(-1)
     truth = np.asarray(truth_bps, dtype=np.float64).reshape(-1)
     if (
@@ -1246,6 +1491,18 @@ def apply_quantile_calibration(
     calibration: QuantileCalibration,
     prediction_bps: np.ndarray,
 ) -> np.ndarray:
+    """Add the fitted residual offset without changing forecast shape.
+
+    Args:
+        calibration: Hash-bound fitted quantile calibration.
+        prediction_bps: Finite uncalibrated predictions in basis points.
+
+    Returns:
+        Calibrated quantile array in basis points.
+
+    Raises:
+        ValueError: Calibration identity or prediction values differ.
+    """
     if (
         not 0.0 < calibration.alpha < 1.0
         or calibration.training_rows < 100
@@ -1313,7 +1570,27 @@ def fit_paired_action_calibration(
     timestamp_mask: np.ndarray,
     timestamps_ms: np.ndarray,
 ) -> PairedActionCalibration:
-    """Fit one point and lower-tail calibrator per view from OOF predictions."""
+    """Fit two calibrators per registered view from held-forward peer predictions.
+
+    Fit one point and lower-tail calibrator per view from OOF predictions.
+
+    Args:
+        treatment_id: Nonempty treatment identifier.
+        point_predictions_bps: Point predictions in view, peer, timestamp,
+            symbol, action order.
+        q20_predictions_bps: Aligned lower-tail predictions in basis points.
+        truth_bps: Timestamp-by-symbol-by-action payoff values in basis points.
+        timestamp_mask: Timestamp-axis selection for calibration.
+        timestamps_ms: Decision timestamps in Unix milliseconds.
+
+    Returns:
+        Hash-bound per-view isotonic point and additive lower-tail calibration
+        artifact.
+
+    Raises:
+        ValueError: Shape, fit population, finite values or treatment identifier
+            differs.
+    """
 
     point = np.asarray(point_predictions_bps, dtype=np.float64)
     quantile = np.asarray(q20_predictions_bps, dtype=np.float64)
@@ -1375,6 +1652,21 @@ def apply_paired_action_calibration(
     point_predictions_bps: np.ndarray,
     q20_predictions_bps: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Apply view-specific calibrators to the median prediction across peers.
+
+    Args:
+        calibration: Validated paired-action calibration artifact.
+        point_predictions_bps: Array in view, peer, timestamp, symbol, action
+            order.
+        q20_predictions_bps: Aligned lower-tail prediction array.
+
+    Returns:
+        Calibrated point and lower-tail arrays in view, timestamp, symbol,
+        action order, in basis points.
+
+    Raises:
+        ValueError: Calibration or prediction shape and values differ.
+    """
     _validate_calibration(calibration)
     point = np.asarray(point_predictions_bps, dtype=np.float64)
     quantile = np.asarray(q20_predictions_bps, dtype=np.float64)
@@ -1403,11 +1695,32 @@ def save_paired_action_calibration(
     path: str | Path,
     calibration: PairedActionCalibration,
 ) -> None:
+    """Atomically write the validated local calibration artifact.
+
+    Args:
+        path: Destination JSON path.
+        calibration: Hash-bound paired-action calibration artifact.
+
+    Raises:
+        ValueError: Calibration identity differs.
+        OSError: The artifact cannot be written.
+    """
     _validate_calibration(calibration)
     write_json_atomic(Path(path), calibration.asdict(), indent=None, sort_keys=True)
 
 
 def load_paired_action_calibration(path: str | Path) -> PairedActionCalibration:
+    """Load a local calibration artifact and validate its identity.
+
+    Args:
+        path: Local calibration JSON artifact path.
+
+    Returns:
+        Validated per-view point and lower-tail calibration.
+
+    Raises:
+        ValueError: Artifact is missing, oversized, malformed or invalid.
+    """
     source = Path(path)
     if not source.is_file() or source.stat().st_size > _MAX_ARTIFACT_BYTES:
         raise ValueError("paired-action calibration artifact is missing or oversized")
@@ -1442,7 +1755,28 @@ def paired_action_decisions(
     source_feature_names: Sequence[str],
     stop_bps: np.ndarray,
 ) -> PairedActionDecisions:
-    """Apply frozen calibrated action comparison and causal market-state gates."""
+    """Apply registered calibrated comparisons, liquidity and volatility gates to model forecasts.
+
+    Apply frozen calibrated action comparison and causal market-state gates.
+
+    Args:
+        point_predictions_bps: Point predictions in view, peer, timestamp,
+            symbol, action order.
+        q20_predictions_bps: Aligned lower-tail forecasts in basis points.
+        calibration: Validated paired-action calibration artifact.
+        source_features: Timestamp-by-symbol-by-feature causal state array.
+        source_feature_names: Ordered source feature identifiers including the
+            frozen gate features.
+        stop_bps: Positive timestamp-by-symbol stop widths in basis points.
+
+    Returns:
+        Model decision arrays, gated scores and tails, bounded size multipliers
+        and eligibility diagnostics; no execution authorization.
+
+    Raises:
+        ValueError: Source or calibrated prediction panel differs.
+        RuntimeError: Decision size invariant fails.
+    """
 
     point = np.asarray(point_predictions_bps, dtype=np.float64)
     source = np.asarray(source_features, dtype=np.float64)

@@ -11215,3 +11215,23 @@ All 10 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `7130fd2da26dc97aeea85ee05ff3ae0c3a109cb28f4980aabf1f3c7bc2f2b70c` |
 | Source distribution | `b3acc19fd8f7cd9b2cb4ebf9424d66daa08054d4d465d10a39f85c5a1b548bb9` |
 | Wheel built from source distribution | `84df5ba56d64e4c4e79d1e2f091ec675363f2547e177f294b9e40d011fdc766d` |
+
+## Document paired action model and calibration interfaces
+
+Document 29 public paired-action model, fold, target calibration, local persistence and forecast decision interfaces, including causal population boundaries, axis order, basis-point units, return values and errors. Preserve executable ASTs. The maintained public contract check covers 507 interfaces across 57 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 83 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `761c4a873d432c67291d5bc5fdd5841dac92f136f0d2250f39a26851a61f6b45` |
+| Locked base JUnit | `c8380f3b1c9c8249d58f95094775c8dd8495c095103f002a9d57f9576fad6ff6` |
+| Installed base wheel JUnit | `7cce476af9e10df5b1f1847251f8cd3d51098bb313f214467ea9947828393561` |
+| Prior-source regression JUnit | `e02adb716281cf22bb970e46d9dea28796fc29fa4fb8207061cbfd168d2b6922` |
+| Source distribution | `b93cd61502d79296ade436565677e048d82c2cd71ffe51b17ddee66a1cd6ca4d` |
+| Wheel built from source distribution | `52d0cbdf56d063441feb5fc7fadb51a077cf23efa181e883e928596b8c2804a9` |

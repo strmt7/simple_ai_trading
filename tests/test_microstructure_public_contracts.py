@@ -66,6 +66,7 @@ _PUBLIC_MODULES = (
     "impact_absorption_event_model",
     "impact_absorption_event_pretraining",
     "impact_absorption_event_training",
+    "paired_action_lightgbm",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)

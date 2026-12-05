@@ -783,3 +783,6 @@ probe on the intended GPU host when available.
 
 **Reject noncanonical persisted event target-loss scale values.** Preserve exact serialized array scalar types and canonical payload identity on scale reload, rather than accepting booleans and integral floats as native counts or numeric values. Normalize malformed nonmapping, digest and overflow errors to contract failures. Ordinary fitted scale artifacts and the synthetic end-to-end pretest reload tests remain valid.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-noncanonical-persisted-event-target-loss-scale-values)
+
+**Document paired action model and calibration interfaces.** Document 29 public paired-action model, fold, target calibration, local persistence and forecast decision interfaces, including causal population boundaries, axis order, basis-point units, return values and errors. Preserve executable ASTs. The maintained public contract check covers 507 interfaces across 57 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-paired-action-model-and-calibration-interfaces)
