@@ -633,6 +633,11 @@ exact opening row and a valid closing clock, market side, primary score
 and finite after-cost outcome. Incomplete or malformed retained evidence
 invalidates the report rather than removing a loss or substituting zero.
 
+Native live quote and trade identity requires exact signed 64-bit
+clocks and identifiers, the actual selected symbol and finite positive
+amounts. A malformed or regressed exchange clock invalidates pending
+observations and causal feature history rather than advancing them.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

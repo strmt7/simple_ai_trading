@@ -10,6 +10,7 @@ from .assets import is_supported_major_symbol, normalize_symbol
 from .market_data import parse_market_amount
 
 MAX_CAPTURE_DURATION_SECONDS = 23 * 60 * 60
+_MAX_NATIVE_INTEGER = (1 << 63) - 1
 
 
 def positive_native_integer(value: object, field: str) -> int:
@@ -20,13 +21,13 @@ def positive_native_integer(value: object, field: str) -> int:
         field: Provider field name for diagnostics.
 
     Returns:
-        The original positive integer.
+        The original positive signed 64-bit integer.
 
     Raises:
-        ValueError: The value is not an exact positive integer.
+        ValueError: The value is not an exact positive signed 64-bit integer.
     """
-    if type(value) is not int or value <= 0:
-        raise ValueError(f"{field} must be a positive native integer")
+    if type(value) is not int or not 0 < value <= _MAX_NATIVE_INTEGER:
+        raise ValueError(f"{field} must be a positive native integer in int64 range")
     return value
 
 
@@ -38,13 +39,13 @@ def nonnegative_native_integer(value: object, field: str) -> int:
         field: Provider field name for diagnostics.
 
     Returns:
-        The original nonnegative integer.
+        The original nonnegative signed 64-bit integer.
 
     Raises:
-        ValueError: The value is not an exact nonnegative integer.
+        ValueError: The value is not an exact nonnegative signed 64-bit integer.
     """
-    if type(value) is not int or value < 0:
-        raise ValueError(f"{field} must be a nonnegative native integer")
+    if type(value) is not int or not 0 <= value <= _MAX_NATIVE_INTEGER:
+        raise ValueError(f"{field} must be a nonnegative native integer in int64 range")
     return value
 
 

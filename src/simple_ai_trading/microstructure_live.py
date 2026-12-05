@@ -11,7 +11,12 @@ from typing import Callable, Mapping, Protocol, Sequence
 import numpy as np
 
 from .assets import normalize_symbol
-from .microstructure_validation import require_usdm_event
+from .market_data import parse_market_amount
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+    require_usdm_event,
+)
 from .microstructure_model import MicrostructureActionPrediction
 from .microstructure_runtime import (
     MicrostructureSecond,
@@ -72,27 +77,20 @@ class _QuoteAccumulator:
         default_factory=dict
     )
 
-    def append(self, payload: Mapping[str, object]) -> bool:
-        event_time = int(payload.get("E", 0) or 0)
-        transaction_time = int(payload.get("T", event_time) or event_time)
-        update_id = int(payload.get("u", 0) or 0)
-        bid = float(payload.get("b", 0.0))
-        ask = float(payload.get("a", 0.0))
-        bid_qty = float(payload.get("B", 0.0))
-        ask_qty = float(payload.get("A", 0.0))
-        if (
-            event_time <= 0
-            or transaction_time <= 0
-            or transaction_time > event_time
-            or update_id <= 0
-        ):
+    def append(
+        self, payload: Mapping[str, object], event_time: int, *, symbol: str
+    ) -> LiveTopOfBook | None:
+        transaction_time = positive_native_integer(payload.get("T", event_time), "T")
+        update_id = positive_native_integer(payload.get("u"), "u")
+        bid = parse_market_amount(payload.get("b"))
+        ask = parse_market_amount(payload.get("a"))
+        bid_qty = parse_market_amount(payload.get("B"))
+        ask_qty = parse_market_amount(payload.get("A"))
+        if transaction_time > event_time:
             raise MicrostructureFeedIntegrityError(
                 "bookTicker identifiers or timestamps are invalid"
             )
-        if not all(
-            math.isfinite(value) and value > 0.0
-            for value in (bid, ask, bid_qty, ask_qty)
-        ):
+        if min(bid, ask, bid_qty, ask_qty) <= 0.0:
             raise MicrostructureFeedIntegrityError(
                 "bookTicker quote values are invalid"
             )
@@ -106,7 +104,7 @@ class _QuoteAccumulator:
                 raise MicrostructureFeedIntegrityError(
                     "conflicting duplicate bookTicker update"
                 )
-            return False
+            return None
         self.fingerprints[key] = fingerprint
         mid = (bid + ask) / 2.0
         spread = (ask - bid) * 10_000.0 / mid
@@ -132,7 +130,9 @@ class _QuoteAccumulator:
         self.microprice_offset_sum_bps += microprice_offset
         self.quote_updates += 1
         self.event_delays_ms.append(float(event_time - transaction_time))
-        return True
+        return LiveTopOfBook(
+            symbol, event_time, transaction_time, update_id, bid, ask, bid_qty, ask_qty
+        )
 
 
 @dataclass
@@ -148,14 +148,13 @@ class _TradeAccumulator:
         field(default_factory=dict)
     )
 
-    def append(self, payload: Mapping[str, object]) -> bool:
-        event_time = int(payload.get("E", 0) or 0)
-        transaction_time = int(payload.get("T", event_time) or event_time)
-        event_type = str(payload.get("e", ""))
+    def append(self, payload: Mapping[str, object], event_time: int) -> bool:
+        transaction_time = positive_native_integer(payload.get("T", event_time), "T")
+        event_type = payload.get("e")
         id_field = "a" if event_type == "aggTrade" else "t"
-        trade_id = int(payload.get(id_field, 0) or 0)
-        price = float(payload.get("p", 0.0))
-        quantity = float(payload.get("q", 0.0))
+        trade_id = positive_native_integer(payload.get(id_field), id_field)
+        price = parse_market_amount(payload.get("p"))
+        quantity = parse_market_amount(payload.get("q"))
         maker_value = payload.get("m")
         if not isinstance(maker_value, bool):
             raise MicrostructureFeedIntegrityError(
@@ -165,20 +164,13 @@ class _TradeAccumulator:
         first_trade_id = trade_id
         last_trade_id = trade_id
         if event_type == "aggTrade":
-            first_trade_id = int(payload.get("f", 0) or 0)
-            last_trade_id = int(payload.get("l", 0) or 0)
-        if (
-            event_time <= 0
-            or transaction_time <= 0
-            or transaction_time > event_time
-            or trade_id <= 0
-            or first_trade_id <= 0
-            or last_trade_id < first_trade_id
-        ):
+            first_trade_id = positive_native_integer(payload.get("f"), "f")
+            last_trade_id = positive_native_integer(payload.get("l"), "l")
+        if transaction_time > event_time or last_trade_id < first_trade_id:
             raise MicrostructureFeedIntegrityError(
                 "trade identifiers or timestamps are invalid"
             )
-        if not all(math.isfinite(value) and value > 0.0 for value in (price, quantity)):
+        if min(price, quantity) <= 0.0:
             raise MicrostructureFeedIntegrityError("trade values are invalid")
         key = (event_time, transaction_time, trade_id)
         fingerprint = (
@@ -270,17 +262,13 @@ class LiveMicrostructureSecondAggregator:
         with self._lock:
             return self._latest_quote
 
-    def _event_second(self, payload: Mapping[str, object]) -> int:
+    def _event_time(self, payload: Mapping[str, object]) -> int:
         require_usdm_event(payload)
-        symbol = normalize_symbol(str(payload.get("s", "")))
-        if symbol != self.symbol:
+        if payload.get("s") != self.symbol:
             raise MicrostructureFeedIntegrityError(
-                f"stream symbol mismatch: {symbol} != {self.symbol}"
+                "stream symbol differs from selection"
             )
-        event_time = int(payload.get("E", 0) or 0)
-        if event_time <= 0:
-            raise MicrostructureFeedIntegrityError("stream event time is missing")
-        return (event_time // 1_000) * 1_000
+        return positive_native_integer(payload.get("E"), "E")
 
     def ingest(self, payload: Mapping[str, object]) -> None:
         """Admit a selected USD-M event or invalidate pending feed state.
@@ -295,27 +283,20 @@ class LiveMicrostructureSecondAggregator:
         event_type = str(payload.get("e", ""))
         with self._lock:
             try:
-                second_ms = self._event_second(payload)
+                event_time = self._event_time(payload)
+                second_ms = (event_time // 1_000) * 1_000
                 if second_ms <= self.last_finalized_second_ms:
                     self.late_event_count += 1
                     raise LateMicrostructureEventError(
                         f"late {event_type or 'unknown'} event for finalized second {second_ms}"
                     )
                 if event_type == "bookTicker":
-                    appended = self._quotes.setdefault(
-                        second_ms, _QuoteAccumulator()
-                    ).append(payload)
-                    if appended:
-                        quote = LiveTopOfBook(
-                            symbol=self.symbol,
-                            event_time_ms=int(payload["E"]),
-                            transaction_time_ms=int(payload.get("T", payload["E"])),
-                            update_id=int(payload["u"]),
-                            bid=float(payload["b"]),
-                            ask=float(payload["a"]),
-                            bid_qty=float(payload["B"]),
-                            ask_qty=float(payload["A"]),
-                        )
+                    accumulator = self._quotes.get(second_ms)
+                    if accumulator is None:
+                        accumulator = self._quotes[second_ms] = _QuoteAccumulator()
+                    quote = accumulator.append(payload, event_time, symbol=self.symbol)
+                    appended = quote is not None
+                    if quote is not None:
                         current = self._latest_quote
                         if current is None or (
                             quote.event_time_ms,
@@ -328,9 +309,12 @@ class LiveMicrostructureSecondAggregator:
                         ):
                             self._latest_quote = quote
                 elif event_type in {"trade", "aggTrade"}:
-                    appended = self._trades.setdefault(
-                        second_ms, _TradeAccumulator()
-                    ).append(payload)
+                    trade_accumulator = self._trades.get(second_ms)
+                    if trade_accumulator is None:
+                        trade_accumulator = self._trades[second_ms] = (
+                            _TradeAccumulator()
+                        )
+                    appended = trade_accumulator.append(payload, event_time)
                 else:
                     raise MicrostructureFeedIntegrityError(
                         f"unsupported live microstructure event: {event_type or 'missing'}"
@@ -355,13 +339,32 @@ class LiveMicrostructureSecondAggregator:
                 ) from exc
 
     def drain(self, exchange_now_ms: int | None = None) -> list[MicrostructureSecond]:
-        now_ms = (
-            int(time.time() * 1_000)
-            if exchange_now_ms is None
-            else int(exchange_now_ms)
-        )
+        """Finalize complete seconds under a nonregressing observation clock.
+
+        Args:
+            exchange_now_ms: Exact exchange milliseconds, or the local wall
+                clock when explicitly omitted.
+
+        Returns:
+            Sealed second observations in chronological order.
+
+        Raises:
+            MicrostructureFeedIntegrityError: The clock is malformed or regressed.
+        """
         with self._lock:
-            if now_ms < 0 or now_ms < self._last_exchange_now_ms:
+            try:
+                now_ms = (
+                    time.time_ns() // 1_000_000
+                    if exchange_now_ms is None
+                    else nonnegative_native_integer(exchange_now_ms, "exchange clock")
+                )
+            except ValueError as exc:
+                self.invalid_event_count += 1
+                self._invalidate_pending()
+                raise MicrostructureFeedIntegrityError(
+                    "exchange clock must be an exact non-negative int64"
+                ) from exc
+            if now_ms < self._last_exchange_now_ms:
                 self.invalid_event_count += 1
                 self._invalidate_pending()
                 raise MicrostructureFeedIntegrityError(
@@ -493,7 +496,15 @@ class StreamingMicrostructureCoordinator:
             raise ValueError("order_notional_quote must be finite and positive")
         predictions: list[LiveMicrostructurePrediction] = []
         started_ns = int(self._monotonic_ns())
-        for second in self.aggregator.drain(exchange_now_ms):
+        if exchange_now_ms is None:
+            raise ValueError("exchange_now_ms is required for inference")
+        try:
+            seconds = self.aggregator.drain(exchange_now_ms)
+        except MicrostructureFeedIntegrityError:
+            self.engine.reset()
+            self.feed_integrity_resets += 1
+            raise
+        for second in seconds:
             feature_row = self.engine.append(second)
             if feature_row is None:
                 continue
@@ -508,7 +519,7 @@ class StreamingMicrostructureCoordinator:
                 self.missing_current_quote_count += 1
                 continue
             deadline = feature_row.decision_time_ms + int(self.scorer.total_latency_ms)
-            remaining = deadline - int(exchange_now_ms)
+            remaining = deadline - exchange_now_ms
             if remaining <= 0:
                 self.deadline_misses += 1
                 continue
@@ -522,7 +533,7 @@ class StreamingMicrostructureCoordinator:
                     close_bid_qty=execution_quote.bid_qty,
                     close_ask_qty=execution_quote.ask_qty,
                     quote_time_ms=execution_quote.event_time_ms,
-                    observation_time_ms=int(exchange_now_ms),
+                    observation_time_ms=exchange_now_ms,
                 )
             except Exception as exc:  # noqa: BLE001 - inference failure must fail closed
                 self.inference_failures += 1
@@ -530,7 +541,7 @@ class StreamingMicrostructureCoordinator:
                 continue
             elapsed_ns = max(0, int(self._monotonic_ns()) - started_ns)
             elapsed_ms = (elapsed_ns + 999_999) // 1_000_000
-            completed_exchange_time_ms = int(exchange_now_ms) + elapsed_ms
+            completed_exchange_time_ms = exchange_now_ms + elapsed_ms
             remaining = deadline - completed_exchange_time_ms
             if remaining <= 0:
                 self.deadline_misses += 1

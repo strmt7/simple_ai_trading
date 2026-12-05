@@ -759,3 +759,43 @@ def test_legacy_converter_rejects_non_object_native_event(tmp_path):
         handle.write('1700000000000000000 {"data": []}\n')
     with pytest.raises(ValueError, match="invalid synchronized capture event"):
         microstructure._prepare_hftbacktest_input(source, tmp_path / "prepared.gz")
+
+
+@pytest.mark.parametrize("field", ["a", "f", "l", "t"])
+def test_capture_rejects_native_trade_identity_outside_int64(field):
+    event = {
+        "e": "trade" if field == "t" else "aggTrade",
+        "E": 10,
+        "a": 100,
+        "f": 100,
+        "l": 102,
+        "t": 100,
+        "p": "100",
+        "q": "1",
+        "m": False,
+    }
+    event[field] = 1 << 63
+    stats = microstructure._MutableSymbolStats("BTCUSDT")
+    microstructure._observe_event(
+        stats,
+        event,
+        receive_time_ns=20_000_000,
+        clock_offset_ms=0,
+        rng=random.Random(0),
+    )
+    assert stats.invalid_event_count == 1
+    assert stats.trade_fill_count == stats.trade_messages == 0
+
+
+def test_native_identity_cap_matches_signed_int64():
+    from simple_ai_trading.microstructure_validation import (
+        nonnegative_native_integer,
+        positive_native_integer,
+    )
+
+    max_id = (1 << 63) - 1
+    assert positive_native_integer(max_id, "id") == max_id
+    assert nonnegative_native_integer(max_id, "id") == max_id
+    assert nonnegative_native_integer(0, "id") == 0
+    with pytest.raises(ValueError, match="int64"):
+        nonnegative_native_integer(max_id + 1, "id")

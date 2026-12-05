@@ -247,6 +247,12 @@ after-cost outcomes and primary probabilities. Repeat incomplete,
 duplicated and malformed evidence and compare the exact valid report.
 [Sample extraction verification](review/2026-12-02/runtime-architecture/review.md#bind-meta-label-sample-extraction-to-the-complete-retained-outcomes)
 
+Live native observations qualify the selected symbol, exact signed
+64-bit clocks and identifiers, and finite positive amounts before
+aggregation. Repeat malformed native fields, exact duplicate quote
+identity, invalid exchange-clock reset and valid aggregate parity.
+[Live native identity verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-live-observations-and-reuse-the-qualified-quote)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

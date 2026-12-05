@@ -354,3 +354,97 @@ def test_live_explicit_usdm_and_legacy_events_are_equivalent():
         legacy.ingest(event)
         explicit.ingest({**event, "st": 1})
     assert legacy.drain(second_ms + 1_100) == explicit.drain(second_ms + 1_100)
+
+
+@pytest.mark.parametrize(
+    "make_event,field",
+    [
+        (_quote, "E"),
+        (_quote, "T"),
+        (_quote, "u"),
+        (_trade, "t"),
+        (_agg_trade, "a"),
+        (_agg_trade, "f"),
+        (_agg_trade, "l"),
+    ],
+)
+@pytest.mark.parametrize("bad", [True, 1.0, 1.25, "1", None, 0, 1 << 63])
+def test_live_native_clock_and_identifier_rejections(make_event, field, bad):
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    second_ms = 1_700_000_000_000
+    aggregator.ingest(_quote(second_ms, 1))
+    event = {**make_event(second_ms, 2), field: bad}
+    with pytest.raises(MicrostructureFeedIntegrityError):
+        aggregator.ingest(event)
+    assert aggregator.current_quote() is None
+    assert aggregator.invalid_event_count == aggregator.integrity_reset_count == 1
+
+
+@pytest.mark.parametrize("symbol", [None, "", "btcusdt", "BTC-USDT", True, "BTC"])
+def test_live_requires_exact_native_selected_symbol(symbol):
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    second_ms = 1_700_000_000_000
+    aggregator.ingest(_quote(second_ms, 1))
+    with pytest.raises(MicrostructureFeedIntegrityError, match="symbol"):
+        aggregator.ingest({**_quote(second_ms, 2), "s": symbol})
+    assert aggregator.current_quote() is None
+
+
+@pytest.mark.parametrize(
+    "make_event,field", [(_quote, "B"), (_quote, "b"), (_trade, "p"), (_agg_trade, "q")]
+)
+@pytest.mark.parametrize("bad", [True, None, "NaN", "0", "-1"])
+def test_live_does_not_accept_unavailable_market_amount(make_event, field, bad):
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    second_ms = 1_700_000_000_000
+    with pytest.raises(MicrostructureFeedIntegrityError):
+        aggregator.ingest({**make_event(second_ms, 1), field: bad})
+    assert aggregator.current_quote() is None
+
+
+def test_live_retains_exact_quote_identity_and_legacy_absent_transaction_clock():
+    second_ms = 1_700_000_000_000
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    quote = _quote(second_ms, 1)
+    del quote["T"]
+    quote["u"] = (1 << 63) - 1
+    aggregator.ingest(quote)
+    admitted = aggregator.current_quote()
+    assert admitted is not None
+    assert admitted.update_id == (1 << 63) - 1
+    assert admitted.event_time_ms == admitted.transaction_time_ms == quote["E"]
+    assert admitted.bid == float(quote["b"])
+    assert admitted.bid_qty == float(quote["B"])
+    aggregator.ingest(quote)
+    assert aggregator.current_quote() is admitted
+    assert aggregator.duplicate_event_count == 1
+
+
+@pytest.mark.parametrize("clock", [True, 1.5, "1700000000000", -1, 1 << 63])
+def test_live_clock_admission_resets_pending_and_feature_history(clock):
+    coordinator = StreamingMicrostructureCoordinator(_Scorer())
+    second_ms = 1_700_000_000_000
+    coordinator.ingest(_quote(second_ms, 1))
+    with pytest.raises(MicrostructureFeedIntegrityError, match="exact non-negative"):
+        coordinator.evaluate_ready(exchange_now_ms=clock, order_notional_quote=500.0)
+    assert coordinator.feed_integrity_resets == 1
+    assert coordinator.aggregator.current_quote() is None
+
+
+def test_live_exchange_clock_regression_resets_history_and_omission_is_explicit(
+    monkeypatch,
+):
+    second_ms = 1_700_000_000_000
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    monkeypatch.setattr(
+        "simple_ai_trading.microstructure_live.time.time_ns",
+        lambda: (second_ms + 1_500) * 1_000_000,
+    )
+    aggregator.ingest(_quote(second_ms, 1))
+    assert len(aggregator.drain()) == 1
+    with pytest.raises(MicrostructureFeedIntegrityError, match="monotonic"):
+        aggregator.drain(second_ms)
+    assert aggregator.current_quote() is None
+    coordinator = StreamingMicrostructureCoordinator(_Scorer())
+    with pytest.raises(ValueError, match="required"):
+        coordinator.evaluate_ready(exchange_now_ms=None, order_notional_quote=500.0)

@@ -6915,3 +6915,43 @@ external scoring provider or GPU was used.
 | Wheel built from source distribution | `9e1d1f9d6c8469be2d586e2c0d126a92f86f072de0185f70a6c36dc3f2b1456e` |
 | Prior-source regression JUnit | `c23ea4aef2c00e0a08de709502359f2aa41d8b58f5f052be25d847840b3510fa` |
 | Exact synthetic sample and report parity receipt | `d4ade7805007d54c1ea02765dd9287129f52967bbd5813fad567cfa0cd7c76d5` |
+
+## Admit exact native live observations and reuse the qualified quote
+
+Native capture and replay clocks and identifiers are signed 64-bit
+integers, retained without floating-point or string coercion.
+Live aggregation requires the exact selected native symbol, an
+explicit valid event clock, valid transaction clocks and identifiers,
+and finite positive market amounts. A legacy omitted transaction
+clock still uses the established event-clock fallback; an explicit
+malformed one is not equivalent. An invalid or regressed exchange
+clock invalidates pending observations and resets coordinator feature
+history before further inference.
+
+Each valid quote is parsed once and the same qualified numeric values
+become the current executable observation. An exact duplicate retains
+the prior quote. Allocate a second accumulator only when the first
+event for that second arrives. Preserve existing fingerprint,
+chronological and fee-independent aggregation behavior.
+
+An exact comparison of 20,000 synthetic quote and aggregate trade
+events produced identical 100-second output digests. Across nine
+runs each, the local median fell from 136.878 ms to 111.601 ms; the
+measurement is CPU-only and does not establish live latency.
+
+The prior source failed 41 of 87 selected regression cases. The
+candidate source passed all 373 cases; locked Python 3.11 and
+installed Python 3.14 each passed 359 with 14 optional skips, zero
+failures and zero errors. All 61 measured changed executable
+application lines had coverage. All 636 application modules matched
+between the source distribution and installed wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `6f0334e61570e3881e50ec9b09f1a646501283baa11b72b8da02ac2d134c9f64` |
+| Locked JUnit | `58ea012d24805014a42a9d474697c707482892a78c33d99848f8da33c805e3c5` |
+| Installed wheel JUnit | `40ba0e54da3fd7223e85ce8d6840bc506bf110ab96b1e031da2f6171186c3c29` |
+| Source distribution | `a02e06cbbc472d800b7a6e616749dfe47e1483a12f9663e78e7ca6ccd3fd3a91` |
+| Wheel built from source distribution | `6cda8d370914058f60e2a2e513633db7d24e51e7088d78b5ffb2e801af810903` |
+| Prior-source regression JUnit | `11cfe4c51961fbb9143135abea3a03438c98880e295ad22b59fc1e0914a7025c` |
+| Exact aggregation and timing comparison | `51085c0c70604bba625a4170e8732a1e87adb97818353fa27acbcf1399a4409f` |
