@@ -11133,3 +11133,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `9ccc7eed9c2dbc6dc1c59a3700c0aea8aa0bc447a75fe801c9ec294b4962d321` |
 | Source distribution | `b0547bc6a1ec728a9a7d8de29831677437f5e6222b2c144b43bd85e099eb3da9` |
 | Wheel built from source distribution | `04281bd52a83c234db1392baf488a75a49b2ec67ee2da83a9990f873b85ea557` |
+
+## Enforce exact native causal pretraining policy admission
+
+Reject boolean, coercive, nonfinite or nonrepresentable optimizer and split settings before use. Reconstruct native policy fields without coercion and compare canonical serialized bytes, rather than Python numeric equality; preserve the exact native scalar identity. Reuse the shared canonical JSON digest. The ordinary default and nondefault serialized policy panel retains digest f54852fe1ad5da65bb6838e9dedf2465d1c2f063507af772e024e9d72d5c0490.
+
+The prior source failed 12 of 15 selected regressions. Source passed
+all 161 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 76 supported cases without failures, skips or errors.
+All 9 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `eb4cd0f8dfb4acfe3b7534bf36a1cdbf466f6cc534a9fdfe5dd2cf2e586d1015` |
+| Locked base JUnit | `222a2ee6eadbd9c16b8f2f03221a5fafff98a435cffa68fc20f24c6abaf45307` |
+| Installed base wheel JUnit | `79bdb0b62a4cb14e29a4639a4e75cd9a79dbdf2555e6c9166155eda89009b724` |
+| Prior-source regression JUnit | `cacb466152d26ffaef68a3814e66945181cb6f28c0d46d8f2e6d7435b8a8f97b` |
+| Source distribution | `0fbefb968a96f1c9021d50febefa3f2da69c9740e73fce35887ce5aa397e12b7` |
+| Wheel built from source distribution | `4741794a70dc4c790168ec533f07d2b62d8d1c886cce3472e2c9a7b27ae63ba5` |
+| Exact ordinary policy digest comparison | `be0e60e20d0330461ecc46c741920765cbce3e7baec257bd1381b952577459e8` |

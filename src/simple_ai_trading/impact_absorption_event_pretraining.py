@@ -9,11 +9,12 @@ proper-loss decision in the supervised trainer.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 import hashlib
 import json
 import math
 import operator
+import sys
 
 import numpy as np
 import torch
@@ -33,6 +34,7 @@ from .impact_absorption_event_sequence import (
     ROUND74_EVENT_SEQUENCE_LENGTH,
 )
 from .impact_absorption_store import IMPACT_CAPTURE_SYMBOLS
+from .json_contract import canonical_json_sha256, canonical_json_text
 
 
 ROUND74_EVENT_PRETRAINING_SCHEMA_VERSION = "round-074-causal-next-event-pretraining-v5"
@@ -41,17 +43,6 @@ ROUND74_EVENT_PRETRAINING_INITIALIZATION_IDS = (
     "causal_next_event_pretrained",
 )
 ROUND74_EVENT_PRETRAINING_EVENT_TYPE_COUNT = 5
-
-
-def _canonical_sha256(value: object) -> str:
-    payload = json.dumps(
-        value,
-        allow_nan=False,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("ascii")
-    return hashlib.sha256(payload).hexdigest()
 
 
 def _is_sha256(value: object) -> bool:
@@ -100,10 +91,7 @@ class Round74EventPretrainingConfig:
             self.validation_fraction,
         )
         if (
-            any(
-                isinstance(value, bool) or not isinstance(value, int)
-                for value in integer_values
-            )
+            any(type(value) is not int for value in integer_values)
             or self.maximum_epochs < 1
             or self.early_stopping_patience < 1
             or self.early_stopping_patience > self.maximum_epochs
@@ -112,7 +100,11 @@ class Round74EventPretrainingConfig:
             or self.minimum_partition_rows_per_symbol < 1
             or self.device_run_group_size < 1
             or self.device_run_group_size > 32
-            or not all(math.isfinite(float(value)) for value in numeric_values)
+            or not all(
+                type(value) in (int, float)
+                and -sys.float_info.max <= value <= sys.float_info.max
+                for value in numeric_values
+            )
             or self.minimum_validation_improvement < 0.0
             or self.learning_rate <= 0.0
             or self.weight_decay < 0.0
@@ -183,31 +175,16 @@ class Round74EventPretrainingConfig:
         Raises:
             ValueError: The supplied mapping does not match the policy contract.
         """
-        expected = cls()
-        if dict(payload) == expected.as_dict():
-            return expected
+        if not isinstance(payload, Mapping):
+            raise ValueError("Round 74 event pretraining policy differs")
         try:
-            selected = cls(
-                maximum_epochs=int(payload["maximum_epochs"]),
-                early_stopping_patience=int(payload["early_stopping_patience"]),
-                minimum_validation_improvement=float(
-                    payload["minimum_validation_improvement"]
-                ),
-                minibatch_rows=int(payload["minibatch_rows"]),
-                learning_rate=float(payload["learning_rate"]),
-                weight_decay=float(payload["weight_decay"]),
-                gradient_clip_norm=float(payload["gradient_clip_norm"]),
-                validation_fraction=float(payload["validation_fraction"]),
-                purge_anchor_count=int(payload["purge_anchor_count"]),
-                minimum_partition_rows_per_symbol=int(
-                    payload["minimum_partition_rows_per_symbol"]
-                ),
-                device_run_group_size=int(payload["device_run_group_size"]),
-            )
+            selected = cls(**{field.name: payload[field.name] for field in fields(cls)})
+            if canonical_json_text(selected.as_dict()) != canonical_json_text(
+                dict(payload)
+            ):
+                raise ValueError("Round 74 event pretraining policy differs")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Round 74 event pretraining policy differs") from exc
-        if selected.as_dict() != dict(payload):
-            raise ValueError("Round 74 event pretraining policy differs")
         return selected
 
 
@@ -436,7 +413,7 @@ def build_round74_event_pretraining_split(
         run_ids.append(str(report["run_id"]))
     if len(run_ids) != len(set(run_ids)):
         raise ValueError("Round 74 pretraining capture runs repeat")
-    split_sha256 = _canonical_sha256(
+    split_sha256 = canonical_json_sha256(
         {
             "schema_version": ROUND74_EVENT_PRETRAINING_SCHEMA_VERSION,
             "config": selected.as_dict(),
@@ -447,7 +424,7 @@ def build_round74_event_pretraining_split(
         training_indices=tuple(training_indices),
         validation_indices=tuple(validation_indices),
         split_sha256=split_sha256,
-        config_sha256=_canonical_sha256(selected.as_dict()),
+        config_sha256=canonical_json_sha256(selected.as_dict()),
         training_feature_object_ids=tuple(
             _feature_object_ids(batch) for batch in batches
         ),
@@ -467,7 +444,7 @@ def _validate_pretraining_split(
     if (
         not isinstance(split, Round74EventPretrainingSplit)
         or not _is_sha256(split.split_sha256)
-        or split.config_sha256 != _canonical_sha256(config.as_dict())
+        or split.config_sha256 != canonical_json_sha256(config.as_dict())
         or split.training_feature_object_ids
         != tuple(_feature_object_ids(batch) for batch in batches)
         or len(split.training_indices) != len(batches)

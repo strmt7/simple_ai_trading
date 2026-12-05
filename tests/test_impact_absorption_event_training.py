@@ -198,6 +198,63 @@ def _config() -> Round74EventTrainingConfig:
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("maximum_epochs", True),
+        ("maximum_epochs", 8.0),
+        ("minibatch_rows", "32"),
+        ("learning_rate", True),
+        ("weight_decay", False),
+        ("gradient_clip_norm", "1"),
+        ("learning_rate", float("nan")),
+        ("learning_rate", float("inf")),
+        ("learning_rate", 10**400),
+        ("learning_rate", np.float64(0.01)),
+    ],
+)
+def test_round74_pretraining_rejects_non_native_config_values(name, value) -> None:
+    config = Round74EventPretrainingConfig()
+    with pytest.raises(ValueError, match="configuration differs"):
+        replace(config, **{name: value}).validate()
+    with pytest.raises(ValueError, match="policy differs"):
+        Round74EventPretrainingConfig.from_dict(config.as_dict() | {name: value})
+
+
+def test_round74_pretraining_policy_preserves_exact_native_mapping() -> None:
+    for config in (
+        Round74EventPretrainingConfig(),
+        Round74EventPretrainingConfig(maximum_epochs=4, gradient_clip_norm=2),
+    ):
+        payload = config.as_dict()
+        restored = Round74EventPretrainingConfig.from_dict(payload)
+        assert restored == config
+        assert type(restored.gradient_clip_norm) is type(config.gradient_clip_norm)
+        assert json.dumps(restored.as_dict(), sort_keys=True) == json.dumps(
+            payload, sort_keys=True
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"test_data_used": 0}, {"tuning_targets_used": 0.0}, {"unknown": None}],
+)
+def test_round74_pretraining_rejects_noncanonical_policy_fields(change) -> None:
+    with pytest.raises(ValueError, match="policy differs"):
+        Round74EventPretrainingConfig.from_dict(
+            Round74EventPretrainingConfig().as_dict() | change
+        )
+
+
+def test_round74_pretraining_rejects_missing_fields_and_non_mapping() -> None:
+    payload = Round74EventPretrainingConfig().as_dict()
+    del payload["maximum_epochs"]
+    with pytest.raises(ValueError, match="policy differs"):
+        Round74EventPretrainingConfig.from_dict(payload)
+    with pytest.raises(ValueError, match="policy differs"):
+        Round74EventPretrainingConfig.from_dict([])
+
+
 def test_round74_training_config_binds_target_free_candidate_groups() -> None:
     groups = tuple(
         (candidate_id, index + 1)

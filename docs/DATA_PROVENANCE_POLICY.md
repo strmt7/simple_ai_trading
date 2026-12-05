@@ -972,6 +972,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bound exact float64 admission and vectorize wide integer round trips.** Check finite values and exact extended-float or wide-integer round trips in bounded aligned chunks. Explicitly reject a stored float rounded to the exclusive integer upper bound before casting back. The predecessor also passes the new native-extreme parity cases. In interleaved synthetic software timing, one million exactly representable wide int64 values retain digest 8abc8ca33c4fb06d3b561bf811be06ddca7fc8e34a1317ecdb556400a2a1bfc7; median 202.449 to 2.564 ms, traced peak 17,001,064 to 8,592,674 bytes. Four million ordinary int64 values retain digest e4367c30a41011cad33cd8cd0b6ee89c2ef03b0cd8f20b78c027d55ac371caec; median 14.231 to 14.624 ms and peak 40,000,744 to 32,592,674 bytes. The ordinary-path timing tradeoff and reduced temporary memory are retained explicitly.
 
+**Enforce exact native causal pretraining policy admission.** Reject boolean, coercive, nonfinite or nonrepresentable optimizer and split settings before use. Reconstruct native policy fields without coercion and compare canonical serialized bytes, rather than Python numeric equality; preserve the exact native scalar identity. Reuse the shared canonical JSON digest. The ordinary default and nondefault serialized policy panel retains digest f54852fe1ad5da65bb6838e9dedf2465d1c2f063507af772e024e9d72d5c0490.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

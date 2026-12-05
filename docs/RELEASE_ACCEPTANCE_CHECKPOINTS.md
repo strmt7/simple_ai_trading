@@ -771,3 +771,6 @@ probe on the intended GPU host when available.
 
 **Document causal event model and pretraining interfaces.** Document 24 public model and pretraining interfaces with exact tensor axes, causal population roles, units, hash evidence, outputs and applicable errors. Preserve executable ASTs. The maintained public contract check now covers 459 interfaces across 55 scoped modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-causal-event-model-and-pretraining-interfaces)
+
+**Enforce exact native causal pretraining policy admission.** Reject boolean, coercive, nonfinite or nonrepresentable optimizer and split settings before use. Reconstruct native policy fields without coercion and compare canonical serialized bytes, rather than Python numeric equality; preserve the exact native scalar identity. Reuse the shared canonical JSON digest. The ordinary default and nondefault serialized policy panel retains digest f54852fe1ad5da65bb6838e9dedf2465d1c2f063507af772e024e9d72d5c0490.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#enforce-exact-native-causal-pretraining-policy-admission)
