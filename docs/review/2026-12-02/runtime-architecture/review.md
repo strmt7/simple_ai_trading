@@ -8551,3 +8551,27 @@ All 24 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `ce9f54b3b474efc8c9fd150426500a5b714f7cd08130ed0a2f575140d7ebbe23` |
 | Source distribution | `b054d82998d0e16aa038e9731e68ed0d13c5640ae6c88e889dc2f3aeffe5d59b` |
 | Wheel built from source distribution | `b93d3b711cc16883f86e6a4d4c4ae8652e60bec1f04ace97a12b501688a0e50b` |
+
+## Reuse stable signal decay midpoint calculation
+
+Linear diagnostic midpoint returns reuse the common coherent
+positive BBO midpoint helper. It preserves ordinary addition and
+division order and handles a representable midpoint when the
+intermediate sum of two positive quotes overflows. The linear
+return definition is distinct from the gross log-return target.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 110 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 110 supported cases without failures, skips or errors.
+All 4 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `37abc103df26bf25607dae93beace883961ca549fa4599fc0267dc6ddd5079aa` |
+| Locked base JUnit | `86b3b437d903c8096c6117dd4148f0163039a3afe5598f69d13d0bd844e625af` |
+| Installed base wheel JUnit | `43bba4d1f2e8cbfcea31ffae8d91ff70257cae19a9b36440c61f69d5903e8571` |
+| Prior-source regression JUnit | `ca2a7109a4ccba3b3e04f8bf1c6cc0b85bc3de42d6ece6e54f33ab42c7658b14` |
+| Source distribution | `c11025c107d28f25ba37884ae69ebf6020c37866032a7af7ff4a6795afd2c5aa` |
+| Wheel built from source distribution | `94594b731c76c7f7d10354bc2f545b1c528ffd5ac2f40a60b2032d76d7d85de7` |

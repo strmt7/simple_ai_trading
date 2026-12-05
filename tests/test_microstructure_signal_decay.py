@@ -608,3 +608,24 @@ def test_horizon_path_retains_invalid_quote_rows_as_explicit_missing_comparisons
     )
     with pytest.raises(ValueError, match="zero-latency quote support is incomplete"):
         build_horizon_path(dataset, np.array([0, 1]), incomplete, horizon_seconds=5)
+
+
+def test_horizon_midpoint_preserves_representable_linear_returns_at_extreme_quotes():
+    dataset = _dataset(rows=3)
+    bid = np.array([1e308, 1.01e308, 1.02e308])
+    ask = np.nextafter(bid, np.inf)
+    changed = replace(
+        dataset,
+        entry_bid_price=bid,
+        entry_ask_price=ask,
+        entry_bid_qty=np.ones(3),
+        entry_ask_qty=np.ones(3),
+    )
+    with np.errstate(all="raise"):
+        path = build_horizon_path(
+            changed, np.array([0, 1]), _zero_latency_quotes(changed), horizon_seconds=5
+        )
+    midpoint = bid / 2 + ask / 2
+    expected = (midpoint[1:] / midpoint[:-1] - 1.0) * 10_000
+    np.testing.assert_array_equal(path.delayed_midquote_return_bps, expected)
+    assert np.all(np.isfinite(path.delayed_long_net_bps))

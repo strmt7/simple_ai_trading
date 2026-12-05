@@ -10,6 +10,7 @@ import numpy as np
 
 from .microstructure_architecture import (
     _exact_index_clock_vector,
+    _execution_midpoint,
     _gross_real_vector,
     _rank,
     average_label_uniqueness,
@@ -442,9 +443,10 @@ def build_horizon_path(
         reference_order_notional_quote=dataset.reference_order_notional_quote,
         maximum_l1_participation=dataset.max_l1_participation,
     )
-    entry_mid = (entry_bid + entry_ask) / 2.0
-    exit_mid = (exit_bid + exit_ask) / 2.0
-    delayed_mid_return = (exit_mid / entry_mid - 1.0) * 10_000.0
+    entry_mid = _execution_midpoint(entry_bid, entry_ask)
+    exit_mid = _execution_midpoint(exit_bid, exit_ask)
+    with np.errstate(under="ignore"):
+        delayed_mid_return = (exit_mid / entry_mid - 1.0) * 10_000.0
     arrivals = _qualified_zero_latency_arrivals(
         zero_latency_quotes, dataset.max_quote_age_ms
     )

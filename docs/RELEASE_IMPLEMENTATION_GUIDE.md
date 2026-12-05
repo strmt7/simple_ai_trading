@@ -532,6 +532,10 @@ delayed outcomes. Repeat malformed identities, causal ages, exact
 requested clock support and explicitly unavailable comparisons.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-historical-zero-latency-quote-support-and-validity)
 
+Use coherent stable midpoint arithmetic for linear signal-decay
+returns. Repeat extreme finite quote and exact ordinary return cases.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-stable-signal-decay-midpoint-calculation)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
