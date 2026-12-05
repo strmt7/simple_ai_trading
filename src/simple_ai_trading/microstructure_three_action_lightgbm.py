@@ -50,6 +50,7 @@ from .microstructure_features import (
 from .microstructure_outcome_lightgbm import (
     _target_arrays,
     _target_contract_sha256,
+    _validate_hurdle_specification,
     _validate_indexes,
     _validate_weights,
 )
@@ -127,54 +128,9 @@ class ThreeActionLightGBMSpec:
     gpu_use_dp_required: bool
 
     def __post_init__(self) -> None:
-        integral = (
-            self.num_leaves,
-            self.max_depth,
-            self.min_data_in_leaf,
-            self.bagging_freq,
-            self.max_bin,
-            self.num_boost_round,
-            self.early_stopping_rounds,
+        _validate_hurdle_specification(
+            vars(self), _MODEL_FAMILY, "three-action LightGBM specification is invalid"
         )
-        numeric = (
-            self.learning_rate,
-            self.feature_fraction,
-            self.bagging_fraction,
-            self.lambda_l1,
-            self.lambda_l2,
-            self.lower_quantile,
-            self.upper_quantile,
-            self.calibration_fraction,
-        )
-        if (
-            not isinstance(self.candidate_id, str)
-            or not self.candidate_id.strip()
-            or self.family != _MODEL_FAMILY
-            or any(
-                not isinstance(value, (int, np.integer))
-                or isinstance(value, (bool, np.bool_))
-                for value in integral
-            )
-            or any(isinstance(value, (bool, np.bool_)) for value in numeric)
-            or not all(math.isfinite(float(value)) for value in numeric)
-            or not 0.0 < self.learning_rate <= 0.25
-            or not 2 <= int(self.num_leaves) <= 255
-            or not 1 <= int(self.max_depth) <= 16
-            or not 32 <= int(self.min_data_in_leaf) <= 8_192
-            or not 0.0 < self.feature_fraction <= 1.0
-            or not 0.0 < self.bagging_fraction <= 1.0
-            or not 0 <= int(self.bagging_freq) <= 100
-            or self.lambda_l1 < 0.0
-            or self.lambda_l2 < 0.0
-            or not 31 <= int(self.max_bin) <= 255
-            or not 10 <= int(self.num_boost_round) <= 10_000
-            or not 5 <= int(self.early_stopping_rounds) < int(self.num_boost_round)
-            or not 0.0 < self.lower_quantile < 0.5
-            or not 0.5 < self.upper_quantile < 1.0
-            or not 0.25 <= self.calibration_fraction <= 0.75
-            or self.gpu_use_dp_required is not True
-        ):
-            raise ValueError("three-action LightGBM specification is invalid")
 
 
 @dataclass(frozen=True)

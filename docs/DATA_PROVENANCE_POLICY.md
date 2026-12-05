@@ -876,6 +876,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse exact nested action evidence at the shared policy boundary.** Shared-action aggregate construction and policy consumption use the common exact nested action-value admission before signed advantage checks. The consumer passes the already qualified action arrays to the common policy calculation, avoiding a duplicate validation pass. The shared public APIs retain identical ordinary research score semantics.
 
+**Share exact serializable LightGBM model specifications.** Four hurdle family specifications share the identical frozen model bounds and exact JSON-native numeric admission. Reject coerced counts, nonfinite penalties, boolean numeric impostors and unrepresentable scalar values. Direction-screen settings reuse the scalar admission while preserving their distinct experiment bounds. Ordinary native settings and hashes are unchanged.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

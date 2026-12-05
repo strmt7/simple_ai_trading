@@ -703,3 +703,77 @@ def test_shared_ensemble_constructor_rechecks_nested_action_value_evidence():
     ensemble.action_values.long_profitable_probability[0] = np.nan
     with pytest.raises(ValueError, match="shared-action ensemble batch"):
         derive_shared_action_scores(ensemble, spec)
+
+
+def _lightgbm_specs():
+    from simple_ai_trading.microstructure_direction_screen import DirectionScreenSpec
+    from simple_ai_trading.microstructure_outcome_lightgbm import (
+        LightGBMHurdleSpec,
+        _MODEL_FAMILY as outcome_family,
+    )
+    from simple_ai_trading.microstructure_selective_action_lightgbm import (
+        SelectiveActionLightGBMSpec,
+        _MODEL_FAMILY as selective_family,
+    )
+    from simple_ai_trading.microstructure_shared_action_lightgbm import (
+        SharedActionLightGBMSpec,
+        _MODEL_FAMILY as shared_family,
+    )
+    from simple_ai_trading.microstructure_three_action_lightgbm import (
+        ThreeActionLightGBMSpec,
+        _MODEL_FAMILY as three_family,
+    )
+
+    base = dict(
+        learning_rate=0.05,
+        num_leaves=15,
+        max_depth=4,
+        min_data_in_leaf=32,
+        feature_fraction=0.82,
+        bagging_fraction=0.82,
+        bagging_freq=1,
+        lambda_l1=0.005,
+        lambda_l2=0.025,
+        max_bin=63,
+        num_boost_round=12,
+        early_stopping_rounds=5,
+        gpu_use_dp_required=True,
+    )
+    yield DirectionScreenSpec(**base)
+    base.update(
+        candidate_id="synthetic-valid-spec",
+        lower_quantile=0.1,
+        upper_quantile=0.9,
+        calibration_fraction=0.5,
+    )
+    for cls, family in (
+        (LightGBMHurdleSpec, outcome_family),
+        (SelectiveActionLightGBMSpec, selective_family),
+        (SharedActionLightGBMSpec, shared_family),
+        (ThreeActionLightGBMSpec, three_family),
+    ):
+        yield cls(family=family, **base)
+
+
+def test_lightgbm_specifications_share_exact_serializable_scalar_admission():
+    from dataclasses import asdict
+    import json
+
+    for spec in _lightgbm_specs():
+        payload = asdict(spec)
+        assert json.loads(json.dumps(payload)) == payload
+        for field, value in (
+            ("num_leaves", 15.5),
+            ("max_depth", "4"),
+            ("bagging_freq", True),
+            ("max_bin", np.int64(63)),
+            ("lambda_l1", np.nan),
+            ("lambda_l2", np.inf),
+            ("lambda_l1", True),
+            ("learning_rate", "0.05"),
+            ("feature_fraction", np.array(0.82)),
+            ("lambda_l2", 10**400),
+            ("gpu_use_dp_required", 1),
+        ):
+            with pytest.raises(ValueError, match="specification is invalid"):
+                replace(spec, **{field: value})

@@ -53,6 +53,69 @@ _MAX_ARTIFACT_BYTES = 1024 * 1024 * 1024
 LightGBMProgressCallback = Callable[[str, int, int], None]
 
 
+def _finite_spec_number(value: object) -> bool:
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _validate_hurdle_specification(
+    spec: Mapping[str, object], family: str, label: str
+) -> None:
+    candidate = spec["candidate_id"]
+    if (
+        not isinstance(candidate, str)
+        or not candidate.strip()
+        or not isinstance(spec["family"], str)
+        or spec["family"] != family
+        or any(
+            type(spec[name]) is not int
+            for name in (
+                "num_leaves",
+                "max_depth",
+                "min_data_in_leaf",
+                "bagging_freq",
+                "max_bin",
+                "num_boost_round",
+                "early_stopping_rounds",
+            )
+        )
+        or any(
+            not _finite_spec_number(spec[name])
+            for name in (
+                "learning_rate",
+                "feature_fraction",
+                "bagging_fraction",
+                "lambda_l1",
+                "lambda_l2",
+                "lower_quantile",
+                "upper_quantile",
+                "calibration_fraction",
+            )
+        )
+        or not 0.0 < spec["learning_rate"] <= 0.25
+        or not 2 <= spec["num_leaves"] <= 255
+        or not 1 <= spec["max_depth"] <= 16
+        or not 32 <= spec["min_data_in_leaf"] <= 8_192
+        or not 0.0 < spec["feature_fraction"] <= 1.0
+        or not 0.0 < spec["bagging_fraction"] <= 1.0
+        or not 0 <= spec["bagging_freq"] <= 100
+        or spec["lambda_l1"] < 0.0
+        or spec["lambda_l2"] < 0.0
+        or not 31 <= spec["max_bin"] <= 255
+        or not 10 <= spec["num_boost_round"] <= 10_000
+        or not 5 <= spec["early_stopping_rounds"] < spec["num_boost_round"]
+        or not 0.0 < spec["lower_quantile"] < 0.5
+        or not 0.5 < spec["upper_quantile"] < 1.0
+        or not 0.25 <= spec["calibration_fraction"] <= 0.75
+        or spec["gpu_use_dp_required"] is not True
+    ):
+        raise ValueError(label)
+
+
 @dataclass(frozen=True)
 class LightGBMHurdleSpec:
     """Precommitted tree, calibration, and quantile contract."""
@@ -77,50 +140,9 @@ class LightGBMHurdleSpec:
     gpu_use_dp_required: bool
 
     def __post_init__(self) -> None:
-        integral = (
-            self.num_leaves,
-            self.max_depth,
-            self.min_data_in_leaf,
-            self.bagging_freq,
-            self.max_bin,
-            self.num_boost_round,
-            self.early_stopping_rounds,
+        _validate_hurdle_specification(
+            vars(self), _MODEL_FAMILY, "LightGBM hurdle specification is invalid"
         )
-        numeric = (
-            self.learning_rate,
-            self.feature_fraction,
-            self.bagging_fraction,
-            self.lambda_l1,
-            self.lambda_l2,
-            self.lower_quantile,
-            self.upper_quantile,
-            self.calibration_fraction,
-        )
-        if (
-            not isinstance(self.candidate_id, str)
-            or not self.candidate_id.strip()
-            or not isinstance(self.family, str)
-            or self.family != _MODEL_FAMILY
-            or any(isinstance(value, bool) for value in (*integral, *numeric))
-            or not all(math.isfinite(float(value)) for value in numeric)
-            or not 0.0 < self.learning_rate <= 0.25
-            or not 2 <= int(self.num_leaves) <= 255
-            or not 1 <= int(self.max_depth) <= 16
-            or not 32 <= int(self.min_data_in_leaf) <= 8_192
-            or not 0.0 < self.feature_fraction <= 1.0
-            or not 0.0 < self.bagging_fraction <= 1.0
-            or not 0 <= int(self.bagging_freq) <= 100
-            or self.lambda_l1 < 0.0
-            or self.lambda_l2 < 0.0
-            or not 31 <= int(self.max_bin) <= 255
-            or not 10 <= int(self.num_boost_round) <= 10_000
-            or not 5 <= int(self.early_stopping_rounds) < int(self.num_boost_round)
-            or not 0.0 < self.lower_quantile < 0.5
-            or not 0.5 < self.upper_quantile < 1.0
-            or not 0.25 <= self.calibration_fraction <= 0.75
-            or self.gpu_use_dp_required is not True
-        ):
-            raise ValueError("LightGBM hurdle specification is invalid")
 
 
 @dataclass(frozen=True)

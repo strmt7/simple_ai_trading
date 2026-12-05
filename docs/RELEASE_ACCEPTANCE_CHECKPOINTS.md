@@ -556,3 +556,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Reuse exact nested action evidence at the shared policy boundary.** Shared-action aggregate construction and policy consumption use the common exact nested action-value admission before signed advantage checks. The consumer passes the already qualified action arrays to the common policy calculation, avoiding a duplicate validation pass. The shared public APIs retain identical ordinary research score semantics.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-exact-nested-action-evidence-at-the-shared-policy-boundary)
+
+**Share exact serializable LightGBM model specifications.** Four hurdle family specifications share the identical frozen model bounds and exact JSON-native numeric admission. Reject coerced counts, nonfinite penalties, boolean numeric impostors and unrepresentable scalar values. Direction-screen settings reuse the scalar admission while preserving their distinct experiment bounds. Ordinary native settings and hashes are unchanged.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-serializable-lightgbm-model-specifications)

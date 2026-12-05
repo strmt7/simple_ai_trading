@@ -9515,3 +9515,27 @@ All 10 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `5da10801b314f6f4f764b8c54d279f78bfda29a349568782f8efe6fd86b08a04` |
 | Source distribution | `a92719f8f0e0274f87cda8af57a36ba6802d11de11ca56bbc10c42dc205c854e` |
 | Wheel built from source distribution | `1af31472b92d272a9019a99086bf9d4b979cf19aed0e1282680daa10d5e544ae` |
+
+## Share exact serializable LightGBM model specifications
+
+Four hurdle family specifications share the identical frozen model bounds
+and exact JSON-native numeric admission. Reject coerced counts, nonfinite
+penalties, boolean numeric impostors and unrepresentable scalar values.
+Direction-screen settings reuse the scalar admission while preserving their
+distinct experiment bounds. Ordinary native settings and hashes are unchanged.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 339 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 286 supported cases without failures, skips or errors.
+All 16 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c1594ad76f9d39388206a387f180096c91c5a661da41076296a8afbcb2fdb00d` |
+| Locked base JUnit | `dc07c2bd205340b6f683f49f750789c23762563f12777f524426dd05cac1dbb1` |
+| Installed base wheel JUnit | `aadb13f4d130fb228158306f364c5435b4f6c4ea27c9fd6280b0f11e9cd61864` |
+| Prior-source regression JUnit | `32d4808f3094d543dd66f04f554701520b5205a7dd833768ce3d28e96d1c0759` |
+| Source distribution | `25fe42c786d3030e9e9ef4883bb0590acc70a563413655ed3bfb8311a1f94299` |
+| Wheel built from source distribution | `fe29d5c39583469f3611f8b8b44c0bd42fd4a1cacb4406a07f688229b1568c89` |

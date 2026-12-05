@@ -32,6 +32,7 @@ from .microstructure_features import (
     validate_microstructure_dataset,
 )
 from .microstructure_outcome_lightgbm import (
+    _finite_spec_number,
     _target_arrays,
     _validate_indexes,
     _validate_weights,
@@ -77,11 +78,16 @@ class DirectionScreenSpec:
             self.num_boost_round,
             self.early_stopping_rounds,
         )
+        numeric = (
+            self.learning_rate,
+            self.feature_fraction,
+            self.bagging_fraction,
+            self.lambda_l1,
+            self.lambda_l2,
+        )
         if (
-            any(
-                isinstance(value, bool) or not isinstance(value, int)
-                for value in integers
-            )
+            any(type(value) is not int for value in integers)
+            or any(not _finite_spec_number(value) for value in numeric)
             or not 0.0 < self.learning_rate <= 0.5
             or not 2 <= self.num_leaves <= 255
             or not 1 <= self.max_depth <= 16
