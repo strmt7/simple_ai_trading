@@ -17,6 +17,8 @@ from typing import Mapping, Sequence
 import numpy as np
 import torch
 
+from .array_contract import _stable_average_ranks
+
 from .impact_absorption_event_calibration import (
     Round74ProbabilityCalibration,
     apply_round74_probability_calibration,
@@ -795,17 +797,15 @@ class Round74EpistemicRiskCoverageMetric:
 
 
 def _average_ranks(values: np.ndarray) -> np.ndarray:
-    order = np.argsort(values, kind="stable")
-    ordered = values[order]
-    ranks = np.empty(len(values), dtype=np.float64)
-    start = 0
-    while start < len(values):
-        stop = start + 1
-        while stop < len(values) and ordered[stop] == ordered[start]:
-            stop += 1
-        ranks[order[start:stop]] = 0.5 * (start + stop - 1) + 1.0
-        start = stop
-    return ranks
+    """Return stable one-based average tie ranks.
+
+    Args:
+        values: One-dimensional numerical array to rank.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    return _stable_average_ranks(values, one_based=True)
 
 
 def _rank_correlation(left: np.ndarray, right: np.ndarray) -> float:

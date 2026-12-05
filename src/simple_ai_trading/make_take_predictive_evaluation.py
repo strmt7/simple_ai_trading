@@ -10,6 +10,8 @@ from typing import Sequence
 
 import numpy as np
 
+from .array_contract import _stable_average_ranks
+
 from .make_take_action_features import MAKE_TAKE_ACTION_NAMES
 from .make_take_payoff_lightgbm import (
     MakeTakePayoffLightGBMArtifact,
@@ -263,17 +265,15 @@ def _pinball(truth: np.ndarray, prediction: np.ndarray, alpha: float) -> float:
 
 
 def _average_ranks(values: np.ndarray) -> np.ndarray:
-    data = np.asarray(values, dtype=np.float64)
-    ordering = np.argsort(data, kind="stable")
-    ranks = np.empty(data.size, dtype=np.float64)
-    position = 0
-    while position < data.size:
-        stop = position + 1
-        while stop < data.size and data[ordering[stop]] == data[ordering[position]]:
-            stop += 1
-        ranks[ordering[position:stop]] = 0.5 * (position + stop - 1)
-        position = stop
-    return ranks
+    """Return stable zero-based average tie ranks.
+
+    Args:
+        values: One-dimensional numerical array to rank.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    return _stable_average_ranks(np.asarray(values, dtype=np.float64))
 
 
 def _spearman(truth: np.ndarray, prediction: np.ndarray) -> float:

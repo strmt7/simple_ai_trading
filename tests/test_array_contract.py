@@ -331,3 +331,34 @@ def test_shared_native_float64_scalar_contract_has_one_implementation():
             isinstance(node, ast.Attribute) and node.attr == "float_info"
             for node in ast.walk(tree)
         ), module
+
+
+@pytest.mark.parametrize("one_based", [False, True])
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.asarray([], dtype=np.float64),
+        np.asarray([8], dtype=np.int64),
+        np.asarray([3, 2, 0, -1, 8], dtype=np.float64),
+        np.asarray([0.0, -0.0, 1.0, -1.0, 1.0, -1.0]),
+        np.asarray([np.nan, np.inf, np.nan, -np.inf, 0.0, np.inf]),
+        np.asarray([2**60, 2**60 + 1, 2**60 - 1], dtype=np.int64),
+        np.asarray([9, 1, 3, 1, 9, 3, 5, 3])[::2],
+        np.ones(50, dtype=np.float32),
+    ],
+)
+def test_shared_average_ranks_preserve_exact_reference(values, one_based):
+    from simple_ai_trading.array_contract import _stable_average_ranks
+
+    order = np.argsort(values, kind="stable")
+    expected = np.empty(values.size, dtype=np.float64)
+    start = 0
+    while start < values.size:
+        end = start + 1
+        while end < values.size and values[order[end]] == values[order[start]]:
+            end += 1
+        expected[order[start:end]] = 0.5 * (start + end - 1) + int(one_based)
+        start = end
+    np.testing.assert_array_equal(
+        _stable_average_ranks(values, one_based=one_based), expected
+    )

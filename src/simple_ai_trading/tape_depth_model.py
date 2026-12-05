@@ -14,6 +14,7 @@ from lightgbm.basic import LightGBMError
 import numpy as np
 
 from .array_contract import (
+    _stable_average_ranks,
     _finite_native_float64_number,
     _millisecond_vector,
     _ordered_millisecond_clock,
@@ -490,17 +491,15 @@ def _train_fixed(
 
 
 def _rank(values: np.ndarray) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float64)
-    order = np.argsort(source, kind="stable")
-    ranks = np.empty(len(source), dtype=np.float64)
-    cursor = 0
-    while cursor < len(order):
-        end = cursor + 1
-        while end < len(order) and source[order[end]] == source[order[cursor]]:
-            end += 1
-        ranks[order[cursor:end]] = (cursor + end - 1) / 2.0
-        cursor = end
-    return ranks
+    """Return stable zero-based average tie ranks.
+
+    Args:
+        values: One-dimensional numerical array to rank.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    return _stable_average_ranks(np.asarray(values, dtype=np.float64))
 
 
 def _correlation(left: np.ndarray, right: np.ndarray) -> float:

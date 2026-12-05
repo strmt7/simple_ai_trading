@@ -11,6 +11,8 @@ from typing import Callable, Mapping
 
 import numpy as np
 
+from .array_contract import _stable_average_ranks
+
 from .depth_stress_screen import (
     benjamini_hochberg_q_values,
     paired_blocked_permutation_test,
@@ -99,17 +101,15 @@ def continuous_loss_rows(
 
 
 def _average_ranks(values: np.ndarray) -> np.ndarray:
-    data = np.asarray(values, dtype=np.float64)
-    order = np.argsort(data, kind="stable")
-    ranks = np.empty(data.size, dtype=np.float64)
-    start = 0
-    while start < len(data):
-        stop = start + 1
-        while stop < len(data) and data[order[stop]] == data[order[start]]:
-            stop += 1
-        ranks[order[start:stop]] = 0.5 * (start + stop - 1) + 1.0
-        start = stop
-    return ranks
+    """Return stable one-based average tie ranks.
+
+    Args:
+        values: One-dimensional numerical array to rank.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    return _stable_average_ranks(np.asarray(values, dtype=np.float64), one_based=True)
 
 
 def spearman_rank_correlation(

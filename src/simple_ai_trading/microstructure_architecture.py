@@ -11,6 +11,8 @@ from typing import Callable, Mapping, Sequence
 import lightgbm as lgb
 import numpy as np
 
+from .array_contract import _stable_average_ranks
+
 from .compute import (
     BackendInfo,
     require_backend,
@@ -583,20 +585,15 @@ def average_label_uniqueness(
 
 
 def _rank(values: np.ndarray) -> np.ndarray:
-    source = np.asarray(values, dtype=np.float64)
-    order = np.argsort(source, kind="stable")
-    ranks = np.empty(len(source), dtype=np.float64)
-    if not source.size:
-        return ranks
-    ordered = source[order]
-    boundaries = np.flatnonzero(ordered[1:] != ordered[:-1]) + 1
-    if boundaries.size == len(source) - 1:
-        ranks[order] = np.arange(len(source), dtype=np.float64)
-        return ranks
-    starts = np.concatenate(([0], boundaries))
-    ends = np.concatenate((boundaries, [len(source)]))
-    ranks[order] = np.repeat((starts + ends - 1) / 2.0, ends - starts)
-    return ranks
+    """Return stable zero-based average tie ranks.
+
+    Args:
+        values: One-dimensional numerical array to rank.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    return _stable_average_ranks(np.asarray(values, dtype=np.float64))
 
 
 def _finite_mean(values: np.ndarray) -> float:

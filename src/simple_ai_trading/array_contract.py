@@ -479,3 +479,37 @@ def _require_finite_values(value: np.ndarray, label: str) -> None:
     ):
         if not np.isfinite(chunk).all():
             raise ValueError(label)
+
+
+def _stable_average_ranks(values: np.ndarray, *, one_based: bool = False) -> np.ndarray:
+    """Return exact stable average ranks for tied values in a native vector.
+
+    Args:
+        values: One-dimensional numerical array in the caller's retained
+            comparison dtype. Equal values, including signed zeros, share
+            their average rank; unequal values retain distinct ranks.
+        one_based: Select the existing one-based convention rather than
+            zero-based positions.
+
+    Returns:
+        Float64 ranks in original input order.
+    """
+    order = np.argsort(values, kind="stable")
+    sorted_values = values[order]
+    ranks = np.empty(values.size, dtype=np.float64)
+    if not values.size:
+        return ranks
+    boundaries = sorted_values[1:] != sorted_values[:-1]
+    offset = int(one_based)
+    if np.all(boundaries):
+        ranks[order] = np.arange(offset, values.size + offset, dtype=np.float64)
+        return ranks
+    starts = np.concatenate(([0], np.flatnonzero(boundaries) + 1))
+    ends = np.empty_like(starts)
+    ends[:-1] = starts[1:]
+    ends[-1] = values.size
+    group_ranks = (starts + ends - 1) / 2.0
+    if one_based:
+        group_ranks += 1.0
+    ranks[order] = np.repeat(group_ranks, ends - starts)
+    return ranks

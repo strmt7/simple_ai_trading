@@ -20,6 +20,7 @@ from .cross_asset_cost_data import (
     role_by_name,
 )
 from .array_contract import (
+    _stable_average_ranks,
     _exact_float64_vector,
     _finite_native_float64_number,
     _real_numeric_array,
@@ -193,21 +194,7 @@ def _rankdata(values: np.ndarray) -> np.ndarray:
     Returns:
         Float64 ranks in original input order, with exact average tie ranks.
     """
-    order = np.argsort(values, kind="mergesort")
-    sorted_values = values[order]
-    ranks = np.empty(values.size, dtype=np.float64)
-    if not values.size:
-        return ranks
-    boundaries = sorted_values[1:] != sorted_values[:-1]
-    if np.all(boundaries):
-        ranks[order] = np.arange(values.size, dtype=np.float64)
-        return ranks
-    starts = np.concatenate(([0], np.flatnonzero(boundaries) + 1))
-    ends = np.empty_like(starts)
-    ends[:-1] = starts[1:]
-    ends[-1] = values.size
-    ranks[order] = np.repeat((starts + ends - 1) / 2.0, ends - starts)
-    return ranks
+    return _stable_average_ranks(values)
 
 
 def _correlation(left: np.ndarray, right: np.ndarray) -> float:
