@@ -8418,3 +8418,28 @@ All 10 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `4994dbd65e261b7cc0ca66f003f986070ef0faed0f5d9b633885b56023dd142e` |
 | Source distribution | `48eeda4cf490777b4f8e2bffc4c667332cbe6628e8f0bcc5f403647c9c9c0064` |
 | Wheel built from source distribution | `fb97990637e29bddbad5d4ef23e1967f8e6ab7c5b97245721d6cb7f74d5387f1` |
+
+## Qualify exact signal decay horizon and ASOF quote clocks
+
+Exact horizon matching and BBO ASOF alignment reject lossy or
+out-of-range clock identities, invalid source order and non-native
+horizon and age settings. Signed integer bounds constrain the query
+range; a quote transaction cannot be later than availability.
+Label uniqueness uses the retained exact future decision clocks
+plus validated execution latency, avoiding arithmetic on unused
+source rows.
+
+The prior source failed 19 of 28 selected regressions. Source passed
+all 60 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 60 supported cases without failures, skips or errors.
+All 16 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8ae46e57039d3e135addf0449c9f4c20596e9e4228f0f59c45aafebb17c42c25` |
+| Locked base JUnit | `be57859a774434d08627c0824b6862ffb6bc65160177c5c0ee9282562ceb4af5` |
+| Installed base wheel JUnit | `d6236b08ef2a87a0bc81de91870719777a54eaf2130db6ff9dff29dbeecccf32` |
+| Prior-source regression JUnit | `72c80e7259cf7e1121fd67bbd72b5dc0844589c4b2cd0fc08ee9c6daaaf765ec` |
+| Source distribution | `0ef21fa67f7fb98e71cdd91938f139802ee3c18e1f3e1eba6bbe71bfac480262` |
+| Wheel built from source distribution | `9d910a8418775c39003aa06c5924e4e88e678908a30bc3ba39e2aa30f2715ddb` |

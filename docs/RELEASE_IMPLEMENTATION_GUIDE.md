@@ -510,6 +510,11 @@ stable rank contract. Repeat exact tie, empty, and constant
 populations and valid integer widths.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-shared-exact-stable-ranks-in-signal-decay-diagnostics)
 
+Require exact native signal-decay horizon, source clocks and
+quote availability evidence. Repeat signed clock bounds, causal
+transaction ordering and exact same-day support.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-exact-signal-decay-horizon-and-asof-quote-clocks)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

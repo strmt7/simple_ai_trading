@@ -791,6 +791,10 @@ Retained prequential fold policies require actual finite real values
 within the threshold domains. Repeat malformed policy records and
 valid boundary checks before row-wise attachment verification.
 
+Require exact native signal-decay horizon, source clocks and
+quote availability evidence. Repeat signed clock bounds, causal
+transaction ordering and exact same-day support.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

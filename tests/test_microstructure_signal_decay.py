@@ -277,3 +277,103 @@ def test_shared_average_ranks_match_exact_stable_tie_reference():
     assert spearman_information_coefficient(np.ones(1), np.ones(1)) is None
     with pytest.raises(ValueError, match="Spearman inputs"):
         spearman_information_coefficient(np.ones(1), np.ones(2))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("decision_time_ms", np.array([0.0, 5000.0])),
+        ("decision_time_ms", np.array([-1, 5000])),
+        ("decision_time_ms", np.array([0, 2**63], dtype=np.uint64)),
+        ("decision_time_ms", np.array([5000, 0])),
+        ("endpoints", np.array([0.5])),
+        ("endpoints", np.array([2**63], dtype=np.uint64)),
+        ("endpoints", np.array([True])),
+        ("endpoints", np.array([], dtype=np.int64)),
+        ("endpoints", np.array([2])),
+        ("horizon_seconds", True),
+        ("horizon_seconds", 1.5),
+        ("horizon_seconds", "5"),
+        ("horizon_seconds", 2**63),
+        ("horizon_seconds", 2**62),
+    ],
+)
+def test_exact_horizon_rejects_lossy_or_unrepresentable_clock_identity(field, value):
+    kwargs = {
+        "decision_time_ms": np.array([0, 5000]),
+        "endpoints": np.array([0]),
+        "horizon_seconds": 5,
+    }
+    with pytest.raises(ValueError, match="exact horizon"):
+        exact_horizon_rows(**(kwargs | {field: value}))
+
+
+def test_exact_horizon_preserves_wide_valid_clocks_and_rejects_source_overflow():
+    source, future, counts = exact_horizon_rows(
+        np.array([0, 5000], dtype=np.uint64),
+        np.array([0], dtype=np.uint16),
+        horizon_seconds=5,
+    )
+    assert source.tolist() == [0] and future.tolist() == [1]
+    assert counts["retained_rows"] == 1
+    with pytest.raises(ValueError, match="exact horizon"):
+        exact_horizon_rows(np.array([2**63 - 2000]), np.array([0]), horizon_seconds=5)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("symbol", True),
+        ("symbol", None),
+        ("symbol", ""),
+        ("arrival_time_ms", np.array([1.0])),
+        ("arrival_time_ms", np.array([-1])),
+        ("arrival_time_ms", np.array([2**63], dtype=np.uint64)),
+        ("arrival_time_ms", np.array([2, 1])),
+        ("arrival_time_ms", np.array([], dtype=np.int64)),
+        ("maximum_quote_age_ms", True),
+        ("maximum_quote_age_ms", 1.5),
+        ("maximum_quote_age_ms", "5"),
+        ("maximum_quote_age_ms", 0),
+    ],
+)
+def test_asof_request_rejects_invalid_native_identity_before_query(field, value):
+    kwargs = {
+        "symbol": "BTCUSDT",
+        "arrival_time_ms": np.array([1]),
+        "maximum_quote_age_ms": 5,
+    }
+    with pytest.raises(ValueError, match="BBO ASOF request"):
+        load_bbo_quotes_asof(None, **(kwargs | {field: value}))
+
+
+def test_asof_rejects_transaction_after_quote_availability_and_bounds_int64():
+    connection = duckdb.connect(":memory:")
+    connection.execute(
+        """
+        CREATE TABLE current_book_ticker_100ms (
+            symbol VARCHAR, bucket_ms BIGINT, close_bid DOUBLE,
+            close_bid_qty DOUBLE, close_ask DOUBLE, close_ask_qty DOUBLE,
+            last_transaction_time_ms BIGINT, available_time_ms BIGINT
+        )
+        """
+    )
+    connection.execute(
+        "INSERT INTO current_book_ticker_100ms VALUES ('BTCUSDT', 1, 99, 10, 100, 10, 5, 4)"
+    )
+
+    class _Warehouse:
+        def connect(self):
+            return connection
+
+    try:
+        quotes = load_bbo_quotes_asof(
+            _Warehouse(),
+            symbol="btcusdt",
+            arrival_time_ms=np.array([0, 10, 2**63 - 1]),
+            maximum_quote_age_ms=2**63 - 1,
+        )
+    finally:
+        connection.close()
+    assert quotes.quote_age_ms.tolist() == [-1, 5, 2**63 - 6]
+    assert not np.any(quotes.valid)

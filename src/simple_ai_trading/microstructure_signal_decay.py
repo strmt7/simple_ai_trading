@@ -9,6 +9,7 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from .microstructure_architecture import (
+    _exact_index_clock_vector,
     _gross_real_vector,
     _rank,
     average_label_uniqueness,
@@ -17,6 +18,7 @@ from .microstructure_features import (
     MicrostructureDataset,
     validate_microstructure_dataset,
 )
+from .microstructure_validation import positive_native_integer
 from .microstructure_warehouse import MicrostructureWarehouse
 
 
@@ -111,17 +113,17 @@ def load_bbo_quotes_asof(
         ValueError: Request contract or returned ordering is invalid.
     """
 
-    timestamps = np.asarray(arrival_time_ms, dtype=np.int64)
-    max_age = int(maximum_quote_age_ms)
-    normalized_symbol = str(symbol).strip().upper()
+    label = "BBO ASOF request contract is invalid"
+    timestamps = _exact_index_clock_vector(arrival_time_ms, label)
+    max_age = positive_native_integer(maximum_quote_age_ms, label)
     if (
-        timestamps.ndim != 1
-        or timestamps.size == 0
-        or np.any(np.diff(timestamps) <= 0)
-        or max_age <= 0
-        or not normalized_symbol
+        not timestamps.size
+        or np.any(timestamps[1:] <= timestamps[:-1])
+        or not isinstance(symbol, str)
+        or not symbol.strip()
     ):
-        raise ValueError("BBO ASOF request contract is invalid")
+        raise ValueError(label)
+    normalized_symbol = symbol.strip().upper()
     connection = warehouse.connect()
     relation_name = "_signal_decay_quote_requests"
     request = {
@@ -162,8 +164,8 @@ def load_bbo_quotes_asof(
             """,
             [
                 normalized_symbol,
-                int(timestamps[0]) - max_age - 1_000,
-                int(timestamps[-1]) + 1_000,
+                max(0, int(timestamps[0]) - max_age - 1_000),
+                min(np.iinfo(np.int64).max, int(timestamps[-1]) + 1_000),
             ],
         ).fetchnumpy()
     finally:
@@ -177,10 +179,13 @@ def load_bbo_quotes_asof(
     ask_qty = _filled_float(values["ask_qty"])
     if not np.array_equal(returned, timestamps):
         raise ValueError("BBO ASOF query changed request ordering")
-    age = np.where(transaction >= 0, timestamps - transaction, -1)
+    age = np.full(len(timestamps), -1, dtype=np.int64)
+    np.subtract(timestamps, transaction, out=age, where=transaction >= 0)
     valid = (
         (available >= 0)
         & (available <= timestamps)
+        & (transaction <= available)
+        & (transaction >= 0)
         & (age >= 0)
         & (age <= max_age)
         & np.isfinite(bid)
@@ -225,21 +230,19 @@ def exact_horizon_rows(
         ValueError: Input clocks, indexes or horizon contract is invalid.
     """
 
-    times = np.asarray(decision_time_ms, dtype=np.int64)
-    source = np.asarray(endpoints, dtype=np.int64)
-    horizon = int(horizon_seconds)
+    label = "exact horizon input contract is invalid"
+    times = _exact_index_clock_vector(decision_time_ms, label)
+    source = _exact_index_clock_vector(endpoints, label)
+    horizon = positive_native_integer(horizon_seconds, label) * 1_000
     if (
-        times.ndim != 1
-        or source.ndim != 1
-        or source.size == 0
-        or np.any(np.diff(times) <= 0)
-        or np.any(np.diff(source) <= 0)
-        or source[0] < 0
+        not source.size
         or source[-1] >= len(times)
-        or horizon <= 0
+        or np.any(times[1:] <= times[:-1])
+        or np.any(source[1:] <= source[:-1])
+        or horizon > np.iinfo(np.int64).max - int(times[source[-1]])
     ):
-        raise ValueError("exact horizon input contract is invalid")
-    target_times = times[source] + horizon * 1_000
+        raise ValueError(label)
+    target_times = times[source] + horizon
     positions = np.searchsorted(times, target_times)
     in_bounds = positions < len(times)
     exact = np.zeros(len(source), dtype=bool)
@@ -447,10 +450,9 @@ def build_horizon_path(
         zero_short_net[zero_valid] = short_net
         zero_long_liquid[zero_valid] = long_liquid
         zero_short_liquid[zero_valid] = short_liquid
-    target_exit = (
-        np.asarray(dataset.decision_time_ms, dtype=np.int64)
-        + int(horizon_seconds) * 1_000
-        + int(dataset.total_latency_ms)
+    target_exit = np.full(dataset.rows, -1, dtype=np.int64)
+    target_exit[source] = (
+        future_times.astype(np.int64, copy=False) + dataset.total_latency_ms
     )
     weights = average_label_uniqueness(
         dataset.decision_time_ms,
