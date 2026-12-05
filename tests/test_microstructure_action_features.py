@@ -138,3 +138,37 @@ def test_action_signed_column_registry_is_complete_and_immutable():
     assert indexes.size > 0 and not indexes.flags.writeable
     with pytest.raises(RuntimeError, match="signed contract"):
         _registered_signed_indexes(())
+
+
+def test_action_feature_broadcast_preserves_exact_signed_zero_and_subnormal_bytes():
+    from simple_ai_trading.microstructure_action_features import _SIGNED_FEATURES
+
+    source = np.resize(
+        np.array(
+            [
+                0.0,
+                -0.0,
+                np.nextafter(np.float32(0), np.float32(1)),
+                np.float32(-1e-37),
+                1.0,
+                -1.0,
+            ],
+            dtype=np.float32,
+        ),
+        (8, len(MICROSTRUCTURE_FEATURE_NAMES)),
+    )
+    signed = [
+        i
+        for i, name in enumerate(MICROSTRUCTURE_FEATURE_NAMES)
+        if name in _SIGNED_FEATURES
+    ]
+    bid = MICROSTRUCTURE_FEATURE_NAMES.index("log_bid_l1_depth_quote")
+    ask = MICROSTRUCTURE_FEATURE_NAMES.index("log_ask_l1_depth_quote")
+    expected = source.copy()
+    expected[:, signed] *= -1.0
+    expected[:, bid] = source[:, ask]
+    expected[:, ask] = source[:, bid]
+    mirror = mirror_microstructure_direction(source)
+    paired = build_action_conditional_features(source)
+    assert mirror.tobytes() == expected.tobytes() == paired.features[1::2].tobytes()
+    assert paired.features[0::2].tobytes() == source.tobytes()

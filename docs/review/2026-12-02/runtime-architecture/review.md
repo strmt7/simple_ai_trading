@@ -8939,3 +8939,29 @@ All 20 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `87f47bd6fe2811fd46aea9603139c85a50b92c0bd5f440c74511d660d02e6598` |
 | Source distribution | `36e05d16b9d92bf7c00925600c785f4c8c86f274ad2639d3d1bef03d0ed17eb6` |
 | Wheel built from source distribution | `15a50d6d860b0b5c886f4c5f2f723acec91f0f4aa3a6af0b12d5359ab483740a` |
+
+## Broadcast signed action features without indexed copies
+
+Use a frozen float32 multiplier vector and in-place broadcast to mirror
+action features. Ordinary values, signed zero and subnormal outputs match
+byte for byte. On synthetic 32-row inputs median runtime was 0.032 to 0.026 ms
+with peak allocation rising from 51,912 to 69,632 bytes. On 10,000 rows median
+runtime was 3.601 to 2.786 ms and peak allocation fell from 14,983,808 to
+12,894,224 bytes. These are local synthetic measurements, not model results.
+
+The preceding implementation also passed the selected exact parity regression. Source passed
+all 209 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 209 supported cases without failures, skips or errors.
+All 4 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `37b31d8a487480baa17b6c0f3602144ac3e0ffccfb37e7d00a7a9237c2def87c` |
+| Locked base JUnit | `3f38072c7fd8d0af2d4db33cc041c4be474803869bc7e0fffcc3d8aa48df60ff` |
+| Installed base wheel JUnit | `b8ca1ee2b7419b510ee4b0fcd44035aae2d84d438e167ed02e366729d20074fb` |
+| Prior-source regression JUnit | `e148b1d6a24046af0915cc1acc070f9ab5b9760e0f75ccb76c88be00a8fb00ad` |
+| Source distribution | `adc0d3082d3840aa5501c2577207cff60a171fdd3e2ba82382ec9d63a15bee8e` |
+| Wheel built from source distribution | `eea4d56978446b921bf6ac87a5868d6aa26ccc34adf6b822f27bf0844cf98da3` |
+| Exact result and local cost comparison | `753cb34842826e66d6285cdbbe014aabb2e4025b840de51ef67e319bd0edbf2d` |

@@ -594,6 +594,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Bind shared action ensemble authority and agreement.** Shared action ensemble and consumer contracts bind member counts, endpoint identity, explicitly false authority flags, typed bounded agreement ratios, nonnegative standard deviations and consensus consistency. Consumer policy revalidates evidence and rejects nonfinite advantage strength. Source-only cases additionally exercise optional model runner dependencies.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-shared-action-ensemble-authority-and-agreement)
 
+**Broadcast signed action features without indexed copies.** Use a frozen float32 multiplier vector and in-place broadcast to mirror action features. Ordinary values, signed zero and subnormal outputs match byte for byte. On synthetic 32-row inputs median runtime was 0.032 to 0.026 ms with peak allocation rising from 51,912 to 69,632 bytes. On 10,000 rows median runtime was 3.601 to 2.786 ms and peak allocation fell from 14,983,808 to 12,894,224 bytes. These are local synthetic measurements, not model results.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#broadcast-signed-action-features-without-indexed-copies)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

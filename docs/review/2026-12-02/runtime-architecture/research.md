@@ -838,3 +838,11 @@ and the half credit for tied ordering. Independent class-weight
 scaling changes both numerator and denominator by the same
 factor, so the fallback retains the mathematical AUC.
 [Weighted ROC AUC reference](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html)
+
+## NumPy array temporaries, reviewed 2026-12-05
+
+The current official NumPy broadcasting guide explains that broadcasting can
+avoid replicated inputs, but high-dimensional intermediate arrays may still
+increase memory cost. Prefer measured exact-output transformations and retain
+only the necessary intermediate state.
+[NumPy broadcasting guide](https://numpy.org/doc/stable/user/basics.broadcasting.html)

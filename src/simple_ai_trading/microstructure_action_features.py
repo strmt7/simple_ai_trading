@@ -88,6 +88,9 @@ def _registered_signed_indexes(names: Sequence[str]) -> np.ndarray:
 
 
 _SIGNED_INDEXES = _registered_signed_indexes(MICROSTRUCTURE_FEATURE_NAMES)
+_DIRECTION_MULTIPLIERS = np.ones(len(MICROSTRUCTURE_FEATURE_NAMES), dtype=np.float32)
+_DIRECTION_MULTIPLIERS[_SIGNED_INDEXES] = -1.0
+_DIRECTION_MULTIPLIERS.flags.writeable = False
 _BID_INDEX = MICROSTRUCTURE_FEATURE_NAMES.index(_BID_DEPTH_FEATURE)
 _ASK_INDEX = MICROSTRUCTURE_FEATURE_NAMES.index(_ASK_DEPTH_FEATURE)
 
@@ -189,7 +192,7 @@ def _validate_source_features(
 
 
 def _mirror_feature_columns(values: np.ndarray, output: np.ndarray) -> None:
-    output[:, _SIGNED_INDEXES] *= -1.0
+    output *= _DIRECTION_MULTIPLIERS
     output[:, _BID_INDEX] = values[:, _ASK_INDEX]
     output[:, _ASK_INDEX] = values[:, _BID_INDEX]
 
