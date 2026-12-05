@@ -8711,3 +8711,36 @@ All 15 changed executable application lines had coverage, and all
 | Source distribution | `41faad4f811b094f589f9fe85d0d24a58e4d190d7321f4a2d53dcf23042850e8` |
 | Wheel built from source distribution | `96e78975393b4a9d6de14b37b7137f86e2a73de71ca9250b6e0cd4c33947b3e7` |
 | Exact result and local cost comparison | `0603504d6915c4bd7d4bf24c6a2f38c161fac0a3c48a4a74e1ddbb5a39a69ed6` |
+
+## Share stable linear liquidity participation arithmetic
+
+Dataset construction and horizon diagnostics share the linear L1
+participation formula. Ordinary float64 division order remains
+unchanged. The scaled exponent fallback preserves a representable
+final ratio when the intermediate order quantity underflows or
+overflows. A tiny underflowed order cannot manufacture liquidity
+eligibility at its declared positive participation limit.
+
+The initial broader source scope passed 1,466 of 1,468 cases with
+two unavailable DirectML skips; the subsequent exact focused
+scope adds the actual offline warehouse builder and direct invalid
+participation settings. A redundant broader rerun was interrupted
+during a LightGBM fit while the independent full checkpoint was
+running; its partial receipt is not a successful qualification.
+
+The prior source failed 7 of 10 selected regressions. Source passed
+all 403 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 403 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `03e8ae7fb624646e469bafdba0fc7e898d71e70b8755e0e9c60af487a07a5257` |
+| Locked base JUnit | `df23966c7ccbff7febdad5d8fc837266aca6dacd58f87712b366679dd1c90160` |
+| Installed base wheel JUnit | `f8a5630fc145da6d96a051d2c53c4f3c8014ea002109eb0ae7424c3d3c629068` |
+| Prior-source regression JUnit | `f40cd7373929045c24429cbb9832c71e6a0b401a1d6f8672605a9bcaddc23f66` |
+| Source distribution | `5210920823a5e64543ecd9549b6b190406e913eee741c06f65945d1a755c0317` |
+| Wheel built from source distribution | `1c687581d12c7ad03a8a68242693ce16939f75d0f34964c5f7715664800059b3` |
+| Initial broader source JUnit | `b879ede2f6d83b5c06fb3351e84a3742011d831a74fcbe002afdfb22e178814e` |

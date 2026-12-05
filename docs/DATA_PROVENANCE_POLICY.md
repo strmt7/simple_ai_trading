@@ -819,6 +819,10 @@ Placebo AUC uses the shared bounded weighted grouping calculation.
 Repeat equivalent normal and extreme class weights, deterministic
 permutations and the actual AUC domain.
 
+Share stable L1 participation calculation across dataset and
+horizon research paths. Repeat extreme intermediate quantities,
+representable final ratios and ordinary exact source parity.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

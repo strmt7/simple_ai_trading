@@ -20,6 +20,7 @@ from .microstructure_features import (
     MicrostructureDataset,
     _dataset_real_scalar,
     _linear_cross_spread_cash_returns_bps,
+    _linear_l1_participation,
     validate_microstructure_dataset,
 )
 from .microstructure_validation import (
@@ -314,19 +315,16 @@ def _liquidity_eligibility(
     reference_order_notional_quote: float,
     maximum_l1_participation: float,
 ) -> tuple[np.ndarray, np.ndarray]:
-    notional = float(reference_order_notional_quote)
-    limit = float(maximum_l1_participation)
-    if not math.isfinite(notional) or notional <= 0.0 or not 0.0 < limit <= 1.0:
-        raise ValueError("L1 participation contract is invalid")
-    long_qty = notional / entry_ask
-    short_qty = notional / entry_bid
-    long_participation = np.maximum(
-        long_qty / entry_ask_qty,
-        long_qty / exit_bid_qty,
+    label = "L1 participation contract is invalid"
+    notional = _dataset_real_scalar(reference_order_notional_quote, label)
+    limit = _dataset_real_scalar(maximum_l1_participation, label)
+    if notional <= 0.0 or not 0.0 < limit <= 1.0:
+        raise ValueError(label)
+    long_participation = _linear_l1_participation(
+        notional, entry_ask, entry_ask_qty, exit_bid_qty
     )
-    short_participation = np.maximum(
-        short_qty / entry_bid_qty,
-        short_qty / exit_ask_qty,
+    short_participation = _linear_l1_participation(
+        notional, entry_bid, entry_bid_qty, exit_ask_qty
     )
     return long_participation <= limit, short_participation <= limit
 

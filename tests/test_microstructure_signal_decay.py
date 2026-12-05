@@ -879,3 +879,85 @@ def test_nonoverlap_rejects_invalid_exact_path_clocks_and_horizon():
         chronological_nonoverlapping_mask(
             replace(path, decision_time_ms=path.decision_time_ms.astype(float))
         )
+
+
+@pytest.mark.parametrize(
+    ("notional", "price", "qty", "expected"),
+    [
+        (1e-200, 1e200, 1e-200, 1e-200),
+        (1e200, 1e-200, 1e200, 1e200),
+        (1e-300, 1e300, 1e300, 0.0),
+        (1e300, 1e-300, 1e-300, np.inf),
+    ],
+)
+def test_shared_l1_participation_preserves_representable_final_ratio(
+    notional, price, qty, expected
+):
+    from simple_ai_trading.microstructure_features import _linear_l1_participation
+
+    with np.errstate(all="raise"):
+        result = _linear_l1_participation(
+            notional, np.array([price]), np.array([qty]), np.array([qty])
+        )[0]
+    if np.isinf(expected):
+        assert np.isinf(result)
+    elif expected == 0:
+        assert result == 0
+    else:
+        assert result == pytest.approx(expected, rel=1e-14, abs=0)
+
+
+def test_shared_l1_participation_preserves_ordinary_division_order():
+    from simple_ai_trading.microstructure_features import _linear_l1_participation
+
+    price = np.array([100.0, 110.0])
+    entry_qty = np.array([2.0, 4.0])
+    exit_qty = np.array([3.0, 3.0])
+    expected = np.maximum((1000 / price) / entry_qty, (1000 / price) / exit_qty)
+    np.testing.assert_array_equal(
+        _linear_l1_participation(1000, price, entry_qty, exit_qty), expected
+    )
+
+
+def test_horizon_path_does_not_mark_underflowed_order_quantity_as_liquid():
+    dataset = _dataset(rows=3)
+    bid = np.full(3, 1e200)
+    ask = np.nextafter(bid, np.inf)
+    qty = np.full(3, 1e-200)
+    changed = replace(
+        dataset,
+        reference_order_notional_quote=1e-200,
+        max_l1_participation=1e-201,
+        entry_bid_price=bid,
+        entry_ask_price=ask,
+        entry_bid_qty=qty,
+        entry_ask_qty=qty,
+    )
+    with np.errstate(all="raise"):
+        path = build_horizon_path(
+            changed, np.array([0, 1]), _zero_latency_quotes(changed), horizon_seconds=5
+        )
+    assert not np.any(path.delayed_long_liquidity_eligible)
+    assert not np.any(path.delayed_short_liquidity_eligible)
+    assert not np.any(path.zero_latency_long_liquidity_eligible)
+    assert not np.any(path.zero_latency_short_liquidity_eligible)
+
+
+@pytest.mark.parametrize(
+    "notional,limit", [(0.0, 0.1), (1.0, 0.0), (1.0, 1.1), (True, 0.1)]
+)
+def test_shared_l1_eligibility_qualifies_actual_positive_settings(notional, limit):
+    from simple_ai_trading.microstructure_signal_decay import _liquidity_eligibility
+
+    values = np.ones(1)
+    with pytest.raises(ValueError, match="L1 participation"):
+        _liquidity_eligibility(
+            values,
+            values,
+            values,
+            values,
+            values,
+            values,
+            reference_order_notional_quote=notional,
+            maximum_l1_participation=limit,
+        )

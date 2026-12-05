@@ -561,6 +561,11 @@ Repeat exact mask parity for dense, sparse and very wide horizons,
 and retain source-bound local cost evidence.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#search-exact-chronological-nonoverlap-event-boundaries)
 
+Share stable L1 participation calculation across dataset and
+horizon research paths. Repeat extreme intermediate quantities,
+representable final ratios and ordinary exact source parity.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-stable-linear-liquidity-participation-arithmetic)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

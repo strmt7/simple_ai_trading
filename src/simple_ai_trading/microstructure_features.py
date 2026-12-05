@@ -1157,15 +1157,11 @@ def build_executable_microstructure_dataset(
         fixed_exit_ask,
         execution_cost_bps_per_side=fee + additional_slippage,
     )
-    long_order_qty = reference_notional / entry_ask
-    short_order_qty = reference_notional / entry_bid
-    long_participation = np.maximum(
-        long_order_qty / entry_ask_qty,
-        long_order_qty / exit_bid_qty,
+    long_participation = _linear_l1_participation(
+        reference_notional, entry_ask, entry_ask_qty, exit_bid_qty
     )
-    short_participation = np.maximum(
-        short_order_qty / entry_bid_qty,
-        short_order_qty / exit_ask_qty,
+    short_participation = _linear_l1_participation(
+        reference_notional, entry_bid, entry_bid_qty, exit_ask_qty
     )
     dataset = MicrostructureDataset(
         symbol=normalized_symbol,
@@ -1422,6 +1418,41 @@ class PathTargetEvidence:
     short_ambiguous_count: int
     long_mean_holding_seconds: float
     short_mean_holding_seconds: float
+
+
+def _linear_l1_participation(
+    notional: float,
+    entry_price: np.ndarray,
+    entry_qty: np.ndarray,
+    exit_qty: np.ndarray,
+) -> np.ndarray:
+    # Preserve ordinary float64 division order. The fallback avoids a
+    # nonrepresentable intermediate order quantity when the final
+    # participation is representable.
+    entry_price = np.asarray(entry_price, dtype=np.float64)
+    entry_qty = np.asarray(entry_qty, dtype=np.float64)
+    exit_qty = np.asarray(exit_qty, dtype=np.float64)
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        order_qty = notional / entry_price
+        result = np.maximum(order_qty / entry_qty, order_qty / exit_qty)
+        tiny = np.finfo(np.float64).tiny
+        unstable = (
+            ~np.isfinite(order_qty)
+            | (order_qty < tiny)
+            | ~np.isfinite(result)
+            | (result < tiny)
+        )
+        if np.any(unstable):
+            fraction, exponent = math.frexp(notional)
+            price_fraction, price_exponent = np.frexp(entry_price[unstable])
+            qty_fraction, qty_exponent = np.frexp(
+                np.minimum(entry_qty[unstable], exit_qty[unstable])
+            )
+            result[unstable] = np.ldexp(
+                fraction / (price_fraction * qty_fraction),
+                exponent - price_exponent - qty_exponent,
+            )
+    return result
 
 
 def _linear_cross_spread_cash_returns_bps(
