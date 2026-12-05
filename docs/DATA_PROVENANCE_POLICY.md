@@ -547,6 +547,12 @@ success. Configuration publication and later connection validation are
 separate outcomes.
 [Connection and preparation verification](review/2026-12-02/runtime-architecture/review.md#qualify-local-configuration-and-connection-observations-before-success)
 
+Entry-risk decisions retain exact admitted counts and the same normalized
+amounts used by the gate. Unusable numeric evidence is null, not a
+fabricated zero or nonstandard NaN. Missing optional regime confidence
+remains distinguishable from an observed zero.
+[Risk observation verification](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

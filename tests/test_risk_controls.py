@@ -501,3 +501,154 @@ def test_entry_risk_decision_explains_each_block() -> None:
         assert decision.allowed is False
         assert decision.code == code
         assert decision.asdict()["metrics"]
+
+
+def _entry_inputs(**updates):
+    return {
+        "direction": 1,
+        "position_side": 0,
+        "max_open_positions": 1,
+        "max_daily_trades": 2,
+        "daily_trade_count": 0,
+        "cash": 1000.0,
+        "price": 50_000.0,
+        "drawdown": 0.0,
+        "drawdown_limit": 0.2,
+        **updates,
+    }
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "direction",
+        "position_side",
+        "max_open_positions",
+        "max_daily_trades",
+        "daily_trade_count",
+        "consecutive_losses",
+        "max_consecutive_losses",
+        "network_errors",
+        "max_network_errors",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 0.5, float("nan"), float("inf"), object()])
+def test_entry_gate_invalid_exact_count_returns_typed_block(field, value):
+    import json
+
+    decision = assess_entry_risk(**_entry_inputs(**{field: value}))
+    assert not decision.allowed
+    assert decision.code == "invalid_count"
+    assert decision.metrics[field] is None
+    assert (
+        json.loads(json.dumps(decision.asdict(), allow_nan=False))["metrics"][field]
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "max_open_positions",
+        "max_daily_trades",
+        "daily_trade_count",
+        "consecutive_losses",
+        "max_consecutive_losses",
+        "network_errors",
+        "max_network_errors",
+    ],
+)
+def test_negative_count_is_not_a_disabled_limit(field):
+    decision = assess_entry_risk(**_entry_inputs(**{field: -1}))
+    assert not decision.allowed
+    assert decision.code == "invalid_count"
+
+
+@pytest.mark.parametrize("field", ["direction", "position_side"])
+@pytest.mark.parametrize("value", [-2, 2])
+def test_direction_domain_is_explicit(field, value):
+    decision = assess_entry_risk(**_entry_inputs(**{field: value}))
+    assert not decision.allowed
+    assert decision.code == "invalid_direction"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "cash",
+        "price",
+        "drawdown",
+        "drawdown_limit",
+        "daily_loss",
+        "daily_loss_limit",
+        "session_loss",
+        "session_loss_limit",
+        "regime_unpredictability_score",
+        "max_regime_unpredictability",
+    ],
+)
+@pytest.mark.parametrize("value", [True, float("nan"), float("inf"), object()])
+def test_invalid_risk_amount_is_null_and_blocked(field, value):
+    import json
+
+    decision = assess_entry_risk(**_entry_inputs(**{field: value}))
+    assert not decision.allowed
+    assert decision.code == "nonfinite"
+    assert decision.metrics[field] is None
+    json.dumps(decision.asdict(), allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "field", ["drawdown_limit", "daily_loss_limit", "session_loss_limit"]
+)
+def test_negative_loss_limit_is_not_a_disabled_gate(field):
+    decision = assess_entry_risk(**_entry_inputs(**{field: -0.1}))
+    assert not decision.allowed
+    assert decision.code == "invalid_limit"
+
+
+@pytest.mark.parametrize("field", ["recovery_pending", "regime_cooldown_active"])
+def test_invalid_state_flag_is_not_coerced(field):
+    decision = assess_entry_risk(**_entry_inputs(**{field: "false"}))
+    assert not decision.allowed
+    assert decision.code == "invalid_flag"
+    assert decision.metrics[field] is None
+
+
+def test_gate_compares_the_same_normalized_values_it_reports():
+    decision = assess_entry_risk(
+        **_entry_inputs(direction="0", cash="1000", price="50000")
+    )
+    assert decision.code == "no_signal"
+    assert decision.metrics["direction"] == 0
+    assert decision.metrics["cash"] == 1000.0
+    decision = assess_entry_risk(**_entry_inputs(cash="0"))
+    assert decision.code == "cash"
+    exact = 9_007_199_254_740_993
+    decision = assess_entry_risk(
+        **_entry_inputs(max_daily_trades=exact, daily_trade_count=exact)
+    )
+    assert decision.code == "trade_cap"
+    assert decision.metrics["daily_trade_count"] == exact
+
+
+def test_optional_unobserved_regime_confidence_remains_null():
+    import json
+
+    decision = assess_entry_risk(**_entry_inputs())
+    assert decision.allowed
+    assert decision.metrics["regime_confidence"] is None
+    assert json.loads(json.dumps(decision.asdict(), allow_nan=False))["allowed"] is True
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"severe_floor": float("nan")},
+        {"severe_margin": float("inf")},
+        {"severe_floor": True},
+        {"severe_margin": object()},
+    ],
+)
+def test_invalid_cooldown_threshold_retains_conservative_wait(kwargs):
+    assert regime_unpredictability_requires_cooldown(0.2, 0.6, **kwargs) is True

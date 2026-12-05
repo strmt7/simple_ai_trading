@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Typed entry-risk evidence](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
+  rejects malformed counts, directions, limits and flags, and writes
+  unavailable metrics as null. Valid entry gates and stop-sized risk
+  formulas retain their established behavior.
 - [Local connection and preparation plan](review/2026-12-02/runtime-architecture/review.md#qualify-local-configuration-and-connection-observations-before-success)
   isolates local configuration, validates exact connection clocks, and
   rejects an invalid preparation plan or aliased outputs before loading

@@ -161,6 +161,13 @@ failure using disposable profiles and fake adapters. Keep actual
 account selection and numerical qualification separate.
 [Connection and preparation evidence](review/2026-12-02/runtime-architecture/review.md#combined-local-connection-and-preparation-candidate-verification)
 
+The entry-risk contract qualifies exact counts and finite observations
+before applying existing gate priorities. Repeat invalid direction,
+nonfinite evidence, negative limits and unavailable optional regime
+confidence through the local risk and paper-replay workflows.
+Do not interpret a local allowed result as venue or economic acceptance.
+[Typed risk candidate verification](review/2026-12-02/runtime-architecture/review.md#typed-entry-risk-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

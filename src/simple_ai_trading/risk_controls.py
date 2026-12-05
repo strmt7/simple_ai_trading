@@ -7,13 +7,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
-from .types import RuntimeConfig, StrategyConfig
+from .types import RuntimeConfig, StrategyConfig, parse_configuration_integer
 from .assets import MAX_AUTONOMOUS_LEVERAGE
 from .execution_simulation import execution_assumptions_from_strategy
 
 
 @dataclass(frozen=True)
 class RiskCheck:
+    """One local policy check with optional observed metric and bound."""
+
     status: str
     label: str
     detail: str
@@ -21,11 +23,18 @@ class RiskCheck:
     limit: float | int | str | None = None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained observation fields.
+
+        Returns:
+            A fresh mapping of the check or decision and its evidence.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class RiskPolicyReport:
+    """Ordered configuration checks and estimated exposure under the selected mode."""
+
     checks: tuple[RiskCheck, ...]
     effective_dry_run: bool
     leverage: float
@@ -34,17 +43,37 @@ class RiskPolicyReport:
 
     @property
     def allowed(self) -> bool:
+        """Determine whether any selected check blocks the configured mode.
+
+        Returns:
+            True only when no check has status block.
+        """
         return all(check.status != "block" for check in self.checks)
 
     @property
     def warning_count(self) -> int:
+        """Count warning checks in this report.
+
+        Returns:
+            Number of checks with status warn.
+        """
         return sum(1 for check in self.checks if check.status == "warn")
 
     @property
     def block_count(self) -> int:
+        """Count blocking checks in this report.
+
+        Returns:
+            Number of checks with status block.
+        """
         return sum(1 for check in self.checks if check.status == "block")
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the checks and their derived report-level counts.
+
+        Returns:
+            A fresh mapping containing the ordered checks and admission result.
+        """
         payload = asdict(self)
         payload["allowed"] = self.allowed
         payload["warning_count"] = self.warning_count
@@ -54,12 +83,19 @@ class RiskPolicyReport:
 
 @dataclass(frozen=True)
 class EntryRiskDecision:
+    """A local entry decision and the normalized evidence used to reach it."""
+
     allowed: bool
     code: str
     detail: str
     metrics: dict[str, object]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained observation fields.
+
+        Returns:
+            A fresh mapping of the check or decision and its evidence.
+        """
         return asdict(self)
 
 
@@ -120,11 +156,19 @@ def market_regime_unpredictability(
     This intentionally uses only point-in-time regime evidence. It is a risk
     gate, not a predictive alpha model: high values mean the market state is too
     noisy, under-separated, or data-poor for a fresh autonomous entry.
+
+    Args:
+        regime: Current point-in-time regime label, or None when unavailable.
+        confidence: Regime confidence on the normalized 0-1 scale.
+        notes: Optional observations about separation and data availability.
+
+    Returns:
+        A normalized unpredictability score; larger values indicate waiting.
     """
 
     name = str(regime or "").strip().lower()
-    conf = _metric_float(confidence)
-    if not math.isfinite(conf):
+    conf = _risk_metric(confidence)
+    if conf is None:
         conf = 0.0
     conf = max(0.0, min(1.0, conf))
     note_set = {str(note).strip().lower() for note in (notes or ())}
@@ -164,17 +208,30 @@ def regime_unpredictability_requires_cooldown(
     the next hour of second-level day-trading candidates unless the market state
     is severely disorderly or data-poor.  This keeps cooldowns as a capital
     protection tool instead of turning noisy short windows into a no-trade mode.
+
+    Args:
+        score: Current normalized regime unpredictability.
+        limit: Configured entry limit on the same scale.
+        severe_floor: Minimum severity for beginning a cooldown.
+        severe_margin: Additional severity above the configured limit.
+
+    Returns:
+        True when severity reaches the threshold or a required value is invalid.
     """
 
-    regime_score = _metric_float(score)
-    regime_limit = _metric_float(limit)
-    if not math.isfinite(regime_score) or not math.isfinite(regime_limit):
+    values = (score, limit, severe_floor, severe_margin)
+    if any(isinstance(value, bool) for value in values):
+        return True
+    regime_score, regime_limit, floor, margin = map(_metric_float, values)
+    if not all(
+        math.isfinite(value) for value in (regime_score, regime_limit, floor, margin)
+    ):
         return True
     regime_score = max(0.0, min(1.0, regime_score))
     regime_limit = max(0.0, min(1.0, regime_limit))
     threshold = max(
-        max(0.0, min(1.0, float(severe_floor))),
-        min(1.0, regime_limit + max(0.0, float(severe_margin))),
+        max(0.0, min(1.0, floor)),
+        min(1.0, regime_limit + max(0.0, margin)),
     )
     return regime_score >= threshold
 
@@ -185,7 +242,16 @@ def stop_loss_sized_notional_pct(
     *,
     leverage: float | None = None,
 ) -> float:
-    """Return gross notional exposure as an equity percentage from stop-loss risk."""
+    """Calculate gross notional exposure under the configured stop-sized risk.
+
+    Args:
+        strategy: Risk budget, stop distance, execution costs and allocation bounds.
+        market_type: Spot or futures; only futures uses effective leverage.
+        leverage: Optional leverage override, bounded by the existing hard cap.
+
+    Returns:
+        Nonnegative gross notional as a fraction of equity, after all caps.
+    """
 
     effective_leverage = _effective_leverage(strategy, market_type, leverage)
     risk_budget_pct = max(0.0, _finite(strategy.risk_per_trade))
@@ -217,7 +283,15 @@ def stop_loss_sized_notional_pct(
 
 
 def stop_loss_effective_loss_pct(strategy: StrategyConfig) -> float:
-    """Return estimated equity loss per dollar notional when a stop is hit."""
+    """Estimate the loss fraction per unit of gross notional at a stop.
+
+    Args:
+        strategy: Stop distance and existing fee and execution-cost assumptions.
+
+    Returns:
+        Nonnegative stop distance plus both taker fees and adverse exit cost.
+        This is an estimate, not a guarantee of executable loss.
+    """
 
     stop_loss_pct = max(0.0, _finite(strategy.stop_loss_pct))
     fee_rate = max(0.0, _finite(strategy.taker_fee_bps)) / 10_000.0
@@ -251,7 +325,29 @@ def build_risk_policy_report(
     min_live_coverage_ratio: float = 0.995,
     max_live_gap_count: int = 0,
 ) -> RiskPolicyReport:
-    """Return deterministic local risk checks without network access."""
+    """Build deterministic local risk checks without network access.
+
+    Args:
+        runtime: Selected local market, environment, symbols and managed balance.
+        strategy: Selected risk and execution settings.
+        effective_dry_run: Optional explicit paper/order mode override.
+        leverage: Optional effective leverage request.
+        model_path: Optional local saved model evidence artifact.
+        require_model_candidate_search: Require retained candidate-selection evidence.
+        require_accelerator_evidence: Existing model evidence requirement.
+        require_live_data_evidence: Require retained chronological market evidence.
+        require_microstructure_evidence: Require retained execution observations.
+        expected_symbol: Expected model symbol when explicitly selected.
+        expected_market_type: Expected model market when explicitly selected.
+        expected_interval: Expected model candle interval when explicitly selected.
+        min_live_data_years: Required chronological market evidence span in years.
+        min_live_coverage_ratio: Required coverage as a fraction from zero to one.
+        max_live_gap_count: Maximum admitted gap count in retained evidence.
+
+    Returns:
+        Ordered local policy checks, effective leverage and estimated risk exposure.
+        A passing local report does not establish venue or economic acceptance.
+    """
 
     dry_run = bool(runtime.dry_run if effective_dry_run is None else effective_dry_run)
     effective_leverage = _effective_leverage(strategy, runtime.market_type, leverage)
@@ -633,6 +729,13 @@ def build_risk_policy_report(
     )
 
 
+def _risk_metric(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    parsed = _metric_float(value)
+    return parsed if math.isfinite(parsed) else None
+
+
 def assess_entry_risk(
     *,
     direction: int,
@@ -660,88 +763,225 @@ def assess_entry_risk(
     max_regime_unpredictability: float = 1.0,
     regime_cooldown_active: bool = False,
 ) -> EntryRiskDecision:
+    """Qualify one potential entry from typed point-in-time observations.
+
+    Args:
+        direction: Proposed side, -1 for short, zero for none, one for long.
+        position_side: Current side using the same three-value convention.
+        max_open_positions: Configured local opening capacity; zero disables entry.
+        max_daily_trades: Daily trade cap; zero disables this cap.
+        daily_trade_count: Observed number of trades during the current UTC day.
+        cash: Available managed quote-asset amount.
+        price: Observed positive market price in quote units per base unit.
+        drawdown: Current equity drawdown fraction.
+        drawdown_limit: Maximum drawdown fraction; zero disables this check.
+        daily_loss: Current daily loss fraction.
+        daily_loss_limit: Daily loss budget fraction; zero disables this check.
+        session_loss: Current session loss fraction.
+        session_loss_limit: Session loss budget fraction; zero disables this check.
+        consecutive_losses: Observed consecutive loss count.
+        max_consecutive_losses: Loss streak cap; zero disables this check.
+        network_errors: Observed consecutive network interruption count.
+        max_network_errors: Interruption cap; zero disables this check.
+        recovery_pending: Whether interruption recovery must finish first.
+        regime: Current market-regime label.
+        regime_confidence: Optional observed regime confidence.
+        regime_notes: Optional point-in-time regime observations.
+        regime_unpredictability_score: Optional already computed normalized score.
+        max_regime_unpredictability: Configured entry threshold on the same scale.
+        regime_cooldown_active: Whether a regime cooldown currently blocks entry.
+
+    Returns:
+        The first blocking decision or an allowed decision. Invalid numeric
+        observations remain null in the retained metrics, not invented values.
+    """
     computed_regime_score = (
         market_regime_unpredictability(regime, regime_confidence, regime_notes)
         if regime_unpredictability_score is None
-        else _metric_float(regime_unpredictability_score)
+        else _risk_metric(regime_unpredictability_score)
     )
-    metrics: dict[str, Any] = {
-        "direction": int(direction),
-        "position_side": int(position_side),
-        "max_open_positions": int(max_open_positions),
-        "max_daily_trades": int(max_daily_trades),
-        "daily_trade_count": int(daily_trade_count),
-        "cash": _metric_float(cash),
-        "price": _metric_float(price),
-        "drawdown": _metric_float(drawdown),
-        "drawdown_limit": _metric_float(drawdown_limit),
-        "daily_loss": _metric_float(daily_loss),
-        "daily_loss_limit": _metric_float(daily_loss_limit),
-        "session_loss": _metric_float(session_loss),
-        "session_loss_limit": _metric_float(session_loss_limit),
-        "consecutive_losses": int(consecutive_losses),
-        "max_consecutive_losses": int(max_consecutive_losses),
-        "network_errors": int(network_errors),
-        "max_network_errors": int(max_network_errors),
-        "recovery_pending": bool(recovery_pending),
-        "regime": str(regime or ""),
-        "regime_confidence": _metric_float(regime_confidence),
-        "regime_unpredictability_score": computed_regime_score,
-        "max_regime_unpredictability": _metric_float(max_regime_unpredictability),
-        "regime_cooldown_active": bool(regime_cooldown_active),
+    integer_inputs = {
+        "direction": direction,
+        "position_side": position_side,
+        "max_open_positions": max_open_positions,
+        "max_daily_trades": max_daily_trades,
+        "daily_trade_count": daily_trade_count,
+        "consecutive_losses": consecutive_losses,
+        "max_consecutive_losses": max_consecutive_losses,
+        "network_errors": network_errors,
+        "max_network_errors": max_network_errors,
     }
-    finite_keys = (
-        "cash",
-        "price",
-        "drawdown",
-        "drawdown_limit",
-        "daily_loss",
-        "daily_loss_limit",
-        "session_loss",
-        "session_loss_limit",
-        "regime_unpredictability_score",
-        "max_regime_unpredictability",
-    )
-    if not all(math.isfinite(float(metrics[key])) for key in finite_keys):
+    counts: dict[str, int | None] = {}
+    for key, value in integer_inputs.items():
+        try:
+            counts[key] = parse_configuration_integer(value)
+        except (TypeError, ValueError, OverflowError):
+            counts[key] = None
+    amount_inputs = {
+        "cash": cash,
+        "price": price,
+        "drawdown": drawdown,
+        "drawdown_limit": drawdown_limit,
+        "daily_loss": daily_loss,
+        "daily_loss_limit": daily_loss_limit,
+        "session_loss": session_loss,
+        "session_loss_limit": session_loss_limit,
+        "max_regime_unpredictability": max_regime_unpredictability,
+    }
+    amounts = {key: _risk_metric(value) for key, value in amount_inputs.items()}
+    amounts["regime_unpredictability_score"] = computed_regime_score
+    flags = {
+        "recovery_pending": recovery_pending
+        if type(recovery_pending) is bool
+        else None,
+        "regime_cooldown_active": regime_cooldown_active
+        if type(regime_cooldown_active) is bool
+        else None,
+    }
+    # Retain the established field order in serialized decision receipts.
+    metrics: dict[str, Any] = {
+        "direction": counts["direction"],
+        "position_side": counts["position_side"],
+        "max_open_positions": counts["max_open_positions"],
+        "max_daily_trades": counts["max_daily_trades"],
+        "daily_trade_count": counts["daily_trade_count"],
+        **{
+            key: value
+            for key, value in amounts.items()
+            if key
+            not in {"max_regime_unpredictability", "regime_unpredictability_score"}
+        },
+        "consecutive_losses": counts["consecutive_losses"],
+        "max_consecutive_losses": counts["max_consecutive_losses"],
+        "network_errors": counts["network_errors"],
+        "max_network_errors": counts["max_network_errors"],
+        "recovery_pending": flags["recovery_pending"],
+        "regime": str(regime or ""),
+        "regime_confidence": _risk_metric(regime_confidence),
+        "regime_unpredictability_score": computed_regime_score,
+        "max_regime_unpredictability": amounts["max_regime_unpredictability"],
+        "regime_cooldown_active": flags["regime_cooldown_active"],
+    }
+    if any(value is None for value in counts.values()):
+        return EntryRiskDecision(
+            False, "invalid_count", "risk counts must be exact integers", metrics
+        )
+    if counts["direction"] not in {-1, 0, 1} or counts["position_side"] not in {
+        -1,
+        0,
+        1,
+    }:
+        return EntryRiskDecision(
+            False,
+            "invalid_direction",
+            "entry and position directions must be -1, 0 or 1",
+            metrics,
+        )
+    if any(
+        value < 0
+        for key, value in counts.items()
+        if key not in {"direction", "position_side"}
+    ):
+        return EntryRiskDecision(
+            False, "invalid_count", "risk counts must be nonnegative", metrics
+        )
+    if any(value is None for value in amounts.values()):
         return EntryRiskDecision(False, "nonfinite", "non-finite risk input", metrics)
+    if any(value is None for value in flags.values()):
+        return EntryRiskDecision(
+            False, "invalid_flag", "risk state flags must be boolean", metrics
+        )
+    if any(
+        metrics[key] < 0.0
+        for key in ("drawdown_limit", "daily_loss_limit", "session_loss_limit")
+    ):
+        return EntryRiskDecision(
+            False,
+            "invalid_limit",
+            "loss and drawdown limits must be nonnegative",
+            metrics,
+        )
     regime_score = float(metrics["regime_unpredictability_score"])
     max_regime_score = float(metrics["max_regime_unpredictability"])
     if not 0.0 <= regime_score <= 1.0:
         return EntryRiskDecision(False, "invalid_regime_score", "market-regime score must be normalized 0-1", metrics)
     if not 0.0 <= max_regime_score <= 1.0:
         return EntryRiskDecision(False, "invalid_regime_limit", "market-regime limit must be normalized 0-1", metrics)
-    if recovery_pending:
+    if metrics["recovery_pending"]:
         return EntryRiskDecision(False, "recovery_pending", "post-interruption recovery must finish before entry", metrics)
-    if regime_cooldown_active:
+    if metrics["regime_cooldown_active"]:
         return EntryRiskDecision(False, "regime_cooldown", "market-regime unpredictability cooldown is active", metrics)
     if regime_score > max_regime_score:
-        return EntryRiskDecision(False, "unpredictable_regime", "market regime is too unpredictable for a new entry", metrics)
-    if max_network_errors > 0 and network_errors >= max_network_errors:
-        return EntryRiskDecision(False, "network_halt", "network interruption halt is active", metrics)
-    if direction == 0:
+        return EntryRiskDecision(
+            False,
+            "unpredictable_regime",
+            "market regime is too unpredictable for a new entry",
+            metrics,
+        )
+    if (
+        metrics["max_network_errors"] > 0
+        and metrics["network_errors"] >= metrics["max_network_errors"]
+    ):
+        return EntryRiskDecision(
+            False, "network_halt", "network interruption halt is active", metrics
+        )
+    if metrics["direction"] == 0:
         return EntryRiskDecision(False, "no_signal", "no actionable entry signal", metrics)
-    if position_side != 0:
+    if metrics["position_side"] != 0:
         return EntryRiskDecision(False, "position_open", "position already open", metrics)
-    if max_open_positions <= 0:
-        return EntryRiskDecision(False, "max_open_positions", "entry disabled by max_open_positions", metrics)
-    if max_daily_trades > 0 and daily_trade_count >= max_daily_trades:
+    if metrics["max_open_positions"] <= 0:
+        return EntryRiskDecision(
+            False, "max_open_positions", "entry disabled by max_open_positions", metrics
+        )
+    if (
+        metrics["max_daily_trades"] > 0
+        and metrics["daily_trade_count"] >= metrics["max_daily_trades"]
+    ):
         return EntryRiskDecision(False, "trade_cap", "daily trade cap reached", metrics)
-    if cash <= 0.0:
+    if metrics["cash"] <= 0.0:
         return EntryRiskDecision(False, "cash", "no managed cash available", metrics)
-    if price <= 0.0:
+    if metrics["price"] <= 0.0:
         return EntryRiskDecision(False, "price", "invalid market price", metrics)
-    if daily_loss_limit > 0.0 and daily_loss >= daily_loss_limit:
-        return EntryRiskDecision(False, "daily_loss", "daily loss budget reached", metrics)
-    if session_loss_limit > 0.0 and session_loss >= session_loss_limit:
-        return EntryRiskDecision(False, "session_loss", "session loss budget reached", metrics)
-    if max_consecutive_losses > 0 and consecutive_losses >= max_consecutive_losses:
-        return EntryRiskDecision(False, "loss_streak", "consecutive loss lockout reached", metrics)
-    if drawdown_limit > 0.0 and drawdown >= drawdown_limit:
-        return EntryRiskDecision(False, "drawdown", "drawdown limit already reached", metrics)
+    if (
+        metrics["daily_loss_limit"] > 0.0
+        and metrics["daily_loss"] >= metrics["daily_loss_limit"]
+    ):
+        return EntryRiskDecision(
+            False, "daily_loss", "daily loss budget reached", metrics
+        )
+    if (
+        metrics["session_loss_limit"] > 0.0
+        and metrics["session_loss"] >= metrics["session_loss_limit"]
+    ):
+        return EntryRiskDecision(
+            False, "session_loss", "session loss budget reached", metrics
+        )
+    if (
+        metrics["max_consecutive_losses"] > 0
+        and metrics["consecutive_losses"] >= metrics["max_consecutive_losses"]
+    ):
+        return EntryRiskDecision(
+            False, "loss_streak", "consecutive loss lockout reached", metrics
+        )
+    if (
+        metrics["drawdown_limit"] > 0.0
+        and metrics["drawdown"] >= metrics["drawdown_limit"]
+    ):
+        return EntryRiskDecision(
+            False, "drawdown", "drawdown limit already reached", metrics
+        )
     return EntryRiskDecision(True, "allowed", "entry risk checks passed", metrics)
 
 
 def render_risk_policy_report(report: RiskPolicyReport) -> str:
+    """Render the selected local risk report.
+
+    Args:
+        report: Ordered policy checks and estimated exposure.
+
+    Returns:
+        Multiline human-readable risk diagnostics.
+    """
     lines = [
         "Risk policy report",
         (

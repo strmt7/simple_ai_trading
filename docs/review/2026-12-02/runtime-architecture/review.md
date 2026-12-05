@@ -6142,3 +6142,49 @@ Both hosted native Windows and locked Python 3.14 wheel jobs
 passed at `79f5dafb`.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/job/145635770600)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/job/145635770855)
+
+## Compare the same typed risk observations that the decision retains
+
+The local entry gate now normalizes exact integer counts and finite
+risk amounts once. Compare those admitted values, rather than comparing
+unvalidated original inputs after constructing a different diagnostic
+mapping. Require the established three direction values, nonnegative
+counts, boolean state flags and nonnegative configured loss limits.
+Zero retains the existing disabled-limit behavior. Preserve the
+existing valid gate priority, cooldown and stop-sized exposure formulas.
+Invalid severity bounds conservatively retain the cooldown decision.
+
+The
+[JSON numeric grammar](https://www.rfc-editor.org/rfc/rfc8259.html#section-6)
+does not admit NaN or infinity. Retain unavailable numeric observations
+as null in the decision receipt. The optional regime confidence remains
+null when no valid observation exists; its absence is not an observed
+zero. Preserve the established regime-score fallback and all valid
+chronological and economic input scopes.
+
+The original implementation failed each of 107 selected typed-input
+regressions. The new cases cover boolean, fractional and nonfinite
+counts, unsupported directions, invalid flags, negative limits,
+numeric text comparisons, exact large native counts and strict JSON
+receipt encoding. No real account, trades or accelerator were used.
+
+## Typed entry-risk candidate verification
+
+All 141 selected cases passed in source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 55 measured changed executable
+application lines had coverage. The source distribution and rebuilt
+wheel matched 636 application modules and the exact installed
+risk-controls module. The scope includes existing fake live and
+backtest risk gates. The public contract inventory for risk controls
+now has all 13 publicly named functions and methods documented with
+applicable argument and result sections, from eight missing docstrings,
+seven missing argument sections and 13 missing result sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `daaa89b2085c6350c16954cdbde9176ae2fe4dce0ec59c3f3b522d2421ccc5fd` |
+| Locked JUnit | `59237a50596742bb31c8ed115b46fdf872702b6778ebd5d0a9b41d9e21d3f416` |
+| Installed wheel JUnit | `9eb7a2e2a7a980234adc3479ce39de4b04b3a9c0ff39b36602d2dec23e4646e4` |
+| Source distribution | `1145807c2f5b65837c9a3f7a9809997a36d6a6b9d898dc077c6e8dc64a58f563` |
+| Wheel built from source distribution | `d1e7038cfed3b7331ff689460958cb8dbf4310e59681d1f353305820aba3da40` |
+| Prior-source regression JUnit | `d1371adda520d33502ae685ccbd0e70ad3567291230ce7f54f6930f48d480dc9` |
