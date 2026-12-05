@@ -91,23 +91,31 @@ class MicrostructureDataset:
             ValueError: Index selection or source-array alignment is invalid.
         """
 
-        selected = np.asarray(indexes)
         if (
-            selected.ndim != 1
-            or selected.dtype.kind not in "iu"
-            or len(selected) == 0
-            or int(selected[0]) < 0
-            or int(selected[-1]) >= self.rows
-            or np.any(selected[1:] <= selected[:-1])
+            not isinstance(indexes, np.ndarray)
+            or _has_masked_cells(indexes)
+            or indexes.ndim != 1
+            or indexes.dtype.kind not in "iu"
+            or len(indexes) == 0
+            or int(indexes[0]) < 0
+            or int(indexes[-1]) >= self.rows
+            or np.any(indexes[1:] <= indexes[:-1])
         ):
             raise ValueError("microstructure row selection is invalid")
+        selected = np.asarray(indexes, dtype=np.int64)
         replacements: dict[str, np.ndarray] = {}
         for field in fields(self):
             value = getattr(self, field.name)
             if not isinstance(value, np.ndarray):
                 continue
-            if value.ndim == 0 or value.shape[0] != self.rows:
-                raise ValueError("microstructure dataset arrays are not row-aligned")
+            if (
+                value.ndim == 0
+                or value.shape[0] != self.rows
+                or _has_masked_cells(value)
+            ):
+                raise ValueError(
+                    "microstructure dataset arrays are not row-aligned or are masked"
+                )
             replacements[field.name] = np.ascontiguousarray(value[selected])
         return replace(self, **replacements)
 
@@ -1209,6 +1217,10 @@ def build_executable_microstructure_dataset(
     return dataset
 
 
+def _has_masked_cells(value: np.ndarray) -> bool:
+    return bool(np.ma.isMaskedArray(value) and np.any(np.ma.getmaskarray(value)))
+
+
 def _dataset_clock_array(values: np.ndarray, field: str) -> np.ndarray:
     if values.dtype.kind not in "iu":
         raise ValueError(f"{field} must contain exact integer clocks")
@@ -1217,7 +1229,7 @@ def _dataset_clock_array(values: np.ndarray, field: str) -> np.ndarray:
             raise ValueError(f"{field} must contain nonnegative clocks")
     elif values.dtype.itemsize >= 8 and int(values.max(initial=0)) > (1 << 63) - 1:
         raise ValueError(f"{field} exceeds signed 64-bit clock range")
-    return values.astype(np.int64, copy=False)
+    return np.asarray(values, dtype=np.int64)
 
 
 def _dataset_real_scalar(value: object, field: str) -> float:
@@ -1282,6 +1294,8 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         raise ValueError(
             "microstructure dataset arrays are not one-dimensional and aligned"
         )
+    if any(_has_masked_cells(value) for value in (dataset.features, *arrays)):
+        raise ValueError("microstructure dataset arrays contain masked evidence")
     decision = _dataset_clock_array(dataset.decision_time_ms, "decision_time_ms")
     long_exit = _dataset_clock_array(dataset.long_exit_time_ms, "long_exit_time_ms")
     short_exit = _dataset_clock_array(dataset.short_exit_time_ms, "short_exit_time_ms")
@@ -1470,12 +1484,13 @@ def _linear_cross_spread_cash_returns_bps(
         not isinstance(values, np.ndarray)
         or values.ndim != 1
         or values.dtype.kind not in "fiu"
+        or _has_masked_cells(values)
         for values in quotes
     ):
         raise ValueError(label)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         bid_in, ask_in, bid_out, ask_out = (
-            values.astype(np.float64, copy=False) for values in quotes
+            np.asarray(values, dtype=np.float64) for values in quotes
         )
     arrays = (bid_in, ask_in, bid_out, ask_out)
     if (

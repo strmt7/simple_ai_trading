@@ -545,3 +545,52 @@ def test_microstructure_dataset_preserves_valid_narrow_ages_and_real_economics()
     validate_microstructure_dataset(selected)
     assert selected.entry_quote_age_ms.dtype == np.uint16
     assert selected.long_net_bps.dtype == np.longdouble
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "features",
+        "decision_time_ms",
+        "long_exit_time_ms",
+        "entry_quote_age_ms",
+        "long_net_bps",
+        "entry_bid_price",
+        "long_liquidity_eligible",
+    ],
+)
+def test_microstructure_dataset_rejects_hidden_masked_evidence(field):
+    dataset = _clock_contract_dataset()
+    value = getattr(dataset, field)
+    mask = np.zeros(value.shape, dtype=bool)
+    mask.flat[0] = True
+    changed = replace(dataset, **{field: np.ma.array(value, mask=mask)})
+    with pytest.raises(ValueError, match="masked evidence"):
+        validate_microstructure_dataset(changed)
+    with pytest.raises(ValueError, match="masked"):
+        changed.select_rows(np.array([0, 2]))
+
+
+def test_microstructure_row_selection_requires_actual_unmasked_integer_vector():
+    dataset = _clock_contract_dataset()
+    for invalid in ([0, 2], np.ma.array([0, 2], mask=[False, True])):
+        with pytest.raises(ValueError, match="row selection"):
+            dataset.select_rows(invalid)
+    valid = np.ma.array([0, 2], mask=False, dtype=np.uint16)
+    result = dataset.select_rows(valid)
+    np.testing.assert_array_equal(
+        result.decision_time_ms, dataset.decision_time_ms[[0, 2]]
+    )
+    validate_microstructure_dataset(result)
+
+
+def test_microstructure_cash_return_rejects_masked_quote_input():
+    quote = np.array([100.0, 101.0])
+    with pytest.raises(ValueError, match="cash-return inputs"):
+        _net_cross_spread_cash_returns_bps(
+            np.ma.array(quote, mask=[False, True]),
+            quote,
+            quote,
+            quote,
+            execution_cost_bps_per_side=0,
+        )

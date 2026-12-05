@@ -9105,3 +9105,26 @@ All 3 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `0f60e48a04ba224a6056c905792ef3039446563f0be4e08e5e2446fd381d57cd` |
 | Source distribution | `53ac3aff7df55d8337787dfa74925ac04652e1cebd9004206faa5c9de10e5745` |
 | Wheel built from source distribution | `41616b04cec16a1e9ba1b3162f25be004938ece0912282c7816545704b97cfea` |
+
+## Reject hidden masks in dataset and cash quote evidence
+
+Centralize hidden-cell detection in the feature contract. Dataset creation
+and row selection reject hidden masks in row identities, features, clocks,
+numeric and liquidity evidence; selection requires an actual unmasked integer
+array. The shared cash quote calculation rejects hidden masked price evidence.
+
+The prior source failed 9 of 9 selected regressions. Source passed
+all 750 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 750 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `94ec21bbc4087f46094327fd2a8408c2a7df2a034a849f29745e849ba6ef62d1` |
+| Locked base JUnit | `e1f2d317b23a56a0a6f17b9ad4415c11bcd8a29d8f3d88b5006adf3d7b767833` |
+| Installed base wheel JUnit | `b44c00abc721b07f098d7dead459b1f1ada3df7bb76565f92d1071fd6c745e0e` |
+| Prior-source regression JUnit | `9bd02194702f03b96372e53a0a086e954708958ac8aec3e667f781160eeebf8e` |
+| Source distribution | `5a93ea0b62f1c8eb9744a53bd554df32dba39269455e1093db80a458897dd609` |
+| Wheel built from source distribution | `f55b7c6313ff5e1719bf6bf034c1d1a3f7f56de5585db41de1cb4f2714acffef` |

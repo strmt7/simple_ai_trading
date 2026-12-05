@@ -615,6 +615,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Reject hidden masks at exact clock and vector boundaries.** Shared architecture validation rejects hidden masks in exact decision clocks and finite real vectors before conversion drops missing-cell evidence. Unmasked ndarray subclasses remain admissible and produce ordinary contiguous views. Source qualification includes optional model and research dependencies.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-at-exact-clock-and-vector-boundaries)
 
+**Reject hidden masks in dataset and cash quote evidence.** Centralize hidden-cell detection in the feature contract. Dataset creation and row selection reject hidden masks in row identities, features, clocks, numeric and liquidity evidence; selection requires an actual unmasked integer array. The shared cash quote calculation rejects hidden masked price evidence.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-in-dataset-and-cash-quote-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
