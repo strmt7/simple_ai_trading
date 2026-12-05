@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import duckdb
 import numpy as np
 import pytest
@@ -11,6 +13,7 @@ from simple_ai_trading.microstructure_features import (
     _net_cross_spread_cash_returns_bps,
     apply_path_aware_lifecycle_targets,
     build_executable_microstructure_dataset,
+    validate_microstructure_dataset,
     verify_executable_microstructure_source,
 )
 
@@ -268,3 +271,162 @@ def test_verified_source_capability_prevents_duplicate_physical_audit() -> None:
             require_full_history_inventory=True,
             verified_source=verified,
         )
+
+
+def _clock_contract_dataset() -> MicrostructureDataset:
+    clocks = np.array([10_000, 15_000, 20_000], dtype=np.int64)
+    ones = np.ones(3, dtype=np.float64)
+    return MicrostructureDataset(
+        symbol="BTCUSDT",
+        feature_version="fixture",
+        feature_names=("x",),
+        horizon_seconds=2,
+        total_latency_ms=500,
+        taker_fee_bps=5.0,
+        additional_slippage_bps_per_side=0.0,
+        reference_order_notional_quote=100.0,
+        max_l1_participation=0.1,
+        max_quote_age_ms=1000,
+        decision_cadence_seconds=5,
+        target_mode="fixed_horizon",
+        stop_loss_bps=None,
+        take_profit_bps=None,
+        trigger_execution_slippage_bps=None,
+        path_resolution_ms=None,
+        decision_time_ms=clocks,
+        long_exit_time_ms=clocks + 2500,
+        short_exit_time_ms=clocks + 2500,
+        features=np.arange(3, dtype=np.float32).reshape(3, 1),
+        long_net_bps=ones,
+        short_net_bps=ones,
+        entry_spread_bps=ones,
+        exit_spread_bps=ones,
+        entry_quote_age_ms=np.zeros(3, dtype=np.int64),
+        exit_quote_age_ms=np.zeros(3, dtype=np.int64),
+        entry_bid_price=100 * ones,
+        entry_ask_price=101 * ones,
+        fixed_exit_bid_price=100 * ones,
+        fixed_exit_ask_price=101 * ones,
+        entry_bid_qty=ones,
+        entry_ask_qty=ones,
+        fixed_exit_bid_qty=ones,
+        fixed_exit_ask_qty=ones,
+        long_l1_participation=0.01 * ones,
+        short_l1_participation=0.01 * ones,
+        long_liquidity_eligible=np.ones(3, dtype=bool),
+        short_liquidity_eligible=np.ones(3, dtype=bool),
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint64, np.int64])
+def test_microstructure_row_selection_rejects_descending_or_duplicate_indices(dtype):
+    dataset = _clock_contract_dataset()
+    for indexes in ([2, 0], [1, 1], [2, 1, 0]):
+        with pytest.raises(ValueError, match="row selection"):
+            dataset.select_rows(np.asarray(indexes, dtype=dtype))
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint64, np.int64])
+def test_microstructure_row_selection_preserves_valid_index_and_metadata(dtype):
+    dataset = _clock_contract_dataset()
+    selected = dataset.select_rows(np.asarray([0, 2], dtype=dtype))
+    assert selected.rows == 2
+    assert selected.feature_names == dataset.feature_names
+    np.testing.assert_array_equal(
+        selected.decision_time_ms, dataset.decision_time_ms[[0, 2]]
+    )
+    np.testing.assert_array_equal(selected.features, dataset.features[[0, 2]])
+    validate_microstructure_dataset(selected)
+
+
+@pytest.mark.parametrize(
+    "field", ["decision_time_ms", "long_exit_time_ms", "short_exit_time_ms"]
+)
+@pytest.mark.parametrize(
+    "kind", ["float", "boolean", "negative", "unsigned_overflow", "matrix"]
+)
+def test_microstructure_dataset_rejects_invalid_clock_arrays(field, kind):
+    dataset = _clock_contract_dataset()
+    original = getattr(dataset, field)
+    if kind == "float":
+        bad = original.astype(np.float64)
+    elif kind == "boolean":
+        bad = original.astype(bool)
+    elif kind == "negative":
+        bad = np.array([-1, *original[1:]], dtype=np.int64)
+    elif kind == "unsigned_overflow":
+        bad = np.array([1 << 63, *map(int, original[1:])], dtype=np.uint64)
+    else:
+        bad = original.reshape(3, 1)
+    with pytest.raises(ValueError):
+        validate_microstructure_dataset(replace(dataset, **{field: bad}))
+
+
+def test_microstructure_dataset_rejects_unsigned_clock_reversal():
+    dataset = _clock_contract_dataset()
+    reversed_clocks = np.asarray([20_000, 15_000, 10_000], dtype=np.uint64)
+    exits = reversed_clocks + 2500
+    with pytest.raises(ValueError, match="strictly increasing"):
+        validate_microstructure_dataset(
+            replace(
+                dataset,
+                decision_time_ms=reversed_clocks,
+                long_exit_time_ms=exits,
+                short_exit_time_ms=exits,
+            )
+        )
+
+
+@pytest.mark.parametrize("dtype", [np.int16, np.uint16, np.uint64, np.int64])
+def test_microstructure_dataset_safe_clock_arithmetic_preserves_native_arrays(dtype):
+    dataset = _clock_contract_dataset()
+    converted = replace(
+        dataset,
+        decision_time_ms=dataset.decision_time_ms.astype(dtype),
+        long_exit_time_ms=dataset.long_exit_time_ms.astype(dtype),
+        short_exit_time_ms=dataset.short_exit_time_ms.astype(dtype),
+    )
+    validate_microstructure_dataset(converted)
+    assert converted.decision_time_ms.dtype == dtype
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "horizon_seconds",
+        "total_latency_ms",
+        "path_resolution_ms",
+        "decision_cadence_seconds",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 1.0, 1.5, "1", -1, 1 << 63])
+def test_microstructure_dataset_rejects_inexact_lifecycle_clock_options(field, value):
+    dataset = _clock_contract_dataset()
+    with pytest.raises(ValueError):
+        validate_microstructure_dataset(replace(dataset, **{field: value}))
+
+
+def test_microstructure_dataset_rejects_lifecycle_clock_overflow_before_vector_arithmetic():
+    dataset = _clock_contract_dataset()
+    max_clock = (1 << 63) - 1
+    clocks = np.array(
+        [max_clock - 3_000, max_clock - 2_000, max_clock - 1_000], dtype=np.int64
+    )
+    with pytest.raises(ValueError, match="lifecycle window exceeds"):
+        validate_microstructure_dataset(replace(dataset, decision_time_ms=clocks))
+    with pytest.raises(ValueError, match="lifecycle window exceeds"):
+        validate_microstructure_dataset(replace(dataset, horizon_seconds=max_clock))
+
+
+def test_microstructure_dataset_rejects_invalid_shapes_and_exit_bounds():
+    dataset = _clock_contract_dataset()
+    with pytest.raises(ValueError, match="feature matrix"):
+        validate_microstructure_dataset(replace(dataset, features=np.array(1)))
+    with pytest.raises(ValueError, match="aligned"):
+        validate_microstructure_dataset(replace(dataset, long_net_bps=np.ones((3, 1))))
+    with pytest.raises(ValueError, match="lifecycle window"):
+        validate_microstructure_dataset(
+            replace(dataset, long_exit_time_ms=dataset.decision_time_ms)
+        )
+    with pytest.raises(ValueError, match="decision cadence"):
+        validate_microstructure_dataset(replace(dataset, decision_cadence_seconds=61))

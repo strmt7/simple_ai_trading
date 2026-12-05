@@ -11,6 +11,10 @@ import numpy as np
 from numba import njit, prange
 
 from .assets import normalize_symbol
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .microstructure_warehouse import MicrostructureWarehouse
 
 
@@ -94,7 +98,7 @@ class MicrostructureDataset:
             or len(selected) == 0
             or int(selected[0]) < 0
             or int(selected[-1]) >= self.rows
-            or np.any(np.diff(selected) <= 0)
+            or np.any(selected[1:] <= selected[:-1])
         ):
             raise ValueError("microstructure row selection is invalid")
         replacements: dict[str, np.ndarray] = {}
@@ -565,8 +569,7 @@ def _evidence_from_verified_source(
         or verified.required_data_types != expected_types
         or verified.requested_start_ms != start_ms
         or verified.requested_end_ms != end_ms
-        or verified.require_full_history_inventory
-        is not require_full_history_inventory
+        or verified.require_full_history_inventory is not require_full_history_inventory
     ):
         raise ValueError("verified microstructure source capability drifted")
     return dict(verified.evidence)
@@ -1210,6 +1213,17 @@ def build_executable_microstructure_dataset(
     return dataset
 
 
+def _dataset_clock_array(values: np.ndarray, field: str) -> np.ndarray:
+    if values.dtype.kind not in "iu":
+        raise ValueError(f"{field} must contain exact integer clocks")
+    if values.dtype.kind == "i":
+        if int(values.min(initial=0)) < 0:
+            raise ValueError(f"{field} must contain nonnegative clocks")
+    elif values.dtype.itemsize >= 8 and int(values.max(initial=0)) > (1 << 63) - 1:
+        raise ValueError(f"{field} exceeds signed 64-bit clock range")
+    return values.astype(np.int64, copy=False)
+
+
 def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
     """Validate the complete causal feature, label, and execution contract.
 
@@ -1221,11 +1235,13 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
             fails the declared contract.
     """
 
-    rows = dataset.rows
-    if dataset.features.ndim != 2 or dataset.features.shape[1] != len(
-        dataset.feature_names
+    if (
+        not isinstance(dataset.features, np.ndarray)
+        or dataset.features.ndim != 2
+        or dataset.features.shape[1] != len(dataset.feature_names)
     ):
         raise ValueError("microstructure feature matrix shape is inconsistent")
+    rows = dataset.rows
     arrays = (
         dataset.decision_time_ms,
         dataset.long_exit_time_ms,
@@ -1249,23 +1265,40 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         dataset.long_liquidity_eligible,
         dataset.short_liquidity_eligible,
     )
-    if any(len(value) != rows for value in arrays):
-        raise ValueError("microstructure dataset arrays have inconsistent lengths")
-    if rows and np.any(np.diff(dataset.decision_time_ms) <= 0):
+    if any(
+        not isinstance(value, np.ndarray) or value.ndim != 1 or len(value) != rows
+        for value in arrays
+    ):
+        raise ValueError(
+            "microstructure dataset arrays are not one-dimensional and aligned"
+        )
+    decision = _dataset_clock_array(dataset.decision_time_ms, "decision_time_ms")
+    long_exit = _dataset_clock_array(dataset.long_exit_time_ms, "long_exit_time_ms")
+    short_exit = _dataset_clock_array(dataset.short_exit_time_ms, "short_exit_time_ms")
+    if np.any(decision[1:] <= decision[:-1]):
         raise ValueError(
             "microstructure decision timestamps are not strictly increasing"
         )
-    earliest_exit = dataset.decision_time_ms + dataset.total_latency_ms
-    latest_exit = (
-        earliest_exit
-        + dataset.horizon_seconds * 1000
-        + int(dataset.path_resolution_ms or 0)
+    latency = nonnegative_native_integer(dataset.total_latency_ms, "total_latency_ms")
+    horizon = positive_native_integer(dataset.horizon_seconds, "horizon_seconds")
+    resolution = (
+        0
+        if dataset.path_resolution_ms is None
+        else nonnegative_native_integer(
+            dataset.path_resolution_ms, "path_resolution_ms"
+        )
     )
+    window = latency + horizon * 1_000 + resolution
+    max_clock = (1 << 63) - 1
+    if window > max_clock or (rows and int(decision[-1]) > max_clock - window):
+        raise ValueError("microstructure lifecycle window exceeds signed 64-bit range")
+    earliest_exit = decision + latency
+    latest_exit = decision + window
     if (
-        np.any(dataset.long_exit_time_ms < earliest_exit)
-        or np.any(dataset.short_exit_time_ms < earliest_exit)
-        or np.any(dataset.long_exit_time_ms > latest_exit)
-        or np.any(dataset.short_exit_time_ms > latest_exit)
+        np.any(long_exit < earliest_exit)
+        or np.any(short_exit < earliest_exit)
+        or np.any(long_exit > latest_exit)
+        or np.any(short_exit > latest_exit)
     ):
         raise ValueError(
             "microstructure exit timestamps fall outside the lifecycle window"
@@ -1311,7 +1344,10 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         or dataset.max_quote_age_ms <= 0
     ):
         raise ValueError("microstructure liquidity contract is invalid")
-    if dataset.decision_cadence_seconds <= 0 or dataset.decision_cadence_seconds > 60:
+    if (
+        positive_native_integer(dataset.decision_cadence_seconds, "decision cadence")
+        > 60
+    ):
         raise ValueError("microstructure decision cadence is invalid")
     execution_costs = (
         dataset.taker_fee_bps,

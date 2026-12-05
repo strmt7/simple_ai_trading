@@ -7127,3 +7127,44 @@ implementation behavior merely to satisfy a documentation metric.
 | Wheel built from source distribution | `a76d8af0ce8993aabe3f9d1e60353d1d6b6ce39ff89e4d84ee4f4d9cde0c2e0f` |
 | Prior-source regression JUnit | `b678d6de401d74ca1e75b12facca407bd0388dcdcd839cc138409c09d1e5ad52` |
 | Docstring-only AST equivalence receipt | `8ff68cd55cfd3af4846e0e2982905ba2eaeb579c0afb0e53aaa4de3d35c14b5b` |
+
+## Validate dataset selection and lifecycle clocks without unsigned wrapping
+
+Chronological row selection compares adjacent indexes directly instead
+of subtracting them. A descending unsigned integer array therefore
+cannot wrap into a positive difference and masquerade as chronological
+selection. Preserve valid signed and unsigned selections and their
+row-aligned metadata.
+
+Dataset admission requires two-dimensional features and one-dimensional
+aligned row evidence. Decision and exit clocks must contain exact
+nonnegative integers representable as signed 64-bit clocks. Compare
+the admitted chronological arrays directly, widen narrow valid clock
+arrays for arithmetic without changing the original arrays, and reject
+an unrepresentable lifecycle window before adding latency, horizon or
+resolution. Require exact positive horizon and cadence counts and
+nonnegative latency and resolution.
+
+The prior source failed 21 of 52 selected regression cases. The
+source scope passed 328 of 330 cases with two optional skips, including
+the two research test modules requiring the optional Safetensors
+package. The base locked Python 3.11 and installed Python 3.14
+environments do not contain that optional package: the initial
+collection failure is retained, and the exact supported 249-case
+subset was verified separately. All 249 corresponding source cases
+passed; each base environment passed 242 with seven optional skips,
+zero failures and zero errors. The retained source and base identities
+were compared exactly. All 28 changed executable application lines
+had coverage. The wheel and source distribution matched 636 modules.
+No historical research population or accelerator was reopened.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Full source JUnit | `a6dbe52faf533efe5cc9c11ad94cef50856c94d76b87b9d995a1ef7ee83d1a28` |
+| Locked base JUnit | `3a54b311197b79afa690096983a08ef3a12037fc8c75b65a87932d7833337b0b` |
+| Installed base wheel JUnit | `65ca5d134ad436e9631566f71aa06b63e004ce446b179a4e70bc6f47f986b82c` |
+| Initial optional-dependency collection JUnit | `a90a116f04d3221bf467269bd6927440e4fb8b9c4b87c897f2d6967640417b99` |
+| Exact base subset identity receipt | `c606d9295f103e98291d3b42c5ec5528c9aea6f39ca4195c2079a74f7344e5d7` |
+| Source distribution | `028c433f7eef2d56106ac8bdeb9b6649eac2139938106301b2f6b04100cdfa6e` |
+| Wheel built from source distribution | `6a42c2d8cd264b0e332f85cb0e909868c17694043541601c3ee8a4de916398a4` |
+| Prior-source regression JUnit | `f3399d6bd4cc5bae039a40db9764dd725021e734b9b66b77e60aa64a84e8dd45` |

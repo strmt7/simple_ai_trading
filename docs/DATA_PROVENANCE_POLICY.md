@@ -653,6 +653,11 @@ nonnegative UTC-second clock with room for its next decision, exact
 quote and trade counts and finite numerical economics. Invalid source
 observations cannot advance contiguous causal warmup.
 
+Causal dataset selection requires strictly increasing row positions and
+exact nonnegative signed 64-bit decision and exit clocks. Compare
+ordered integers without wrapped differences and reject an unrepresentable
+latency or holding window before vector arithmetic.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

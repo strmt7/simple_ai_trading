@@ -277,6 +277,13 @@ test on source and installed packages; continue review by subsystem and
 compare non-docstring ASTs for documentation-only changes.
 [Public contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-public-causal-microstructure-function-contracts)
 
+Dataset subset and lifecycle clock admission use direct ordered integer
+comparisons and bounded signed arithmetic. Repeat descending unsigned
+indexes, narrow integer arrays, malformed shapes and out-of-range
+lifecycle clocks. Qualify optional research packages on their intended
+profiles in addition to the supported base subset.
+[Dataset clock verification](review/2026-12-02/runtime-architecture/review.md#validate-dataset-selection-and-lifecycle-clocks-without-unsigned-wrapping)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
