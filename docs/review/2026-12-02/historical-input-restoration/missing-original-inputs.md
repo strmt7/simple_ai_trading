@@ -1413,3 +1413,27 @@ contract test module.
 | Combined JUnit | `0edce22bf1959b29cb040b3cbf38be71d2cf28ce27eb88d4fb42db51559f4835` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `e1eac59d880019bb2f5f0676cd6e9d7dfe061a52ed8fb4514caf66e5f9dcfa6d` |
+
+## CPU verification after shared action and signal path admission
+
+Source Python 3.13 at
+`ea928efe6781cce88d82317e7bfacd65d2cec757`
+completed 15,990 cases across 1,031 selected paths and ten groups:
+15,902 passed, 80 skipped, exactly eight original-input failures and
+zero errors. The additional path is the shared-action contract test
+module. All eight historical failed-case identities remain identical.
+
+Native Windows and the locked base Python 3.14 wheel job passed on
+that exact revision. Ruff, Vulture, Super Linter and CodeQL passed.
+The newer hosted Linux job was still running when the local
+verification was recorded. No historical input was substituted.
+
+[Hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47543067698/job/145745462745)
+· [Native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47543067698/job/145745462561)
+· [Locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47543067698/job/145745462777)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `518b3ac4b8cf300f458e7e1fff757164a831197dff8965db6ddb92500c2fa6ab` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `1f2702321e1abe019589c7ca13354a92864bb14e6aa2eb26f052ce6947a926a7` |

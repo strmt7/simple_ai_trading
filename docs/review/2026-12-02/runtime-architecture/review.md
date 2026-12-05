@@ -9611,3 +9611,28 @@ All 25 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `9e9e95abc4ce7dfd25118b14ecc5598ccb14c734157055d15825af0c0de5a9dd` |
 | Source distribution | `9d43e6cbada86a219c0786ec8ad1192a77a147b6091ea0c29de9a0db4272b899` |
 | Wheel built from source distribution | `d7bdd5efe340e1e3e67fa8ad04fa9942a286fa40a6c426272c6355abc34c323a` |
+
+## Exact static source inventory after factorized action model admission
+
+Locked Python 3.11.18 compiled all 2,258 tracked Python files containing
+1,118,902 lines on `b1fe758a050198d1655a5e5337c52b765c582aff`.
+The application dependency inventory identified 636 modules and
+2,556 direct local edges, no unresolved targets and no cycle.
+The public interface inventory contains 5,076 named functions and
+direct methods: 2,933 missing docstrings, 2,563 missing Args
+sections and 3,749 missing annotated result sections. The maintained
+test covers 192 interfaces in all 27 microstructure modules with scoped
+public functions or methods; the overall inventory still identifies
+substantial documentation debt outside this subsystem.
+
+The latest factorized model candidate passed 300 source cases,
+291 locked Python 3.11 base cases and 291 installed Python 3.14 base
+cases without failures, skips or errors. The broader CPU checkpoint
+has its own exact source revision and is not attributed to this newer
+source. Repeat the complete CPU run on the next published checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `efe68ccc6075eeb204d24bf3777a6b5e0f57fe5e1c990e20cf7d9439f0b96f17` |
+| Local import inventory | `0415baf888e4aec83abc1575840aa512ef9ff9774e3e31b67931536beb38861a` |
+| Public API documentation inventory | `2bbd09cf15b14431fc986655101c6e61568cb52782f7384873611eef42de5ba3` |
