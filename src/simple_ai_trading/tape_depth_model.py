@@ -791,6 +791,38 @@ def _action_masks_from_ordered_bounds(
     return long_mask, short_mask
 
 
+def _admit_tape_model_profiles(
+    risk_level: str, model_profile: str, feature_set: str
+) -> tuple[str, str, str]:
+    """Admit and normalize registered native tape/depth forecast profiles.
+
+    Args:
+        risk_level: Registered signal calibration risk level.
+        model_profile: Registered boosting model profile.
+        feature_set: Registered feature ablation.
+
+    Returns:
+        Normalized risk, model profile and feature-set identifiers.
+
+    Raises:
+        ValueError: A supplied profile is not a registered native string.
+    """
+    if any(
+        type(value) is not str for value in (risk_level, model_profile, feature_set)
+    ):
+        raise ValueError("tape/depth training profiles must be native strings")
+    risk = risk_level.strip().lower()
+    if risk not in _RISK_LEVELS:
+        raise ValueError("risk_level must be conservative, regular, or aggressive")
+    profile = model_profile.strip().lower()
+    if profile not in _MODEL_PROFILES:
+        raise ValueError("model_profile must be regularized, balanced, or expressive")
+    features = feature_set.strip().lower()
+    if features not in _FEATURE_SETS:
+        raise ValueError("feature_set must be core, tape_derived, cross_asset, or full")
+    return risk, profile, features
+
+
 def train_tape_depth_forecaster(
     dataset: TapeDepthForecastDataset,
     *,
@@ -832,10 +864,9 @@ def train_tape_depth_forecaster(
             roles or model evidence differs.
     """
 
-    if any(
-        type(value) is not str for value in (risk_level, model_profile, feature_set)
-    ):
-        raise ValueError("tape/depth training profiles must be native strings")
+    risk, profile, selected_feature_set = _admit_tape_model_profiles(
+        risk_level, model_profile, feature_set
+    )
     if (
         type(seed) is not int
         or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
@@ -843,15 +874,6 @@ def train_tape_depth_forecaster(
         raise ValueError(
             "tape/depth training seed must be a native signed 32-bit seed with derived seed space"
         )
-    risk = risk_level.strip().lower()
-    if risk not in _RISK_LEVELS:
-        raise ValueError("risk_level must be conservative, regular, or aggressive")
-    profile = model_profile.strip().lower()
-    if profile not in _MODEL_PROFILES:
-        raise ValueError("model_profile must be regularized, balanced, or expressive")
-    selected_feature_set = feature_set.strip().lower()
-    if selected_feature_set not in _FEATURE_SETS:
-        raise ValueError("feature_set must be core, tape_derived, cross_asset, or full")
     if (
         dataset.feature_version != TAPE_DEPTH_FEATURE_VERSION
         or dataset.feature_names != TAPE_DEPTH_FEATURE_NAMES

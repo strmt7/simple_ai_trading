@@ -1047,3 +1047,146 @@ def test_tape_depth_warehouse_and_direct_plan_share_exact_controls():
         prequential.plan_tape_depth_warehouse(
             Warehouse(first + 0.5), symbols=("BTCUSDT",)
         )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"study_stage": True},
+        {"dataset_cache": 1},
+        {"resume": "yes"},
+        {"plan_only": 1},
+        {"plan_only": True, "resume": True},
+        {"max_folds": 1.5},
+        {"maximum_cached_rows": 0},
+        {"minimum_segment_rows": 127},
+        {"horizon_seconds": "60"},
+        {"decision_cadence_seconds": 20.0},
+        {"maximum_depth_age_ms": 999},
+        {"risk_level": []},
+        {"risk_level": "unknown"},
+        {"model_profile": ""},
+        {"feature_set": []},
+        {"feature_set": "unknown"},
+        {"compute_backend": "unknown"},
+        {"selection_lock": True},
+        {"training_window_days": "730"},
+    ],
+)
+def test_tape_depth_run_admits_controls_before_warehouse_or_output(
+    tmp_path, monkeypatch, change
+):
+    destination = tmp_path / "not-created"
+
+    def unexpected_plan(*args, **kwargs):
+        pytest.fail("Invalid run reached warehouse planning")
+
+    monkeypatch.setattr(prequential, "plan_tape_depth_warehouse", unexpected_plan)
+    with pytest.raises(ValueError):
+        run_tape_depth_prequential(
+            None, symbols=("BTCUSDT",), output_dir=destination, **change
+        )
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"selected_horizon_seconds": True},
+        {"selected_decision_cadence_seconds": "20"},
+        {"selected_maximum_depth_age_ms": 60000.0},
+        {"selected_model_profile": "REGULARIZED"},
+        {"selected_feature_set": []},
+        {"confirmation_fold_start": "4"},
+    ],
+)
+def test_tape_depth_run_requires_native_locked_winner_fields(
+    tmp_path, monkeypatch, change
+):
+    selection = {
+        "selected_horizon_seconds": 60,
+        "selected_decision_cadence_seconds": 20,
+        "selected_maximum_depth_age_ms": 60_000,
+        "selected_model_profile": "regularized",
+        "selected_feature_set": "full",
+        "confirmation_fold_start": 4,
+    }
+    monkeypatch.setattr(
+        "simple_ai_trading.tape_depth_comparison.load_verified_tape_depth_selection",
+        lambda _path: (selection | change, "b" * 64),
+    )
+    destination = tmp_path / "not-created"
+    with pytest.raises(ValueError):
+        run_tape_depth_prequential(
+            None,
+            symbols=("BTCUSDT",),
+            output_dir=destination,
+            study_stage="confirmation",
+            selection_lock="selection.json",
+        )
+    assert not destination.exists()
+
+
+def test_tape_depth_run_requires_complete_locked_winner(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "simple_ai_trading.tape_depth_comparison.load_verified_tape_depth_selection",
+        lambda _path: ({}, "b" * 64),
+    )
+    destination = tmp_path / "not-created"
+    with pytest.raises(ValueError, match="selection lock fields are incomplete"):
+        run_tape_depth_prequential(
+            None,
+            symbols=("BTCUSDT",),
+            output_dir=destination,
+            study_stage="confirmation",
+            selection_lock="selection.json",
+        )
+    assert not destination.exists()
+
+
+def test_tape_depth_run_checks_existing_and_competing_evidence_before_writes(
+    tmp_path, monkeypatch
+):
+    destination = tmp_path / "existing"
+    destination.mkdir()
+    retained = destination / "report.json"
+    retained.write_bytes(b"original evidence")
+
+    def unexpected_plan(*args, **kwargs):
+        pytest.fail("Occupied directory reached warehouse planning")
+
+    monkeypatch.setattr(prequential, "plan_tape_depth_warehouse", unexpected_plan)
+    for resume, message in ((False, "prior evidence"), (True, "cannot be resumed")):
+        with pytest.raises(ValueError, match=message):
+            run_tape_depth_prequential(
+                None, symbols=("BTCUSDT",), output_dir=destination, resume=resume
+            )
+    assert retained.read_bytes() == b"original evidence"
+    assert not (destination / "plan.json").exists()
+
+    competing = tmp_path / "competing"
+    plan = plan_tape_depth_folds(
+        symbol="BTCUSDT",
+        source_first_second_ms=_ms("2020-01-01T00:00:00"),
+        source_last_second_ms=_ms("2024-12-31T23:59:59"),
+        max_folds=1,
+    )
+
+    def create_competing_evidence(*args, **kwargs):
+        competing.mkdir()
+        (competing / "report.json").write_bytes(b"competing evidence")
+        return (plan,)
+
+    monkeypatch.setattr(
+        prequential, "plan_tape_depth_warehouse", create_competing_evidence
+    )
+    with pytest.raises(ValueError, match="prior evidence"):
+        run_tape_depth_prequential(
+            None,
+            symbols=("BTCUSDT",),
+            output_dir=competing,
+            max_folds=1,
+            plan_only=True,
+        )
+    assert (competing / "report.json").read_bytes() == b"competing evidence"
+    assert not (competing / "plan.json").exists()

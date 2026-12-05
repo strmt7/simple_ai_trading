@@ -19,6 +19,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from .assets import is_supported_major_symbol, normalize_symbol
+from .compute import SUPPORTED_COMPUTE_BACKENDS
 from .microstructure_warehouse import MicrostructureWarehouse
 from .storage import write_json_atomic
 from .tape_depth_cache import (
@@ -29,6 +30,7 @@ from .tape_depth_cache import (
 )
 from .tape_depth_features import (
     _admit_tape_depth_clock_controls,
+    _admit_tape_depth_controls,
     _native_tape_symbol,
     _native_utc_milliseconds,
     TapeDepthForecastDataset,
@@ -37,6 +39,7 @@ from .tape_depth_features import (
     tape_depth_dataset_source_evidence,
 )
 from .tape_depth_model import (
+    _admit_tape_model_profiles,
     TapeDepthModelArtifact,
     TapeDepthPredictionBatch,
     TapeDepthSignalPolicy,
@@ -1289,6 +1292,27 @@ def render_tape_depth_prequential_svg(
     return _sha256_file(destination)
 
 
+def _validate_prequential_destination(destination: Path, *, resume: bool) -> None:
+    """Reject occupied output directories without altering retained evidence.
+
+    Args:
+        destination: Intended local prequential evidence directory.
+        resume: Whether verified incomplete evidence may be reused.
+
+    Raises:
+        ValueError: Prior evidence forbids the requested operation.
+    """
+    if not destination.exists():
+        return
+    occupied = [path for path in destination.iterdir() if path.name != "plan.json"]
+    if occupied and not resume:
+        raise ValueError(
+            "tape/depth prequential output directory contains prior evidence"
+        )
+    if resume and (destination / "report.json").exists():
+        raise ValueError("completed tape/depth evidence cannot be resumed")
+
+
 def run_tape_depth_prequential(
     warehouse: MicrostructureWarehouse,
     *,
@@ -1357,23 +1381,57 @@ def run_tape_depth_prequential(
         ValueError: Requested study, source coverage, selection or retained evidence differs.
     """
 
-    stage = str(study_stage).strip().lower()
+    if type(study_stage) is not str:
+        raise ValueError("study_stage must be a native string")
+    stage = study_stage.strip().lower()
     if stage not in {"development", "screening", "confirmation"}:
         raise ValueError("study_stage must be development, screening, or confirmation")
+    if any(type(value) is not bool for value in (dataset_cache, plan_only, resume)):
+        raise ValueError("tape/depth run switches must be native booleans")
+    if plan_only and resume:
+        raise ValueError("--plan-only cannot be combined with resume")
+    if (
+        type(max_folds) is not int
+        or max_folds < 0
+        or type(maximum_cached_rows) is not int
+        or maximum_cached_rows < 1
+        or type(minimum_segment_rows) is not int
+        or minimum_segment_rows < 128
+        or any(
+            value is not None and type(value) is not int
+            for value in (
+                horizon_seconds,
+                decision_cadence_seconds,
+                maximum_depth_age_ms,
+            )
+        )
+    ):
+        raise ValueError(
+            "tape/depth run counts and clocks must be native integers within their bounds"
+        )
+    if (
+        type(compute_backend) is not str
+        or compute_backend.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
+    ):
+        raise ValueError("tape/depth compute_backend is unsupported")
+    compute_backend = compute_backend.strip().lower()
+    if selection_lock is not None and not isinstance(selection_lock, (str, Path)):
+        raise ValueError("tape/depth selection_lock must be a local path")
     requested_fold_start = 0
-    requested_max_folds = int(max_folds)
-    requested_horizon = None if horizon_seconds is None else int(horizon_seconds)
-    requested_cadence = (
-        None if decision_cadence_seconds is None else int(decision_cadence_seconds)
-    )
-    requested_depth_age = (
-        None if maximum_depth_age_ms is None else int(maximum_depth_age_ms)
+    requested_max_folds = max_folds
+    requested_horizon, requested_cadence, requested_depth_age = (
+        horizon_seconds,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
     )
     resolved_horizon = 60 if requested_horizon is None else requested_horizon
     resolved_cadence = 20 if requested_cadence is None else requested_cadence
     resolved_depth_age = 60_000 if requested_depth_age is None else requested_depth_age
-    selected_profile = str(model_profile or "regularized")
-    selected_feature_set = str(feature_set or "full")
+    risk_level, selected_profile, selected_feature_set = _admit_tape_model_profiles(
+        risk_level,
+        "regularized" if model_profile is None else model_profile,
+        "full" if feature_set is None else feature_set,
+    )
     selection_lock_payload: dict[str, object] | None = None
     selection_lock_sha256: str | None = None
     if stage == "confirmation":
@@ -1386,18 +1444,33 @@ def run_tape_depth_prequential(
         selection_lock_payload, selection_lock_sha256 = (
             load_verified_tape_depth_selection(selection_lock)
         )
-        locked_profile = str(selection_lock_payload["selected_model_profile"])
-        locked_feature_set = str(selection_lock_payload["selected_feature_set"])
-        locked_horizon = int(selection_lock_payload["selected_horizon_seconds"])
-        locked_cadence = int(
-            selection_lock_payload["selected_decision_cadence_seconds"]
+        try:
+            locked_profile = selection_lock_payload["selected_model_profile"]
+            locked_feature_set = selection_lock_payload["selected_feature_set"]
+            locked_horizon = selection_lock_payload["selected_horizon_seconds"]
+            locked_cadence = selection_lock_payload["selected_decision_cadence_seconds"]
+            locked_depth_age = selection_lock_payload["selected_maximum_depth_age_ms"]
+            locked_fold_start = selection_lock_payload["confirmation_fold_start"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError("tape/depth selection lock fields are incomplete") from exc
+        _, normalized_profile, normalized_features = _admit_tape_model_profiles(
+            risk_level, locked_profile, locked_feature_set
         )
-        locked_depth_age = int(
-            selection_lock_payload["selected_maximum_depth_age_ms"]
+        if (
+            locked_profile != normalized_profile
+            or locked_feature_set != normalized_features
+            or type(locked_fold_start) is not int
+            or locked_fold_start < 0
+        ):
+            raise ValueError(
+                "tape/depth selection lock profiles or fold start are invalid"
+            )
+        _admit_tape_depth_controls(
+            locked_horizon, total_latency_ms, locked_cadence, locked_depth_age
         )
-        if model_profile is not None and str(model_profile) != locked_profile:
+        if model_profile is not None and selected_profile != locked_profile:
             raise ValueError("confirmation model profile differs from the frozen winner")
-        if feature_set is not None and str(feature_set) != locked_feature_set:
+        if feature_set is not None and selected_feature_set != locked_feature_set:
             raise ValueError("confirmation feature set differs from the frozen winner")
         if requested_horizon is not None and requested_horizon != locked_horizon:
             raise ValueError("confirmation horizon differs from the frozen winner")
@@ -1410,9 +1483,7 @@ def run_tape_depth_prequential(
         resolved_horizon = locked_horizon
         resolved_cadence = locked_cadence
         resolved_depth_age = locked_depth_age
-        requested_fold_start = int(
-            selection_lock_payload["confirmation_fold_start"]
-        )
+        requested_fold_start = locked_fold_start
     elif selection_lock is not None:
         raise ValueError("selection_lock is valid only for confirmation")
     if stage == "screening" and requested_max_folds not in {4, 6, 8, 10}:
@@ -1424,8 +1495,26 @@ def run_tape_depth_prequential(
     decision_cadence_seconds = resolved_cadence
     maximum_depth_age_ms = resolved_depth_age
 
+    _admit_tape_depth_controls(
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
+    )
+    _admit_tape_plan_controls(
+        training_window_days=training_window_days,
+        tuning_window_days=tuning_window_days,
+        calibration_window_days=calibration_window_days,
+        evaluation_window_days=evaluation_window_days,
+        horizon_seconds=horizon_seconds,
+        total_latency_ms=total_latency_ms,
+        decision_cadence_seconds=decision_cadence_seconds,
+        maximum_rows=maximum_rows,
+        fold_start=requested_fold_start,
+        max_folds=requested_max_folds,
+    )
     destination = Path(output_dir)
-    destination.mkdir(parents=True, exist_ok=True)
+    _validate_prequential_destination(destination, resume=resume)
     plans = plan_tape_depth_warehouse(
         warehouse,
         symbols=symbols,
@@ -1453,25 +1542,25 @@ def run_tape_depth_prequential(
     total_folds = sum(len(plan.folds) for plan in plans)
     config = {
         "symbols": [plan.symbol for plan in plans],
-        "training_window_days": int(training_window_days),
-        "tuning_window_days": int(tuning_window_days),
-        "calibration_window_days": int(calibration_window_days),
-        "evaluation_window_days": int(evaluation_window_days),
-        "horizon_seconds": int(horizon_seconds),
-        "total_latency_ms": int(total_latency_ms),
-        "decision_cadence_seconds": int(decision_cadence_seconds),
-        "maximum_depth_age_ms": int(maximum_depth_age_ms),
-        "maximum_rows": int(maximum_rows),
-        "maximum_cached_rows": int(maximum_cached_rows),
-        "dataset_cache": bool(dataset_cache),
+        "training_window_days": training_window_days,
+        "tuning_window_days": tuning_window_days,
+        "calibration_window_days": calibration_window_days,
+        "evaluation_window_days": evaluation_window_days,
+        "horizon_seconds": horizon_seconds,
+        "total_latency_ms": total_latency_ms,
+        "decision_cadence_seconds": decision_cadence_seconds,
+        "maximum_depth_age_ms": maximum_depth_age_ms,
+        "maximum_rows": maximum_rows,
+        "maximum_cached_rows": maximum_cached_rows,
+        "dataset_cache": dataset_cache,
         "study_stage": stage,
         "fold_start": requested_fold_start,
         "max_folds": requested_max_folds,
-        "risk_level": str(risk_level),
+        "risk_level": risk_level,
         "model_profile": selected_profile,
         "feature_set": selected_feature_set,
-        "compute_backend": str(compute_backend),
-        "minimum_segment_rows": int(minimum_segment_rows),
+        "compute_backend": compute_backend,
+        "minimum_segment_rows": minimum_segment_rows,
         "selection_lock_sha256": selection_lock_sha256,
     }
     if stage == "confirmation":
@@ -1488,7 +1577,7 @@ def run_tape_depth_prequential(
         "truth_basis": "warehouse_coverage_and_timestamp_defined_purged_folds",
         "trading_authority": False,
         "execution_claim": False,
-        "plan_only": bool(plan_only),
+        "plan_only": plan_only,
         "config": config,
         "total_folds": total_folds,
         "coverage_fingerprints": {
@@ -1499,19 +1588,8 @@ def run_tape_depth_prequential(
         },
         "plans": [plan.asdict() for plan in plans],
     }
-    occupied = [
-        path
-        for path in destination.iterdir()
-        if path.name not in {"plan.json"}
-    ]
-    if plan_only and resume:
-        raise ValueError("--plan-only cannot be combined with resume")
-    if occupied and not resume:
-        raise ValueError(
-            "tape/depth prequential output directory contains prior evidence"
-        )
-    if resume and (destination / "report.json").exists():
-        raise ValueError("completed tape/depth evidence cannot be resumed")
+    destination.mkdir(parents=True, exist_ok=True)
+    _validate_prequential_destination(destination, resume=resume)
     existing_plan_path = destination / "plan.json"
     if resume and existing_plan_path.exists():
         try:
