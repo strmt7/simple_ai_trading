@@ -795,6 +795,10 @@ Require exact native signal-decay horizon, source clocks and
 quote availability evidence. Repeat signed clock bounds, causal
 transaction ordering and exact same-day support.
 
+Weighted signal-decay AUC requires actual binary labels, finite
+real scores and positive weights. Repeat exact tie and pairwise
+reference results, extreme class scales, and absent-class behavior.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -8443,3 +8443,29 @@ All 16 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `72c80e7259cf7e1121fd67bbd72b5dc0844589c4b2cd0fc08ee9c6daaaf765ec` |
 | Source distribution | `0ef21fa67f7fb98e71cdd91938f139802ee3c18e1f3e1eba6bbe71bfac480262` |
 | Wheel built from source distribution | `9d910a8418775c39003aa06c5924e4e88e678908a30bc3ba39e2aa30f2715ddb` |
+
+## Preserve weighted signal decay AUC under extreme finite weights
+
+Weighted direction AUC admits actual binary labels, finite real
+scores and strictly positive weights before conversion. The ordinary
+stable grouped pair-weight calculation is preserved. When its
+intermediate product cannot be represented, each class is rescaled
+independently; numerator and denominator share the same scaling
+factor. The normalized fallback retains the mathematical bounds.
+Synthetic tied and ordered cases remain exact at very small and
+very large finite weights, including mixed class scales.
+
+The prior source failed 11 of 17 selected regressions. Source passed
+all 77 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 77 supported cases without failures, skips or errors.
+All 38 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `42f2d4a2e756a8f45bc3643fad9527815ba1cabe6a75815e428c47ea09930be1` |
+| Locked base JUnit | `65dce64e79586087f3754ac6f7964c53dfac429ef60481175e7391cdd3afd9f4` |
+| Installed base wheel JUnit | `f8ac84eb2a11f0f088f1df1d6cf1c177536beb697bdc927346e6dadb96a3c1ec` |
+| Prior-source regression JUnit | `cdd37471e67629ca55304e0b943d28bc398d8c9adfd0bf4e9cb88e898e2e2f59` |
+| Source distribution | `f154ee1d3615784557166ee39f71c6db73e864d4985383d58837bda3fe77e1b7` |
+| Wheel built from source distribution | `e5ade3fdd2b12bba0b437d93c0d88a323e1d656c1e47c2e2eb109ee14be7ff9c` |

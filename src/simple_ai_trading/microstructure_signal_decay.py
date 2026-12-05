@@ -511,6 +511,29 @@ def average_ranks(values: np.ndarray) -> np.ndarray:
     return _rank(source)
 
 
+def _weighted_auc_group_value(
+    sorted_y: np.ndarray,
+    sorted_weight: np.ndarray,
+    starts: np.ndarray,
+    positive_total: float,
+    negative_total: float,
+    *,
+    normalized: bool = False,
+) -> float | None:
+    denominator = positive_total * negative_total
+    if not math.isfinite(denominator) or denominator < np.finfo(np.float64).tiny:
+        return None
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        positive = np.add.reduceat(sorted_weight * sorted_y, starts)
+        negative = np.add.reduceat(sorted_weight * (1 - sorted_y), starts)
+        negative_before = np.cumsum(negative) - negative
+        numerator = float(np.sum(positive * (negative_before + 0.5 * negative)))
+    result = numerator / denominator
+    if normalized and math.isfinite(result):
+        return min(1.0, max(0.0, result))
+    return result if 0.0 <= result <= 1.0 else None
+
+
 def weighted_roc_auc(
     labels: np.ndarray,
     scores: np.ndarray,
@@ -530,35 +553,61 @@ def weighted_roc_auc(
         ValueError: Aligned labels, scores or weights are invalid.
     """
 
-    y = np.asarray(labels, dtype=np.int8)
-    score = np.asarray(scores, dtype=np.float64)
-    weight = np.asarray(sample_weight, dtype=np.float64)
+    label = "weighted AUC inputs are invalid"
+    score = _gross_real_vector(scores, label)
+    weight = _gross_real_vector(sample_weight, label)
     if (
-        y.ndim != 1
-        or score.shape != y.shape
-        or weight.shape != y.shape
-        or np.any((y != 0) & (y != 1))
-        or np.any(~np.isfinite(score))
-        or np.any(~np.isfinite(weight))
+        not isinstance(labels, np.ndarray)
+        or labels.ndim != 1
+        or labels.dtype.kind not in "iub"
+        or score.shape != labels.shape
+        or weight.shape != labels.shape
+        or np.any((labels != 0) & (labels != 1))
         or np.any(weight <= 0.0)
     ):
-        raise ValueError("weighted AUC inputs are invalid")
-    positive_total = float(np.sum(weight[y == 1]))
-    negative_total = float(np.sum(weight[y == 0]))
-    if positive_total <= 0.0 or negative_total <= 0.0:
+        raise ValueError(label)
+    y = labels.astype(np.int8, copy=False)
+    is_positive = y == 1
+    is_negative = ~is_positive
+    if not np.any(is_positive) or not np.any(is_negative):
         return None
+    positive_weights = weight[is_positive]
+    negative_weights = weight[is_negative]
+    with np.errstate(over="ignore"):
+        positive_total = float(np.sum(positive_weights))
+        negative_total = float(np.sum(negative_weights))
     order = np.argsort(score, kind="stable")
     sorted_score = score[order]
     sorted_y = y[order]
-    sorted_weight = weight[order]
     starts = np.flatnonzero(
         np.concatenate(([True], sorted_score[1:] != sorted_score[:-1]))
     )
-    positive = np.add.reduceat(sorted_weight * sorted_y, starts)
-    negative = np.add.reduceat(sorted_weight * (1 - sorted_y), starts)
-    negative_before = np.cumsum(negative) - negative
-    numerator = float(np.sum(positive * (negative_before + 0.5 * negative)))
-    return numerator / (positive_total * negative_total)
+    result = _weighted_auc_group_value(
+        sorted_y, weight[order], starts, positive_total, negative_total
+    )
+    if result is not None:
+        return result
+    # Rescale each class independently: the AUC numerator and denominator
+    # have the same factor, so the ratio is unchanged. This avoids a
+    # nonrepresentable product of otherwise finite input weights.
+    normalized = np.empty_like(weight)
+    with np.errstate(under="ignore"):
+        normalized[is_positive] = positive_weights / np.max(positive_weights)
+        normalized[is_negative] = negative_weights / np.max(negative_weights)
+    positive_total = float(np.sum(normalized[is_positive]))
+    negative_total = float(np.sum(normalized[is_negative]))
+    # The scaled reductions are bounded by the number of observations;
+    # any final floating-point deviation can only be rounding at [0, 1].
+    result = _weighted_auc_group_value(
+        sorted_y,
+        normalized[order],
+        starts,
+        positive_total,
+        negative_total,
+        normalized=True,
+    )
+    assert result is not None
+    return result
 
 
 def spearman_information_coefficient(

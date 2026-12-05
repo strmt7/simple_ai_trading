@@ -515,6 +515,11 @@ quote availability evidence. Repeat signed clock bounds, causal
 transaction ordering and exact same-day support.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-exact-signal-decay-horizon-and-asof-quote-clocks)
 
+Weighted signal-decay AUC requires actual binary labels, finite
+real scores and positive weights. Repeat exact tie and pairwise
+reference results, extreme class scales, and absent-class behavior.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-weighted-signal-decay-auc-under-extreme-finite-weights)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

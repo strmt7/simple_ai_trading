@@ -377,3 +377,64 @@ def test_asof_rejects_transaction_after_quote_availability_and_bounds_int64():
         connection.close()
     assert quotes.quote_age_ms.tolist() == [-1, 5, 2**63 - 6]
     assert not np.any(quotes.valid)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("labels", np.array([0.0, 1.0])),
+        ("labels", np.array([0, 257])),
+        ("labels", np.array([0, 1], dtype=object)),
+        ("labels", ["0", "1"]),
+        ("labels", np.array([0, -1])),
+        ("scores", np.array([True, False])),
+        ("scores", np.array(["0", "1"])),
+        ("scores", np.array([0, np.nan])),
+        ("sample_weight", np.array([True, True])),
+        ("sample_weight", np.array(["1", "2"])),
+        ("sample_weight", np.array([1, 0])),
+        ("sample_weight", np.array([1, np.inf])),
+        ("sample_weight", np.array([1])),
+    ],
+)
+def test_weighted_auc_requires_native_binary_and_real_weight_vectors(field, value):
+    kwargs = {
+        "labels": np.array([0, 1]),
+        "scores": np.array([0.1, 0.2]),
+        "sample_weight": np.ones(2),
+    }
+    with pytest.raises(ValueError, match="weighted AUC"):
+        weighted_roc_auc(**(kwargs | {field: value}))
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e300, 1e308])
+def test_weighted_auc_is_stable_for_extreme_finite_class_weights(scale):
+    labels = np.array([False, True, False, True])
+    weights = np.full(4, scale)
+    with np.errstate(all="raise"):
+        assert weighted_roc_auc(labels, labels.astype(float), weights) == 1.0
+        assert weighted_roc_auc(labels, np.zeros(4), weights) == 0.5
+        assert weighted_roc_auc(labels, (~labels).astype(float), weights) == 0.0
+    assert (
+        weighted_roc_auc(labels, np.zeros(4), np.array([1e300, 1e-300, 1e300, 1e-300]))
+        == 0.5
+    )
+
+
+def test_weighted_auc_preserves_weighted_pairwise_reference():
+    labels = np.array([0, 1, 0, 1, 0, 1], dtype=np.uint16)
+    scores = np.array([0.4, 0.1, 0.2, 0.4, 0.7, 0.8])
+    weights = np.array([1.0, 2.0, 3.0, 4.0, 2.0, 1.0])
+    positive = np.flatnonzero(labels == 1)
+    negative = np.flatnonzero(labels == 0)
+    expected = sum(
+        weights[i]
+        * weights[j]
+        * (1 if scores[i] > scores[j] else 0.5 if scores[i] == scores[j] else 0)
+        for i in positive
+        for j in negative
+    ) / (np.sum(weights[positive]) * np.sum(weights[negative]))
+    assert weighted_roc_auc(labels, scores, weights) == expected
+    assert (
+        weighted_roc_auc(np.array([], dtype=bool), np.array([]), np.array([])) is None
+    )
