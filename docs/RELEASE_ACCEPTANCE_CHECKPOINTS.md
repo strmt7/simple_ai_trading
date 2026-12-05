@@ -610,3 +610,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the minute logistic mixture model interfaces.** Document thirty additional temporal mixture public interfaces with named inputs, axis order, units, outputs and applicable errors. The maintained contract now covers 261 interfaces in 32 modules. The application executable AST is unchanged; source tests exercise the existing synthetic CPU probability and loss routines.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-minute-logistic-mixture-model-interfaces)
+
+**Qualify temporal scalers at the training and prediction boundaries.** Require actual real unmasked temporal arrays, exact dimensions, finite positive fitted scaling vectors, actual aligned nonempty boolean training masks, and finite representable float32 outputs. Preserve ordinary arithmetic and clipping, and keep training fit restricted to training rows. The bounded finite scan of a synthetic 32768-by-3-by-71 float32 feature grid reduced traced peak temporary allocation from 6,988,754 to 67,234 bytes; interleaved median runtime increased from 1.553 to 1.806 ms. This isolates the scan, not end-to-end training.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-temporal-scalers-at-the-training-and-prediction-boundaries)

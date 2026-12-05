@@ -893,3 +893,13 @@ bound is a project contract for the three derived native seed values.
 Mocked device discovery is not hardware qualification.
 
 [LightGBM parameters](https://lightgbm.readthedocs.io/en/latest/Parameters.html)
+
+## Bounded numerical array validation, reviewed 2026-12-05
+
+The NumPy 2.4 iterator reference describes buffered external loops and
+an explicit buffer size. Use bounded boolean temporaries for complete
+temporal feature-grid finite checks while preserving the frozen
+scaling arithmetic. The isolated synthetic scan comparison was run on
+the installed NumPy 2.2.6 and is not a training throughput claim.
+
+[NumPy iterator reference](https://numpy.org/doc/2.4/reference/generated/numpy.nditer.html)

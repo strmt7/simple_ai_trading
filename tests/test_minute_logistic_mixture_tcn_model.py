@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 import torch
@@ -17,6 +19,10 @@ from simple_ai_trading.minute_logistic_mixture_tcn_model import (
     WINDOW_STEPS,
     LogisticMixtureTCN,
     MinuteTemporalDataset,
+    RobustFeatureScaler,
+    RobustTargetScaler,
+    fit_robust_feature_scaler,
+    fit_robust_target_scaler,
     logistic_mixture_log_density,
     numpy_hurdle_probabilities,
     numpy_logistic_mixture_log_density,
@@ -190,3 +196,141 @@ def test_replay_reloads_target_and_applies_base_and_stress_costs() -> None:
             scenario="base",
             execution_charge_bps=12.0,
         )
+
+
+def test_temporal_scalers_preserve_exact_ordinary_operations() -> None:
+    rng = np.random.default_rng(481)
+    features = rng.normal(size=(8, 3, FEATURE_COUNT)).astype(np.float32)
+    targets = rng.normal(size=(8, 3, len(HORIZONS_MINUTES))).astype(np.float32)
+    components = rng.normal(size=(8, 3, len(HORIZONS_MINUTES), 3)).astype(np.float32)
+    dataset = _replay_dataset()
+    dataset = replace(
+        dataset,
+        timestamps_ms=dataset.timestamps_ms[:8],
+        features=features,
+        signed_target_bps=targets,
+        role_masks={"training": np.arange(8) < 4},
+    )
+    feature = fit_robust_feature_scaler(dataset)
+    target = fit_robust_target_scaler(dataset)
+    med, scale = feature.median, feature.scaled_iqr
+    tmed, tscale = target.median_bps, target.scaled_iqr_bps
+    np.testing.assert_array_equal(
+        feature.transform(features),
+        np.clip(
+            (features.astype(np.float64) - med.reshape(1, 1, -1))
+            / scale.reshape(1, 1, -1),
+            -12.0,
+            12.0,
+        ).astype(np.float32),
+    )
+    np.testing.assert_array_equal(
+        target.normalize(targets),
+        ((targets - tmed.reshape(1, 1, -1)) / tscale.reshape(1, 1, -1)).astype(
+            np.float32
+        ),
+    )
+    np.testing.assert_array_equal(
+        target.denormalize_locations(components),
+        (components * tscale.reshape(1, 1, -1, 1) + tmed.reshape(1, 1, -1, 1)).astype(
+            np.float32
+        ),
+    )
+    positive = np.abs(components) + 0.1
+    np.testing.assert_array_equal(
+        target.denormalize_scales(positive),
+        (positive * tscale.reshape(1, 1, -1, 1)).astype(np.float32),
+    )
+    short, long = target.normalized_thresholds(12.0)
+    np.testing.assert_array_equal(short, ((-12.0 - tmed) / tscale).astype(np.float32))
+    np.testing.assert_array_equal(long, ((12.0 - tmed) / tscale).astype(np.float32))
+
+
+def test_temporal_scaler_rejects_unqualified_feature_evidence() -> None:
+    scaler = RobustFeatureScaler(np.zeros(2), np.ones(2))
+    values = np.ones((2, 3, 2))
+    for bad in (
+        values.tolist(),
+        values.astype(bool),
+        values[..., 0],
+        values[..., :1],
+        np.full_like(values, np.inf),
+        np.ma.array(values, mask=values == 1.0),
+    ):
+        with pytest.raises(ValueError, match="standardized features"):
+            scaler.transform(bad)
+    for invalid in (
+        RobustFeatureScaler(np.zeros(1), np.ones(2)),
+        RobustFeatureScaler(np.zeros(2), np.zeros(2)),
+        RobustFeatureScaler(np.full(2, np.nan), np.ones(2)),
+        RobustFeatureScaler(np.zeros(2), np.full(2, np.inf)),
+        RobustFeatureScaler(np.zeros(2, dtype=int), np.ones(2)),
+    ):
+        with pytest.raises(ValueError, match="scaler parameters"):
+            invalid.transform(values)
+    # Finite extreme values still have a representable clipped feature result.
+    clipped = RobustFeatureScaler(np.array([-1e308]), np.ones(1)).transform(
+        np.full((1, 1, 1), 1e308)
+    )
+    np.testing.assert_array_equal(clipped, np.full((1, 1, 1), 12.0, dtype=np.float32))
+
+
+def test_temporal_scaler_rejects_unqualified_target_evidence() -> None:
+    horizons = len(HORIZONS_MINUTES)
+    scaler = RobustTargetScaler(np.zeros(horizons), np.ones(horizons))
+    targets = np.ones((2, 3, horizons))
+    components = np.ones((2, 3, horizons, 3))
+    for bad in (
+        targets[..., :1],
+        np.full_like(targets, np.nan),
+        np.full_like(targets, 1e100),
+    ):
+        with pytest.raises(ValueError, match="target"):
+            scaler.normalize(bad)
+    for bad in (
+        components[:, :, :1],
+        np.full_like(components, np.inf),
+        np.full_like(components, 1e100),
+    ):
+        with pytest.raises(ValueError, match="locations"):
+            scaler.denormalize_locations(bad)
+    for bad in (
+        components[:, :, :1],
+        np.full_like(components, np.inf),
+        np.full_like(components, 1e100),
+        np.zeros_like(components),
+        np.full_like(components, 1e-100),
+    ):
+        with pytest.raises(ValueError, match="scales"):
+            scaler.denormalize_scales(bad)
+    for bad in (-1.0, True, np.nan, 1e100):
+        with pytest.raises(ValueError, match="threshold"):
+            scaler.normalized_thresholds(bad)
+
+
+def test_temporal_scaler_fits_only_actual_nonempty_training_support() -> None:
+    dataset = _replay_dataset()
+    mask = np.arange(dataset.timestamps) < 4
+    dataset = replace(dataset, role_masks={"training": mask})
+    # Untouched later rows do not contribute to either fitted scaler.
+    dataset.features[~mask] = np.nan
+    dataset.signed_target_bps[~mask] = np.nan
+    assert np.isfinite(fit_robust_feature_scaler(dataset).median).all()
+    assert np.isfinite(fit_robust_target_scaler(dataset).median_bps).all()
+    for invalid in (
+        mask.astype(int),
+        np.zeros_like(mask),
+        mask[:-1],
+        np.ma.array(mask, mask=np.ones_like(mask)),
+    ):
+        bad = replace(dataset, role_masks={"training": invalid})
+        with pytest.raises(ValueError, match="training scaler"):
+            fit_robust_feature_scaler(bad)
+        with pytest.raises(ValueError, match="training scaler"):
+            fit_robust_target_scaler(bad)
+    dataset.features[0, 0, 0] = np.inf
+    dataset.signed_target_bps[0, 0, 0] = np.inf
+    with pytest.raises(ValueError, match="training scaler"):
+        fit_robust_feature_scaler(dataset)
+    with pytest.raises(ValueError, match="training scaler"):
+        fit_robust_target_scaler(dataset)

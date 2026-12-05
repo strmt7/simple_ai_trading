@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 import warnings
@@ -59,6 +60,74 @@ ANALYSIS_ROLES = ("calibration", "viability")
 ProgressCallback = Callable[[str, Mapping[str, object]], None]
 
 
+def _real_scaler_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != ndim
+        or value.dtype.kind not in "fiu"
+        or np.ma.is_masked(value)
+    ):
+        raise ValueError(label)
+    return np.asarray(value)
+
+
+def _require_finite_scaler_values(value: np.ndarray, label: str) -> None:
+    # Use bounded boolean temporaries even for a complete temporal feature grid.
+    for chunk in np.nditer(
+        value, flags=["external_loop", "buffered", "zerosize_ok"], buffersize=65_536
+    ):
+        if not np.isfinite(chunk).all():
+            raise ValueError(label)
+
+
+def _scaler_vectors(
+    median: np.ndarray, scale: np.ndarray, *, expected: int | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    label = "Round 48 scaler parameters are invalid"
+    center = _real_scaler_array(median, 1, label)
+    spread = _real_scaler_array(scale, 1, label)
+    if (
+        center.size == 0
+        or center.shape != spread.shape
+        or center.dtype.kind != "f"
+        or spread.dtype.kind != "f"
+        or (expected is not None and center.size != expected)
+        or np.any(spread <= 0.0)
+    ):
+        raise ValueError(label)
+    _require_finite_scaler_values(center, label)
+    _require_finite_scaler_values(spread, label)
+    return center, spread
+
+
+def _scaler_float32(value: np.ndarray, label: str) -> np.ndarray:
+    with np.errstate(over="ignore", invalid="ignore"):
+        result = value.astype(np.float32)
+    _require_finite_scaler_values(result, label)
+    return result
+
+
+def _training_scaler_values(
+    grid: np.ndarray, mask: np.ndarray, *, expected: int | None = None
+) -> np.ndarray:
+    label = "Round 48 training scaler evidence is invalid"
+    values = _real_scaler_array(grid, 3, label)
+    if (
+        not isinstance(mask, np.ndarray)
+        or mask.dtype.kind != "b"
+        or np.ma.is_masked(mask)
+        or mask.shape != (values.shape[0],)
+        or not np.any(mask)
+        or values.shape[1] == 0
+        or values.shape[2] == 0
+        or (expected is not None and values.shape[2] != expected)
+    ):
+        raise ValueError(label)
+    selected = values[np.asarray(mask)].reshape(-1, values.shape[-1])
+    _require_finite_scaler_values(selected, label)
+    return selected
+
+
 @dataclass(frozen=True)
 class RobustFeatureScaler:
     median: np.ndarray
@@ -74,15 +143,21 @@ class RobustFeatureScaler:
             Finite float32 standardized features clipped to [-12, 12].
 
         Raises:
-            ValueError: Standardized features are nonfinite.
+            ValueError: Feature values, dimensions or scaler parameters are invalid.
         """
-        transformed = (
-            values.astype(np.float64) - self.median.reshape(1, 1, -1)
-        ) / self.scaled_iqr.reshape(1, 1, -1)
-        transformed = np.clip(transformed, -12.0, 12.0).astype(np.float32)
-        if not np.isfinite(transformed).all():
-            raise ValueError("Round 48 standardized features are nonfinite")
-        return transformed
+        center, spread = _scaler_vectors(self.median, self.scaled_iqr)
+        label = "Round 48 standardized features are invalid or nonfinite"
+        source = _real_scaler_array(values, 3, label)
+        if source.shape[-1] != center.size:
+            raise ValueError(label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            numeric = source.astype(np.float64, copy=False)
+        _require_finite_scaler_values(numeric, label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            transformed = (numeric - center.reshape(1, 1, -1)) / spread.reshape(
+                1, 1, -1
+            )
+        return _scaler_float32(np.clip(transformed, -12.0, 12.0), label)
 
     def asdict(self) -> dict[str, object]:
         """Serialize the fitted feature scaling evidence.
@@ -111,14 +186,19 @@ class RobustTargetScaler:
             Float32 normalized outcomes aligned to the original grid.
 
         Raises:
-            ValueError: The horizon dimension does not match.
+            ValueError: Dimensions, values or scaler parameters are invalid.
         """
-        if values.shape[-1] != len(HORIZONS_MINUTES):
-            raise ValueError("Round 48 target dimensions are invalid")
-        return (
-            (values - self.median_bps.reshape(1, 1, -1))
-            / self.scaled_iqr_bps.reshape(1, 1, -1)
-        ).astype(np.float32)
+        center, spread = _scaler_vectors(
+            self.median_bps, self.scaled_iqr_bps, expected=len(HORIZONS_MINUTES)
+        )
+        label = "Round 48 target dimensions or values are invalid"
+        source = _real_scaler_array(values, 3, label)
+        if source.shape[-1] != center.size:
+            raise ValueError(label)
+        _require_finite_scaler_values(source, label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            normalized = (source - center.reshape(1, 1, -1)) / spread.reshape(1, 1, -1)
+        return _scaler_float32(normalized, label)
 
     def denormalize_locations(self, values: np.ndarray) -> np.ndarray:
         """Restore mixture component locations to basis points.
@@ -131,14 +211,21 @@ class RobustTargetScaler:
             Float32 component locations in original basis-point units.
 
         Raises:
-            ValueError: The horizon dimension does not match.
+            ValueError: Dimensions, values or scaler parameters are invalid.
         """
-        if values.shape[-2] != len(HORIZONS_MINUTES):
-            raise ValueError("Round 48 location dimensions are invalid")
-        return (
-            values * self.scaled_iqr_bps.reshape(1, 1, -1, 1)
-            + self.median_bps.reshape(1, 1, -1, 1)
-        ).astype(np.float32)
+        center, spread = _scaler_vectors(
+            self.median_bps, self.scaled_iqr_bps, expected=len(HORIZONS_MINUTES)
+        )
+        label = "Round 48 locations dimensions or values are invalid"
+        source = _real_scaler_array(values, 4, label)
+        if source.shape[-2] != center.size:
+            raise ValueError(label)
+        _require_finite_scaler_values(source, label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            restored = source * spread.reshape(1, 1, -1, 1) + center.reshape(
+                1, 1, -1, 1
+            )
+        return _scaler_float32(restored, label)
 
     def denormalize_scales(self, values: np.ndarray) -> np.ndarray:
         """Restore mixture dispersion scales to basis points.
@@ -148,30 +235,54 @@ class RobustTargetScaler:
                 last.
 
         Returns:
-            Float32 component scales in basis points, without adding a location
-            shift.
+            Positive float32 component scales in basis points, without adding a
+            location shift.
 
         Raises:
-            ValueError: The horizon dimension does not match.
+            ValueError: Dimensions, values or scaler parameters are invalid.
         """
-        if values.shape[-2] != len(HORIZONS_MINUTES):
-            raise ValueError("Round 48 scale dimensions are invalid")
-        return (
-            values * self.scaled_iqr_bps.reshape(1, 1, -1, 1)
-        ).astype(np.float32)
+        center, spread = _scaler_vectors(
+            self.median_bps, self.scaled_iqr_bps, expected=len(HORIZONS_MINUTES)
+        )
+        label = "Round 48 scales dimensions or values are invalid"
+        source = _real_scaler_array(values, 4, label)
+        if source.shape[-2] != center.size:
+            raise ValueError(label)
+        _require_finite_scaler_values(source, label)
+        if np.any(source <= 0.0):
+            raise ValueError(label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            restored = source * spread.reshape(1, 1, -1, 1)
+        result = _scaler_float32(restored, label)
+        if np.any(result <= 0.0):
+            raise ValueError(label)
+        return result
 
     def normalized_thresholds(self, cost_bps: float) -> tuple[np.ndarray, np.ndarray]:
         """Convert the symmetric execution hurdle to normalized units.
 
         Args:
-            cost_bps: Positive-side execution hurdle in basis points.
+            cost_bps: Finite nonnegative execution hurdle in basis points.
 
         Returns:
             Two float32 horizon vectors for short and long thresholds respectively.
+
+        Raises:
+            ValueError: Cost, scaler parameters or derived thresholds are invalid.
         """
-        short = (-cost_bps - self.median_bps) / self.scaled_iqr_bps
-        long = (cost_bps - self.median_bps) / self.scaled_iqr_bps
-        return short.astype(np.float32), long.astype(np.float32)
+        center, spread = _scaler_vectors(
+            self.median_bps, self.scaled_iqr_bps, expected=len(HORIZONS_MINUTES)
+        )
+        label = "Round 48 normalized execution thresholds are invalid"
+        if (
+            type(cost_bps) not in (int, float)
+            or not 0.0 <= cost_bps <= sys.float_info.max
+        ):
+            raise ValueError(label)
+        with np.errstate(over="ignore", invalid="ignore"):
+            short = (-cost_bps - center) / spread
+            long = (cost_bps - center) / spread
+        return _scaler_float32(short, label), _scaler_float32(long, label)
 
     def asdict(self) -> dict[str, object]:
         """Serialize the fitted signed-target scaling evidence.
@@ -416,11 +527,9 @@ def fit_robust_feature_scaler(
         Feature medians and scaled interquartile ranges floored at 1e-6.
 
     Raises:
-        ValueError: Fitted feature scaling evidence is nonfinite.
+        ValueError: Training support or fitted feature evidence is invalid.
     """
-    selected = dataset.features[dataset.role_masks["training"]].reshape(
-        -1, dataset.features.shape[-1]
-    )
+    selected = _training_scaler_values(dataset.features, dataset.role_masks["training"])
     quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
     median = quartiles[1].astype(np.float64)
     scaled_iqr = np.maximum((quartiles[2] - quartiles[0]) / 1.349, 1e-6)
@@ -441,10 +550,12 @@ def fit_robust_target_scaler(
         Horizon medians and scaled interquartile ranges floored at one basis point.
 
     Raises:
-        ValueError: Fitted target scaling evidence is nonfinite.
+        ValueError: Training support or fitted target evidence is invalid.
     """
-    selected = dataset.signed_target_bps[dataset.role_masks["training"]].reshape(
-        -1, len(HORIZONS_MINUTES)
+    selected = _training_scaler_values(
+        dataset.signed_target_bps,
+        dataset.role_masks["training"],
+        expected=len(HORIZONS_MINUTES),
     )
     quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
     median = quartiles[1].astype(np.float64)

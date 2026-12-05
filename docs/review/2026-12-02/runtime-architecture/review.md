@@ -9959,3 +9959,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `e9db860178e827615ae0409aeffcdc6b0e7fd2ca7eca8c27a7edf04bd03907e9` |
 | Source distribution | `b1caf2108e7cbbe316b15b6d6e30eb1992d19f941c4612e65f0166f1a99e32b5` |
 | Wheel built from source distribution | `78794b8d6ff1c95a52f3d567d4a51f2faebe4a6cd2cb68f060ec204d972c17d3` |
+
+## Qualify temporal scalers at the training and prediction boundaries
+
+Require actual real unmasked temporal arrays, exact dimensions, finite positive fitted scaling vectors, actual aligned nonempty boolean training masks, and finite representable float32 outputs. Preserve ordinary arithmetic and clipping, and keep training fit restricted to training rows. The bounded finite scan of a synthetic 32768-by-3-by-71 float32 feature grid reduced traced peak temporary allocation from 6,988,754 to 67,234 bytes; interleaved median runtime increased from 1.553 to 1.806 ms. This isolates the scan, not end-to-end training.
+
+The prior source failed 3 of 4 selected regressions. Source passed
+all 59 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 32 supported cases without failures, skips or errors.
+All 84 changed executable application lines had coverage, and all
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b122019a079bc97697694b8f00689dbd71341f8dae396dc4d94e7d23a7f1ff2d` |
+| Locked base JUnit | `9c77c5962758a41e0d79c6a030bffd41660a8728849772b4ca0d753e420ba524` |
+| Installed base wheel JUnit | `03add69035627cf01c5887380a771d612644fe7fa80634d3bdae54e920d30c48` |
+| Prior-source regression JUnit | `d5a9d0d1b17e6df9f07fbf9e6245f8a30cdd35a92d48992912335805d9aa6cc9` |
+| Source distribution | `4f4f3eaee73b3dc2021ca0a2ead76e4e8d033e764f43c962e8db46704ccb937f` |
+| Wheel built from source distribution | `b1e7d520db5103132e6651e8a1ee5341f8a0ac99839380b2f490eaef8646596c` |
+| Bounded scan cost comparison | `6a9f56c5747505544552502c9af72e6c3ae06e19808d94b50b07692541f26bb1` |
