@@ -11195,3 +11195,23 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `a271aa72d52f236850e49529facf136c0ab1b71e6bfa942cd357ed2790fc0639` |
 | Wheel built from source distribution | `11c6b03e7fec542bbdc2cbebca334594d3220576b173ee43ba2ee0a9d030bd4d` |
 | Exact supervised policy digest comparison | `42dd35f1f67a8c809436009af1cbb0be653ca2b7ec1c8ab58869693dd657045d` |
+
+## Reject noncanonical persisted event target-loss scale values
+
+Preserve exact serialized array scalar types and canonical payload identity on scale reload, rather than accepting booleans and integral floats as native counts or numeric values. Normalize malformed nonmapping, digest and overflow errors to contract failures. Ordinary fitted scale artifacts and the synthetic end-to-end pretest reload tests remain valid.
+
+The prior source failed 7 of 8 selected regressions. Source passed
+all 201 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 77 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `793113f017751447e21ff983941d41035488b15c8d29b43547e5f126c4b2fd7c` |
+| Locked base JUnit | `f5c28bea4c8f5d01387f53d623dc303cb00b8850cb2bfacbcfbaeddc63bc1f27` |
+| Installed base wheel JUnit | `c3fc33a684a8deafa10fa2808b2330cc9adeb12301c3d672021216a10074ba2d` |
+| Prior-source regression JUnit | `7130fd2da26dc97aeea85ee05ff3ae0c3a109cb28f4980aabf1f3c7bc2f2b70c` |
+| Source distribution | `b3acc19fd8f7cd9b2cb4ebf9424d66daa08054d4d465d10a39f85c5a1b548bb9` |
+| Wheel built from source distribution | `84df5ba56d64e4c4e79d1e2f091ec675363f2547e177f294b9e40d011fdc766d` |

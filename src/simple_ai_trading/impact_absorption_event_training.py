@@ -971,10 +971,15 @@ class Round74EventTargetLossScale:
         Raises:
             ValueError: Digest, policy, payload or reloaded evidence differs.
         """
+        if not isinstance(value, Mapping):
+            raise ValueError("Round 74 target-loss scale payload differs")
         payload = dict(value)
-        claimed = str(payload.pop("target_loss_scale_sha256", ""))
-        if claimed != _canonical_sha256(payload):
-            raise ValueError("Round 74 target-loss scale digest differs")
+        claimed = payload.pop("target_loss_scale_sha256", "")
+        try:
+            if type(claimed) is not str or claimed != _canonical_sha256(payload):
+                raise ValueError("Round 74 target-loss scale digest differs")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Round 74 target-loss scale digest differs") from exc
         if (
             payload.get("symbols") != list(IMPACT_CAPTURE_SYMBOLS)
             or payload.get("horizons_seconds")
@@ -1013,10 +1018,12 @@ class Round74EventTargetLossScale:
                 ),
                 schema_version=str(payload["schema_version"]),
             )
-        except (KeyError, TypeError, ValueError) as exc:
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Round 74 target-loss scale payload differs") from exc
         selected.validate()
-        if selected.as_dict(include_sha256=False) != payload:
+        if canonical_json_text(
+            selected.as_dict(include_sha256=False)
+        ) != canonical_json_text(payload):
             raise ValueError("Round 74 target-loss scale reload differs")
         return selected
 

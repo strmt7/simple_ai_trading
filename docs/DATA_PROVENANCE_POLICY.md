@@ -976,6 +976,8 @@ non-finite selected labels and empty eligible populations.
 
 **Enforce native supervised training and exact policy reconstruction.** Validate native tuple, seed, count, mode, grouping and optimizer scalar fields without coercion, within the supported unsigned PyTorch seed range. Centralize reconstruction in a documented configuration classmethod and bind complete canonical serialized fields. Ordinary default and target-free benchmark grouping policy panel retains digest fa3480f1f792de5652b69bb83d3fc3ce9cccbb1c00f16f552165842741f7dca7. The maintained public contract check covers 478 interfaces across 56 modules.
 
+**Reject noncanonical persisted event target-loss scale values.** Preserve exact serialized array scalar types and canonical payload identity on scale reload, rather than accepting booleans and integral floats as native counts or numeric values. Normalize malformed nonmapping, digest and overflow errors to contract failures. Ordinary fitted scale artifacts and the synthetic end-to-end pretest reload tests remain valid.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -1023,6 +1023,53 @@ def test_target_loss_scale_is_training_only_complete_and_reloadable() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("eligible_target_count", 1.0),
+        ("eligible_target_count", True),
+        ("eligible_target_count", 2**63),
+        ("payoff_scale_bps", True),
+        ("payoff_scale_bps", "1.0"),
+        ("payoff_scale_bps", float("nan")),
+        ("payoff_scale_bps", 10**400),
+    ],
+)
+def test_target_loss_scale_rejects_noncanonical_native_fields(
+    field, replacement
+) -> None:
+    selected = fit_round74_event_target_loss_scale(
+        (_batch("training", start_wall_ns=WALL_NS, identity=704, rows=9),),
+        require_complete_panel=True,
+    )
+    payload = selected.as_dict(include_sha256=False)
+    values = payload[field]
+    # For boolean-to-number parity, use an original one-valued count/scale.
+    values[0][0][0] = replacement
+    if isinstance(replacement, float) and not np.isfinite(replacement):
+        payload["target_loss_scale_sha256"] = "0" * 64
+    else:
+        payload["target_loss_scale_sha256"] = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("ascii")
+        ).hexdigest()
+    with pytest.raises(
+        ValueError, match="target-loss scale (digest|payload|reload) differs"
+    ):
+        Round74EventTargetLossScale.from_dict(payload)
+
+
+def test_target_loss_scale_rejects_non_mapping_and_non_string_digest() -> None:
+    with pytest.raises(ValueError, match="payload differs"):
+        Round74EventTargetLossScale.from_dict([])
+    selected = fit_round74_event_target_loss_scale(
+        (_batch("training", start_wall_ns=WALL_NS, identity=705, rows=9),),
+        require_complete_panel=True,
+    )
+    payload = selected.as_dict() | {"target_loss_scale_sha256": True}
+    with pytest.raises(ValueError, match="digest differs"):
+        Round74EventTargetLossScale.from_dict(payload)
+
+
 def test_checkpoint_selection_and_promotion_use_disjoint_batches() -> None:
     training = _batch(
         "training",
