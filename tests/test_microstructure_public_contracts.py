@@ -18,6 +18,7 @@ _PUBLIC_MODULES = (
     "microstructure_shadow",
     "microstructure_runtime",
     "microstructure_features",
+    "microstructure_cache",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

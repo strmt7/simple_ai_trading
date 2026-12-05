@@ -7202,3 +7202,44 @@ no provider, real account or economic study was reopened.
 | Source distribution | `d903b533bafb2cf8d2038f2a933260e40d87fdb85b56db0047a1d9f8f95483db` |
 | Wheel built from source distribution | `dc5c3f3242bd7f40e61b0ee96c6b9b52bd0d1d76587b521a9df7b274ea6c04d1` |
 | Prior-source regression JUnit | `da305af41b34da0efa0a3aee8d36235ca1182585f79e38cde8b0d434b9eef6f7` |
+
+## Admit one canonical cache request and hash typed array buffers directly
+
+Normalize the selected cache request once, requiring exact nonnegative
+UTC bounds, supported feature and symbol scope, actual boolean
+inventory and verification flags, actual digest text, bounded
+manifest integer fields and finite adverse execution assumptions.
+Neither string nor boolean economics can qualify an exact cache key.
+Use the same admitted request for cache lookup, source receipt and
+manifest comparison. Saving requires the selected native dataset
+symbol and its decision clocks to agree with that request.
+
+Fingerprint admission still validates the dataset. Save and load
+reuse that validation rather than repeating it, and hash contiguous
+typed array buffers directly instead of allocating a full temporary
+byte string for each array. Empty-array identity is preserved.
+All four public cache interfaces now have documented arguments and
+results; the maintained contract check covers eight modules.
+
+The previous source failed 63 of 75 selected regression cases.
+Source, locked Python 3.11 and installed Python 3.14 each passed
+all 150 cases, with no skips, failures or errors. All 52 changed
+executable application lines had coverage. The source distribution
+and wheel matched all 636 application modules.
+
+The valid request key and the small, empty and 50,000-row synthetic
+dataset fingerprints matched exactly. Across seven fingerprint
+runs on 107 feature columns, local median time fell from 21.436 ms
+to 19.768 ms. Python-traced peak temporary allocation fell from
+21,400,305 bytes to 6,160,114 bytes. This measures local hashing,
+not provider latency or an economic result.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `661c35bdf62874c4c337d0a8a6e6604a8134c8e36f7befe1e115066ef4edc03a` |
+| Locked JUnit | `199964684c3c8d68b401c4fa6f52ed1ffc53fabffe01d7d7e05f5b48ddd85f6f` |
+| Installed wheel JUnit | `d11a1872ccfde2853cf9ec20a00e6bda04baa2cbfb8ececd92565f8fe7e73281` |
+| Source distribution | `10d4cc54326a74c775e79b7aee85016b0a807c5874c21f0ae86658dda7e1f202` |
+| Wheel built from source distribution | `ef324222d6297fd2899437cb91bf7fb6f51ee91f77aa90151e1326cf1923b8e2` |
+| Prior-source regression JUnit | `62f03bb60b677e390ded9a68c8d62e88a1abb776532c66faa9d6245aaadf49ab` |
+| Exact fingerprint, timing and allocation comparison | `f25ac8603ea153cf73ab56ffc53defef0fac7e90d24604d00e009280391c031a` |

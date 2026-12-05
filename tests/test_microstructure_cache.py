@@ -341,3 +341,145 @@ def test_cache_schema_guards_and_masked_array_conversion(tmp_path, monkeypatch) 
     converted = cache_module._numeric_array(masked, "<f8")
     assert converted[0] == 1.0
     assert np.isnan(converted[1])
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "requested_start_ms",
+        "requested_end_ms",
+        "horizon_seconds",
+        "total_latency_ms",
+        "max_quote_age_ms",
+        "decision_cadence_seconds",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 1.0, 1.5, "1", -1, 1 << 63])
+def test_exact_cache_key_rejects_coerced_clocks_and_counts(field, value):
+    parameters = _parameters(_dataset())
+    parameters[field] = value
+    with pytest.raises(ValueError):
+        microstructure_dataset_cache_key(**parameters)
+
+
+@pytest.mark.parametrize(
+    "field", ["horizon_seconds", "total_latency_ms", "max_quote_age_ms"]
+)
+def test_exact_cache_key_rejects_values_outside_manifest_integer_range(field):
+    parameters = _parameters(_dataset())
+    parameters[field] = 1 << 31
+    with pytest.raises(ValueError, match="execution assumptions"):
+        microstructure_dataset_cache_key(**parameters)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "taker_fee_bps",
+        "additional_slippage_bps_per_side",
+        "reference_order_notional_quote",
+        "max_l1_participation",
+    ],
+)
+@pytest.mark.parametrize("value", [True, "0.1", float("nan"), float("inf"), -1.0])
+def test_exact_cache_key_rejects_invalid_economic_amounts(field, value):
+    parameters = _parameters(_dataset())
+    parameters[field] = value
+    with pytest.raises(ValueError):
+        microstructure_dataset_cache_key(**parameters)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("reference_order_notional_quote", 0.0),
+        ("max_l1_participation", 0.0),
+        ("max_l1_participation", 1.01),
+        ("decision_cadence_seconds", 61),
+        ("require_full_history_inventory", "false"),
+        ("require_full_history_inventory", 1),
+        ("symbol", None),
+        ("symbol", ""),
+        ("symbol", "?"),
+        ("feature_version", True),
+    ],
+)
+def test_exact_cache_key_requires_selected_scope_and_valid_execution_assumptions(
+    field, value
+):
+    parameters = _parameters(_dataset())
+    parameters[field] = value
+    with pytest.raises(ValueError):
+        microstructure_dataset_cache_key(**parameters)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("verified", 1),
+        ("is_current", "yes"),
+        ("manifest_fingerprint", int("1" * 64)),
+    ],
+)
+def test_exact_cache_source_receipt_requires_actual_flags_and_digest(field, value):
+    parameters = _parameters(_dataset())
+    parameters["source_evidence"] = {**_source_evidence(), field: value}
+    with pytest.raises(ValueError, match="current verified source"):
+        microstructure_dataset_cache_key(**parameters)
+
+
+def test_exact_cache_source_rejects_invalid_certificate_and_non_mapping():
+    parameters = _parameters(_dataset())
+    evidence = _source_evidence()
+    evidence["corpus_certificate"] = {**evidence["corpus_certificate"], "verified": 1}
+    for invalid in (evidence, None):
+        parameters["source_evidence"] = invalid
+        with pytest.raises(ValueError, match="current verified source"):
+            microstructure_dataset_cache_key(**parameters)
+
+
+def test_exact_cache_admits_request_before_opening_warehouse():
+    class UnavailableWarehouse:
+        def connect(self):
+            pytest.fail("malformed cache request opened a warehouse")
+
+    warehouse = UnavailableWarehouse()
+    parameters = _parameters(_dataset())
+    parameters["require_full_history_inventory"] = "false"
+    with pytest.raises(ValueError, match="boolean"):
+        load_microstructure_dataset_cache(warehouse, **parameters)
+    with pytest.raises(ValueError):
+        save_microstructure_dataset_cache(
+            warehouse,
+            _dataset(),
+            requested_start_ms=0.5,
+            requested_end_ms=1_000_000,
+            require_full_history_inventory=False,
+        )
+    with pytest.raises(ValueError, match="selected cache scope"):
+        save_microstructure_dataset_cache(
+            warehouse,
+            _dataset(),
+            requested_start_ms=10_001,
+            requested_end_ms=1_000_000,
+            require_full_history_inventory=False,
+        )
+    with pytest.raises(ValueError, match="selected cache scope"):
+        save_microstructure_dataset_cache(
+            warehouse,
+            replace(_dataset(), symbol="btcusdt"),
+            requested_start_ms=0,
+            requested_end_ms=1_000_000,
+            require_full_history_inventory=False,
+        )
+
+
+def test_exact_cache_preserves_valid_alias_key_and_empty_fingerprint():
+    dataset = _dataset()
+    parameters = _parameters(dataset)
+    original = microstructure_dataset_cache_key(**parameters)
+    parameters["symbol"] = "btc/usdt"
+    assert microstructure_dataset_cache_key(**parameters) == original
+    empty = microstructure_dataset_fingerprint(_dataset(0))
+    assert len(empty) == 64
+    assert microstructure_dataset_fingerprint(_dataset(0)) == empty

@@ -11,6 +11,11 @@ from typing import Mapping
 import numpy as np
 
 from .assets import normalize_symbol
+from .market_data import parse_market_amount
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .microstructure_features import (
     AGGREGATE_DEPTH_FEATURE_VERSION,
     MICROSTRUCTURE_FEATURE_NAMES,
@@ -125,22 +130,27 @@ def _canonical_json(value: object) -> str:
 
 
 def _is_sha256(value: object) -> bool:
-    text = str(value or "").lower()
-    return len(text) == 64 and all(
-        character in "0123456789abcdef" for character in text
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdefABCDEF" for character in value)
     )
 
 
 def _validated_source_evidence(value: Mapping[str, object]) -> dict[str, object]:
+    if not isinstance(value, Mapping):
+        raise ValueError(
+            "microstructure cache requires current verified source evidence"
+        )
     evidence = dict(value)
     certificate = evidence.get("corpus_certificate")
     if (
-        not evidence.get("verified")
-        or not evidence.get("is_current")
+        evidence.get("verified") is not True
+        or evidence.get("is_current") is not True
         or not _is_sha256(evidence.get("manifest_fingerprint"))
         or not isinstance(certificate, Mapping)
         or certificate.get("status") != "pass"
-        or not certificate.get("verified")
+        or certificate.get("verified") is not True
         or not _is_sha256(certificate.get("certificate_sha256"))
     ):
         raise ValueError(
@@ -212,9 +222,22 @@ def _dataset_contract(dataset: MicrostructureDataset) -> dict[str, object]:
 
 
 def microstructure_dataset_fingerprint(dataset: MicrostructureDataset) -> str:
-    """Hash every exact feature, label, timing, and provenance field."""
+    """Hash every exact feature, label, timing, and provenance field.
 
+    Args:
+        dataset: Aligned causal feature and executable outcome evidence.
+
+    Returns:
+        SHA-256 of the canonical metadata and ordered typed array bytes.
+
+    Raises:
+        ValueError: The dataset or its canonical evidence is invalid.
+    """
     validate_microstructure_dataset(dataset)
+    return _fingerprint_validated(dataset)
+
+
+def _fingerprint_validated(dataset: MicrostructureDataset) -> str:
     digest = hashlib.sha256(_canonical_json(_dataset_contract(dataset)).encode("ascii"))
     for name, attribute, _data_type, dtype in _ARRAY_FIELDS:
         values = np.ascontiguousarray(
@@ -222,11 +245,13 @@ def microstructure_dataset_fingerprint(dataset: MicrostructureDataset) -> str:
         )
         digest.update(name.encode("ascii") + b"\x00")
         digest.update(np.asarray(values.shape, dtype="<i8").tobytes())
-        digest.update(values.tobytes())
+        if values.size:
+            digest.update(memoryview(values).cast("B"))
     features = np.ascontiguousarray(dataset.features, dtype="<f4")
     digest.update(b"features\x00")
     digest.update(np.asarray(features.shape, dtype="<i8").tobytes())
-    digest.update(features.tobytes())
+    if features.size:
+        digest.update(memoryview(features).cast("B"))
     return digest.hexdigest()
 
 
@@ -247,33 +272,134 @@ def microstructure_dataset_cache_key(
     source_evidence: Mapping[str, object],
     feature_version: str = MICROSTRUCTURE_FEATURE_VERSION,
 ) -> str:
+    """Bind one exact cache request to its selected source evidence.
+
+    Args:
+        symbol: Requested native asset symbol.
+        requested_start_ms: Inclusive lower requested UTC millisecond bound.
+        requested_end_ms: Inclusive upper requested UTC millisecond bound.
+        horizon_seconds: Positive holding horizon in seconds.
+        total_latency_ms: Nonnegative decision-to-execution latency in milliseconds.
+        taker_fee_bps: Nonnegative taker fee per side in basis points.
+        additional_slippage_bps_per_side: Nonnegative adverse per-side cost.
+        reference_order_notional_quote: Positive reference order size in quote currency.
+        max_l1_participation: Maximum observed top-of-book participation fraction.
+        max_quote_age_ms: Positive quote age limit in milliseconds.
+        decision_cadence_seconds: Exact decision spacing in seconds.
+        require_full_history_inventory: Whether complete source inventory is required.
+        source_evidence: Current verified corpus and causal-source receipt.
+        feature_version: Registered feature column contract.
+
+    Returns:
+        Exact canonical request SHA-256.
+
+    Raises:
+        ValueError: Selected scope, execution assumptions or source evidence is invalid.
+    """
+    return _cache_key(
+        _cache_request_contract(
+            symbol=symbol,
+            requested_start_ms=requested_start_ms,
+            requested_end_ms=requested_end_ms,
+            horizon_seconds=horizon_seconds,
+            total_latency_ms=total_latency_ms,
+            taker_fee_bps=taker_fee_bps,
+            additional_slippage_bps_per_side=additional_slippage_bps_per_side,
+            reference_order_notional_quote=reference_order_notional_quote,
+            max_l1_participation=max_l1_participation,
+            max_quote_age_ms=max_quote_age_ms,
+            decision_cadence_seconds=decision_cadence_seconds,
+            require_full_history_inventory=require_full_history_inventory,
+            source_evidence=source_evidence,
+            feature_version=feature_version,
+        )
+    )
+
+
+def _cache_key(contract: Mapping[str, object]) -> str:
+    return hashlib.sha256(_canonical_json(contract).encode("ascii")).hexdigest()
+
+
+def _cache_amount(value: object, field: str) -> float:
+    if type(value) not in (int, float):
+        raise ValueError(f"{field} must be an actual numeric amount")
+    return parse_market_amount(value)
+
+
+def _cache_request_contract(
+    *,
+    symbol: str,
+    requested_start_ms: int,
+    requested_end_ms: int,
+    horizon_seconds: int,
+    total_latency_ms: int,
+    taker_fee_bps: float,
+    additional_slippage_bps_per_side: float,
+    reference_order_notional_quote: float,
+    max_l1_participation: float,
+    max_quote_age_ms: int,
+    decision_cadence_seconds: int,
+    require_full_history_inventory: bool,
+    source_evidence: Mapping[str, object],
+    feature_version: str = MICROSTRUCTURE_FEATURE_VERSION,
+) -> dict[str, object]:
     evidence = _validated_source_evidence(source_evidence)
-    start_ms = int(requested_start_ms)
-    end_ms = int(requested_end_ms)
+    start_ms = nonnegative_native_integer(requested_start_ms, "requested_start_ms")
+    end_ms = nonnegative_native_integer(requested_end_ms, "requested_end_ms")
     if start_ms > end_ms:
         raise ValueError("microstructure cache interval is empty")
-    selected_feature_version = str(feature_version)
+    if not isinstance(feature_version, str):
+        raise ValueError("microstructure cache feature version must be text")
+    selected_feature_version = feature_version
     selected_feature_names = microstructure_feature_names(selected_feature_version)
-    contract = {
+    normalized_symbol = normalize_symbol(symbol, default="")
+    if not normalized_symbol:
+        raise ValueError("microstructure cache symbol is invalid")
+    if type(require_full_history_inventory) is not bool:
+        raise ValueError("require_full_history_inventory must be boolean")
+    horizon = positive_native_integer(horizon_seconds, "horizon_seconds")
+    latency = nonnegative_native_integer(total_latency_ms, "total_latency_ms")
+    quote_age = positive_native_integer(max_quote_age_ms, "max_quote_age_ms")
+    cadence = positive_native_integer(
+        decision_cadence_seconds, "decision_cadence_seconds"
+    )
+    fee = _cache_amount(taker_fee_bps, "taker_fee_bps")
+    slippage = _cache_amount(
+        additional_slippage_bps_per_side, "additional_slippage_bps_per_side"
+    )
+    notional = _cache_amount(
+        reference_order_notional_quote, "reference_order_notional_quote"
+    )
+    participation = _cache_amount(max_l1_participation, "max_l1_participation")
+    if (
+        cadence > 60
+        or max(horizon, latency, quote_age) > (1 << 31) - 1
+        or fee < 0
+        or slippage < 0
+        or notional <= 0
+        or not 0 < participation <= 1
+        or latency + horizon * 1000 > (1 << 63) - 1
+    ):
+        raise ValueError("microstructure cache execution assumptions are invalid")
+    return {
         "schema_version": _cache_schema_version(selected_feature_version),
         "feature_version": selected_feature_version,
         "feature_names": list(selected_feature_names),
         "target_mode": "fixed_horizon",
-        "symbol": normalize_symbol(symbol),
+        "symbol": normalized_symbol,
         "requested_start_ms": start_ms,
         "requested_end_ms": end_ms,
-        "horizon_seconds": int(horizon_seconds),
-        "total_latency_ms": int(total_latency_ms),
-        "taker_fee_bps": float(taker_fee_bps),
-        "additional_slippage_bps_per_side": float(additional_slippage_bps_per_side),
-        "reference_order_notional_quote": float(reference_order_notional_quote),
-        "max_l1_participation": float(max_l1_participation),
-        "max_quote_age_ms": int(max_quote_age_ms),
-        "decision_cadence_seconds": int(decision_cadence_seconds),
-        "require_full_history_inventory": bool(require_full_history_inventory),
+        "horizon_seconds": horizon,
+        "total_latency_ms": latency,
+        "taker_fee_bps": fee,
+        "additional_slippage_bps_per_side": slippage,
+        "reference_order_notional_quote": notional,
+        "max_l1_participation": participation,
+        "max_quote_age_ms": quote_age,
+        "decision_cadence_seconds": cadence,
+        "require_full_history_inventory": require_full_history_inventory,
         "source_evidence": evidence,
     }
-    return hashlib.sha256(_canonical_json(contract).encode("ascii")).hexdigest()
 
 
 def _cache_parameters(
@@ -287,8 +413,8 @@ def _cache_parameters(
         raise ValueError("microstructure cache dataset has no source evidence")
     return {
         "symbol": dataset.symbol,
-        "requested_start_ms": int(requested_start_ms),
-        "requested_end_ms": int(requested_end_ms),
+        "requested_start_ms": requested_start_ms,
+        "requested_end_ms": requested_end_ms,
         "horizon_seconds": dataset.horizon_seconds,
         "total_latency_ms": dataset.total_latency_ms,
         "taker_fee_bps": dataset.taker_fee_bps,
@@ -297,7 +423,7 @@ def _cache_parameters(
         "max_l1_participation": dataset.max_l1_participation,
         "max_quote_age_ms": dataset.max_quote_age_ms,
         "decision_cadence_seconds": dataset.decision_cadence_seconds,
-        "require_full_history_inventory": bool(require_full_history_inventory),
+        "require_full_history_inventory": require_full_history_inventory,
         "source_evidence": dataset.source_evidence,
         "feature_version": dataset.feature_version,
     }
@@ -311,7 +437,21 @@ def save_microstructure_dataset_cache(
     requested_end_ms: int,
     require_full_history_inventory: bool,
 ) -> str:
-    """Atomically cache one immutable fixed-horizon microstructure dataset."""
+    """Atomically cache one immutable fixed-horizon microstructure dataset.
+
+    Args:
+        warehouse: Selected warehouse that owns the versioned cache tables.
+        dataset: Qualified fixed-horizon feature and outcome evidence.
+        requested_start_ms: Inclusive requested lower UTC millisecond clock.
+        requested_end_ms: Inclusive requested upper UTC millisecond clock.
+        require_full_history_inventory: Whether complete source inventory is required.
+
+    Returns:
+        Exact request key, including on an identical existing cache receipt.
+
+    Raises:
+        ValueError: Dataset, request, source evidence or existing identity differs.
+    """
 
     expected_feature_names = microstructure_feature_names(dataset.feature_version)
     if (
@@ -331,8 +471,16 @@ def save_microstructure_dataset_cache(
         requested_end_ms=requested_end_ms,
         require_full_history_inventory=require_full_history_inventory,
     )
-    cache_key = microstructure_dataset_cache_key(**parameters)
-    dataset_fingerprint = microstructure_dataset_fingerprint(dataset)
+    contract = _cache_request_contract(**parameters)
+    if dataset.symbol != contract["symbol"] or not (
+        requested_start_ms
+        <= dataset.decision_time_ms[0]
+        <= dataset.decision_time_ms[-1]
+        <= requested_end_ms
+    ):
+        raise ValueError("microstructure dataset differs from its selected cache scope")
+    cache_key = _cache_key(contract)
+    dataset_fingerprint = _fingerprint_validated(dataset)
     _ensure_cache_schema(warehouse, dataset.feature_version)
     rows_table = _rows_table(dataset.feature_version)
     row_columns = _row_columns(dataset.feature_version)
@@ -361,7 +509,7 @@ def save_microstructure_dataset_cache(
     )
     registered_name = f"microstructure_cache_input_{cache_key[:12]}"
     connection.register(registered_name, mapping)
-    evidence = _validated_source_evidence(dataset.source_evidence or {})
+    evidence = contract["source_evidence"]
     source_json = _canonical_json(evidence)
     row_names = ", ".join(name for name, _data_type in row_columns)
     projected_names = ", ".join(name for name, _data_type in row_columns[1:])
@@ -371,8 +519,8 @@ def save_microstructure_dataset_cache(
         _cache_schema_version(dataset.feature_version),
         dataset.feature_version,
         dataset.symbol,
-        int(requested_start_ms),
-        int(requested_end_ms),
+        requested_start_ms,
+        requested_end_ms,
         dataset.horizon_seconds,
         dataset.total_latency_ms,
         dataset.taker_fee_bps,
@@ -381,7 +529,7 @@ def save_microstructure_dataset_cache(
         dataset.max_l1_participation,
         dataset.max_quote_age_ms,
         dataset.decision_cadence_seconds,
-        bool(require_full_history_inventory),
+        require_full_history_inventory,
         dataset.rows,
         int(dataset.decision_time_ms[0]),
         int(dataset.decision_time_ms[-1]),
@@ -433,13 +581,22 @@ def load_microstructure_dataset_cache(
     warehouse: MicrostructureWarehouse,
     **parameters: object,
 ) -> MicrostructureDataset | None:
-    """Load and re-hash one exact cache match, or return ``None`` on a miss."""
+    """Load and re-hash one exact cache match, or return None on a miss.
 
-    cache_key = microstructure_dataset_cache_key(**parameters)  # type: ignore[arg-type]
-    selected_feature_version = str(
-        parameters.get("feature_version", MICROSTRUCTURE_FEATURE_VERSION)
-    )
-    selected_feature_names = microstructure_feature_names(selected_feature_version)
+    Args:
+        warehouse: Selected warehouse containing versioned cache receipts.
+        **parameters: Exact request arguments accepted by the cache-key function.
+
+    Returns:
+        Reconstructed verified fixed-horizon dataset, or None when absent.
+
+    Raises:
+        ValueError: A request, stored manifest, row population or digest differs.
+    """
+    contract = _cache_request_contract(**parameters)  # type: ignore[arg-type]
+    cache_key = _cache_key(contract)
+    selected_feature_version = contract["feature_version"]
+    selected_feature_names = tuple(contract["feature_names"])
     _ensure_cache_schema(warehouse, selected_feature_version)
     rows_table = _rows_table(selected_feature_version)
     row_columns = _row_columns(selected_feature_version)
@@ -454,28 +611,13 @@ def load_microstructure_dataset_cache(
         name: manifest[index]
         for index, (name, _data_type) in enumerate(_MANIFEST_COLUMNS)
     }
-    evidence = _validated_source_evidence(parameters["source_evidence"])  # type: ignore[arg-type]
+    evidence = contract["source_evidence"]
     expected_source_json = _canonical_json(evidence)
     expected = {
-        "feature_version": selected_feature_version,
-        "symbol": normalize_symbol(str(parameters["symbol"])),
-        "requested_start_ms": int(parameters["requested_start_ms"]),
-        "requested_end_ms": int(parameters["requested_end_ms"]),
-        "horizon_seconds": int(parameters["horizon_seconds"]),
-        "total_latency_ms": int(parameters["total_latency_ms"]),
-        "taker_fee_bps": float(parameters["taker_fee_bps"]),
-        "additional_slippage_bps_per_side": float(
-            parameters["additional_slippage_bps_per_side"]
-        ),
-        "reference_order_notional_quote": float(
-            parameters["reference_order_notional_quote"]
-        ),
-        "max_l1_participation": float(parameters["max_l1_participation"]),
-        "max_quote_age_ms": int(parameters["max_quote_age_ms"]),
-        "decision_cadence_seconds": int(parameters["decision_cadence_seconds"]),
-        "require_full_history_inventory": bool(
-            parameters["require_full_history_inventory"]
-        ),
+        name: value
+        for name, value in contract.items()
+        if name
+        not in {"schema_version", "feature_names", "target_mode", "source_evidence"}
     }
     if (
         metadata["schema_version"] != _cache_schema_version(selected_feature_version)
@@ -511,6 +653,8 @@ def load_microstructure_dataset_cache(
         or rows < 1
         or int(arrays["decision_time_ms"][0]) != int(metadata["first_decision_time_ms"])
         or int(arrays["decision_time_ms"][-1]) != int(metadata["last_decision_time_ms"])
+        or int(arrays["decision_time_ms"][0]) < expected["requested_start_ms"]
+        or int(arrays["decision_time_ms"][-1]) > expected["requested_end_ms"]
     ):
         raise ValueError("microstructure cache rows are incomplete")
     dataset = MicrostructureDataset(
@@ -536,7 +680,7 @@ def load_microstructure_dataset_cache(
         **arrays,
     )
     validate_microstructure_dataset(dataset)
-    if microstructure_dataset_fingerprint(dataset) != metadata["dataset_fingerprint"]:
+    if _fingerprint_validated(dataset) != metadata["dataset_fingerprint"]:
         raise ValueError("microstructure cached dataset fingerprint differs")
     return dataset
 

@@ -663,6 +663,11 @@ finite offset and round-trip evidence, ordered native exchange limits
 and typed integrity counts before reading artifacts or constructing
 virtual outcomes. A malformed threshold cannot qualify population size.
 
+Cache keys, manifests and loaded datasets use one canonical admitted
+request, including exact clock bounds, verified source flags and digest
+text. The retained dataset must match the requested native symbol and
+decision interval. Typed-buffer hashing preserves the existing digest.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

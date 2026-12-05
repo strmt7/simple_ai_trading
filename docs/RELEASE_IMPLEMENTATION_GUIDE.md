@@ -271,7 +271,7 @@ invalid symbol and cadence, boundary overflow, warmup reset and exact
 107-column parity before accepting a new live feature observation.
 [Closed-second verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-closed-second-evidence-before-causal-feature-warmup)
 
-The seven causal microstructure modules have complete named public
+The eight reviewed causal microstructure and cache modules have complete named public
 argument and value-result documentation. Run the maintained AST contract
 test on source and installed packages; continue review by subsystem and
 compare non-docstring ASTs for documentation-only changes.
@@ -289,6 +289,12 @@ and timing bounds, original receipt and exchange clocks and typed
 integrity counts before touching artifacts. Repeat malformed original
 metadata without changing the locked promotion protocol.
 [Shadow qualification verification](review/2026-12-02/runtime-architecture/review.md#admit-shadow-qualification-clocks-and-population-limits-before-artifact-access)
+
+Cache requests admit one canonical typed scope and verified source
+receipt before warehouse access. Repeat ambiguous request values,
+manifest integer bounds, exact key and array-buffer fingerprint parity,
+and source-to-wheel documentation contracts.
+[Cache request verification](review/2026-12-02/runtime-architecture/review.md#admit-one-canonical-cache-request-and-hash-typed-array-buffers-directly)
 
 ## 1. Maintain useful feedback
 
