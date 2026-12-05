@@ -9710,3 +9710,26 @@ All 7 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `6dd5938820a8a4ce04b037a4ed81fe5a9d178fe3bcfabc586e2dab1e4200c277` |
 | Source distribution | `6f0f9b48e0b3455464408ece142f43af914340b7bca3248f234ed9ab57cf8dca` |
 | Wheel built from source distribution | `6fcd38e6817567017b53e544e80e6fa7b99b2aaeb7350cbb7ba1ae8789f310c8` |
+
+## Reconcile the three-action diagnostic fixture with member consensus
+
+The full CPU run on `ec8f03f5f54fca191da95bf99d0485bfc860031c`
+completed 16,085 cases across 1,031 paths and ten groups:
+15,988 passed, 80 skipped, 17 failed and zero errors. Eight failures
+are the original historical-input identities. Nine additional failures
+all used the same synthetic three-action diagnostic fixture, which
+declared unanimous directional consensus even where all three members
+had identical long and short action-class probabilities.
+
+Derive consensus from those exact member probabilities in the fixture.
+All 157 selected source tests passed, including the nine diagnostics
+and the separate three-action and shared-action model contracts, with
+no failures, skips or errors. No application or package input changed;
+no diagnostic assertion, frozen research design or gate was weakened.
+A new complete CPU run is required on the subsequent published
+checkpoint; do not describe the earlier full run as passing.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Earlier full combined JUnit (17 failures) | `f068009ed66a4e456184f29036aa08eede44e9c024280b534690a4e4372da7dc` |
+| Corrected focused source JUnit | `bfe8d14f91a124809d5a4816d82c7ce294cf329f87fed8039b96374accbc2fc1` |

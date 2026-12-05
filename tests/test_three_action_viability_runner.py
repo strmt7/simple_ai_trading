@@ -104,7 +104,7 @@ def _diagnostic_bundle() -> tuple[SimpleNamespace, ThreeActionEnsembleBatch]:
         conditional_long_member_probabilities=direction_members,
         direction_long_member_ratio=np.mean(direction_members > 0.5, axis=0),
         direction_short_member_ratio=np.mean(direction_members < 0.5, axis=0),
-        side_consensus_member_ratio=np.ones(rows),
+        side_consensus_member_ratio=np.mean(long_members != short_members, axis=0),
         member_count=3,
     )
     targets = SimpleNamespace(

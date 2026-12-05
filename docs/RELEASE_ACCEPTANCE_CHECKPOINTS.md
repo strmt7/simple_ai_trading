@@ -577,3 +577,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share the canonical adaptive target specification digest.** Four LightGBM model families reuse one canonical adaptive target digest for training and artifact validation. Remove repeated JSON settings and sha256 construction without changing the bound target schema, mode or parameter identity. The original canonical JSON reference and both source implementations produce the same digest.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-canonical-adaptive-target-specification-digest)
+
+**Reconcile the three-action diagnostic fixture with member consensus.** The complete CPU run found nine synthetic diagnostic failures in addition to the eight original-input failures. Correct the fixture's tied-member consensus without relaxing model validation or diagnostic assertions. All 157 focused tests passed; the next exact full CPU run remains required.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reconcile-the-three-action-diagnostic-fixture-with-member-consensus)
