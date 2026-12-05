@@ -918,6 +918,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact representable path payoff specifications.** The barrier and stop-time specification validators share exact native numeric admission, positive signed-int16 horizon storage, finite widths and cost bounds, and positive representable float32 stop widths. The barrier additionally qualifies its finite take/stop ratio and representable take width. Ordinary specification data and frozen economic settings are unchanged.
 
+**Share exact path payoff clocks and volatility admission.** Both payoff builders share actual ordered nonnegative integer decision-clock admission, exact lowercase source digest and finite nonnegative aligned real volatility evidence. Reuse the original stop-width arithmetic and preserve canonical int64 clocks; the barrier also requires actual aligned boolean predecessor role masks. Four synthetic legacy and supplied-funding result populations matched exact array bytes and metadata digest 43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

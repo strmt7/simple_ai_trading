@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-import math
 from typing import Mapping
 
 import numpy as np
 
-from ._payoff_spec_contract import _validate_stop_width_spec
+from ._payoff_spec_contract import (
+    _bounded_stop_widths,
+    _exact_payoff_clock,
+    _require_payoff_source_digest,
+    _validate_stop_width_spec,
+)
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
@@ -247,29 +251,20 @@ def build_stop_time_payoff_dataset(
     """
 
     specification.validate()
-    timestamps_ms = np.asarray(decision_timestamps_ms, dtype=np.int64)
-    volatility = np.asarray(one_minute_volatility_bps, dtype=np.float64)
+    timestamps_ms = _exact_payoff_clock(decision_timestamps_ms, "stop-time")
     expected_shape = (timestamps_ms.size, len(SYMBOLS))
-    if (
-        set(panel) != set(SYMBOLS)
-        or set(funding) != set(SYMBOLS)
-        or timestamps_ms.ndim != 1
-        or timestamps_ms.size == 0
-        or np.any(np.diff(timestamps_ms) <= 0)
-        or volatility.shape != expected_shape
-        or not np.isfinite(volatility).all()
-        or np.any(volatility < 0.0)
-        or len(source_dataset_sha256) != 64
-    ):
+    if set(panel) != set(SYMBOLS) or set(funding) != set(SYMBOLS):
         raise ValueError("stop-time source contract is invalid")
+    _require_payoff_source_digest(source_dataset_sha256, "stop-time")
     cash_provenance = bind_funding_cash_panel(funding_cash, funding)
-
-    stop_bps = np.clip(
-        volatility
-        * math.sqrt(float(specification.horizon_minutes))
-        * specification.stop_volatility_multiple,
-        specification.minimum_stop_bps,
-        specification.maximum_stop_bps,
+    stop_bps = _bounded_stop_widths(
+        one_minute_volatility_bps,
+        shape=expected_shape,
+        horizon_minutes=specification.horizon_minutes,
+        volatility_multiple=specification.stop_volatility_multiple,
+        minimum_stop_bps=specification.minimum_stop_bps,
+        maximum_stop_bps=specification.maximum_stop_bps,
+        label="stop-time",
     )
     outputs: dict[str, np.ndarray] = {
         "long_event_code": np.empty(expected_shape, dtype=np.int8),

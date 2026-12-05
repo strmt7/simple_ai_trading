@@ -134,3 +134,47 @@ def test_funding_prefix_loader_rejects_incomplete_symbol_panel() -> None:
             None,  # type: ignore[arg-type]
             source_certificate_path="unused.json",
         )
+
+
+def test_stop_time_builder_preserves_exact_source_clock_and_volatility() -> None:
+    series = _series("BTCUSDT", [100.0] * 6, [101.0] * 6, [99.0] * 6)
+    panel = {symbol: series for symbol in SYMBOLS}
+    funding = {symbol: _funding(0.0) for symbol in SYMBOLS}
+    clock = np.array([0], dtype=np.int64)
+    volatility = np.ones((1, len(SYMBOLS)))
+
+    def build(times=clock, values=volatility, digest="a" * 64):
+        return build_stop_time_payoff_dataset(
+            panel,
+            funding,
+            times,
+            values,
+            source_dataset_sha256=digest,
+            specification=_specification(),
+        )
+
+    expected = build()
+    assert build(clock.astype(np.uint64)).dataset_sha256 == expected.dataset_sha256
+    for invalid in (
+        clock.astype(float),
+        clock.astype(bool),
+        [0],
+        np.array([-1]),
+        np.ma.array(clock, mask=[True]),
+        np.array([2**63], dtype=np.uint64),
+    ):
+        with pytest.raises(ValueError, match="decision clock"):
+            build(times=invalid)
+    for invalid in (
+        volatility.astype(bool),
+        volatility.tolist(),
+        -volatility,
+        np.full_like(volatility, np.inf),
+        volatility[:, :1],
+        np.ma.array(volatility, mask=np.ones_like(volatility, dtype=bool)),
+    ):
+        with pytest.raises(ValueError, match="volatility evidence"):
+            build(values=invalid)
+    for invalid in ("A" * 64, "g" * 64, b"a" * 64):
+        with pytest.raises(ValueError, match="source digest"):
+            build(digest=invalid)

@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-import math
 from typing import TYPE_CHECKING, Mapping
 
 import numpy as np
 
-from ._payoff_spec_contract import _finite_native_number, _validate_stop_width_spec
+from ._payoff_spec_contract import (
+    _bounded_stop_widths,
+    _exact_payoff_clock,
+    _finite_native_number,
+    _require_payoff_source_digest,
+    _validate_stop_width_spec,
+)
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
@@ -140,9 +145,15 @@ def _source_role_masks(
     symbol_count = len(SYMBOLS)
     roles: dict[str, np.ndarray] = {}
     for role in ("training", "early_stop", "calibration", "viability"):
-        blocks = source.role_masks[horizon_minutes][role].reshape(
-            symbol_count, timestamps
-        )
+        mask = source.role_masks[horizon_minutes].get(role)
+        if (
+            not isinstance(mask, np.ndarray)
+            or mask.shape != (symbol_count * timestamps,)
+            or mask.dtype.kind != "b"
+            or np.ma.is_masked(mask)
+        ):
+            raise ValueError(f"barrier source role evidence is invalid: {role}")
+        blocks = np.asarray(mask).reshape(symbol_count, timestamps)
         if not np.all(blocks == blocks[:1]):
             raise ValueError(f"barrier source role differs across symbols: {role}")
         roles[role] = blocks[0].copy()
@@ -308,8 +319,10 @@ def build_barrier_payoff_dataset(
     cash_provenance = bind_funding_cash_panel(funding_cash, funding)
     if REALIZED_VOLATILITY_FEATURE not in temporal.feature_names:
         raise ValueError("barrier volatility feature is absent")
-    timestamps = temporal.timestamps
-    if source.rows != timestamps * len(SYMBOLS):
+    timestamps_ms = _exact_payoff_clock(temporal.timestamps_ms, "barrier")
+    timestamps = timestamps_ms.size
+    _require_payoff_source_digest(temporal.dataset_sha256, "barrier")
+    if source.rows != timestamps * len(SYMBOLS) or temporal.timestamps != timestamps:
         raise ValueError("barrier source and temporal row counts differ")
     role_masks = _source_role_masks(
         source,
@@ -317,15 +330,21 @@ def build_barrier_payoff_dataset(
         timestamps=timestamps,
     )
     volatility_index = temporal.feature_names.index(REALIZED_VOLATILITY_FEATURE)
-    one_minute_volatility = temporal.features[..., volatility_index].astype(
-        np.float64, copy=False
-    )
-    stop_bps = np.clip(
-        one_minute_volatility
-        * math.sqrt(float(specification.horizon_minutes))
-        * specification.stop_volatility_multiple,
-        specification.minimum_stop_bps,
-        specification.maximum_stop_bps,
+    features = temporal.features
+    if not isinstance(features, np.ndarray) or features.shape != (
+        timestamps,
+        len(SYMBOLS),
+        len(temporal.feature_names),
+    ):
+        raise ValueError("barrier feature dimensions are invalid")
+    stop_bps = _bounded_stop_widths(
+        features[..., volatility_index],
+        shape=(timestamps, len(SYMBOLS)),
+        horizon_minutes=specification.horizon_minutes,
+        volatility_multiple=specification.stop_volatility_multiple,
+        minimum_stop_bps=specification.minimum_stop_bps,
+        maximum_stop_bps=specification.maximum_stop_bps,
+        label="barrier",
     )
     take_profit_bps = stop_bps * specification.take_profit_to_stop_ratio
     if not np.isfinite(stop_bps).all() or not np.isfinite(take_profit_bps).all():
@@ -343,9 +362,9 @@ def build_barrier_payoff_dataset(
     cash_uncertain = None if funding_cash is None else np.empty(shape, dtype=np.int64)
     for symbol_index, symbol in enumerate(SYMBOLS):
         series = panel[symbol]
-        decision_indices = np.searchsorted(series.open_time_ms, temporal.timestamps_ms)
+        decision_indices = np.searchsorted(series.open_time_ms, timestamps_ms)
         if np.any(decision_indices >= series.open_time_ms.size) or not np.array_equal(
-            series.open_time_ms[decision_indices], temporal.timestamps_ms
+            series.open_time_ms[decision_indices], timestamps_ms
         ):
             raise ValueError(f"barrier decision timestamps differ for {symbol}")
         for side_index, side in enumerate((-1, 1)):
@@ -430,7 +449,7 @@ def build_barrier_payoff_dataset(
         }
     )
     return BarrierPayoffDataset(
-        timestamps_ms=temporal.timestamps_ms.copy(),
+        timestamps_ms=timestamps_ms.copy(),
         stop_bps=stop_bps.astype(np.float32),
         take_profit_bps=take_profit_bps.astype(np.float32),
         event_code=event_code,

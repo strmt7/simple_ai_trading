@@ -513,3 +513,50 @@ def test_explicit_cash_simulation_never_calls_legacy_proxy(
             specification=BarrierSpecification(3, 1, 2, 100, 100, 10),
             funding_cash=source,
         )
+
+
+def test_barrier_builder_requires_exact_grid_roles_and_volatility() -> None:
+    sources = {symbol: cash_source(symbol=symbol) for symbol in SYMBOLS}
+    funding = {symbol: rate_state(source) for symbol, source in sources.items()}
+    panel = {symbol: price_series(symbol) for symbol in SYMBOLS}
+    masks = {
+        role: np.tile(np.arange(4) == i, 3)
+        for i, role in enumerate(("training", "early_stop", "calibration", "viability"))
+    }
+    source = SimpleNamespace(rows=12, role_masks={3: masks})
+    clock = np.array([0, 300_000, 600_000, 900_000])
+    temporal = SimpleNamespace(
+        timestamps=4,
+        timestamps_ms=clock,
+        feature_names=(REALIZED_VOLATILITY_FEATURE,),
+        features=np.ones((4, 3, 1)),
+        dataset_sha256="d" * 64,
+    )
+
+    def build(**changes):
+        return build_barrier_payoff_dataset(
+            panel,
+            funding,
+            source,
+            SimpleNamespace(**(vars(temporal) | changes)),
+            BarrierSpecification(3, 1, 2, 100, 100, 10),
+        )
+
+    expected = build()
+    assert (
+        build(timestamps_ms=clock.astype(np.uint64)).dataset_sha256
+        == expected.dataset_sha256
+    )
+    for changes, reason in (
+        ({"timestamps_ms": clock.astype(float)}, "decision clock"),
+        ({"dataset_sha256": "g" * 64}, "source digest"),
+        ({"features": np.ones((4, 1, 1))}, "feature dimensions"),
+        ({"features": np.full((4, 3, 1), -1.0)}, "volatility evidence"),
+        ({"features": np.full((4, 3, 1), np.inf)}, "volatility evidence"),
+        ({"timestamps": 3}, "row counts"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            build(**changes)
+    source.role_masks = {3: masks | {"training": masks["training"].astype(int)}}
+    with pytest.raises(ValueError, match="role evidence"):
+        build()

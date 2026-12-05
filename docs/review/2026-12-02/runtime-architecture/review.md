@@ -10250,3 +10250,24 @@ All 28 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `2dddd4cbdde80eceb115b7410442f18ff0b4f7f6479111e428c139f0487049f8` |
 | Source distribution | `88b4bb8ea196c32f404ab88967e659fb2a2f3a6755f859bee9d163513da4833d` |
 | Wheel built from source distribution | `25167ba8d5eff262675f379d95eb48f698bf58f909398882ea505323677cebf0` |
+
+## Share exact path payoff clocks and volatility admission
+
+Both payoff builders share actual ordered nonnegative integer decision-clock admission, exact lowercase source digest and finite nonnegative aligned real volatility evidence. Reuse the original stop-width arithmetic and preserve canonical int64 clocks; the barrier also requires actual aligned boolean predecessor role masks. Four synthetic legacy and supplied-funding result populations matched exact array bytes and metadata digest 43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 108 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 108 supported cases without failures, skips or errors.
+All 35 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e90ae9bdbb98e0f31f90b78d357c79d2daaec27ea3a7dbe8c89a9b6a7d1fff04` |
+| Locked base JUnit | `15b14086083391f12635be13d679e38911bd1402a0407d3fdfc5f8499a4f4220` |
+| Installed base wheel JUnit | `d2e214fee07df7a3cfa30645979592194e1debfde7cadb44ee6396c93038c9ee` |
+| Prior-source regression JUnit | `38cc0c58359aa40160c5852ad485fb591ea265a009f43077cb2a53524b63e04f` |
+| Source distribution | `a91ade18acb9fc84bec8a3ff022ad588a9b58e2ec967ccadca9c92e900c43c34` |
+| Wheel built from source distribution | `8498bd8218486ac6704c93c44d5b4c4bb649b1a01167d0ed09ecef0d5202e973` |
+| Exact ordinary synthetic payoff parity | `43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410` |
