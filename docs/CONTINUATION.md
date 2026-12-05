@@ -85,6 +85,9 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Tick warehouse operator](review/2026-12-02/runtime-architecture/review.md#tick-warehouse-candidate-verification)
+  qualifies independent archive planning, bounded metadata and a read-only
+  multi-symbol corpus snapshot without reopening native populations.
 - [Market coverage evidence](review/2026-12-04/market-coverage-evidence/review.md)
   records boundary and UTC month counting, typed readiness checks and the
   SQLite health snapshot across candles and archive receipts.

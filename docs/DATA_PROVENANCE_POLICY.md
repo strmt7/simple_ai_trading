@@ -490,6 +490,12 @@ numeric values. A malformed present amount raises a field-specific API
 error. Omitted legacy fields default to zero.
 [REST amount verification](review/2026-12-04/market-coverage-evidence/review.md#require-finite-rest-candle-amounts)
 
+Tick archive planning requires exact positive ZIP and checksum sizes from
+fresh listing observations. The local corpus audit reads all selected
+symbols in a single read-only snapshot, does not create missing storage,
+and keeps generated reports separate from the warehouse and its companions.
+[Tick warehouse verification](review/2026-12-02/runtime-architecture/review.md#inspect-the-tick-corpus-through-one-read-only-warehouse-snapshot)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

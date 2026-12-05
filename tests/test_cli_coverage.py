@@ -1110,6 +1110,472 @@ def test_command_microstructure_shadow_is_no_order_and_saves_only_acceptance(
     assert "net_bps=+25.0000" in rendered
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "diagnostic"),
+    [
+        ("timeout", float("nan"), "--timeout"),
+        ("timeout", float("inf"), "--timeout"),
+        ("timeout", 0, "--timeout"),
+        ("timeout", True, "--timeout"),
+        ("max_planned_gb", float("nan"), "--max-planned-gb"),
+        ("max_planned_gb", float("inf"), "--max-planned-gb"),
+        ("max_planned_gb", -1.0, "--max-planned-gb"),
+        ("max_planned_gb", 1e308, "--max-planned-gb"),
+    ],
+)
+def test_tick_archive_rejects_invalid_budgets_before_listing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    field: str,
+    value: object,
+    diagnostic: str,
+) -> None:
+    monkeypatch.setattr(
+        cli,
+        "list_archive_items",
+        lambda **_kwargs: pytest.fail("invalid budget reached listing"),
+    )
+    args = dict(
+        symbols="BTCUSDT",
+        data_types="trades",
+        full_history=True,
+        plan_only=True,
+        warehouse=str(tmp_path / "warehouse.duckdb"),
+        timeout=10.0,
+        max_planned_gb=1.0,
+    )
+    args[field] = value
+    assert cli.command_tick_archive_sync(argparse.Namespace(**args)) == 2
+    assert diagnostic in capsys.readouterr().err
+    assert not (tmp_path / "warehouse.duckdb").exists()
+
+
+@pytest.mark.parametrize(
+    "alias", ["warehouse", "hardlink", ".wal", ".writer.lock", ".tmp"]
+)
+def test_tick_archive_plan_output_preserves_warehouse_and_companions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    alias: str,
+) -> None:
+    warehouse = tmp_path / "warehouse.duckdb"
+    warehouse.write_bytes(b"retained warehouse")
+    if alias == "warehouse":
+        output = warehouse
+    elif alias == "hardlink":
+        output = tmp_path / "alias.json"
+        try:
+            output.hardlink_to(warehouse)
+        except OSError as exc:
+            pytest.skip(f"hard links unavailable: {exc}")
+    elif alias == ".tmp":
+        directory = Path(str(warehouse) + alias)
+        directory.mkdir()
+        output = directory / "spill.json"
+        output.write_bytes(b"retained spill")
+    else:
+        output = Path(str(warehouse) + alias)
+        output.write_bytes(b"retained companion")
+    retained = output.read_bytes()
+    monkeypatch.setattr(
+        cli,
+        "list_archive_items",
+        lambda **_kwargs: pytest.fail("overlapping output reached listing"),
+    )
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                full_history=True,
+                plan_only=True,
+                warehouse=str(warehouse),
+                plan_output=str(output),
+                timeout=10.0,
+            )
+        )
+        == 2
+    )
+    assert "plan output must not overwrite the warehouse" in capsys.readouterr().err
+    assert warehouse.read_bytes() == b"retained warehouse"
+    assert output.read_bytes() == retained
+
+
+def _tick_listing_fixture(**changes):
+    values = dict(
+        period="2026-01-01",
+        size_bytes=123,
+        last_modified="2026-01-01T01:00:00Z",
+        etag="a" * 32,
+        checksum_size_bytes=12,
+        checksum_last_modified="2026-01-01T01:00:00Z",
+        checksum_etag="b" * 32,
+        url="https://data.binance.vision/data/futures/um/daily/trades/BTCUSDT/BTCUSDT-trades-2026-01-01.zip",
+    )
+    values.update(changes)
+    return SimpleNamespace(**values)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("size_bytes", 0.5),
+        ("size_bytes", True),
+        ("size_bytes", 2**63),
+        ("checksum_size_bytes", float("inf")),
+        ("checksum_size_bytes", 0),
+    ],
+)
+def test_tick_archive_rejects_invalid_listing_size_without_opening_warehouse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    field: str,
+    value: object,
+) -> None:
+    path = tmp_path / "warehouse.duckdb"
+    monkeypatch.setattr(
+        cli,
+        "list_archive_items",
+        lambda **_kwargs: [_tick_listing_fixture(**{field: value})],
+    )
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                full_history=True,
+                plan_only=True,
+                warehouse=str(path),
+                timeout=10.0,
+            )
+        )
+        == 2
+    )
+    assert "official listing lacks ZIP/CHECKSUM metadata" in capsys.readouterr().err
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("plan_only", [False, True])
+def test_tick_archive_plan_deduplicates_scope_and_bounds_publication_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    plan_only: bool,
+) -> None:
+    events = []
+
+    def listing(**kwargs):
+        events.append((kwargs["symbol"], kwargs["data_type"]))
+        assert kwargs["remember_items"] is False
+        return [_tick_listing_fixture()]
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("synthetic plan publication failure")
+
+    monkeypatch.setattr(cli, "list_archive_items", listing)
+    monkeypatch.setattr(cli, "write_json_atomic", fail_write)
+    warehouse = tmp_path / "warehouse.duckdb"
+    output = tmp_path / "existing.json"
+    output.write_bytes(b"prior plan")
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT,btcusdt",
+                data_types="trades,trades",
+                start_date="2026-01-01",
+                end_date="2026-01-01",
+                plan_only=plan_only,
+                full_history=False,
+                warehouse=str(warehouse),
+                plan_output=str(output),
+                timeout=10.0,
+            )
+        )
+        == 2
+    )
+    assert events == [("BTCUSDT", "trades")]
+    assert "plan publication failed" in capsys.readouterr().err
+    assert output.read_bytes() == b"prior plan"
+    assert not warehouse.exists()
+
+
+def test_tick_archive_bounds_missing_profile_before_listing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def invalid_runtime():
+        raise ValueError("synthetic tick profile failure")
+
+    monkeypatch.setattr(cli, "load_runtime", invalid_runtime)
+    monkeypatch.setattr(
+        cli,
+        "list_archive_items",
+        lambda **_kwargs: pytest.fail("invalid profile reached listing"),
+    )
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(data_types="trades", full_history=True, plan_only=True)
+        )
+        == 2
+    )
+    assert "synthetic tick profile failure" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("changes", "diagnostic"),
+    [
+        ({"symbols": "ALTUSDT"}, "requires supported"),
+        (
+            {"full_history": True, "start_date": "2026-01-01"},
+            "--full-history cannot be combined",
+        ),
+        ({"start_date": None}, "provide both"),
+        ({"start_date": "invalid"}, "start-date must be YYYY-MM-DD"),
+        ({"start_date": "2026-01-02"}, "start-date must not be after end-date"),
+        ({"data_types": "unknown"}, "unsupported data types"),
+    ],
+)
+def test_tick_archive_validates_scope_before_listing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changes: dict[str, object],
+    diagnostic: str,
+) -> None:
+    args = dict(
+        symbols="BTCUSDT",
+        data_types="trades",
+        start_date="2026-01-01",
+        end_date="2026-01-01",
+        plan_only=True,
+    )
+    args.update(changes)
+    monkeypatch.setattr(
+        cli,
+        "list_archive_items",
+        lambda **_kwargs: pytest.fail("invalid scope reached listing"),
+    )
+    assert cli.command_tick_archive_sync(argparse.Namespace(**args)) == 2
+    assert diagnostic in capsys.readouterr().err
+
+
+def test_tick_archive_human_plan_reports_missing_selected_days(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        cli, "list_archive_items", lambda **_kwargs: [_tick_listing_fixture()]
+    )
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                start_date="2026-01-01",
+                end_date="2026-01-02",
+                warehouse=str(tmp_path / "warehouse.duckdb"),
+                plan_only=True,
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr().out
+    assert "status=incomplete files=1" in output and "missing=1" in output
+    assert "BTCUSDT trades" in output
+
+
+@pytest.mark.parametrize("mode", ["changed", "warehouse_error", "nonfinite"])
+def test_tick_archive_full_history_plan_preserves_inventory_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    from simple_ai_trading import microstructure_warehouse
+
+    calls = []
+    monkeypatch.setattr(
+        cli, "list_archive_items", lambda **_kwargs: [_tick_listing_fixture()]
+    )
+
+    class Warehouse:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def record_official_archive_inventory(self, **_kwargs):
+            calls.append("inventory")
+            if mode == "warehouse_error":
+                raise OSError("synthetic inventory failure")
+            result = {"snapshot_id": str(len(calls)) if mode == "changed" else "stable"}
+            if mode == "nonfinite":
+                result["invalid"] = float("inf")
+            return result
+
+    monkeypatch.setattr(microstructure_warehouse, "MicrostructureWarehouse", Warehouse)
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                full_history=True,
+                plan_only=True,
+                warehouse=str(tmp_path / "warehouse.duckdb"),
+                json=True,
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr()
+    if mode == "changed":
+        report = json.loads(output.out)
+        assert report["status"] == "incomplete"
+        assert (
+            report["inventory_errors"][0]["error"]
+            == "official_inventory_changed_during_plan"
+        )
+    else:
+        assert output.out == ""
+        assert (
+            "inventory plan failed" if mode == "warehouse_error" else "report failed"
+        ) in output.err
+
+
+def test_tick_archive_blocks_over_budget_before_warehouse_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading import microstructure_warehouse
+
+    monkeypatch.setattr(
+        cli, "list_archive_items", lambda **_kwargs: [_tick_listing_fixture()]
+    )
+    monkeypatch.setattr(
+        microstructure_warehouse,
+        "MicrostructureWarehouse",
+        lambda *_a, **_k: pytest.fail("budget reached warehouse"),
+    )
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                start_date="2026-01-01",
+                end_date="2026-01-01",
+                warehouse=str(tmp_path / "warehouse.duckdb"),
+                max_planned_gb=1e-12,
+            )
+        )
+        == 2
+    )
+    assert "official compressed-byte plan exceeds" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["human", "certificate", "outer", "nonfinite"])
+def test_tick_archive_ingestion_preserves_reuse_failures_and_corpus_verdict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    from contextlib import nullcontext
+    from simple_ai_trading import microstructure_warehouse
+
+    items = [
+        _tick_listing_fixture(
+            period=f"2026-01-0{i}", url=f"https://data.binance.vision/x/{i}.zip"
+        )
+        for i in (1, 2, 3)
+    ]
+    events = []
+    monkeypatch.setattr(cli, "list_archive_items", lambda **_kwargs: items)
+    monkeypatch.setattr(
+        microstructure_warehouse,
+        "create_archive_http_session",
+        lambda: nullcontext(object()),
+    )
+
+    def result(status, period):
+        payload = {"status": status, "period": period}
+        if mode == "nonfinite" and status == "complete":
+            payload["invalid"] = float("inf")
+        return SimpleNamespace(status=status, rows_read=1, asdict=lambda: payload)
+
+    class Warehouse:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def __enter__(self):
+            if mode == "outer":
+                raise OSError("synthetic warehouse failure")
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def record_official_archive_inventory(self, **_kwargs):
+            return {"snapshot_id": "stable"}
+
+        def reusable_official_archives(self, **_kwargs):
+            return {"2026-01-01": result("skipped_verified_unchanged", "2026-01-01")}
+
+        def ingest_public_archive(self, **kwargs):
+            period = kwargs["period"]
+            events.append(period)
+            kwargs["progress"]("fixture", 1, None)
+            if mode == "human" and period == "2026-01-02":
+                raise OSError("synthetic individual archive failure")
+            return result("complete", period)
+
+        def corpus_certificate(self, symbol, **_kwargs):
+            return {
+                "symbol": symbol,
+                "status": "fail",
+                "reasons": ["synthetic certificate failure"],
+            }
+
+    monkeypatch.setattr(microstructure_warehouse, "MicrostructureWarehouse", Warehouse)
+    full = mode == "certificate"
+    assert (
+        cli.command_tick_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                data_types="trades",
+                full_history=full,
+                start_date=None if full else "2026-01-01",
+                end_date=None if full else "2026-01-03",
+                warehouse=str(tmp_path / "warehouse.duckdb"),
+                json=mode != "human",
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr()
+    if mode == "outer":
+        assert events == [] and "warehouse failed" in output.err
+    else:
+        assert events == ["2026-01-02", "2026-01-03"]
+        if mode == "human":
+            assert (
+                "skipped_verified_unchanged" in output.out
+                and "fixture: 1/?" in output.out
+            )
+            assert (
+                "status=incomplete" in output.out
+                and "synthetic individual archive failure" in output.err
+            )
+        elif mode == "certificate":
+            report = json.loads(output.out)
+            assert report["status"] == "incomplete"
+            assert report["errors"][0]["error"] == "synthetic certificate failure"
+        else:
+            assert output.out == "" and "report failed" in output.err
+
+
 def test_tick_archive_full_history_plan_uses_independent_official_coverage(
     monkeypatch,
     tmp_path,
@@ -1184,6 +1650,223 @@ def test_tick_archive_full_history_plan_uses_independent_official_coverage(
     assert by_type["trades"]["selected_last_period"] == "2026-07-09"
 
 
+def test_tick_corpus_audit_missing_warehouse_does_not_create_storage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "absent" / "warehouse.duckdb"
+    previous = tmp_path / "audit.json"
+    previous.write_bytes(b"prior audit")
+    status = cli.command_tick_corpus_audit(
+        argparse.Namespace(
+            warehouse=str(path),
+            symbols="BTCUSDT",
+            data_types="trades",
+            output=str(previous),
+            json=True,
+        )
+    )
+    output = capsys.readouterr()
+    assert status == 2 and output.out == ""
+    assert "read-only warehouse does not exist" in output.err
+    assert not path.parent.exists()
+    assert previous.read_bytes() == b"prior audit"
+
+
+def test_tick_corpus_audit_reads_existing_warehouse_without_mutation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading.microstructure_warehouse import MicrostructureWarehouse
+
+    path = tmp_path / "warehouse.duckdb"
+    with MicrostructureWarehouse(path, memory_limit="1GB", threads=1):
+        pass
+    original = path.read_bytes()
+    output_file = tmp_path / "audit.json"
+    status = cli.command_tick_corpus_audit(
+        argparse.Namespace(
+            warehouse=str(path),
+            symbols="BTCUSDT",
+            data_types="trades",
+            output=str(output_file),
+            memory_limit="1GB",
+            threads=1,
+            json=True,
+        )
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert status == 2 and report["status"] == "fail"
+    assert report == json.loads(output_file.read_text(encoding="utf-8"))
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "alias", ["warehouse", "hardlink", ".wal", ".writer.lock", ".tmp"]
+)
+def test_tick_corpus_audit_rejects_output_aliases_before_opening_warehouse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    alias: str,
+) -> None:
+    from simple_ai_trading import microstructure_warehouse
+
+    path = tmp_path / "warehouse.duckdb"
+    path.write_bytes(b"warehouse")
+    if alias == "warehouse":
+        output = path
+    elif alias == "hardlink":
+        output = tmp_path / "alias.json"
+        try:
+            output.hardlink_to(path)
+        except OSError as exc:
+            pytest.skip(f"hard links unavailable: {exc}")
+    elif alias == ".tmp":
+        folder = Path(str(path) + ".tmp")
+        folder.mkdir()
+        output = folder / "result.json"
+        output.write_bytes(b"temp")
+    else:
+        output = Path(str(path) + alias)
+        output.write_bytes(b"companion")
+    original = output.read_bytes()
+    monkeypatch.setattr(
+        microstructure_warehouse,
+        "MicrostructureWarehouse",
+        lambda *_a, **_k: pytest.fail("alias opened warehouse"),
+    )
+    assert (
+        cli.command_tick_corpus_audit(
+            argparse.Namespace(
+                warehouse=str(path),
+                symbols="BTCUSDT",
+                data_types="trades",
+                output=str(output),
+            )
+        )
+        == 2
+    )
+    assert "output must not overwrite the warehouse" in capsys.readouterr().err
+    assert path.read_bytes() == b"warehouse" and output.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("changes", "diagnostic"),
+    [
+        ({"symbols": "ALTUSDT"}, "requires supported"),
+        ({"data_types": "unknown"}, "unsupported or missing data type"),
+        ({"start_date": "2026-01-01"}, "provide both"),
+        (
+            {"start_date": "bad", "end_date": "2026-01-01"},
+            "start-date must be YYYY-MM-DD",
+        ),
+        (
+            {"start_date": "2026-01-02", "end_date": "2026-01-01"},
+            "start-date must not be after end-date",
+        ),
+    ],
+)
+def test_tick_corpus_audit_validates_scope_before_opening_warehouse(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changes: dict[str, object],
+    diagnostic: str,
+) -> None:
+    from simple_ai_trading import microstructure_warehouse
+
+    monkeypatch.setattr(
+        microstructure_warehouse,
+        "MicrostructureWarehouse",
+        lambda *_a, **_k: pytest.fail("invalid scope opened warehouse"),
+    )
+    values = dict(symbols="BTCUSDT", data_types="trades")
+    values.update(changes)
+    assert cli.command_tick_corpus_audit(argparse.Namespace(**values)) == 2
+    assert diagnostic in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "mode", ["read_failure", "publication_failure", "nonfinite", "human_fail"]
+)
+def test_tick_corpus_audit_preserves_snapshot_and_reports_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    from simple_ai_trading import microstructure_warehouse
+
+    events = []
+
+    class Warehouse:
+        def __init__(self, *_args, **kwargs):
+            assert kwargs["read_only"] is True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            events.append("close")
+
+        def connect(self):
+            return self
+
+        def execute(self, statement):
+            events.append(statement)
+
+        def corpus_certificate(self, symbol, **_kwargs):
+            events.append(symbol)
+            if mode == "read_failure" and symbol == "ETHUSDT":
+                raise OSError("synthetic audit read failure")
+            result = dict(
+                symbol=symbol,
+                status="fail" if mode == "human_fail" else "pass",
+                common_first_period=None,
+                common_last_period=None,
+                common_period_count=0,
+                reasons=["synthetic missing evidence"] if mode == "human_fail" else [],
+            )
+            if mode == "nonfinite":
+                result["invalid"] = float("inf")
+            return result
+
+    monkeypatch.setattr(microstructure_warehouse, "MicrostructureWarehouse", Warehouse)
+    output = tmp_path / "prior.json"
+    output.write_bytes(b"prior")
+    if mode == "publication_failure":
+
+        def failed(*_a, **_k):
+            raise OSError("synthetic audit publication failure")
+
+        monkeypatch.setattr(cli, "write_json_atomic", failed)
+    assert (
+        cli.command_tick_corpus_audit(
+            argparse.Namespace(
+                symbols="BTCUSDT,ETHUSDT",
+                data_types="trades",
+                warehouse=str(tmp_path / "warehouse.duckdb"),
+                output=str(output) if mode == "publication_failure" else None,
+                json=mode != "human_fail",
+            )
+        )
+        == 2
+    )
+    capture = capsys.readouterr()
+    assert events == ["BEGIN TRANSACTION", "BTCUSDT", "ETHUSDT", "ROLLBACK", "close"]
+    if mode == "human_fail":
+        assert (
+            "status=fail symbols=2" in capture.out
+            and "synthetic missing evidence" in capture.out
+        )
+    else:
+        assert capture.out == ""
+        assert {
+            "read_failure": "synthetic audit read failure",
+            "publication_failure": "publication failed",
+            "nonfinite": "report failed",
+        }[mode] in capture.err
+    assert output.read_bytes() == b"prior"
+
+
 def test_tick_corpus_audit_reports_each_symbol_and_writes_evidence(
     monkeypatch,
     tmp_path,
@@ -1193,9 +1876,17 @@ def test_tick_corpus_audit_reports_each_symbol_and_writes_evidence(
         tuple[str, tuple[str, ...], int | None, int | None, tuple[str, ...]]
     ] = []
 
+    transactions = []
+
     class Warehouse:
-        def __init__(self, *_args, **_kwargs) -> None:
-            pass
+        def __init__(self, *_args, **kwargs) -> None:
+            assert kwargs["read_only"] is True
+
+        def connect(self):
+            return self
+
+        def execute(self, statement):
+            transactions.append(statement)
 
         def __enter__(self):
             return self
@@ -1244,6 +1935,7 @@ def test_tick_corpus_audit_reports_each_symbol_and_writes_evidence(
 
     assert result == 0
     assert len(calls) == 3
+    assert transactions == ["BEGIN TRANSACTION", "ROLLBACK"]
     assert calls[0][1] == ("bookTicker", "trades", "bookDepth")
     assert calls[0][2:] == (
         1_783_468_800_000,

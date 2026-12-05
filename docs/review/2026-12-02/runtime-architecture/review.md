@@ -5289,3 +5289,65 @@ candidate and run the full pinned Ruff check before publication.
 | Initial metadata startup comparison | `43f3495f02a00833e3c089f2c2c4e94bea778bfd3e44c07f51545001494445c2` |
 | Balanced metadata startup comparison | `46d4b27f5d933cee6ecdf71cc5794fa8234570b7176b8a9bfaaa52f00326189f` |
 | Final archive-sync cold comparison | `cdfca12c32c8bcd380948df35b93d09d6834cd68747d7b2ccd360ff38c5fd8c3` |
+
+## Isolate tick archive planning and qualify warehouse outputs
+
+The installed tick archive command no longer starts the general CLI or
+numerical handlers. It validates finite timeout and GiB budget values,
+normalizes duplicate selections, and rejects output aliases of the
+warehouse and its companion files before provider access or opening
+the database. A bounded compressed-byte budget uses exact integer
+ZIP and checksum sizes from each fresh listing observation. The
+existing full-history inventory and corpus certificate remain the
+authority for native records; no historical economic population was
+reopened.
+
+DuckDB's [documented created files](https://duckdb.org/docs/current/operations_manual/footprint_of_duckdb/files_created_by_duckdb)
+identify the recovery WAL and the temporary directory alongside
+a persistent database. Treat the project's writer lock, database,
+WAL and temporary directory as owned paths. Test direct aliases,
+symlinks and hardlinks using disposable synthetic databases. Report
+publication accepts only finite JSON and bounds operational errors.
+
+Five fresh CPU processes per revision rejected a missing date
+range with identical diagnostics and exit status. Median CPU
+time declined from 1,292.034 to 93.948 ms; loaded modules from
+1,769 to 219. The candidate did not import the general CLI,
+DuckDB or Requests for this invalid request.
+
+## Inspect the tick corpus through one read-only warehouse snapshot
+
+The corpus command opens an existing warehouse read-only and
+reads all selected symbols in one transaction. Missing storage
+does not create a database. Exact UTC date arithmetic supplies
+inclusive millisecond bounds without floating-point conversion.
+Always release the read transaction, including when a certificate
+fails to load. Keep the generated report and its strict JSON
+publication separate from owned database files.
+
+The original implementation failed 15 of the 19 audit regression
+cases against isolated temporary fixtures. The new implementation
+passes all of them, including unchanged database bytes, missing
+storage, output aliases, invalid scope, read failure and output
+failure. The audit uses the same certificate contract and
+provider-side gap policy as before.
+
+## Tick warehouse candidate verification
+
+The complete selected archive and audit scope passed 272 cases
+without skips or failures on source Python 3.13, locked Python
+3.11, and the actual installed Python 3.14 wheel. Every one of
+the 326 measured changed executable application lines had
+coverage, including all 317 measured lines of the standalone
+tick operator. The source distribution and its rebuilt wheel
+matched all 622 application Python modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `efdbf4bd56d5571ab105246846787df38d04c78e97e9e58f604b6b7a000b8c66` |
+| Locked JUnit | `766f212d614a5ff46e0eae34c4492666d41e49b1611d608e48e0c1ffd8f21f0c` |
+| Installed wheel JUnit | `f7c1f9bcade51d5071723099d0296c87443e21d195e89bd9cf788ecc57beffcc` |
+| Source distribution | `51acc55735c8430ce53bb5a0786ab8969eae0f27c7e37c9f152b20edafb639da` |
+| Wheel built from source distribution | `9353fa7476e0291ef1f58442ae4a31e4ea3c30c8753c6d5ffd379bd1b32605d8` |
+| Original audit JUnit | `2a6810283eb0dde10d0dc33a03337a1e89062e8dcae0ecc77b74bdfe7a9c4f26` |
+| Tick archive cold comparison | `ad192302057bdda5eea9c244f772225e067f73841e4ed4b5152c61994b45bf71` |

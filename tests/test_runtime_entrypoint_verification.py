@@ -450,6 +450,155 @@ raise SystemExit(main(sys.argv[3:]))
     assert path.read_bytes() == original
 
 
+def test_tick_corpus_audit_reads_existing_warehouse_without_numerical_handlers(
+    tmp_path: Path,
+) -> None:
+    from simple_ai_trading.microstructure_warehouse import MicrostructureWarehouse
+
+    path = tmp_path / "warehouse.duckdb"
+    with MicrostructureWarehouse(path, memory_limit="1GB", threads=1):
+        pass
+    original = path.read_bytes()
+    result = _run_without_numerical_handlers(
+        "from simple_ai_trading.entrypoint import main\nraise SystemExit(main(sys.argv[2:]))\n",
+        (
+            "tick-corpus-audit",
+            "--warehouse",
+            str(path),
+            "--symbols",
+            "BTCUSDT",
+            "--data-types",
+            "trades",
+            "--memory-limit",
+            "1GB",
+            "--threads",
+            "1",
+            "--json",
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert json.loads(result.stdout)["status"] == "fail"
+    assert path.read_bytes() == original
+
+
+def test_tick_corpus_audit_rejects_alias_without_numerical_handlers(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "warehouse.duckdb"
+    path.write_bytes(b"retained")
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"]=sys.argv[2]
+sys.modules["duckdb"]=None
+sys.modules["simple_ai_trading.microstructure_warehouse"]=None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "tick-corpus-audit",
+            "--warehouse",
+            str(path),
+            "--output",
+            str(path),
+            "--json",
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "output must not overwrite the warehouse" in result.stderr
+    assert path.read_bytes() == b"retained"
+
+
+@pytest.mark.parametrize("date_value", ["invalid", "2026-01-01"])
+def test_tick_archive_installed_date_and_plan_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    date_value: str,
+) -> None:
+    from simple_ai_trading import tick_archive_cli
+
+    path = tmp_path / "warehouse.duckdb"
+    output = tmp_path / "plan.json"
+    item = SimpleNamespace(
+        period="2026-01-01",
+        size_bytes=10,
+        last_modified="fixture",
+        etag="a",
+        checksum_size_bytes=1,
+        checksum_last_modified="fixture",
+        checksum_etag="b",
+        url="https://data.binance.vision/x/fixture.zip",
+    )
+
+    def listing(**kwargs):
+        assert date_value != "invalid" and kwargs["remember_items"] is False
+        return [item]
+
+    monkeypatch.setattr(tick_archive_cli, "list_archive_items", listing)
+    status = entrypoint.main(
+        [
+            "tick-archive-sync",
+            "--symbols",
+            "BTCUSDT",
+            "--data-types",
+            "trades",
+            "--start-date",
+            date_value,
+            "--end-date",
+            "2026-01-01",
+            "--warehouse",
+            str(path),
+            "--plan-output",
+            str(output),
+            "--plan-only",
+            "--json",
+        ]
+    )
+    result = capsys.readouterr()
+    if date_value == "invalid":
+        assert status == 2 and "start-date must be YYYY-MM-DD" in result.err
+        assert not output.exists()
+    else:
+        assert status == 0
+        assert json.loads(result.out) == json.loads(output.read_text(encoding="utf-8"))
+    assert not path.exists()
+
+
+def test_tick_archive_invalid_options_skip_numerical_and_warehouse_imports(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+sys.modules["duckdb"] = None
+sys.modules["requests"] = None
+sys.modules["simple_ai_trading.microstructure_warehouse"] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "tick-archive-sync",
+            "--symbols",
+            "BTCUSDT",
+            "--data-types",
+            "trades",
+            "--full-history",
+            "--plan-only",
+            "--timeout",
+            "nan",
+            "--warehouse",
+            str(tmp_path / "warehouse.duckdb"),
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "--timeout must be finite and positive" in result.stderr
+    assert not (tmp_path / "warehouse.duckdb").exists()
+
+
 def test_archive_sync_installed_ranker_uses_owned_public_client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

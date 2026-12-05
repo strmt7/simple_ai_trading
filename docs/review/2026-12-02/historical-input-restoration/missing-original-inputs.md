@@ -1010,3 +1010,33 @@ with annotated results lacked return or yield sections.
 | Ordered eager local import edges | `d10908301e22dc66696d0d9e77c03f44694fde1753125795aa25ba63adb093ef` |
 | Public function and method documentation inventory | `08c4f1b5a176758002969ff9acf19913e99d46a21811a7c0dd2e020103e0ebb9` |
 | [Earlier hosted coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/artifacts/15922251534) | `e541d29b13b461a056a7cec77f8dfd1a53a90e65fe86ec21ef8474838c3fe3ec` |
+
+## CPU and native verification after archive planning separation
+
+Source Python 3.13 at
+`0e375ba38eef94ecec0e93a70105e5bfdbb86634`
+completed 13,123 cases across 1,013 paths and eight groups:
+13,035 passed, 80 skipped, eight failed and zero reported errors.
+The eight failure identities matched the prior checkpoint exactly.
+The hosted Windows and locked wheel jobs passed. The earlier unused import was removed and its hosted
+Ruff job passed.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/job/145600405175)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/job/145600404977)
+· [Ruff run](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406627)
+
+Locked Python 3.11.18 compiled 2,225 tracked Python files with
+1,097,173 lines. The eager import inventory found 621 application
+modules and 2,462 edges with zero unresolved targets or cycles.
+The public contract inventory counted 5,025 functions and methods
+across 614 modules, with 3,091 missing docstrings, 2,770 without
+argument sections and 4,033 without annotated return or yield
+sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `71130861a695ef6b0627bea5662239232e9787987988327eb9a0f5a172e11261` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `6059893097b68e89c57b0c24b44505b1a131a51646e35ec1232a7d3e3f220453` |
+| Ordered Python source manifest | `9f3dfe2b59a1e0529649fe85870770c986b929c508b8b1487aacbf20d29f579a` |
+| Ordered eager local import edges | `c45cd2a8de836a8c5cdfe9ee7bb03d85e1d3b8d899acf67169d3f1f82f64b7cb` |
+| Public function and method documentation inventory | `258bb43775f467f58db483af9b145e573f599fff371aed6938a883839a9a8821` |

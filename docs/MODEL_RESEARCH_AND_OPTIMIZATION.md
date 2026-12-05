@@ -153,7 +153,12 @@ v16 artifact is currently accepted or claimed profitable.
 Data Vision S3 index independently for every symbol and product. It also writes
 two independently listed, immutable inventory snapshots to the selected
 warehouse without downloading an archive; a mismatch fails the plan. Date-bound
-plan mode remains read-only. The workflow does not assume that all products
+plan mode remains read-only. Explicitly set a finite compressed-byte cap;
+the plan requires positive integral ZIP and checksum sizes. Do not place
+plan or audit output at the warehouse, its WAL, writer lock or temporary
+directory. The local corpus audit opens an existing warehouse read-only
+and reads all selected symbols within one transaction.
+The workflow does not assume that all products
 share a launch date or continue through the same day.
 The machine-readable 2026-07-10 plan is
 [`docs/microstructure/availability.json`](microstructure/availability.json).
