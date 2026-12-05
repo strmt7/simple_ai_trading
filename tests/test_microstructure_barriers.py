@@ -540,3 +540,84 @@ def test_adaptive_barrier_spec_preserves_valid_real_scalar_values():
     )
     for original, alternative in zip(expected, actual, strict=True):
         np.testing.assert_array_equal(original, alternative)
+
+
+def test_adaptive_barrier_builder_partitions_sparse_utc_days_and_reports_cumulative_validity(
+    monkeypatch,
+):
+    from dataclasses import replace
+    import simple_ai_trading.microstructure_barriers as barriers
+
+    original = _dataset()
+    times = np.array([0, 86_400_000 - 5_000, 2 * 86_400_000], dtype=np.int64)
+    dataset = replace(
+        original,
+        decision_time_ms=times,
+        long_exit_time_ms=times + 900_750,
+        short_exit_time_ms=times + 900_750,
+    )
+    calls = []
+    day_reads = []
+    progress = []
+    validate = barriers.validate_microstructure_dataset
+
+    def counted_validation(data):
+        calls.append(data.rows)
+        return validate(data)
+
+    def disposable_path(_warehouse, symbol, start):
+        assert symbol == "BTCUSDT"
+        day_reads.append(start)
+        times = np.arange(start + 700, start + 910_800, 100, dtype=np.int64)
+        values = np.full(len(times), 100.0)
+        return {
+            "bucket_ms": times,
+            **{
+                name: values
+                for name in (
+                    "min_bid",
+                    "max_bid",
+                    "close_bid",
+                    "min_ask",
+                    "max_ask",
+                    "close_ask",
+                )
+            },
+        }
+
+    def disposable_scenario(**kwargs):
+        exits = kwargs["fixed_long_exit_time_ms"]
+        n = len(exits)
+        return (
+            np.full(n, 2.0),
+            np.full(n, -2.0),
+            exits.copy(),
+            kwargs["fixed_short_exit_time_ms"].copy(),
+            np.zeros(n, dtype=np.int8),
+            np.zeros(n, dtype=np.int8),
+        )
+
+    monkeypatch.setattr(barriers, "validate_microstructure_dataset", counted_validation)
+    monkeypatch.setattr(barriers, "_day_path", disposable_path)
+    monkeypatch.setattr(barriers, "_evaluate_path_scenario", disposable_scenario)
+    monkeypatch.setattr(barriers, "_extreme_trees", lambda *arrays: (1, *arrays))
+    result = build_adaptive_barrier_targets(
+        None,
+        dataset,
+        np.arange(3, dtype=np.int64),
+        _spec(),
+        progress=lambda *args: progress.append(args),
+    )
+    assert calls == [3, 3]
+    assert day_reads == [0, 2 * 86_400_000]
+    assert progress == [(1, 2, 1), (2, 2, 2)]
+    assert result.valid.tolist() == [True, False, True]
+    np.testing.assert_array_equal(
+        result.base_long_exit_time_ms, [900750, -1, 2 * 86_400_000 + 900750]
+    )
+    np.testing.assert_array_equal(result.stress_long_net_bps, [2.0, np.nan, 2.0])
+
+
+def test_adaptive_barrier_volatility_requires_actual_spec():
+    with pytest.raises(ValueError, match="source indexes"):
+        volatility_scaled_barriers(_dataset(), np.arange(3, dtype=np.int64), None)

@@ -255,7 +255,18 @@ def volatility_scaled_barriers(
 
     validate_microstructure_dataset(dataset)
     indexes = _barrier_source_indexes(source_indexes, dataset.rows)
-    if dataset.horizon_seconds != spec.horizon_seconds:
+    return _volatility_scaled_barriers(dataset, indexes, spec)
+
+
+def _volatility_scaled_barriers(
+    dataset: MicrostructureDataset,
+    indexes: np.ndarray,
+    spec: AdaptiveBarrierSpec,
+) -> tuple[np.ndarray, np.ndarray]:
+    if (
+        not isinstance(spec, AdaptiveBarrierSpec)
+        or dataset.horizon_seconds != spec.horizon_seconds
+    ):
         raise ValueError("adaptive barrier source indexes are invalid")
     try:
         feature_index = dataset.feature_names.index(spec.volatility_feature_name)
@@ -704,19 +715,27 @@ def build_adaptive_barrier_targets(
 
     validate_microstructure_dataset(dataset)
     indexes = _barrier_source_indexes(source_indexes, dataset.rows)
-    stop, take = volatility_scaled_barriers(dataset, indexes, spec)
+    stop, take = _volatility_scaled_barriers(dataset, indexes, spec)
     rows = len(indexes)
     base = list(_empty_targets(rows))
     stress = list(_empty_targets(rows))
     valid_output = np.zeros(rows, dtype=bool)
     decision_times = np.asarray(dataset.decision_time_ms[indexes], dtype=np.int64)
     day_ids = decision_times // _DAY_MS
-    unique_days = np.unique(day_ids)
+    day_starts = np.concatenate(
+        (np.array([0], dtype=np.int64), np.flatnonzero(day_ids[1:] != day_ids[:-1]) + 1)
+    )
+    day_ends = np.concatenate((day_starts[1:], np.array([rows], dtype=np.int64)))
+    total_days = len(day_starts)
+    cumulative_valid = 0
     cost = float(dataset.taker_fee_bps + dataset.additional_slippage_bps_per_side)
     slip_fraction = float(spec.trigger_execution_slippage_bps) / 10_000.0
 
-    for day_offset, day_id in enumerate(unique_days, start=1):
-        positions = np.flatnonzero(day_ids == day_id)
+    for day_offset, (start, end) in enumerate(
+        zip(day_starts, day_ends, strict=True), start=1
+    ):
+        day_id = day_ids[start]
+        positions = slice(start, end)
         path = _day_path(warehouse, dataset.symbol, int(day_id) * _DAY_MS)
         path_times = path["bucket_ms"]
         if path_times.size == 0 or np.any(np.diff(path_times) <= 0):
@@ -748,10 +767,10 @@ def build_adaptive_barrier_targets(
             check_gap=True,
         )
         day_valid = base_ranges[3] & stress_ranges[3]
-        valid_positions = positions[day_valid]
+        local = np.flatnonzero(day_valid)
+        valid_positions = start + local
         if valid_positions.size:
             source = indexes[valid_positions]
-            local = np.flatnonzero(day_valid)
             common = {
                 "path_times_ms": path_times,
                 "min_bid": path["min_bid"],
@@ -809,8 +828,9 @@ def build_adaptive_barrier_targets(
             for target, values in zip(stress, stress_result, strict=True):
                 target[valid_positions] = values
             valid_output[valid_positions] = True
+            cumulative_valid += int(valid_positions.size)
         if progress is not None:
-            progress(day_offset, len(unique_days), int(np.sum(valid_output)))
+            progress(day_offset, total_days, cumulative_valid)
 
     result = AdaptiveBarrierTargets(
         schema_version=ADAPTIVE_BARRIER_SCHEMA_VERSION,

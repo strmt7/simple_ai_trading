@@ -7693,3 +7693,37 @@ All 12 changed executable application lines had coverage and all
 | Prior-source regression JUnit | `6247735395451e1276f3e08451b312aaca7be108f5883c20dae2cefe7a588484` |
 | Source distribution | `04a56e7050b00170ad7295f9862916e85e7426859627b91a5ff795904ddf8614` |
 | Wheel built from source distribution | `704d5368768125688efa9417ff291a8ee8e87d6724c5ca60d01c09126a8bf69c` |
+
+## Partition adaptive barrier source days once
+
+The builder validates the causal source before reading any path,
+reuses the admitted indices for volatility scaling and retains the
+final target and dataset validation after external reads and
+progress callbacks. Strictly ordered source clocks allow contiguous
+day ranges to be derived once, rather than scanning the entire
+selected population for every day. Cumulative progress uses the
+newly admitted row count rather than repeatedly reducing a full mask.
+
+A disposable sparse two-day source retains the exact invalid
+boundary row, original clock and outcome sentinel, both expected
+day reads and progress totals. The observed source validation count
+falls from three to two; a missing specification receives a
+bounded validation diagnostic.
+
+The preceding source failed 2 of 2 selected regression cases.
+Source passed 314 of 316 selected cases, with 2 DirectML
+backend skips on this CPU host. Locked Python 3.11 and installed
+Python 3.14 base each passed all 196 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 15 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `002b6442d772a04db87a1fe00de398c1ed290760ff1a999b4309eef96302c201` |
+| Locked base JUnit | `fcc35306432dd0fb46686f0b1db000cc5383b8b288c0ec45a944944de56c3502` |
+| Installed base wheel JUnit | `ac943782384d10c68270149cd66ae917c0a8a3dc6c77728b7e550a695a68224b` |
+| Prior-source regression JUnit | `eac921a63f458b7544ae9c86e78ac5c777e15f269550fe5c2d6c158eb5c66acb` |
+| Source distribution | `963c82a0084a3c48f35b41b12c58165dea3e10c13d797ab7d178620ac9091367` |
+| Wheel built from source distribution | `f625e49c66ea13789933adc95bac2a79dc7137b50fdca9c2db813f58252cec28` |

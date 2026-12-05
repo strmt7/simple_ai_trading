@@ -376,6 +376,12 @@ and finite real economics; public arguments and results are documented.
 The maintained public contract test now covers 15 modules.
 [Barrier specification verification](review/2026-12-02/runtime-architecture/review.md#complete-typed-adaptive-barrier-specifications-and-public-contracts)
 
+Adaptive barrier construction walks each contiguous UTC-day group once,
+preserves the final source validation and reports cumulative admitted
+rows. Repeat sparse day populations, invalid boundary rows and
+progress callback evidence.
+[Day partition verification](review/2026-12-02/runtime-architecture/review.md#partition-adaptive-barrier-source-days-once)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
