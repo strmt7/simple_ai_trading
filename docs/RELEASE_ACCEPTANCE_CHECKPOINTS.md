@@ -670,3 +670,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document exact cash and second-level source interfaces.** Document eleven named public interfaces in funding settlement, stateful cash labels and second flow evidence without executable AST changes. The maintained contract covers 329 interfaces in 44 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-exact-cash-and-second-level-source-interfaces)
+
+**Require exact native funding event source evidence.** Validate native raw bytes, hashes, registered symbols and exact fractional values; bound clocks by signed int64 and snapshot ordered actual sequences before exact population reconciliation. Reuse strict JSON decoding and preserve the original event cash law.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-native-funding-event-source-evidence)

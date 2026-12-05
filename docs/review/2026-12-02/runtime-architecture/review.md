@@ -10420,3 +10420,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `b97e028b7b6387af9ba9a0e157c230d4f25e84a23ae4f57ae50b021094e2a174` |
 | Source distribution | `a1e41b347e57666759ec5a83d1b445c4a18ecb6754a6059b15126d8685e8387b` |
 | Wheel built from source distribution | `682037d8c14316741697e3cc726e0123dea1cbbeb71708f3d474d235c147d746` |
+
+## Require exact native funding event source evidence
+
+Validate native raw bytes, hashes, registered symbols and exact fractional values; bound clocks by signed int64 and snapshot ordered actual sequences before exact population reconciliation. Reuse strict JSON decoding and preserve the original event cash law.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 226 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 226 supported cases without failures, skips or errors.
+All 13 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `7079fa1bf368703b73824412e54c022c6bf2b477c59723677eeabf0a5faa1c0c` |
+| Locked base JUnit | `1b0e36dbd95908d14d5db3731da303a4b9f1e8d3d54a67850a27c8fa076fe2b6` |
+| Installed base wheel JUnit | `9714d55167792ba472c71f0c552294e1cfcdfc67b3be70fe078aa35190156347` |
+| Prior-source regression JUnit | `753a584cf9246e30609f94531492c65e54e3a97957c739c0800fe2e95da0ea26` |
+| Source distribution | `f866ca4b76aff3ff039b63c329e0e2f357169e47e59627071d256cc0c255f79e` |
+| Wheel built from source distribution | `5d7fc94d5c9fa12bd71cb6e58f5abf87ddf40125e75f3e7e1caa017cabd4a284` |

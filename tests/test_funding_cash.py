@@ -295,3 +295,45 @@ def test_population_reconciliation_rejects_duplicate_product_and_wrong_input_typ
         )
     with pytest.raises(ValueError, match="position contract"):
         _cash((), (), price=100.0)
+
+
+def test_funding_parser_qualifies_exact_native_source_and_representable_clock():
+    class DerivedString(str):
+        pass
+
+    raw = json.dumps([_row()]).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    with pytest.raises(ValueError, match="source binding"):
+        parse_binance_usdm_funding_history(
+            raw, expected_sha256=digest, expected_symbol=DerivedString("BTCUSDT")
+        )
+    with pytest.raises(ValueError, match="settlement contract"):
+        _events(_row(fundingTime=2**63))
+    with pytest.raises(ValueError, match="settlement contract"):
+        replace(_events(_row())[0], rate_type=DerivedString("Regular"))
+    with pytest.raises(ValueError, match="response JSON"):
+        _parse(b'[{"fundingTime":1e999}]')
+
+
+def test_funding_population_requires_ordered_sequences_without_coercion():
+    event = _events(_row())[0]
+    expected = [(event.funding_time_ms, event.rate)]
+    assert reconcile_funding_event_population(
+        [event], expected, expected_symbol="BTCUSDT"
+    ) == (event,)
+    for events, claims in (
+        ({event}, expected),
+        ([event], set(expected)),
+        (iter([event]), expected),
+    ):
+        with pytest.raises(ValueError, match="population"):
+            reconcile_funding_event_population(
+                events, claims, expected_symbol="BTCUSDT"
+            )
+    for events, entitlements in (
+        ({event}, [FundingEntitlement.HELD]),
+        ([event], {FundingEntitlement.HELD}),
+        (iter([event]), [FundingEntitlement.HELD]),
+    ):
+        with pytest.raises(ValueError, match="position contract"):
+            _cash(events, entitlements)
