@@ -810,3 +810,9 @@ Verify the original five canonical source blobs, rather than mutable
 current source; retain the frozen receipt and every authority boundary.
 The corrected static scope passed four cases in both CPU environments.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-the-frozen-round-76-preregistration-to-its-original-source)
+
+**Isolate durable pause epoch verification from test scheduling.**
+Retain all control-admission assertions and production deadlines.
+Only the synthetic epoch fixture receives bounded scheduling headroom;
+the complete runtime module passed 71 cases in both CPU environments.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#isolate-durable-pause-epoch-verification-from-test-scheduling)

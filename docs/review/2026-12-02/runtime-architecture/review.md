@@ -11411,3 +11411,23 @@ and locked Python 3.11 scopes each passed all four cases.
 | Prior JUnit | `77a71853a1960165b8faf64819b465bf5394ff65808f206466e3f87295a93459` |
 | Corrected source JUnit | `d7368498f985d5f991d10d9c16e4402cd7b47e98161789a1a28c49f87839348d` |
 | Corrected locked JUnit | `3dc152a1e0a3b01668fd24624557087472ce8ef0a75df2041dea1eae4ce9e6d7` |
+
+## Isolate durable pause epoch verification from test scheduling
+
+The exact source CPU checkpoint first observed a transient failure in
+the completed-decision phase of the fake-venue durable pause epoch
+fixture under concurrent cloud load. The prior fixture passed all
+five phases on isolated retry. The fixture's generic 100 millisecond
+provider scheduling deadline was unrelated to the tested pause
+epoch transitions. Set a bounded two-second deadline only for this
+fake-venue test and expose its recorded fault on failure. The separate
+provider deadline, forced-exit and control-revocation tests retain their
+existing settings and all production runtime deadlines remain unchanged.
+The complete synthetic runtime test module passed 71 cases in each
+CPU environment, without actual venue or credential activity.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Prior isolated five-phase JUnit | `754eb4736074c921f4df2eafd2401f96d6387826827cc5af25cc7fef76ad1151` |
+| Corrected source JUnit | `b7b31b19c9c27cd6d05df722bebd69e46e7a1ae6c134f8c0e4c5c6bc9601ee08` |
+| Corrected locked JUnit | `113a15b47faaceabe5085f6c5e6286883c2455c97b007b4142ce26de150b0c58` |

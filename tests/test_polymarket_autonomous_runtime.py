@@ -904,6 +904,9 @@ def test_durable_pause_epoch_reaches_the_opening_gateway(
 
     provider = SimpleNamespace()
     supervisor = _supervisor(tmp_path, provider=provider, durable_control=True)
+    # This test exercises durable pause-epoch revocation, not the independent
+    # provider scheduling deadline. Allow bounded headroom on loaded CI hosts.
+    supervisor.decision_timeout_seconds = 2
     ledger = supervisor.ledger
     guard = supervisor.runtime_guard
     writer = PolymarketRuntimeControl(ledger.path)
@@ -931,7 +934,7 @@ def test_durable_pause_epoch_reaches_the_opening_gateway(
     if phase == "fresh_after_resume":
         pause_and_resume()
     decision = asyncio.run(supervisor._decision((_market(),), observed_at_ms=NOW_MS))
-    assert decision is not None
+    assert decision is not None, supervisor._last_fault
     if phase == "completed":
         pause_and_resume()
     elif phase == "unchanged_pause_epoch":
