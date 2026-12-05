@@ -45,6 +45,12 @@ class ModelArtifactEvidence:
     reload_max_abs_prediction_error: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize local model artifact provenance and reload evidence.
+
+        Returns:
+            Model identity, backend, population counts, file digest and reload error
+            fields.
+        """
         return asdict(self)
 
 
@@ -63,6 +69,12 @@ class PredictionMetrics:
     nonfinite_predictions: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize forecast quality metrics and admitted population counts.
+
+        Returns:
+            Prediction loss, association and direction metrics, including nonfinite
+            count.
+        """
         return asdict(self)
 
 
@@ -87,6 +99,12 @@ class ReplayMetrics:
     nonfinite_outcomes: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize cost-adjusted nonoverlapping replay diagnostics.
+
+        Returns:
+            Threshold, coverage, overlap, per-symbol counts, basis-point diagnostics
+            and day-block uncertainty fields.
+        """
         return {**asdict(self), "trades_by_symbol": dict(self.trades_by_symbol)}
 
 
@@ -97,6 +115,11 @@ class ThresholdTrace:
     replay: ReplayMetrics
 
     def asdict(self) -> dict[str, object]:
+        """Serialize a calibration-only threshold evaluation.
+
+        Returns:
+            Threshold in basis points, support gate result and replay diagnostics.
+        """
         return {
             "threshold_bps": self.threshold_bps,
             "support_passed": self.support_passed,
@@ -119,6 +142,12 @@ class CandidateResult:
     viability_gate_reasons: tuple[str, ...]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize calibrated candidate evidence and viability-gate decisions.
+
+        Returns:
+            Candidate family, horizon, slopes, selection trace, role-separated
+            metrics and gate reasons.
+        """
         return {
             **asdict(self),
             "amplitude_slopes": dict(self.amplitude_slopes),
@@ -179,6 +208,15 @@ def _correlation(left: np.ndarray, right: np.ndarray) -> float:
 
 
 def prediction_metrics(actual: np.ndarray, prediction: np.ndarray) -> PredictionMetrics:
+    """Compute forecast quality over mutually finite observed and prediction rows.
+
+    Args:
+        actual: Observed gross-return values in basis points.
+        prediction: Aligned model forecasts in basis points.
+
+    Returns:
+        Predictive diagnostics, finite row count and nonfinite prediction count.
+    """
     finite = np.isfinite(actual) & np.isfinite(prediction)
     nonfinite = int(np.count_nonzero(~np.isfinite(prediction)))
     actual_finite = actual[finite].astype(np.float64, copy=False)
@@ -398,7 +436,25 @@ def train_fixed_candidates(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> TrainedCandidates:
-    """Train every prespecified model without viability-role model selection."""
+    """Train every registered model family and horizon without viability-based model selection.
+
+    Train every prespecified model without viability-role model selection.
+
+    Args:
+        dataset: Admitted cross-asset dataset with training, early stopping and
+            later roles.
+        model_dir: Local directory for serialized model artifacts.
+        compute_backend: Requested supported LightGBM backend identifier.
+        progress: Optional callback receiving stage and structured progress
+            evidence.
+
+    Returns:
+        Model predictions keyed by family and horizon, artifact identity and
+        backend evidence.
+
+    Raises:
+        ValueError: Model, data or role inputs are invalid.
+    """
 
     root = Path(model_dir)
     predictions: dict[tuple[str, int], np.ndarray] = {}
@@ -555,6 +611,27 @@ def replay_nonoverlapping(
     bootstrap_samples: int = 1000,
     bootstrap_seed: int = 3711,
 ) -> ReplayMetrics:
+    """Evaluate one fixed threshold without overlapping same-symbol label paths.
+
+    Args:
+        dataset: Admitted cross-asset dataset with role masks and delayed gross-
+            return targets.
+        calibrated_prediction: Aligned signed forecasts in basis points.
+        horizon: Registered target horizon in minutes.
+        role: Registered chronological population role.
+        threshold_bps: Fixed magnitude threshold in basis points, or None for no
+            candidate.
+        bootstrap_samples: Number of day-block resamples for the diagnostic
+            interval.
+        bootstrap_seed: Deterministic bootstrap random seed.
+
+    Returns:
+        Cost-adjusted research replay diagnostics including overlap rejections
+        and day-block interval, not execution authority.
+
+    Raises:
+        ValueError: Selected replay outcomes are nonfinite.
+    """
     if threshold_bps is None:
         return _empty_replay(None)
     role_mask = dataset.role_masks[horizon][role]
@@ -672,6 +749,21 @@ def evaluate_candidates(
     *,
     progress: ProgressCallback | None = None,
 ) -> tuple[CandidateResult, ...]:
+    """Calibrate every prespecified candidate and evaluate its frozen threshold on the later viability role.
+
+    Args:
+        dataset: Admitted dataset with distinct calibration and viability roles.
+        trained: Fixed candidate predictions and source model artifacts.
+        progress: Optional callback receiving candidate stage and structured
+            diagnostics.
+
+    Returns:
+        Sorted candidate results, including calibration threshold traces and
+        viability-gate reasons.
+
+    Raises:
+        ValueError: Replay or calibration inputs are invalid.
+    """
     results: list[CandidateResult] = []
     for (family, horizon), prediction in trained.predictions.items():
         calibrated, slopes = _amplitude_calibrate(
@@ -789,6 +881,22 @@ def calibrated_predictions(
     family: str,
     horizon: int,
 ) -> tuple[np.ndarray, Mapping[str, float]]:
+    """Return one fixed candidate prediction after calibration-only amplitude fitting.
+
+    Args:
+        dataset: Original cross-asset dataset containing calibration targets.
+        trained: Fixed trained candidate predictions indexed by family and
+            horizon.
+        family: Registered model family identifier.
+        horizon: Registered horizon in minutes.
+
+    Returns:
+        Aligned calibrated prediction array and per-symbol amplitude slope
+        mapping.
+
+    Raises:
+        KeyError: The requested family or horizon was not trained.
+    """
     prediction = trained.predictions[(family, horizon)]
     return _amplitude_calibrate(dataset, prediction, horizon=horizon)
 

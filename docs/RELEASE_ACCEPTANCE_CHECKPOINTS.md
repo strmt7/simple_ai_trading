@@ -816,3 +816,6 @@ Retain all control-admission assertions and production deadlines.
 Only the synthetic epoch fixture receives bounded scheduling headroom;
 the complete runtime module passed 71 cases in both CPU environments.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#isolate-durable-pause-epoch-verification-from-test-scheduling)
+
+**Document tape depth forecast and cross asset model interfaces.** Document 21 public tape/depth forecasting, source-bound evaluation, fixed candidate, calibration and research replay interfaces with named inputs, output axes and units. Preserve executable ASTs. Enforce uniqueness of the maintained module inventory, now covering 528 distinct public interfaces across 59 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-tape-depth-forecast-and-cross-asset-model-interfaces)

@@ -11431,3 +11431,23 @@ CPU environment, without actual venue or credential activity.
 | Prior isolated five-phase JUnit | `754eb4736074c921f4df2eafd2401f96d6387826827cc5af25cc7fef76ad1151` |
 | Corrected source JUnit | `b7b31b19c9c27cd6d05df722bebd69e46e7a1ae6c134f8c0e4c5c6bc9601ee08` |
 | Corrected locked JUnit | `113a15b47faaceabe5085f6c5e6286883c2455c97b007b4142ce26de150b0c58` |
+
+## Document tape depth forecast and cross asset model interfaces
+
+Document 21 public tape/depth forecasting, source-bound evaluation, fixed candidate, calibration and research replay interfaces with named inputs, output axes and units. Preserve executable ASTs. Enforce uniqueness of the maintained module inventory, now covering 528 distinct public interfaces across 59 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 125 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 118 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a5ce34a1ac9c55e6cd9964ee3b5a9fbf6f5741dd820bd1e74b8caf87f09df971` |
+| Locked base JUnit | `b09fe96d675589f9e555cdd68087d5082ebc12c3421cf11d1f631dd6e144f6aa` |
+| Installed base wheel JUnit | `54c16d06e8f47d501c2f9981e4b8e5bb3dcd76896868d5e92e95ca2eb4a88a0b` |
+| Prior-source regression JUnit | `7ae9d597c9270b56a310aa8e533a824f5e1bc22422fcc045177c15b61bef88e9` |
+| Source distribution | `8af64ef547da0517ecc6008670aa4849e43bc4a5d96eeaa43689373e04e9ea9d` |
+| Wheel built from source distribution | `37fceb2291ee77e70f7c9a5e9a5d8180f5f0cd3e8a74cfea321b46f165f52bf4` |

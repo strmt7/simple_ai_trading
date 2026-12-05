@@ -67,6 +67,8 @@ _PUBLIC_MODULES = (
     "impact_absorption_event_pretraining",
     "impact_absorption_event_training",
     "paired_action_lightgbm",
+    "tape_depth_model",
+    "cross_asset_cost_model",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -116,3 +118,7 @@ def test_public_microstructure_contracts_document_every_argument_and_result(modu
                 f"{name}: missing result documentation"
             )
     assert checked > 0
+
+
+def test_public_contract_module_inventory_has_no_duplicates() -> None:
+    assert len(_PUBLIC_MODULES) == len(set(_PUBLIC_MODULES))

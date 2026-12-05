@@ -148,6 +148,12 @@ class TapeDepthModelArtifact:
     trained_at: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the research-only forecast artifact and retained training evidence.
+
+        Returns:
+            JSON-compatible model, split, calibration, metric, source and backend
+            fields.
+        """
         payload = asdict(self)
         payload["rejection_reasons"] = list(self.rejection_reasons)
         payload["feature_names"] = list(self.feature_names)
@@ -156,6 +162,11 @@ class TapeDepthModelArtifact:
 
     @property
     def signal_threshold_bps(self) -> float:
+        """Expose the fitted magnitude threshold from the retained signal policy.
+
+        Returns:
+            Calibrated nonnegative forecast magnitude threshold in basis points.
+        """
         return self.signal_policy.signal_threshold_bps
 
 @dataclass(frozen=True)
@@ -172,9 +183,20 @@ class TapeDepthPredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count retained decision timestamps in the evaluation batch.
+
+        Returns:
+            Number of evaluation rows.
+        """
         return int(len(self.decision_time_ms))
 
     def metrics(self) -> TapeDepthForecastMetrics:
+        """Compute predictive diagnostics for the fixed evaluation batch and signal policy.
+
+        Returns:
+            Forecast and calibration-threshold diagnostics in basis points and
+            dimensionless rates.
+        """
         return _evaluation_metrics(
             targets=self.actual_gross_return_bps,
             direction_probability=self.direction_probability,
@@ -186,9 +208,20 @@ class TapeDepthPredictionBatch:
 
     @property
     def signal_threshold_bps(self) -> float:
+        """Expose the frozen calibrated signal magnitude threshold.
+
+        Returns:
+            Signal threshold in basis points.
+        """
         return self.signal_policy.signal_threshold_bps
 
     def action_sides(self) -> np.ndarray:
+        """Derive forecast-side labels using the retained magnitude, probability and interval gates.
+
+        Returns:
+            Int8 vector containing long (1), short (-1) and neutral (0) research
+            decisions, without execution authority.
+        """
         long_mask, short_mask = _signal_action_masks(
             direction_probability=self.direction_probability,
             mean_prediction=self.mean_prediction_bps,
@@ -202,6 +235,16 @@ class TapeDepthPredictionBatch:
         return sides
 
     def fingerprint(self) -> str:
+        """Bind exact ordered evaluation clocks, forecasts, observed values and signal policy.
+
+        Returns:
+            Lowercase SHA-256 digest of canonical named little-endian arrays and
+            policy bytes.
+
+        Raises:
+            ValueError: The signal policy cannot be serialized as finite canonical
+                JSON.
+        """
         digest = hashlib.sha256()
         arrays = (
             ("decision_time_ms", self.decision_time_ms, "<i8"),
@@ -652,7 +695,34 @@ def train_tape_depth_forecaster(
     split_boundaries_ms: tuple[int, int, int] | None = None,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> TapeDepthModelArtifact:
-    """Train a research-only forecaster that cannot authorize execution."""
+    """Train a research-only forecaster that cannot authorize execution.
+
+    Args:
+        dataset: Verified tape/depth feature and delayed gross-return target
+            dataset.
+        risk_level: Registered conservative, regular or aggressive signal
+            calibration profile.
+        model_profile: Registered regularized, balanced or expressive boosting
+            profile.
+        feature_set: Registered core, tape-derived, cross-asset or full feature
+            subset.
+        compute_backend: Requested supported LightGBM backend identifier.
+        seed: Deterministic base training seed.
+        minimum_segment_rows: Required minimum number of admitted rows in each
+            chronological segment.
+        split_boundaries_ms: Optional tuning, calibration and evaluation start
+            times in Unix milliseconds.
+        progress: Optional callback receiving stage, completed steps and total
+            steps.
+
+    Returns:
+        Research candidate or rejected artifact with fitted models, frozen
+        signal policy and held-forward metrics.
+
+    Raises:
+        ValueError: Source, registered profile, feature schema, chronological
+            roles or model evidence differs.
+    """
 
     risk = str(risk_level).strip().lower()
     if risk not in _RISK_LEVELS:
@@ -901,7 +971,24 @@ def score_tape_depth_evaluation(
     artifact: TapeDepthModelArtifact,
     dataset: TapeDepthForecastDataset,
 ) -> TapeDepthPredictionBatch:
-    """Reproduce the artifact's untouched evaluation segment exactly."""
+    """Reproduce the artifact evaluation and independently recompute its calibration evidence.
+
+    Reproduce the artifact's untouched evaluation segment exactly.
+
+    Args:
+        artifact: Persisted research-only tape/depth forecaster and exact
+            evidence.
+        dataset: Original verified dataset matching the training source
+            identity.
+
+    Returns:
+        Evaluation batch containing aligned gross-return observations,
+        probability and basis-point predictions.
+
+    Raises:
+        ValueError: Model, dataset, split, calibration or reproduced metrics
+            differ.
+    """
 
     if artifact.schema_version != TAPE_DEPTH_MODEL_SCHEMA_VERSION:
         raise ValueError("tape/depth artifact schema is unsupported")
@@ -1076,12 +1163,36 @@ def save_tape_depth_model_artifact(
     artifact: TapeDepthModelArtifact,
     path: str | Path,
 ) -> None:
+    """Atomically persist a local gross-return research artifact.
+
+    Args:
+        artifact: Tape/depth model artifact without trading or execution
+            authority.
+        path: Destination JSON artifact file.
+
+    Raises:
+        ValueError: The artifact claims execution or trading authority.
+        OSError: The artifact cannot be written.
+    """
     if artifact.trading_authority or artifact.execution_claim:
         raise ValueError("gross tape/depth artifacts cannot carry execution authority")
     write_json_atomic(Path(path), artifact.asdict(), indent=2, sort_keys=True)
 
 
 def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
+    """Load and validate the registered local tape/depth artifact contract.
+
+    Args:
+        path: Local research model JSON file.
+
+    Returns:
+        Validated tape/depth model, source, split and calibrated signal
+        evidence.
+
+    Raises:
+        ValueError: Artifact is unreadable, malformed, unsupported or violates
+            the research-only contract.
+    """
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
