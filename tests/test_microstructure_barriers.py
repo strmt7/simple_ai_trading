@@ -495,3 +495,48 @@ def test_adaptive_target_arrays_preserve_valid_exact_integer_widths_and_invalid_
     )
     assert targets.valid_rows == 2
     np.testing.assert_array_equal(targets.source_indexes, np.arange(3))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("horizon_seconds", 900.9),
+        ("horizon_seconds", "900"),
+        ("horizon_seconds", np.int64(900)),
+        ("horizon_seconds", True),
+        ("volatility_feature_name", None),
+        ("volatility_feature_name", 1),
+        ("stop_volatility_multiple", True),
+        ("stop_volatility_multiple", "1.0"),
+        ("stop_volatility_multiple", 10**400),
+        ("take_volatility_multiple", np.bool_(True)),
+        ("minimum_stop_bps", float("nan")),
+        ("maximum_stop_bps", float("inf")),
+        ("maximum_take_bps", "90.0"),
+        ("trigger_execution_slippage_bps", False),
+        ("base_protection_delay_ms", 250.9),
+        ("base_protection_delay_ms", "250"),
+        ("base_protection_delay_ms", True),
+        ("stress_protection_delay_ms", 750.1),
+        ("stress_protection_delay_ms", "750"),
+        ("path_resolution_ms", 100.1),
+        ("path_resolution_ms", "100"),
+        ("same_utc_day_exit", 1),
+    ],
+)
+def test_adaptive_barrier_spec_rejects_coerced_native_contract(field, value):
+    with pytest.raises(ValueError, match="adaptive barrier"):
+        _spec(**{field: value})
+
+
+def test_adaptive_barrier_spec_preserves_valid_real_scalar_values():
+    dataset = _dataset()
+    indexes = np.arange(dataset.rows, dtype=np.int64)
+    expected = volatility_scaled_barriers(dataset, indexes, _spec())
+    actual = volatility_scaled_barriers(
+        dataset,
+        indexes,
+        _spec(stop_volatility_multiple=np.float32(1.0), minimum_stop_bps=np.int64(18)),
+    )
+    for original, alternative in zip(expected, actual, strict=True):
+        np.testing.assert_array_equal(original, alternative)

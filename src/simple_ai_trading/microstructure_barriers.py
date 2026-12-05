@@ -61,12 +61,28 @@ class AdaptiveBarrierSpec:
             self.maximum_take_bps,
             self.trigger_execution_slippage_bps,
         )
-        if not 60 <= int(self.horizon_seconds) <= 7_200:
+        if (
+            type(self.horizon_seconds) is not int
+            or not 60 <= self.horizon_seconds <= 7_200
+        ):
             raise ValueError("adaptive barrier horizon is outside the research bounds")
-        if not self.volatility_feature_name.startswith("realized_volatility_"):
+        if not isinstance(
+            self.volatility_feature_name, str
+        ) or not self.volatility_feature_name.startswith("realized_volatility_"):
             raise ValueError("adaptive barrier volatility feature is unsupported")
-        if not all(math.isfinite(float(value)) for value in numeric):
-            raise ValueError("adaptive barrier values must be finite")
+        for value in numeric:
+            if not isinstance(
+                value, (int, float, np.integer, np.floating)
+            ) or isinstance(value, (bool, np.bool_)):
+                raise ValueError("adaptive barrier values must be finite real numbers")
+            try:
+                finite = math.isfinite(float(value))
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(
+                    "adaptive barrier values must be finite real numbers"
+                ) from exc
+            if not finite:
+                raise ValueError("adaptive barrier values must be finite real numbers")
         if (
             self.stop_volatility_multiple <= 0.0
             or self.take_volatility_multiple < self.stop_volatility_multiple
@@ -78,12 +94,14 @@ class AdaptiveBarrierSpec:
         ):
             raise ValueError("adaptive barrier price bounds are invalid")
         if (
-            int(self.base_protection_delay_ms) < 0
-            or int(self.stress_protection_delay_ms) < int(self.base_protection_delay_ms)
-            or int(self.stress_protection_delay_ms) > 5_000
+            type(self.base_protection_delay_ms) is not int
+            or type(self.stress_protection_delay_ms) is not int
+            or self.base_protection_delay_ms < 0
+            or self.stress_protection_delay_ms < self.base_protection_delay_ms
+            or self.stress_protection_delay_ms > 5_000
         ):
             raise ValueError("adaptive barrier protection delays are invalid")
-        if int(self.path_resolution_ms) != 100:
+        if type(self.path_resolution_ms) is not int or self.path_resolution_ms != 100:
             raise ValueError("adaptive barrier path resolution must be 100 ms")
         if self.same_utc_day_exit is not True:
             raise ValueError("adaptive barrier positions must exit within the UTC day")
@@ -118,13 +136,28 @@ class AdaptiveBarrierTargets:
 
     @property
     def rows(self) -> int:
+        """Count selected source endpoints, including unqualified outcomes.
+
+        Returns:
+            Number of aligned source index entries.
+        """
         return int(len(self.source_indexes))
 
     @property
     def valid_rows(self) -> int:
+        """Count endpoints with complete base and adverse-stress outcomes.
+
+        Returns:
+            Number of true validity-mask entries.
+        """
         return int(np.sum(self.valid))
 
     def summary(self) -> dict[str, object]:
+        """Summarize the retained adaptive barrier populations.
+
+        Returns:
+            Research-only population counts, barrier quantiles and outcome statistics.
+        """
         valid = np.asarray(self.valid, dtype=bool)
 
         def outcome_counts(values: np.ndarray) -> dict[str, int]:
@@ -206,7 +239,19 @@ def volatility_scaled_barriers(
     source_indexes: np.ndarray,
     spec: AdaptiveBarrierSpec,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Convert a causal per-second volatility estimate into bounded path barriers."""
+    """Convert a causal per-second volatility estimate into bounded path barriers.
+
+    Args:
+        dataset: Causal feature rows with the selected realized volatility column.
+        source_indexes: Strictly increasing integer row identities.
+        spec: Frozen adaptive barrier and lifecycle assumptions.
+
+    Returns:
+        Aligned stop and take-profit barrier values in basis points.
+
+    Raises:
+        ValueError: The source, volatility or barrier contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     indexes = _barrier_source_indexes(source_indexes, dataset.rows)
@@ -641,7 +686,21 @@ def build_adaptive_barrier_targets(
     *,
     progress: Callable[[int, int, int], None] | None = None,
 ) -> AdaptiveBarrierTargets:
-    """Build base and adverse-stress targets without loading the full path at once."""
+    """Build base and adverse-stress targets one UTC day at a time.
+
+    Args:
+        warehouse: Selected local warehouse with the retained 100 ms path.
+        dataset: Source decision rows, executable quotes and fixed-horizon exits.
+        source_indexes: Strictly increasing integer identities of selected rows.
+        spec: Frozen adaptive barriers and base/stress protection delays.
+        progress: Optional callback receiving completed days, total days and valid rows.
+
+    Returns:
+        Aligned base and stress outcomes, exit clocks and validity mask.
+
+    Raises:
+        ValueError: Source, path, barrier or resulting outcome evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     indexes = _barrier_source_indexes(source_indexes, dataset.rows)
@@ -782,6 +841,15 @@ def validate_adaptive_barrier_targets(
     dataset: MicrostructureDataset,
     targets: AdaptiveBarrierTargets,
 ) -> None:
+    """Validate exact adaptive outcomes against their selected causal source.
+
+    Args:
+        dataset: Source feature, decision clock and execution evidence.
+        targets: Aligned base and adverse-stress outcome arrays.
+
+    Raises:
+        ValueError: Identity, types, validity mask, barriers or lifecycle drift.
+    """
     validate_microstructure_dataset(dataset)
     if (
         targets.schema_version != ADAPTIVE_BARRIER_SCHEMA_VERSION

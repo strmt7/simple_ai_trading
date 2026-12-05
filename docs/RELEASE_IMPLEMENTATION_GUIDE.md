@@ -371,6 +371,11 @@ sentinels. Repeat bad shapes, clocks, authority flags and mismatch
 with the selected dataset horizon.
 [Barrier array verification](review/2026-12-02/runtime-architecture/review.md#validate-exact-adaptive-barrier-target-arrays)
 
+Adaptive barrier specifications use exact native lifecycle integers
+and finite real economics; public arguments and results are documented.
+The maintained public contract test now covers 15 modules.
+[Barrier specification verification](review/2026-12-02/runtime-architecture/review.md#complete-typed-adaptive-barrier-specifications-and-public-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

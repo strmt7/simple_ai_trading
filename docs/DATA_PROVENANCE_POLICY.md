@@ -713,6 +713,10 @@ lifecycle horizon. Invalid rows retain NaN PnL and minus-one clock and
 outcome sentinels; valid rows contain finite outcomes, positive ordered
 barriers and exact representable lifecycle clocks.
 
+Adaptive barrier specifications admit exact native horizon, protection
+delays and path resolution; numerical barrier and adverse cost assumptions
+must be finite real values within their original bounds.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

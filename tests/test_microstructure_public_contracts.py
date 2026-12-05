@@ -25,6 +25,7 @@ _PUBLIC_MODULES = (
     "microstructure_action_policy",
     "microstructure_selective_action_policy",
     "microstructure_shared_action_policy",
+    "microstructure_barriers",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

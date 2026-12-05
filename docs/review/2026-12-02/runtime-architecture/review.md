@@ -7662,3 +7662,34 @@ All 33 changed executable application lines had coverage and all
 | Prior-source regression JUnit | `5a102a2517ed813e16f37d646296feabf29a9a316945f47d77c3ffbca7d48b57` |
 | Source distribution | `ff40c7e0867a43411a0e0978a150c9f27045ed48689806d9b7535e0274e9b39a` |
 | Wheel built from source distribution | `44cde46b30aaf6f40b3500b95bdd06d500fbe5656c5bf64a1a00349c17ef75fa` |
+
+## Complete typed adaptive barrier specifications and public contracts
+
+Adaptive barrier specifications require native integer horizon,
+base and stress protection delays and 100 ms path resolution.
+Volatility identity is actual text; adverse cost, barrier bounds and
+multiples are finite real values rather than boolean or text
+coercions. The existing UTC-day exit requirement remains exact.
+
+Six public functions and methods now document their named inputs,
+results and relevant failures. The maintained public contract check
+covers 15 modules and 96 named functions and methods. Valid Python
+and NumPy numerical economics produce exactly the same barriers.
+
+The preceding source failed 19 of 38 selected regression cases.
+Source passed 312 of 314 selected cases, with 2 DirectML
+backend skips on this CPU host. Locked Python 3.11 and installed
+Python 3.14 base each passed all 194 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 12 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `04d08d1f863ead9411d104ef564939f5972bf1a412c2c049cb08477c234bcbc1` |
+| Locked base JUnit | `89d940ca08806193497fe4ce33ddcacf57c3cef3fa206b69d3b3faf94273bb80` |
+| Installed base wheel JUnit | `bf258fb7e40b8873cbb4fd82f548844dff1f073d7d4740f3acc0615cbeef214d` |
+| Prior-source regression JUnit | `6247735395451e1276f3e08451b312aaca7be108f5883c20dae2cefe7a588484` |
+| Source distribution | `04a56e7050b00170ad7295f9862916e85e7426859627b91a5ff795904ddf8614` |
+| Wheel built from source distribution | `704d5368768125688efa9417ff291a8ee8e87d6724c5ca60d01c09126a8bf69c` |
