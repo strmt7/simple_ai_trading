@@ -16,6 +16,7 @@ from simple_ai_trading.distributional_tcn_model import (
     DistributionalDataset,
     DistributionalTCN,
     ExplicitAdamW,
+    FeatureScaler,
     TargetScaler,
     build_distributional_dataset,
     compounded_forward_returns,
@@ -381,3 +382,111 @@ def test_distributional_roles_require_exact_clock_and_target_grid():
         role_mask(dataset, np.array(["evaluation"]))
     with pytest.raises(ValueError):
         role_mask(object(), "evaluation")
+
+
+def test_distributional_scalers_reject_malformed_parameters_and_values():
+    shape = (2, len(HORIZONS))
+    values = np.ones(shape)
+    valid = np.ones(len(HORIZONS))
+    for mean, scale in (
+        (valid.tolist(), valid),
+        (np.array([]), np.array([])),
+        (valid, valid[:-1]),
+        (np.full(valid.shape, np.inf), valid),
+        (valid, np.zeros_like(valid)),
+        (valid, np.full(valid.shape, np.nan)),
+    ):
+        with pytest.raises(ValueError):
+            FeatureScaler(mean, scale).transform(values)
+        with pytest.raises(ValueError):
+            TargetScaler(mean, scale).normalize(values)
+        with pytest.raises(ValueError):
+            TargetScaler(mean, scale).denormalize(values[..., None])
+    with pytest.raises(ValueError):
+        TargetScaler(valid[:-1], valid[:-1]).normalize(values)
+    feature = FeatureScaler(valid, valid)
+    target = TargetScaler(valid, valid)
+    for item in (
+        values.tolist(),
+        np.array(1),
+        np.ma.array(values, mask=True),
+        values.astype(bool),
+        np.full(shape, np.inf),
+    ):
+        with pytest.raises(ValueError):
+            feature.transform(item)
+        with pytest.raises(ValueError):
+            target.normalize(item)
+    with pytest.raises(ValueError):
+        feature.transform(values[:, :-1])
+    with pytest.raises(ValueError):
+        target.denormalize(values[0])
+    with pytest.raises(ValueError):
+        target.denormalize(np.full((*shape, 1), np.inf))
+    with pytest.raises(ValueError):
+        FeatureScaler(-np.full(valid.shape, 1e308), valid).transform(
+            np.full(shape, 1e308)
+        )
+    with pytest.raises(ValueError):
+        target.normalize(np.full(shape, 1e100))
+    with pytest.raises(ValueError):
+        TargetScaler(valid, np.full(valid.shape, 1e308)).denormalize(
+            np.full((*shape, 1), 2.0)
+        )
+    with pytest.raises(ValueError):
+        target.normalize(np.full(shape, -np.inf))
+    integer = TargetScaler(
+        np.zeros(len(HORIZONS), dtype=np.int64), np.ones(len(HORIZONS), dtype=np.int64)
+    )
+    assert np.array_equal(integer.normalize(values), values.astype(np.float32))
+    with pytest.raises(ValueError):
+        FeatureScaler(np.full(valid.shape, 2**60 + 1, dtype=np.int64), valid).transform(
+            values
+        )
+    nan_values = values.copy()
+    nan_values[0, 0] = np.nan
+    assert np.isnan(target.normalize(nan_values)[0, 0])
+    assert np.isnan(target.denormalize(nan_values[..., None])[0, 0, 0])
+
+
+def test_distributional_scaler_fits_only_actual_finite_selected_rows():
+    dataset = _evaluation_dataset()
+    mask = np.arange(dataset.timestamps) < 20
+    for fit in (fit_feature_scaler, fit_target_scaler):
+        for invalid in (
+            mask.tolist(),
+            mask.astype(int),
+            mask[:-1],
+            np.zeros_like(mask),
+            np.ma.array(mask, mask=True),
+        ):
+            with pytest.raises(ValueError):
+                fit(dataset, invalid)
+        with pytest.raises(ValueError):
+            fit(object(), mask)
+        with pytest.raises(ValueError):
+            fit(
+                replace(dataset, timestamps_ms=dataset.timestamps_ms.astype(float)),
+                mask,
+            )
+    for changes in (
+        {"features": dataset.features[:, :1]},
+        {"features": dataset.features[..., :0]},
+        {"features": np.ma.array(dataset.features, mask=True)},
+        {"features": np.full(dataset.features.shape, np.inf)},
+        {"features": np.full(dataset.features.shape, 1e308)},
+    ):
+        with pytest.raises(ValueError):
+            fit_feature_scaler(replace(dataset, **changes), mask)
+    for changes in (
+        {"forward_return_bps": dataset.forward_return_bps[..., :-1]},
+        {"forward_return_bps": np.ma.array(dataset.forward_return_bps, mask=True)},
+        {"forward_return_bps": np.full(dataset.forward_return_bps.shape, np.nan)},
+        {"forward_return_bps": np.full(dataset.forward_return_bps.shape, 1e308)},
+    ):
+        with pytest.raises(ValueError):
+            fit_target_scaler(replace(dataset, **changes), mask)
+    dataset.features[20:] = np.nan
+    dataset.forward_return_bps[20:] = np.nan
+    assert np.isfinite(fit_feature_scaler(dataset, mask).mean).all()
+    assert np.isfinite(fit_target_scaler(dataset, mask).center_bps).all()

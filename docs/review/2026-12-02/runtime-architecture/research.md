@@ -960,3 +960,16 @@ boundaries. The isolated synthetic software-only timing comparison verifies equa
 identities and reduces temporary allocation, not model qualification.
 
 [Python hash update](https://docs.python.org/3.14/library/hashlib.html#hashlib.hash.update)
+
+## Finite scaler and target arithmetic, reviewed 2026-12-05
+
+NumPy 2.4 distinguishes finite-value checks from infinity-only checks
+and documents scoped floating error handling. Require finite selected
+fitting values and feature transformations before clipping; retain the
+existing incomplete-target NaN sentinel while rejecting infinite
+normalized or denormalized results. Use local error scopes and explicit
+output checks rather than changing global floating-point error behavior.
+
+[NumPy errstate](https://numpy.org/doc/2.4/reference/generated/numpy.errstate.html)
+· [NumPy isfinite](https://numpy.org/doc/2.4/reference/generated/numpy.isfinite.html)
+· [NumPy isinf](https://numpy.org/doc/2.4/reference/generated/numpy.isinf.html)

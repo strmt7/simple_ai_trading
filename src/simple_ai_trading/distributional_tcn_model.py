@@ -21,6 +21,7 @@ from .array_contract import (
     _exact_float64_vector,
     _ordered_millisecond_clock,
     _real_numeric_array,
+    _require_finite_values,
     _time_major_millisecond_grid,
 )
 from .compute import require_backend, resolve_backend, torch_device_for_backend
@@ -95,6 +96,46 @@ class DistributionalDataset:
         return self.timestamps * len(SYMBOLS)
 
 
+def _scaler_parameters(
+    center: np.ndarray,
+    scale: np.ndarray,
+    label: str,
+    *,
+    width: int | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    center = _real_numeric_array(center, 1, label)
+    scale = _real_numeric_array(scale, 1, label)
+    if (
+        center.size == 0
+        or scale.shape != center.shape
+        or (width is not None and center.size != width)
+    ):
+        raise ValueError(label)
+    if center.dtype.kind in "iu":
+        center = _exact_float64_vector(center, label)
+    if scale.dtype.kind in "iu":
+        scale = _exact_float64_vector(scale, label)
+    _require_finite_values(center, label)
+    _require_finite_values(scale, label)
+    if np.any(scale <= 0):
+        raise ValueError(label)
+    return center, scale
+
+
+def _scaler_values(values: np.ndarray, minimum_rank: int, label: str) -> np.ndarray:
+    if not isinstance(values, np.ndarray) or values.ndim < minimum_rank:
+        raise ValueError(label)
+    return _real_numeric_array(values, values.ndim, label)
+
+
+def _require_no_infinity(values: np.ndarray, label: str) -> None:
+    for chunk in np.nditer(
+        values, flags=["external_loop", "buffered", "zerosize_ok"], buffersize=65_536
+    ):
+        if np.isinf(chunk).any():
+            raise ValueError(label)
+
+
 @dataclass(frozen=True)
 class FeatureScaler:
     mean: np.ndarray
@@ -110,12 +151,18 @@ class FeatureScaler:
             Float32 standardized features clipped to [-10, 10].
 
         Raises:
-            ValueError: The transformed features are nonfinite.
+            ValueError: Feature axes, fitted statistics or transformed values are invalid.
         """
-        transformed = (values.astype(np.float64) - self.mean) / self.standard_deviation
+        label = "Round 44 standardized features are invalid or nonfinite"
+        mean, deviation = _scaler_parameters(self.mean, self.standard_deviation, label)
+        values = _scaler_values(values, 1, label)
+        if values.shape[-1] != mean.size:
+            raise ValueError(label)
+        _require_finite_values(values, label)
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            transformed = (values.astype(np.float64) - mean) / deviation
+        _require_finite_values(transformed, label)
         transformed = np.clip(transformed, -10.0, 10.0).astype(np.float32)
-        if not np.isfinite(transformed).all():
-            raise ValueError("Round 44 standardized features are nonfinite")
         return transformed
 
     def asdict(self) -> dict[str, object]:
@@ -145,11 +192,20 @@ class TargetScaler:
             Float32 normalized targets, retaining incomplete-target NaNs.
 
         Raises:
-            ValueError: The target horizon axis has the wrong length.
+            ValueError: Target axes, fitted statistics or finite output storage are invalid.
         """
+        label = "Round 44 target normalization dimensions are invalid"
+        center, scale = _scaler_parameters(
+            self.center_bps, self.scale_bps, label, width=len(HORIZONS)
+        )
+        values = _scaler_values(values, 1, label)
         if values.shape[-1] != len(HORIZONS):
-            raise ValueError("Round 44 target normalization dimensions are invalid")
-        return ((values - self.center_bps) / self.scale_bps).astype(np.float32)
+            raise ValueError(label)
+        _require_no_infinity(values, label)
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            result = ((values - center) / scale).astype(np.float32)
+        _require_no_infinity(result, label)
+        return result
 
     def denormalize(self, values: np.ndarray) -> np.ndarray:
         """Recover forecast values in basis points.
@@ -162,17 +218,21 @@ class TargetScaler:
             Forecast values rescaled by the matching horizon statistics.
 
         Raises:
-            ValueError: The forecast horizon axis has the wrong length.
+            ValueError: Forecast axes, fitted statistics or finite output values are invalid.
         """
+        label = "Round 44 forecast denormalization dimensions are invalid"
+        center, scale = _scaler_parameters(
+            self.center_bps, self.scale_bps, label, width=len(HORIZONS)
+        )
+        values = _scaler_values(values, 2, label)
         if values.shape[-2] != len(HORIZONS):
-            raise ValueError("Round 44 forecast denormalization dimensions are invalid")
-        scale = self.scale_bps.reshape(
-            *((1,) * (values.ndim - 2)), len(HORIZONS), 1
-        )
-        center = self.center_bps.reshape(
-            *((1,) * (values.ndim - 2)), len(HORIZONS), 1
-        )
-        return values * scale + center
+            raise ValueError(label)
+        _require_no_infinity(values, label)
+        shape = *((1,) * (values.ndim - 2)), len(HORIZONS), 1
+        with np.errstate(over="ignore", invalid="ignore"):
+            result = values * scale.reshape(shape) + center.reshape(shape)
+        _require_no_infinity(result, label)
+        return result
 
     def asdict(self) -> dict[str, object]:
         """Serialize the retained robust target statistics.
@@ -449,6 +509,35 @@ def role_mask(dataset: DistributionalDataset, role_name: str) -> np.ndarray:
     return mask
 
 
+def _selected_scaler_rows(
+    dataset: DistributionalDataset,
+    values: np.ndarray,
+    mask: np.ndarray,
+    label: str,
+    *,
+    width: int | None = None,
+) -> np.ndarray:
+    clock = _ordered_millisecond_clock(dataset.timestamps_ms, label)
+    values = _real_numeric_array(values, 3, label)
+    if (
+        values.shape[:2] != (clock.size, len(SYMBOLS))
+        or values.shape[-1] == 0
+        or (width is not None and values.shape[-1] != width)
+        or not isinstance(mask, np.ndarray)
+        or mask.shape != (clock.size,)
+        or mask.dtype.kind != "b"
+        or np.ma.is_masked(mask)
+        or not np.any(mask)
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", invalid="ignore"):
+        selected = (
+            values[np.asarray(mask)].reshape(-1, values.shape[-1]).astype(np.float64)
+        )
+    _require_finite_values(selected, label)
+    return selected
+
+
 def fit_feature_scaler(
     dataset: DistributionalDataset,
     mask: np.ndarray,
@@ -464,13 +553,15 @@ def fit_feature_scaler(
         positive floor.
 
     Raises:
-        ValueError: Fitted statistics are nonfinite.
+        ValueError: Role mask, selected source values or fitted statistics are invalid.
     """
-    selected = dataset.features[mask].reshape(-1, dataset.features.shape[-1]).astype(
-        np.float64
-    )
-    mean = np.mean(selected, axis=0)
-    standard_deviation = np.std(selected, axis=0)
+    label = "Round 44 feature scaler is nonfinite or invalid"
+    if not isinstance(dataset, DistributionalDataset):
+        raise ValueError(label)
+    selected = _selected_scaler_rows(dataset, dataset.features, mask, label)
+    with np.errstate(over="ignore", invalid="ignore"):
+        mean = np.mean(selected, axis=0)
+        standard_deviation = np.std(selected, axis=0)
     standard_deviation = np.maximum(standard_deviation, 1e-6)
     if not np.isfinite(mean).all() or not np.isfinite(standard_deviation).all():
         raise ValueError("Round 44 feature scaler is nonfinite")
@@ -492,14 +583,18 @@ def fit_target_scaler(
         basis-point floor.
 
     Raises:
-        ValueError: Fitted statistics are nonfinite.
+        ValueError: Role mask, selected source values or fitted statistics are invalid.
     """
-    selected = dataset.forward_return_bps[mask].reshape(-1, len(HORIZONS)).astype(
-        np.float64
+    label = "Round 44 target scaler is nonfinite or invalid"
+    if not isinstance(dataset, DistributionalDataset):
+        raise ValueError(label)
+    selected = _selected_scaler_rows(
+        dataset, dataset.forward_return_bps, mask, label, width=len(HORIZONS)
     )
-    center = np.median(selected, axis=0)
-    mad = np.median(np.abs(selected - center), axis=0)
-    scale = np.maximum(1.4826 * mad, 1.0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        center = np.median(selected, axis=0)
+        mad = np.median(np.abs(selected - center), axis=0)
+        scale = np.maximum(1.4826 * mad, 1.0)
     if not np.isfinite(center).all() or not np.isfinite(scale).all():
         raise ValueError("Round 44 target scaler is nonfinite")
     return TargetScaler(center_bps=center, scale_bps=scale)

@@ -706,3 +706,6 @@ each candidate publication.
 
 **Require finite distributional targets and exact chronological roles.** Admit exact actual return arrays, native positive horizon sequences and finite float32 forward-target storage while retaining the frozen compounding law and NaN incomplete tails. Bound integer target-end arithmetic and require exact chronological role clocks and target axes. Six synthetic compounding and role populations match digest 2958780c998ad59094e58c652d59f3c10bfe7c6267523d1d2f28e7446807836f.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-finite-distributional-targets-and-exact-chronological-roles)
+
+**Validate distributional scalers and fitting role evidence.** Validate actual boolean fitting masks, aligned selected rows, finite statistics and positive scales. Reject nonfinite feature intermediates before clipping and infinite target or forecast storage while preserving incomplete-target NaNs. Seven ordinary synthetic scaler statistics and output arrays match digest 43eac2b8711baf480cb7308bdc30b539fb2154a8013084bbdd2b4f2fd15ba65c.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-distributional-scalers-and-fitting-role-evidence)

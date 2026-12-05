@@ -10662,3 +10662,24 @@ All 31 changed executable application lines had coverage, and all
 | Source distribution | `5a93b983d205524fc8f9b4f4c137fe30a0edc5bcb5b6654f74e097566c4a5865` |
 | Wheel built from source distribution | `6b3781fc0d426de5a7ac0cf0f627997c8a168a235daf9966628bada5cd01feaa` |
 | Exact ordinary forward target and role parity | `44673e1711023becc0a9e5d24ad7a3ea3d7f8ced6bd8902af60a2432e3937c71` |
+
+## Validate distributional scalers and fitting role evidence
+
+Validate actual boolean fitting masks, aligned selected rows, finite statistics and positive scales. Reject nonfinite feature intermediates before clipping and infinite target or forecast storage while preserving incomplete-target NaNs. Seven ordinary synthetic scaler statistics and output arrays match digest 43eac2b8711baf480cb7308bdc30b539fb2154a8013084bbdd2b4f2fd15ba65c.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 243 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 195 supported cases without failures, skips or errors.
+All 74 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `179285a44214f504ea1d357df7dc7466e976534c8252908c9c097482237d485f` |
+| Locked base JUnit | `9cdb8a8a7c79fb19b0ed258caa73e70566d4bbf961436541b0a525a32bd31e8b` |
+| Installed base wheel JUnit | `b3862d42ab2ec6b95b0a8992f1e34185440719e8d9ac2d9e8b9137d5e78b29a6` |
+| Prior-source regression JUnit | `d7fe0fdb8106f1c3ac3261c6bf8b14cf1fa88e23629ffa98e3dd7faab129c80c` |
+| Source distribution | `4cb531d004a15a322b58223ed96d66283739eab4225a6b5de9cda3aa4266e6c3` |
+| Wheel built from source distribution | `cf053e7fa722c92f12bcc54f4f78f92980ecea590f24ea7283127a25ab216fda` |
+| Exact ordinary scaler output parity | `4bbbef662fef5237ac2095cdc4b843d2da19866fd919fc26423ac0009e4f7ee1` |
