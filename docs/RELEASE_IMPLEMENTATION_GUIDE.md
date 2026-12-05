@@ -314,6 +314,12 @@ Repeat malformed reservations and finalization metadata against a
 disposable warehouse, preserving overlap and lifecycle behavior.
 [Terminal identity verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-terminal-holdout-identities-before-storage)
 
+Corpus certification uses ordered native archive types, exact UTC
+millisecond clocks and a bounded inclusive calendar. Repeat canonical
+date parsing, day boundaries, the maximum supported calendar day,
+reversed bounds and a greater-than-36,600-day request.
+[Corpus calendar verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-and-bounded-corpus-calendar-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

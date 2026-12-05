@@ -748,3 +748,24 @@ population.
 · [USD-M account](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account)
 · [USD-M trade](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade)
 · [Spot documentation](https://github.com/binance/binance-spot-api-docs)
+
+## Numeric and calendar contracts, reviewed 2026-12-05
+
+The current NumPy documentation confirms that differences of unsigned
+arrays can wrap. For chronological row positions use direct ordered
+comparison, and for signed UTC clock arithmetic establish bounds first.
+[NumPy difference contract](https://numpy.org/doc/stable/reference/generated/numpy.diff.html)
+
+The Python 3.14 datetime documentation identifies the platform C time
+conversion limits; integer Gregorian ordinals support the full
+representable calendar without that dependency. The application derives
+the selected UTC date from the exact epoch-day integer, then bounds the
+inclusive scope before walking archive periods.
+[Python timestamp conversion](https://docs.python.org/3.14/library/datetime.html#datetime.datetime.fromtimestamp)
+· [Gregorian ordinal contract](https://docs.python.org/3.14/library/datetime.html#datetime.date.fromordinal)
+
+The Python 3.14 hashing documentation supports bytes-like input directly.
+A contiguous typed buffer therefore need not be copied to a temporary
+byte string before digest updates. The application retained its exact
+fingerprints across the change.
+[Hash update contract](https://docs.python.org/3.14/library/hashlib.html#hash.update)

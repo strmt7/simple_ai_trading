@@ -7335,3 +7335,31 @@ source and wheel application modules matched.
 | Prior-source regression JUnit | `803d7cd98344c6a8c5056377a0ad7a600bbb6518c7895a82d4d52a3fb4152135` |
 | Source distribution | `978b48cfc84bcb1fbde0f97dbac28d18bde48b8635f12fc17dd58f17f16bd2b0` |
 | Wheel built from source distribution | `8a395bb6eae81d62a77318a2cfd88a96f8332adf17552a5bb0112fc2e646f169` |
+
+## Admit exact and bounded corpus calendar evidence
+
+Corpus certification now requires actual ordered archive-type strings,
+an explicit boolean verification flag, exact nonnegative millisecond
+clock bounds and a supported selected symbol. UTC calendar identity is
+derived using integer day ordinals, independent of platform timestamp
+conversion and floating-point rounding. The inclusive calendar admits
+at most 36,600 days and safely handles the final supported Gregorian
+day. Archive period bounds require a canonical YYYY-MM-DD string and
+use integer millisecond arithmetic.
+
+The required archive-type set is constructed once, and period iterators
+reuse the admitted day bounds. The prior source failed 24 of 28 selected
+regressions. Source, locked Python 3.11 and installed Python 3.14 each
+passed all 123 cases without skips, failures or errors. All 42 changed
+executable application lines had coverage, and all 636 source
+distribution and wheel modules matched. No historical population was
+created or certified by these synthetic checks.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `dd66eecc58fa62a1238b6159830628e90a863f3a2bc842b083828c77b5777310` |
+| Locked JUnit | `e415c9ad10277ee7d285259db5fdc20760df01242d2d04452b7a5a094909cee4` |
+| Installed wheel JUnit | `1efdb493407c44d3124408c39345ae89019bd54ee675a3168c70b2fd0942ea23` |
+| Prior-source regression JUnit | `895ed18832d33ef8561591cd11f56b013bf680e8312ea434ec056633f2ccff95` |
+| Source distribution | `14e681ea5fffe331ac220563ff722734fb14de9086e9e213607dfb108dfe5b77` |
+| Wheel built from source distribution | `b01cfc16ffafa80646e20341d774599b8156a398454c1c269c3b9f327ba963b6` |

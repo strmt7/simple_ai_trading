@@ -678,6 +678,11 @@ native symbol, actual SHA-256 text, exact representable epoch-day
 identities and typed lifecycle outcomes. An invalid reservation or
 outcome cannot alter the retained holdout ledger.
 
+Corpus certification admits exact native clock bounds and a canonical
+ordered archive-type scope. Derive UTC date identities from integers,
+cap an inclusive request at 36,600 days and reject ambiguous archive
+period labels before reading source evidence.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

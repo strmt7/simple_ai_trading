@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 import os
@@ -44,6 +44,8 @@ _BOOK_TICKER_HEADER = (
 _TRADES_HEADER = ("id", "price", "qty", "quote_qty", "time", "is_buyer_maker")
 _BOOK_DEPTH_HEADER = ("timestamp", "percentage", "depth", "notional")
 _DAY_MS = 86_400_000
+_UNIX_EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
+_MAX_CERTIFICATE_CALENDAR_DAYS = 36_600
 
 
 ProgressCallback = Callable[[str, int, int | None], None]
@@ -109,6 +111,34 @@ class TickArchiveIngestResult:
         return asdict(self)
 
 
+def _corpus_types(values: Sequence[str], field: str) -> tuple[str, ...]:
+    if (
+        not isinstance(values, Sequence)
+        or isinstance(values, (str, bytes, bytearray))
+        or any(not isinstance(value, str) for value in values)
+    ):
+        raise ValueError(f"{field} must be an ordered sequence of product names")
+    return tuple(dict.fromkeys(value.strip() for value in values))
+
+
+def _epoch_utc_day(value: object, field: str) -> date:
+    milliseconds = nonnegative_native_integer(value, field)
+    ordinal = _UNIX_EPOCH_ORDINAL + milliseconds // _DAY_MS
+    if ordinal > date.max.toordinal():
+        raise ValueError(f"{field} exceeds the supported UTC calendar")
+    return date.fromordinal(ordinal)
+
+
+def _calendar_periods(first: date, last: date) -> Iterator[str]:
+    start, end = first.toordinal(), last.toordinal()
+    if end < start or end - start + 1 > _MAX_CERTIFICATE_CALENDAR_DAYS:
+        raise ValueError(
+            "corpus certificate calendar interval is reversed or exceeds its day bound"
+        )
+    for ordinal in range(start, end + 1):
+        yield date.fromordinal(ordinal).isoformat()
+
+
 def _terminal_digest(value: object, field: str) -> str:
     if (
         not isinstance(value, str)
@@ -132,12 +162,21 @@ def _archive_id(url: str, source_sha256: str) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def _period_bounds_ms(period: str) -> tuple[int, int]:
+def _calendar_day_from_period(period: str) -> date:
+    if not isinstance(period, str):
+        raise ValueError("tick archives require a daily YYYY-MM-DD period")
     try:
-        parsed = datetime.strptime(period, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        parsed = date.fromisoformat(period)
     except ValueError as exc:
         raise ValueError("tick archives require a daily YYYY-MM-DD period") from exc
-    start = int(parsed.timestamp() * 1000)
+    if parsed.isoformat() != period:
+        raise ValueError("tick archives require a daily YYYY-MM-DD period")
+    return parsed
+
+
+def _period_bounds_ms(period: str) -> tuple[int, int]:
+    parsed = _calendar_day_from_period(period)
+    start = (parsed.toordinal() - _UNIX_EPOCH_ORDINAL) * _DAY_MS
     return start, start + _DAY_MS - 1
 
 
@@ -1785,7 +1824,8 @@ class MicrostructureWarehouse:
             required_data_types: Required official archive products.
             required_start_ms: Optional inclusive first requested UTC millisecond.
             required_end_ms: Optional inclusive final requested UTC millisecond.
-                Supply both bounds or neither.
+                Supply both bounds or neither. The inclusive requested
+                calendar is limited to 36,600 days.
             require_full_history_inventory: Whether the official listing must
                 cover complete history rather than only the requested scope.
             allow_official_gap_data_types: Required products for which an
@@ -1799,14 +1839,16 @@ class MicrostructureWarehouse:
             ValueError: Product selection or requested interval is invalid.
         """
 
-        normalized = normalize_symbol(symbol)
+        normalized = normalize_symbol(symbol, default="")
         if not is_supported_major_symbol(normalized):
-            raise ValueError(f"unsupported corpus certificate symbol: {normalized}")
-        types = tuple(dict.fromkeys(str(value).strip() for value in required_data_types))
+            raise ValueError("unsupported corpus certificate symbol")
+        if type(require_full_history_inventory) is not bool:
+            raise ValueError("require_full_history_inventory must be boolean")
+        types = _corpus_types(required_data_types, "required_data_types")
         if not types or any(value not in SUPPORTED_TICK_ARCHIVES for value in types):
             raise ValueError("corpus certificate data types are invalid")
-        allowed_official_gap_types = tuple(
-            dict.fromkeys(str(value).strip() for value in allow_official_gap_data_types)
+        allowed_official_gap_types = _corpus_types(
+            allow_official_gap_data_types, "allow_official_gap_data_types"
         )
         if any(value not in types for value in allowed_official_gap_types):
             raise ValueError(
@@ -1818,17 +1860,11 @@ class MicrostructureWarehouse:
         required_first_period: str | None = None
         required_last_period: str | None = None
         if required_start_ms is not None and required_end_ms is not None:
-            start_value = int(required_start_ms)
-            end_value = int(required_end_ms)
-            if start_value > end_value:
+            first_day = _epoch_utc_day(required_start_ms, "required_start_ms")
+            last_day = _epoch_utc_day(required_end_ms, "required_end_ms")
+            if required_start_ms > required_end_ms:
                 raise ValueError("corpus certificate interval is reversed")
-            first_day = datetime.fromtimestamp(start_value / 1000, tz=timezone.utc).date()
-            last_day = datetime.fromtimestamp(end_value / 1000, tz=timezone.utc).date()
-            required_periods = set()
-            cursor = first_day
-            while cursor <= last_day:
-                required_periods.add(cursor.isoformat())
-                cursor += timedelta(days=1)
+            required_periods = set(_calendar_periods(first_day, last_day))
             required_first_period = first_day.isoformat()
             required_last_period = last_day.isoformat()
 
@@ -1901,13 +1937,14 @@ class MicrostructureWarehouse:
             type_reasons: list[str] = []
             official_calendar_gaps: list[str] = []
             if expected:
-                calendar_cursor = datetime.strptime(min(expected), "%Y-%m-%d").date()
-                calendar_end = datetime.strptime(max(expected), "%Y-%m-%d").date()
-                while calendar_cursor <= calendar_end:
-                    calendar_period = calendar_cursor.isoformat()
-                    if calendar_period not in expected:
-                        official_calendar_gaps.append(calendar_period)
-                    calendar_cursor += timedelta(days=1)
+                official_calendar_gaps = [
+                    period
+                    for period in _calendar_periods(
+                        _calendar_day_from_period(min(expected)),
+                        _calendar_day_from_period(max(expected)),
+                    )
+                    if period not in expected
+                ]
             if str(schema_version) != TICK_WAREHOUSE_SCHEMA_VERSION:
                 type_reasons.append("inventory_schema_mismatch")
             if require_full_history_inventory and not bool(full_history):
@@ -1954,7 +1991,7 @@ class MicrostructureWarehouse:
             )
             if str(snapshot_id) != expected_snapshot_id:
                 type_reasons.append("inventory_identity_mismatch")
-            scope = expected if required_periods is None else set(required_periods)
+            scope = expected if required_periods is None else required_periods
             absent_from_listing = sorted(scope - expected)
             if absent_from_listing and data_type not in allowed_official_gap_types:
                 type_reasons.append(
@@ -2198,10 +2235,10 @@ class MicrostructureWarehouse:
             and common_last is not None
             and common_first <= common_last
         ):
-            cursor: date = datetime.strptime(common_first, "%Y-%m-%d").date()
-            final_day = datetime.strptime(common_last, "%Y-%m-%d").date()
-            while cursor <= final_day:
-                period = cursor.isoformat()
+            for period in _calendar_periods(
+                _calendar_day_from_period(common_first),
+                _calendar_day_from_period(common_last),
+            ):
                 if period not in common_periods:
                     common_calendar_gaps.append(period)
                     common_gap_missing_data_types[period] = [
@@ -2209,7 +2246,6 @@ class MicrostructureWarehouse:
                         for data_type in types
                         if period not in expected_by_type.get(data_type, set())
                     ]
-                cursor += timedelta(days=1)
         unallowed_common_calendar_gaps = [
             period
             for period in common_calendar_gaps

@@ -1275,3 +1275,117 @@ def test_terminal_holdout_retains_valid_alias_and_normalized_text(tmp_path):
         assert finalized["result_status"] == "accepted"
         assert finalized["error"] == "diagnostic"
         assert finalized["reservation_id"] == reservation["reservation_id"]
+
+
+@pytest.mark.parametrize("field", ["required_start_ms", "required_end_ms"])
+@pytest.mark.parametrize("value", [True, 1.0, 1.5, "1000", -1, 1 << 63])
+def test_corpus_certificate_rejects_coerced_native_clock_bounds(
+    tmp_path, monkeypatch, field, value
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse,
+        "connect",
+        lambda: pytest.fail("invalid corpus request opened a warehouse"),
+    )
+    options = {"required_start_ms": 0, "required_end_ms": 100_000}
+    options[field] = value
+    with pytest.raises(ValueError, match=field):
+        warehouse.corpus_certificate("BTCUSDT", **options)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("symbol", None),
+        ("symbol", ""),
+        ("symbol", "?"),
+        ("required_data_types", {"bookTicker", "trades"}),
+        ("required_data_types", {"bookTicker": 1}),
+        ("required_data_types", [True]),
+        ("allow_official_gap_data_types", {"bookTicker"}),
+        ("require_full_history_inventory", 1),
+        ("require_full_history_inventory", "false"),
+    ],
+)
+def test_corpus_certificate_requires_ordered_product_and_inventory_scope(
+    tmp_path, monkeypatch, field, value
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse,
+        "connect",
+        lambda: pytest.fail("invalid corpus scope opened a warehouse"),
+    )
+    options = {"symbol": "BTCUSDT", field: value}
+    with pytest.raises(ValueError):
+        warehouse.corpus_certificate(**options)
+
+
+def test_corpus_certificate_rejects_reversed_unbounded_and_incomplete_calendar(
+    tmp_path, monkeypatch
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid calendar opened a warehouse")
+    )
+    with pytest.raises(ValueError, match="reversed"):
+        warehouse.corpus_certificate("BTCUSDT", required_start_ms=2, required_end_ms=1)
+    with pytest.raises(ValueError, match="both"):
+        warehouse.corpus_certificate("BTCUSDT", required_start_ms=0)
+    with pytest.raises(ValueError, match="day bound"):
+        warehouse.corpus_certificate(
+            "BTCUSDT", required_start_ms=0, required_end_ms=36_600 * 86_400_000
+        )
+    with pytest.raises(ValueError, match="UTC calendar"):
+        warehouse.corpus_certificate(
+            "BTCUSDT", required_start_ms=0, required_end_ms=1 << 62
+        )
+
+
+@pytest.mark.parametrize(
+    "period", ["2024-2-29", "20240229", "2024-W09-4", "2023-02-29", None]
+)
+def test_tick_archive_period_requires_canonical_gregorian_day(period):
+    from simple_ai_trading.microstructure_warehouse import _period_bounds_ms
+
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        _period_bounds_ms(period)
+
+
+def test_tick_archive_exact_calendar_boundary_and_maximum_day(tmp_path):
+    from datetime import date
+    from simple_ai_trading.microstructure_warehouse import (
+        _calendar_periods,
+        _period_bounds_ms,
+    )
+
+    epoch = date(1970, 1, 1)
+    for calendar_day in (date(1, 1, 1), date(1970, 1, 1), date(2024, 2, 29), date.max):
+        expected = (calendar_day - epoch).days * 86_400_000
+        assert _period_bounds_ms(calendar_day.isoformat()) == (
+            expected,
+            expected + 86_399_999,
+        )
+    assert list(_calendar_periods(date(9999, 12, 30), date.max)) == [
+        "9999-12-30",
+        "9999-12-31",
+    ]
+    with MicrostructureWarehouse(
+        tmp_path / "ticks.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        start, end = _period_bounds_ms("9999-12-31")
+        certificate = warehouse.corpus_certificate(
+            "BTCUSDT",
+            required_data_types=["bookTicker", "bookTicker"],
+            required_start_ms=start,
+            required_end_ms=end,
+            require_full_history_inventory=False,
+        )
+        assert certificate["status"] == "fail"
+        assert (
+            certificate["required_first_period"]
+            == certificate["required_last_period"]
+            == "9999-12-31"
+        )
+        assert certificate["required_data_types"] == ["bookTicker"]
