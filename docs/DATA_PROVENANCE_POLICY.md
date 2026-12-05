@@ -956,6 +956,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact sequential scores and fixed action ledgers.** Share actual nonempty boolean role masks and preserve integer position values before any int8 conversion. Require exact finite Q scores, actual role and chronological source grids, native costs and bootstrap evidence; reject invalid conditional equity. Two ordinary synthetic policies with fixed base and stress replays match digest ddc34764ecb3c11096e4032f7ff67738c4dcda629bc47732585e73dabe3ba37b.
 
+**Validate sequential specifications and exact reward source values.** Require native model geometry, training and optimizer parameters, distinct seeds and finite bootstrap/cost specification. Reuse actual selected role admission, reject lossy reward inputs and nonfinite transition outputs. Nine ordinary synthetic reward arrays, scale and frozen specification match digest 78b8498ab09f7a0119517cf11a4ef504ee56284c8f1d1562448b128330b0cb76.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

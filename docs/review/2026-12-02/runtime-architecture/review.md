@@ -10897,3 +10897,24 @@ All 55 changed executable application lines had coverage, and all
 | Source distribution | `fb3a20a7cc6c7748c9f58a592e788cdc8ae628d0b4c889818bc7b890edbefeef` |
 | Wheel built from source distribution | `b519be282ebce105561a4e345627c16fca1323a51c739e27a24e41e168e56aee` |
 | Exact ordinary sequential policy and replay parity | `d054dee39d38189db17cfd2e9398e99d1b82dac08590cac348de6625caee21d9` |
+
+## Validate sequential specifications and exact reward source values
+
+Require native model geometry, training and optimizer parameters, distinct seeds and finite bootstrap/cost specification. Reuse actual selected role admission, reject lossy reward inputs and nonfinite transition outputs. Nine ordinary synthetic reward arrays, scale and frozen specification match digest 78b8498ab09f7a0119517cf11a4ef504ee56284c8f1d1562448b128330b0cb76.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 261 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 42 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `321c27bef2c9447ba84a27f0395f726a90d67f5e050b7d574b345d44e8da628d` |
+| Locked base JUnit | `86aa1391c3b0c3fcc33aa277af7c51d8c02a9207c6b6b2067db6d91aa2eb9a74` |
+| Installed base wheel JUnit | `291cc491227018a12aa6888db517409f1baf4317d0164a52ffd76f27919ef0a5` |
+| Prior-source regression JUnit | `b93876a6725a25db9ebed69be2d7ee639711ee324b5606e5be65efd7d56d85b1` |
+| Source distribution | `b4a20eb29e71f3daed3ccaba32e1d94b1ca1d7db5e500a7958b797a95f539532` |
+| Wheel built from source distribution | `52bb13cee8be35b40fcfaba6cefd8a77cb7266e291637feba87ec297d1293b19` |
+| Exact ordinary reward and specification parity | `3c036b3a2457d86dc75d5d3bfb741b1fee3334ff8fa9022b2683f0a96f7f5566` |

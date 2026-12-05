@@ -14,6 +14,7 @@ from simple_ai_trading.sequential_action_value_model import (
     SequentialQSpec,
     bellman_quantile_targets,
     consensus_policy_actions,
+    fit_reward_scale_bps,
     pairwise_seed_score_spearman,
     policy_score,
     quantile_huber_loss,
@@ -271,3 +272,101 @@ def test_sequential_replay_rejects_narrowing_and_unqualified_source():
     )
     assert candidate.metrics == expected.metrics
     np.testing.assert_array_equal(candidate.actions, expected.actions)
+
+
+def test_sequential_spec_validates_actual_training_optimizer_and_bootstrap_parameters():
+    DEFAULT_SPEC.validate()
+    SequentialQSpec(bootstrap_samples=20, bootstrap_block_hours=2).validate()
+    for changes in (
+        {"hidden_channels": True},
+        {"hidden_channels": 0},
+        {"dilations": ()},
+        {"dilations": [1, 2]},
+        {"dilations": (1, 0)},
+        {"dilations": (1, True)},
+        {"kernel_size": 3.0},
+        {"kernel_size": 5},
+        {"window_hours": 2},
+        {"window_stride_hours": 0},
+        {"batch_size": 0},
+        {"maximum_epochs": 0},
+        {"early_stopping_patience": False},
+        {"discount_factor": True},
+        {"discount_factor": np.nan},
+        {"discount_factor": 1.0},
+        {"base_one_way_cost_bps": 0},
+        {"stress_one_way_cost_bps": 6},
+        {"stress_one_way_cost_bps": 1e308},
+        {"learning_rate": 0},
+        {"learning_rate": np.inf},
+        {"weight_decay": -1},
+        {"weight_decay": 1e8},
+        {"minimum_improvement": -1},
+        {"target_polyak_rate": 0},
+        {"target_polyak_rate": 1.1},
+        {"seeds": [1, 2, 3]},
+        {"seeds": (1, 2)},
+        {"seeds": (1, 1, 2)},
+        {"seeds": (1, 2, -1)},
+        {"seeds": (1, 2, 2**63)},
+        {"seeds": (True, 2, 3)},
+        {"bootstrap_samples": 0},
+        {"bootstrap_block_hours": True},
+        {"bootstrap_lower_quantile": 0.5},
+        {"bootstrap_lower_quantile": np.nan},
+    ):
+        with pytest.raises(ValueError):
+            replace(DEFAULT_SPEC, **changes).validate()
+
+
+def test_sequential_reward_scale_and_transition_require_exact_native_values():
+    dataset = _sequential_dataset()
+    mask = np.array([True, True, False])
+    assert fit_reward_scale_bps(dataset, mask) == 1.0
+    for invalid in (
+        mask.tolist(),
+        mask.astype(int),
+        mask[:-1],
+        np.zeros_like(mask),
+        np.ma.array(mask, mask=True),
+    ):
+        with pytest.raises(ValueError):
+            fit_reward_scale_bps(dataset, invalid)
+    for changes in (
+        {"timestamps_ms": dataset.timestamps_ms.astype(float)},
+        {"hourly_return_bps": dataset.hourly_return_bps[:, :1]},
+        {"hourly_return_bps": np.ma.array(dataset.hourly_return_bps, mask=True)},
+        {"hourly_return_bps": np.full(dataset.hourly_return_bps.shape, np.nan)},
+        {
+            "hourly_return_bps": np.full(
+                dataset.hourly_return_bps.shape, 2**60 + 1, dtype=np.int64
+            )
+        },
+        {"hourly_return_bps": np.full(dataset.hourly_return_bps.shape, 1e308)},
+    ):
+        with pytest.raises(ValueError):
+            fit_reward_scale_bps(replace(dataset, **changes), mask)
+    with pytest.raises(ValueError):
+        fit_reward_scale_bps(object(), mask)
+    dataset.hourly_return_bps[2] = np.nan
+    assert fit_reward_scale_bps(dataset, mask) == 1.0
+    values = np.array([13, -13, 0], dtype=np.int32)
+    np.testing.assert_array_equal(
+        transition_reward_bps(values, 6), transition_reward_bps(values.astype(float), 6)
+    )
+    for invalid in (
+        values.tolist(),
+        np.array(3),
+        np.array([]),
+        np.ma.array(values, mask=True),
+        values.astype(bool),
+        np.array([np.inf]),
+        np.array([2**60 + 1], dtype=np.int64),
+    ):
+        with pytest.raises(ValueError):
+            transition_reward_bps(invalid, 6)
+    for invalid in (True, -1, np.inf, 10**400, 1e308):
+        with pytest.raises(ValueError):
+            transition_reward_bps(values, invalid)
+    with pytest.raises(ValueError):
+        transition_reward_bps(np.array([-1e308]), 8e307)

@@ -46,6 +46,13 @@ POLICY_IDS = (
 ProgressCallback = Callable[[str, Mapping[str, object]], None]
 
 
+def _finite_native_scalar(value: object) -> bool:
+    return (
+        type(value) in (int, float)
+        and -sys.float_info.max <= value <= sys.float_info.max
+    )
+
+
 @dataclass(frozen=True)
 class SequentialQSpec:
     hidden_channels: int = 64
@@ -93,22 +100,83 @@ class SequentialQSpec:
             ValueError: Model geometry, window, discount, costs or seed population
                 violate the frozen contract.
         """
-        if self.hidden_channels <= 0 or not self.dilations:
-            raise ValueError("Round 54 model width and dilations must be positive")
-        if self.kernel_size != 3:
+        dimensions = (
+            self.hidden_channels,
+            self.window_hours,
+            self.window_stride_hours,
+            self.batch_size,
+            self.maximum_epochs,
+            self.early_stopping_patience,
+        )
+        if (
+            any(type(value) is not int or value <= 0 for value in dimensions)
+            or type(self.dilations) is not tuple
+            or not self.dilations
+            or any(type(value) is not int or value <= 0 for value in self.dilations)
+        ):
+            raise ValueError(
+                "Round 54 model geometry and training counts must be positive native integers"
+            )
+        if type(self.kernel_size) is not int or self.kernel_size != 3:
             raise ValueError("Round 54 frozen kernel size differs from three")
         if self.window_hours <= self.receptive_field + 1:
             raise ValueError("Round 54 window does not contain supervised transitions")
-        if self.window_stride_hours <= 0 or self.batch_size <= 0:
-            raise ValueError("Round 54 stride and batch size must be positive")
+        scalars = (
+            self.discount_factor,
+            self.base_one_way_cost_bps,
+            self.stress_one_way_cost_bps,
+            self.minimum_improvement,
+            self.learning_rate,
+            self.weight_decay,
+            self.target_polyak_rate,
+        )
+        if not all(_finite_native_scalar(value) for value in scalars):
+            raise ValueError(
+                "Round 54 scalar specification must contain finite native numbers"
+            )
         if not 0.0 < self.discount_factor < 1.0:
             raise ValueError("Round 54 discount factor must lie strictly inside (0, 1)")
-        if self.base_one_way_cost_bps <= 0.0:
-            raise ValueError("Round 54 base cost must be positive")
-        if self.stress_one_way_cost_bps <= self.base_one_way_cost_bps:
-            raise ValueError("Round 54 stress cost must exceed base cost")
-        if len(self.seeds) != 3 or len(set(self.seeds)) != 3:
-            raise ValueError("Round 54 requires three distinct seeds")
+        if (
+            not 0
+            < self.base_one_way_cost_bps
+            < self.stress_one_way_cost_bps
+            <= sys.float_info.max / 2
+        ):
+            raise ValueError(
+                "Round 54 costs must be positive, ordered and representable"
+            )
+        if (
+            self.minimum_improvement < 0
+            or self.learning_rate <= 0
+            or self.weight_decay < 0
+            or not 0 <= self.learning_rate * self.weight_decay < 1
+            or not 0 < self.target_polyak_rate <= 1
+        ):
+            raise ValueError(
+                "Round 54 optimizer and early-stop specification is invalid"
+            )
+        if (
+            type(self.seeds) is not tuple
+            or len(self.seeds) != 3
+            or any(
+                type(seed) is not int or not 0 <= seed < 2**63 for seed in self.seeds
+            )
+            or len(set(self.seeds)) != 3
+        ):
+            raise ValueError("Round 54 requires three distinct native seeds")
+        if not _valid_bootstrap_spec(self):
+            raise ValueError("Round 54 bootstrap specification is invalid")
+
+
+def _valid_bootstrap_spec(spec: SequentialQSpec) -> bool:
+    return (
+        type(spec.bootstrap_samples) is int
+        and spec.bootstrap_samples > 0
+        and type(spec.bootstrap_block_hours) is int
+        and spec.bootstrap_block_hours > 0
+        and _finite_native_scalar(spec.bootstrap_lower_quantile)
+        and 0 < spec.bootstrap_lower_quantile < 0.5
+    )
 
 
 DEFAULT_SPEC = SequentialQSpec()
@@ -266,12 +334,19 @@ def fit_reward_scale_bps(
     Raises:
         ValueError: Selected returns or fitted scale are empty or nonfinite.
     """
-    selected = dataset.hourly_return_bps[training_mask].astype(np.float64).ravel()
-    if selected.size == 0 or not np.isfinite(selected).all():
-        raise ValueError("Round 54 reward scale input is empty or nonfinite")
-    center = float(np.median(selected))
-    scale = max(1.4826 * float(np.median(np.abs(selected - center))), 1.0)
-    if not math.isfinite(scale):
+    label = "Round 54 reward scale input is empty or nonfinite"
+    if not isinstance(dataset, DistributionalDataset):
+        raise ValueError(label)
+    clock = _ordered_millisecond_clock(dataset.timestamps_ms, label)
+    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
+    if hourly.shape != (clock.size, len(SYMBOLS)):
+        raise ValueError(label)
+    mask = _boolean_row_mask(training_mask, clock.size, label)
+    selected = _exact_float64_vector(hourly[mask].ravel(), label)
+    with np.errstate(over="ignore", invalid="ignore"):
+        center = float(np.median(selected))
+        scale = max(1.4826 * float(np.median(np.abs(selected - center))), 1.0)
+    if not math.isfinite(center) or not math.isfinite(scale):
         raise ValueError("Round 54 reward scale is nonfinite")
     return scale
 
@@ -290,13 +365,22 @@ def transition_reward_bps(
         Float64 reward array with prior-position and action axes appended.
 
     Raises:
-        ValueError: Return or transition cost inputs are invalid.
+        ValueError: Return, transition cost or finite reward storage is invalid.
     """
 
-    values = np.asarray(hourly_return_bps, dtype=np.float64)
-    if values.ndim < 1 or not np.isfinite(values).all():
-        raise ValueError("Round 54 transition returns are invalid")
-    if not math.isfinite(one_way_cost_bps) or one_way_cost_bps < 0.0:
+    label = "Round 54 transition returns are invalid"
+    if (
+        not isinstance(hourly_return_bps, np.ndarray)
+        or hourly_return_bps.ndim < 1
+        or hourly_return_bps.size == 0
+    ):
+        raise ValueError(label)
+    values = _real_numeric_array(hourly_return_bps, hourly_return_bps.ndim, label)
+    values = _exact_float64_vector(values.ravel(), label).reshape(values.shape)
+    if (
+        not _finite_native_scalar(one_way_cost_bps)
+        or not 0 <= one_way_cost_bps <= sys.float_info.max / 2
+    ):
         raise ValueError("Round 54 transition cost is invalid")
     previous = np.asarray(ACTIONS, dtype=np.float64).reshape(
         *((1,) * values.ndim), len(ACTIONS), 1
@@ -305,7 +389,10 @@ def transition_reward_bps(
         *((1,) * values.ndim), 1, len(ACTIONS)
     )
     expanded = values.reshape(*values.shape, 1, 1)
-    return action * expanded - one_way_cost_bps * np.abs(action - previous)
+    with np.errstate(over="ignore", invalid="ignore"):
+        reward = action * expanded - one_way_cost_bps * np.abs(action - previous)
+    _require_finite_values(reward, label)
+    return reward
 
 
 def quantile_huber_loss(
@@ -1189,12 +1276,7 @@ def replay_consensus_actions(
         or not 0 <= one_way_cost_bps <= sys.float_info.max / 2
         or type(bootstrap_seed) is not int
         or bootstrap_seed < 0
-        or type(spec.bootstrap_samples) is not int
-        or spec.bootstrap_samples <= 0
-        or type(spec.bootstrap_block_hours) is not int
-        or spec.bootstrap_block_hours <= 0
-        or type(spec.bootstrap_lower_quantile) not in (int, float)
-        or not 0 < spec.bootstrap_lower_quantile < 0.5
+        or not _valid_bootstrap_spec(spec)
     ):
         raise ValueError(label)
     clock = _ordered_millisecond_clock(dataset.timestamps_ms, "Round 54 replay")
