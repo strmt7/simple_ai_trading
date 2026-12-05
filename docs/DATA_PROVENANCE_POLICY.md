@@ -732,6 +732,11 @@ rows with aligned real finite arrays, paired normalized router
 evidence and finite aggregates. No coercion or overflow qualifies a
 derived research population.
 
+Shared causal datasets require actual finite real numerical arrays,
+actual boolean liquidity flags, and exact nonnegative entry and exit
+quote ages not exceeding their declared native maximum. Numerical
+execution assumptions cannot qualify through coercion.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

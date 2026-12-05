@@ -1224,6 +1224,20 @@ def _dataset_clock_array(values: np.ndarray, field: str) -> np.ndarray:
     return values.astype(np.int64, copy=False)
 
 
+def _dataset_real_scalar(value: object, field: str) -> float:
+    if not isinstance(value, (int, float, np.integer, np.floating)) or isinstance(
+        value, (bool, np.bool_)
+    ):
+        raise ValueError(f"{field} must be a finite real numeric value")
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{field} must be a finite real numeric value") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"{field} must be a finite real numeric value")
+    return number
+
+
 def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
     """Validate the complete causal feature, label, and execution contract.
 
@@ -1303,6 +1317,18 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         raise ValueError(
             "microstructure exit timestamps fall outside the lifecycle window"
         )
+    max_quote_age = positive_native_integer(
+        dataset.max_quote_age_ms, "max_quote_age_ms"
+    )
+    for field in ("entry_quote_age_ms", "exit_quote_age_ms"):
+        ages = _dataset_clock_array(getattr(dataset, field), field)
+        if np.any(ages > max_quote_age):
+            raise ValueError(f"{field} exceeds the selected maximum quote age")
+    if (
+        dataset.long_liquidity_eligible.dtype.kind != "b"
+        or dataset.short_liquidity_eligible.dtype.kind != "b"
+    ):
+        raise ValueError("microstructure dataset liquidity eligibility must be boolean")
     numeric = (
         dataset.features,
         dataset.long_net_bps,
@@ -1320,7 +1346,19 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         dataset.long_l1_participation,
         dataset.short_l1_participation,
     )
-    if any(not np.all(np.isfinite(value)) for value in numeric):
+    if any(value.dtype.kind not in "fiu" for value in numeric):
+        raise ValueError(
+            "microstructure dataset numerical arrays must contain real values"
+        )
+    if any(
+        not np.all(np.isfinite(value))
+        or (
+            value.dtype.kind == "f"
+            and value.dtype.itemsize > 8
+            and np.any(np.abs(value) > np.finfo(np.float64).max)
+        )
+        for value in numeric
+    ):
         raise ValueError("microstructure dataset contains non-finite values")
     prices = (
         dataset.entry_bid_price,
@@ -1332,17 +1370,13 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
         raise ValueError("microstructure execution prices must be positive")
     if np.any(dataset.entry_spread_bps < 0.0) or np.any(dataset.exit_spread_bps < 0.0):
         raise ValueError("microstructure dataset contains crossed execution quotes")
-    if (
-        not math.isfinite(dataset.reference_order_notional_quote)
-        or not math.isfinite(dataset.max_l1_participation)
-        or min(
-            dataset.reference_order_notional_quote,
-            dataset.max_l1_participation,
-        )
-        <= 0.0
-        or dataset.max_l1_participation > 1.0
-        or dataset.max_quote_age_ms <= 0
-    ):
+    reference = _dataset_real_scalar(
+        dataset.reference_order_notional_quote, "reference_order_notional_quote"
+    )
+    participation = _dataset_real_scalar(
+        dataset.max_l1_participation, "max_l1_participation"
+    )
+    if min(reference, participation) <= 0.0 or participation > 1.0:
         raise ValueError("microstructure liquidity contract is invalid")
     if (
         positive_native_integer(dataset.decision_cadence_seconds, "decision cadence")
@@ -1350,10 +1384,12 @@ def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
     ):
         raise ValueError("microstructure decision cadence is invalid")
     execution_costs = (
-        dataset.taker_fee_bps,
-        dataset.additional_slippage_bps_per_side,
+        _dataset_real_scalar(dataset.taker_fee_bps, "taker_fee_bps"),
+        _dataset_real_scalar(
+            dataset.additional_slippage_bps_per_side, "additional_slippage_bps_per_side"
+        ),
     )
-    if any(not math.isfinite(value) or value < 0.0 for value in execution_costs):
+    if any(value < 0.0 for value in execution_costs):
         raise ValueError("microstructure execution-cost contract is invalid")
     quantities = (
         dataset.entry_bid_qty,

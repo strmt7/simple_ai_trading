@@ -430,3 +430,118 @@ def test_microstructure_dataset_rejects_invalid_shapes_and_exit_bounds():
         )
     with pytest.raises(ValueError, match="decision cadence"):
         validate_microstructure_dataset(replace(dataset, decision_cadence_seconds=61))
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "features",
+        "long_net_bps",
+        "short_net_bps",
+        "entry_spread_bps",
+        "exit_spread_bps",
+        "entry_bid_price",
+        "entry_ask_price",
+        "fixed_exit_bid_price",
+        "fixed_exit_ask_price",
+        "entry_bid_qty",
+        "entry_ask_qty",
+        "fixed_exit_bid_qty",
+        "fixed_exit_ask_qty",
+        "long_l1_participation",
+        "short_l1_participation",
+    ],
+)
+@pytest.mark.parametrize("dtype", [bool, complex, object, str])
+def test_microstructure_dataset_requires_real_numerical_array_dtype(field, dtype):
+    dataset = _clock_contract_dataset()
+    original = getattr(dataset, field)
+    with pytest.raises(ValueError, match="numerical arrays must contain real"):
+        validate_microstructure_dataset(
+            replace(dataset, **{field: original.astype(dtype)})
+        )
+
+
+def test_microstructure_dataset_rejects_nonrepresentable_numerical_value():
+    dataset = _clock_contract_dataset()
+    values = np.ones(3, dtype=np.longdouble)
+    values[-1] = (
+        np.finfo(np.longdouble).max
+        if np.finfo(np.longdouble).max > np.finfo(np.float64).max
+        else np.inf
+    )
+    with pytest.raises(ValueError, match="non-finite values"):
+        validate_microstructure_dataset(replace(dataset, long_net_bps=values))
+
+
+@pytest.mark.parametrize("field", ["entry_quote_age_ms", "exit_quote_age_ms"])
+@pytest.mark.parametrize(
+    "ages",
+    [
+        np.array([0.0, 1.0, 2.0]),
+        np.array([False, True, False]),
+        np.array([-1, 0, 0]),
+        np.array([0, 0, 2**63], dtype=np.uint64),
+        np.array([0, 1, 1001]),
+    ],
+)
+def test_microstructure_dataset_requires_exact_and_bounded_quote_ages(field, ages):
+    with pytest.raises(ValueError, match=field):
+        validate_microstructure_dataset(
+            replace(_clock_contract_dataset(), **{field: ages})
+        )
+
+
+@pytest.mark.parametrize(
+    "field", ["long_liquidity_eligible", "short_liquidity_eligible"]
+)
+@pytest.mark.parametrize("dtype", [int, float, str])
+def test_microstructure_dataset_requires_boolean_liquidity_evidence(field, dtype):
+    dataset = _clock_contract_dataset()
+    with pytest.raises(ValueError, match="eligibility must be boolean"):
+        validate_microstructure_dataset(
+            replace(dataset, **{field: getattr(dataset, field).astype(dtype)})
+        )
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "reference_order_notional_quote",
+        "max_l1_participation",
+        "taker_fee_bps",
+        "additional_slippage_bps_per_side",
+    ],
+)
+@pytest.mark.parametrize(
+    "value", [True, np.bool_(False), "0.1", float("nan"), float("inf"), 10**400]
+)
+def test_microstructure_dataset_requires_finite_real_scalar_economics(field, value):
+    with pytest.raises(ValueError, match=field):
+        validate_microstructure_dataset(
+            replace(_clock_contract_dataset(), **{field: value})
+        )
+
+
+@pytest.mark.parametrize("value", [True, 1000.0, "1000", 0, 2**63])
+def test_microstructure_dataset_requires_native_maximum_quote_age(value):
+    with pytest.raises(ValueError, match="max_quote_age_ms"):
+        validate_microstructure_dataset(
+            replace(_clock_contract_dataset(), max_quote_age_ms=value)
+        )
+
+
+def test_microstructure_dataset_preserves_valid_narrow_ages_and_real_economics():
+    dataset = _clock_contract_dataset()
+    selected = replace(
+        dataset,
+        features=dataset.features.astype(np.float64),
+        entry_quote_age_ms=np.array([0, 1, 1000], dtype=np.uint16),
+        exit_quote_age_ms=np.array([0, 1, 1000], dtype=np.int16),
+        long_net_bps=dataset.long_net_bps.astype(np.longdouble),
+        reference_order_notional_quote=np.int64(100),
+        taker_fee_bps=np.float32(5.0),
+    )
+    validate_microstructure_dataset(selected)
+    assert selected.entry_quote_age_ms.dtype == np.uint16
+    assert selected.long_net_bps.dtype == np.longdouble

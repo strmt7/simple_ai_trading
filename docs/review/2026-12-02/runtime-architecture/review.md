@@ -7856,3 +7856,51 @@ and all 636 application modules matched between source and wheel.
 | Prior-source regression JUnit | `6083f3439df0fc3739d842c3eadb187a51e4692b1994477182c8e8292b63633b` |
 | Source distribution | `86b7b38c2bcd62775b665e2ff35a6746008504860631ac7b9540a6932ae5a859` |
 | Wheel built from source distribution | `254fcd367edcdc45197b2b433f71228ef571b6227af5d0d8535414ecabba68c7` |
+
+## Qualify shared dataset numerical arrays and quote ages
+
+The shared causal dataset validator requires real numerical arrays
+before any finite-value or economic comparisons. Values beyond the
+representable double-precision range cannot qualify downstream
+numeric evidence. Entry and exit quote ages require exact
+nonnegative integer clocks within the selected native maximum age.
+Liquidity eligibility is an actual boolean array; notional,
+participation and execution costs require finite real scalars.
+
+Valid signed and unsigned narrow clock widths and finite NumPy real
+scalar values preserve the original arrays rather than rewriting
+the dataset. All broader source cases used the existing local
+test population, not a new venue or historical research access.
+
+The prior source failed 106 of 107 selected regression cases.
+Source passed 1023 of 1025 selected cases, with 2 unavailable
+DirectML backend skips. Locked Python 3.11 and installed Python 3.14
+each passed all 842 selected supported cases without failures,
+skips or errors.
+The broader optional architecture modules are source-only evidence.
+All 24 changed executable application lines had coverage.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ddc78db05123fd7a94cb1b5329299b4040a8338f51a8d9c438dad2eb48bc9037` |
+| Locked JUnit | `877650cb22904e19e873c6104c52a1d4aa549dcd5b2bf4ebe801c4344bf1defa` |
+| Installed wheel JUnit | `58e365c576fb23b1a51e3cb6fafc0e9313ea4c92a256085bb40a652a8a8d9b9b` |
+| Prior-source regression JUnit | `cb4e01d99fd40cf30ff4b9de0a67f651ffb387010db820af73e565165fb47dca` |
+| Source distribution | `ae6488a1fe3bf40f636767f97cd690fd852dc1d4ac083c07e3dcbc74688dade4` |
+| Wheel built from source distribution | `75ea80ef0426b49b5d9d993ebe453c4e7a0ecc13f6f639ca8f21d5f9728efafd` |
+
+The preceding exact `32192f67` static inventory compiled all 2,257
+tracked Python files (1,113,795 lines) on Python 3.11.18 without a
+failure. The 636 application modules have 2,546 direct local edges,
+no unresolved local import and no local dependency cycle.
+
+Of 5,076 named public function candidates, 2,959 still lack a
+docstring, 2,617 lack an argument section and 3,819 lack an annotated
+result section. This is the remaining-work measure, not a claim of
+complete semantic review.
+
+| Static inventory | SHA-256 |
+| --- | --- |
+| Syntax and source manifest receipt | `62d305885e61525365ba42c00d696b8490c613ce21124cb2599778a608752ecf` |
+| Named public function documentation inventory | `2d82a74443ea756fda310713e413c6ed1d3a2c01275ea42dfd5ef609b5c4ecd7` |
