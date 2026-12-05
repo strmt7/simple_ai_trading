@@ -631,3 +631,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Qualify bounded multiclass event temperature calibration.** Require actual aligned finite real logits and exact integer labels with the complete frozen class axis. Bind native bounded temperature and nonworsening finite log-loss evidence and qualify the optimizer result. Center before scaling only if the scaled row maximum overflows, retaining the ordinary dtype and operation order. All sixteen ordinary synthetic calibration populations shared digest 9598f071694ce0a5756fcd84fd367cb68917a5b9f5cdd22faeca7971e9f3c806.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-bounded-multiclass-event-temperature-calibration)
+
+**Bind fixed barrier replay to the retained source outcome.** Revalidate the ordered event mapping against the exact source clock, role, candidate, event code, side, holding time, stop, take and base/stress payoff before calculating daily hypothetical returns. Include a validated exit after the last viability date rather than dropping it or failing. Three ordinary synthetic replay populations matched the prior output exactly with digest 9c5c91c08c8c13cc05b951d9b0f6662262ad731b36ef074ebf3f672154b75cc0.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-fixed-barrier-replay-to-the-retained-source-outcome)

@@ -5,12 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 import itertools
 import math
+import sys
 from typing import Mapping, Sequence
 
 import numpy as np
 from scipy.stats import spearmanr
 
 from .barrier_competing_risk_tcn_model import (
+    CANDIDATES,
     EVENT_MINUTES,
     SEEDS,
     SIDES,
@@ -490,6 +492,161 @@ def _circular_block_bootstrap(
     }
 
 
+def _owned_barrier_replay_events(
+    trades: Sequence[Mapping[str, object]],
+    temporal: MinuteTemporalDataset,
+    barrier: BarrierPayoffDataset,
+    candidate_index: int,
+) -> tuple[tuple[dict[str, object], ...], int, int]:
+    label = "Round 50 barrier replay source evidence is invalid"
+    if type(candidate_index) is not int or not 0 <= candidate_index < len(CANDIDATES):
+        raise ValueError("Round 50 candidate index is invalid")
+    if not isinstance(trades, Sequence):
+        raise ValueError("Round 50 trades must be an ordered sequence")
+    clocks = temporal.timestamps_ms
+    barrier_clocks = barrier.timestamps_ms
+    mask = barrier.role_masks["viability"]
+    if (
+        any(
+            not isinstance(value, np.ndarray)
+            or value.ndim != 1
+            or value.dtype.kind not in "iu"
+            or np.ma.is_masked(value)
+            for value in (clocks, barrier_clocks)
+        )
+        or clocks.size == 0
+        or not np.array_equal(clocks, barrier_clocks)
+        or np.any(clocks[1:] <= clocks[:-1])
+        or not isinstance(mask, np.ndarray)
+        or mask.dtype.kind != "b"
+        or np.ma.is_masked(mask)
+        or mask.shape != clocks.shape
+    ):
+        raise ValueError(label)
+    evaluation_indices = np.flatnonzero(mask)
+    if evaluation_indices.size == 0:
+        raise ValueError("Round 50 replay has no evaluation timeline")
+    grid = (clocks.size, len(SYMBOLS))
+    events = grid + (len(SIDES),)
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != shape
+        or value.dtype.kind not in kinds
+        or np.ma.is_masked(value)
+        for value, shape, kinds in (
+            (barrier.event_code, events, "iu"),
+            (barrier.event_minute, events, "iu"),
+            (barrier.net_payoff_bps, events, "fiu"),
+            (barrier.stop_bps, grid, "fiu"),
+            (barrier.take_profit_bps, grid, "fiu"),
+        )
+    ):
+        raise ValueError(label)
+    base_cost = barrier.specification.round_trip_execution_charge_bps
+    if (
+        type(base_cost) not in (int, float)
+        or not 0.0 <= base_cost <= STRESS_EXECUTION_CHARGE_BPS
+        or barrier.specification.horizon_minutes != EVENT_MINUTES
+    ):
+        raise ValueError("Round 50 replay cost or horizon is invalid")
+    extra_cost = STRESS_EXECUTION_CHARGE_BPS - base_cost
+    candidate = CANDIDATES[candidate_index]
+    start = int(clocks[evaluation_indices[0]])
+    end = int(clocks[evaluation_indices[-1]])
+    free_at = [-1] * len(SYMBOLS)
+    seen: set[str] = set()
+    admitted: list[dict[str, object]] = []
+    for record in trades:
+        if not isinstance(record, Mapping):
+            raise RuntimeError("Round 50 trade ownership contract failed")
+        trade = dict(record)
+        ownership = "Round 50 trade ownership contract failed"
+        if (
+            any(
+                type(trade.get(key)) is not int
+                for key in (
+                    "symbol_index",
+                    "decision_index",
+                    "decision_time_ms",
+                    "entry_time_ms",
+                    "exit_time_ms",
+                    "side",
+                    "event_code",
+                    "holding_minutes",
+                )
+            )
+            or type(trade.get("trade_id")) is not str
+            or type(trade.get("candidate_id")) is not str
+            or trade["candidate_id"] != candidate
+            or trade["trade_id"] in seen
+        ):
+            raise RuntimeError(ownership)
+        row, symbol_index, side = (
+            trade["decision_index"],
+            trade["symbol_index"],
+            trade["side"],
+        )
+        if (
+            not 0 <= row < clocks.size
+            or not 0 <= symbol_index < len(SYMBOLS)
+            or side not in SIDES
+            or not mask[row]
+            or type(trade.get("symbol")) is not str
+            or trade["symbol"] != SYMBOLS[symbol_index]
+            or trade["decision_time_ms"] != int(clocks[row])
+        ):
+            raise RuntimeError(ownership)
+        decision = int(clocks[row])
+        side_index = SIDES.index(side)
+        source_index = (row, symbol_index, side_index)
+        code = int(barrier.event_code[source_index])
+        holding = int(barrier.event_minute[source_index])
+        entry = decision + MINUTE_MS
+        exit_time = entry + holding * MINUTE_MS
+        expected_id = f"{candidate}:{SYMBOLS[symbol_index]}:{decision}:{side}"
+        if (
+            code not in (STOP_EVENT, TIMEOUT_EVENT, TAKE_PROFIT_EVENT)
+            or not 1 <= holding <= EVENT_MINUTES
+            or (code == TIMEOUT_EVENT and holding != EVENT_MINUTES)
+            or trade["trade_id"] != expected_id
+            or trade["event_code"] != code
+            or type(trade.get("event_name")) is not str
+            or trade["event_name"] != EVENT_GROUP_NAMES[code]
+            or type(trade.get("side_name")) is not str
+            or trade["side_name"] != ("short", "long")[side_index]
+            or trade["holding_minutes"] != holding
+            or trade["entry_time_ms"] != entry
+            or trade["exit_time_ms"] != exit_time
+            or decision < free_at[symbol_index]
+        ):
+            raise RuntimeError("Round 50 trade clock, event or overlap contract failed")
+        stop = float(barrier.stop_bps[row, symbol_index])
+        take = float(barrier.take_profit_bps[row, symbol_index])
+        base = float(barrier.net_payoff_bps[source_index])
+        stress = base - extra_cost
+        if (
+            not 0.0 < stop <= sys.float_info.max
+            or not 0.0 < take <= sys.float_info.max
+            or not math.isfinite(base)
+            or not math.isfinite(stress)
+            or any(
+                type(trade.get(key)) not in (int, float) or trade[key] != expected
+                for key, expected in (
+                    ("stop_bps", stop),
+                    ("take_profit_bps", take),
+                    ("base_net_payoff_bps", base),
+                    ("stress_net_payoff_bps", stress),
+                )
+            )
+        ):
+            raise RuntimeError("Round 50 trade payoff source contract failed")
+        seen.add(expected_id)
+        free_at[symbol_index] = exit_time
+        end = max(end, exit_time)
+        admitted.append(trade)
+    return tuple(admitted), start, end
+
+
 def replay_fixed_trades(
     trades: Sequence[Mapping[str, object]],
     temporal: MinuteTemporalDataset,
@@ -500,7 +657,7 @@ def replay_fixed_trades(
     """Replay the fixed hypothetical event set at base and stress costs.
 
     Args:
-        trades: Selected event mappings with simulated payoff and exit evidence.
+        trades: Ordered selected event mappings with exact source payoff and exit evidence.
         temporal: Source timestamp grid.
         barrier: Source barrier viability role and frozen cost specification.
         candidate_index: Stable candidate ordinal for the bootstrap seed.
@@ -509,11 +666,10 @@ def replay_fixed_trades(
         Research-only event ledger, daily results and scenario metrics, without
         placing orders.
     """
-    evaluation_indices = np.flatnonzero(barrier.role_masks["viability"])
-    dates = _date_grid(
-        int(temporal.timestamps_ms[evaluation_indices[0]]),
-        int(temporal.timestamps_ms[evaluation_indices[-1]]),
+    trades, start, end = _owned_barrier_replay_events(
+        trades, temporal, barrier, candidate_index
     )
+    dates = _date_grid(start, end)
     scenarios: dict[str, object] = {}
     for scenario_index, (scenario, payoff_field, cost_bps) in enumerate(
         (

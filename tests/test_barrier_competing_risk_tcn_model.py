@@ -376,3 +376,120 @@ def test_event_temperature_qualifies_optimizer_result_and_reverts_worsening(
     result = fit_event_temperature(logits, labels)
     assert result.temperature == 1.0
     assert result.multinomial_log_loss_before == result.multinomial_log_loss_after
+
+
+def _owned_barrier_event(
+    barrier: BarrierPayoffDataset, row: int = 0
+) -> dict[str, object]:
+    decision = int(barrier.timestamps_ms[row])
+    event_code = int(barrier.event_code[row, 0, 1])
+    holding = int(barrier.event_minute[row, 0, 1])
+    base = float(barrier.net_payoff_bps[row, 0, 1])
+    return {
+        "trade_id": f"direct_barrier_mean_tcn:BTCUSDT:{decision}:1",
+        "candidate_id": "direct_barrier_mean_tcn",
+        "symbol": "BTCUSDT",
+        "symbol_index": 0,
+        "decision_index": row,
+        "decision_time_ms": decision,
+        "entry_time_ms": decision + 60_000,
+        "exit_time_ms": decision + (holding + 1) * 60_000,
+        "side": 1,
+        "side_name": "long",
+        "event_code": event_code,
+        "event_name": ("stop_loss", "timeout", "take_profit")[event_code],
+        "holding_minutes": holding,
+        "stop_bps": float(barrier.stop_bps[row, 0]),
+        "take_profit_bps": float(barrier.take_profit_bps[row, 0]),
+        "worst_seed_expected_payoff_bps": 1.0,
+        "mean_seed_expected_payoff_bps": 2.0,
+        "base_net_payoff_bps": base,
+        "stress_net_payoff_bps": base - 4.0,
+    }
+
+
+def test_barrier_replay_binds_event_and_payoff_to_original_source() -> None:
+    barrier = _barrier_dataset(4)
+    temporal = _temporal(4)
+    trade = _owned_barrier_event(barrier)
+    assert replay_fixed_trades([trade], temporal, barrier, candidate_index=0)[
+        "trades"
+    ] == [trade]
+    for changes, reason in (
+        ({"candidate_id": "other"}, "ownership"),
+        ({"side": True}, "ownership"),
+        ({"decision_index": 4}, "ownership"),
+        ({"symbol": "ETHUSDT"}, "ownership"),
+        ({"trade_id": "other"}, "clock, event or overlap"),
+        ({"exit_time_ms": 3 * 60_000}, "clock, event or overlap"),
+        ({"event_name": "timeout"}, "clock, event or overlap"),
+        ({"base_net_payoff_bps": 88.0}, "payoff source"),
+        ({"stress_net_payoff_bps": 88.0}, "payoff source"),
+        ({"stop_bps": 51.0}, "payoff source"),
+    ):
+        with pytest.raises(RuntimeError, match=reason):
+            replay_fixed_trades([trade | changes], temporal, barrier, candidate_index=0)
+    with pytest.raises(RuntimeError, match="ownership"):
+        replay_fixed_trades([trade, trade], temporal, barrier, candidate_index=0)
+    with pytest.raises(RuntimeError, match="ownership"):
+        replay_fixed_trades([None], temporal, barrier, candidate_index=0)
+
+
+def test_barrier_replay_requires_qualified_source_grid_and_candidate() -> None:
+    barrier = _barrier_dataset(4)
+    temporal = _temporal(4)
+    with pytest.raises(ValueError, match="candidate index"):
+        replay_fixed_trades([], temporal, barrier, candidate_index=True)
+    with pytest.raises(ValueError, match="ordered sequence"):
+        replay_fixed_trades(iter(()), temporal, barrier, candidate_index=0)
+    with pytest.raises(ValueError, match="source evidence"):
+        replay_fixed_trades(
+            [],
+            replace(temporal, timestamps_ms=temporal.timestamps_ms + 1),
+            barrier,
+            candidate_index=0,
+        )
+    with pytest.raises(ValueError, match="source evidence"):
+        replay_fixed_trades(
+            [],
+            temporal,
+            replace(barrier, stop_bps=barrier.stop_bps[..., :1]),
+            candidate_index=0,
+        )
+    with pytest.raises(ValueError, match="no evaluation timeline"):
+        replay_fixed_trades(
+            [],
+            temporal,
+            replace(barrier, role_masks={"viability": np.zeros(4, dtype=bool)}),
+            candidate_index=0,
+        )
+    with pytest.raises(ValueError, match="cost or horizon"):
+        replay_fixed_trades(
+            [],
+            temporal,
+            replace(
+                barrier,
+                specification=replace(
+                    barrier.specification, round_trip_execution_charge_bps=20.0
+                ),
+            ),
+            candidate_index=0,
+        )
+
+
+def test_barrier_replay_books_valid_exit_after_last_viability_date() -> None:
+    barrier = _barrier_dataset(4)
+    temporal = _temporal(4)
+    shift = 23 * 60 * 60 * 1000
+    barrier = replace(barrier, timestamps_ms=barrier.timestamps_ms + shift)
+    temporal = replace(temporal, timestamps_ms=temporal.timestamps_ms + shift)
+    barrier.event_code[0, 0, 1] = TIMEOUT_EVENT
+    barrier.event_minute[0, 0, 1] = 60
+    trade = _owned_barrier_event(barrier)
+    result = replay_fixed_trades([trade], temporal, barrier, candidate_index=0)
+    base = result["scenarios"]["base"]
+    assert [row["date"] for row in base["daily"]] == ["1970-01-01", "1970-01-02"]
+    assert base["daily"][0]["return_fraction"] == 0.0
+    assert base["daily"][1]["return_fraction"] == pytest.approx(
+        trade["base_net_payoff_bps"] / 30_000.0
+    )

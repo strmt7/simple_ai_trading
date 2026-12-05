@@ -10102,3 +10102,24 @@ All 23 changed executable application lines had coverage, and all
 | Source distribution | `e9d9f68c2e48168ce504545c81323e508d468e52149693fdf5a59de5c410fe95` |
 | Wheel built from source distribution | `dbdbca50130fa8457f278fbd52068de82e4ee1cef512d771fcd24bfabd9c9552` |
 | Exact ordinary synthetic calibration parity | `9598f071694ce0a5756fcd84fd367cb68917a5b9f5cdd22faeca7971e9f3c806` |
+
+## Bind fixed barrier replay to the retained source outcome
+
+Revalidate the ordered event mapping against the exact source clock, role, candidate, event code, side, holding time, stop, take and base/stress payoff before calculating daily hypothetical returns. Include a validated exit after the last viability date rather than dropping it or failing. Three ordinary synthetic replay populations matched the prior output exactly with digest 9c5c91c08c8c13cc05b951d9b0f6662262ad731b36ef074ebf3f672154b75cc0.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 50 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 35 supported cases without failures, skips or errors.
+All 62 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1afd5a8d0c08b2c7ddad1b04d5ec20d29106b62bb81dc767d309cc96a49f4a7c` |
+| Locked base JUnit | `8bfbf0915d6711d1c8a165ec49babf4db666cb723bb01a0dd1caef6f1c31ca44` |
+| Installed base wheel JUnit | `f39020970671eaacb68ce2c54bc684ae4bdee51fde2cbeae656ae3823030f38f` |
+| Prior-source regression JUnit | `204894d4a5bfda059a8bc98f78faa21dbe864ca64b897cbf6d750d4b4fac1702` |
+| Source distribution | `33e16992154ba156fc1d916047e06f298a370b22d863e909d4db2ed88881e07b` |
+| Wheel built from source distribution | `7d541a3f32c6d491f64a96c70009ed21fd64c7e5cd48cda8bfe0bb8c18f1c865` |
+| Exact ordinary synthetic barrier replay parity | `9c5c91c08c8c13cc05b951d9b0f6662262ad731b36ef074ebf3f672154b75cc0` |
