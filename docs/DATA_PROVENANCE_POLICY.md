@@ -747,6 +747,11 @@ source identities, real finite numerical vectors, actual signed
 integer sides and the selected ranking method's units. Requested
 diagnostic counts are exact positive integers.
 
+Gross forecast and ranking summaries require finite representable
+derived values. Overflow in an intermediate reduction is handled
+without changing ordinary valid calculations; an unrepresentable
+individual error cannot qualify a forecast summary.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

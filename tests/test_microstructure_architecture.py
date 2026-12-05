@@ -1205,3 +1205,46 @@ def test_vectorized_gross_rank_preserves_exact_average_tie_positions(values):
         dtype=np.float64,
     )
     np.testing.assert_array_equal(architecture._rank(values), expected)
+
+
+def test_gross_forecast_extreme_finite_values_keep_finite_summary_metrics():
+    dataset, _ = _dataset(8)
+    actual = np.array([1e308, 8e307, 6e307, 4e307, 2e307, 1e307, 5e306, 1e306])
+    prediction = _gross_contract_prediction(actual)
+    dataset = replace(dataset, long_net_bps=np.full(8, 1e308))
+    metrics = evaluate_gross_forecast(
+        dataset, actual, prediction, requested_top_rows=(8,)
+    )
+    expected_mean = float(np.mean(actual / 1e308) * 1e308)
+    expected_rms = float(np.sqrt(np.mean((actual / 1e308) ** 2)) * 1e308)
+    assert metrics.mean_actual_bps == pytest.approx(expected_mean)
+    assert metrics.zero_baseline_rmse_bps == pytest.approx(expected_rms)
+    assert metrics.root_mean_squared_error_bps == 0.0
+    assert metrics.pearson_information_coefficient == pytest.approx(1.0)
+    assert metrics.top_rows[0]["mean_exact_after_cost_bps"] == pytest.approx(1e308)
+    score = derive_gross_action_scores(prediction, method="mean")
+    outcome = evaluate_gross_action_scores(
+        dataset, actual, prediction, score, requested_top_rows=(8,)
+    )
+    assert outcome.top_rows[0]["mean_action_strength"] == pytest.approx(expected_mean)
+    assert outcome.top_rows[0]["mean_exact_after_cost_bps"] == pytest.approx(1e308)
+
+
+def test_gross_summary_preserves_tiny_nonzero_rmse_and_correlation():
+    values = np.array([1e-300, 2e-300, 3e-300], dtype=np.float64)
+    assert architecture._finite_rmse(values) > 0.0
+    assert architecture._finite_rmse(values) == pytest.approx(
+        np.sqrt(np.mean(np.array([1.0, 2.0, 3.0]) ** 2)) * 1e-300, rel=1e-12, abs=0.0
+    )
+    assert architecture._correlation(values, values[::-1]) == pytest.approx(-1.0)
+    assert architecture._correlation(np.array([1.0]), np.array([1.0])) == 0.0
+
+
+def test_gross_forecast_rejects_individually_unrepresentable_signed_error():
+    dataset, _ = _dataset(8)
+    actual = np.full(8, -1e308)
+    prediction = replace(
+        _gross_contract_prediction(actual), mean_prediction_bps=np.full(8, 1e308)
+    )
+    with pytest.raises(ValueError, match="gross forecast error is not representable"):
+        evaluate_gross_forecast(dataset, actual, prediction)

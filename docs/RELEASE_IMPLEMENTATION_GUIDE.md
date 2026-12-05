@@ -431,6 +431,12 @@ rank identities for continuous, tied and empty populations and retain
 both cost and temporary allocation measurements.
 [Gross ranking verification](review/2026-12-02/runtime-architecture/review.md#vectorize-exact-stable-gross-ranking-and-tie-averages)
 
+Gross diagnostic reductions retain finite representable means,
+RMS and correlation for extreme positive or tiny values. Repeat
+individually unrepresentable errors, ordinary metrics and scaled
+fallbacks.
+[Gross numerical summary verification](review/2026-12-02/runtime-architecture/review.md#keep-gross-summary-arithmetic-representable)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

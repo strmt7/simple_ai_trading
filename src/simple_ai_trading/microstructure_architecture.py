@@ -596,11 +596,48 @@ def _rank(values: np.ndarray) -> np.ndarray:
     return ranks
 
 
+def _finite_mean(values: np.ndarray) -> float:
+    with np.errstate(over="ignore", invalid="ignore"):
+        average = float(np.mean(values))
+    if math.isfinite(average):
+        return average
+    numeric = np.asarray(values, dtype=np.float64)
+    scale = float(np.max(np.abs(numeric)))
+    return float(np.mean(numeric / scale)) * scale
+
+
+def _finite_rmse(values: np.ndarray) -> float:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        result = float(np.sqrt(np.mean(values**2)))
+    if math.isfinite(result) and (result > 0.0 or not np.any(values)):
+        return result
+    scale = float(np.max(np.abs(values)))
+    normalized = values / scale
+    return min(1.0, float(np.sqrt(np.mean(normalized**2)))) * scale
+
+
 def _correlation(left: np.ndarray, right: np.ndarray) -> float:
     first = np.asarray(left, dtype=np.float64)
     second = np.asarray(right, dtype=np.float64)
-    if len(first) < 2 or np.std(first) <= 0.0 or np.std(second) <= 0.0:
+    if len(first) < 2 or np.all(first == first[0]) or np.all(second == second[0]):
         return 0.0
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        first_std = float(np.std(first))
+        second_std = float(np.std(second))
+        if (
+            math.isfinite(first_std)
+            and math.isfinite(second_std)
+            and first_std > 0.0
+            and second_std > 0.0
+        ):
+            coefficient = float(np.corrcoef(first, second)[0, 1])
+            if math.isfinite(coefficient):
+                return coefficient
+    first_exponent = math.frexp(float(np.max(np.abs(first))))[1]
+    second_exponent = math.frexp(float(np.max(np.abs(second))))[1]
+    with np.errstate(under="ignore"):
+        first = np.ldexp(first, -first_exponent)
+        second = np.ldexp(second, -second_exponent)
     return float(np.corrcoef(first, second)[0, 1])
 
 
@@ -749,29 +786,32 @@ def evaluate_gross_forecast(
             {
                 "requested_rows": requested,
                 "rows": count,
-                "mean_abs_prediction_bps": float(np.mean(strength[indexes])),
-                "mean_signed_gross_bps": float(np.mean(signed_gross[indexes])),
+                "mean_abs_prediction_bps": _finite_mean(strength[indexes]),
+                "mean_signed_gross_bps": _finite_mean(signed_gross[indexes]),
                 "signed_gross_positive_rate": float(
                     np.mean(signed_gross[indexes] > 0.0)
                 ),
-                "mean_exact_after_cost_bps": float(np.mean(selected_net[indexes])),
+                "mean_exact_after_cost_bps": _finite_mean(selected_net[indexes]),
                 "exact_after_cost_positive_rate": float(
                     np.mean(selected_net[indexes] > 0.0)
                 ),
                 "portfolio_claim": False,
             }
         )
-    errors = predicted - actual
+    with np.errstate(over="ignore", invalid="ignore"):
+        errors = predicted - actual
+    if not np.all(np.isfinite(errors)):
+        raise ValueError("gross forecast error is not representable")
     return GrossForecastMetrics(
         rows=len(actual),
         exact_after_cost_eligible_rows=len(eligible_indexes),
         exact_after_cost_eligible_ratio=float(len(eligible_indexes) / len(actual)),
-        mean_actual_bps=float(np.mean(actual)),
-        mean_prediction_bps=float(np.mean(predicted)),
-        mean_absolute_error_bps=float(np.mean(np.abs(errors))),
-        zero_baseline_mae_bps=float(np.mean(np.abs(actual))),
-        root_mean_squared_error_bps=float(np.sqrt(np.mean(errors**2))),
-        zero_baseline_rmse_bps=float(np.sqrt(np.mean(actual**2))),
+        mean_actual_bps=_finite_mean(actual),
+        mean_prediction_bps=_finite_mean(predicted),
+        mean_absolute_error_bps=_finite_mean(np.abs(errors)),
+        zero_baseline_mae_bps=_finite_mean(np.abs(actual)),
+        root_mean_squared_error_bps=_finite_rmse(errors),
+        zero_baseline_rmse_bps=_finite_rmse(actual),
         pearson_information_coefficient=_correlation(predicted, actual),
         spearman_information_coefficient=_correlation(
             _rank(predicted),
@@ -968,12 +1008,12 @@ def evaluate_gross_action_scores(
             {
                 "requested_rows": requested,
                 "rows": count,
-                "mean_action_strength": float(np.mean(strength[indexes])),
-                "mean_signed_gross_bps": float(np.mean(signed_gross[indexes])),
+                "mean_action_strength": _finite_mean(strength[indexes]),
+                "mean_signed_gross_bps": _finite_mean(signed_gross[indexes]),
                 "signed_gross_positive_rate": float(
                     np.mean(signed_gross[indexes] > 0.0)
                 ),
-                "mean_exact_after_cost_bps": float(np.mean(selected_net[indexes])),
+                "mean_exact_after_cost_bps": _finite_mean(selected_net[indexes]),
                 "exact_after_cost_positive_rate": float(
                     np.mean(selected_net[indexes] > 0.0)
                 ),

@@ -8011,3 +8011,35 @@ All 636 source distribution and wheel application modules matched.
 | Source distribution | `edb5239c6ffeecea66b5f69c46c7a4effb1f3cbee2204923b4a4c4fd67d137ab` |
 | Wheel built from source distribution | `d914f638461ae1eaca442e0f82eeb62c81f557a369a1099dcd301d87c0df59e8` |
 | Exact rank and cost comparison | `2c47e919b48fb65958f1babfb1cac63ecd36edde8c50e42da24702057a8a7bf1` |
+
+## Keep gross summary arithmetic representable
+
+Gross forecast and action diagnostics retain ordinary numerical
+means and root-mean-square values. If an intermediate sum or
+square is unrepresentable, scale the finite population before
+reduction and restore its units. Tiny nonzero squared values
+also retain representable RMS instead of silently underflowing.
+Correlation preserves ordinary arithmetic, and uses power-of-two
+scaling when the original variance or covariance is unrepresentable.
+An individually unrepresentable signed forecast error is rejected.
+
+Disposable extreme and tiny numerical source values retain finite
+diagnostics and the original non-portfolio scope.
+
+The prior source failed 2 of 2 selected regression cases.
+Source passed 374 of 376 selected cases, with 2 unavailable
+DirectML backend skips. Locked Python 3.11 and installed Python 3.14
+each passed all 223 selected supported cases without failures,
+skips or errors.
+The broader optional architecture modules are source-only evidence.
+All 33 changed executable application lines had coverage.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `24010643ed12345e9bf8048ad4b1e9378248f4ecee206d11e8a422e022d5aeac` |
+| Locked JUnit | `abcc1ddf53ac62526ec9cd0087f437d6004311cd93525eb5eef1d26f4410ccac` |
+| Installed wheel JUnit | `fc3283df1a720e219c1446876b39aabb078e12a019cab4a31b6e9341b72508a5` |
+| Prior-source regression JUnit | `2e2a80fe7127be1a4915c658c69b055015a37c52d3dcca0871fa5a77d27d28ea` |
+| Source distribution | `39b0d44a157936323c9a6f92c8a998d7f83b0097b8341c9d1cf970e21205312e` |
+| Wheel built from source distribution | `a4aa1d0dcf72d6d6054459ef982bc6192a515c8d4c3cc35c0f2238b286bc2c55` |
