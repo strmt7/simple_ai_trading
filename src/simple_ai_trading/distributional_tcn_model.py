@@ -8,7 +8,7 @@ import hashlib
 import math
 import sys
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, Sequence, TypeVar
 import warnings
 
 import numpy as np
@@ -1446,9 +1446,17 @@ def _evaluation_span(dataset: DistributionalDataset) -> np.ndarray:
     return indexes
 
 
-def _planned_trade_identity(symbol: str, time_ms: int, side: int, horizon: int) -> str:
+def _planned_trade_identity(
+    symbol: str,
+    time_ms: int,
+    side: int,
+    horizon: int,
+    *,
+    candidate_id: str | None = None,
+) -> str:
+    prefix = f"{candidate_id}|" if candidate_id is not None else ""
     return hashlib.sha256(
-        f"{symbol}|{time_ms}|{side}|{horizon}".encode("ascii")
+        f"{prefix}{symbol}|{time_ms}|{side}|{horizon}".encode("ascii")
     ).hexdigest()
 
 
@@ -1575,40 +1583,115 @@ def _circular_block_bootstrap(
     }
 
 
+def _source_decision_matches(
+    dataset: DistributionalDataset,
+    first: int,
+    last: int,
+    *,
+    symbol: str,
+    symbol_index: int,
+    decision_index: int,
+    decision_time_ms: int,
+    side: int,
+    horizon_hours: int,
+) -> bool:
+    return (
+        type(symbol_index) is int
+        and 0 <= symbol_index < len(SYMBOLS)
+        and type(symbol) is str
+        and symbol == SYMBOLS[symbol_index]
+        and type(decision_index) is int
+        and first <= decision_index <= last
+        and type(decision_time_ms) is int
+        and decision_time_ms == int(dataset.timestamps_ms[decision_index])
+        and type(side) is int
+        and side in (-1, 1)
+        and type(horizon_hours) is int
+        and horizon_hours in HORIZONS
+    )
+
+
+def _base_cost_value_matches(lower: float, expected: float) -> bool:
+    return (
+        type(lower) in (int, float)
+        and 0 < lower <= sys.float_info.max
+        and type(expected) in (int, float)
+        and 0 < expected <= sys.float_info.max
+        and expected == lower - 2.0 * BASE_ONE_WAY_COST_BPS
+    )
+
+
 def _validate_planned_trade(
     trade: PlannedTrade,
     dataset: DistributionalDataset,
     first: int,
     last: int,
 ) -> None:
-    label = "Round 44 trade is not bound to its source decision"
     if (
         not isinstance(trade, PlannedTrade)
-        or type(trade.symbol_index) is not int
-        or not 0 <= trade.symbol_index < len(SYMBOLS)
-        or type(trade.symbol) is not str
-        or trade.symbol != SYMBOLS[trade.symbol_index]
-        or type(trade.decision_index) is not int
-        or not first <= trade.decision_index <= last
-        or type(trade.decision_time_ms) is not int
-        or trade.decision_time_ms != int(dataset.timestamps_ms[trade.decision_index])
-        or type(trade.side) is not int
-        or trade.side not in (-1, 1)
-        or type(trade.horizon_hours) is not int
-        or trade.horizon_hours not in HORIZONS
-        or type(trade.selected_lower_quartile_bps) not in (int, float)
-        or not 0 < trade.selected_lower_quartile_bps <= sys.float_info.max
-        or type(trade.expected_after_cost_bps) not in (int, float)
-        or not 0 < trade.expected_after_cost_bps <= sys.float_info.max
-        or trade.expected_after_cost_bps
-        != trade.selected_lower_quartile_bps - 2.0 * BASE_ONE_WAY_COST_BPS
+        or not _source_decision_matches(
+            dataset,
+            first,
+            last,
+            symbol=trade.symbol,
+            symbol_index=trade.symbol_index,
+            decision_index=trade.decision_index,
+            decision_time_ms=trade.decision_time_ms,
+            side=trade.side,
+            horizon_hours=trade.horizon_hours,
+        )
+        or not _base_cost_value_matches(
+            trade.selected_lower_quartile_bps, trade.expected_after_cost_bps
+        )
         or type(trade.trade_id) is not str
         or trade.trade_id
         != _planned_trade_identity(
             trade.symbol, trade.decision_time_ms, trade.side, trade.horizon_hours
         )
     ):
+        raise ValueError("Round 44 trade is not bound to its source decision")
+
+
+_TradeT = TypeVar("_TradeT")
+
+
+def _admitted_replay_inputs(
+    dataset: DistributionalDataset,
+    trades: Sequence[_TradeT],
+    scenario: str,
+    cost: float,
+    label: str,
+) -> tuple[np.ndarray, tuple[_TradeT, ...], np.ndarray]:
+    indexes = _evaluation_span(dataset)
+    if (
+        not isinstance(trades, Sequence)
+        or isinstance(trades, (str, bytes))
+        or type(scenario) is not str
+        or not scenario
+        or type(cost) not in (int, float)
+        or not 0 <= cost <= sys.float_info.max / 2
+    ):
         raise ValueError(label)
+    trades = tuple(trades)
+    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
+    if hourly.shape != (dataset.timestamps, len(SYMBOLS)):
+        raise ValueError(label)
+    selected = hourly[int(indexes[0]) : int(indexes[-1]) + 1]
+    hourly = _exact_float64_vector(selected.ravel(), label).reshape(selected.shape)
+    return indexes, trades, hourly
+
+
+def _conditional_trade_cash(
+    hourly: np.ndarray, local: slice, symbol: int, side: int, cost: float, label: str
+) -> tuple[np.ndarray, float]:
+    with np.errstate(over="ignore", invalid="ignore"):
+        raw = side * hourly[local, symbol]
+        raw[0] -= cost
+        raw[-1] -= cost
+        net = float(np.sum(raw))
+    if not math.isfinite(net) or not np.isfinite(raw).all():
+        raise ValueError(label)
+    return raw, net
 
 
 def replay_planned_trades(
@@ -1634,25 +1717,15 @@ def replay_planned_trades(
             evaluation span or resulting cash are invalid.
     """
 
-    indexes = _evaluation_span(dataset)
+    indexes, trades, hourly = _admitted_replay_inputs(
+        dataset,
+        trades,
+        scenario,
+        one_way_cost_bps,
+        "Round 44 replay inputs are invalid",
+    )
     first = int(indexes[0])
     last = int(indexes[-1])
-    label = "Round 44 replay inputs are invalid"
-    if (
-        not isinstance(trades, Sequence)
-        or isinstance(trades, (str, bytes))
-        or type(scenario) is not str
-        or not scenario
-        or type(one_way_cost_bps) not in (int, float)
-        or not 0 <= one_way_cost_bps <= sys.float_info.max / 2
-    ):
-        raise ValueError(label)
-    trades = tuple(trades)
-    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
-    if hourly.shape != (dataset.timestamps, len(SYMBOLS)):
-        raise ValueError(label)
-    selected = hourly[first : last + 1]
-    hourly = _exact_float64_vector(selected.ravel(), label).reshape(selected.shape)
     timestamps = dataset.timestamps_ms[indexes].copy()
     positions = np.zeros((indexes.size, len(SYMBOLS)), dtype=np.int8)
     symbol_return_bps = np.zeros((indexes.size, len(SYMBOLS)), dtype=np.float64)
@@ -1670,13 +1743,14 @@ def replay_planned_trades(
             raise ValueError("Round 44 trade ledger overlaps within a symbol")
         occupied[local, symbol] = True
         positions[local, symbol] = trade.side
-        with np.errstate(over="ignore", invalid="ignore"):
-            raw = trade.side * hourly[local, symbol]
-            raw[0] -= one_way_cost_bps
-            raw[-1] -= one_way_cost_bps
-            net = float(np.sum(raw))
-        if not math.isfinite(net) or not np.isfinite(raw).all():
-            raise ValueError("Round 44 replay produced nonfinite trade cash")
+        raw, net = _conditional_trade_cash(
+            hourly,
+            local,
+            symbol,
+            trade.side,
+            one_way_cost_bps,
+            "Round 44 replay produced nonfinite trade cash",
+        )
         symbol_return_bps[local, symbol] = raw * SLEEVE_FRACTION
         trade_net_bps.append(net)
     portfolio_bps = np.sum(symbol_return_bps, axis=1)

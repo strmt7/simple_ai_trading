@@ -18,6 +18,7 @@ from torch.nn import functional as F
 
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import SYMBOLS
+from .array_contract import _exact_float64_vector, _real_numeric_array
 from .distributional_tcn_model import (
     BASE_ONE_WAY_COST_BPS,
     CausalResidualBlock,
@@ -32,6 +33,12 @@ from .distributional_tcn_model import (
     RECEPTIVE_FIELD,
     TargetScaler,
     _pinball_loss_values,
+    _admitted_replay_inputs,
+    _base_cost_value_matches,
+    _conditional_trade_cash,
+    _evaluation_span,
+    _planned_trade_identity,
+    _source_decision_matches,
     fit_feature_scaler,
     fit_target_scaler,
     role_mask,
@@ -1072,11 +1079,35 @@ def select_consensus_trades(
     Returns:
         An ordered tuple of non-overlapping conditional consensus selections,
         not live orders.
+
+    Raises:
+        ValueError: Candidate, evaluation span or selected forecast evidence is invalid.
     """
-    evaluation_mask = role_mask(dataset, "evaluation")
-    evaluation_indexes = np.flatnonzero(evaluation_mask)
+    evaluation_indexes = _evaluation_span(dataset)
     first = int(evaluation_indexes[0])
     last = int(evaluation_indexes[-1])
+    label = "Round 45 consensus forecast grid is invalid"
+    if (
+        not isinstance(bundle, JointForecastBundle)
+        or type(bundle.candidate_id) is not str
+        or not bundle.candidate_id
+        or not bundle.candidate_id.isascii()
+        or "|" in bundle.candidate_id
+    ):
+        raise ValueError(label)
+    predictions = _real_numeric_array(bundle.seed_predictions_bps, 5, label)
+    if predictions.shape != (
+        len(SEEDS),
+        dataset.timestamps,
+        len(SYMBOLS),
+        len(HORIZONS),
+        len(QUANTILES),
+    ):
+        raise ValueError(label)
+    selected = predictions[:, first : last + 1, :, :, 2]
+    medians = _exact_float64_vector(selected.ravel(), label).reshape(selected.shape)
+    minimum = np.min(medians, axis=0)
+    maximum = np.max(medians, axis=0)
     round_trip_cost = 2.0 * BASE_ONE_WAY_COST_BPS
     trades: list[ConsensusTrade] = []
     for symbol_index, symbol in enumerate(SYMBOLS):
@@ -1086,11 +1117,12 @@ def select_consensus_trades(
             for horizon_index, horizon in enumerate(HORIZONS):
                 if index + horizon - 1 > last:
                     continue
-                seed_medians = bundle.seed_predictions_bps[
-                    :, index, symbol_index, horizon_index, 2
-                ].astype(np.float64)
-                long_consensus = float(np.min(seed_medians))
-                short_consensus = -float(np.max(seed_medians))
+                long_consensus = float(
+                    minimum[index - first, symbol_index, horizon_index]
+                )
+                short_consensus = -float(
+                    maximum[index - first, symbol_index, horizon_index]
+                )
                 choices.append(
                     (
                         long_consensus - round_trip_cost,
@@ -1114,11 +1146,13 @@ def select_consensus_trades(
             if expected_after_cost <= 0.0:
                 index += 1
                 continue
-            identity = hashlib.sha256(
-                f"{bundle.candidate_id}|{symbol}|{int(dataset.timestamps_ms[index])}|{side}|{horizon}".encode(
-                    "ascii"
-                )
-            ).hexdigest()
+            identity = _planned_trade_identity(
+                symbol,
+                int(dataset.timestamps_ms[index]),
+                side,
+                horizon,
+                candidate_id=bundle.candidate_id,
+            )
             trades.append(
                 ConsensusTrade(
                     trade_id=identity,
@@ -1169,6 +1203,46 @@ def _circular_block_bootstrap(
     }
 
 
+def _validate_consensus_trade(
+    trade: ConsensusTrade,
+    dataset: DistributionalDataset,
+    first: int,
+    last: int,
+    candidate_id: str,
+) -> None:
+    if (
+        not isinstance(trade, ConsensusTrade)
+        or type(trade.candidate_id) is not str
+        or trade.candidate_id != candidate_id
+        or not _source_decision_matches(
+            dataset,
+            first,
+            last,
+            symbol=trade.symbol,
+            symbol_index=trade.symbol_index,
+            decision_index=trade.decision_index,
+            decision_time_ms=trade.decision_time_ms,
+            side=trade.side,
+            horizon_hours=trade.horizon_hours,
+        )
+        or not _base_cost_value_matches(
+            trade.worst_seed_median_bps, trade.expected_after_cost_bps
+        )
+        or type(trade.trade_id) is not str
+        or trade.trade_id
+        != _planned_trade_identity(
+            trade.symbol,
+            trade.decision_time_ms,
+            trade.side,
+            trade.horizon_hours,
+            candidate_id=candidate_id,
+        )
+    ):
+        raise ValueError(
+            "Round 45 trade is not bound to its source decision and candidate"
+        )
+
+
 def replay_consensus_trades(
     dataset: DistributionalDataset,
     trades: Sequence[ConsensusTrade],
@@ -1192,13 +1266,28 @@ def replay_consensus_trades(
         Positions, conditional returns and fixed-ledger replay metrics.
 
     Raises:
-        ValueError: Candidate identity, evaluation bounds, overlap or replay
-            equity is invalid.
+        ValueError: Candidate, source-bound trade, evaluation span, cost,
+            overlap or replay equity is invalid.
     """
-    if any(trade.candidate_id != candidate_id for trade in trades):
-        raise ValueError("Round 45 replay candidate differs from its trade ledger")
-    evaluation_mask = role_mask(dataset, "evaluation")
-    indexes = np.flatnonzero(evaluation_mask)
+    if (
+        type(candidate_id) is not str
+        or not candidate_id
+        or not candidate_id.isascii()
+        or "|" in candidate_id
+        or (candidate_id not in CANDIDATES and bootstrap_seed is None)
+        or (
+            bootstrap_seed is not None
+            and (type(bootstrap_seed) is not int or bootstrap_seed < 0)
+        )
+    ):
+        raise ValueError("Round 45 replay candidate or bootstrap seed is invalid")
+    indexes, trades, hourly = _admitted_replay_inputs(
+        dataset,
+        trades,
+        scenario,
+        one_way_cost_bps,
+        "Round 45 replay inputs are invalid",
+    )
     first = int(indexes[0])
     last = int(indexes[-1])
     timestamps = dataset.timestamps_ms[indexes].copy()
@@ -1207,6 +1296,7 @@ def replay_consensus_trades(
     occupied = np.zeros_like(positions, dtype=bool)
     trade_net_bps: list[float] = []
     for trade in trades:
+        _validate_consensus_trade(trade, dataset, first, last, candidate_id)
         start = trade.decision_index
         stop = start + trade.horizon_hours
         if start < first or stop - 1 > last:
@@ -1217,13 +1307,16 @@ def replay_consensus_trades(
             raise ValueError("Round 45 trade ledger overlaps within a symbol")
         occupied[local, symbol] = True
         positions[local, symbol] = trade.side
-        raw = trade.side * dataset.hourly_return_bps[start:stop, symbol].astype(
-            np.float64
+        raw, net = _conditional_trade_cash(
+            hourly,
+            local,
+            symbol,
+            trade.side,
+            one_way_cost_bps,
+            "Round 45 replay produced nonfinite trade cash",
         )
-        raw[0] -= one_way_cost_bps
-        raw[-1] -= one_way_cost_bps
         symbol_return_bps[local, symbol] = raw * SLEEVE_FRACTION
-        trade_net_bps.append(float(np.sum(raw)))
+        trade_net_bps.append(net)
     portfolio_bps = np.sum(symbol_return_bps, axis=1)
     returns = portfolio_bps / 10_000.0
     equity = np.cumprod(1.0 + returns)

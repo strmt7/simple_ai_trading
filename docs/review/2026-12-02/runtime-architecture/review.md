@@ -10745,3 +10745,25 @@ All 12 changed executable application lines had coverage, and all
 | Source distribution | `bf63bf444af6e9b88ccb2e6cc5514c705bc1b33a0fec0f77c969d6f036d792fc` |
 | Wheel built from source distribution | `a128af93119cfaf4ca467710a2c4d04a6937f9d5afe71fc92f6cbfa824c2a4e6` |
 | Exact ordinary CPU model kernel parity | `61948916552e3679c0e9c6dcacb0ffe8fba2c24a2acb4957e4490baf80a94543` |
+
+## Share source-bound consensus replay and precompute seed extrema
+
+Share source decision identity, base-cost value checks, actual replay input admission and conditional trade cash across the base and joint families. Validate native candidate identity and exact selected seed medians while retaining future candidate IDs with explicit bootstrap seeds. Precompute the same seed minima and maxima once. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 8d64cbfb59d26ce6e6547b894f7cc5761341015d2364c78d07d9e721e7421949. On a separate synthetic software-only timing comparison of 1,024 supplied hours and 3,003 retained selections, the exact ledger digest is 3883a0104d048f618342559221cbd3e2c0d5b0922fb7ad38a271ad7355be71ca; interleaved median runtime fell from 68.697 to 14.734 ms, with traced peak allocation increasing from 1,353,043 to 1,832,963 bytes. The memory tradeoff and isolated timing do not qualify model or financial performance.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 252 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 197 supported cases without failures, skips or errors.
+All 54 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f452854e5a67f1398fc720d36955c7aa31936a2bd07ba252a744075f693ccbc2` |
+| Locked base JUnit | `4b5ee7fd5e70dd6dc5baee8b6326cbf6186e13e67fd809d40079ff57bc174d2a` |
+| Installed base wheel JUnit | `26a6d41e3ad5328a0e35afb6e7fd7573d4d3c100039e867a0f5f3f72639b9a6d` |
+| Prior-source regression JUnit | `561eb1f28a9688caaa889eb4bef1aec4792031bdc3a75bb91d15e1bf50575bb8` |
+| Source distribution | `ed23a5df061d3fda7f2f7f02d763c596eb6614be2c6090659b014fefdd2cb7f1` |
+| Wheel built from source distribution | `b1c9d381bacf7cdf4c86b60e4268f6653c232c49e37ea572710f67be86ec3d6b` |
+| Exact ordinary consensus replay parity | `8d9fbbb96401a344b9df1caba9e6bdb61ded1d857ed6d49471366422a6ca5648` |
+| Exact software-only selection timing comparison | `225f3714068c75a4b274ae1906290f2a86b64e5355dc6be353ecfd1a1b590552` |

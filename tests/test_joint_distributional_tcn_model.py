@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import numpy as np
@@ -325,3 +326,84 @@ def test_joint_pinball_preserves_exact_nonzero_loss_and_rejects_implicit_axes():
     ):
         with pytest.raises(ValueError):
             joint_pinball_loss(forecast, target)
+
+
+def test_joint_consensus_requires_actual_aligned_candidate_forecasts():
+    dataset = _evaluation_dataset()
+    bundle = _bundle(dataset)
+    expected = select_consensus_trades(dataset, bundle)
+    for bad in (
+        bundle.seed_predictions_bps.tolist(),
+        bundle.seed_predictions_bps[:1],
+        bundle.seed_predictions_bps[..., :2],
+        np.ma.array(bundle.seed_predictions_bps, mask=True),
+        np.full(bundle.seed_predictions_bps.shape, np.nan),
+        np.full(bundle.seed_predictions_bps.shape, 2**60 + 1, dtype=np.int64),
+    ):
+        with pytest.raises(ValueError):
+            select_consensus_trades(dataset, replace(bundle, seed_predictions_bps=bad))
+    with pytest.raises(ValueError):
+        select_consensus_trades(
+            dataset, replace(bundle, candidate_id="invalid|identifier")
+        )
+    with pytest.raises(ValueError):
+        select_consensus_trades(dataset, object())
+    bundle.seed_predictions_bps[..., 0] = np.nan
+    assert select_consensus_trades(dataset, bundle) == expected
+    dataset.forward_return_bps[10] = np.nan
+    with pytest.raises(ValueError, match="contiguous"):
+        select_consensus_trades(dataset, bundle)
+
+
+def test_joint_replay_retains_exact_candidate_and_source_bound_trade():
+    dataset = _evaluation_dataset()
+    bundle = _bundle(dataset)
+    trades = select_consensus_trades(dataset, bundle)
+    trade = trades[0]
+    kwargs = dict(
+        candidate_id=bundle.candidate_id, scenario="stress", one_way_cost_bps=8
+    )
+    for changes in (
+        {"candidate_id": "unknown"},
+        {"symbol": SYMBOLS[1]},
+        {"decision_time_ms": trade.decision_time_ms + 1},
+        {"side": True},
+        {"horizon_hours": 2},
+        {"worst_seed_median_bps": np.inf},
+        {"expected_after_cost_bps": 1.0},
+        {"trade_id": "0" * 64},
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_trades(dataset, (replace(trade, **changes),), **kwargs)
+    for invalid in (iter(trades), (object(),), (trade, trade)):
+        with pytest.raises(ValueError):
+            replay_consensus_trades(dataset, invalid, **kwargs)
+    for invalid in (
+        {"candidate_id": "unknown"},
+        {"bootstrap_seed": -1},
+        {"bootstrap_seed": True},
+        {"one_way_cost_bps": True},
+        {"scenario": ""},
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_trades(dataset, trades, **{**kwargs, **invalid})
+    with pytest.raises(ValueError):
+        replay_consensus_trades(
+            replace(
+                dataset,
+                hourly_return_bps=np.full(dataset.hourly_return_bps.shape, np.nan),
+            ),
+            trades,
+            **kwargs,
+        )
+    with pytest.raises(ValueError, match="nonfinite trade cash"):
+        replay_consensus_trades(
+            replace(
+                dataset,
+                hourly_return_bps=np.full(dataset.hourly_return_bps.shape, -1e308),
+            ),
+            (trade,),
+            **{**kwargs, "one_way_cost_bps": 8e307},
+        )
+    result = replay_consensus_trades(dataset, list(trades), **kwargs, bootstrap_seed=12)
+    assert result.trades == trades
