@@ -761,6 +761,34 @@ def _finite_member_array(value: np.ndarray, label: str) -> np.ndarray:
     return numeric
 
 
+def _finite_member_mean(stack: np.ndarray) -> np.ndarray:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        result = np.mean(stack, axis=0)
+        unstable = ~np.isfinite(result)
+        if np.any(unstable):
+            selected = stack[:, unstable]
+            scale = np.max(np.abs(selected), axis=0)
+            result[unstable] = (
+                np.clip(np.mean(selected / scale, axis=0), -1.0, 1.0) * scale
+            )
+    return result
+
+
+def _finite_member_std(stack: np.ndarray) -> np.ndarray:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        result = np.std(stack, axis=0)
+        unstable = ~np.isfinite(result)
+        zeros = result == 0.0
+        if np.any(zeros):
+            selected = stack[:, zeros]
+            unstable[zeros] = np.any(selected != selected[0], axis=0)
+        if np.any(unstable):
+            selected = stack[:, unstable]
+            scale = np.max(np.abs(selected), axis=0)
+            result[unstable] = np.minimum(np.std(selected / scale, axis=0), 1.0) * scale
+    return result
+
+
 def ensemble_action_value_predictions(
     members: Sequence[ActionValuePredictionBatch],
 ) -> ActionValueEnsembleBatch:

@@ -600,6 +600,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Preserve finite antisymmetric advantage arithmetic.** Shared prediction advantage uses the original half-difference operation on ordinary finite inputs and halves operands only when the intermediate would overflow. This preserves representable extreme values, aligned typed evidence and ordinary output parity. A source-only actual CPU predictor was exercised.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-finite-antisymmetric-advantage-arithmetic)
 
+**Share stable finite ensemble reductions.** Centralize finite member mean and standard deviation reductions. Use ordinary column reductions when representable, and scaled arithmetic when overflow or false zero variance would otherwise lose valid evidence. Shared advantage aggregation now retains finite values near both 1e308 and 1e-300 scales.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-stable-finite-ensemble-reductions)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

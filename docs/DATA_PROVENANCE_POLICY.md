@@ -838,6 +838,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve finite antisymmetric advantage arithmetic.** Shared prediction advantage uses the original half-difference operation on ordinary finite inputs and halves operands only when the intermediate would overflow. This preserves representable extreme values, aligned typed evidence and ordinary output parity. A source-only actual CPU predictor was exercised.
 
+**Share stable finite ensemble reductions.** Centralize finite member mean and standard deviation reductions. Use ordinary column reductions when representable, and scaled arithmetic when overflow or false zero variance would otherwise lose valid evidence. Shared advantage aggregation now retains finite values near both 1e308 and 1e-300 scales.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

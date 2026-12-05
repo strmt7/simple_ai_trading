@@ -177,3 +177,25 @@ def test_antisymmetric_advantage_requires_aligned_finite_real_predictions(values
         _antisymmetric_advantage(values, np.ones(1), 1)
     with pytest.raises(ValueError, match="signed advantage"):
         _antisymmetric_advantage(np.ones(1), values, 1)
+
+
+def test_shared_ensemble_advantage_reductions_remain_representable_for_extreme_members():
+    first = replace(
+        _member(),
+        signed_advantage_bps=np.array([1e308, 1e308, 1e-300]),
+        advantage_preference_side=np.array([1, 1, 1]),
+        side_consensus=np.array([True, False, False]),
+    )
+    second = replace(
+        _member(),
+        signed_advantage_bps=np.array([1e308, -1e308, -1e-300]),
+        advantage_preference_side=np.array([1, -1, -1]),
+        side_consensus=np.array([True, True, False]),
+    )
+    with np.errstate(all="raise"):
+        result = ensemble_shared_action_predictions((first, second))
+    np.testing.assert_array_equal(result.signed_advantage_mean_bps, [1e308, 0.0, 0.0])
+    np.testing.assert_array_equal(
+        result.signed_advantage_epistemic_std_bps, [0.0, 1e308, 1e-300]
+    )
+    assert result.trading_authority is False

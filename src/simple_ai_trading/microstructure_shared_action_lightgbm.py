@@ -19,6 +19,8 @@ from .lightgbm_backend import (
 from .microstructure_action_architecture import (
     ActionValueEnsembleBatch,
     ActionValuePredictionBatch,
+    _finite_member_mean,
+    _finite_member_std,
     ensemble_action_value_predictions,
 )
 from .microstructure_action_features import (
@@ -1178,8 +1180,8 @@ def ensemble_shared_action_predictions(
         raise ValueError("shared-action ensemble member evidence is invalid")
     return SharedActionEnsembleBatch(
         action_values=action_values,
-        signed_advantage_mean_bps=np.mean(advantage, axis=0),
-        signed_advantage_epistemic_std_bps=np.std(advantage, axis=0),
+        signed_advantage_mean_bps=_finite_member_mean(advantage),
+        signed_advantage_epistemic_std_bps=_finite_member_std(advantage),
         advantage_long_member_ratio=np.mean(advantage > 0.0, axis=0),
         advantage_short_member_ratio=np.mean(advantage < 0.0, axis=0),
         side_consensus_member_ratio=np.mean(consensus, axis=0),

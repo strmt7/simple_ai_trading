@@ -8988,3 +8988,26 @@ All 13 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `57913f3053dd23a09eb6e64eca525043706270997d13bf467c6127bd725f44c7` |
 | Source distribution | `1aa4ee0ecf26a725c1506c434142b0336948df9a7e0f7eb5c91632cb3295fcf0` |
 | Wheel built from source distribution | `4f803b18176972f9a32a275d384812b6f389d08acd5f5121ce0641d6149225b1` |
+
+## Share stable finite ensemble reductions
+
+Centralize finite member mean and standard deviation reductions. Use ordinary
+column reductions when representable, and scaled arithmetic when overflow or
+false zero variance would otherwise lose valid evidence. Shared advantage
+aggregation now retains finite values near both 1e308 and 1e-300 scales.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 215 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 215 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `df679abd5c5e6ffe989cfd22885c06ff7626158ac3b2c040f5d5c7708e34230b` |
+| Locked base JUnit | `e980c377edc68d83da6da9bebda62b1c82412d9e7b48cd68acb1d1834c1df552` |
+| Installed base wheel JUnit | `68a3da61ccbd9208be7bf1d1b810a6559597eaad538f60cba775f6338db5c294` |
+| Prior-source regression JUnit | `356a12d8f8ac2025c8e05762c59ce98d738c1bb9e0bf754ba9b8af033d6a71cc` |
+| Source distribution | `265c9e735305bc92cb4c4cf0006660575285bcbfd7665d5956a4d31453c7eb39` |
+| Wheel built from source distribution | `bbd7c4619b04b429752646057d3db2ffc1b6999fd167e901b3d6e11cc6a42c2e` |
