@@ -75,6 +75,9 @@ _PUBLIC_MODULES = (
     "depth_stress_model",
     "price_discovery_evaluation",
     "tape_depth_cache",
+    "price_discovery_model",
+    "price_discovery_dataset",
+    "price_discovery_spec",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

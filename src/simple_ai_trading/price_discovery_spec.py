@@ -113,6 +113,18 @@ def _canonical_utc(value: str) -> str:
 
 
 def market_feature_names(market: str) -> tuple[str, ...]:
+    """Construct the registered feature names for one market input stream.
+
+    Args:
+        market: Spot or perpetual market prefix.
+
+    Returns:
+        Ordered tuple of trade-age and fixed-window market descriptor names.
+
+    Raises:
+        ValueError: The market prefix is unsupported.
+    """
+
     prefix = str(market).strip().lower()
     if prefix not in {"spot", "perpetual"}:
         raise ValueError("market feature prefix must be spot or perpetual")
@@ -129,6 +141,12 @@ def market_feature_names(market: str) -> tuple[str, ...]:
 
 
 def pair_feature_names() -> tuple[str, ...]:
+    """Construct the fixed spot/perpetual paired-feature identity.
+
+    Returns:
+        Ordered tuple of basis, window and lagged flow descriptors.
+    """
+
     names = ["perpetual_minus_spot_basis_bps"]
     for window in WINDOWS_SECONDS:
         names.extend(f"{metric}_{window}s" for metric in PAIR_WINDOW_METRICS)
@@ -143,6 +161,12 @@ def pair_feature_names() -> tuple[str, ...]:
 
 
 def cross_asset_feature_names() -> tuple[str, ...]:
+    """Construct the fixed cross-asset context feature identity.
+
+    Returns:
+        Ordered tuple of registered cross-asset metric and window names.
+    """
+
     return tuple(
         f"cross_asset_{metric}_{window}s"
         for window in WINDOWS_SECONDS
@@ -151,6 +175,19 @@ def cross_asset_feature_names() -> tuple[str, ...]:
 
 
 def layer_feature_names(layer: str) -> tuple[str, ...]:
+    """Construct the exact nested feature names for a registered layer.
+
+    Args:
+        layer: Perpetual-only, spot/perpetual or cross-asset layer identifier.
+
+    Returns:
+        Ordered feature-name tuple for the requested layer.
+
+    Raises:
+        ValueError: The layer identifier is unsupported.
+        RuntimeError: The registered names are not unique.
+    """
+
     value = str(layer).strip().lower()
     if value not in FEATURE_LAYERS:
         raise ValueError(f"unknown Round 72 feature layer: {layer}")
@@ -200,7 +237,21 @@ def build_round72_implementation_spec(
     inventory_file_sha256: str,
     frozen_at_utc: str,
 ) -> dict[str, object]:
-    """Build the full implementation freeze without reading prices or returns."""
+    """Build the complete implementation freeze without reading prices or returns.
+
+    Args:
+        design_sha256: Source research design identity.
+        inventory_sha256: Canonical historical inventory identity.
+        inventory_file_sha256: Exact retained inventory file identity.
+        frozen_at_utc: Timezone-aware ISO timestamp of the implementation freeze.
+
+    Returns:
+        Complete deterministic implementation contract and canonical SHA-256 identity,
+        without trading, execution, profitability or leverage authority.
+
+    Raises:
+        ValueError: Digest or freeze timestamp is invalid.
+    """
 
     perpetual_names = layer_feature_names("perpetual_only")
     paired_names = layer_feature_names("spot_perpetual")
@@ -442,7 +493,18 @@ def build_round72_implementation_spec(
 
 
 def load_round72_implementation(path: str | Path) -> dict[str, object]:
-    """Load the exact reproducible implementation artifact and reject drift."""
+    """Load the exact reproducible implementation artifact and reject drift.
+
+    Args:
+        path: Path of the frozen Round 72 implementation JSON.
+
+    Returns:
+        Validated implementation mapping identical to the deterministic generator.
+
+    Raises:
+        ValueError: JSON, required fields or exact reconstructed identity differs.
+        OSError: The implementation file cannot be read.
+    """
 
     value = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(value, dict):
@@ -464,7 +526,18 @@ def load_round72_implementation(path: str | Path) -> dict[str, object]:
 def validate_layer_prefixes(
     feature_names: Sequence[str],
 ) -> tuple[int, int, int]:
-    """Return immutable nested layer widths after exact-name validation."""
+    """Return immutable nested layer widths after exact-name validation.
+
+    Args:
+        feature_names: Full ordered cross-asset layer feature names.
+
+    Returns:
+        Widths of the perpetual-only, spot/perpetual and cross-asset layers.
+
+    Raises:
+        ValueError: The ordered feature names differ.
+        RuntimeError: The registered layer widths are not strictly nested.
+    """
 
     names = tuple(str(value) for value in feature_names)
     expected = layer_feature_names("cross_asset")

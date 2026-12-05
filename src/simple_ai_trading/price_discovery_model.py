@@ -90,6 +90,13 @@ class PriceDiscoveryFold:
     test_end_month: int
 
     def validate(self) -> None:
+        """Verify the registered expanding training and six-month evaluation fold.
+
+        Raises:
+            ValueError: The fold number, calendar chronology or role widths differ
+                from the frozen six-fold contract.
+        """
+
         if (
             not 1 <= self.fold <= 6
             or self.training_start_month != _month_ordinal("2020-10")
@@ -112,6 +119,16 @@ class PriceDiscoveryRoleIndices:
     stress_test: np.ndarray
 
     def validate(self, rows: int) -> None:
+        """Verify aligned, increasing indexes for the four retained role populations.
+
+        Args:
+            rows: Number of rows in the source symbol dataset.
+
+        Raises:
+            ValueError: A role is empty, out of bounds, unordered, or the chronological
+                training, tuning and test roles overlap.
+        """
+
         arrays = (self.training, self.tuning, self.test, self.stress_test)
         if any(
             value.ndim != 1
@@ -169,6 +186,13 @@ class PriceDiscoveryFoldPrediction:
     trading_authority: bool = False
 
     def validate(self) -> None:
+        """Verify a retained out-of-sample prediction block and exact identity.
+
+        Raises:
+            ValueError: The model, backend, calibration, ordered population, aligned
+                immutable prediction vectors, authority flags or fingerprint differ.
+        """
+
         primary_shape = (self.test_rows,)
         stress_shape = (self.stress_test_rows,)
         arrays = (
@@ -275,6 +299,13 @@ class PriceDiscoveryPredictionRun:
     trading_authority: bool = False
 
     def validate(self) -> None:
+        """Verify complete ordered fold predictions and the research run fingerprint.
+
+        Raises:
+            ValueError: Run schema, layers, population, backend, authority, block
+                evidence or canonical run identity differs.
+        """
+
         expected = tuple(
             (symbol, horizon, layer, head, fold)
             for symbol in FLOW_SYMBOLS
@@ -370,6 +401,19 @@ def _run_sha256(value: PriceDiscoveryPredictionRun) -> str:
 def load_price_discovery_folds(
     implementation_path: str | Path,
 ) -> tuple[dict[str, object], tuple[PriceDiscoveryFold, ...]]:
+    """Load the exact registered implementation and its six chronological folds.
+
+    Args:
+        implementation_path: Location of the frozen Round 72 implementation JSON.
+
+    Returns:
+        Validated implementation mapping and ordered immutable fold definitions.
+
+    Raises:
+        ValueError: Implementation or fold fields differ from the frozen contract.
+        OSError: The implementation file cannot be read.
+    """
+
     implementation = load_round72_implementation(implementation_path)
     if implementation.get("schema_version") != ROUND72_IMPLEMENTATION_SCHEMA:
         raise ValueError("Round 72 implementation schema differs")
@@ -417,7 +461,20 @@ def build_price_discovery_roles(
     *,
     horizon_seconds: int,
 ) -> PriceDiscoveryRoleIndices:
-    """Construct exact chronological roles and purge labels at role boundaries."""
+    """Construct exact chronological roles and purge labels at role boundaries.
+
+    Args:
+        dataset: Validated source-bound symbol dataset.
+        fold: Registered expanding training and separate tuning/test months.
+        horizon_seconds: Frozen gross-return prediction horizon in seconds.
+
+    Returns:
+        Ordered read-only int64 training, tuning, primary test and stress test
+        indexes into the same dataset.
+
+    Raises:
+        ValueError: Data, fold, horizon, role population or label purge is invalid.
+    """
 
     dataset.validate()
     fold.validate()
@@ -481,6 +538,20 @@ def build_price_discovery_roles(
 
 
 def binary_log_loss(target: np.ndarray, probability: np.ndarray) -> float:
+    """Compute mean binary cross-entropy with the registered probability clipping.
+
+    Args:
+        target: Nonempty aligned binary outcome vector.
+        probability: Positive-class estimates clipped to the registered epsilon
+            interval before computing the log loss.
+
+    Returns:
+        Dimensionless mean negative log likelihood.
+
+    Raises:
+        ValueError: Outcome or clipped prediction vectors are invalid.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     prediction = np.clip(
         np.asarray(probability, dtype=np.float64),
@@ -521,7 +592,20 @@ def fit_binary_temperature(
     probability: np.ndarray,
     target: np.ndarray,
 ) -> tuple[float, bool, float, float]:
-    """Fit the frozen bounded temperature and retain only a real tuning gain."""
+    """Fit the frozen bounded temperature and retain only a real tuning gain.
+
+    Args:
+        probability: Positive-class probabilities on the tuning population.
+        target: Aligned binary outcomes on the same population.
+
+    Returns:
+        Temperature in [0.25, 4], whether calibration is retained, and mean
+        log losses before and after calibration. Identity calibration is returned
+        if the tuning loss does not improve sufficiently.
+
+    Raises:
+        ValueError: Calibration vectors are invalid.
+    """
 
     raw = np.asarray(probability, dtype=np.float64)
     truth = np.asarray(target, dtype=np.float64)
@@ -547,7 +631,19 @@ def fit_continuous_slope(
     prediction: np.ndarray,
     target: np.ndarray,
 ) -> tuple[float, bool, float, float]:
-    """Fit the frozen nonnegative slope-through-origin calibration."""
+    """Fit the frozen nonnegative slope-through-origin calibration.
+
+    Args:
+        prediction: Finite tuning gross-return forecasts in basis points.
+        target: Aligned finite observed returns in basis points.
+
+    Returns:
+        Slope in [0, 4], whether calibration is retained, and mean squared
+        error before and after calibration in squared basis points.
+
+    Raises:
+        ValueError: Calibration vectors are empty, misaligned or nonfinite.
+    """
 
     raw = np.asarray(prediction, dtype=np.float64)
     truth = np.asarray(target, dtype=np.float64)
@@ -789,7 +885,23 @@ def run_price_discovery_models(
     feature_layers: Sequence[str] = PRIMARY_FEATURE_LAYERS,
     progress: _ProgressCallback | None = None,
 ) -> PriceDiscoveryPredictionRun:
-    """Fit the frozen models sequentially and retain only OOS predictions."""
+    """Fit the frozen models sequentially and retain only out-of-sample predictions.
+
+    Args:
+        bundle: Validated development dataset bundle excluding the terminal holdout.
+        implementation_path: Registered implementation contract JSON file.
+        compute_backend: Requested LightGBM backend.
+        feature_layers: Ordered registered layers; the cross-asset layer is separate.
+        progress: Optional phase-name and structured progress callback.
+
+    Returns:
+        Hash-bound research-only prediction run with ordered symbol, horizon,
+        layer, head and fold blocks, backend identity and calibration evidence.
+
+    Raises:
+        ValueError: Dataset, implementation, model or prediction contract differs.
+        RuntimeError: The selected OpenCL backend lacks required FP64 accumulation.
+    """
 
     bundle.validate()
     implementation, folds = load_price_discovery_folds(implementation_path)

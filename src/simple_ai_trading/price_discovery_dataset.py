@@ -93,6 +93,15 @@ def _month_ordinal(month: str) -> int:
 
 
 def month_label(ordinal: int) -> str:
+    """Convert the registered month ordinal to its calendar label.
+
+    Args:
+        ordinal: Year times twelve plus the zero-based calendar month.
+
+    Returns:
+        Calendar month text in YYYY-MM form.
+    """
+
     value = int(ordinal)
     return f"{value // 12:04d}-{value % 12 + 1:02d}"
 
@@ -118,9 +127,22 @@ class PriceDiscoverySymbolDataset:
 
     @property
     def rows(self) -> int:
+        """Count the retained decision anchors for this symbol.
+
+        Returns:
+            Number of rows in the anchor clock.
+        """
+
         return int(self.anchor_second_ms.size)
 
     def validate(self) -> None:
+        """Verify source-bound feature, clock, label and population evidence.
+
+        Raises:
+            ValueError: Ordered clocks, exact feature order and shape, target masks,
+                source population counts, finite values or dataset identity differ.
+        """
+
         rows = self.rows
         horizon_shape = (rows, len(HORIZONS_SECONDS))
         if (
@@ -171,6 +193,13 @@ class PriceDiscoveryDatasetBundle:
     trading_authority: bool = False
 
     def validate(self) -> None:
+        """Verify all three retained symbol datasets and development-only identity.
+
+        Raises:
+            ValueError: Schema, ordered layers and symbols, development/holdout
+                months, feature memory budget, authority flags or bundle identity differ.
+        """
+
         if (
             self.schema_version != PRICE_DISCOVERY_DATASET_SCHEMA
             or self.feature_names != layer_feature_names("cross_asset")
@@ -552,7 +581,21 @@ def build_price_discovery_day(
     period: str,
     flow_by_stream: Mapping[tuple[str, str], Mapping[str, np.ndarray]],
 ) -> dict[str, dict[str, np.ndarray | int]]:
-    """Build all three symbols for one UTC day without crossing its boundary."""
+    """Build all three symbols for one UTC day without crossing its boundary.
+
+    Args:
+        period: ISO calendar date identifying the UTC day.
+        flow_by_stream: Mapping keyed by (market type, symbol), containing the
+            six complete one-second spot and perpetual flow-array collections.
+
+    Returns:
+        Mapping of symbols to causal feature matrices, aligned decision and
+        availability clocks, horizon label arrays in basis points, validity masks
+        and source population counts.
+
+    Raises:
+        ValueError: Day, required streams, flow fields or array dimensions differ.
+    """
 
     required = {
         (market_type, symbol)
@@ -699,7 +742,22 @@ def build_price_discovery_datasets(
     implementation_path: str | Path,
     progress: _ProgressCallback | None = None,
 ) -> PriceDiscoveryDatasetBundle:
-    """Read only development partitions and construct the frozen in-memory panel."""
+    """Read only development partitions and construct the frozen in-memory panel.
+
+    Args:
+        store: Local verified spot/perpetual corpus store.
+        contract: Frozen flow source and inventory contract.
+        implementation_path: Registered implementation JSON file.
+        progress: Optional phase-name and structured progress callback.
+
+    Returns:
+        Validated source-bound symbol dataset bundle with exact ordered
+        causal layers, development counts and immutable holdout exclusion.
+
+    Raises:
+        ValueError: Corpus, implementation, features, chronology or dataset identity
+            differs from the registered contract.
+    """
 
     implementation = _load_implementation(Path(implementation_path), contract)
     implementation_sha256 = str(implementation["implementation_sha256"])
