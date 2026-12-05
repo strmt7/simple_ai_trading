@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 import torch
 
 from simple_ai_trading.action_hurdle_tcn_model import (
@@ -239,3 +240,75 @@ def test_cpu_preflight_updates_both_candidates_without_nonfinite_values() -> Non
             == candidate["extreme_severity_objective"]
         )
         assert min(candidate["parameter_changes"].values()) > 0.0
+
+
+def test_round49_probability_calibration_requires_actual_aligned_native_evidence():
+    logits = np.array([-2.0, -1.0, 1.0, 2.0])
+    labels = np.array([0, 0, 1, 1])
+    for malformed in (
+        logits.tolist(),
+        logits.astype(object),
+        np.ma.array(logits, mask=[True, False, False, False]),
+        np.array([np.inf, -1.0, 1.0, 2.0]),
+    ):
+        with pytest.raises(ValueError, match="probability calibration input"):
+            fit_probability_calibration(malformed, labels)
+        with pytest.raises(ValueError, match="probability calibration input"):
+            apply_probability_calibration(
+                malformed, ProbabilityCalibration(1.0, 0.0, 0.0, 0.0)
+            )
+    with pytest.raises(ValueError, match="probability calibration input"):
+        fit_probability_calibration(logits.reshape(2, 2), labels)
+    with pytest.raises(ValueError, match="probability calibration input"):
+        fit_probability_calibration(
+            logits, np.ma.array(labels, mask=[True, False, False, False])
+        )
+    with pytest.raises(ValueError, match="probability calibration input"):
+        apply_probability_calibration(logits, object())
+    for values in (
+        (True, 0.0, 0.0, 0.0),
+        (1.0, np.inf, 0.0, 0.0),
+        (5.0, 0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0, 1.0),
+        (10**400, 0.0, 0.0, 0.0),
+    ):
+        with pytest.raises(ValueError, match="probability calibration parameters"):
+            ProbabilityCalibration(*values)
+    calibration = fit_probability_calibration(logits, labels.astype(bool))
+    assert calibration == fit_probability_calibration(logits, labels)
+    with np.errstate(all="raise"):
+        probabilities = apply_probability_calibration(
+            np.array([-1e308, 1e308]), ProbabilityCalibration(4.0, 0.0, 0.0, 0.0)
+        )
+    assert np.all((probabilities > 0) & (probabilities < 1))
+
+
+def test_round49_severity_calibration_requires_actual_support_and_finite_scores():
+    from simple_ai_trading.action_hurdle_tcn_model import numpy_gamma_mean_score
+
+    prediction = np.full(3, 10.0)
+    target = np.full(3, 15.0)
+    mask = np.ones(3, dtype=bool)
+    for malformed in (
+        mask.astype(int),
+        mask.tolist(),
+        np.ma.array(mask, mask=[True, False, False]),
+        np.zeros(3, dtype=bool),
+    ):
+        with pytest.raises(ValueError, match="Gamma score input"):
+            fit_severity_multiplier(prediction, target, malformed)
+    for malformed in (
+        target.astype(object),
+        np.array([-1.0, 15.0, 15.0]),
+        np.array([np.nan, 15.0, 15.0]),
+    ):
+        with pytest.raises(ValueError, match="Gamma score input"):
+            numpy_gamma_mean_score(prediction, malformed, mask)
+    with pytest.raises(ValueError, match="not representable"):
+        numpy_gamma_mean_score(np.full(3, 1e-308), np.full(3, 1e308), mask)
+    with pytest.raises(ValueError, match="Gamma prediction"):
+        numpy_gamma_mean_score(np.zeros(3), target, mask)
+    with pytest.raises(ValueError, match="calibrated severity is not representable"):
+        fit_severity_multiplier(
+            np.array([1e308, 1.0, 1.0]), np.array([1.5e308, 3.0, 3.0]), mask
+        )

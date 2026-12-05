@@ -9874,3 +9874,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `76746a1fc00406420cbb4fe538c6c7926a82df00dd08b7a619810f6a9df749dc` |
 | Source distribution | `7da5cb2f8ecc45cf49349e446d8a3b87c3f67eeb903884987cb7b4f0b025d377` |
 | Wheel built from source distribution | `42e3d31719fd4284924c113d1edef4f632053234b3fbbaec05cb65fe0f4b5165` |
+
+## Bind temporal action hurdle calibration evidence
+
+Require exact native bounded calibration scalars and nonworsening finite log loss, actual aligned original logits and binary labels, and actual binary severity masks with positive finite outcome support. Calibrated probabilities, magnitudes and scores must remain finite. Preserve ordinary input dtype, frozen formulas, and operation order. Source qualification includes synthetic CPU temporal model tests.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 85 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 69 supported cases without failures, skips or errors.
+All 48 changed executable application lines had coverage, and all
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e37c8eb8e1775691101db14b62a9d4e8ae0007d34988c1f8a6cf8334793ce4e4` |
+| Locked base JUnit | `eac1960e0df7f42312780553650ee00f808e1ea2c5ff0d91ab8fe8345889a078` |
+| Installed base wheel JUnit | `24039b2adc35a4e4471f969872263b8a7e293af09c568188c3b6996c865fe44f` |
+| Prior-source regression JUnit | `d101d17e41437e539025d17241b3c8cb9daa0a5fdb08eb715eaacc2ab76e3513` |
+| Source distribution | `39dcd1e8c4352baef24cb07be736f8458d4962d48982d97bd89d0fa317940476` |
+| Wheel built from source distribution | `41c169af23d1954f0c67fb0d402101e3a525343a5a95d182f5167abbf13a61a2` |

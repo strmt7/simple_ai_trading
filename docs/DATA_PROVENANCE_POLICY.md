@@ -894,6 +894,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind exact model backend request and device identity.** Require a normalized actual backend request, integral seed and representable signed 32-bit derived seeds, and exact agreement between the requested backend and supplied backend evidence. Validate actual supported backend kind and device identity before parameter construction. OpenCL IDs must be exact nonnegative signed 32-bit integers before enumeration or explicit override. GPU discovery is mocked; native CPU tests are included.
 
+**Bind temporal action hurdle calibration evidence.** Require exact native bounded calibration scalars and nonworsening finite log loss, actual aligned original logits and binary labels, and actual binary severity masks with positive finite outcome support. Calibrated probabilities, magnitudes and scores must remain finite. Preserve ordinary input dtype, frozen formulas, and operation order. Source qualification includes synthetic CPU temporal model tests.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

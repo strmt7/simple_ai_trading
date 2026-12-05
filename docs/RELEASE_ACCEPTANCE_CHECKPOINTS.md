@@ -601,3 +601,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the action hurdle temporal model interfaces.** Document 26 additional public temporal action model interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 231 interfaces in 31 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-action-hurdle-temporal-model-interfaces)
+
+**Bind temporal action hurdle calibration evidence.** Require exact native bounded calibration scalars and nonworsening finite log loss, actual aligned original logits and binary labels, and actual binary severity masks with positive finite outcome support. Calibrated probabilities, magnitudes and scores must remain finite. Preserve ordinary input dtype, frozen formulas, and operation order. Source qualification includes synthetic CPU temporal model tests.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-temporal-action-hurdle-calibration-evidence)

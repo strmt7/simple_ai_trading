@@ -8,7 +8,11 @@ import numpy as np
 
 
 def _real_calibration_array(
-    value: np.ndarray, label: str, *, allow_bool: bool = False
+    value: np.ndarray,
+    label: str,
+    *,
+    allow_bool: bool = False,
+    dtype: type | None = np.float64,
 ) -> np.ndarray:
     if (
         not isinstance(value, np.ndarray)
@@ -18,7 +22,7 @@ def _real_calibration_array(
     ):
         raise ValueError(label)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        numeric = np.asarray(value, dtype=np.float64)
+        numeric = np.asarray(value, dtype=dtype)
     if not np.all(np.isfinite(numeric)):
         raise ValueError(label)
     return numeric

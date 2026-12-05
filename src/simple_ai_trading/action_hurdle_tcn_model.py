@@ -25,6 +25,7 @@ from .derivatives_hurdle_data import (
     DerivativesHurdleDataset,
 )
 from .distributional_tcn_model import ExplicitAdamW
+from .probability_calibration import _real_calibration_array
 from .minute_logistic_mixture_tcn_model import (
     DEPTHWISE_DILATIONS,
     FEATURE_COUNT,
@@ -162,6 +163,34 @@ class ProbabilityCalibration:
     intercept: float
     binary_log_loss_before: float
     binary_log_loss_after: float
+
+    def __post_init__(self) -> None:
+        label = "Round 49 probability calibration parameters are invalid"
+        values = (
+            self.slope,
+            self.intercept,
+            self.binary_log_loss_before,
+            self.binary_log_loss_after,
+        )
+        try:
+            finite = all(
+                type(value) in (int, float) and math.isfinite(value) for value in values
+            )
+        except OverflowError as exc:
+            raise ValueError(label) from exc
+        if (
+            not finite
+            or not CALIBRATION_SLOPE_BOUNDS[0]
+            <= self.slope
+            <= CALIBRATION_SLOPE_BOUNDS[1]
+            or not CALIBRATION_INTERCEPT_BOUNDS[0]
+            <= self.intercept
+            <= CALIBRATION_INTERCEPT_BOUNDS[1]
+            or self.binary_log_loss_before < 0.0
+            or self.binary_log_loss_after < 0.0
+            or self.binary_log_loss_after > self.binary_log_loss_before + 1e-12
+        ):
+            raise ValueError(label)
 
 
 @dataclass(frozen=True)
@@ -743,9 +772,17 @@ def apply_probability_calibration(
 
     Returns:
         Float32 calibrated probabilities strictly inside the unit interval.
+
+    Raises:
+        ValueError: Logit evidence or calibration identity is invalid.
     """
+    label = "Round 49 probability calibration input is invalid"
+    values = _real_calibration_array(logits, label, dtype=None)
+    if not isinstance(calibration, ProbabilityCalibration):
+        raise ValueError(label)
     epsilon = np.finfo(np.float32).eps
-    probabilities = expit(calibration.slope * logits + calibration.intercept)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        probabilities = expit(calibration.slope * values + calibration.intercept)
     return np.clip(probabilities, epsilon, 1.0 - epsilon).astype(np.float32)
 
 
@@ -764,24 +801,26 @@ def fit_probability_calibration(
 
     Args:
         logits: Finite retained uncalibrated logits, flattened for fitting.
-        labels: Corresponding binary outcomes, with the same flattened support.
+        labels: Actual binary outcomes with the same original array shape.
 
     Returns:
         Bounded slope and intercept, and before/after binary log losses.
 
     Raises:
-        ValueError: Input is empty, nonfinite or labels are not binary.
+        ValueError: Input shape, type, finite values or binary labels are invalid.
+        RuntimeError: The bounded optimizer fails to provide finite parameters.
     """
-    flat_logits = np.asarray(logits, dtype=np.float64).reshape(-1)
-    flat_labels = np.asarray(labels, dtype=np.float64).reshape(-1)
+    label = "Round 49 probability calibration input is invalid"
+    actual_logits = _real_calibration_array(logits, label)
+    actual_labels = _real_calibration_array(labels, label, allow_bool=True)
     if (
-        flat_logits.size == 0
-        or flat_logits.shape != flat_labels.shape
-        or not np.isfinite(flat_logits).all()
-        or not np.isfinite(flat_labels).all()
-        or np.any((flat_labels != 0.0) & (flat_labels != 1.0))
+        not actual_logits.size
+        or actual_logits.shape != actual_labels.shape
+        or not np.all(np.isin(labels, (0, 1)))
     ):
-        raise ValueError("Round 49 probability calibration input is invalid")
+        raise ValueError(label)
+    flat_logits = actual_logits.reshape(-1)
+    flat_labels = actual_labels.reshape(-1)
     before = _binary_log_loss(expit(flat_logits), flat_labels)
 
     def objective(parameters: np.ndarray) -> tuple[float, np.ndarray]:
@@ -818,6 +857,39 @@ def fit_probability_calibration(
     )
 
 
+def _severity_arrays(
+    prediction: np.ndarray, target: np.ndarray, condition: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    label = "Round 49 NumPy Gamma score input is invalid"
+    predicted = _real_calibration_array(prediction, label)
+    values = _real_calibration_array(target, label)
+    if (
+        not isinstance(condition, np.ndarray)
+        or condition.dtype.kind != "b"
+        or np.ma.is_masked(condition)
+        or predicted.shape != values.shape
+        or values.shape != condition.shape
+        or not np.any(condition)
+        or np.any(values[np.asarray(condition)] < 0.0)
+    ):
+        raise ValueError(label)
+    if np.any(predicted <= 0.0):
+        raise ValueError("Round 49 NumPy Gamma prediction is invalid")
+    return predicted, values, np.asarray(condition)
+
+
+def _gamma_score_for_arrays(
+    prediction: np.ndarray, values: np.ndarray, mask: np.ndarray
+) -> float:
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        score = float(
+            np.mean(values[mask] / prediction[mask] + np.log(prediction[mask]))
+        )
+    if not math.isfinite(score):
+        raise ValueError("Round 49 NumPy Gamma score is not representable")
+    return score
+
+
 def numpy_gamma_mean_score(
     predicted_mean: np.ndarray,
     target: np.ndarray,
@@ -828,7 +900,7 @@ def numpy_gamma_mean_score(
     Args:
         predicted_mean: Positive finite mean predictions.
         target: Aligned conditional observations in the same units.
-        condition: Aligned selection mask with nonempty support.
+        condition: Actual boolean selection mask with nonempty support.
 
     Returns:
         Mean target-over-prediction plus log-prediction score on selected rows.
@@ -836,18 +908,7 @@ def numpy_gamma_mean_score(
     Raises:
         ValueError: Shapes, support or prediction range are invalid.
     """
-    prediction = np.asarray(predicted_mean, dtype=np.float64)
-    values = np.asarray(target, dtype=np.float64)
-    mask = np.asarray(condition, dtype=bool)
-    if (
-        prediction.shape != values.shape
-        or values.shape != mask.shape
-        or not np.any(mask)
-    ):
-        raise ValueError("Round 49 NumPy Gamma score input is invalid")
-    if not np.isfinite(prediction).all() or np.any(prediction <= 0.0):
-        raise ValueError("Round 49 NumPy Gamma prediction is invalid")
-    return float(np.mean(values[mask] / prediction[mask] + np.log(prediction[mask])))
+    return _gamma_score_for_arrays(*_severity_arrays(predicted_mean, target, condition))
 
 
 def fit_severity_multiplier(
@@ -860,18 +921,25 @@ def fit_severity_multiplier(
     Args:
         predicted_mean_bps: Conditional magnitude predictions in basis points.
         target_bps: Aligned realized magnitudes in basis points.
-        condition: Selection mask for the corresponding conditional population.
+        condition: Actual boolean mask for the corresponding conditional population.
 
     Returns:
         Frozen multiplier, score before calibration and score after calibration.
+
+    Raises:
+        ValueError: Evidence or resulting calibrated severity is invalid.
     """
-    prediction = np.asarray(predicted_mean_bps, dtype=np.float64)
-    target = np.asarray(target_bps, dtype=np.float64)
-    mask = np.asarray(condition, dtype=bool)
-    before = numpy_gamma_mean_score(prediction, target, mask)
-    optimum = float(np.mean(target[mask] / prediction[mask]))
-    multiplier = float(np.clip(optimum, *SEVERITY_MULTIPLIER_BOUNDS))
-    after = numpy_gamma_mean_score(multiplier * prediction, target, mask)
+    prediction, target, mask = _severity_arrays(
+        predicted_mean_bps, target_bps, condition
+    )
+    before = _gamma_score_for_arrays(prediction, target, mask)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        optimum = float(np.mean(target[mask] / prediction[mask]))
+        multiplier = float(np.clip(optimum, *SEVERITY_MULTIPLIER_BOUNDS))
+        calibrated = multiplier * prediction
+    if not np.all(np.isfinite(calibrated)) or np.any(calibrated <= 0.0):
+        raise ValueError("Round 49 calibrated severity is not representable")
+    after = _gamma_score_for_arrays(calibrated, target, mask)
     if after > before + 1e-12:
         multiplier, after = 1.0, before
     return multiplier, before, after
