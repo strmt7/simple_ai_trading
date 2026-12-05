@@ -62,13 +62,29 @@ class SequentialQSpec:
 
     @property
     def receptive_field(self) -> int:
+        """Compute the causal receptive field of the registered dilated encoder.
+
+        Returns:
+            Number of hourly observations spanned by the convolution stack.
+        """
         return 1 + (self.kernel_size - 1) * sum(self.dilations)
 
     @property
     def supervised_start(self) -> int:
+        """Locate the first fully supported causal output.
+
+        Returns:
+            Zero-based supervised start offset in hours.
+        """
         return self.receptive_field - 1
 
     def validate(self) -> None:
+        """Validate the retained sequential model and reward specification.
+
+        Raises:
+            ValueError: Model geometry, window, discount, costs or seed population
+                violate the frozen contract.
+        """
         if self.hidden_channels <= 0 or not self.dilations:
             raise ValueError("Round 54 model width and dilations must be positive")
         if self.kernel_size != 3:
@@ -110,6 +126,11 @@ class SequentialQArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained sequential model and reload evidence.
+
+        Returns:
+            A new dictionary of artifact fields.
+        """
         return asdict(self)
 
 
@@ -174,6 +195,17 @@ class DuelingDistributionalQTCN(nn.Module):
         )
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Predict ordered Q quantiles for every prior-position and action pair.
+
+        Args:
+            values: Batch-by-feature-by-time input tensor with configured channels.
+
+        Returns:
+            Batch-by-prior-position-by-action-by-quantile-by-time tensor.
+
+        Raises:
+            ValueError: Input rank or channel count is invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 54 model input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -214,6 +246,18 @@ def fit_reward_scale_bps(
     dataset: DistributionalDataset,
     training_mask: np.ndarray,
 ) -> float:
+    """Fit robust reward scale from the selected training role.
+
+    Args:
+        dataset: Retained distributional source with hourly signed utility.
+        training_mask: Timestamp mask selecting training rows.
+
+    Returns:
+        Scaled median absolute deviation with one-basis-point floor.
+
+    Raises:
+        ValueError: Selected returns or fitted scale are empty or nonfinite.
+    """
     selected = dataset.hourly_return_bps[training_mask].astype(np.float64).ravel()
     if selected.size == 0 or not np.isfinite(selected).all():
         raise ValueError("Round 54 reward scale input is empty or nonfinite")
@@ -228,7 +272,18 @@ def transition_reward_bps(
     hourly_return_bps: np.ndarray,
     one_way_cost_bps: float,
 ) -> np.ndarray:
-    """Return the full-information reward for every prior/action pair."""
+    """Return the full-information reward for every prior/action pair.
+
+    Args:
+        hourly_return_bps: Aligned hourly signed utility array in basis points.
+        one_way_cost_bps: Nonnegative one-way transition cost in basis points.
+
+    Returns:
+        Float64 reward array with prior-position and action axes appended.
+
+    Raises:
+        ValueError: Return or transition cost inputs are invalid.
+    """
 
     values = np.asarray(hourly_return_bps, dtype=np.float64)
     if values.ndim < 1 or not np.isfinite(values).all():
@@ -251,7 +306,21 @@ def quantile_huber_loss(
     *,
     kappa: float = 1.0,
 ) -> torch.Tensor:
-    """Pairwise quantile-regression Huber loss used by QR-DQN."""
+    """Pairwise quantile-regression Huber loss used by QR-DQN.
+
+    Args:
+        predictions: Batch-by-prior-position-by-action-by-quantile-by-time
+            predictions.
+        targets: Aligned distributional Bellman target tensor.
+        kappa: Positive Huber transition threshold.
+
+    Returns:
+        Scalar mean pairwise quantile Huber loss.
+
+    Raises:
+        ValueError: Tensor dimensions, quantile count or Huber threshold are
+            invalid.
+    """
 
     if predictions.shape != targets.shape or predictions.ndim != 5:
         raise ValueError("Round 54 quantile tensors have invalid dimensions")
@@ -289,7 +358,24 @@ def bellman_quantile_targets(
     normalized_one_way_cost: float,
     discount_factor: float,
 ) -> torch.Tensor:
-    """Build full-information double-Q targets for every transition action."""
+    """Build full-information double-Q targets for every transition action.
+
+    Args:
+        normalized_returns: Batch-by-time signed hourly utility after reward
+            normalization.
+        online_next_q: Next-step online Q tensor used to choose each action.
+        target_next_q: Aligned target-network Q tensor supplying selected
+            quantiles.
+        normalized_one_way_cost: Transition cost divided by the training reward
+            scale.
+        discount_factor: Future reward discount strictly between zero and one.
+
+    Returns:
+        Batch-by-prior-position-by-action-by-quantile-by-time target tensor.
+
+    Raises:
+        ValueError: Next-Q tensor dimensions or discount are invalid.
+    """
 
     expected = (
         normalized_returns.shape[0],
@@ -399,6 +485,18 @@ def sequential_q_preflight(
     compute_backend: str = "auto",
     spec: SequentialQSpec = DEFAULT_SPEC,
 ) -> tuple[object, dict[str, object]]:
+    """Run synthetic sequential Bellman forward and backward backend checks.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+        spec: Frozen sequential model and reward specification.
+
+    Returns:
+        Resolved Torch device and recorded synthetic preflight evidence.
+
+    Raises:
+        ValueError: Model specification is invalid.
+    """
     spec.validate()
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
@@ -785,7 +883,22 @@ def train_sequential_q_ensemble(
     spec: SequentialQSpec = DEFAULT_SPEC,
     progress: ProgressCallback | None = None,
 ) -> SequentialQEnsemble:
-    """Train three independently initialized distributional Bellman models."""
+    """Train three independently initialized distributional Bellman models.
+
+    Args:
+        dataset: Retained chronological source dataset.
+        model_dir: Directory for persisted per-seed model states.
+        compute_backend: Requested registered compute backend identifier.
+        spec: Frozen sequential model and reward specification.
+        progress: Optional callback receiving phase and progress mapping.
+
+    Returns:
+        Per-seed sequential Q forecasts, artifacts, scalers and backend
+        qualification evidence.
+
+    Raises:
+        ValueError: Specification or selected training data is invalid.
+    """
 
     spec.validate()
     training_mask = role_mask(dataset, "training")
@@ -843,6 +956,20 @@ def train_sequential_q_ensemble(
 
 
 def policy_score(seed_q_bps: np.ndarray, policy_id: str) -> np.ndarray:
+    """Select the registered scalar scoring view of Q quantiles.
+
+    Args:
+        seed_q_bps: Seed-by-time-by-symbol-by-prior-position-by-action-by-
+            quantile grid in basis points.
+        policy_id: Registered median or lower-tail scoring policy identifier.
+
+    Returns:
+        Float64 score grid without the quantile axis.
+
+    Raises:
+        ValueError: Q tensor dimensions are invalid.
+        KeyError: The policy is not registered.
+    """
     values = np.asarray(seed_q_bps, dtype=np.float64)
     if values.ndim != 6 or values.shape[-3:] != (
         len(ACTIONS),
@@ -862,6 +989,17 @@ def pairwise_seed_score_spearman(
     mask: np.ndarray,
     policy_id: str,
 ) -> float:
+    """Measure minimum pairwise seed score rank association.
+
+    Args:
+        seed_q_bps: Aligned per-seed sequential Q quantile grid.
+        mask: Timestamp selection mask for the compared role.
+        policy_id: Registered scalar scoring policy identifier.
+
+    Returns:
+        Minimum finite pairwise Spearman statistic, with undefined associations
+        treated as zero.
+    """
     scores = policy_score(seed_q_bps, policy_id)[:, mask]
     rows: list[float] = []
     for left in range(scores.shape[0]):
@@ -877,7 +1015,20 @@ def consensus_policy_actions(
     mask: np.ndarray,
     policy_id: str,
 ) -> tuple[np.ndarray, dict[str, object]]:
-    """Generate one deterministic stateful action ledger with all-seed consensus."""
+    """Generate one deterministic stateful action ledger with all-seed consensus.
+
+    Args:
+        seed_q_bps: Aligned per-seed Q quantiles in basis points.
+        mask: Nonempty contiguous timestamp selection mask.
+        policy_id: Registered scalar scoring policy identifier.
+
+    Returns:
+        Time-by-symbol int8 stateful position ledger and decision-agreement
+        metrics.
+
+    Raises:
+        ValueError: Q score grid or selected role is invalid.
+    """
 
     scores = policy_score(seed_q_bps, policy_id)
     if scores.shape[1] != mask.size or scores.shape[2] != len(SYMBOLS):
@@ -966,7 +1117,27 @@ def replay_consensus_actions(
     bootstrap_seed: int,
     spec: SequentialQSpec = DEFAULT_SPEC,
 ) -> SequentialReplay:
-    """Replay a fixed action ledger and force-close every terminal position."""
+    """Replay a fixed action ledger and force-close every terminal position.
+
+    Args:
+        dataset: Retained hourly source returns and clock.
+        actions: Time-by-symbol fixed position ledger.
+        mask: Nonempty contiguous timestamp selection mask.
+        policy_id: Label for the registered scoring policy.
+        role: Label for the retained chronological role.
+        scenario: Label for the repricing scenario.
+        one_way_cost_bps: One-way transition cost in basis points.
+        bootstrap_seed: Seed for the conditional replay bootstrap.
+        spec: Frozen sequential model and replay specification.
+
+    Returns:
+        Conditional position, transition, return and equity arrays with fixed-
+        ledger metrics.
+
+    Raises:
+        ValueError: Action or role alignment is invalid.
+        RuntimeError: Conditional portfolio returns are invalid.
+    """
 
     indexes = np.flatnonzero(mask)
     if actions.shape != dataset.hourly_return_bps.shape:

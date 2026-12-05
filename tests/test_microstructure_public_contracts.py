@@ -62,6 +62,7 @@ _PUBLIC_MODULES = (
     "stable_distributional_tcn_model",
     "joint_distributional_tcn_model",
     "cost_aware_utility_tcn_model",
+    "sequential_action_value_model",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)

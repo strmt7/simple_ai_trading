@@ -727,3 +727,6 @@ each candidate publication.
 
 **Share exact utility target and scaler admission.** Reuse the shared selected-row and scaler parameter admission for additive utility targets and normalization. Require actual finite return inputs and native aligned role masks, reject nonfinite float32 storage and preserve incomplete-target NaNs and their false action labels. Six ordinary synthetic utility target, scaler, normalized and label arrays match digest c1ded090195e5dbd1906a5c114847a43fe4848006c64ce971649b0755ea143e2.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-utility-target-and-scaler-admission)
+
+**Document sequential distributional action-value interfaces.** Document 15 more named sequential model, reward, quantile loss, Bellman target, training, scoring and conditional replay interfaces without executable AST changes. The maintained contract covers 435 named interfaces across 53 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-sequential-distributional-action-value-interfaces)
