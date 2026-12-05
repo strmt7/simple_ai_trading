@@ -63,6 +63,53 @@ def _predictive_dataset(rows: int = 12_000) -> TapeDepthForecastDataset:
     )
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("risk_level", True),
+        ("model_profile", None),
+        ("feature_set", 1),
+        ("seed", True),
+        ("seed", 2**31),
+        ("minimum_segment_rows", 128.5),
+        ("split_boundaries_ms", [1000, 2000, 3000]),
+        ("split_boundaries_ms", (1000.5, 2000, 3000)),
+    ],
+)
+def test_tape_depth_training_rejects_coercive_parameters(field, value) -> None:
+    dataset = _predictive_dataset(600)
+    kwargs = {"compute_backend": "cpu", "minimum_segment_rows": 128}
+    kwargs[field] = value
+    with pytest.raises(ValueError, match="native"):
+        train_tape_depth_forecaster(dataset, **kwargs)
+
+
+def test_tape_depth_training_requires_explicit_verified_source() -> None:
+    dataset = _predictive_dataset(600)
+    invalid = replace(dataset, source_evidence={"verified": 1})
+    with pytest.raises(ValueError, match="source evidence is not verified"):
+        train_tape_depth_forecaster(
+            invalid, compute_backend="cpu", minimum_segment_rows=128
+        )
+
+
+@pytest.mark.parametrize(
+    "field,transform",
+    [
+        ("decision_time_ms", lambda x: x.astype(np.float64)),
+        ("decision_time_ms", lambda x: x[::-1]),
+        ("target_exit_time_ms", lambda x: x.astype(np.float64)),
+        ("target_exit_time_ms", lambda x: x[:-1]),
+        ("target_exit_time_ms", lambda x: np.zeros_like(x)),
+    ],
+)
+def test_tape_depth_training_requires_exact_aligned_clocks(field, transform) -> None:
+    dataset = _predictive_dataset(600)
+    invalid = replace(dataset, **{field: transform(getattr(dataset, field))})
+    with pytest.raises(ValueError, match="decision clock|exit clocks"):
+        tape_model._purged_segments(invalid, minimum_segment_rows=128)
+
+
 @pytest.mark.parametrize("rows", [0, 5, 100])
 def test_tape_depth_prediction_fingerprint_preserves_exact_bytes(rows) -> None:
     times = np.arange(rows * 2, dtype=">i8")[::2]

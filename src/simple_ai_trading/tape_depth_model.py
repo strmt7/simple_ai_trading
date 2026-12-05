@@ -14,9 +14,17 @@ import lightgbm as lgb
 from lightgbm.basic import LightGBMError
 import numpy as np
 
-from .array_contract import _write_canonical_little_endian_array
+from .array_contract import (
+    _millisecond_vector,
+    _ordered_millisecond_clock,
+    _write_canonical_little_endian_array,
+)
 from .json_contract import canonical_json_text
-from .lightgbm_backend import lightgbm_backend_parameters
+from .lightgbm_backend import (
+    _MAXIMUM_LIGHTGBM_INT,
+    _MINIMUM_LIGHTGBM_INT,
+    lightgbm_backend_parameters,
+)
 from .microstructure_model import (
     _apply_platt_scaling,
     _auc,
@@ -315,16 +323,26 @@ def _purged_segments(
     split_boundaries_ms: tuple[int, int, int] | None = None,
 ) -> tuple[dict[str, np.ndarray], TapeDepthSplitEvidence]:
     rows = dataset.rows
-    minimum = int(minimum_segment_rows)
+    if type(minimum_segment_rows) is not int:
+        raise ValueError("minimum_segment_rows must be a native integer")
+    minimum = minimum_segment_rows
     if minimum < 128:
         raise ValueError("minimum_segment_rows must be at least 128")
     if rows < minimum * 4 + 16:
         raise ValueError("tape/depth dataset is too small for four purged segments")
-    times = np.asarray(dataset.decision_time_ms, dtype=np.int64)
+    times = _ordered_millisecond_clock(dataset.decision_time_ms, "tape/depth")
     if split_boundaries_ms is None:
         boundaries = (int(rows * 0.60), int(rows * 0.75), int(rows * 0.85))
     else:
-        requested = tuple(int(value) for value in split_boundaries_ms)
+        if (
+            type(split_boundaries_ms) is not tuple
+            or len(split_boundaries_ms) != 3
+            or any(type(value) is not int for value in split_boundaries_ms)
+        ):
+            raise ValueError(
+                "tape/depth split boundaries must be three native millisecond integers"
+            )
+        requested = split_boundaries_ms
         if not requested[0] < requested[1] < requested[2]:
             raise ValueError("tape/depth split boundaries must increase")
         boundaries = tuple(
@@ -341,7 +359,11 @@ def _purged_segments(
     tuning_raw = np.arange(boundaries[0], boundaries[1], dtype=np.int64)
     calibration_raw = np.arange(boundaries[1], boundaries[2], dtype=np.int64)
     evaluation = np.arange(boundaries[2], rows, dtype=np.int64)
-    exits = np.asarray(dataset.target_exit_time_ms, dtype=np.int64)
+    exits = _millisecond_vector(
+        dataset.target_exit_time_ms, "tape/depth label exit clocks are invalid"
+    )
+    if exits.shape != times.shape or np.any(exits <= times):
+        raise ValueError("tape/depth label exit clocks are invalid")
 
     def purge_before(indexes: np.ndarray, next_start: int) -> np.ndarray:
         return indexes[exits[indexes] < times[next_start]]
@@ -719,13 +741,24 @@ def train_tape_depth_forecaster(
             roles or model evidence differs.
     """
 
-    risk = str(risk_level).strip().lower()
+    if any(
+        type(value) is not str for value in (risk_level, model_profile, feature_set)
+    ):
+        raise ValueError("tape/depth training profiles must be native strings")
+    if (
+        type(seed) is not int
+        or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
+    ):
+        raise ValueError(
+            "tape/depth training seed must be a native signed 32-bit seed with derived seed space"
+        )
+    risk = risk_level.strip().lower()
     if risk not in _RISK_LEVELS:
         raise ValueError("risk_level must be conservative, regular, or aggressive")
-    profile = str(model_profile).strip().lower()
+    profile = model_profile.strip().lower()
     if profile not in _MODEL_PROFILES:
         raise ValueError("model_profile must be regularized, balanced, or expressive")
-    selected_feature_set = str(feature_set).strip().lower()
+    selected_feature_set = feature_set.strip().lower()
     if selected_feature_set not in _FEATURE_SETS:
         raise ValueError("feature_set must be core, tape_derived, cross_asset, or full")
     if (
@@ -734,7 +767,7 @@ def train_tape_depth_forecaster(
         or dataset.target_mode != TAPE_DEPTH_TARGET_MODE
     ):
         raise ValueError("tape/depth dataset contract is unsupported")
-    if not bool(dataset.source_evidence.get("verified")):
+    if dataset.source_evidence.get("verified") is not True:
         raise ValueError("tape/depth source evidence is not verified")
     segments, split = _purged_segments(
         dataset,

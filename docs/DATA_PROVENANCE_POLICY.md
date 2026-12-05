@@ -1000,6 +1000,8 @@ non-finite selected labels and empty eligible populations.
 
 **Stream canonical tape depth array evidence in bounded chunks.** Share the fixed little-endian named-array payload writer between tape datasets and evaluation batches, retaining the original shape header, C-order values and canonical NaN bit policy. A dedicated parity test covers contiguous, noncontiguous, mixed-endian, empty and NaN-bearing arrays across chunk boundaries. The predecessor passed the five public parity assertions. On 500,000 generated rows and 20 features, fingerprint 697ba965a643a914445130eb8bef8bbb9a8370b15b830c823c436922f1a7e4f9 is unchanged; six interleaved software-only samples reduce median time 79.023 to 43.681 ms and traced allocation peak 80,002,921 to 1,314,840 bytes. The scoped private contract check now covers 19 functions in two numeric boundary modules.
 
+**Validate native tape depth training profiles and purged clocks.** Reject coercive profile, seed, segment and split controls before model fitting; admit exact ordered decision times and aligned native label-exit clocks, and require explicitly verified source evidence. Ordinary synthetic held-forward replay and split evidence retain digest a64ee66a78ff7b1d9971cfd3178d71aab0151ee6bec8f2a5a9f4cd136579ee9e.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

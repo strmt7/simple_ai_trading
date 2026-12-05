@@ -11575,3 +11575,24 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `78db6932017250160f5482e309eeb5ebd18f31a8112b09b1d17eb840c6ead6c5` |
 | Wheel built from source distribution | `1f75ec6479b66cf4f3ef702cd64a8cf63e78b99a161b097157abe23e01d5c9c1` |
 | Synthetic bounded canonical stream timing and memory | `0d18a1c7a837046fddbfdc73ff510adcedf3af981cebf4e8e17f6fe857039550` |
+
+## Validate native tape depth training profiles and purged clocks
+
+Reject coercive profile, seed, segment and split controls before model fitting; admit exact ordered decision times and aligned native label-exit clocks, and require explicitly verified source evidence. Ordinary synthetic held-forward replay and split evidence retain digest a64ee66a78ff7b1d9971cfd3178d71aab0151ee6bec8f2a5a9f4cd136579ee9e.
+
+The prior source failed 14 of 14 selected regressions. Source passed
+all 138 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 122 supported cases without failures, skips or errors.
+All 20 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c7c61c1b2a29e562fbef71248a77c8f1b0412ba1ab3e8bd783d9f1105a5bc2be` |
+| Locked base JUnit | `e3cf11f714c94847c986cc6fc210c5f763f1cc3c9e22fc5d8f49f2aa6ef842ca` |
+| Installed base wheel JUnit | `b09381b61b09fe8c43ab3041aa8a8f308b947acdaf07c48b6e6d0774aaeeca6c` |
+| Prior-source regression JUnit | `8e6a799b8fc93d676ec879c8c67baf6ca46bf8e81314b551c688a6109631be37` |
+| Source distribution | `e3439bdc4ae265d677f4640c30a32c82f70f3052b242881a398e45067d8abdd6` |
+| Wheel built from source distribution | `e4d4124583931ff318fa57063d02ec542a83dbbb69b8b8a1d0e4fb0bcc521cb6` |
+| Synthetic tape training split and replay parity | `79b8e8c66309f55caa08310026b7293ee69de57a113f74ee0260a2a1484aa6e9` |
