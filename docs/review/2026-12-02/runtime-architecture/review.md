@@ -8864,3 +8864,30 @@ covers 169 named functions or methods across 24 modules.
 | Syntax inventory | `274753eaae1af168e65837fea3840b140c91b5aa16d6c500e0956a3e205fce5d` |
 | Local import inventory | `32b38762b12a5cfcb45b75d5eb9b75499d8dfdb577c2967cdaa74cce5102b35d` |
 | Public API documentation inventory | `f477f0925c11f1d264a9a45e17906913ca19facf41b4f5c71fe1bf963823c983` |
+
+## Admit exact action feature matrices
+
+Action-side feature construction admits actual unmasked finite real matrices
+with ordered feature identities and representable float32 values. A reusable
+immutable signed column index and shared mirror helper avoid repeated schema
+work without changing the feature schema hash. On synthetic 32-row inputs
+median runtime fell from 0.169 to 0.048 ms; the 10,000-row result was noisier
+and slightly slower (6.843 to 7.420 ms), with similar peak memory.
+Both output digests matched.
+
+The prior source failed 7 of 11 selected regressions. Source passed
+all 170 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 170 supported cases without failures, skips or errors.
+All 20 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a00f876203b6520ecd3017958b65f0293aebdf3a0f4dfe3f366a19c65df545f2` |
+| Locked base JUnit | `940c294020751a387ee4fb8a402eefe273882958674b4b2fcea91a342bb86e22` |
+| Installed base wheel JUnit | `9bd3a1032d20c6830f92b9d5ff543d38965d1ff1a0456d3e042a90bdd23706a8` |
+| Prior-source regression JUnit | `2adc85ca9717dd8dbb7ec64cb8b1f3a7493b524948ba51e7f5bcb8ede29debf1` |
+| Source distribution | `ad9a5527b8514c2e3420c8b74c8ed77d5dd5beb5f198d71da6b28b7f9b4de92f` |
+| Wheel built from source distribution | `172001f9f04bb2b4411cf9c817d348d7b512853e3bd0579d31810317053bf25e` |
+| Exact result and local cost comparison | `d42ad0b4737daa053fc092c6624d6f8311acf36f0fdd46c188657fbeb984f763` |

@@ -585,6 +585,9 @@ each input, paired output, identity and failure contract. Repeat
 maintained public function checks and exact non-docstring AST parity.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#complete-public-shared-action-model-and-feature-contracts)
 
+**Admit exact action feature matrices.** Action-side feature construction admits actual unmasked finite real matrices with ordered feature identities and representable float32 values. A reusable immutable signed column index and shared mirror helper avoid repeated schema work without changing the feature schema hash. On synthetic 32-row inputs median runtime fell from 0.169 to 0.048 ms; the 10,000-row result was noisier and slightly slower (6.843 to 7.420 ms), with similar peak memory. Both output digests matched.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-action-feature-matrices)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

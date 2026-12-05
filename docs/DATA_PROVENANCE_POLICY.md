@@ -830,6 +830,8 @@ results for unavailable comparison populations.
 Repeat ranked event mean and median with extreme finite values,
 non-finite selected labels and empty eligible populations.
 
+**Admit exact action feature matrices.** Action-side feature construction admits actual unmasked finite real matrices with ordered feature identities and representable float32 values. A reusable immutable signed column index and shared mirror helper avoid repeated schema work without changing the feature schema hash. On synthetic 32-row inputs median runtime fell from 0.169 to 0.048 ms; the 10,000-row result was noisier and slightly slower (6.843 to 7.420 ms), with similar peak memory. Both output digests matched.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

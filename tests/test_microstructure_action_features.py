@@ -61,3 +61,80 @@ def test_action_features_fail_closed_on_contract_or_numeric_drift() -> None:
     source[0, 0] = np.nan
     with pytest.raises(ValueError, match="source matrix"):
         build_action_conditional_features(source)
+
+
+@pytest.mark.parametrize(
+    "kind", ["bool", "str", "object", "list", "overflow", "masked", "empty", "vector"]
+)
+def test_action_feature_transforms_require_actual_finite_representable_source_matrix(
+    kind,
+):
+    source = np.ones((2, len(MICROSTRUCTURE_FEATURE_NAMES)))
+    malformed = {
+        "bool": source.astype(bool),
+        "str": source.astype(str),
+        "object": source.astype(object),
+        "list": source.tolist(),
+        "overflow": np.full_like(source, 1e100),
+        "masked": np.ma.array(source, mask=np.ones_like(source, dtype=bool)),
+        "empty": source[:0],
+        "vector": source[0],
+    }[kind]
+    for transform in (
+        build_action_conditional_features,
+        mirror_microstructure_direction,
+    ):
+        with pytest.raises(ValueError, match="source matrix"):
+            transform(malformed)
+
+
+def test_action_feature_transforms_require_actual_ordered_feature_names():
+    class _Name:
+        def __init__(self, value):
+            self.value = value
+
+        def __str__(self):
+            return self.value
+
+    source = np.ones((2, len(MICROSTRUCTURE_FEATURE_NAMES)))
+    invalid = (
+        tuple(_Name(name) for name in MICROSTRUCTURE_FEATURE_NAMES),
+        set(MICROSTRUCTURE_FEATURE_NAMES),
+        np.array(MICROSTRUCTURE_FEATURE_NAMES).reshape(1, -1),
+    )
+    for transform in (
+        build_action_conditional_features,
+        mirror_microstructure_direction,
+    ):
+        for names in invalid:
+            with pytest.raises(ValueError, match="source contract"):
+                transform(source, names)
+
+
+def test_action_canonicalization_preserves_valid_numeric_widths_and_source():
+    source = np.arange(3 * len(MICROSTRUCTURE_FEATURE_NAMES), dtype=np.uint16).reshape(
+        3, -1
+    )
+    original = source.copy()
+    batch = build_action_conditional_features(
+        source, list(MICROSTRUCTURE_FEATURE_NAMES)
+    )
+    baseline = build_action_conditional_features(source.astype(np.float32))
+    np.testing.assert_array_equal(batch.features, baseline.features)
+    np.testing.assert_array_equal(batch.action_side, baseline.action_side)
+    np.testing.assert_array_equal(
+        mirror_microstructure_direction(source, np.array(MICROSTRUCTURE_FEATURE_NAMES)),
+        baseline.features[1::2],
+    )
+    np.testing.assert_array_equal(source, original)
+
+
+def test_action_signed_column_registry_is_complete_and_immutable():
+    from simple_ai_trading.microstructure_action_features import (
+        _registered_signed_indexes,
+    )
+
+    indexes = _registered_signed_indexes(MICROSTRUCTURE_FEATURE_NAMES)
+    assert indexes.size > 0 and not indexes.flags.writeable
+    with pytest.raises(RuntimeError, match="signed contract"):
+        _registered_signed_indexes(())

@@ -76,6 +76,22 @@ _SUPPORTING_DEPTH_FEATURE = "log_supporting_l1_depth_quote"
 _OPPOSING_DEPTH_FEATURE = "log_opposing_l1_depth_quote"
 
 
+def _registered_signed_indexes(names: Sequence[str]) -> np.ndarray:
+    if not _SIGNED_FEATURES < set(names):
+        raise RuntimeError("action feature signed contract is incomplete")
+    indexes = np.asarray(
+        [index for index, name in enumerate(names) if name in _SIGNED_FEATURES],
+        dtype=np.int64,
+    )
+    indexes.flags.writeable = False
+    return indexes
+
+
+_SIGNED_INDEXES = _registered_signed_indexes(MICROSTRUCTURE_FEATURE_NAMES)
+_BID_INDEX = MICROSTRUCTURE_FEATURE_NAMES.index(_BID_DEPTH_FEATURE)
+_ASK_INDEX = MICROSTRUCTURE_FEATURE_NAMES.index(_ASK_DEPTH_FEATURE)
+
+
 def _canonical_feature_names() -> tuple[str, ...]:
     output: list[str] = []
     for name in MICROSTRUCTURE_FEATURE_NAMES:
@@ -146,20 +162,36 @@ def _validate_source_features(
     features: np.ndarray,
     feature_names: Sequence[str],
 ) -> np.ndarray:
-    names = tuple(str(value) for value in feature_names)
-    values = np.asarray(features, dtype=np.float32)
-    if names != MICROSTRUCTURE_FEATURE_NAMES:
+    if feature_names is not MICROSTRUCTURE_FEATURE_NAMES and (
+        isinstance(feature_names, (str, bytes))
+        or not isinstance(feature_names, (Sequence, np.ndarray))
+        or isinstance(feature_names, np.ndarray)
+        and feature_names.ndim != 1
+        or any(not isinstance(name, str) for name in feature_names)
+        or tuple(feature_names) != MICROSTRUCTURE_FEATURE_NAMES
+    ):
         raise ValueError("action feature source contract is unsupported")
-    if not _SIGNED_FEATURES < set(names):
-        raise RuntimeError("action feature signed contract is incomplete")
     if (
-        values.ndim != 2
-        or values.shape[0] <= 0
-        or values.shape[1] != len(names)
-        or not np.all(np.isfinite(values))
+        not isinstance(features, np.ndarray)
+        or features.ndim != 2
+        or features.shape[0] <= 0
+        or features.shape[1] != len(MICROSTRUCTURE_FEATURE_NAMES)
+        or features.dtype.kind not in "fiu"
+        or np.ma.isMaskedArray(features)
+        and np.any(np.ma.getmaskarray(features))
     ):
         raise ValueError("action feature source matrix is invalid")
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        values = np.asarray(features, dtype=np.float32)
+    if not np.all(np.isfinite(values)):
+        raise ValueError("action feature source matrix is invalid")
     return values
+
+
+def _mirror_feature_columns(values: np.ndarray, output: np.ndarray) -> None:
+    output[:, _SIGNED_INDEXES] *= -1.0
+    output[:, _BID_INDEX] = values[:, _ASK_INDEX]
+    output[:, _ASK_INDEX] = values[:, _BID_INDEX]
 
 
 def build_action_conditional_features(
@@ -184,16 +216,7 @@ def build_action_conditional_features(
     paired = np.empty((rows * 2, columns), dtype=np.float32)
     paired[0::2] = values
     paired[1::2] = values
-    names = tuple(str(value) for value in feature_names)
-    signed_indexes = np.asarray(
-        [index for index, name in enumerate(names) if name in _SIGNED_FEATURES],
-        dtype=np.int64,
-    )
-    paired[1::2, signed_indexes] *= -1.0
-    bid_index = names.index(_BID_DEPTH_FEATURE)
-    ask_index = names.index(_ASK_DEPTH_FEATURE)
-    paired[1::2, bid_index] = values[:, ask_index]
-    paired[1::2, ask_index] = values[:, bid_index]
+    _mirror_feature_columns(values, paired[1::2])
     action_side = np.tile(np.asarray([1, -1], dtype=np.int8), rows)
     return ActionConditionalFeatureBatch(
         schema_version=ACTION_FEATURE_SCHEMA_VERSION,
@@ -224,16 +247,7 @@ def mirror_microstructure_direction(
 
     values = _validate_source_features(features, feature_names)
     mirrored = np.array(values, dtype=np.float32, copy=True)
-    names = tuple(str(value) for value in feature_names)
-    signed_indexes = np.asarray(
-        [index for index, name in enumerate(names) if name in _SIGNED_FEATURES],
-        dtype=np.int64,
-    )
-    mirrored[:, signed_indexes] *= -1.0
-    bid_index = names.index(_BID_DEPTH_FEATURE)
-    ask_index = names.index(_ASK_DEPTH_FEATURE)
-    mirrored[:, bid_index] = values[:, ask_index]
-    mirrored[:, ask_index] = values[:, bid_index]
+    _mirror_feature_columns(values, mirrored)
     return mirrored
 
 
