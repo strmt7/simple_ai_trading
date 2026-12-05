@@ -6710,3 +6710,44 @@ No real provider or original evidence population was used.
 | Source distribution | `e3dadc3c455c2697da2695f9dbcf9dffbded80ceeeb86b6b512a51ea1341a785` |
 | Wheel built from source distribution | `02d21f42ac093ef8f295efaaef2ad31608daae22b9c8677ff9354ed376506794` |
 | Prior-source regression JUnit | `b2b9b04dd591d3e7a99c9d971765c1ac6684d771b283cb4e4291ef9e0a120f4f` |
+
+## Preserve normalized asset identities and deterministic universe order
+
+A symbol must originate from text containing an ASCII alphanumeric
+symbol, optionally separated by one slash or hyphen. Reject non-text
+objects, non-ASCII transformations and malformed separators instead
+of converting them into an apparently valid symbol. Existing valid
+uppercase, lowercase and base/quote shorthand retain their exact
+normalized identity. The
+[Binance Spot glossary](https://github.com/binance/binance-spot-api-docs/blob/master/faqs/spot_glossary.md)
+distinguishes the base and quote assets of a symbol; do not invent a
+different quote when normalizing a fallback.
+
+Preserve first-occurrence order for ordered inputs and use canonical
+lexical order for unordered sets. Mappings and binary values are
+not symbol collections. Normalize explicit fallback entries without
+substituting a different default pair for each malformed member.
+Equal-weight allocation consumes the normalized selected iterable
+directly, including comma-separated text. The supported major-asset
+and quote registries are unchanged; local identity normalization
+does not qualify an actual exchange symbol or account.
+
+## Asset identity candidate verification
+
+All 486 selected cases passed in source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 23 measured changed executable
+application lines had coverage. The prior implementation failed 13
+of 21 selected contract checks. The source distribution and rebuilt
+wheel matched 636 application modules. Tests cover valid major
+symbols, malformed text, non-text inputs, deterministic order,
+explicit fallback scope, allocation and fake archive/acquisition
+paths without invoking a real account or provider.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3233258034378d407692d6d36848cd551bd3e65137a0eefdfddc2ecf84d10d10` |
+| Locked JUnit | `bd48453a7c9576e7bea57fff283cbd9c56fb63a38351ac17947121dc1aae5857` |
+| Installed wheel JUnit | `51c65b2e230d52fa8ffd53996292b250ef053de8eeb68789bc0739e1fd81e54f` |
+| Source distribution | `b46975c9445c72df8d4956a33d0af2acdc0720ed1ce6c55cae0856f81d24e85d` |
+| Wheel built from source distribution | `d6c09fc914168d0f2b5f6a0893a54edfdfbcb45951fce7d64692a0f8a0822573` |
+| Prior-source regression JUnit | `cc921e0198df6683e76f7c45462aff4d5b194c74d25c39412db80fe403ba60cd` |

@@ -90,6 +90,8 @@ evidence when those families are selected.
   and excludes unavailable scores without changing finite ranking formulas.
 - [Candle interval clocks](review/2026-12-02/runtime-architecture/review.md#admit-exact-interval-scopes-and-gregorian-clock-boundaries)
   bind exact market scope and UTC elapsed or calendar boundaries.
+  [Asset identity](review/2026-12-02/runtime-architecture/review.md#preserve-normalized-asset-identities-and-deterministic-universe-order)
+  preserves normalized symbols and deterministic universe order.
 - [Standard model feature identity](review/2026-12-02/runtime-architecture/review.md#admit-exact-saved-feature-signatures-in-the-lightweight-contract)
   preserves ordered names and valid saved signatures while rejecting ambiguous
   window, threshold and version evidence.

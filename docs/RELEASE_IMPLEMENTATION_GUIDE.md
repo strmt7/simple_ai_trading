@@ -223,6 +223,11 @@ observed ordered endpoints, and empty aligned ranges against the
 selected market limits.
 [Interval verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-interval-scopes-and-gregorian-clock-boundaries)
 
+Asset identity accepts actual ASCII symbol text and preserves venue
+quote identity. Repeat malformed text, fallback resolution, ordered
+collections and deterministic unordered universe inputs before sizing.
+[Asset identity verification](review/2026-12-02/runtime-architecture/review.md#preserve-normalized-asset-identities-and-deterministic-universe-order)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

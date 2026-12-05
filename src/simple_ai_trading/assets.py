@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Iterable
+from collections.abc import Iterable, Mapping, Set
 
 DEFAULT_QUOTE_ASSET = "USDC"
 SUPPORTED_MAJOR_BASE_ASSETS = ("BTC", "ETH", "SOL")
@@ -33,23 +33,36 @@ _SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,30}$")
 
 
 def normalize_symbol(value: object, *, default: str = DEFAULT_SYMBOL) -> str:
-    """Normalize an exchange symbol to uppercase without slash or hyphen separators.
+    """Normalize an ASCII exchange symbol with at most one pair separator.
 
     Args:
-        value: Symbol or value to interpret as a symbol.
+        value: Symbol text; non-text and malformed inputs use the default.
         default: Literal value to use when the symbol format is invalid.
 
     Returns:
         The normalized symbol or the supplied default.
     """
 
-    candidate = str(value or "").strip().upper().replace("-", "").replace("/", "")
-    if not candidate or not _SYMBOL_RE.fullmatch(candidate):
+    if not isinstance(value, str):
+        return default
+    raw = value.strip()
+    if (
+        not raw
+        or not raw.isascii()
+        or raw.count("-") + raw.count("/") > 1
+        or raw[0] in "-/"
+        or raw[-1] in "-/"
+    ):
+        return default
+    candidate = raw.upper().replace("-", "").replace("/", "")
+    if not _SYMBOL_RE.fullmatch(candidate):
         return default
     return candidate
 
 
-def symbol_base_for_supported_quote(symbol: object, quote_asset: object | None = None) -> str:
+def symbol_base_for_supported_quote(
+    symbol: object, quote_asset: object | None = None
+) -> str:
     """Resolve the base asset of a symbol with a supported quote.
 
     Args:
@@ -74,7 +87,9 @@ def symbol_base_for_supported_quote(symbol: object, quote_asset: object | None =
     return ""
 
 
-def is_supported_major_symbol(symbol: object, quote_asset: object | None = None) -> bool:
+def is_supported_major_symbol(
+    symbol: object, quote_asset: object | None = None
+) -> bool:
     """Check whether a symbol is in the supported major-asset universe.
 
     Args:
@@ -89,7 +104,9 @@ def is_supported_major_symbol(symbol: object, quote_asset: object | None = None)
     return base in SUPPORTED_MAJOR_BASE_ASSETS
 
 
-def major_symbols_for_quote(quote_asset: object = DEFAULT_QUOTE_ASSET) -> tuple[str, ...]:
+def major_symbols_for_quote(
+    quote_asset: object = DEFAULT_QUOTE_ASSET,
+) -> tuple[str, ...]:
     """Look up the supported major pairs for a quote asset.
 
     Args:
@@ -103,40 +120,44 @@ def major_symbols_for_quote(quote_asset: object = DEFAULT_QUOTE_ASSET) -> tuple[
     return _MAJOR_SYMBOLS_BY_QUOTE.get(quote, DEFAULT_SYMBOLS)
 
 
-def normalize_symbols(values: object, *, default: Iterable[str] = DEFAULT_SYMBOLS) -> tuple[str, ...]:
-    """Normalize and deduplicate an ordered universe of symbols.
-
-    Args:
-        values: Iterable of symbols or a comma-separated string.
-        default: Iterable to use when no input symbol has a valid format.
-
-    Returns:
-        Uppercase symbols in first-occurrence order, or the normalized default.
-    """
-
+def _normalized_symbol_values(values: object) -> tuple[str, ...]:
     if isinstance(values, str):
-        raw_values: Iterable[object] = [part for part in values.split(",") if part.strip()]
-    elif isinstance(values, Iterable):
+        raw_values: Iterable[object] = values.split(",")
+    elif isinstance(values, Iterable) and not isinstance(
+        values, (Mapping, bytes, bytearray)
+    ):
         raw_values = values
     else:
-        raw_values = ()
-
+        return ()
     seen: set[str] = set()
     normalized: list[str] = []
     for value in raw_values:
         symbol = normalize_symbol(value, default="")
-        if not symbol or symbol in seen:
-            continue
-        seen.add(symbol)
-        normalized.append(symbol)
-
-    if not normalized:
-        for value in default:
-            symbol = normalize_symbol(value)
-            if symbol not in seen:
-                seen.add(symbol)
-                normalized.append(symbol)
+        if symbol and symbol not in seen:
+            seen.add(symbol)
+            normalized.append(symbol)
+    if isinstance(values, Set):
+        normalized.sort()
     return tuple(normalized)
+
+
+def normalize_symbols(
+    values: object, *, default: Iterable[str] = DEFAULT_SYMBOLS
+) -> tuple[str, ...]:
+    """Normalize and deduplicate a universe without inventing pair identities.
+
+    Args:
+        values: Ordered iterable of symbols or comma-separated text. Unordered
+            sets are normalized into canonical lexical order.
+        default: Fallback iterable when no input symbol has a valid format.
+            Invalid fallback entries are omitted.
+
+    Returns:
+        Unique uppercase symbols in first-occurrence or canonical set order,
+        or the normalized fallback. Mappings and binary values are not symbol
+        collections.
+    """
+    return _normalized_symbol_values(values) or _normalized_symbol_values(default)
 
 
 def default_leverage_for_risk_level(risk_level: object) -> float:
@@ -196,6 +217,8 @@ def safe_symbol_stem(symbol: str) -> str:
 
 @dataclass(frozen=True)
 class AssetAllocation:
+    """One normalized symbol and its fractional portfolio allocation."""
+
     symbol: str
     weight: float
 
@@ -212,11 +235,12 @@ def equal_weight_allocations(symbols: Iterable[str]) -> tuple[AssetAllocation, .
     """Allocate one equal portfolio share to each unique normalized symbol.
 
     Args:
-        symbols: Ordered symbols. Empty or invalid inputs use the default universe.
+        symbols: Ordered symbols, comma-separated text or an unordered set.
+            Empty or invalid inputs use the default universe.
 
     Returns:
         Ordered allocations with weights expressed as fractions of one.
     """
-    normalized = normalize_symbols(tuple(symbols))
+    normalized = normalize_symbols(symbols)
     weight = 1.0 / len(normalized) if normalized else 0.0
     return tuple(AssetAllocation(symbol=symbol, weight=weight) for symbol in normalized)

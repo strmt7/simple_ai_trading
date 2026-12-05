@@ -613,6 +613,10 @@ millisecond clocks, positive cadence and ordered observation boundaries.
 Do not treat an unknown market as USD-M futures or an invalid clock as
 an empty valid candle range.
 
+Asset normalization preserves the actual quote identity and deterministic
+universe membership. Invalid explicit fallback symbols cannot be converted
+into a different quote or satisfy a selected-market identity.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
