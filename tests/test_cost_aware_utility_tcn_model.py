@@ -422,3 +422,58 @@ def test_utility_ledger_requires_actual_contiguous_source_and_probability_eviden
     dataset.forward_return_bps[10] = np.nan
     with pytest.raises(ValueError, match="contiguous"):
         select_utility_trades(dataset, utility, bundle)
+
+
+def test_utility_losses_require_aligned_native_tensor_contracts():
+    values = torch.randn(
+        2, len(HORIZONS), 64, generator=torch.Generator().manual_seed(47)
+    )
+    targets = torch.zeros_like(values)
+    for first, second in (
+        (values.numpy(), targets),
+        (values, targets.numpy()),
+        (values, targets[:1]),
+        (values[:0], targets[:0]),
+        (values.to(torch.int64), targets),
+        (values, targets.to(torch.int64)),
+        (values, torch.empty_like(targets, device="meta")),
+    ):
+        with pytest.raises(ValueError):
+            pairwise_utility_rank_loss(first, second)
+        with pytest.raises(ValueError):
+            binary_logistic_loss(first, second)
+    with pytest.raises(ValueError):
+        pairwise_utility_rank_loss(values[0], targets[0])
+    for invalid in (True, 0, -1, 1.0, values.shape[-1]):
+        with pytest.raises(ValueError):
+            pairwise_utility_rank_loss(values, targets, offset=invalid)
+    labels = torch.zeros(2, len(HORIZONS), 2, 64)
+    quantiles = torch.zeros(2, len(HORIZONS), len(QUANTILES), 64)
+    peers = tuple((quantiles.clone(), values.clone(), labels.clone()) for _ in range(3))
+    for invalid in (
+        iter(peers),
+        peers[:2],
+        (peers[0][:2], *peers[1:]),
+        (list(peers[0]), *peers[1:]),
+        ((quantiles, values[:1], labels), *peers[1:]),
+        ((quantiles, values, labels[..., :1]), *peers[1:]),
+    ):
+        with pytest.raises(ValueError):
+            multitask_objective(invalid, targets, targets, labels, rank_weight=0.05)
+    for first, second, third in (
+        (targets[:1], targets, labels),
+        (targets, targets, labels[:1]),
+        (targets, targets, labels.to(torch.int64)),
+        (targets, targets, torch.empty_like(labels, device="meta")),
+        (targets, targets, labels.numpy()),
+    ):
+        with pytest.raises(ValueError):
+            multitask_objective(peers, first, second, third, rank_weight=0.05)
+    for invalid in (True, np.nan, np.inf, 1.0):
+        with pytest.raises(ValueError):
+            multitask_objective(peers, targets, targets, labels, rank_weight=invalid)
+    objective, components = multitask_objective(
+        peers, targets, targets, labels, rank_weight=0.05
+    )
+    assert torch.isfinite(objective)
+    assert components["utility_mse"].shape == (3,)

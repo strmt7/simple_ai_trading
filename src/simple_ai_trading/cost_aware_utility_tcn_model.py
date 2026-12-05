@@ -400,6 +400,21 @@ def action_labels(utility_bps: np.ndarray) -> np.ndarray:
     ).astype(np.float32)
 
 
+def _aligned_float_tensors(
+    prediction: torch.Tensor, target: torch.Tensor, *, rank: int | None = None
+) -> bool:
+    return (
+        isinstance(prediction, torch.Tensor)
+        and isinstance(target, torch.Tensor)
+        and prediction.shape == target.shape
+        and (rank is None or prediction.ndim == rank)
+        and prediction.numel() > 0
+        and prediction.is_floating_point()
+        and target.is_floating_point()
+        and prediction.device == target.device
+    )
+
+
 def pairwise_utility_rank_loss(
     prediction: torch.Tensor,
     target: torch.Tensor,
@@ -417,11 +432,12 @@ def pairwise_utility_rank_loss(
         Scalar mean logistic ranking loss over nontied pairs.
 
     Raises:
-        ValueError: Tensor dimensions or the pair offset are invalid.
+        ValueError: Tensor axes, floating dtypes, devices or the native pair
+            offset are invalid.
     """
-    if prediction.shape != target.shape or prediction.ndim != 3:
+    if not _aligned_float_tensors(prediction, target, rank=3):
         raise ValueError("Round 47 pairwise tensors have invalid dimensions")
-    if offset <= 0 or prediction.shape[-1] <= offset:
+    if type(offset) is not int or offset <= 0 or prediction.shape[-1] <= offset:
         raise ValueError("Round 47 pairwise offset is invalid")
     prediction_delta = prediction[..., :-offset] - prediction[..., offset:]
     target_delta = target[..., :-offset] - target[..., offset:]
@@ -446,10 +462,10 @@ def binary_logistic_loss(logits: torch.Tensor, labels: torch.Tensor) -> torch.Te
         Scalar mean binary logistic loss.
 
     Raises:
-        ValueError: Logit and label shapes differ.
+        ValueError: Logit and label shapes, floating dtypes or devices differ.
     """
 
-    if logits.shape != labels.shape:
+    if not _aligned_float_tensors(logits, labels):
         raise ValueError("Round 47 logistic tensors have incompatible dimensions")
     return (
         torch.clamp(logits, min=0.0)
@@ -496,8 +512,30 @@ def multitask_objective(
         ValueError: Peer count, rank weight or component tensor contract is
             invalid.
     """
-    if len(peer_outputs) != len(SEEDS) or rank_weight not in (0.0, RANK_WEIGHT):
-        raise ValueError("Round 47 multitask candidate contract is invalid")
+    label = "Round 47 multitask candidate contract is invalid"
+    if (
+        not isinstance(peer_outputs, Sequence)
+        or len(peer_outputs) != len(SEEDS)
+        or type(rank_weight) not in (int, float)
+        or rank_weight not in (0.0, RANK_WEIGHT)
+        or not _aligned_float_tensors(quantile_targets, utility_targets, rank=3)
+        or quantile_targets.shape[1] != len(HORIZONS)
+        or not isinstance(labels, torch.Tensor)
+        or labels.shape
+        != (quantile_targets.shape[0], len(HORIZONS), 2, quantile_targets.shape[-1])
+        or not labels.is_floating_point()
+        or labels.device != utility_targets.device
+    ):
+        raise ValueError(label)
+    peer_outputs = tuple(peer_outputs)
+    for output in peer_outputs:
+        if (
+            not isinstance(output, tuple)
+            or len(output) != 3
+            or not _aligned_float_tensors(output[1], utility_targets, rank=3)
+            or not _aligned_float_tensors(output[2], labels, rank=4)
+        ):
+            raise ValueError(label)
     pinball = torch.stack(
         [
             pinball_components(output[0], quantile_targets).mean()

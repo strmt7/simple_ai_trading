@@ -11002,3 +11002,24 @@ All 43 changed executable application lines had coverage, and all
 | Source distribution | `f6f30a8160622ab644d0d480d1fcd4aae58228fda921a57407190de46d597278` |
 | Wheel built from source distribution | `5972c1537df4be0a311b73021f06bbd7f015c862f86d2d5f6b7b4af01a9bd281` |
 | Exact ordinary CPU peer and EMA parity | `af008e086183b0dd9eefab793da6ce3567f0b32ccc87c50b5a8919aa5d50dd61` |
+
+## Require aligned floating tensors before utility loss arithmetic
+
+Validate actual nonempty aligned floating utility, logistic, ranking, quantile and action-label tensors and their devices before implicit broadcasting; require the native registered rank weight and offset. Keep the original losses, reductions and gradients without new device synchronization. Ordinary CPU control and ranked objective, component and gradient outputs match digest aa5d0b32ab4fd251a495fb080408d4d1fd6be5afc58551e326b9ab85572ef534.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 267 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 12 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d77f87edf92dd31327a18ab780c8820930345cdc0fff138488e38ecd9b8b2b53` |
+| Locked base JUnit | `441de41790390661cb979bd5d15bc1f1ad6362059b20dffaffcba8a06cfce50f` |
+| Installed base wheel JUnit | `12f60a48363261f7130819e18e17d41f8748814bc1464908d44120f008077f89` |
+| Prior-source regression JUnit | `193e1aa558221f51d3ef1b3276223c9bf9580033c7dab6eff8b1b994bb524bd4` |
+| Source distribution | `5db293bb20a8e0498ae75076b2d97718fd79d8b0dbfe09fae3eb10cf81c0e437` |
+| Wheel built from source distribution | `15f2f96fc70bcc0576fe39280752c6cc6a1f9fb0eb127ba1114270081cbb35e4` |
+| Exact ordinary CPU objective parity | `77b0ef0d0b0dc4f7a170f08a7e294b5613df2314e5790e5631dd14de93cb8112` |

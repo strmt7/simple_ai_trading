@@ -646,6 +646,7 @@ def test_shared_pinball_preserves_nonzero_losses_and_rejects_broadcasting():
             (predictions, targets.to(torch.int64)),
             (predictions.detach().numpy(), targets),
             (predictions, targets.numpy()),
+            (predictions, torch.empty_like(targets, device="meta")),
         ):
             with pytest.raises(ValueError):
                 loss(forecast, target)

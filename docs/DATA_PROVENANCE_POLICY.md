@@ -966,6 +966,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact peer consistency and validate EMA updates.** Use one standardized peer consistency calculation across stable and utility families, enforce actual aligned floating tensor metadata and finite native epsilon, and validate every distinct EMA parameter pair before mutation. Preserve the successful update law and reject malformed WaveBound epsilon. Ordinary CPU peer components, gradients, bounded losses and EMA state match digest c05fc55354edd70b4435cec7defcdca8d1d1b9236ec623e7f5915638ff612834.
 
+**Require aligned floating tensors before utility loss arithmetic.** Validate actual nonempty aligned floating utility, logistic, ranking, quantile and action-label tensors and their devices before implicit broadcasting; require the native registered rank weight and offset. Keep the original losses, reductions and gradients without new device synchronization. Ordinary CPU control and ranked objective, component and gradient outputs match digest aa5d0b32ab4fd251a495fb080408d4d1fd6be5afc58551e326b9ab85572ef534.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

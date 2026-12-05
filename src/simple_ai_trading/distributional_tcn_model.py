@@ -798,6 +798,7 @@ def _pinball_loss_values(
         or targets.shape != (predictions.shape[0], horizons, predictions.shape[-1])
         or not predictions.is_floating_point()
         or not targets.is_floating_point()
+        or predictions.device != targets.device
     ):
         raise ValueError(label)
     quantiles = torch.tensor(
