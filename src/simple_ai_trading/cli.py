@@ -11,7 +11,6 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from datetime import date, datetime, timedelta, timezone
 import hashlib
-import importlib.util
 from itertools import product
 import json
 import math
@@ -4216,16 +4215,22 @@ def command_doctor(args: argparse.Namespace) -> int:
 
 
 def command_audit(args: argparse.Namespace) -> int:
-    from .audit import build_audit_report, render_audit_report
+    """Audit local market data and a model through the legacy adapters.
 
-    runtime = load_runtime()
-    strategy = load_strategy()
-    candles = _load_rows_for_command(args.input, label="Audit data load failed")
-    if candles is None:
-        return 2
-    report = build_audit_report(candles, runtime, strategy, model_path=Path(args.model))
-    print(render_audit_report(report))
-    return 0 if report.ok else 2
+    Args:
+        args: Parsed candle input and model artifact paths.
+
+    Returns:
+        Zero when all blocking checks pass, or two when readiness is unavailable.
+    """
+    from .audit_cli import command_audit as audit
+
+    return audit(
+        args,
+        runtime_loader=load_runtime,
+        strategy_loader=load_strategy,
+        candle_loader=_load_rows_for_command,
+    )
 
 
 def command_risk(args: argparse.Namespace) -> int:
@@ -7427,84 +7432,22 @@ def command_archive_sync(args: argparse.Namespace) -> int:
     )
 
 def command_microstructure_capture(args: argparse.Namespace) -> int:
-    raw_symbols = str(getattr(args, "symbols", "") or "")
-    symbols = tuple(
-        item.strip().upper() for item in raw_symbols.split(",") if item.strip()
+    """Capture and catalogue public microstructure evidence through legacy adapters.
+
+    Args:
+        args: Parsed symbol selection, duration, storage and conversion options.
+
+    Returns:
+        Zero for a passing capture and catalog registration, otherwise two.
+    """
+    from .microstructure_capture_cli import command_microstructure_capture as capture
+
+    return capture(
+        args,
+        runtime_loader=load_runtime,
+        capture_loader=capture_binance_futures_microstructure,
+        store_factory=MarketDataStore,
     )
-    if not symbols:
-        symbols = tuple(load_runtime().symbols)
-    convert = bool(getattr(args, "convert", True))
-    json_mode = bool(getattr(args, "json", False))
-    if convert and importlib.util.find_spec("hftbacktest") is None:
-        if sys.version_info >= (3, 14):
-            message = (
-                "Locked HftBacktest conversion supports Python 3.11 through 3.13. "
-                "Use --no-convert to capture raw data on this interpreter."
-            )
-        else:
-            message = (
-                "microstructure-capture requires the microstructure extra: "
-                "python -m pip install -e .[microstructure]"
-            )
-        print(message, file=sys.stderr)
-        return 2
-    try:
-
-        def progress(completed: float, total: float) -> None:
-            if not json_mode:
-                print(
-                    f"microstructure-capture stream: {completed:.0f}/{total:.0f}s",
-                    flush=True,
-                )
-
-        result = capture_binance_futures_microstructure(
-            symbols,
-            duration_seconds=float(getattr(args, "seconds", 60.0)),
-            output_root=str(getattr(args, "output_root", "data/microstructure")),
-            timeout_seconds=float(getattr(args, "timeout", 10.0)),
-            convert=convert,
-            progress=progress,
-        )
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f"microstructure-capture failed: {exc}", file=sys.stderr)
-        return 2
-    catalog_changes = 0
-    try:
-        with MarketDataStore(
-            str(getattr(args, "db", "data/market_data.sqlite"))
-        ) as store:
-            catalog_changes = store.record_microstructure_capture(result.asdict())
-    except (OSError, ValueError) as exc:
-        print(
-            f"microstructure-capture catalog registration failed: {exc}",
-            file=sys.stderr,
-        )
-        return 2
-    payload = result.asdict()
-    payload["catalog_changes"] = int(catalog_changes)
-    payload["catalog_db"] = str(getattr(args, "db", "data/market_data.sqlite"))
-    if json_mode:
-        print(json.dumps(payload, indent=2, sort_keys=True))
-    else:
-        print(
-            "microstructure-capture: "
-            f"status={result.status} capture_id={result.capture_id} "
-            f"symbols={len(result.evidence)} catalog_changes={catalog_changes}"
-        )
-        for item in result.evidence:
-            print(
-                f"  {item.symbol}: raw_messages={item.raw_messages} depth_messages={item.depth_messages} "
-                f"trades={item.trade_messages} bbo={item.book_ticker_messages} "
-                f"gaps={item.sequence_gap_count} invalid={item.invalid_event_count} "
-                f"normalized_rows={item.normalized_rows} replay={item.replay_smoke_passed}"
-            )
-            if item.error:
-                print(f"    error={item.error}", file=sys.stderr)
-        if result.errors:
-            for error in result.errors:
-                print(f"warning: {error}", file=sys.stderr)
-        print(f"manifest={result.manifest_path}")
-    return 0 if result.status == "pass" else 2
 
 
 async def _run_impact_capture_with_progress(

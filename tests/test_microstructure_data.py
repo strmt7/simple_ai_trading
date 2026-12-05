@@ -475,3 +475,151 @@ def test_prepare_hftbacktest_input_maps_real_aggregate_trade_schema(
     assert payload["data"]["t"] == 10
     assert payload["data"]["X"] == "MARKET"
     assert payload["data"]["q"] == "0.06"
+
+
+@pytest.mark.parametrize(
+    ("changes", "diagnostic"),
+    [
+        ({"duration_seconds": float("nan")}, "duration_seconds"),
+        ({"duration_seconds": True}, "duration_seconds"),
+        ({"timeout_seconds": float("inf")}, "timeout_seconds"),
+        ({"timeout_seconds": float("nan")}, "timeout_seconds"),
+        ({"timeout_seconds": 0}, "timeout_seconds"),
+        ({"timeout_seconds": -1}, "timeout_seconds"),
+        ({"timeout_seconds": True}, "timeout_seconds"),
+        ({"timeout_seconds": 1e100}, "timeout_seconds"),
+        ({"symbols": ("!",)}, "unsupported futures microstructure symbol"),
+        ({"symbols": ()}, "at least one"),
+    ],
+)
+def test_capture_validates_scope_before_creating_storage(
+    tmp_path: Path, monkeypatch, changes, diagnostic
+) -> None:
+    def unexpected():
+        raise AssertionError("invalid capture constructed an HTTP session")
+
+    monkeypatch.setattr(microstructure.requests, "Session", unexpected)
+    output = tmp_path / "capture"
+    kwargs = {
+        "symbols": ("BTCUSDT",),
+        "duration_seconds": 1.0,
+        "output_root": output,
+        "convert": False,
+    } | changes
+    with pytest.raises(ValueError, match=diagnostic):
+        microstructure.capture_binance_futures_microstructure(**kwargs)
+    assert not output.exists()
+
+
+def test_capture_cleanup_retains_failures_and_closes_all_resources(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    events = []
+
+    def failure(*args, **kwargs):
+        raise OSError("snapshot unavailable")
+
+    class Writer:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        def write(self, _message):
+            raise OSError("drain write unavailable")
+
+        def close(self):
+            events.append(f"close:{self.symbol}")
+            if self.symbol == "BTCUSDT":
+                raise OSError("close unavailable")
+
+    class Thread:
+        def __init__(self, *, target, kwargs, name, daemon):
+            self.kwargs = kwargs
+            self.name = name
+
+        def start(self):
+            self.kwargs["ready"].set()
+            if self.name == "microstructure-public":
+                self.kwargs["output"].put(
+                    microstructure._StreamEnvelope(
+                        "public", 100, '{"s":"BTCUSDT","e":"ignored"}'
+                    )
+                )
+
+        def join(self, timeout):
+            events.append(f"join:{self.name}")
+
+        def is_alive(self):
+            return False
+
+    def session_close():
+        events.append("session_close")
+        raise OSError("session close unavailable")
+
+    monkeypatch.setattr(
+        microstructure.requests, "Session", lambda: SimpleNamespace(close=session_close)
+    )
+    monkeypatch.setattr(
+        microstructure,
+        "probe_binance_futures_clock",
+        lambda **kwargs: microstructure.ClockSyncEvidence(0, 1, 1, 5, 1),
+    )
+    monkeypatch.setattr(
+        microstructure,
+        "_fetch_exchange_filters",
+        lambda *args, **kwargs: {"BTCUSDT": (0.1, 0.001), "ETHUSDT": (0.1, 0.001)},
+    )
+    monkeypatch.setattr(microstructure, "_fetch_depth_snapshot", failure)
+    monkeypatch.setattr(
+        microstructure.gzip,
+        "open",
+        lambda path, *args, **kwargs: Writer(path.name.split(".")[0].upper()),
+    )
+    monkeypatch.setattr(microstructure.threading, "Thread", Thread)
+    result = microstructure.capture_binance_futures_microstructure(
+        ("BTCUSDT", "ETHUSDT"),
+        duration_seconds=1,
+        output_root=tmp_path,
+        convert=False,
+        capture_id="synthetic",
+    )
+    assert result.status == "fail"
+    assert events == [
+        "join:microstructure-public",
+        "join:microstructure-market",
+        "close:BTCUSDT",
+        "close:ETHUSDT",
+        "session_close",
+    ]
+    assert any(
+        error.startswith("capture:OSError:snapshot unavailable")
+        for error in result.errors
+    )
+    assert any(
+        error.startswith("drain:OSError:drain write unavailable")
+        for error in result.errors
+    )
+    assert any(
+        error.startswith("writer_close:BTCUSDT:OSError:close unavailable")
+        for error in result.errors
+    )
+    assert any(
+        error.startswith("session_close:OSError:session close unavailable")
+        for error in result.errors
+    )
+    assert (
+        json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))
+        == result.asdict()
+    )
+
+
+def test_capture_manifest_publication_retains_previous_bytes_on_invalid_json(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "manifest.json"
+    path.write_bytes(b'{"original":true}\n')
+    with pytest.raises(ValueError):
+        microstructure._write_json(path, {"value": float("nan")})
+    assert path.read_bytes() == b'{"original":true}\n'
+    assert list(tmp_path.iterdir()) == [path]

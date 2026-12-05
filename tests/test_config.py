@@ -568,3 +568,22 @@ def test_runtime_and_strategy_configs_coerce_nonfinite_and_string_values(tmp_pat
     loaded = load_strategy()
     assert loaded.risk_per_trade == 0.003
     assert loaded.signal_threshold == 0.66
+
+
+@pytest.mark.parametrize("content", ["[]", "{", "null"])
+def test_strict_strategy_read_preserves_invalid_saved_object(
+    tmp_path: Path, monkeypatch, content: str
+) -> None:
+    from simple_ai_trading.config import OperatorConfigurationError
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert load_strategy(strict=True) == StrategyConfig()
+    path = config_paths()["strategy"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    assert load_strategy() == StrategyConfig()
+    with pytest.raises(
+        OperatorConfigurationError, match="Local configuration is unavailable"
+    ):
+        load_strategy(strict=True)
+    assert path.read_text(encoding="utf-8") == content

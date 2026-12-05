@@ -54,6 +54,8 @@ _LEGACY_HANDLER_MODULES = {
     "command_close": "autonomous_operator_cli",
     "command_positions": "autonomous_operator_cli",
     "command_reconcile": "reconciliation_cli",
+    "command_audit": "audit_cli",
+    "command_microstructure_capture": "microstructure_capture_cli",
     "command_risk": "risk_workflows",
     "command_status": "operator_status_cli",
     "command_shell": "shell",

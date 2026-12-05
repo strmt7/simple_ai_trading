@@ -1,5 +1,9 @@
 ﻿from __future__ import annotations
 
+from dataclasses import replace
+from datetime import datetime, timezone
+import math
+
 import pytest
 
 from simple_ai_trading.api import Candle
@@ -71,7 +75,7 @@ def test_audit_report_good_path_and_render(tmp_path) -> None:
 
     report = build_audit_report(
         candles,
-        RuntimeConfig(),
+        RuntimeConfig(interval="1m"),
         strategy,
         model_path=path,
     )
@@ -86,7 +90,9 @@ def test_audit_report_good_path_and_render(tmp_path) -> None:
     assert "[ok] model artifact" in rendered
     assert "threshold=0.610" in rendered
 
-    no_model_report = build_audit_report(candles, RuntimeConfig(), strategy, model_path=None)
+    no_model_report = build_audit_report(
+        candles, RuntimeConfig(interval="1m"), strategy, model_path=None
+    )
     assert no_model_report.ok is True
 
     short_report = build_audit_report(_candles(5), RuntimeConfig(), strategy, model_path=None)
@@ -141,3 +147,167 @@ def test_audit_report_marks_incompatible_model_as_fix(tmp_path) -> None:
 
     assert report.ok is False
     assert any(check.label == "model artifact" and check.status == "fix" for check in report.checks)
+
+
+def test_audit_reuses_full_rows_for_independent_tail_comparison(monkeypatch) -> None:
+    import simple_ai_trading.audit as audit
+
+    original = audit.make_rows
+    lengths = []
+
+    def record(candles, *args, **kwargs):
+        lengths.append(len(candles))
+        return original(candles, *args, **kwargs)
+
+    monkeypatch.setattr(audit, "make_rows", record)
+    report = build_audit_report(
+        _candles(300), RuntimeConfig(interval="1m"), StrategyConfig()
+    )
+    assert report.ok
+    assert report.max_feature_delta == pytest.approx(0.0)
+    assert lengths == [300, 160]
+
+
+def test_audit_uses_selected_cadence_instead_of_dominant_observation() -> None:
+    candles = _candles(280)[::2]
+    report = build_audit_report(candles, RuntimeConfig(interval="1m"), StrategyConfig())
+    assert report.gap_count == len(candles) - 1
+    assert any(
+        check.label == "time gaps" and check.status == "warn" for check in report.checks
+    )
+
+    mismatched = build_audit_report(
+        _candles(), RuntimeConfig(interval="15m"), StrategyConfig()
+    )
+    assert not mismatched.ok
+    assert any(
+        check.label == "candle cadence" and check.status == "fix"
+        for check in mismatched.checks
+    )
+
+
+def test_audit_monthly_cadence_uses_utc_calendar() -> None:
+    def epoch(month):
+        return int(datetime(2024, month, 1, tzinfo=timezone.utc).timestamp()) * 1000
+
+    candles = [
+        replace(_candles(1)[0], open_time=epoch(month), close_time=epoch(month + 1) - 1)
+        for month in (1, 2, 4, 5)
+    ]
+    report = build_audit_report(candles, RuntimeConfig(interval="1M"), StrategyConfig())
+    assert report.gap_count == 1
+
+
+@pytest.mark.parametrize("nonfinite", [math.nan, math.inf, -math.inf])
+def test_audit_nonfinite_features_are_blocking(monkeypatch, nonfinite) -> None:
+    import simple_ai_trading.audit as audit
+
+    original = audit.make_rows
+
+    def corrupt(candles, *args, **kwargs):
+        rows = original(candles, *args, **kwargs)
+        rows[-1] = replace(rows[-1], features=(nonfinite, *rows[-1].features[1:]))
+        return rows
+
+    monkeypatch.setattr(audit, "make_rows", corrupt)
+    report = build_audit_report(
+        _candles(220), RuntimeConfig(interval="1m"), StrategyConfig()
+    )
+    assert not report.ok
+    assert report.max_feature_delta is None
+    assert any(
+        check.label == "feature stability" and check.status == "fix"
+        for check in report.checks
+    )
+
+
+def test_audit_invalid_interval_is_blocking() -> None:
+    report = build_audit_report(
+        _candles(),
+        RuntimeConfig(interval="1s", market_type="futures"),
+        StrategyConfig(),
+    )
+    assert not report.ok
+    assert any(
+        check.label == "configured interval" and check.status == "fix"
+        for check in report.checks
+    )
+
+
+def test_audit_requires_a_distinct_tail_for_stability() -> None:
+    report = build_audit_report(
+        _candles(140), RuntimeConfig(interval="1m"), StrategyConfig()
+    )
+    assert report.ok
+    assert report.max_feature_delta is None
+    assert any(
+        check.label == "feature stability" and check.status == "warn"
+        for check in report.checks
+    )
+
+
+def test_audit_tail_only_nonfinite_delta_is_blocking(monkeypatch) -> None:
+    import simple_ai_trading.audit as audit
+
+    original = audit.make_rows
+
+    def corrupt(candles, *args, **kwargs):
+        rows = original(candles, *args, **kwargs)
+        if len(candles) < 220:
+            rows[-1] = replace(rows[-1], features=(math.nan, *rows[-1].features[1:]))
+        return rows
+
+    monkeypatch.setattr(audit, "make_rows", corrupt)
+    report = build_audit_report(
+        _candles(220), RuntimeConfig(interval="1m"), StrategyConfig()
+    )
+    assert not report.ok
+    assert report.max_feature_delta is None
+    assert any(
+        check.label == "feature stability" and check.status == "fix"
+        for check in report.checks
+    )
+
+
+def test_default_local_audit_loader_requires_volume_and_reports_unavailable_input(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    import argparse
+    import json
+
+    from simple_ai_trading.audit_cli import command_audit
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = tmp_path / "candles.json"
+    args = argparse.Namespace(
+        input=str(path), model=str(tmp_path / "missing-model.json")
+    )
+    assert command_audit(args) == 2
+    assert "Audit data load failed" in capsys.readouterr().err
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "open_time": 0,
+                    "close_time": 59999,
+                    "open": 1,
+                    "high": 1,
+                    "low": 1,
+                    "close": 1,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert command_audit(args) == 2
+    captured = capsys.readouterr()
+    assert "[fix] raw candles: 0" in captured.out
+    assert captured.err == ""
+    path.write_text("{}", encoding="utf-8")
+    assert command_audit(args) == 2
+    assert "Audit data load failed" in capsys.readouterr().err
+    path.write_text("[]", encoding="utf-8")
+    assert command_audit(args) == 2
+    captured = capsys.readouterr()
+    assert "[fix] raw candles" in captured.out
+    assert captured.err == ""

@@ -20,14 +20,16 @@ from typing import Callable, Mapping, Sequence
 
 import requests
 
-from .assets import is_supported_major_symbol, normalize_symbol
 from .microstructure_normalization import TimedNormalization, normalize_capture
 from .microstructure_validation import (
     depth_update_ids as _depth_update_ids,
     positive_native_integer as _positive_native_integer,
     nonnegative_native_integer,
+    normalize_capture_symbols,
+    validate_capture_window,
     validate_price_levels as _validate_price_levels,
 )
+from .storage import write_json_atomic
 
 
 BINANCE_FUTURES_REST_URL = "https://fapi.binance.com"
@@ -37,7 +39,6 @@ MICROSTRUCTURE_SCHEMA_VERSION = "binance-usdm-l2-v4"
 MAX_LATENCY_SAMPLES = 100_000
 _STREAM_REORDER_WINDOW_NS = 20_000_000
 _STREAM_QUEUE_CAPACITY = 32_768
-_MAX_CAPTURE_DURATION_SECONDS = 23 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -234,12 +235,7 @@ def _sha256(path: Path) -> str:
 
 
 def _write_json(path: Path, payload: Mapping[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    temporary.replace(path)
+    write_json_atomic(path, dict(payload), indent=2, sort_keys=True, allow_nan=False)
 
 
 def _percentile(values: Sequence[float], probability: float) -> float | None:
@@ -327,19 +323,6 @@ def probe_binance_futures_clock(
         samples=len(measurements),
         measured_at_ms=wall_end_ns // 1_000_000,
     )
-
-
-def _normalize_symbols(symbols: Sequence[str]) -> tuple[str, ...]:
-    output: list[str] = []
-    for value in symbols:
-        symbol = normalize_symbol(value)
-        if not is_supported_major_symbol(symbol):
-            raise ValueError(f"unsupported futures microstructure symbol: {symbol}")
-        if symbol not in output:
-            output.append(symbol)
-    if not output:
-        raise ValueError("at least one BTC, ETH, or SOL USDC/USDT symbol is required")
-    return tuple(output)
 
 
 def _exchange_filters(
@@ -778,21 +761,33 @@ def capture_binance_futures_microstructure(
     capture_id: str | None = None,
     progress: Callable[[float, float], None] | None = None,
 ) -> MicrostructureCaptureResult:
-    """Capture public L2/trade/BBO events with source and replay diagnostics."""
+    """Capture public L2, trade and BBO events with replay diagnostics.
 
+    Args:
+        symbols: Supported BTC, ETH and SOL USD-M symbols.
+        duration_seconds: Requested streaming duration, in seconds.
+        output_root: Directory in which to create an immutable capture.
+        rest_url: Public REST base URL for clock, filters and snapshots.
+        stream_base_url: Public order-book WebSocket base URL.
+        market_stream_base_url: Public aggregate-trade WebSocket base URL.
+        timeout_seconds: Per-request timeout, in seconds.
+        convert: Produce normalized replay files in addition to raw evidence.
+        capture_id: Optional explicit identity for the new capture.
+        progress: Optional callback receiving elapsed and requested seconds.
+
+    Returns:
+        Capture manifest and per-symbol evidence, including bounded failures.
+
+    Raises:
+        ValueError: The symbol selection, duration or timeout is invalid.
+        OSError: The output directory or final manifest cannot be published.
+    """
+    normalized_symbols = normalize_capture_symbols(symbols)
+    requested_duration, timeout_seconds = validate_capture_window(
+        duration_seconds, timeout_seconds
+    )
     from websockets.sync.client import connect
 
-    normalized_symbols = _normalize_symbols(symbols)
-    requested_duration = float(duration_seconds)
-    if (
-        not math.isfinite(requested_duration)
-        or requested_duration < 1.0
-        or requested_duration > _MAX_CAPTURE_DURATION_SECONDS
-    ):
-        raise ValueError(
-            "duration_seconds must be between 1 and 82800; "
-            "Binance disconnects each WebSocket at 24 hours"
-        )
     started_at_ms = int(time.time() * 1000)
     resolved_capture_id = capture_id or _utc_capture_id(started_at_ms)
     capture_dir = Path(output_root) / resolved_capture_id
@@ -967,20 +962,31 @@ def capture_binance_futures_microstructure(
             thread.join(timeout=5.0)
             if thread.is_alive():
                 errors.append(f"stream_thread_stuck:{thread.name}")
-        while True:
-            try:
-                buffer_envelope(received.get_nowait())
-            except Empty:
-                break
-        flush_pending(force=True)
+        try:
+            while True:
+                try:
+                    buffer_envelope(received.get_nowait())
+                except Empty:
+                    break
+            flush_pending(force=True)
+        except Exception as exc:  # cleanup failures are retained in the manifest
+            errors.append(f"drain:{type(exc).__name__}:{str(exc)[:500]}")
         while True:
             stream_failure = first_stream_failure()
             if stream_failure is None:
                 break
             errors.append(f"stream:{stream_failure}")
-        for writer in writers.values():
-            writer.close()  # type: ignore[attr-defined]
-        session.close()
+        for symbol, writer in writers.items():
+            try:
+                writer.close()  # type: ignore[attr-defined]
+            except Exception as exc:  # continue closing independently owned handles
+                errors.append(
+                    f"writer_close:{symbol}:{type(exc).__name__}:{str(exc)[:500]}"
+                )
+        try:
+            session.close()
+        except Exception as exc:
+            errors.append(f"session_close:{type(exc).__name__}:{str(exc)[:500]}")
 
     evidence: list[SymbolMicrostructureEvidence] = []
     for symbol in normalized_symbols:

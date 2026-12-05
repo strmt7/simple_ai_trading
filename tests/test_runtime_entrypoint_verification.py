@@ -2206,3 +2206,121 @@ assert inspected["new_exposure_authorized"] is False
         (str(tmp_path),),
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("damaged_profile", ["none", "runtime", "strategy"])
+def test_audit_invalid_local_input_without_numerical_handlers(
+    tmp_path: Path, damaged_profile: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+from simple_ai_trading.entrypoint import main
+from simple_ai_trading.types import config_paths
+os.environ["HOME"] = sys.argv[2]
+if sys.argv[3] != "none":
+    path = config_paths()[sys.argv[3]]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[]", encoding="utf-8")
+raise SystemExit(main(["audit", "--input", str(Path(sys.argv[2]) / "missing.json")]))
+""",
+        (str(tmp_path), str(damaged_profile)),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    expected = (
+        "Local configuration is unavailable."
+        if damaged_profile != "none"
+        else "Audit data load failed"
+    )
+    assert expected in result.stderr
+
+
+def test_audit_reads_actual_local_input_without_general_cli(tmp_path: Path) -> None:
+    package_root = Path(entrypoint.__file__).resolve().parents[1]
+    candle_path = tmp_path / "candles.json"
+    candle_path.write_text(
+        json.dumps(
+            [
+                {
+                    "open_time": index * 60_000,
+                    "close_time": (index + 1) * 60_000 - 1,
+                    "open": 100.0,
+                    "high": 101.0,
+                    "low": 99.0,
+                    "close": 100.0,
+                    "volume": 1.0,
+                }
+                for index in range(180)
+            ]
+        ),
+        encoding="utf-8",
+    )
+    code = """
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+sys.modules["simple_ai_trading.cli"] = None
+from simple_ai_trading.config import save_runtime
+from simple_ai_trading.types import RuntimeConfig
+from simple_ai_trading.entrypoint import main
+import requests
+def no_request(*args, **kwargs):
+    raise AssertionError("a local readiness audit must not use a venue")
+requests.Session.request = no_request
+save_runtime(RuntimeConfig(interval="1m"))
+raise SystemExit(main(sys.argv[3:]))
+"""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            code,
+            str(package_root),
+            str(tmp_path),
+            "audit",
+            "--input",
+            str(candle_path),
+            "--model",
+            str(tmp_path / "missing.json"),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stderr == ""
+    assert "[ok] configured interval: 1m" in result.stdout
+    assert "[fix] model artifact: missing" in result.stdout
+
+
+def test_capture_invalid_window_without_numerical_or_transport_handlers(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "capture"
+    result = _run_without_numerical_handlers(
+        """
+for name in ("simple_ai_trading.microstructure_data", "requests", "websockets"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[2:]))
+""",
+        (
+            "microstructure-capture",
+            "--symbols",
+            "BTCUSDT",
+            "--timeout",
+            "nan",
+            "--output-root",
+            str(output),
+            "--no-convert",
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "timeout_seconds must be finite and positive" in result.stderr
+    assert not output.exists()

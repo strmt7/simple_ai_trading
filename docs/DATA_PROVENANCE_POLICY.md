@@ -496,6 +496,12 @@ symbols in a single read-only snapshot, does not create missing storage,
 and keeps generated reports separate from the warehouse and its companions.
 [Tick warehouse verification](review/2026-12-02/runtime-architecture/review.md#inspect-the-tick-corpus-through-one-read-only-warehouse-snapshot)
 
+Public capture manifests retain drain, writer and session teardown failures.
+An immutable capture can remain on disk even when catalog registration
+fails; the command reports its original manifest path. Invalid duration,
+timeout or symbol scope stops before storage or provider acquisition.
+[Public capture lifecycle](review/2026-12-02/runtime-architecture/review.md#retain-public-capture-failures-and-independently-close-owned-resources)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -80,8 +80,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,225 tracked Python files at `0e375ba3`.
-Its top-level application import inventory found 621 modules and 2,462
+Locked Python 3.11.18 compiled all 2,226 tracked Python files at `a00bd5e8`.
+Its top-level application import inventory found 622 modules and 2,468
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -96,10 +96,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `0e375ba3` documentation inventory found 5,025 publicly named module
-functions and direct methods of public top-level classes across 614
-application modules. Of these, 3,091 had no docstring, 2,770 accepted
-arguments without an `Args` section and 4,033 annotated a value result
+The `a00bd5e8` documentation inventory found 5,028 publicly named module
+functions and direct methods of public top-level classes across 615
+application modules. Of these, 3,090 had no docstring, 2,768 accepted
+arguments without an `Args` section and 4,031 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -990,6 +990,13 @@ source revisions for each completed check.
    storage and a failed certificate. Verify warehouse bytes are unchanged
    and every audit report is separate from the owned database files.
    [Tick planning](review/2026-12-02/runtime-architecture/review.md#isolate-tick-archive-planning-and-qualify-warehouse-outputs) · [Read-only corpus audit](review/2026-12-02/runtime-architecture/review.md#inspect-the-tick-corpus-through-one-read-only-warehouse-snapshot)
+   Run the local readiness audit on uniformly missing candles, UTC
+   monthly gaps, incompatible intervals, unavailable configuration and a
+   non-finite feature difference. Verify one full-history computation
+   and an independent tail. Qualify the retained capture path with
+   invalid bounds, missing conversion support, failing raw writers,
+   a failing transport teardown and a failed catalog write.
+   [Local readiness](review/2026-12-02/runtime-architecture/review.md#use-configured-candle-cadence-and-one-full-history-readiness-calculation) · [Capture lifecycle](review/2026-12-02/runtime-architecture/review.md#retain-public-capture-failures-and-independently-close-owned-resources)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

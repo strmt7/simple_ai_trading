@@ -89,14 +89,20 @@ def save_runtime(cfg: RuntimeConfig) -> RuntimeConfig:
     return cfg
 
 
-def load_strategy() -> StrategyConfig:
+def load_strategy(*, strict: bool = False) -> StrategyConfig:
     """Load strategy settings and recover invalid saved fields.
+
+    Args:
+        strict: Reject an unreadable or malformed saved strategy object.
 
     Returns:
         The normalized strategy. Missing or unreadable files use defaults.
         Invalid feature selections or window pairs use their respective defaults.
+
+    Raises:
+        OperatorConfigurationError: Strict loading could not read the saved object.
     """
-    payload = _read_config_json(config_paths()["strategy"])
+    payload = _read_config_json(config_paths()["strategy"], strict=strict)
     windows = payload.get("feature_windows")
     if isinstance(windows, (list, tuple)) and len(windows) == 2:
         try:

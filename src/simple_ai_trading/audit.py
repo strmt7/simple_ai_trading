@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import pairwise
+import math
 from pathlib import Path
 from typing import Sequence
 
-from .api import Candle
-from .features import make_rows
-from .market_data import clean_candles
+from .data_coverage import describe_candle_coverage
+from .features import ModelRow, make_rows
+from .intervals import is_supported
+from .market_data import Candle, clean_candles
 from .model import ModelFeatureMismatchError, ModelLoadError, load_model, model_decision_threshold
 from .types import RuntimeConfig, StrategyConfig
 
@@ -37,6 +39,11 @@ class AuditReport:
 
     @property
     def ok(self) -> bool:
+        """Whether the report contains no blocking findings.
+
+        Returns:
+            True when none of the recorded checks requires a correction.
+        """
         return all(check.status != "fix" for check in self.checks)
 
 
@@ -80,20 +87,37 @@ def _gap_count(candles: Sequence[Candle]) -> int:
     )
 
 
-def _max_latest_feature_delta(candles: Sequence[Candle], strategy: StrategyConfig) -> float | None:
-    rows_full = make_rows(
-        candles,
-        strategy.feature_windows[0],
-        strategy.feature_windows[1],
-        label_threshold=strategy.label_threshold,
-        enabled_features=strategy.enabled_features,
-    )
+def _max_latest_feature_delta(
+    candles: Sequence[Candle],
+    strategy: StrategyConfig,
+    *,
+    rows_full: Sequence[ModelRow] | None = None,
+) -> float | None:
+    """Compare the last labeled feature row with an independently built tail.
+
+    Args:
+        candles: Retained closed candles in chronological order.
+        strategy: The strategy's feature windows and ordered feature selection.
+        rows_full: Optionally reuse already computed full-history rows.
+
+    Returns:
+        Maximum absolute feature difference, infinity for a non-finite
+        comparison, or None when no independent comparable tail was built.
+    """
+    if rows_full is None:
+        rows_full = make_rows(
+            candles,
+            strategy.feature_windows[0],
+            strategy.feature_windows[1],
+            label_threshold=strategy.label_threshold,
+            enabled_features=strategy.enabled_features,
+        )
     if not rows_full:
         return None
     long_window = max(strategy.feature_windows)
     tail_size = max(80, long_window * 4)
     if len(candles) <= tail_size:
-        return 0.0
+        return None
     rows_tail = make_rows(
         list(candles)[-tail_size:],
         strategy.feature_windows[0],
@@ -103,9 +127,14 @@ def _max_latest_feature_delta(candles: Sequence[Candle], strategy: StrategyConfi
     )
     if not rows_tail or rows_tail[-1].timestamp != rows_full[-1].timestamp:  # pragma: no cover - guarded by tail sizing
         return None
-    return max(
+    differences = [
         abs(left - right)
         for left, right in zip(rows_full[-1].features, rows_tail[-1].features, strict=True)
+    ]
+    return (
+        max(differences)
+        if all(math.isfinite(value) for value in differences)
+        else math.inf
     )
 
 
@@ -116,12 +145,22 @@ def build_audit_report(
     *,
     model_path: Path | None = None,
 ) -> AuditReport:
-    """Build a no-network audit of the current local operator state."""
+    """Build a no-network audit of the current local operator state.
+
+    Args:
+        candles: Local candle records before cleaning and deduplication.
+        runtime: Selected market, interval and execution settings.
+        strategy: Feature contract and position/risk policy settings.
+        model_path: Optional local model artifact to qualify.
+
+    Returns:
+        Structured checks, data counts, configured-cadence gaps and the
+        maximum comparable feature difference when it is finite.
+    """
 
     raw_count = len(candles)
     duplicates = _duplicate_open_times(candles)
     cleaned = clean_candles(candles)
-    gaps = _gap_count(cleaned)
     rows = make_rows(
         cleaned,
         strategy.feature_windows[0],
@@ -129,7 +168,11 @@ def build_audit_report(
         label_threshold=strategy.label_threshold,
         enabled_features=strategy.enabled_features,
     )
-    max_delta = _max_latest_feature_delta(cleaned, strategy)
+    max_delta = _max_latest_feature_delta(cleaned, strategy, rows_full=rows)
+    finite_rows = all(math.isfinite(value) for row in rows for value in row.features)
+    finite_delta = max_delta is None or math.isfinite(max_delta)
+    if not finite_rows or not finite_delta:
+        max_delta = None
 
     checks: list[AuditCheck] = []
     symbols = tuple(str(symbol).upper() for symbol in getattr(runtime, "symbols", ()) if str(symbol).strip())
@@ -152,12 +195,51 @@ def build_audit_report(
             "paper mode" if runtime.dry_run else f"authenticated {environment} live by default",
         )
     )
-    checks.append(_check("ok" if runtime.market_type in {"spot", "futures"} else "fix", "market type", runtime.market_type))
+    valid_market = runtime.market_type in {"spot", "futures"}
+    checks.append(
+        _check("ok" if valid_market else "fix", "market type", runtime.market_type)
+    )
+    valid_interval = valid_market and is_supported(
+        runtime.interval, runtime.market_type
+    )
+    checks.append(
+        _check(
+            "ok" if valid_interval else "fix", "configured interval", runtime.interval
+        )
+    )
+    if valid_interval:
+        coverage = describe_candle_coverage(
+            symbol=runtime.symbol,
+            market_type=runtime.market_type,
+            interval=runtime.interval,
+            available_candles=cleaned,
+            used_candles=cleaned,
+            rows_used=len(rows),
+        )
+        gaps = coverage.gap_count
+        if "candle_spacing_below_interval_tolerance" in coverage.integrity_warnings:
+            checks.append(
+                _check(
+                    "fix",
+                    "candle cadence",
+                    f"observed close spacing is below the configured {runtime.interval} tolerance",
+                )
+            )
+    else:
+        gaps = _gap_count(cleaned)
     checks.append(_check("ok" if raw_count > 0 else "fix", "raw candles", str(raw_count)))
     checks.append(_check("ok" if len(cleaned) == raw_count else "warn", "candle cleaning", f"clean={len(cleaned)} raw={raw_count} duplicates={duplicates}"))
     checks.append(_check("ok" if gaps == 0 else "warn", "time gaps", f"{gaps} gap(s) detected"))
     checks.append(_check("ok" if rows else "fix", "feature rows", str(len(rows))))
-    if max_delta is None:
+    if not finite_rows or not finite_delta:
+        checks.append(
+            _check(
+                "fix",
+                "feature stability",
+                "non-finite model features or tail difference",
+            )
+        )
+    elif max_delta is None:
         checks.append(_check("warn", "feature stability", "insufficient comparable tail window"))
     else:
         status = "ok" if max_delta <= 1e-9 else "warn"
@@ -218,7 +300,14 @@ def build_audit_report(
 
 
 def render_audit_report(report: AuditReport) -> str:
-    """Render ``AuditReport`` for CLI/TUI use."""
+    """Render a local operator report.
+
+    Args:
+        report: Structured result from the readiness checks.
+
+    Returns:
+        Human-readable findings and suggested follow-up checks.
+    """
 
     lines = ["Local operator audit"]
     for check in report.checks:

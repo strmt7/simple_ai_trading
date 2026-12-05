@@ -5351,3 +5351,93 @@ matched all 622 application Python modules.
 | Wheel built from source distribution | `9353fa7476e0291ef1f58442ae4a31e4ea3c30c8753c6d5ffd379bd1b32605d8` |
 | Original audit JUnit | `2a6810283eb0dde10d0dc33a03337a1e89062e8dcae0ecc77b74bdfe7a9c4f26` |
 | Tick archive cold comparison | `ad192302057bdda5eea9c244f772225e067f73841e4ed4b5152c61994b45bf71` |
+
+## Use configured candle cadence and one full-history readiness calculation
+
+The installed local audit validates saved configuration objects and its
+candle input before importing the numerical audit. A malformed retained
+runtime or strategy object is unavailable, rather than silently becoming
+the default profile. Missing initial settings still use their defaults.
+The legacy wrapper retains the operator adapters.
+
+The report uses the selected native interval and common candle coverage
+contract, including UTC calendar months. A population containing every
+other one-minute candle therefore exposes its gaps, instead of inferring
+a new two-minute cadence. Spacing below half the nominal fixed interval
+blocks the report. The full feature rows are built once and reused for
+an independent tail comparison. When no distinct comparable tail exists,
+report unavailable stability rather than a measured zero. Non-finite
+features or tail differences block readiness.
+
+The earlier implementation failed 18 of 23 selected local audit,
+configuration and compatibility cases. Five fresh processes per route
+rejected an absent local file with identical diagnostics and exit status.
+Median cold CPU time declined from 1,582.836 to 90.861 ms and loaded
+modules from 1,770 to 187. A separate 2,500-candle synthetic calculation
+returned identical row counts, gap count, readiness and feature delta;
+median computation declined from 79.401 to 43.528 ms. No venue or model
+training was used in the timing comparisons.
+
+## Retain public capture failures and independently close owned resources
+
+The public microstructure capture command now validates symbols, duration,
+timeout and distinct output/catalog locations before loading transport or
+conversion modules. The capture service applies the same input contract
+before creating its owned capture directory.
+
+The current [Binance stream connection documentation](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect),
+last modified December 4, 2026, specifies separate public and market
+routes and disconnects a connection at 24 hours. Keep the existing
+23-hour segment maximum. The
+[Python 3.11 timed wait contract](https://docs.python.org/3.11/library/threading.html#threading.TIMEOUT_MAX)
+defines a platform-dependent upper timeout. Reserve one second for the
+ready-wait overhead; reject an unrepresentable timeout before acquisition.
+The original producer's routing, event identities, snapshot and numerical
+normalization contracts remain unchanged.
+
+When draining, closing an individual raw writer or closing the HTTP
+session fails, record the error and continue closing the remaining owned
+resources. A failure retains a failed capture manifest instead of
+reporting success. Use the shared atomic JSON writer with strict finite
+encoding, consistent with the
+[Python JSON contract](https://docs.python.org/3.11/library/json.html#json.dump).
+A failed SQLite catalog write reports the retained manifest location so
+the operator can register or inspect the original evidence separately.
+
+The previous implementation failed 28 of 30 selected regressions in
+synthetic temporary paths and scripted transport adapters. All these cases
+now pass. No public stream, signed account or historical population was
+accessed.
+
+## Local readiness and capture candidate verification
+
+Source Python 3.13 passed all 490 selected cases. Locked Python 3.11
+and the installed Python 3.14 wheel each passed 476 cases with the
+same 14 optional HftBacktest skips and no failures or errors.
+All 193 measured changed executable application lines had coverage.
+The wheel from the exact source distribution matched all 624
+application modules, including all eight changed modules. Match the
+actual installed module bytes and the final regression inputs before
+publication.
+
+The preceding `a00bd5e8` source inventory compiled 2,226 tracked Python
+files and 1,098,246 Python lines using locked Python 3.11.18. Its 622
+application modules and 2,468 eager local dependency edges had no
+unresolved local targets or cycles. The public contract inventory counted
+5,028 candidates across 615 modules: 3,090 missing docstrings, 2,768
+missing argument sections and 4,031 missing return or yield sections.
+[Hosted Ruff run](https://github.com/strmt7/simple_ai_trading/actions/runs/47498295934)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f46ef36274b0fe30599fb0704cb42aae02b7c019942996f9289e410da01ad91d` |
+| Locked JUnit | `b24bbde69c5db04fd5f82f44b804be584cbacf87a7808357c902638f532b0fff` |
+| Installed wheel JUnit | `b5a3315c8eec4dc743ab2a5ae8f2555c2898ca260d1df7b5fe1880569d7af1d6` |
+| Source distribution | `3ac43366580f82fe767798ca39246d9ec93a27347ae277bb6f820934e3ee7d49` |
+| Wheel built from source distribution | `c355a1977925d02f292a8148d360bfb137ea291940fd3c2c1e3cb67c5bba8d29` |
+| Original audit JUnit | `794b70753831147010023c57dfec726b5b4d6dbf9958d30cc60203af690e10a5` |
+| Original capture JUnit | `fc369e51d134b8eed022c7cb96bcb3e8e03588e9b220513353fb274856f14e7c` |
+| Cold and retained-data audit comparison | `a2d58dad6d2e9eb3bb2a9480697f82269cc70645ac2ae63f3f32d4717140800d` |
+| Ordered Python source manifest | `3c4389b33c790c20103725ae7c9e74a1a2192d203a3592989f2d8f28e1d96bec` |
+| Ordered eager local import edges | `29776c24e110ace82143c2e64ff23f4927bb5545127e841149a80231ee8c6caf` |
+| Public function and method documentation inventory | `58489ceb7be5a6a2e1e89bd00b7be54213179ef0543cd0a3533b33190bf668c3` |

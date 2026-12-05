@@ -14210,3 +14210,273 @@ def _enroll_signed_cli_fixture(monkeypatch, client, *, opening=True):
     )
     monkeypatch.setenv(BINANCE_RUNTIME_LEASE_ENV, authority.lease_id)
     return store
+
+
+@pytest.mark.parametrize("failure_stage", ["configuration", "build", "render"])
+def test_command_audit_reports_local_failures(
+    monkeypatch, capsys, failure_stage
+) -> None:
+    def fail(*_args, **_kwargs):
+        raise ValueError("invalid local audit state")
+
+    monkeypatch.setattr(
+        cli,
+        "load_runtime",
+        fail if failure_stage == "configuration" else lambda: RuntimeConfig(),
+    )
+    monkeypatch.setattr(cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        cli, "_load_rows_for_command", lambda *_args, **_kwargs: _simple_candles()
+    )
+    monkeypatch.setattr(
+        "simple_ai_trading.audit.build_audit_report",
+        fail if failure_stage == "build" else lambda *_args, **_kwargs: object(),
+    )
+    if failure_stage == "render":
+        monkeypatch.setattr("simple_ai_trading.audit.render_audit_report", fail)
+    assert cli.command_audit(argparse.Namespace(input="i.json", model="m.json")) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert (
+        "Local configuration is unavailable."
+        if failure_stage == "configuration"
+        else "Audit failed: invalid local audit state"
+    ) in captured.err
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"seconds": float("nan")},
+        {"timeout": 0},
+        {"timeout": float("inf")},
+        {"symbols": "!"},
+        {"symbols": "DOGEUSDT"},
+        {"db": "same"},
+        {"db": "parent"},
+    ],
+)
+def test_microstructure_capture_rejects_invalid_scope_before_transport(
+    tmp_path, monkeypatch, capsys, changes
+) -> None:
+    def unexpected(*args, **kwargs):
+        raise AssertionError("invalid capture started a provider or catalog")
+
+    monkeypatch.setattr(cli, "capture_binance_futures_microstructure", unexpected)
+    monkeypatch.setattr(cli, "MarketDataStore", unexpected)
+    output = tmp_path / "capture"
+    values = {
+        "symbols": "BTCUSDT",
+        "seconds": 1,
+        "timeout": 2,
+        "convert": False,
+        "output_root": str(output),
+        "db": str(tmp_path / "catalog.sqlite"),
+        "json": True,
+    } | changes
+    if values["db"] == "same":
+        values["db"] = str(output)
+    if values["db"] == "parent":
+        values["db"] = str(tmp_path)
+    assert cli.command_microstructure_capture(argparse.Namespace(**values)) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "microstructure-capture:" in captured.err
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("stage", ["pass", "fail", "capture", "catalog", "nonfinite"])
+@pytest.mark.parametrize("json_mode", [False, True])
+def test_microstructure_capture_catalog_and_report_contract(
+    tmp_path, monkeypatch, capsys, stage, json_mode
+) -> None:
+    import sqlite3
+    from types import SimpleNamespace
+
+    output = tmp_path / "capture"
+    manifest = output / "synthetic" / "manifest.json"
+    database = tmp_path / "catalog.sqlite"
+    events = []
+    status = "fail" if stage == "fail" else "pass"
+    evidence = SimpleNamespace(
+        symbol="BTCUSDT",
+        raw_messages=3,
+        depth_messages=1,
+        trade_messages=1,
+        book_ticker_messages=1,
+        sequence_gap_count=0,
+        invalid_event_count=0,
+        normalized_rows=0,
+        replay_smoke_passed=False,
+        error="missing replay" if status == "fail" else "",
+    )
+    payload = {
+        "capture_id": "synthetic",
+        "provider": "binance",
+        "market_type": "futures",
+        "status": status,
+        "started_at_ms": 1,
+        "completed_at_ms": 2,
+        "manifest_path": str(manifest),
+        "evidence": [vars(evidence)],
+        "duration": float("nan") if stage == "nonfinite" else 1.0,
+    }
+
+    def capture(symbols, **kwargs):
+        events.append("capture")
+        assert symbols == ("BTCUSDT",)
+        assert kwargs["duration_seconds"] == 1
+        assert kwargs["timeout_seconds"] == 2
+        assert kwargs["convert"] is False
+        if stage == "capture":
+            raise OSError("capture unavailable")
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+        kwargs["progress"](1, 1)
+        return SimpleNamespace(
+            **{k: v for k, v in payload.items() if k != "evidence"},
+            evidence=(evidence,),
+            errors=("incomplete",) if status == "fail" else (),
+            asdict=lambda: dict(payload),
+        )
+
+    class BrokenCatalog:
+        def __init__(self, _path):
+            events.append("catalog")
+            raise sqlite3.OperationalError("catalog unavailable")
+
+    monkeypatch.setattr(cli, "capture_binance_futures_microstructure", capture)
+    if stage == "catalog":
+        monkeypatch.setattr(cli, "MarketDataStore", BrokenCatalog)
+    result = cli.command_microstructure_capture(
+        argparse.Namespace(
+            symbols="BTCUSDT,BTCUSDT",
+            seconds=1,
+            timeout=2,
+            convert=False,
+            output_root=str(output),
+            db=str(database),
+            json=json_mode,
+        )
+    )
+    captured = capsys.readouterr()
+    assert result == (0 if stage == "pass" else 2)
+    if stage == "capture":
+        assert "capture unavailable" in captured.err
+        assert not manifest.exists()
+    elif stage == "catalog":
+        assert "catalog unavailable" in captured.err
+        assert f"retained manifest={manifest}" in captured.err
+        assert manifest.is_file() and events == ["capture", "catalog"]
+    elif stage == "nonfinite":
+        assert "microstructure-capture failed" in captured.err
+        assert not database.exists()
+    else:
+        assert database.exists()
+        if json_mode:
+            receipt = json.loads(captured.out)
+            assert receipt["capture_id"] == "synthetic"
+            assert receipt["catalog_changes"] == 2
+            assert receipt["status"] == status
+        else:
+            assert "microstructure-capture stream: 1/1s" in captured.out
+            assert f"status={status}" in captured.out
+            assert f"manifest={manifest}" in captured.out
+        if status == "fail" and not json_mode:
+            assert "missing replay" in captured.err
+            assert "incomplete" in captured.err
+
+
+@pytest.mark.parametrize("version", [(3, 13), (3, 14)])
+def test_microstructure_capture_unavailable_conversion_does_not_open_storage(
+    tmp_path, monkeypatch, capsys, version
+) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    from simple_ai_trading import microstructure_capture_cli as command
+
+    monkeypatch.setattr(
+        command, "sys", SimpleNamespace(version_info=version, stderr=sys.stderr)
+    )
+    monkeypatch.setattr(command.importlib.util, "find_spec", lambda _name: None)
+    output = tmp_path / "capture"
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("unavailable conversion opened storage")
+
+    assert (
+        command.command_microstructure_capture(
+            argparse.Namespace(
+                symbols="BTCUSDT",
+                seconds=1,
+                timeout=2,
+                convert=True,
+                output_root=str(output),
+                db=str(tmp_path / "catalog.sqlite"),
+            ),
+            capture_loader=unexpected,
+            store_factory=unexpected,
+        )
+        == 2
+    )
+    assert not output.exists()
+    diagnostic = capsys.readouterr().err
+    assert (
+        "microstructure extra" if version < (3, 14) else "Use --no-convert"
+    ) in diagnostic
+
+
+def test_microstructure_capture_default_profile_without_legacy_cli(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from types import SimpleNamespace
+    from simple_ai_trading import microstructure_capture_cli as command
+    from simple_ai_trading import microstructure_data
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(
+        RuntimeConfig(
+            symbol="ETHUSDT", symbols=("ETHUSDT", "BTCUSDT"), quote_asset="USDT"
+        )
+    )
+
+    def capture(symbols, **kwargs):
+        assert symbols == ("ETHUSDT", "BTCUSDT")
+        assert kwargs["convert"] is False
+        payload = {
+            "capture_id": "fixture",
+            "provider": "binance",
+            "market_type": "futures",
+            "status": "fail",
+            "started_at_ms": 1,
+            "completed_at_ms": 2,
+            "manifest_path": str(tmp_path / "manifest.json"),
+            "evidence": [],
+        }
+        return SimpleNamespace(
+            status="fail",
+            manifest_path=payload["manifest_path"],
+            asdict=lambda: dict(payload),
+        )
+
+    monkeypatch.setattr(
+        microstructure_data, "capture_binance_futures_microstructure", capture
+    )
+    db = tmp_path / "catalog.sqlite"
+    assert (
+        command.command_microstructure_capture(
+            argparse.Namespace(
+                symbols=None,
+                seconds=1,
+                timeout=2,
+                convert=False,
+                json=True,
+                output_root=str(tmp_path / "captures"),
+                db=str(db),
+            )
+        )
+        == 2
+    )
+    assert db.is_file()
+    assert json.loads(capsys.readouterr().out)["catalog_changes"] == 1
