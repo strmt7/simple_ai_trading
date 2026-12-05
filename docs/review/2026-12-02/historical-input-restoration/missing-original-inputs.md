@@ -1639,3 +1639,37 @@ wheel jobs passed; hosted Linux was still running when recorded.
 | Reviewed checkpoint failed-case identities | `272330dfbaec88670e2ac68dbb01a4d8c17b41ba134aefb83aad8068b7222126` |
 | First-attempt combined JUnit | `3d2bd619baf466b9432dad278c734a76bcf38c1c260b8692f358388433f6d78d` |
 | Reconciled outcome receipt | `e4125c9ba007e2fcf00bb78645a7fb08dd0aea074b70f902358282ce46809927` |
+
+## CPU verification after tape depth and shared numeric admission
+
+Source Python 3.13 on
+`52083541b59319b93361da9f7deae75088bc174f`
+completed 16,527 cases over 1,033 selected paths and ten groups:
+16,438 passed, 80 skipped, eight unchanged original-input failures,
+one authored financial-terminology assertion and zero errors. The prior
+Round 76 historical source assertion now passes with the immutable
+source receipt verified at its registered commit. The mocked pause
+fixture also passes in the complete group. No economic input was
+substituted, and no accelerator or real venue was qualified.
+
+The completed `6fa5553d` hosted Linux job recorded 16,383 passed, 99
+skipped, nine failures with the same identity digest as its reconciled
+local run, no errors and all 41 changed executable lines covered.
+Its native Windows, locked wheel and static checks passed.
+The `52083541` hosted Linux job stopped at its preliminary
+financial-terminology audit, before Python suite execution. Native
+Windows, locked wheel, Ruff, Vulture, Super Linter and CodeQL passed.
+The corrected documentation is qualified separately in the following
+publication rather than relabelling the earlier exact test result.
+
+[Earlier hosted full Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743659)
+· [Current hosted Linux precheck](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850339922)
+· [Current native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850340132)
+· [Current locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850340135)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `d9abcf2bfab6aac6b2f0f48609a32c005de11cd5262b946240db34c1aa5543e4` |
+| Original eight failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Current nine failed-case identities | `fae6ab61f246dd4c6e4715cd047f732b3c8af65e9608bddf38250c6aaf6ff368` |
+| Reconciled outcome receipt | `5d9eccc591378ec134ee9c08833640870c240ea3b8f20f3d9a44006693156f4f` |

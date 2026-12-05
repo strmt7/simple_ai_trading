@@ -862,7 +862,7 @@ def evaluate_candidates(
             diagnostics.
 
     Returns:
-        Sorted candidate results, including calibration threshold traces and
+        Sorted candidate results, including threshold-selection simulations and
         viability-gate reasons.
 
     Raises:

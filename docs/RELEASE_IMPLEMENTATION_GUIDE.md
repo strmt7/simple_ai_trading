@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `6fa5553d` passed 16,352 CPU cases with 80 skips, eight original-input failures, one historical preregistration assertion corrected in this checkpoint publication, and zero errors across 1,033 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-round74-and-paired-action-admission) |
-| Hosted Linux | `d9c0cd72` passed 16,236 tests with 99 skips, eight original-input failures, zero errors and full coverage of its one changed executable line. The `ccb4fa2f` Linux job was superseded; the newer `6fa5553d` job was still running. | Restore exact historical inputs and reconcile the newer hosted result. [Verified Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47565932568/job/145817550203) · [Current Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743659) |
+| Local Linux | `52083541` passed 16,438 CPU cases with 80 skips, eight original-input failures, one authored terminology assertion corrected in this checkpoint publication, and zero errors across 1,033 paths. The prior Round 76 static assertion passed. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-tape-depth-and-shared-numeric-admission) |
+| Hosted Linux | `6fa5553d` passed 16,383 tests with 99 skips, eight original-input failures, one historical assertion, zero errors and full coverage of 41 changed executable lines. The `52083541` job stopped at the authored terminology precheck (before Python tests). | Restore exact historical inputs and verify the corrected hosted revision. [Full Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743659) · [Current precheck](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850339922) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `6fa5553d` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743465) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743712) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `6fa5553d`. All 2,262 tracked Python files compiled without errors; 639 application modules have 2,596 direct local edges and no unresolved imports or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=6fa5553db23426d6fdc8a612b33ef71a3e9fd8fd) |
+| Native Windows | `52083541` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850340132) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47576322193/job/145850340135) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `52083541`. All 2,262 tracked Python files compiled without errors; 639 application modules have 2,604 direct local edges and no unresolved imports or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=52083541b59319b93361da9f7deae75088bc174f) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -81,8 +81,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
 Locked Python 3.11.18 compiled all 2,262 tracked Python files and
-1,128,321 lines at `6fa5553d`. Its top-level application import inventory
-found 639 modules and 2,596 dependency edges, with zero unresolved local
+1,129,597 lines at `52083541`. Its top-level application import inventory
+found 639 modules and 2,604 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -97,19 +97,22 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `6fa5553d` documentation inventory found 5,079 publicly named module
+The `52083541` documentation inventory found 5,079 publicly named module
 functions and direct methods of public top-level classes across 630
-application modules. Of these, 2,694 had no docstring, 2,338 accepted
-arguments without an `Args` section and 3,456 annotated a value result
-without `Returns` or `Yields`. The maintained contract check covers 507
-interfaces across 57 causal model and dependency modules, plus 18
+application modules. Of these, 2,664 had no docstring, 2,318 accepted
+arguments without an `Args` section and 3,417 annotated a value result
+without `Returns` or `Yields`. The maintained contract check covers 547
+distinct interfaces across 61 causal model and dependency modules, plus 19
 public and private functions across the shared numeric and payoff
-boundary modules. Continue each remaining subsystem with its actual
-input units, persistence and error behavior.
+boundary modules. These are exact inventories and scoped documentation
+checks, not a claim that every line received manual review. Continue each
+remaining subsystem with its actual input units, persistence and error
+behavior.
 [Function contract standard](../CONTRIBUTING.md#function-contract-example)
 
 All top-level guides passed the latest Markdown lint and their relative
-link audit. Keep both checks in the documentation consolidation workflow.
+link audit. Keep both checks and the authored financial-terminology audit
+in the documentation consolidation workflow.
 
 The restart candidate archive inventory recorded 605 wheel entries and
 1,627 source distribution files. Both passed archive path and entry checks.
@@ -124,11 +127,39 @@ qualified contract or review link.
 
 The latest source wave establishes native supervised and target-free
 pretraining policies, canonical immutable event scales, paired-action
-clock and mask admission, shared calibrated forecast evidence, strict
-local model metadata and allocation-aware CPU LightGBM training.
-Ordinary synthetic CPU policy, tree and prediction identities were
-checked. Explicit thread configuration can change native model text;
-no historical evidence or hardware qualification was substituted.
+clock and mask admission, shared calibrated forecast evidence,
+allocation-aware CPU LightGBM training, source-bound tape/depth clocks,
+strict local artifact decoding, bounded fingerprints and shared native
+numeric admission. Ordinary synthetic CPU policy, tree and prediction
+identities were checked. Explicit thread configuration can change native
+model text; no historical evidence or hardware qualification was substituted.
+
+Next CPU-only implementation sequence:
+
+1. Admit nested split, metric and native ensemble metadata before saving
+   or reconstructing tape/depth models. Reproduce a fixed generated artifact
+   against its original held-forward evaluation and compare the exact digest.
+2. Share stable average-rank calculation while preserving each evaluation
+   schema's zero-based or one-based convention and comparison dtype. Verify
+   tied, distinct, empty, strided and wide-integer generated populations;
+   test the existing regression metrics before accepting a timing claim.
+3. Document the depth-stress classifier, price-discovery evaluation and
+   cache interfaces with precise named arguments, outputs, units and
+   error behavior. Compare executable ASTs, enforce the static interface
+   check, and run the authored financial-terminology audit before publication.
+4. Share source and cache controls, admit exact verified cache request
+   evidence before local storage access, and verify that ordinary cache
+   keys and transactional retrieval retain exact identities.
+5. Admit native state codes, indexes, normalized probabilities, training
+   metadata and digest identities before narrowing or native model
+   reconstruction. Preserve research-only authority and exact synthetic
+   model evidence. Consolidate identical shared predicates rather than
+   changing historical schemas.
+6. Qualify each candidate on source and locked Python, rebuild the
+   base wheel from its source distribution, match all application modules,
+   run changed-line coverage and repository-wide static checks. Reconcile the
+   next full CPU suite against the eight original-input failed-case identities
+   and verify each hosted job at its exact commit. Do not publish a release.
 [Candidate verification](RELEASE_ACCEPTANCE_CHECKPOINTS.md)
 
 ## 1. Maintain useful feedback

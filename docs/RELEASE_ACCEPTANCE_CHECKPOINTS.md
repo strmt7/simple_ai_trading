@@ -846,3 +846,10 @@ the complete runtime module passed 71 cases in both CPU environments.
 
 **Consolidate native finite binary64 scalar admission.** Consolidate identical native scalar admission across payoff specifications, impact-absorption pretraining and training, paired LightGBM and cross-asset calibration. Retain the payoff private import alias while removing duplicate implementations; use the shared tape-depth boundary helper. Static source and installed-wheel tests require one implementation. Generated CPU paired-model/calibration output retains digest 141d4f95e98347707ba98ce5d916a655744e4d50278fdcd22b3e609db4226965 and the cross-asset replay retains 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. The maintained private contract inventory covers 19 functions after removing the redundant payoff definition.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#consolidate-native-finite-binary64-scalar-admission)
+
+**Align cross asset evaluation documentation with financial terminology.**
+The exact CPU checkpoint identified an authored docstring terminology
+regression. Use the established threshold-selection simulations wording;
+preserve executable ASTs and verify the entire repository authored
+terminology surface before publication.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#align-cross-asset-evaluation-documentation-with-financial-terminology)

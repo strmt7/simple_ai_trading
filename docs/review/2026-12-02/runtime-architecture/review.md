@@ -11639,3 +11639,22 @@ All 4 changed executable application lines had coverage, and all
 | Wheel built from source distribution | `4bc2e10e8b2b201b46d74f040067044cde568aafc5dfa8d11418ab40220024a1` |
 | Synthetic paired-model and calibration parity | `38873530555be9363440c4c4cd5fd95a2beb29542fec80c9e141c8512bcae6c4` |
 | Synthetic cross-asset replay parity | `ff76639a12c7fabb4c9bbdd12e2458c7a45bd1ee2bdb0b35c24674896c0d5137` |
+
+## Align cross asset evaluation documentation with financial terminology
+
+The exact CPU checkpoint exposed one authored docstring phrase that
+violated the existing terminology audit. Replace that phrase with
+threshold-selection simulations, without changing the executable AST,
+validation or retained financial calculations. The exact source,
+locked Python 3.11 and installed Python 3.14 base each passed all
+91 selected shared contract tests. Check the entire authored
+terminology surface as a publication preflight, not only Markdown.
+The package comparison verified 639 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ddbc2c3f5ad6eb338b8e26639de4a9e9fe4d10f07f85371eaf1e169ddcc84588` |
+| Locked base JUnit | `9acc043dd939a50819e52bef51a2293a3027e5da83e63e484df07f565794a503` |
+| Installed base wheel JUnit | `bae2110186114491dbe2e527325b9ac3e6ae1e27593a6ed6dce4296113e1003c` |
+| Source distribution | `2fdb16ec039037f7435dfdc14165d7d8ae13aa11c48e2d060b49706448df69e3` |
+| Wheel built from source distribution | `1e53ba4e7201a5701afa2da961d757033611a9d7a5709291f6f1de3d4dbf302b` |
