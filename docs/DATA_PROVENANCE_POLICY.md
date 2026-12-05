@@ -934,6 +934,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind stateful cash labels to exact native source grids.** Share bounded finite array admission and require actual ordered clocks, unmasked native symbols and unique feature names, finite real features and exact source-bound identities. Preserve source clock dtype in the feature digest and canonical JSON semantics.
 
+**Require exact stateful inventory replay source evidence.** Validate actual clocks and symbols and exactly float64-representable selected forecast and boundary prices before replay. Preserve the frozen decision and cash laws and use canonical JSON identities. Document one additional named public interface, bringing the maintained contract to 330 interfaces across 45 modules.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

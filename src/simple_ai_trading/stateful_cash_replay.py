@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-import hashlib
-import json
 import re
 from typing import Mapping
 
 import numpy as np
 
+from .array_contract import (
+    _exact_float64_vector,
+    _millisecond_vector,
+    _real_numeric_array,
+)
+from .json_contract import canonical_json_sha256
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS, MinuteSeries
 from .derivatives_hurdle_data import FundingState
 from .funding_cash_inventory import (
@@ -47,25 +51,25 @@ class StatefulInventoryReplay:
 
 
 def _boundary_prices(series: MinuteSeries, clocks: np.ndarray) -> tuple[Fraction, ...]:
-    times, prices = np.asarray(series.open_time_ms), np.asarray(series.open)
+    label = "inventory price clock contract is invalid"
+    times = _millisecond_vector(series.open_time_ms, label)
+    requested = _millisecond_vector(clocks, label)
+    prices = _real_numeric_array(series.open, 1, label)
     if (
-        times.ndim != 1
-        or not times.size
-        or times.dtype.kind not in "iu"
+        times.size == 0
         or prices.shape != times.shape
-        or prices.dtype.kind not in "fiu"
-        or np.any(times < 0)
-        or np.any(times >= 2**63)
         or np.any(times[1:] <= times[:-1])
     ):
-        raise ValueError("inventory price clock contract is invalid")
-    indexes = np.searchsorted(times, clocks)
-    if np.any(indexes >= times.size) or not np.array_equal(times[indexes], clocks):
+        raise ValueError(label)
+    indexes = np.searchsorted(times, requested)
+    if np.any(indexes >= times.size) or not np.array_equal(times[indexes], requested):
         raise ValueError(
             "inventory price boundaries are missing; interpolation is forbidden"
         )
-    selected = prices[indexes].astype(np.float64)
-    if not np.isfinite(selected).all() or np.any(selected <= 0):
+    selected = _exact_float64_vector(
+        prices[indexes], "inventory boundary price is invalid"
+    )
+    if np.any(selected <= 0):
         raise ValueError("inventory boundary price is invalid")
     # Preserve supplied binary float values; do not invent native decimal bytes.
     return tuple(Fraction.from_float(float(price)) for price in selected)
@@ -91,41 +95,58 @@ def replay_stateful_fixed_base_cash(
     quote budget, not compounded equity. Intrabar margin, liquidation, hedges,
     capital financing and source authenticity require independent qualification.
     Historical scalar targets are not used to decide or compute this cash path.
+
+    Args:
+        dataset: Verified hourly source grid and frozen chronological evaluation roles.
+        predictions: Actual aligned raw signed forecast values in basis points.
+        price_panel: Supplied minute price series by frozen symbol.
+        funding: Consumer funding-rate states by symbol.
+        funding_cash: Complete matching marked funding source series.
+        initial_quote_capital: Exact positive rational starting quote capital.
+        one_way_cost_fraction: Exact positive rational modeled execution cost.
+        mode: Frozen long-only or long-short position policy selector.
+        price_source_sha256: Retained price source certificate digest.
+
+    Returns:
+        Exact supplied-input inventory cash and quote equity bounds with position
+        and source evidence, without financial qualification.
+
+    Raises:
+        ValueError: Source, position, clock, price, cost or policy evidence is invalid.
     """
     if (
-        set(price_panel) != set(SYMBOLS)
+        not isinstance(dataset, StatefulHourlyDataset)
+        or set(price_panel) != set(SYMBOLS)
         or set(funding) != set(SYMBOLS)
         or funding_cash is None
         or set(funding_cash) != set(SYMBOLS)
-        or not isinstance(initial_quote_capital, Fraction)
+        or type(initial_quote_capital) is not Fraction
         or initial_quote_capital <= 0
-        or not isinstance(one_way_cost_fraction, Fraction)
+        or type(one_way_cost_fraction) is not Fraction
         or one_way_cost_fraction <= 0
-        or not isinstance(price_source_sha256, str)
+        or type(price_source_sha256) is not str
         or re.fullmatch(r"[0-9a-f]{64}", price_source_sha256) is None
-        or not isinstance(dataset.dataset_sha256, str)
+        or type(dataset.dataset_sha256) is not str
         or re.fullmatch(r"[0-9a-f]{64}", dataset.dataset_sha256) is None
+        or type(mode) is not str
     ):
         raise ValueError("stateful inventory cash inputs are invalid")
     provenance = bind_funding_cash_panel(funding_cash, funding)
-    decisions = np.asarray(dataset.decision_time_ms)
-    symbols = np.asarray(dataset.symbol_index)
-    forecasts = np.asarray(predictions)
+    label = "stateful inventory decision grid is invalid"
+    decisions = _millisecond_vector(dataset.decision_time_ms, label)
+    symbols = _millisecond_vector(dataset.symbol_index, label)
+    forecasts = _real_numeric_array(predictions, 1, label)
     if (
         decisions.shape != (dataset.rows,)
-        or decisions.dtype.kind not in "iu"
         or symbols.shape != decisions.shape
-        or symbols.dtype.kind not in "iu"
         or forecasts.shape != decisions.shape
-        or forecasts.dtype.kind not in "fiu"
-        or np.any(decisions < 0)
         or np.any(decisions >= 2**63 - (HORIZON_MINUTES + 1) * MINUTE_MS)
     ):
-        raise ValueError("stateful inventory decision grid is invalid")
+        raise ValueError(label)
     indexes = np.flatnonzero(_combined_evaluation_mask(dataset))
     if not indexes.size or indexes.size % len(SYMBOLS):
         raise ValueError("stateful inventory evaluation groups are incomplete")
-    times = decisions[indexes].astype(np.int64).reshape(-1, len(SYMBOLS))
+    times = decisions[indexes].reshape(-1, len(SYMBOLS))
     symbol_grid = symbols[indexes].reshape(-1, len(SYMBOLS))
     if (
         not np.all(times == times[:, :1])
@@ -133,7 +154,9 @@ def replay_stateful_fixed_base_cash(
         or np.any(np.diff(times[:, 0]) != HORIZON_MINUTES * MINUTE_MS)
     ):
         raise ValueError("stateful inventory grid is unordered, gapped or misbound")
-    forecast_grid = forecasts[indexes].astype(np.float64).reshape(-1, len(SYMBOLS))
+    forecast_grid = _exact_float64_vector(forecasts[indexes], label).reshape(
+        -1, len(SYMBOLS)
+    )
     try:
         policy_cost_bps = float(one_way_cost_fraction * 10_000)
     except OverflowError as exc:
@@ -154,7 +177,7 @@ def replay_stateful_fixed_base_cash(
     bound_prices: dict[str, list[str]] = {}
     for column, symbol in enumerate(SYMBOLS):
         series = price_panel[symbol]
-        if series.symbol != symbol:
+        if not isinstance(series, MinuteSeries) or series.symbol != symbol:
             raise ValueError("inventory price panel symbol binding is invalid")
         prices = _boundary_prices(series, boundaries)
         source = funding_cash[symbol]
@@ -202,11 +225,7 @@ def replay_stateful_fixed_base_cash(
         "funding": provenance,
         "qualification": "supplied_inputs_only_not_venue_profit",
     }
-    digest = hashlib.sha256(
-        json.dumps(
-            binding, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("ascii")
-    ).hexdigest()
+    digest = canonical_json_sha256(binding)
     return StatefulInventoryReplay(
         decision_time_ms=tuple(int(time) for time in times[:, 0]),
         positions=positions,

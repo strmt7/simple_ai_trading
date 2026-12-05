@@ -10460,3 +10460,23 @@ All 24 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `b35a1600881ddbb109983e9f8029247883ef7840cb6af3e6de55f4030988571d` |
 | Source distribution | `e63b6e285fbf6fa40b136f86ac454e3c151d9e6daaaad2a032bdd2cd7bccfadf` |
 | Wheel built from source distribution | `97c90d2c850d2fc022b7f57e58290a898e72afdb99d87ecca98a7b941d0bb603` |
+
+## Require exact stateful inventory replay source evidence
+
+Validate actual clocks and symbols and exactly float64-representable selected forecast and boundary prices before replay. Preserve the frozen decision and cash laws and use canonical JSON identities. Document one additional named public interface, bringing the maintained contract to 330 interfaces across 45 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 161 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 161 supported cases without failures, skips or errors.
+All 21 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a20d5d5e886a8dc93dd723e2f3fcb67e84a9956a03908b9cf4fd014baaa78633` |
+| Locked base JUnit | `06f21bcab0fd6ce6a6855881f0ebfd5a9c1be05d812ea4b331a4b843d6d301fa` |
+| Installed base wheel JUnit | `f1fbf9420c6e645ada9c82a7dd08fcc318543fc208c515395204926703bed8f0` |
+| Prior-source regression JUnit | `128d4da5134dce689aa8d32e6ff0b29ccb3ca7f76920a4eb7b23f9f223b207aa` |
+| Source distribution | `26c301ccb3ae0989bb69cc2cfb1d411d565c441cb985b65db861379355cdc46d` |
+| Wheel built from source distribution | `b8d6ddfaf36f90e20f00111c1c7f110602f9f9e59e3e6d90f565402d28a786aa` |

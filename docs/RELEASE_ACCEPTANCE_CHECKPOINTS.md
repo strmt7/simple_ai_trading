@@ -676,3 +676,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind stateful cash labels to exact native source grids.** Share bounded finite array admission and require actual ordered clocks, unmasked native symbols and unique feature names, finite real features and exact source-bound identities. Preserve source clock dtype in the feature digest and canonical JSON semantics.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-stateful-cash-labels-to-exact-native-source-grids)
+
+**Require exact stateful inventory replay source evidence.** Validate actual clocks and symbols and exactly float64-representable selected forecast and boundary prices before replay. Preserve the frozen decision and cash laws and use canonical JSON identities. Document one additional named public interface, bringing the maintained contract to 330 interfaces across 45 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-stateful-inventory-replay-source-evidence)

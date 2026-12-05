@@ -470,3 +470,57 @@ def test_shared_policy_contract_rejects_invalid_inputs(change) -> None:
     )
     with pytest.raises(ValueError):
         stateful_position_schedule(**{**kwargs, **change})
+
+
+def test_stateful_replay_requires_actual_exact_forecast_and_clock_arrays():
+    dataset, predictions, kwargs = inputs()
+    expected = replay_stateful_fixed_base_cash(dataset, predictions, **kwargs)
+    for bad in (
+        predictions.tolist(),
+        np.ma.array(predictions, mask=True),
+        predictions.astype(bool),
+        np.full(predictions.shape, 2**60 + 1, dtype=np.int64),
+    ):
+        with pytest.raises(ValueError, match="decision grid"):
+            replay_stateful_fixed_base_cash(dataset, bad, **kwargs)
+    for changes in (
+        {"decision_time_ms": np.ma.array(dataset.decision_time_ms, mask=True)},
+        {"symbol_index": dataset.symbol_index.tolist()},
+        {"decision_time_ms": dataset.decision_time_ms.astype(float)},
+    ):
+        with pytest.raises(ValueError, match="decision grid"):
+            replay_stateful_fixed_base_cash(
+                replace(dataset, **changes), predictions, **kwargs
+            )
+    actual = replay_stateful_fixed_base_cash(
+        replace(dataset, decision_time_ms=dataset.decision_time_ms.astype(np.uint64)),
+        predictions,
+        **kwargs,
+    )
+    assert actual.replay_input_sha256 == expected.replay_input_sha256
+
+
+def test_inventory_boundary_prices_rejects_hidden_masks_and_narrowing():
+    from simple_ai_trading.stateful_cash_replay import _boundary_prices
+
+    dataset, _, kwargs = inputs()
+    series = kwargs["price_panel"][SYMBOLS[0]]
+    requested = series.open_time_ms[:2]
+    expected = _boundary_prices(series, requested)
+    assert (
+        _boundary_prices(
+            replace(series, open_time_ms=series.open_time_ms.astype(np.uint64)),
+            requested.astype(np.uint64),
+        )
+        == expected
+    )
+    for changes in (
+        {"open_time_ms": np.ma.array(series.open_time_ms, mask=True)},
+        {"open": np.ma.array(series.open, mask=True)},
+        {"open": series.open.tolist()},
+        {"open": np.full(series.open.shape, 2**60 + 1, dtype=np.int64)},
+    ):
+        with pytest.raises(ValueError, match="inventory"):
+            _boundary_prices(replace(series, **changes), requested)
+    with pytest.raises(ValueError, match="price clock"):
+        _boundary_prices(series, requested.tolist())

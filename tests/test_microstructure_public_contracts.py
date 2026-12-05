@@ -54,6 +54,7 @@ _PUBLIC_MODULES = (
     "funding_cash_labels",
     "funding_cash",
     "stateful_cash_labels",
+    "stateful_cash_replay",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
