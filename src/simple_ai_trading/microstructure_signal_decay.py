@@ -20,6 +20,7 @@ from .microstructure_architecture import (
 from .microstructure_features import (
     MicrostructureDataset,
     _dataset_real_scalar,
+    _has_masked_cells,
     _linear_cross_spread_cash_returns_bps,
     _linear_l1_participation,
     validate_microstructure_dataset,
@@ -347,6 +348,7 @@ def _qualified_zero_latency_arrivals(
         or np.any(arrivals[1:] <= arrivals[:-1])
         or not isinstance(quotes.valid, np.ndarray)
         or quotes.valid.dtype.kind != "b"
+        or _has_masked_cells(quotes.valid)
         or any(
             value.shape != arrivals.shape
             for value in (available, transaction, ages, quotes.valid)
@@ -368,6 +370,7 @@ def _qualified_zero_latency_arrivals(
         not isinstance(value, np.ndarray)
         or value.shape != arrivals.shape
         or value.dtype.kind not in "fiu"
+        or _has_masked_cells(value)
         for value in numeric
     ):
         raise ValueError(label)
@@ -619,13 +622,14 @@ def weighted_roc_auc(
         not isinstance(labels, np.ndarray)
         or labels.ndim != 1
         or labels.dtype.kind not in "iub"
+        or _has_masked_cells(labels)
         or score.shape != labels.shape
         or weight.shape != labels.shape
         or np.any((labels != 0) & (labels != 1))
         or np.any(weight <= 0.0)
     ):
         raise ValueError(label)
-    y = labels.astype(np.int8, copy=False)
+    y = np.asarray(labels, dtype=np.int8)
     is_positive = y == 1
     is_negative = ~is_positive
     if not np.any(is_positive) or not np.any(is_negative):
@@ -709,10 +713,11 @@ def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
         not isinstance(signal, np.ndarray)
         or signal.shape != (path.rows,)
         or signal.dtype.kind not in "fiu"
+        or _has_masked_cells(signal)
     ):
         raise ValueError(label)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        values = signal.astype(np.float64, copy=False)
+        values = np.asarray(signal, dtype=np.float64)
     if (
         signal.dtype.kind == "f"
         and signal.dtype.itemsize > 8
@@ -733,6 +738,7 @@ def _signal_row_mask(
     if (
         not isinstance(supplied, np.ndarray)
         or supplied.dtype.kind != "b"
+        or _has_masked_cells(supplied)
         or supplied.shape != mask.shape
     ):
         raise ValueError(label)
@@ -750,6 +756,7 @@ def _admit_direction_inputs(
         not isinstance(vector, np.ndarray)
         or vector.shape != values.shape
         or vector.dtype.kind not in "fiu"
+        or _has_masked_cells(vector)
         for vector in (outcomes, weights)
     ):
         raise ValueError("direction metric evidence is not aligned")
@@ -919,6 +926,11 @@ def chronological_nonoverlapping_mask(path: HorizonPath) -> np.ndarray:
     return keep
 
 
+def _require_unmasked_path_evidence(*vectors: np.ndarray) -> None:
+    if any(_has_masked_cells(value) for value in vectors):
+        raise ValueError("signal-decay path contains masked evidence")
+
+
 def routed_cost_metrics(
     path: HorizonPath,
     signal: np.ndarray,
@@ -941,6 +953,20 @@ def routed_cost_metrics(
     """
 
     values = _signal_vector(path, signal)
+    _require_unmasked_path_evidence(
+        path.delayed_midquote_return_bps,
+        path.delayed_long_cross_spread_gross_bps,
+        path.delayed_short_cross_spread_gross_bps,
+        path.delayed_long_net_bps,
+        path.delayed_short_net_bps,
+        path.delayed_long_liquidity_eligible,
+        path.delayed_short_liquidity_eligible,
+        path.zero_latency_long_net_bps,
+        path.zero_latency_short_net_bps,
+        path.zero_latency_long_liquidity_eligible,
+        path.zero_latency_short_liquidity_eligible,
+        path.zero_latency_quote_valid,
+    )
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -1053,6 +1079,13 @@ def ranked_event_outcomes(
 
     values = _signal_vector(path, signal)
     counts = _gross_top_counts(requested_counts, "ranked event count must be positive")
+    _require_unmasked_path_evidence(
+        path.decision_time_ms,
+        path.delayed_long_net_bps,
+        path.delayed_short_net_bps,
+        path.delayed_long_liquidity_eligible,
+        path.delayed_short_liquidity_eligible,
+    )
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -1127,6 +1160,9 @@ def placebo_weighted_auc_distribution(
     if count > _MAX_PLACEBO_REPLICATES:
         raise ValueError(label)
     values = _signal_vector(path, signal)
+    _require_unmasked_path_evidence(
+        path.delayed_midquote_return_bps, path.decision_time_ms
+    )
     valid = (
         np.isfinite(values)
         & np.isfinite(path.delayed_midquote_return_bps)

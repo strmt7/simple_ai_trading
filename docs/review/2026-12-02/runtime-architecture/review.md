@@ -9151,3 +9151,26 @@ All 2 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `7ce461a0c947443c13c1f47eb34d308178165b6aaf6cc5353f599be01e3d6c98` |
 | Source distribution | `6ef0763fc03558538b85d313b89b9210937840d68e9fa9fa700302294427e3ac` |
 | Wheel built from source distribution | `58cbca2ee411ffbcfd73c605afa58d096e63e7c8523ce4dee6dab3c9f1bc737c` |
+
+## Reject hidden masks throughout signal decay evidence
+
+Signal-decay diagnostics reject hidden masks in signals, row-selection masks,
+labels, zero-latency quotes and validity flags, routed and ranked paths and
+placebo outcome evidence before conversion or conditional selection could
+discard the invalid-cell marker. Explicit exclusions remain supported.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 753 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 753 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c6cd3cf303b0e468ff0c9ec479be94e2c964cdaefccc34304d3099cd00cd0f1d` |
+| Locked base JUnit | `c30d63d8bdbfe69de7ba7230cd3218ee08847abb4503b8af1603869c25b7e1c0` |
+| Installed base wheel JUnit | `5c57f15257217fff4235dd1d56f9106e319e5d972e4ab78c45f1b092408cc95d` |
+| Prior-source regression JUnit | `533c63dd7a98c3a4a2413613b8fb8f1c20cc11ad17825b64109d73d531d8308d` |
+| Source distribution | `5e50285cc427f0e79315e796cdb2c24ac7551be95cd5a76da124df1505e9f091` |
+| Wheel built from source distribution | `f7c743630424a77d136ec51c77974e72c2c7528c09d4714c20cef381213815a4` |

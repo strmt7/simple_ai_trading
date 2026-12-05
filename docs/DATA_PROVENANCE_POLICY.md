@@ -850,6 +850,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse common hidden cell contract throughout action architecture.** Gross and action architecture, signed feature construction and shared action prediction reuse the common mask admission helper. Score sides and consensus reject hidden cells before conversion. Unmasked ndarray subclasses retain ordinary array admission. Explicit exclusions remain separate evidence.
 
+**Reject hidden masks throughout signal decay evidence.** Signal-decay diagnostics reject hidden masks in signals, row-selection masks, labels, zero-latency quotes and validity flags, routed and ranked paths and placebo outcome evidence before conversion or conditional selection could discard the invalid-cell marker. Explicit exclusions remain supported.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -1035,3 +1035,73 @@ def test_shared_l1_eligibility_qualifies_actual_positive_settings(notional, limi
             reference_order_notional_quote=notional,
             maximum_l1_participation=limit,
         )
+
+
+def test_signal_decay_rejects_hidden_masks_without_replacing_explicit_exclusions():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    masked = np.ma.array(signal, mask=[True] + [False] * (path.rows - 1))
+    for diagnostic in (
+        direction_metrics,
+        routed_cost_metrics,
+        lambda p, s: ranked_event_outcomes(p, s, requested_counts=(1,)),
+        lambda p, s: placebo_weighted_auc_distribution(p, s, replicates=1, seed=0),
+    ):
+        with pytest.raises(ValueError, match="signal vector"):
+            diagnostic(path, masked)
+    with pytest.raises(ValueError, match="row mask"):
+        direction_metrics(
+            path,
+            signal,
+            row_mask=np.ma.array(
+                np.ones(path.rows, dtype=bool), mask=[True] + [False] * (path.rows - 1)
+            ),
+        )
+    with pytest.raises(ValueError, match="weighted AUC"):
+        weighted_roc_auc(
+            np.ma.array([0, 1], mask=[False, True]), np.array([0.0, 1.0]), np.ones(2)
+        )
+    unmasked = np.ma.array(signal, mask=False)
+    assert direction_metrics(path, unmasked) == direction_metrics(path, signal)
+
+
+def test_signal_decay_rejects_masked_historical_quote_and_outcome_arrays():
+    dataset = _dataset(rows=3)
+    quotes = _zero_latency_quotes(dataset)
+    for field in ("valid", "bid_price", "ask_qty"):
+        value = getattr(quotes, field)
+        with pytest.raises(ValueError, match="zero-latency quote contract"):
+            build_horizon_path(
+                dataset,
+                np.array([0, 1]),
+                replace(
+                    quotes, **{field: np.ma.array(value, mask=[True, False, False])}
+                ),
+                horizon_seconds=5,
+            )
+    path = _supported_signal_path()
+    signal = np.ones(path.rows)
+    for diagnostic, field in (
+        (routed_cost_metrics, "delayed_long_net_bps"),
+        (
+            lambda p, s: ranked_event_outcomes(p, s, requested_counts=(1,)),
+            "decision_time_ms",
+        ),
+        (
+            lambda p, s: placebo_weighted_auc_distribution(p, s, replicates=1, seed=0),
+            "delayed_midquote_return_bps",
+        ),
+    ):
+        value = getattr(path, field)
+        with pytest.raises(ValueError, match="masked evidence"):
+            diagnostic(
+                replace(
+                    path,
+                    **{
+                        field: np.ma.array(
+                            value, mask=[True] + [False] * (path.rows - 1)
+                        )
+                    },
+                ),
+                signal,
+            )

@@ -621,6 +621,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Reuse common hidden cell contract throughout action architecture.** Gross and action architecture, signed feature construction and shared action prediction reuse the common mask admission helper. Score sides and consensus reject hidden cells before conversion. Unmasked ndarray subclasses retain ordinary array admission. Explicit exclusions remain separate evidence.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-common-hidden-cell-contract-throughout-action-architecture)
 
+**Reject hidden masks throughout signal decay evidence.** Signal-decay diagnostics reject hidden masks in signals, row-selection masks, labels, zero-latency quotes and validity flags, routed and ranked paths and placebo outcome evidence before conversion or conditional selection could discard the invalid-cell marker. Explicit exclusions remain supported.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-throughout-signal-decay-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
