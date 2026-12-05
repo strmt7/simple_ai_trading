@@ -15,7 +15,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .array_contract import stream_array_sha256
+from .array_contract import _ordered_millisecond_clock, stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
@@ -432,40 +432,77 @@ def build_minute_temporal_dataset(
     """
 
     symbol_count = len(SYMBOLS)
-    if source.rows % symbol_count:
+    if not isinstance(source.features, np.ndarray) or source.features.ndim != 2:
+        raise ValueError("Round 48 source feature dimensions are invalid")
+    if source.rows == 0 or source.rows % symbol_count:
         raise ValueError("Round 48 source rows do not divide by symbol count")
     timestamps = source.rows // symbol_count
-    time_blocks = source.decision_time_ms.reshape(symbol_count, timestamps)
-    symbol_blocks = source.symbol_index.reshape(symbol_count, timestamps)
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != (source.rows,)
+        or value.dtype.kind not in "iu"
+        or np.ma.is_masked(value)
+        for value in (source.decision_time_ms, source.symbol_index)
+    ):
+        raise ValueError("Round 48 source clock or symbol evidence is invalid")
+    time_blocks = np.asarray(source.decision_time_ms).reshape(symbol_count, timestamps)
+    symbol_blocks = np.asarray(source.symbol_index).reshape(symbol_count, timestamps)
     if not np.all(time_blocks == time_blocks[:1]):
         raise ValueError("Round 48 source timestamps differ across symbols")
+    timestamps_ms = _ordered_millisecond_clock(time_blocks[0], "Round 48 source").copy()
     expected_symbols = np.arange(symbol_count, dtype=np.int8).reshape(-1, 1)
     if not np.array_equal(symbol_blocks, np.broadcast_to(expected_symbols, symbol_blocks.shape)):
         raise ValueError("Round 48 source symbol blocks are invalid")
 
-    feature_view = source.feature_view("price_flow_only")
-    if feature_view.shape[1] != FEATURE_COUNT:
-        raise ValueError("Round 48 source feature count is invalid")
+    feature_view = _real_scaler_array(
+        source.feature_view("price_flow_only"),
+        2,
+        "Round 48 source features are invalid",
+    )
+    feature_names = source.feature_names[:FEATURE_COUNT]
+    if (
+        feature_view.shape != (source.rows, FEATURE_COUNT)
+        or not isinstance(feature_names, tuple)
+        or len(feature_names) != FEATURE_COUNT
+        or any(type(name) is not str or not name for name in feature_names)
+        or len(set(feature_names)) != FEATURE_COUNT
+    ):
+        raise ValueError("Round 48 source feature count or names are invalid")
     features = feature_view.reshape(symbol_count, timestamps, FEATURE_COUNT).transpose(
         1, 0, 2
     )
-    if not np.isfinite(features).all():
-        raise ValueError("Round 48 source features are nonfinite")
+    _require_finite_scaler_values(features, "Round 48 source features are nonfinite")
 
     target_blocks: list[np.ndarray] = []
     for horizon in HORIZONS_MINUTES:
-        long_net = source.long_net_utility_bps[horizon]
-        signed = (long_net + EXECUTION_CHARGE_BPS).reshape(symbol_count, timestamps).T
-        target_blocks.append(signed.astype(np.float32, copy=False))
+        long_net = _real_scaler_array(
+            source.long_net_utility_bps[horizon],
+            1,
+            "Round 48 source targets are invalid",
+        )
+        if long_net.shape != (source.rows,):
+            raise ValueError("Round 48 source target dimensions are invalid")
+        with np.errstate(over="ignore", invalid="ignore"):
+            signed = (
+                (long_net + EXECUTION_CHARGE_BPS).reshape(symbol_count, timestamps).T
+            )
+            target_blocks.append(signed.astype(np.float32, copy=False))
     signed_target = np.stack(target_blocks, axis=-1)
-    if not np.isfinite(signed_target).all():
-        raise ValueError("Round 48 signed targets are nonfinite")
+    _require_finite_scaler_values(
+        signed_target, "Round 48 signed targets are nonfinite"
+    )
 
     role_masks: dict[str, np.ndarray] = {}
     for role in ("training", "early_stop", "calibration", "viability"):
-        block = source.role_masks[max(HORIZONS_MINUTES)][role].reshape(
-            symbol_count, timestamps
-        )
+        mask = source.role_masks[max(HORIZONS_MINUTES)].get(role)
+        if (
+            not isinstance(mask, np.ndarray)
+            or mask.dtype.kind != "b"
+            or mask.shape != (source.rows,)
+            or np.ma.is_masked(mask)
+        ):
+            raise ValueError(f"Round 48 role mask evidence is invalid: {role}")
+        block = np.asarray(mask).reshape(symbol_count, timestamps)
         if not np.all(block == block[:1]):
             raise ValueError(f"Round 48 role mask differs across symbols: {role}")
         role_masks[role] = block[0].copy()
@@ -478,10 +515,16 @@ def build_minute_temporal_dataset(
     ):
         raise ValueError("Round 48 chronological roles overlap")
 
-    timestamps_ms = time_blocks[0].copy()
     feature_sha = _stream_array_sha256(features, label="round48-price-flow-features")
     target_sha = _stream_array_sha256(signed_target, label="round48-signed-targets")
     source_evidence = source.source_evidence.asdict()
+    certificate = source_evidence.get("source_certificate_sha256")
+    if (
+        type(certificate) is not str
+        or len(certificate) != 64
+        or any(character not in "0123456789abcdef" for character in certificate)
+    ):
+        raise ValueError("Round 48 source certificate digest is invalid")
     identity = _canonical_sha256(
         {
             "schema": "round-048-minute-temporal-dataset-v1",
@@ -490,16 +533,14 @@ def build_minute_temporal_dataset(
             "timestamps": int(timestamps),
             "first_timestamp_ms": int(timestamps_ms[0]),
             "last_timestamp_ms": int(timestamps_ms[-1]),
-            "feature_names": list(source.feature_names[:FEATURE_COUNT]),
+            "feature_names": list(feature_names),
             "feature_stream_sha256": feature_sha,
             "target_stream_sha256": target_sha,
-            "source_certificate_sha256": source_evidence[
-                "source_certificate_sha256"
-            ],
+            "source_certificate_sha256": certificate,
         }
     )
     return MinuteTemporalDataset(
-        feature_names=tuple(source.feature_names[:FEATURE_COUNT]),
+        feature_names=feature_names,
         timestamps_ms=timestamps_ms,
         features=features,
         signed_target_bps=signed_target,

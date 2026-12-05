@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -21,6 +22,7 @@ from simple_ai_trading.minute_logistic_mixture_tcn_model import (
     MinuteTemporalDataset,
     RobustFeatureScaler,
     RobustTargetScaler,
+    build_minute_temporal_dataset,
     fit_robust_feature_scaler,
     fit_robust_target_scaler,
     logistic_mixture_log_density,
@@ -439,3 +441,115 @@ def test_minute_temporal_stream_digest_retains_the_nul_header() -> None:
         _stream_array_sha256(array, label="retained", chunk_rows=-1)
     with pytest.raises(ValueError, match="stream identity"):
         _stream_array_sha256(np.array(1), label="retained")
+
+
+def _temporal_source_fixture():
+    from simple_ai_trading.derivatives_hurdle_data import DerivativesHurdleDataset
+
+    timestamps = 4
+    rows = timestamps * len(SYMBOLS)
+    masks = {
+        role: np.tile(np.arange(timestamps) == index, len(SYMBOLS))
+        for index, role in enumerate(
+            ("training", "early_stop", "calibration", "viability")
+        )
+    }
+    return DerivativesHurdleDataset(
+        feature_names=tuple(f"feature-{index}" for index in range(FEATURE_COUNT)),
+        price_flow_feature_count=FEATURE_COUNT,
+        features=np.arange(rows * FEATURE_COUNT, dtype=np.float32).reshape(
+            rows, FEATURE_COUNT
+        ),
+        decision_time_ms=np.tile(
+            np.arange(timestamps, dtype=np.int64) * 300_000, len(SYMBOLS)
+        ),
+        symbol_index=np.repeat(np.arange(len(SYMBOLS), dtype=np.int8), timestamps),
+        target_class={},
+        long_net_utility_bps={
+            horizon: np.full(rows, horizon, dtype=np.float32)
+            for horizon in HORIZONS_MINUTES
+        },
+        short_net_utility_bps={},
+        funding_cash_flow_bps={},
+        role_masks={max(HORIZONS_MINUTES): masks},
+        source_evidence=SimpleNamespace(
+            asdict=lambda: {"source_certificate_sha256": "a" * 64}
+        ),
+        source_exclusions={},
+    )
+
+
+def test_minute_source_grid_preserves_exact_temporal_view_and_labels() -> None:
+    source = _temporal_source_fixture()
+    result = build_minute_temporal_dataset(source)
+    assert np.shares_memory(result.features, source.features)
+    np.testing.assert_array_equal(result.timestamps_ms, np.arange(4) * 300_000)
+    np.testing.assert_array_equal(
+        result.features, source.features.reshape(3, 4, FEATURE_COUNT).transpose(1, 0, 2)
+    )
+    np.testing.assert_array_equal(
+        result.signed_target_bps[0, 0], np.asarray(HORIZONS_MINUTES) + 12.0
+    )
+    assert result.dataset_sha256 == build_minute_temporal_dataset(source).dataset_sha256
+
+
+def test_minute_source_grid_rejects_inexact_clock_symbol_and_feature_evidence() -> None:
+    source = _temporal_source_fixture()
+    shifted = source.decision_time_ms.copy()
+    shifted[-1] += 1
+    unordered = np.tile(np.array([0, 600_000, 300_000, 900_000]), 3)
+    for changes, reason in (
+        ({"features": source.features.ravel()}, "feature dimensions"),
+        ({"features": source.features[:0]}, "rows do not divide"),
+        (
+            {"decision_time_ms": source.decision_time_ms.astype(float)},
+            "clock or symbol",
+        ),
+        ({"decision_time_ms": shifted}, "timestamps differ"),
+        ({"decision_time_ms": unordered}, "decision clock"),
+        ({"symbol_index": np.zeros_like(source.symbol_index)}, "symbol blocks"),
+        ({"feature_names": ("duplicate",) * FEATURE_COUNT}, "feature count or names"),
+        ({"features": np.full_like(source.features, np.nan)}, "features are nonfinite"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            build_minute_temporal_dataset(replace(source, **changes))
+
+
+def test_minute_source_grid_rejects_inexact_targets_roles_and_certificate() -> None:
+    source = _temporal_source_fixture()
+    horizon = HORIZONS_MINUTES[0]
+    for bad, reason in (
+        (np.ones(source.rows, dtype=bool), "source targets"),
+        (np.ones(source.rows - 1), "target dimensions"),
+        (np.full(source.rows, np.inf), "signed targets"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            build_minute_temporal_dataset(
+                replace(
+                    source,
+                    long_net_utility_bps=source.long_net_utility_bps | {horizon: bad},
+                )
+            )
+    key = max(HORIZONS_MINUTES)
+    masks = source.role_masks[key]
+    differing = masks["training"].copy()
+    differing[-1] = True
+    for bad, reason in (
+        (masks["training"].astype(int), "role mask evidence"),
+        (differing, "differs across symbols"),
+        (np.zeros(source.rows, dtype=bool), "role mask is empty"),
+        (masks["early_stop"], "roles overlap"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            build_minute_temporal_dataset(
+                replace(source, role_masks={key: masks | {"training": bad}})
+            )
+    with pytest.raises(ValueError, match="certificate digest"):
+        build_minute_temporal_dataset(
+            replace(
+                source,
+                source_evidence=SimpleNamespace(
+                    asdict=lambda: {"source_certificate_sha256": "g" * 64}
+                ),
+            )
+        )

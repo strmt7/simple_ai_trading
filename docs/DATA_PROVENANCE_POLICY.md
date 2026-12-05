@@ -920,6 +920,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact path payoff clocks and volatility admission.** Both payoff builders share actual ordered nonnegative integer decision-clock admission, exact lowercase source digest and finite nonnegative aligned real volatility evidence. Reuse the original stop-width arithmetic and preserve canonical int64 clocks; the barrier also requires actual aligned boolean predecessor role masks. Four synthetic legacy and supplied-funding result populations matched exact array bytes and metadata digest 43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410.
 
+**Bind the minute temporal source grid and exact role evidence.** Share exact millisecond clock admission between the payoff and minute temporal families. Require nonempty symbol-major source rows, actual aligned integer clocks and symbols, unique feature names, actual finite features and targets, exact nonoverlapping boolean roles and a native source certificate digest. Preserve the time-major feature view and ordinary stream identities; the synthetic prior and candidate digest record matched 463ea806dcaf6d1f880643bd3a1ead73689b455786f7878058e9bad41b7fdc79.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

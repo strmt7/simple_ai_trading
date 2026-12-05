@@ -10271,3 +10271,24 @@ All 35 changed executable application lines had coverage, and all
 | Source distribution | `a91ade18acb9fc84bec8a3ff022ad588a9b58e2ec967ccadca9c92e900c43c34` |
 | Wheel built from source distribution | `8498bd8218486ac6704c93c44d5b4c4bb649b1a01167d0ed09ecef0d5202e973` |
 | Exact ordinary synthetic payoff parity | `43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410` |
+
+## Bind the minute temporal source grid and exact role evidence
+
+Share exact millisecond clock admission between the payoff and minute temporal families. Require nonempty symbol-major source rows, actual aligned integer clocks and symbols, unique feature names, actual finite features and targets, exact nonoverlapping boolean roles and a native source certificate digest. Preserve the time-major feature view and ordinary stream identities; the synthetic prior and candidate digest record matched 463ea806dcaf6d1f880643bd3a1ead73689b455786f7878058e9bad41b7fdc79.
+
+The prior source failed 2 of 3 selected regressions. Source passed
+all 127 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 110 supported cases without failures, skips or errors.
+All 34 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `84d078c2267d6129ad1840727cf91157529de80f516bc671543b17d77418e6a2` |
+| Locked base JUnit | `dc2d33abb3879dce2191d0df3537522d7c42d5a9c17d879adf575e2f2b0edd5d` |
+| Installed base wheel JUnit | `f9d3e84f93a953b793aed04983d2b1a072815f0b5bdc28856780ef82957379ac` |
+| Prior-source regression JUnit | `f2bc9aeb5804bdb9bdbac279c79a95649a80a41fbb1b09d1e60c9b198fe640c9` |
+| Source distribution | `36d00e48ecddd8fad4f87e372bfe824a4e6f3271897b7d3f36fa35cf49ac2c6f` |
+| Wheel built from source distribution | `dc02b383425ddb1d7e48850628c45b6e829cb0142186ff6448d5f028b701956d` |
+| Exact ordinary synthetic source identity parity | `463ea806dcaf6d1f880643bd3a1ead73689b455786f7878058e9bad41b7fdc79` |

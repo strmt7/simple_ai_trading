@@ -9,10 +9,10 @@ import numpy as np
 
 from ._payoff_spec_contract import (
     _bounded_stop_widths,
-    _exact_payoff_clock,
     _require_payoff_source_digest,
     _validate_stop_width_spec,
 )
+from .array_contract import _ordered_millisecond_clock as _exact_payoff_clock
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS

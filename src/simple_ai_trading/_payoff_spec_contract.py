@@ -56,21 +56,6 @@ def _validate_stop_width_spec(
         raise ValueError(f"{label} stop widths must fit positive float32 storage")
 
 
-def _exact_payoff_clock(value: np.ndarray, label: str) -> np.ndarray:
-    if (
-        not isinstance(value, np.ndarray)
-        or value.ndim != 1
-        or value.dtype.kind not in "iu"
-        or np.ma.is_masked(value)
-        or value.size == 0
-        or np.any(value < 0)
-        or np.any(value > np.iinfo(np.int64).max)
-        or np.any(value[1:] <= value[:-1])
-    ):
-        raise ValueError(f"{label} decision clock is invalid")
-    return np.asarray(value, dtype=np.int64)
-
-
 def _require_payoff_source_digest(value: str, label: str) -> None:
     if (
         type(value) is not str
