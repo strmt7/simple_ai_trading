@@ -891,3 +891,46 @@ def test_action_prediction_ensemble_preserves_valid_member_and_router_outputs():
     np.testing.assert_array_equal(result.long_router_weights, weights)
     assert result.member_count == 2
     assert result.trading_authority is False
+
+
+def test_action_prediction_ensemble_side_aggregation_matches_exact_original_reductions():
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    rng = np.random.default_rng(493)
+    members = []
+    for _ in range(7):
+        long = rng.normal(size=3)
+        short = rng.normal(size=3)
+        members.append(
+            replace(
+                _prediction_member(),
+                long_mean_bps=long,
+                short_mean_bps=short,
+                long_profitable_probability=rng.random(3),
+                short_profitable_probability=rng.random(3),
+                long_lower_bps=long - 1,
+                short_lower_bps=short - 1,
+                long_upper_bps=long + 1,
+                short_upper_bps=short + 1,
+            )
+        )
+    output = ensemble_action_value_predictions(members)
+    for side in ("long", "short"):
+        means = np.stack([getattr(m, f"{side}_mean_bps") for m in members])
+        np.testing.assert_array_equal(
+            getattr(output, f"{side}_mean_bps"), np.mean(means, axis=0)
+        )
+        np.testing.assert_array_equal(
+            getattr(output, f"{side}_epistemic_std_bps"), np.std(means, axis=0)
+        )
+        np.testing.assert_array_equal(
+            getattr(output, f"{side}_positive_member_ratio"), np.mean(means > 0, axis=0)
+        )
+        for name in ("profitable_probability", "lower_bps", "upper_bps"):
+            key = f"{side}_{name}"
+            np.testing.assert_array_equal(
+                getattr(output, key),
+                np.mean(np.stack([getattr(m, key) for m in members]), axis=0),
+            )

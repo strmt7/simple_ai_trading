@@ -789,6 +789,54 @@ def _finite_member_std(stack: np.ndarray) -> np.ndarray:
     return result
 
 
+@dataclass(frozen=True)
+class _ActionSideAggregate:
+    mean: np.ndarray
+    standard_deviation: np.ndarray
+    probability: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+    positive_ratio: np.ndarray
+
+
+def _aggregate_action_side(
+    members: tuple[ActionValuePredictionBatch, ...], endpoints: np.ndarray, side: str
+) -> _ActionSideAggregate:
+    label = "action-value ensemble member arrays are invalid"
+
+    def stack(field: str) -> np.ndarray:
+        arrays = tuple(
+            _finite_member_array(getattr(value, f"{side}_{field}"), label)
+            for value in members
+        )
+        if any(array.shape != endpoints.shape for array in arrays):
+            raise ValueError(label)
+        return np.stack(arrays, axis=0)
+
+    means = stack("mean_bps")
+    mean = _finite_member_mean(means)
+    standard_deviation = _finite_member_std(means)
+    positive_ratio = np.mean(means > 0.0, axis=0)
+    del means
+    probabilities = stack("profitable_probability")
+    if np.any((probabilities < 0.0) | (probabilities > 1.0)):
+        raise ValueError(label)
+    probability = np.mean(probabilities, axis=0)
+    del probabilities
+    lower = stack("lower_bps")
+    upper = stack("upper_bps")
+    if np.any(lower > upper):
+        raise ValueError(label)
+    return _ActionSideAggregate(
+        mean,
+        standard_deviation,
+        probability,
+        _finite_member_mean(lower),
+        _finite_member_mean(upper),
+        positive_ratio,
+    )
+
+
 def ensemble_action_value_predictions(
     members: Sequence[ActionValuePredictionBatch],
 ) -> ActionValueEnsembleBatch:
@@ -820,35 +868,8 @@ def ensemble_action_value_predictions(
         )
     ):
         raise ValueError(identities)
-    fields = (
-        "long_mean_bps",
-        "short_mean_bps",
-        "long_profitable_probability",
-        "short_profitable_probability",
-        "long_lower_bps",
-        "short_lower_bps",
-        "long_upper_bps",
-        "short_upper_bps",
-    )
-    invalid_members = "action-value ensemble member arrays are invalid"
-    stacks = {}
-    for field in fields:
-        arrays = tuple(
-            _finite_member_array(getattr(value, field), invalid_members)
-            for value in values
-        )
-        if any(array.shape != endpoints.shape for array in arrays):
-            raise ValueError(invalid_members)
-        stacks[field] = np.stack(arrays, axis=0)
-    if (
-        np.any(stacks["long_profitable_probability"] < 0.0)
-        or np.any(stacks["long_profitable_probability"] > 1.0)
-        or np.any(stacks["short_profitable_probability"] < 0.0)
-        or np.any(stacks["short_profitable_probability"] > 1.0)
-        or np.any(stacks["long_lower_bps"] > stacks["long_upper_bps"])
-        or np.any(stacks["short_lower_bps"] > stacks["short_upper_bps"])
-    ):
-        raise ValueError("action-value ensemble member arrays are invalid")
+    long = _aggregate_action_side(values, endpoints, "long")
+    short = _aggregate_action_side(values, endpoints, "short")
     router_members = tuple(
         (value.long_router_weights, value.short_router_weights) for value in values
     )
@@ -892,29 +913,24 @@ def ensemble_action_value_predictions(
             raise ValueError("action-value ensemble router evidence is invalid")
         long_router_weights = np.mean(long_router_stack, axis=0)
         short_router_weights = np.mean(short_router_stack, axis=0)
-    with np.errstate(over="ignore", invalid="ignore"):
-        result = ActionValueEnsembleBatch(
-            endpoint_indexes=endpoints.copy(),
-            long_mean_bps=_finite_member_mean(stacks["long_mean_bps"]),
-            short_mean_bps=_finite_member_mean(stacks["short_mean_bps"]),
-            long_epistemic_std_bps=_finite_member_std(stacks["long_mean_bps"]),
-            short_epistemic_std_bps=_finite_member_std(stacks["short_mean_bps"]),
-            long_profitable_probability=np.mean(
-                stacks["long_profitable_probability"], axis=0
-            ),
-            short_profitable_probability=np.mean(
-                stacks["short_profitable_probability"], axis=0
-            ),
-            long_lower_bps=_finite_member_mean(stacks["long_lower_bps"]),
-            short_lower_bps=_finite_member_mean(stacks["short_lower_bps"]),
-            long_upper_bps=_finite_member_mean(stacks["long_upper_bps"]),
-            short_upper_bps=_finite_member_mean(stacks["short_upper_bps"]),
-            long_positive_member_ratio=np.mean(stacks["long_mean_bps"] > 0.0, axis=0),
-            short_positive_member_ratio=np.mean(stacks["short_mean_bps"] > 0.0, axis=0),
-            member_count=len(values),
-            long_router_weights=long_router_weights,
-            short_router_weights=short_router_weights,
-        )
+    result = ActionValueEnsembleBatch(
+        endpoint_indexes=endpoints.copy(),
+        long_mean_bps=long.mean,
+        short_mean_bps=short.mean,
+        long_epistemic_std_bps=long.standard_deviation,
+        short_epistemic_std_bps=short.standard_deviation,
+        long_profitable_probability=long.probability,
+        short_profitable_probability=short.probability,
+        long_lower_bps=long.lower,
+        short_lower_bps=short.lower,
+        long_upper_bps=long.upper,
+        short_upper_bps=short.upper,
+        long_positive_member_ratio=long.positive_ratio,
+        short_positive_member_ratio=short.positive_ratio,
+        member_count=len(values),
+        long_router_weights=long_router_weights,
+        short_router_weights=short_router_weights,
+    )
     if any(
         not np.all(np.isfinite(value))
         for value in (

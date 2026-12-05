@@ -606,6 +606,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Preserve representable action value ensemble moments.** Apply the common finite member mean and standard deviation helpers to generic action-value mean and quantile outputs. Preserve finite representable aggregate results for extreme members while retaining failures for genuinely invalid evidence. The multiline constructor argument changes are directly exercised by aggregate tests, although there are no separately instrumented diff lines.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-representable-action-value-ensemble-moments)
 
+**Release per side ensemble stacks after reduction.** Aggregate each side independently, release temporary stacks between fields, and reuse the common aggregate structure. Eight synthetic members and 20,000 rows yielded the same full output digest. Median runtime fell from 5.567 to 2.892 ms and traced peak allocation fell from 12,616,856 to 4,551,219 bytes. This is a local synthetic calculation, not evidence of trading performance.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#release-per-side-ensemble-stacks-after-reduction)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

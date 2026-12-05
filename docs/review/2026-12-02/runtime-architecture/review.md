@@ -9035,3 +9035,28 @@ No separately instrumented diff lines were reported; direct result tests covered
 | Prior-source regression JUnit | `47e3145093feed78460e03dd1de8212e1473f27178eebf553e5bd1d9db6736ed` |
 | Source distribution | `fe576c38d9bc7d74afccbbeec4dc16354ee7a70c166573da43568ee191099d7e` |
 | Wheel built from source distribution | `966bb44836c3c4d214feeaddf990336e3bafb2b92d9c26e8d7436c99c136fb91` |
+
+## Release per side ensemble stacks after reduction
+
+Aggregate each side independently, release temporary stacks between fields,
+and reuse the common aggregate structure. Eight synthetic members and 20,000
+rows yielded the same full output digest. Median runtime fell from 5.567 to
+2.892 ms and traced peak allocation fell from 12,616,856 to 4,551,219 bytes.
+This is a local synthetic calculation, not evidence of trading performance.
+
+The preceding implementation also passed the selected exact parity regression. Source passed
+all 216 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 216 supported cases without failures, skips or errors.
+All 33 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d831b1039ec9f10dbf22a8694b86132af206e4a4d7fddfe5efb9352ee1ccc3e1` |
+| Locked base JUnit | `337c9b66af1dc1809fe3df82ff00d31d27d6806cddc2a8e91a8a77d5970e48f9` |
+| Installed base wheel JUnit | `217028c0278799a92d9576a63b037fe0ad74c21b81439d7063ac02d96ee67803` |
+| Prior-source regression JUnit | `9bcb82e8f1bf904ddcbc382976d91830b2d2a6699f871f18b03511afc912af19` |
+| Source distribution | `886943db87f0cf5873a6c268b2e03f3ca5271ca73d1d86b67745bddf5b3b2b94` |
+| Wheel built from source distribution | `a5728bab065bef738d30bc43d874a79fdde459989178fbc70ba5a31b5972c4fe` |
+| Exact result and local cost comparison | `a1f8dc840f689335acc8ef3301ff1368b3a5ba0b16e4cc0143095d4c5b37d0a0` |
