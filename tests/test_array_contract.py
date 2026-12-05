@@ -73,3 +73,20 @@ def test_payoff_modules_share_the_unseparated_stream_digest():
     assert (
         stop_time_payoff_data._stream_array_sha256 is array_contract.stream_array_sha256
     )
+
+
+def test_ordered_millisecond_clock_rejects_empty_duplicate_and_reversed() -> None:
+    from simple_ai_trading.array_contract import _ordered_millisecond_clock
+
+    for invalid in (
+        np.array([], dtype=np.int64),
+        np.array([1, 1], dtype=np.int64),
+        np.array([2, 1], dtype=np.int64),
+    ):
+        with pytest.raises(ValueError, match="decision clock"):
+            _ordered_millisecond_clock(invalid, "source")
+    expected = np.array([2**63 - 2, 2**63 - 1], dtype=np.int64)
+    np.testing.assert_array_equal(
+        _ordered_millisecond_clock(expected.astype(np.uint64), "source"),
+        expected,
+    )

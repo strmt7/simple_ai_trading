@@ -624,3 +624,63 @@ def test_outward_float32_preserves_wide_integer_and_extended_float_bounds() -> N
     near_maximum = np.array([np.nextafter(float(np.finfo(np.float32).max), np.inf)])
     with pytest.raises(ValueError, match="stored label dtype"):
         outward_float32(near_maximum, lower=False)
+
+
+def test_funding_holding_requires_actual_exact_clocks_and_price() -> None:
+    source = cash_source()
+    entry = np.array([60_000], dtype=np.int64)
+    exit_time = np.array([240_000], dtype=np.int64)
+    price = np.array([100.0])
+    expected = source.holding_bounds(entry, exit_time, exit_time, price, side=1)
+    actual = source.holding_bounds(
+        entry.astype(np.uint64),
+        exit_time.astype(np.uint64),
+        exit_time.astype(np.uint64),
+        price.astype(np.int64),
+        side=1,
+    )
+    np.testing.assert_array_equal(expected.lower_bps, actual.lower_bps)
+    np.testing.assert_array_equal(expected.upper_bps, actual.upper_bps)
+    for invalid in (
+        entry.tolist(),
+        entry.astype(float),
+        np.ma.array(entry, mask=[True]),
+        np.array([2**63], dtype=np.uint64),
+    ):
+        with pytest.raises(ValueError, match="holding window"):
+            source.holding_bounds(invalid, exit_time, exit_time, price, side=1)
+    for invalid in (
+        price.tolist(),
+        price.astype(bool),
+        np.ma.array(price, mask=[True]),
+        np.array([2**60 + 1], dtype=np.int64),
+        np.array([2**63 + 1], dtype=np.uint64),
+    ):
+        with pytest.raises(ValueError, match="holding window"):
+            source.holding_bounds(entry, exit_time, exit_time, invalid, side=1)
+    if np.finfo(np.longdouble).nmant > np.finfo(np.float64).nmant:
+        inexact = np.array([np.longdouble(100) + np.longdouble(2) ** -50])
+        with pytest.raises(ValueError, match="holding window"):
+            source.holding_bounds(entry, exit_time, exit_time, inexact, side=1)
+        exact = np.array([100.0], dtype=np.longdouble)
+        np.testing.assert_array_equal(
+            source.holding_bounds(entry, exit_time, exit_time, exact, side=1).lower_bps,
+            expected.lower_bps,
+        )
+
+
+def test_funding_rate_population_requires_actual_exact_vectors() -> None:
+    source = cash_source()
+    state = rate_state(source)
+    source.validate_rate_state(state)
+    source.validate_rate_state(
+        replace(state, event_time_ms=state.event_time_ms.astype(np.uint64))
+    )
+    for changes in (
+        {"event_time_ms": state.event_time_ms.tolist()},
+        {"event_time_ms": np.ma.array(state.event_time_ms, mask=True)},
+        {"event_rate": state.event_rate.tolist()},
+        {"event_rate": np.ma.array(state.event_rate, mask=True)},
+    ):
+        with pytest.raises(ValueError, match="consumer rate state"):
+            source.validate_rate_state(replace(state, **changes))

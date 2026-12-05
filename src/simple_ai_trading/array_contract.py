@@ -70,19 +70,55 @@ def stream_array_sha256(
     return digest.hexdigest()
 
 
-def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:
+def _millisecond_vector(value: np.ndarray, label: str) -> np.ndarray:
     if (
         not isinstance(value, np.ndarray)
         or value.ndim != 1
         or value.dtype.kind not in "iu"
         or np.ma.is_masked(value)
-        or value.size == 0
         or np.any(value < 0)
         or np.any(value > np.iinfo(np.int64).max)
-        or np.any(value[1:] <= value[:-1])
     ):
-        raise ValueError(f"{label} decision clock is invalid")
+        raise ValueError(label)
     return np.asarray(value, dtype=np.int64)
+
+
+def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:
+    message = f"{label} decision clock is invalid"
+    clock = _millisecond_vector(value, message)
+    if clock.size == 0 or np.any(clock[1:] <= clock[:-1]):
+        raise ValueError(message)
+    return clock
+
+
+def _wide_integer_mask(value: np.ndarray) -> np.ndarray:
+    wide = value > 2**53
+    if value.dtype.kind == "i":
+        wide |= value < -(2**53)
+    return wide
+
+
+def _exact_float64_vector(value: np.ndarray, label: str) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != 1
+        or value.dtype.kind not in "fiu"
+        or np.ma.is_masked(value)
+    ):
+        raise ValueError(label)
+    original = np.asarray(value)
+    with np.errstate(over="ignore", invalid="ignore"):
+        converted = np.asarray(original, dtype=np.float64)
+    if not np.isfinite(converted).all():
+        raise ValueError(label)
+    if original.dtype.kind == "f" and original.itemsize > converted.itemsize:
+        if not np.array_equal(converted.astype(original.dtype), original):
+            raise ValueError(label)
+    elif original.dtype.kind in "iu":
+        for index in np.flatnonzero(_wide_integer_mask(original)):
+            if int(converted[index]) != int(original[index]):
+                raise ValueError(label)
+    return converted
 
 
 def _symbol_major_millisecond_grid(

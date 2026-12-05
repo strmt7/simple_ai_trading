@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-import hashlib
-import json
 import re
 from typing import TYPE_CHECKING, Mapping
 
 import numpy as np
 
+from .array_contract import (
+    _exact_float64_vector,
+    _millisecond_vector,
+    _wide_integer_mask,
+)
+from .json_contract import canonical_json_sha256
 from .funding_cash import (
     FundingEntitlement,
     LinearFundingSettlement,
@@ -71,10 +75,7 @@ def outward_float32(values: np.ndarray, *, lower: bool) -> np.ndarray:
     if original.dtype.kind in "iu":
         # Float comparison can discard low integer bits above the exact float64
         # range. Compare these exceptional integral values as Python integers.
-        wide = original > 2**53
-        if original.dtype.kind == "i":
-            wide |= original < -(2**53)
-        for index in np.argwhere(wide):
+        for index in np.argwhere(_wide_integer_mask(original)):
             key = tuple(index)
             rounded, exact = int(stored[key]), int(original[key])
             favorable[key] = rounded > exact if lower else rounded < exact
@@ -161,11 +162,7 @@ class FundingCashLabelSeries:
                 for event in self.settlements
             ],
         }
-        value["funding_cash_label_sha256"] = hashlib.sha256(
-            json.dumps(
-                value, sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode("ascii")
-        ).hexdigest()
+        value["funding_cash_label_sha256"] = canonical_json_sha256(value)
         return value
 
     def validate_rate_state(self, state: FundingState) -> None:
@@ -179,20 +176,11 @@ class FundingCashLabelSeries:
             ValueError: Consumer clocks, rates or the certified event population
                 differ.
         """
-        times = np.asarray(state.event_time_ms)
-        rates = np.asarray(state.event_rate)
-        if (
-            times.ndim != 1
-            or rates.shape != times.shape
-            or rates.dtype.kind not in "fiu"
-            or times.dtype.kind not in "iu"
-            or times.dtype.kind == "b"
-            or np.any(times < 0)
-            or np.any(times >= 2**63)
-            or np.any(times[1:] <= times[:-1])
-            or not np.isfinite(rates).all()
-        ):
-            raise ValueError("funding cash consumer rate state is invalid")
+        label = "funding cash consumer rate state is invalid"
+        times = _millisecond_vector(state.event_time_ms, label)
+        rates = _exact_float64_vector(state.event_rate, label)
+        if rates.shape != times.shape or np.any(times[1:] <= times[:-1]):
+            raise ValueError(label)
         scope = (times >= self.coverage_start_ms) & (
             times < self.coverage_end_exclusive_ms
         )
@@ -226,7 +214,7 @@ class FundingCashLabelSeries:
                 milliseconds.
             latest_exit_time_ms: Aligned latest possible exit clocks in Unix
                 milliseconds.
-            entry_price: Aligned positive entry price used for fixed-base
+            entry_price: Aligned positive entry price exactly representable as float64, used for fixed-base
                 normalization.
             side: Signed position side, short or long.
 
@@ -238,27 +226,24 @@ class FundingCashLabelSeries:
             ValueError: Holding clocks, side, price, certified coverage or numeric
                 bounds are invalid.
         """
+        label = "funding cash holding window is invalid or outside coverage"
         clocks = tuple(
-            np.asarray(value)
+            _millisecond_vector(value, label)
             for value in (entry_time_ms, earliest_exit_time_ms, latest_exit_time_ms)
         )
-        price = np.asarray(entry_price, dtype=np.float64)
+        price = _exact_float64_vector(entry_price, label)
         entry, early, late = clocks
         if (
             type(side) is not int
             or side not in (-1, 1)
-            or any(value.ndim != 1 or value.dtype.kind not in "iu" for value in clocks)
             or any(value.shape != entry.shape for value in (*clocks, price))
             or np.any(entry < self.coverage_start_ms)
             or np.any(late >= self.coverage_end_exclusive_ms)
             or np.any(early < entry)
             or np.any(late < early)
-            or not np.isfinite(price).all()
             or np.any(price <= 0)
         ):
-            raise ValueError(
-                "funding cash holding window is invalid or outside coverage"
-            )
+            raise ValueError(label)
         times = np.asarray(
             [event.funding_time_ms for event in self.settlements], dtype=np.int64
         )

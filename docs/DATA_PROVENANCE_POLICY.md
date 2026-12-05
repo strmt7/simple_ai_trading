@@ -926,6 +926,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve outward funding cash bounds at native numeric extremes.** Require actual unmasked real bounds and a native boolean direction. Compare original floating values without narrowing, and compare exceptional wide integer bounds exactly before selecting the next outward float32 value. Reject unrepresentable outward bounds and preserve the original arrays. Ten ordinary synthetic numeric populations retain exact lower and upper byte outputs with digest d04f4692c58f5c3acd11937ed3db393d9167d96a0cfb4ec55ed973b3ae36bb54.
 
+**Preserve exact funding label clocks and price vectors.** Shared exact millisecond and float64 vector admission rejects masked, nonnative and lossily representable inputs before constructing label state. Native integer clocks and finite real prices retain their exact supplied values; provenance remains canonical.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

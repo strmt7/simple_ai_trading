@@ -10359,3 +10359,23 @@ substituted.
 | Syntax inventory | `cf33f6830190b22608fbad2c69d3b63d20b051ddf24c963d905c3da0f8c3a8a8` |
 | Local import inventory | `4e2336a17ac1fbede4d7dc67b111a717aa1ad4724d36dd631e0a9f57508b86b4` |
 | Public API documentation inventory | `6e0753c772f6a4bf4dc2ea92cfe06a3a9980af3d0baf1a2060647e47dd4f47bc` |
+
+## Preserve exact funding label clocks and price vectors
+
+Shared exact millisecond and float64 vector admission rejects masked, nonnative and lossily representable inputs before constructing label state. Native integer clocks and finite real prices retain their exact supplied values; provenance remains canonical.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 178 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 178 supported cases without failures, skips or errors.
+All 41 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `93bd5ceda9d32855597b9a9bdf4e344b60e78015f865fc654eab4e1bd6549158` |
+| Locked base JUnit | `ddf4142ad82a2c57619cc2900b75721b8ca96a84844234460de49c6a15a72ed1` |
+| Installed base wheel JUnit | `d4244c67633aa6298a85ea8dd0b0b84c1c2c48a26d43b65c40b2aa72d323445e` |
+| Prior-source regression JUnit | `1eeeca240c175569271e98efc7ca48ded0bf34144044474f22e9b968e5a53c83` |
+| Source distribution | `07761b3dec5dbaf49a60aa07af95eec7da3e2deab1057d51aeec810dd6e1958c` |
+| Wheel built from source distribution | `38442e78188adc2d856c6c6b2d57f299b2c0ef7293e777393881f72bcb66b401` |
