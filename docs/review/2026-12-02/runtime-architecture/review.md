@@ -11363,3 +11363,51 @@ All 41 changed executable application lines had coverage, and all
 | Wheel built from source distribution | `5c7be90c56155b0ebabd0632f64b30f834f703b4adfb1da09267bd3634d97ce8` |
 | Synthetic explicit OpenMP thread comparison | `0b0ac7b6a6a9e1e3bb186aad60a226b05f6e923849d0310e64811cc87a6212d5` |
 | Synthetic visible quota thread comparison | `a44010a2d12f20441d8db2fb019d5f4f17b26589051d9ba84fa4d0efee7a713e` |
+
+## Exact static and CPU inventory after paired action and CPU allocation admission
+
+Locked Python 3.11.18 compiled all 2,262 tracked Python files containing
+1,128,321 lines on `6fa5553db23426d6fdc8a612b33ef71a3e9fd8fd`.
+The application import inventory identifies 639 modules and
+2,596 direct local edges, no unresolved targets
+and no cycle. The public interface inventory contains 5,079 named
+functions and direct methods: 2,694 missing docstrings,
+2,338 missing Args sections and
+3,456 missing annotated result sections.
+The scoped static tests cover 507 public interfaces across 57 modules
+and 18 private or public functions across two further boundary modules.
+
+The exact revision completed 16,441 CPU cases:
+16,352 passed, 80 skipped, eight original-input failures, one
+historical preregistration source assertion and zero errors. Hosted static, native Windows and locked wheel jobs passed;
+the current Linux job remained active at the recorded checkpoint.
+Current hardware,
+historical data restoration and physical desktop qualification remain
+separate gates.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `e97004f48ca3ed217051e5bed008c498f081b8e0135a6ce33ec3f0cf36b4d0d3` |
+| Local import inventory | `baf7cd02732e76b7cda2e2284bd8ec636487bc3de1e5d442782c1192b6936d64` |
+| Public API documentation inventory | `97efec7d713eefaa687510376d2122f8857bc3bf0eac5461adfc576c2a704a44` |
+
+## Bind the frozen Round 76 preregistration to its original source
+
+The target-blind preregistration originally recorded five source files
+from `663b7e47f936481624326fdda40bbd1e56535706`. All five canonical
+LF-byte hashes exactly match those original Git blobs. Its static test
+previously compared the frozen source receipt with subsequently edited
+pretraining and training modules. Resolve the original commit blobs
+without lazy fetching and retain the complete preregistration self-hash,
+design, capture, chronology and explicit non-authority checks. No
+preregistration artifact was regenerated. The current source is not
+qualified by that old receipt.
+
+The prior static test failed one of four cases. The corrected source
+and locked Python 3.11 scopes each passed all four cases.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Prior JUnit | `77a71853a1960165b8faf64819b465bf5394ff65808f206466e3f87295a93459` |
+| Corrected source JUnit | `d7368498f985d5f991d10d9c16e4402cd7b47e98161789a1a28c49f87839348d` |
+| Corrected locked JUnit | `3dc152a1e0a3b01668fd24624557087472ce8ef0a75df2041dea1eae4ce9e6d7` |

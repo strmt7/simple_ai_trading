@@ -1604,3 +1604,38 @@ static jobs passed; Linux was still running when recorded.
 | Combined JUnit | `2a469889458258317e38ad31ce76fd0ca2c660d0d27a2251c4bc7538339ba3b9` |
 | Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `490371a4bc63d406c293b486980cb5fc95333601b8010c51e4473bb63fd83503` |
+
+## CPU verification after Round74 and paired action admission
+
+Source Python 3.13 on
+`6fa5553db23426d6fdc8a612b33ef71a3e9fd8fd`
+completed 16,441 cases over 1,033 selected paths and ten groups:
+16,352 passed, 80 skipped, eight original-input failures, one
+historical preregistration source assertion and zero errors. All
+eight original failed-case identities are unchanged. The first
+attempt additionally reported two scratch-volume SQLite write
+failures and one mocked durable pause decision timeout. Rerun the
+affected groups on the same exact source and retain the initial
+report; neither failure recurred on the isolated group retries.
+The historical DirectML source receipt remains a static CPU check;
+no hardware or historical economic input was substituted.
+
+The preceding `d9c0cd72` hosted Linux job passed 16,236 cases with
+99 skips, exactly eight original-input failures and zero errors.
+Its one changed executable line had full coverage. The intermediate
+`ccb4fa2f` Linux job was superseded, with native Windows and locked
+wheel success. Current `6fa5553d` static, native Windows and locked
+wheel jobs passed; hosted Linux was still running when recorded.
+
+[Previous hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47565932568/job/145817550203)
+· [Current hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743659)
+· [Current native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743465)
+· [Current locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47571061949/job/145833743712)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `dca9e918c39d9f917053afd351a249563740dd4d74b294e39ba98ba31cf4f3a7` |
+| Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reviewed checkpoint failed-case identities | `272330dfbaec88670e2ac68dbb01a4d8c17b41ba134aefb83aad8068b7222126` |
+| First-attempt combined JUnit | `3d2bd619baf466b9432dad278c734a76bcf38c1c260b8692f358388433f6d78d` |
+| Reconciled outcome receipt | `e4125c9ba007e2fcf00bb78645a7fb08dd0aea074b70f902358282ce46809927` |

@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import os
+import subprocess
 
 from simple_ai_trading.impact_absorption_event_scaling import (
     ROUND74_EVENT_BINARY_FEATURE_COUNT,
@@ -27,6 +29,7 @@ ROUND75_CONTRACT = (
     ROOT / "docs/model-research/action-value/"
     "round-075-continuous-capture-contract-v4.json"
 )
+FROZEN_PREREGISTRATION_SOURCE_COMMIT = "663b7e47f936481624326fdda40bbd1e56535706"
 WINDOWS_ABSOLUTE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
@@ -45,6 +48,25 @@ def _canonical_sha256(value: object) -> str:
 def _text_sha256(path: Path) -> str:
     return hashlib.sha256(
         path.read_text(encoding="utf-8").replace("\r\n", "\n").encode("utf-8")
+    ).hexdigest()
+
+
+def _historical_text_sha256(relative: str) -> str:
+    # The frozen current-main evidence refers to the original preregistration,
+    # not the mutable checkout after later model changes.
+    source = subprocess.check_output(
+        (
+            "git",
+            "cat-file",
+            "blob",
+            f"{FROZEN_PREREGISTRATION_SOURCE_COMMIT}:{relative}",
+        ),
+        cwd=ROOT,
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+        timeout=15,
+    )
+    return hashlib.sha256(
+        source.decode("utf-8").replace("\r\n", "\n").encode("utf-8")
     ).hexdigest()
 
 
@@ -90,7 +112,7 @@ def test_round76_preregistration_is_canonical_source_bound_and_non_authoritative
     for relative, expected in source_binding[
         "current_main_canonical_lf_sha256"
     ].items():
-        assert _text_sha256(ROOT / relative) == expected
+        assert _historical_text_sha256(relative) == expected
 
 
 def test_round76_preregistration_binds_v136_and_round75_without_hiding_drift() -> None:
