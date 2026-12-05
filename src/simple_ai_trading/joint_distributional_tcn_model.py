@@ -20,17 +20,18 @@ from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import SYMBOLS
 from .distributional_tcn_model import (
     BASE_ONE_WAY_COST_BPS,
+    CausalResidualBlock,
     DILATIONS,
     DistributionalDataset,
     ExplicitAdamW,
     FeatureScaler,
     HIDDEN_CHANNELS,
     HORIZONS,
-    KERNEL_SIZE,
     PlannedReplay,
     QUANTILES,
     RECEPTIVE_FIELD,
     TargetScaler,
+    _pinball_loss_values,
     fit_feature_scaler,
     fit_target_scaler,
     role_mask,
@@ -122,37 +123,8 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-class JointCausalResidualBlock(nn.Module):
-    def __init__(self, channels: int, dilation: int, dropout: float) -> None:
-        super().__init__()
-        self.left_padding = (KERNEL_SIZE - 1) * dilation
-        self.temporal = nn.Conv1d(
-            channels,
-            channels,
-            kernel_size=KERNEL_SIZE,
-            dilation=dilation,
-        )
-        self.pointwise = nn.Conv1d(channels, channels, kernel_size=1)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(self, values: torch.Tensor) -> torch.Tensor:
-        """Apply the left-padded causal residual convolution.
-
-        Args:
-            values: Batch-by-channel-by-time tensor.
-
-        Returns:
-            Residual output with the original chronological length and channel
-            count.
-        """
-        residual = values
-        values = F.pad(values, (self.left_padding, 0))
-        values = self.temporal(values)
-        values = F.gelu(values)
-        values = self.dropout(values)
-        values = self.pointwise(values)
-        values = self.dropout(values)
-        return F.gelu(values + residual)
+class JointCausalResidualBlock(CausalResidualBlock):
+    """Reuse the shared causal residual architecture under its joint model name."""
 
 
 class JointDistributionalTCN(nn.Module):
@@ -230,10 +202,19 @@ def joint_pinball_loss(
         Scalar mean loss tensor suitable for differentiation.
 
     Raises:
-        ValueError: Input tensor ranks are invalid.
+        ValueError: Tensor ranks, dimensions or floating-point dtypes are invalid.
     """
-    if predictions.ndim != 5 or targets.ndim != 4:
-        raise ValueError("Round 45 pinball tensors have invalid dimensions")
+    label = "Round 45 pinball tensors have invalid dimensions"
+    if (
+        not isinstance(predictions, torch.Tensor)
+        or not isinstance(targets, torch.Tensor)
+        or predictions.ndim != 5
+        or targets.ndim != 4
+        or predictions.shape[1:4] != (len(SYMBOLS), len(HORIZONS), len(QUANTILES))
+        or targets.shape
+        != (predictions.shape[0], len(SYMBOLS), len(HORIZONS), predictions.shape[-1])
+    ):
+        raise ValueError(label)
     flattened_predictions = predictions.reshape(
         predictions.shape[0],
         len(SYMBOLS) * len(HORIZONS),
@@ -245,13 +226,12 @@ def joint_pinball_loss(
         len(SYMBOLS) * len(HORIZONS),
         targets.shape[-1],
     )
-    quantiles = torch.tensor(
-        QUANTILES,
-        dtype=predictions.dtype,
-        device=predictions.device,
-    ).reshape(1, 1, -1, 1)
-    errors = flattened_targets.unsqueeze(2) - flattened_predictions
-    return torch.maximum(quantiles * errors, (quantiles - 1.0) * errors).mean()
+    return _pinball_loss_values(
+        flattened_predictions,
+        flattened_targets,
+        horizons=len(SYMBOLS) * len(HORIZONS),
+        label=label,
+    ).mean()
 
 
 def _gradient_norm(parameters: Sequence[torch.nn.Parameter]) -> torch.Tensor:

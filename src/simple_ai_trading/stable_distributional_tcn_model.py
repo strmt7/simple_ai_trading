@@ -23,6 +23,7 @@ from .distributional_tcn_model import (
     QUANTILES,
     RECEPTIVE_FIELD,
     TargetScaler,
+    _pinball_loss_values,
     fit_feature_scaler,
     fit_target_scaler,
     role_mask,
@@ -116,24 +117,12 @@ def pinball_components(
         ValueError: Prediction and target tensor dimensions are incompatible.
     """
 
-    if predictions.ndim != 4 or targets.ndim != 3:
-        raise ValueError("Round 46 pinball tensors have invalid dimensions")
-    if (
-        predictions.shape[0] != targets.shape[0]
-        or predictions.shape[1] != len(HORIZONS)
-        or predictions.shape[2] != len(QUANTILES)
-        or predictions.shape[3] != targets.shape[2]
-        or targets.shape[1] != len(HORIZONS)
-    ):
-        raise ValueError("Round 46 pinball tensors have incompatible dimensions")
-    quantiles = torch.tensor(
-        QUANTILES,
-        dtype=predictions.dtype,
-        device=predictions.device,
-    ).reshape(1, 1, -1, 1)
-    errors = targets.unsqueeze(2) - predictions
-    losses = torch.maximum(quantiles * errors, (quantiles - 1.0) * errors)
-    return losses.mean(dim=(0, 3))
+    return _pinball_loss_values(
+        predictions,
+        targets,
+        horizons=len(HORIZONS),
+        label="Round 46 pinball tensors have incompatible dimensions",
+    ).mean(dim=(0, 3))
 
 
 def wavebound_pinball_loss(

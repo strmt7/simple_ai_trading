@@ -613,3 +613,39 @@ def test_distributional_replay_requires_exact_bound_trade_and_source():
         dataset, list(trades), scenario="stress", one_way_cost_bps=0
     )
     assert result.trades == trades
+
+
+def test_shared_pinball_preserves_nonzero_losses_and_rejects_broadcasting():
+    from simple_ai_trading.stable_distributional_tcn_model import pinball_components
+
+    generator = torch.Generator().manual_seed(44)
+    predictions = torch.randn(
+        2, len(HORIZONS), len(QUANTILES), 7, generator=generator, requires_grad=True
+    )
+    targets = torch.randn(2, len(HORIZONS), 7, generator=generator)
+    quantiles = torch.tensor(QUANTILES).reshape(1, 1, -1, 1)
+    errors = targets.unsqueeze(2) - predictions
+    reference = torch.maximum(quantiles * errors, (quantiles - 1.0) * errors)
+    scalar = pinball_loss(predictions, targets)
+    assert torch.equal(scalar, reference.mean())
+    assert torch.equal(
+        pinball_components(predictions, targets), reference.mean(dim=(0, 3))
+    )
+    assert torch.equal(
+        torch.autograd.grad(scalar, predictions)[0],
+        torch.autograd.grad(reference.mean(), predictions)[0],
+    )
+    for loss in (pinball_loss, pinball_components):
+        for forecast, target in (
+            (predictions, targets[:1]),
+            (predictions[:, :1], targets[:, :1]),
+            (predictions[:, :, :1], targets),
+            (predictions[..., :0], targets[..., :0]),
+            (predictions[:0], targets[:0]),
+            (predictions.detach().to(torch.int64), targets),
+            (predictions, targets.to(torch.int64)),
+            (predictions.detach().numpy(), targets),
+            (predictions, targets.numpy()),
+        ):
+            with pytest.raises(ValueError):
+                loss(forecast, target)

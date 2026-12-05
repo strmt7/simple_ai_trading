@@ -10724,3 +10724,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `4bb0b5601f5a6b104c3cfe90a5dc62080de4f36f22d010795450beb69ec2fd2f` |
 | Source distribution | `ad181ed3ab5deea8fed1cb0d66008ebe7155fdd258ef83ac69be0b5167687498` |
 | Wheel built from source distribution | `c7b17e5aa5340b9fc30aefb0121e318f5252d30c2e3f2bad692e4a6ce551e882` |
+
+## Share exact causal residual and quantile loss kernels
+
+Reuse the base causal residual architecture under the original joint class name and a single quantile-loss value kernel across base, stable and flattened joint models. Enforce tensor-axis and floating dtype contracts before any broadcast without additional device synchronization. Original reductions, checkpoint parameter names, nonzero loss and gradient outputs are preserved. Two synthetic CPU model state, forecast, loss and gradient populations match digest b02564e90d6595a8bc815da67e7d510b65aecb0f16e5a3240efa1f3b4bd8997f. The inherited joint forward contract is documented at its shared implementation, leaving 401 directly named interfaces in 51 modules.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 250 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 197 supported cases without failures, skips or errors.
+All 12 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `77e3c2987a797ad95eddec52a7afc90690bf15fb3e682911765071da4bbc536d` |
+| Locked base JUnit | `f8440148ac074db1be1acc1f2d6d1bc6f69655b7de8cc31e16616154bc400af6` |
+| Installed base wheel JUnit | `0cf0e6cb4e95af819ec30913e6cf4f5c510d375d315e6fee710510c00e47ad8a` |
+| Prior-source regression JUnit | `110f6293dc506383268614f5b47e7fea9f31bafce73016618b885e327583db9f` |
+| Source distribution | `bf63bf444af6e9b88ccb2e6cc5514c705bc1b33a0fec0f77c969d6f036d792fc` |
+| Wheel built from source distribution | `a128af93119cfaf4ca467710a2c4d04a6937f9d5afe71fc92f6cbfa824c2a4e6` |
+| Exact ordinary CPU model kernel parity | `61948916552e3679c0e9c6dcacb0ffe8fba2c24a2acb4957e4490baf80a94543` |

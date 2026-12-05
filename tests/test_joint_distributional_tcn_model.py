@@ -280,3 +280,48 @@ def test_optimizer_ablation_requires_stability_and_validation_non_degradation() 
     gate = optimizer_ablation_gate(adam, adam_diagnostics, sam, sam_diagnostics)
     assert gate["passed"] is True
     assert gate["sam_seed_stability_delta"] == pytest.approx(0.04)
+
+
+def test_joint_residual_reuses_shared_causal_kernel_and_exact_state():
+    from simple_ai_trading.distributional_tcn_model import CausalResidualBlock
+
+    assert issubclass(joint_module.JointCausalResidualBlock, CausalResidualBlock)
+    base = CausalResidualBlock(4, 2, 0.0)
+    joint = joint_module.JointCausalResidualBlock(4, 2, 0.0)
+    assert tuple(base.state_dict()) == tuple(joint.state_dict())
+    joint.load_state_dict(base.state_dict(), strict=True)
+    values = torch.randn(2, 4, 17, generator=torch.Generator().manual_seed(45))
+    assert torch.equal(base(values), joint(values))
+
+
+def test_joint_pinball_preserves_exact_nonzero_loss_and_rejects_implicit_axes():
+    generator = torch.Generator().manual_seed(45)
+    predictions = torch.randn(
+        2,
+        len(SYMBOLS),
+        len(HORIZONS),
+        len(QUANTILES),
+        7,
+        generator=generator,
+        requires_grad=True,
+    )
+    targets = torch.randn(2, len(SYMBOLS), len(HORIZONS), 7, generator=generator)
+    quantiles = torch.tensor(QUANTILES).reshape(1, 1, 1, -1, 1)
+    errors = targets.unsqueeze(3) - predictions
+    reference = torch.maximum(quantiles * errors, (quantiles - 1.0) * errors).mean()
+    actual = joint_pinball_loss(predictions, targets)
+    assert torch.equal(actual, reference)
+    assert torch.equal(
+        torch.autograd.grad(actual, predictions)[0],
+        torch.autograd.grad(reference, predictions)[0],
+    )
+    for forecast, target in (
+        (predictions, targets[:1]),
+        (predictions.transpose(1, 2), targets.transpose(1, 2)),
+        (predictions, targets[..., :1]),
+        (predictions.detach().numpy(), targets),
+        (predictions, targets.numpy()),
+        (predictions[:0], targets[:0]),
+    ):
+        with pytest.raises(ValueError):
+            joint_pinball_loss(forecast, target)

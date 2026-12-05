@@ -948,6 +948,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind distributional fixed ledgers to exact source decisions.** Require contiguous evaluation spans, actual exactly representable selected forecasts and hourly source values, native finite cost and repricing inputs, and every retained trade identity bound to its clock, registered symbol, side, horizon and original base-cost relationship. Reject overlaps and nonfinite conditional trade cash without changing the selection or accounting laws. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 0c259be2ed87034f258ad05852af65754b57791f3d91b86bfa246bedf2d0e9fa.
 
+**Share exact causal residual and quantile loss kernels.** Reuse the base causal residual architecture under the original joint class name and a single quantile-loss value kernel across base, stable and flattened joint models. Enforce tensor-axis and floating dtype contracts before any broadcast without additional device synchronization. Original reductions, checkpoint parameter names, nonzero loss and gradient outputs are preserved. Two synthetic CPU model state, forecast, loss and gradient populations match digest b02564e90d6595a8bc815da67e7d510b65aecb0f16e5a3240efa1f3b4bd8997f. The inherited joint forward contract is documented at its shared implementation, leaving 401 directly named interfaces in 51 modules.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

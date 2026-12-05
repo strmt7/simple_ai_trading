@@ -715,3 +715,6 @@ each candidate publication.
 
 **Document stable and joint distributional model interfaces.** Document 27 more named stability and joint model methods, optimizer steps, training, preflight, diagnostics, fixed-ledger and conditional gate inputs and results without executable AST changes. The maintained contract covers 402 interfaces across 51 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-stable-and-joint-distributional-model-interfaces)
+
+**Share exact causal residual and quantile loss kernels.** Reuse the base causal residual architecture under the original joint class name and a single quantile-loss value kernel across base, stable and flattened joint models. Enforce tensor-axis and floating dtype contracts before any broadcast without additional device synchronization. Original reductions, checkpoint parameter names, nonzero loss and gradient outputs are preserved. Two synthetic CPU model state, forecast, loss and gradient populations match digest b02564e90d6595a8bc815da67e7d510b65aecb0f16e5a3240efa1f3b4bd8997f. The inherited joint forward contract is documented at its shared implementation, leaving 401 directly named interfaces in 51 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-causal-residual-and-quantile-loss-kernels)

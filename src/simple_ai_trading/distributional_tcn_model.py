@@ -755,6 +755,35 @@ class ExplicitAdamW:
             parameter.addcdiv_(first, denominator, value=-step_size)
 
 
+def _pinball_loss_values(
+    predictions: torch.Tensor,
+    targets: torch.Tensor,
+    *,
+    horizons: int,
+    label: str,
+) -> torch.Tensor:
+    if (
+        not isinstance(predictions, torch.Tensor)
+        or not isinstance(targets, torch.Tensor)
+        or predictions.ndim != 4
+        or targets.ndim != 3
+        or predictions.shape[0] == 0
+        or predictions.shape[-1] == 0
+        or predictions.shape[1:3] != (horizons, len(QUANTILES))
+        or targets.shape != (predictions.shape[0], horizons, predictions.shape[-1])
+        or not predictions.is_floating_point()
+        or not targets.is_floating_point()
+    ):
+        raise ValueError(label)
+    quantiles = torch.tensor(
+        QUANTILES,
+        dtype=predictions.dtype,
+        device=predictions.device,
+    ).reshape(1, 1, -1, 1)
+    errors = targets.unsqueeze(2) - predictions
+    return torch.maximum(quantiles * errors, (quantiles - 1.0) * errors)
+
+
 def pinball_loss(
     predictions: torch.Tensor,
     targets: torch.Tensor,
@@ -767,16 +796,17 @@ def pinball_loss(
 
     Returns:
         A scalar mean loss tensor suitable for differentiation.
+
+    Raises:
+        ValueError: Tensor ranks, dimensions or floating-point dtypes are invalid.
     """
-    if predictions.ndim != 4 or targets.ndim != 3:
-        raise ValueError("Round 44 pinball tensors have invalid dimensions")
-    quantiles = torch.tensor(
-        QUANTILES,
-        dtype=predictions.dtype,
-        device=predictions.device,
-    ).reshape(1, 1, -1, 1)
-    errors = targets.unsqueeze(2) - predictions
-    return torch.maximum(quantiles * errors, (quantiles - 1.0) * errors).mean()
+
+    return _pinball_loss_values(
+        predictions,
+        targets,
+        horizons=len(HORIZONS),
+        label="Round 44 pinball tensors have invalid dimensions",
+    ).mean()
 
 
 def distributional_tcn_preflight(
