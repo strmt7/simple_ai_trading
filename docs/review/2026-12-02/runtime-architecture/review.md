@@ -10787,3 +10787,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `92f814146a801601324f930e8663cfe15b54325a4705727c542d80ced76e63f1` |
 | Source distribution | `f63942a554cf57fdb5a9843b8a800d5e0c83c859885b0897e86dfc87c4d9d352` |
 | Wheel built from source distribution | `30b45268cd78877f58e2dbac27bb35be44c42e7539abef357ec3c51fb324b63a` |
+
+## Share exact utility target and scaler admission
+
+Reuse the shared selected-row and scaler parameter admission for additive utility targets and normalization. Require actual finite return inputs and native aligned role masks, reject nonfinite float32 storage and preserve incomplete-target NaNs and their false action labels. Six ordinary synthetic utility target, scaler, normalized and label arrays match digest c1ded090195e5dbd1906a5c114847a43fe4848006c64ce971649b0755ea143e2.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 255 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 198 supported cases without failures, skips or errors.
+All 54 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1f37b0245c3b78979401a4803419e2a26b7c7eedb4f634d2d1936f09a04f7d1a` |
+| Locked base JUnit | `ce1de774b1c9593959b9939a15e04d16b33b57c6fcf5e4957f0c5fad289ff86f` |
+| Installed base wheel JUnit | `4a695b5bdc5b0353e8d386a1f1c268732f4141d9bd67f26a93895626216b97bf` |
+| Prior-source regression JUnit | `dba221c8bc2c3ce373d1bcdbba8b51338b571332010b994a5ecc2b4791eaca11` |
+| Source distribution | `387dcd82e947428e80c0aa31866a9d007bf10597716b8604d4df5d8a486302d4` |
+| Wheel built from source distribution | `f4dfeb21593f2bd1c5936be72d9a798261bf23a2e0537ca713d9782a528abba3` |
+| Exact ordinary utility target and scaler parity | `d62c3fefce6edb62837b17e8c904e6af1fdaeb23e79c094877bd56ca537f701f` |

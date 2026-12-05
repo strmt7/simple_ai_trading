@@ -17,6 +17,7 @@ from torch.nn import functional as F
 
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import SYMBOLS
+from .array_contract import _exact_float64_vector, _real_numeric_array
 from .distributional_tcn_model import (
     BASE_ONE_WAY_COST_BPS,
     DILATIONS,
@@ -29,6 +30,10 @@ from .distributional_tcn_model import (
     ExplicitAdamW,
     FeatureScaler,
     TargetScaler,
+    _require_no_infinity,
+    _scaler_parameters,
+    _scaler_values,
+    _selected_time_rows,
     fit_feature_scaler,
     fit_target_scaler,
     role_mask,
@@ -71,12 +76,26 @@ class UtilityScaler:
             values: Time-by-symbol-by-horizon utility array in basis points.
 
         Returns:
-            Float32 normalized utility values.
+            Float32 normalized utility values, retaining incomplete-target NaNs.
+
+        Raises:
+            ValueError: Utility axes, fitted statistics or finite output storage
+                are invalid.
         """
-        return (
-            (values - self.mean_bps.reshape(1, 1, -1))
-            / self.scale_bps.reshape(1, 1, -1)
-        ).astype(np.float32)
+        label = "Round 47 utility normalization inputs are invalid"
+        mean, scale = _scaler_parameters(
+            self.mean_bps, self.scale_bps, label, width=len(HORIZONS)
+        )
+        values = _real_numeric_array(values, 3, label)
+        if values.shape[1:] != (len(SYMBOLS), len(HORIZONS)):
+            raise ValueError(label)
+        _require_no_infinity(values, label)
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            result = (
+                (values - mean.reshape(1, 1, -1)) / scale.reshape(1, 1, -1)
+            ).astype(np.float32)
+        _require_no_infinity(result, label)
+        return result
 
     def denormalize(self, values: np.ndarray) -> np.ndarray:
         """Recover signed utility in basis points.
@@ -86,11 +105,26 @@ class UtilityScaler:
 
         Returns:
             Float32 basis-point values rescaled by horizon.
+
+        Raises:
+            ValueError: Utility axes, fitted statistics or finite output storage
+                are invalid.
         """
-        return (
-            values * self.scale_bps.reshape(*((1,) * (values.ndim - 1)), -1)
-            + self.mean_bps.reshape(*((1,) * (values.ndim - 1)), -1)
-        ).astype(np.float32)
+        label = "Round 47 utility denormalization inputs are invalid"
+        mean, scale = _scaler_parameters(
+            self.mean_bps, self.scale_bps, label, width=len(HORIZONS)
+        )
+        values = _scaler_values(values, 1, label)
+        if values.shape[-1] != len(HORIZONS):
+            raise ValueError(label)
+        _require_no_infinity(values, label)
+        shape = *((1,) * (values.ndim - 1)), -1
+        with np.errstate(over="ignore", invalid="ignore"):
+            result = (values * scale.reshape(shape) + mean.reshape(shape)).astype(
+                np.float32
+            )
+        _require_no_infinity(result, label)
+        return result
 
     def asdict(self) -> dict[str, object]:
         """Serialize retained training utility statistics.
@@ -272,26 +306,35 @@ def additive_forward_utility_bps(
         tails as NaN.
 
     Raises:
-        ValueError: Hourly return dimensions or values are invalid.
+        ValueError: Hourly return dimensions, values or finite output storage
+            are invalid.
     """
 
-    values = np.asarray(hourly_return_bps, dtype=np.float64)
-    if values.ndim != 2 or values.shape[1] != len(SYMBOLS):
-        raise ValueError("Round 47 hourly utility matrix has invalid dimensions")
-    if not np.isfinite(values).all():
-        raise ValueError("Round 47 hourly utility matrix is nonfinite")
-    cumulative = np.vstack(
-        (np.zeros((1, values.shape[1]), dtype=np.float64), np.cumsum(values, axis=0))
-    )
+    label = "Round 47 hourly utility matrix has invalid dimensions"
+    values = _real_numeric_array(hourly_return_bps, 2, label)
+    if values.shape[1] != len(SYMBOLS) or values.shape[0] < max(HORIZONS):
+        raise ValueError(label)
+    values = _exact_float64_vector(
+        values.ravel(), "Round 47 hourly utility matrix is nonfinite"
+    ).reshape(values.shape)
+    with np.errstate(over="ignore", invalid="ignore"):
+        cumulative = np.vstack(
+            (
+                np.zeros((1, values.shape[1]), dtype=np.float64),
+                np.cumsum(values, axis=0),
+            )
+        )
     output = np.full(
         (values.shape[0], values.shape[1], len(HORIZONS)),
         np.nan,
         dtype=np.float32,
     )
     for horizon_index, horizon in enumerate(HORIZONS):
-        output[: values.shape[0] - horizon + 1, :, horizon_index] = (
-            cumulative[horizon:] - cumulative[:-horizon]
-        ).astype(np.float32)
+        with np.errstate(over="ignore", invalid="ignore"):
+            stored = (cumulative[horizon:] - cumulative[:-horizon]).astype(np.float32)
+        if not np.isfinite(stored).all():
+            raise ValueError("Round 47 additive targets cannot fit finite float32")
+        output[: values.shape[0] - horizon + 1, :, horizon_index] = stored
     return output
 
 
@@ -311,13 +354,18 @@ def fit_utility_scaler(
         scale floor.
 
     Raises:
-        ValueError: Selected targets are nonfinite.
+        ValueError: Selected role mask, target axes or fitted statistics are invalid.
     """
-    selected = utility_bps[training_mask].reshape(-1, len(HORIZONS)).astype(np.float64)
-    if not np.isfinite(selected).all():
-        raise ValueError("Round 47 utility scaler input is nonfinite")
-    mean = np.mean(selected, axis=0)
-    scale = np.maximum(np.std(selected, axis=0), 1.0)
+    label = "Round 47 utility scaler input is nonfinite or invalid"
+    utility_bps = _real_numeric_array(utility_bps, 3, label)
+    selected = _selected_time_rows(
+        utility_bps, training_mask, utility_bps.shape[0], label, width=len(HORIZONS)
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        mean = np.mean(selected, axis=0)
+        scale = np.maximum(np.std(selected, axis=0), 1.0)
+    if not np.isfinite(mean).all() or not np.isfinite(scale).all():
+        raise ValueError(label)
     return UtilityScaler(mean_bps=mean, scale_bps=scale)
 
 
@@ -328,9 +376,16 @@ def action_labels(utility_bps: np.ndarray) -> np.ndarray:
         utility_bps: Signed additive utility target values in basis points.
 
     Returns:
-        Float32 binary labels with short then long on the final side axis.
+        Float32 binary labels with short then long on the final side axis;
+        incomplete NaN targets retain false labels.
+
+    Raises:
+        ValueError: Target values are not actual real arrays or contain
+            infinity.
     """
-    values = np.asarray(utility_bps)
+    label = "Round 47 action label targets are invalid"
+    values = _scaler_values(utility_bps, 1, label)
+    _require_no_infinity(values, label)
     return np.stack(
         (values < -ROUND_TRIP_COST_BPS, values > ROUND_TRIP_COST_BPS),
         axis=-1,

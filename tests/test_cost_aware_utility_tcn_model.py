@@ -265,3 +265,86 @@ def test_rank_ablation_gate_requires_ordering_gain_without_log_loss_damage() -> 
     )
     assert failed["passed"] is False
     assert len(failed["reasons"]) == 2
+
+
+def test_additive_utility_targets_preserve_actual_native_and_finite_storage():
+    hourly = np.arange(120, dtype=np.float32).reshape(3, 40).T
+    expected = additive_forward_utility_bps(hourly)
+    np.testing.assert_array_equal(
+        expected, additive_forward_utility_bps(hourly.astype(np.float64))
+    )
+    for invalid in (
+        hourly.tolist(),
+        hourly[:10],
+        hourly[:, :1],
+        np.ma.array(hourly, mask=True),
+        hourly.astype(bool),
+        np.full(hourly.shape, np.inf),
+        np.full(hourly.shape, 2**60 + 1, dtype=np.int64),
+        np.full(hourly.shape, 1e100),
+    ):
+        with pytest.raises(ValueError):
+            additive_forward_utility_bps(invalid)
+    for invalid in (
+        hourly.tolist(),
+        np.ma.array(hourly, mask=True),
+        np.full(hourly.shape, np.inf),
+    ):
+        with pytest.raises(ValueError):
+            action_labels(invalid)
+    np.testing.assert_array_equal(action_labels(np.array([np.nan])), [[0, 0]])
+
+
+def test_utility_scaler_requires_actual_selected_rows_and_positive_finite_scales():
+    values = np.arange(96, dtype=np.float32).reshape(8, 3, 4)
+    mask = np.arange(values.shape[0]) < 4
+    for invalid in (
+        mask.tolist(),
+        mask.astype(int),
+        mask[:-1],
+        np.zeros_like(mask),
+        np.ma.array(mask, mask=True),
+    ):
+        with pytest.raises(ValueError):
+            fit_utility_scaler(values, invalid)
+    for invalid in (
+        values.tolist(),
+        values[..., :-1],
+        values[:, :1],
+        np.ma.array(values, mask=True),
+        np.full(values.shape, np.inf),
+        np.full(values.shape, 1e308),
+    ):
+        with pytest.raises(ValueError):
+            fit_utility_scaler(invalid, mask)
+    values[4:] = np.nan
+    scaler = fit_utility_scaler(values, mask)
+    assert np.isnan(scaler.normalize(values)[4:]).all()
+    assert np.isnan(scaler.denormalize(scaler.normalize(values))[4:]).all()
+    for invalid in (
+        values.tolist(),
+        values[:, :1],
+        values[..., :-1],
+        np.ma.array(values, mask=True),
+        np.full(values.shape, np.inf),
+        np.full(values.shape, 1e100),
+    ):
+        with pytest.raises(ValueError):
+            scaler.normalize(invalid)
+    for invalid in (
+        values.tolist(),
+        values[..., :-1],
+        np.full(values.shape, np.inf),
+        np.full(values.shape, 1e100),
+    ):
+        with pytest.raises(ValueError):
+            scaler.denormalize(invalid)
+    for bad in (
+        UtilityScaler(np.zeros(3), np.ones(3)),
+        UtilityScaler(np.zeros(4), np.zeros(4)),
+        UtilityScaler(np.full(4, np.nan), np.ones(4)),
+    ):
+        with pytest.raises(ValueError):
+            bad.normalize(values)
+        with pytest.raises(ValueError):
+            bad.denormalize(values)

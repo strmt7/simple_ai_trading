@@ -510,22 +510,21 @@ def role_mask(dataset: DistributionalDataset, role_name: str) -> np.ndarray:
     return mask
 
 
-def _selected_scaler_rows(
-    dataset: DistributionalDataset,
+def _selected_time_rows(
     values: np.ndarray,
     mask: np.ndarray,
+    rows: int,
     label: str,
     *,
     width: int | None = None,
 ) -> np.ndarray:
-    clock = _ordered_millisecond_clock(dataset.timestamps_ms, label)
     values = _real_numeric_array(values, 3, label)
     if (
-        values.shape[:2] != (clock.size, len(SYMBOLS))
+        values.shape[:2] != (rows, len(SYMBOLS))
         or values.shape[-1] == 0
         or (width is not None and values.shape[-1] != width)
         or not isinstance(mask, np.ndarray)
-        or mask.shape != (clock.size,)
+        or mask.shape != (rows,)
         or mask.dtype.kind != "b"
         or np.ma.is_masked(mask)
         or not np.any(mask)
@@ -537,6 +536,18 @@ def _selected_scaler_rows(
         )
     _require_finite_values(selected, label)
     return selected
+
+
+def _selected_scaler_rows(
+    dataset: DistributionalDataset,
+    values: np.ndarray,
+    mask: np.ndarray,
+    label: str,
+    *,
+    width: int | None = None,
+) -> np.ndarray:
+    clock = _ordered_millisecond_clock(dataset.timestamps_ms, label)
+    return _selected_time_rows(values, mask, clock.size, label, width=width)
 
 
 def fit_feature_scaler(

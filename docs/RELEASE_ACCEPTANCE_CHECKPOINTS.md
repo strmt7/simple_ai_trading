@@ -724,3 +724,6 @@ each candidate publication.
 
 **Document cost-aware utility model interfaces.** Document 19 more named utility scaler, model, loss, calibration, training, diagnostics and frozen conditional ledger interfaces without executable AST changes. The maintained contract covers 420 directly named interfaces across 52 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-cost-aware-utility-model-interfaces)
+
+**Share exact utility target and scaler admission.** Reuse the shared selected-row and scaler parameter admission for additive utility targets and normalization. Require actual finite return inputs and native aligned role masks, reject nonfinite float32 storage and preserve incomplete-target NaNs and their false action labels. Six ordinary synthetic utility target, scaler, normalized and label arrays match digest c1ded090195e5dbd1906a5c114847a43fe4848006c64ce971649b0755ea143e2.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-utility-target-and-scaler-admission)

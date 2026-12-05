@@ -952,6 +952,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share source-bound consensus replay and precompute seed extrema.** Share source decision identity, base-cost value checks, actual replay input admission and conditional trade cash across the base and joint families. Validate native candidate identity and exact selected seed medians while retaining future candidate IDs with explicit bootstrap seeds. Precompute the same seed minima and maxima once. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 8d64cbfb59d26ce6e6547b894f7cc5761341015d2364c78d07d9e721e7421949. On a separate synthetic software-only timing comparison of 1,024 supplied hours and 3,003 retained selections, the exact ledger digest is 3883a0104d048f618342559221cbd3e2c0d5b0922fb7ad38a271ad7355be71ca; interleaved median runtime fell from 68.697 to 14.734 ms, with traced peak allocation increasing from 1,353,043 to 1,832,963 bytes. The memory tradeoff and isolated timing do not qualify model or financial performance.
 
+**Share exact utility target and scaler admission.** Reuse the shared selected-row and scaler parameter admission for additive utility targets and normalization. Require actual finite return inputs and native aligned role masks, reject nonfinite float32 storage and preserve incomplete-target NaNs and their false action labels. Six ordinary synthetic utility target, scaler, normalized and label arrays match digest c1ded090195e5dbd1906a5c114847a43fe4848006c64ce971649b0755ea143e2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
