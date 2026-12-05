@@ -668,7 +668,26 @@ def test_prequential_plan_materializes_only_requested_fold_prefix(monkeypatch):
         np.testing.assert_array_equal(
             getattr(prefix[0], field), getattr(all_plans[0], field)
         )
-    assert calls == [dataset.rows] * 4
+    assert len(calls) == 4
+    assert all(0 <= length < dataset.rows for length in calls)
+
+
+@pytest.mark.parametrize("cutoff", [None, 0, 8_000, 20_000])
+@pytest.mark.parametrize(
+    "bounds", [(0, 10000), (2000, 8000), (6000, 10000), (-1, 1), (20000, 30000)]
+)
+def test_prequential_role_slices_match_exact_original_full_masks(cutoff, bounds):
+    import simple_ai_trading.microstructure_prequential as prequential
+
+    times = np.array([0, 1000, 4000, 8000, 9000], dtype=np.int64)
+    available = np.array([2000, 10000, 7000, 10000, 11000], dtype=np.int64)
+    start, end = bounds
+    mask = (times >= start) & (times < end)
+    if cutoff is not None:
+        mask &= available < cutoff
+    expected = np.flatnonzero(mask).astype(np.int64)
+    actual = prequential._prequential_role_indexes(times, available, start, end, cutoff)
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_prequential_config_requires_minimum_bootstrap_support():

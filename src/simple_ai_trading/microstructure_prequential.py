@@ -388,6 +388,22 @@ def _validate_candidate_contract(
     return source
 
 
+def _prequential_role_indexes(
+    times: np.ndarray,
+    available_ms: np.ndarray,
+    start_ms: int,
+    end_exclusive_ms: int,
+    cutoff_ms: int | None,
+) -> np.ndarray:
+    first = int(np.searchsorted(times, start_ms, side="left"))
+    end = int(np.searchsorted(times, end_exclusive_ms, side="left"))
+    if cutoff_ms is None:
+        return np.arange(first, end, dtype=np.int64)
+    return first + np.flatnonzero(available_ms[first:end] < cutoff_ms).astype(
+        np.int64, copy=False
+    )
+
+
 def _plan_prequential_interval(
     artifact: MicrostructureModelArtifact,
     dataset: MicrostructureDataset,
@@ -443,25 +459,34 @@ def _plan_prequential_interval(
             if cfg.training_window_days <= 0
             else calibration_start_ms - int(cfg.training_window_days) * _DAY_MS
         )
-        training = np.flatnonzero(
-            (times >= training_start_ms)
-            & (times < calibration_start_ms)
-            & (available_ms < calibration_start_ms)
-        ).astype(np.int64)
-        calibration = np.flatnonzero(
-            (times >= calibration_start_ms)
-            & (times < policy_start_ms)
-            & (available_ms < policy_start_ms)
-        ).astype(np.int64)
-        policy = np.flatnonzero(
-            (times >= policy_start_ms)
-            & (times < evaluation_start_ms)
-            & (available_ms < evaluation_start_ms)
-        ).astype(np.int64)
-        evaluation_mask = (times >= evaluation_start_ms) & (times < evaluation_end_ms)
-        if cutoff is not None:
-            evaluation_mask &= available_ms < cutoff
-        evaluation = np.flatnonzero(evaluation_mask).astype(np.int64)
+        training = _prequential_role_indexes(
+            times,
+            available_ms,
+            training_start_ms,
+            calibration_start_ms,
+            calibration_start_ms,
+        )
+        calibration = _prequential_role_indexes(
+            times,
+            available_ms,
+            calibration_start_ms,
+            policy_start_ms,
+            policy_start_ms,
+        )
+        policy = _prequential_role_indexes(
+            times,
+            available_ms,
+            policy_start_ms,
+            evaluation_start_ms,
+            evaluation_start_ms,
+        )
+        evaluation = _prequential_role_indexes(
+            times,
+            available_ms,
+            evaluation_start_ms,
+            evaluation_end_ms,
+            cutoff,
+        )
         all_plans.append(
             PrequentialFoldPlan(
                 fold=fold,

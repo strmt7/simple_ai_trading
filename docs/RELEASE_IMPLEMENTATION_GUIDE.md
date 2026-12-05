@@ -449,6 +449,11 @@ label-availability overflow, the 36,600-day scope bound and exact
 limited-fold prefixes before any fit.
 [Prequential plan verification](review/2026-12-02/runtime-architecture/review.md#qualify-native-prequential-fold-configuration-and-clock-bounds)
 
+Prequential role planning searches ordered clocks and applies each
+purge cutoff only to its selected interval. Repeat exact prior role
+and terminal-boundary parity and retain local timing evidence.
+[Prequential role slicing](review/2026-12-02/runtime-architecture/review.md#reuse-ordered-prequential-role-interval-slices)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

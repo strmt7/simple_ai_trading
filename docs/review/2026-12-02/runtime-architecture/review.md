@@ -8109,3 +8109,38 @@ distribution and wheel matched all 636 application modules.
 | Source distribution | `3f35cf30a3b2e2fcdbb283d0ce0c46d0fa44946a33196955fae498bd18da4933` |
 | Wheel built from source distribution | `bfa6484f84d1863a9a996a7dc622c6758106ba28bdab59c8e6143478dca8f3ee` |
 | Initial partial changed-line coverage receipt | `6eb03d1469888df97692dbe917ce7e8fb0ac3b8dcb6dd578cd261b5b42070785` |
+
+## Reuse ordered prequential role interval slices
+
+Ordered decision clocks now locate each role's row interval by
+binary search; the strict label-availability purge applies only
+to the selected contiguous slice. Terminal evaluation without a
+label cutoff materializes the exact selected interval directly.
+No fold boundary, row, ordering or purge comparison changed.
+
+Twenty disposable slice comparisons match the original full
+masks, including empty intervals and optional cutoffs. The
+instrumented prior-prefix case now reduces only the four selected
+role slices rather than scanning all source rows.
+
+Across seven local repetitions of a 22,400-row, 30-fold synthetic
+plan, the complete exact source-row and boundary digest matched.
+Median planning time fell from 7.781 to 1.976 ms and
+Python-traced temporary peak from 4,511,564 to 4,489,340 bytes.
+This is planning cost, not an economic outcome.
+
+The prior source failed 1 of 1 selected regressions.
+Source, locked Python 3.11 and installed Python 3.14 each passed
+all 329 cases without failures, skips or errors. All 10 changed
+executable application lines had coverage and the source
+distribution and wheel matched all 636 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d47bc54e819c50839ca4efdddbd6131edd94b0a1b0f45b411ccea208b0df96d2` |
+| Locked JUnit | `0bc23cefad3e52d3f283d49890c91c0c3a208ecfb9566d2b0108c102541799f7` |
+| Installed wheel JUnit | `436564efe17cef59bcc999c5161c678d980a4ccbeb6fe64e766c269524b3fcb4` |
+| Prior-source regression JUnit | `52eb0edf63abd3d926d48007358be0408a446829cf92a13c2957908c086a493d` |
+| Source distribution | `3b820aa33ccf6bb00f96a7856ffcb1e8658a41c214fb311188c326ac4ab9ff2d` |
+| Wheel built from source distribution | `c2f5b3cd2690b9dece55c3de5d82f4e3149302de5206cba6a8722a01bf3d801a` |
+| Exact fold and local cost comparison | `4980afa8c361964ddfe23d9de894fc55f885cd3478a2059ba48951d7a6907474` |
