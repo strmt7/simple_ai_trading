@@ -249,17 +249,19 @@ def _selected_feature_indexes(names: Sequence[str]) -> np.ndarray:
     )
 
 
+def _utility_vectors(
+    long_values: np.ndarray, short_values: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    label = "direction-screen utility arrays are invalid"
+    long_actual = _gross_real_vector(long_values, label)
+    short_actual = _gross_real_vector(short_values, label)
+    if not long_actual.size or short_actual.shape != long_actual.shape:
+        raise ValueError(label)
+    return long_actual, short_actual
+
+
 def _opportunity_mask(long_values: np.ndarray, short_values: np.ndarray) -> np.ndarray:
-    long_actual = np.asarray(long_values, dtype=np.float64)
-    short_actual = np.asarray(short_values, dtype=np.float64)
-    if (
-        long_actual.ndim != 1
-        or short_actual.shape != long_actual.shape
-        or len(long_actual) == 0
-        or not np.all(np.isfinite(long_actual))
-        or not np.all(np.isfinite(short_actual))
-    ):
-        raise ValueError("direction-screen utility arrays are invalid")
+    long_actual, short_actual = _utility_vectors(long_values, short_values)
     return (np.maximum(long_actual, short_actual) > 0.0) & (long_actual != short_actual)
 
 
@@ -279,22 +281,25 @@ def utility_margin_multiplier(
         Absolute side separation divided by the scale and clipped to [0.5, 3.0].
 
     Raises:
-        ValueError: Scale or resulting one-dimensional margins are invalid.
+        ValueError: Scale or aligned finite real utility vectors are invalid.
     """
 
-    if not np.isfinite(scale_bps) or scale_bps <= 0.0:
+    if not _finite_spec_number(scale_bps) or scale_bps <= 0.0:
         raise ValueError("direction-screen utility-margin scale is invalid")
-    margin = np.abs(
-        np.asarray(long_values, dtype=np.float64)
-        - np.asarray(short_values, dtype=np.float64)
-    )
-    if margin.ndim != 1 or not np.all(np.isfinite(margin)):
-        raise ValueError("direction-screen utility margins are invalid")
-    return np.clip(
-        margin / float(scale_bps),
-        _MINIMUM_MARGIN_MULTIPLIER,
-        _MAXIMUM_MARGIN_MULTIPLIER,
-    )
+    long_actual, short_actual = _utility_vectors(long_values, short_values)
+    scale = float(scale_bps)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        margin = np.abs(long_actual - short_actual)
+        multiplier = margin / scale
+        overflow = ~np.isfinite(margin)
+        if np.any(overflow):
+            # An overflowing finite subtraction has opposite-sign operands.
+            # Scale first; values above the frozen cap need no larger ratio.
+            multiplier[overflow] = (
+                np.abs(long_actual[overflow]) / scale
+                + np.abs(short_actual[overflow]) / scale
+            )
+    return np.clip(multiplier, _MINIMUM_MARGIN_MULTIPLIER, _MAXIMUM_MARGIN_MULTIPLIER)
 
 
 def _validate_model(model: TrainedDirectionScreenModel, *, reload: bool) -> None:

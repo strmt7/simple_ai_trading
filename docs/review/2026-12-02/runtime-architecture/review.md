@@ -9539,3 +9539,27 @@ All 16 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `32d4808f3094d543dd66f04f554701520b5205a7dd833768ce3d28e96d1c0759` |
 | Source distribution | `25fe42c786d3030e9e9ef4883bb0590acc70a563413655ed3bfb8311a1f94299` |
 | Wheel built from source distribution | `fe29d5c39583469f3611f8b8b44c0bd42fd4a1cacb4406a07f688229b1568c89` |
+
+## Preserve bounded direction utility weights at finite extremes
+
+Direction utility vectors use actual aligned finite real evidence and a
+positive native scale. Ordinary margin weights are unchanged. If subtraction
+would overflow, scale opposite-sign operands before the bounded ratio so
+representable clipped results remain valid at extreme magnitudes. Synthetic
+regressions cover finite ordinary, near-maximum and tiny-scale inputs.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 295 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 288 supported cases without failures, skips or errors.
+All 18 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `100a3ede6ecd489c96c1f3862575b48b77eed03b9619d9dbd4d0b85bf2fbd539` |
+| Locked base JUnit | `0849eaa2e49918cee3cdc1d968d64b889d20319154ba2c533e9e65a52929f8f1` |
+| Installed base wheel JUnit | `bf18e402033ec4d6f8f2bef45a57ac57c9921106d4351fce5ab8ed2854579f47` |
+| Prior-source regression JUnit | `9f5c718671dadd8b264c8de93e0d01a26917bafd8385d47bdac82f8d21938a37` |
+| Source distribution | `efc20032ecb63b69b97b57763d5f64f50a7858d28ef1f2b3ce9952f217a7e4da` |
+| Wheel built from source distribution | `ba8a4e06345e0d2da535491aab6b5ed5483518cb884b1af7d4ebde27ba07eef5` |

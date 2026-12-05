@@ -777,3 +777,53 @@ def test_lightgbm_specifications_share_exact_serializable_scalar_admission():
         ):
             with pytest.raises(ValueError, match="specification is invalid"):
                 replace(spec, **{field: value})
+
+
+def test_direction_utility_weights_require_actual_aligned_finite_inputs():
+    from simple_ai_trading.microstructure_direction_screen import (
+        _opportunity_mask,
+        utility_margin_multiplier,
+    )
+
+    values = np.array([1.0, -1.0, 0.0])
+    for invalid in (
+        [1.0, -1.0, 0.0],
+        values.astype(object),
+        values.astype(bool),
+        values[:1],
+        values.reshape(-1, 1),
+        np.array([np.nan, 0.0, 1.0]),
+        np.ma.array(values, mask=[True, False, False]),
+    ):
+        with pytest.raises(ValueError, match="utility arrays"):
+            utility_margin_multiplier(values, invalid, 1.0)
+        with pytest.raises(ValueError, match="utility arrays"):
+            _opportunity_mask(values, invalid)
+    for scale in (True, 0.0, -1.0, np.nan, np.inf, "1", 10**400):
+        with pytest.raises(ValueError, match="utility-margin scale"):
+            utility_margin_multiplier(values, values, scale)
+
+
+def test_direction_utility_weights_preserve_ordinary_and_extreme_clipped_results():
+    from simple_ai_trading.microstructure_direction_screen import (
+        utility_margin_multiplier,
+    )
+
+    long = np.array([0.0, 5.0, 10.0, 30.0, 100.0])
+    short = np.zeros(5)
+    with np.errstate(all="raise"):
+        np.testing.assert_array_equal(
+            utility_margin_multiplier(long, short, 10.0), [0.5, 0.5, 1.0, 3.0, 3.0]
+        )
+        np.testing.assert_array_equal(
+            utility_margin_multiplier(
+                np.array([1e308, -1e308]), np.array([-1e308, 1e308]), 1e308
+            ),
+            [2.0, 2.0],
+        )
+        np.testing.assert_array_equal(
+            utility_margin_multiplier(
+                np.array([1e308, 1e308]), np.array([-1e308, 1e308]), 1e-308
+            ),
+            [3.0, 0.5],
+        )

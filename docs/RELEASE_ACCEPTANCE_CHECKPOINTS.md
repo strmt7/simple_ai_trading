@@ -559,3 +559,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share exact serializable LightGBM model specifications.** Four hurdle family specifications share the identical frozen model bounds and exact JSON-native numeric admission. Reject coerced counts, nonfinite penalties, boolean numeric impostors and unrepresentable scalar values. Direction-screen settings reuse the scalar admission while preserving their distinct experiment bounds. Ordinary native settings and hashes are unchanged.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-serializable-lightgbm-model-specifications)
+
+**Preserve bounded direction utility weights at finite extremes.** Direction utility vectors use actual aligned finite real evidence and a positive native scale. Ordinary margin weights are unchanged. If subtraction would overflow, scale opposite-sign operands before the bounded ratio so representable clipped results remain valid at extreme magnitudes. Synthetic regressions cover finite ordinary, near-maximum and tiny-scale inputs.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-bounded-direction-utility-weights-at-finite-extremes)
