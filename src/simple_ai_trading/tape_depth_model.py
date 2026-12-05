@@ -14,6 +14,7 @@ from lightgbm.basic import LightGBMError
 import numpy as np
 
 from .array_contract import (
+    _exact_float64_vector,
     _stable_average_ranks,
     _finite_native_float64_number,
     _millisecond_vector,
@@ -208,6 +209,10 @@ class TapeDepthPredictionBatch:
         Returns:
             Forecast and calibration-threshold diagnostics in basis points and
             dimensionless rates.
+
+        Raises:
+            ValueError: The evaluation vectors are empty, nonfinite, misaligned
+                or cannot be represented exactly as float64.
         """
         return _evaluation_metrics(
             targets=self.actual_gross_return_bps,
@@ -216,6 +221,7 @@ class TapeDepthPredictionBatch:
             lower_prediction=self.lower_prediction_bps,
             upper_prediction=self.upper_prediction_bps,
             signal_policy=self.signal_policy,
+            expected_rows=self.rows,
         )
 
     @property
@@ -233,6 +239,9 @@ class TapeDepthPredictionBatch:
         Returns:
             Int8 vector containing long (1), short (-1) and neutral (0) research
             decisions, without execution authority.
+
+        Raises:
+            ValueError: Forecast vectors or the decision row population are invalid.
         """
         long_mask, short_mask = _signal_action_masks(
             direction_probability=self.direction_probability,
@@ -241,6 +250,8 @@ class TapeDepthPredictionBatch:
             upper_prediction=self.upper_prediction_bps,
             signal_policy=self.signal_policy,
         )
+        if long_mask.shape != (self.rows,):
+            raise ValueError("tape/depth action arrays are invalid")
         sides = np.zeros(self.rows, dtype=np.int8)
         sides[long_mask] = 1
         sides[short_mask] = -1
@@ -545,6 +556,45 @@ def _validate_signal_policy(policy: TapeDepthSignalPolicy) -> None:
         raise ValueError("tape/depth signal policy is invalid")
 
 
+def _admit_prediction_vectors(
+    direction_probability: np.ndarray,
+    mean_prediction: np.ndarray,
+    lower_prediction: np.ndarray,
+    upper_prediction: np.ndarray,
+    *,
+    label: str,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Admit exact aligned finite probability and forecast vectors.
+
+    Args:
+        direction_probability: Positive-return probabilities in [0, 1].
+        mean_prediction: Mean gross-return predictions in basis points.
+        lower_prediction: Lower quantile predictions in basis points.
+        upper_prediction: Upper quantile predictions in basis points.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Four aligned float64 vectors in the supplied order.
+
+    Raises:
+        ValueError: A vector, probability, or row population is invalid.
+    """
+    probabilities, predicted, lower, upper = (
+        _exact_float64_vector(value, label)
+        for value in (
+            direction_probability,
+            mean_prediction,
+            lower_prediction,
+            upper_prediction,
+        )
+    )
+    if any(
+        values.shape != predicted.shape for values in (probabilities, lower, upper)
+    ) or np.any((probabilities < 0.0) | (probabilities > 1.0)):
+        raise ValueError(label)
+    return probabilities, predicted, lower, upper
+
+
 def _calibrated_signal_policy(
     *,
     risk_level: str,
@@ -554,27 +604,22 @@ def _calibrated_signal_policy(
     lower_prediction: np.ndarray,
     upper_prediction: np.ndarray,
 ) -> TapeDepthSignalPolicy:
+    if type(risk_level) is not str or risk_level not in _RISK_SIGNAL_POLICY_SPECS:
+        raise ValueError("tape/depth signal calibration risk level is unsupported")
     magnitude_quantile, confidence_quantile, width_quantile = (
         _RISK_SIGNAL_POLICY_SPECS[risk_level]
     )
-    targets = np.asarray(calibration_targets, dtype=np.float64)
-    probabilities = np.asarray(direction_probability, dtype=np.float64)
-    predicted = np.asarray(mean_prediction, dtype=np.float64)
-    lower = np.asarray(lower_prediction, dtype=np.float64)
-    upper = np.asarray(upper_prediction, dtype=np.float64)
-    if (
-        len(targets) <= 0
-        or any(
-            len(values) != len(targets)
-            for values in (probabilities, predicted, lower, upper)
-        )
-        or not all(
-            np.all(np.isfinite(values))
-            for values in (targets, probabilities, predicted, lower, upper)
-        )
-        or np.any((probabilities < 0.0) | (probabilities > 1.0))
-    ):
-        raise ValueError("tape/depth signal calibration arrays are invalid")
+    label = "tape/depth signal calibration arrays are invalid"
+    targets = _exact_float64_vector(calibration_targets, label)
+    probabilities, predicted, lower, upper = _admit_prediction_vectors(
+        direction_probability,
+        mean_prediction,
+        lower_prediction,
+        upper_prediction,
+        label=label,
+    )
+    if not targets.size or targets.shape != predicted.shape:
+        raise ValueError(label)
     interval_width = np.maximum(lower, upper) - np.minimum(lower, upper)
     minimum_direction_probability = 0.5 + float(
         np.quantile(np.abs(probabilities - 0.5), confidence_quantile)
@@ -605,30 +650,37 @@ def _evaluation_metrics(
     lower_prediction: np.ndarray,
     upper_prediction: np.ndarray,
     signal_policy: TapeDepthSignalPolicy,
+    expected_rows: int | None = None,
 ) -> TapeDepthForecastMetrics:
     _validate_signal_policy(signal_policy)
-    actual = np.asarray(targets, dtype=np.float64)
-    probabilities = np.asarray(direction_probability, dtype=np.float64)
-    predicted = np.asarray(mean_prediction, dtype=np.float64)
-    lower_raw = np.asarray(lower_prediction, dtype=np.float64)
-    upper_raw = np.asarray(upper_prediction, dtype=np.float64)
+    label = "tape/depth evaluation arrays are invalid"
+    actual = _exact_float64_vector(targets, label)
+    probabilities, predicted, lower_raw, upper_raw = _admit_prediction_vectors(
+        direction_probability,
+        mean_prediction,
+        lower_prediction,
+        upper_prediction,
+        label=label,
+    )
+    if (
+        not actual.size
+        or actual.shape != predicted.shape
+        or (expected_rows is not None and actual.size != expected_rows)
+    ):
+        raise ValueError(label)
     labels = (actual > 0.0).astype(np.float64)
     baseline_probability = signal_policy.direction_baseline_probability
     lower = np.minimum(lower_raw, upper_raw)
     upper = np.maximum(lower_raw, upper_raw)
     crossing = float(np.mean(lower_raw > upper_raw))
-    long_mask, short_mask = _signal_action_masks(
-        direction_probability=probabilities,
-        mean_prediction=predicted,
-        lower_prediction=lower,
-        upper_prediction=upper,
-        signal_policy=signal_policy,
+    long_mask, short_mask = _action_masks_from_ordered_bounds(
+        probabilities, predicted, lower, upper, signal_policy
     )
     selected_mask = long_mask | short_mask
     selected = np.flatnonzero(selected_mask)
     signed = np.where(long_mask[selected], actual[selected], -actual[selected])
     errors = predicted - actual
-    return TapeDepthForecastMetrics(
+    metrics = TapeDepthForecastMetrics(
         rows=len(actual),
         direction_auc=_auc(labels.astype(np.int8), probabilities),
         direction_brier=float(np.mean((probabilities - labels) ** 2)),
@@ -666,6 +718,12 @@ def _evaluation_metrics(
             float(np.mean(signed > 0.0)) if len(signed) else 0.0
         ),
     )
+    if not all(
+        _finite_native_float64_number(getattr(metrics, field.name))
+        for field in fields(metrics)
+    ):
+        raise ValueError("tape/depth evaluation metrics are non-finite")
+    return metrics
 
 
 def _signal_action_masks(
@@ -677,19 +735,41 @@ def _signal_action_masks(
     signal_policy: TapeDepthSignalPolicy,
 ) -> tuple[np.ndarray, np.ndarray]:
     _validate_signal_policy(signal_policy)
-    probabilities = np.asarray(direction_probability, dtype=np.float64)
-    predicted = np.asarray(mean_prediction, dtype=np.float64)
-    lower = np.minimum(lower_prediction, upper_prediction)
-    upper = np.maximum(lower_prediction, upper_prediction)
-    if (
-        any(len(values) != len(predicted) for values in (probabilities, lower, upper))
-        or not all(
-            np.all(np.isfinite(values))
-            for values in (probabilities, predicted, lower, upper)
-        )
-        or np.any((probabilities < 0.0) | (probabilities > 1.0))
-    ):
-        raise ValueError("tape/depth action arrays are invalid")
+    probabilities, predicted, lower_raw, upper_raw = _admit_prediction_vectors(
+        direction_probability,
+        mean_prediction,
+        lower_prediction,
+        upper_prediction,
+        label="tape/depth action arrays are invalid",
+    )
+    return _action_masks_from_ordered_bounds(
+        probabilities,
+        predicted,
+        np.minimum(lower_raw, upper_raw),
+        np.maximum(lower_raw, upper_raw),
+        signal_policy,
+    )
+
+
+def _action_masks_from_ordered_bounds(
+    probabilities: np.ndarray,
+    predicted: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    signal_policy: TapeDepthSignalPolicy,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply the retained policy once to already admitted ordered bounds.
+
+    Args:
+        probabilities: Aligned finite positive-return probability vector.
+        predicted: Aligned finite gross-return forecasts in basis points.
+        lower: Ordered lower bound in basis points.
+        upper: Ordered upper bound in basis points.
+        signal_policy: Previously validated fixed calibration policy.
+
+    Returns:
+        Boolean long and short research signal masks in input row order.
+    """
     uncertainty_gate = (
         upper - lower <= signal_policy.maximum_interval_width_bps
     )

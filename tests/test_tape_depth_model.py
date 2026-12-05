@@ -695,3 +695,93 @@ def test_tape_depth_loader_rejects_missing_or_invalid_learned_statistics(
     invalid_path.write_text(json.dumps(invalid), encoding="utf-8")
     with pytest.raises(ValueError, match="calibration fields are invalid"):
         load_tape_depth_model_artifact(invalid_path)
+
+
+def _native_prediction_batch() -> TapeDepthPredictionBatch:
+    times = np.array([1000, 2000], dtype=np.int64)
+    policy = TapeDepthSignalPolicy("regular", 0.90, 0.90, 0.56, 0.90, 0.5, 2.0, 0.5)
+    return TapeDepthPredictionBatch(
+        times,
+        times + 1000,
+        times + 61000,
+        np.array([1.0, -1.0]),
+        np.array([0.8, 0.2]),
+        np.array([1.0, -1.0]),
+        np.array([0.5, -1.5]),
+        np.array([1.5, -0.5]),
+        policy,
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("direction_probability", np.array([[0.8], [0.2]])),
+        ("direction_probability", np.array([True, False])),
+        ("direction_probability", np.array([1.1, 0.2])),
+        ("mean_prediction_bps", np.array(["1", "-1"])),
+        ("mean_prediction_bps", np.array([2**60 + 1, -1], dtype=np.int64)),
+        ("lower_prediction_bps", np.array([0.5])),
+        ("upper_prediction_bps", np.array([1.5, float("nan")])),
+        ("upper_prediction_bps", np.ma.array([1.5, -0.5], mask=[True, False])),
+        ("decision_time_ms", np.array([1000], dtype=np.int64)),
+    ],
+)
+def test_tape_depth_batch_rejects_invalid_forecast_axes_before_metrics(field, value):
+    batch = replace(_native_prediction_batch(), **{field: value})
+    with pytest.raises(ValueError, match="action arrays"):
+        batch.action_sides()
+    with pytest.raises(ValueError, match="evaluation arrays"):
+        batch.metrics()
+
+
+def test_tape_depth_batch_uses_identical_float64_bounds_for_metrics_and_actions():
+    batch = _native_prediction_batch()
+    lower = np.array([-0.1, -0.1], dtype=np.float32)
+    upper = np.array([0.2, 0.2], dtype=np.float32)
+    width = float(upper[0]) - float(lower[0])
+    limit = float(np.nextafter(width, -np.inf))
+    batch = replace(
+        batch,
+        lower_prediction_bps=lower,
+        upper_prediction_bps=upper,
+        signal_policy=replace(batch.signal_policy, maximum_interval_width_bps=limit),
+    )
+    assert batch.action_sides().tolist() == [0, 0]
+    assert batch.metrics().calibration_threshold_rows == 0
+    admitted = replace(
+        batch,
+        signal_policy=replace(batch.signal_policy, maximum_interval_width_bps=width),
+    )
+    assert admitted.action_sides().tolist() == [1, -1]
+    assert admitted.metrics().calibration_threshold_rows == 2
+
+
+def test_tape_depth_calibration_rejects_invalid_targets_and_risk():
+    batch = _native_prediction_batch()
+    options = dict(
+        risk_level="regular",
+        calibration_targets=batch.actual_gross_return_bps,
+        direction_probability=batch.direction_probability,
+        mean_prediction=batch.mean_prediction_bps,
+        lower_prediction=batch.lower_prediction_bps,
+        upper_prediction=batch.upper_prediction_bps,
+    )
+    for change, message in (
+        ({"risk_level": []}, "risk level"),
+        ({"calibration_targets": np.array([True, False])}, "calibration arrays"),
+        ({"calibration_targets": np.array([1.0])}, "calibration arrays"),
+        ({"calibration_targets": np.array([])}, "calibration arrays"),
+        ({"lower_prediction": np.array([[0.5], [-1.5]])}, "calibration arrays"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            tape_model._calibrated_signal_policy(**(options | change))
+    with pytest.raises(ValueError, match="evaluation arrays"):
+        replace(batch, actual_gross_return_bps=np.asarray([True, False])).metrics()
+
+
+def test_tape_depth_batch_rejects_nonfinite_derived_metrics():
+    batch = _native_prediction_batch()
+    with np.errstate(over="ignore", invalid="ignore"):
+        with pytest.raises(ValueError, match="metrics are non-finite"):
+            replace(batch, actual_gross_return_bps=np.array([1e308, -1e308])).metrics()
