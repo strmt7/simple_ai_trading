@@ -906,6 +906,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind exact barrier event and risk-unit target evidence.** Require actual aligned unmasked integer event codes and minute clocks, validate the original values before conversion, and avoid the unnecessary full int64 clock copy. Require finite positive stop distances and aligned real payoff arrays; derived risk targets must remain finite in float32. Preserve the exact ordinary class and risk-unit outputs.
 
+**Qualify bounded multiclass event temperature calibration.** Require actual aligned finite real logits and exact integer labels with the complete frozen class axis. Bind native bounded temperature and nonworsening finite log-loss evidence and qualify the optimizer result. Center before scaling only if the scaled row maximum overflows, retaining the ordinary dtype and operation order. All sixteen ordinary synthetic calibration populations shared digest 9598f071694ce0a5756fcd84fd367cb68917a5b9f5cdd22faeca7971e9f3c806.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

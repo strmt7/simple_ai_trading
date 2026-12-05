@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import hashlib
 import math
+import sys
 from pathlib import Path
 import time
 from typing import Callable, Mapping, Sequence
@@ -97,6 +98,26 @@ class EventTemperatureCalibration:
     temperature: float
     multinomial_log_loss_before: float
     multinomial_log_loss_after: float
+
+    def __post_init__(self) -> None:
+        if (
+            any(
+                type(value) not in (int, float)
+                for value in (
+                    self.temperature,
+                    self.multinomial_log_loss_before,
+                    self.multinomial_log_loss_after,
+                )
+            )
+            or not EVENT_TEMPERATURE_BOUNDS[0]
+            <= self.temperature
+            <= EVENT_TEMPERATURE_BOUNDS[1]
+            or not 0.0 <= self.multinomial_log_loss_before <= sys.float_info.max
+            or not 0.0 <= self.multinomial_log_loss_after <= sys.float_info.max
+            or self.multinomial_log_loss_after
+            > self.multinomial_log_loss_before + 1e-12
+        ):
+            raise ValueError("Round 50 event temperature evidence is invalid")
 
 
 @dataclass(frozen=True)
@@ -1023,9 +1044,22 @@ def _predict_mask(
     return indices, tuple(destinations)
 
 
-def _numpy_softmax(logits: np.ndarray) -> np.ndarray:
-    shifted = logits.astype(np.float64) - np.max(logits, axis=-1, keepdims=True)
-    exponential = np.exp(shifted)
+def _numpy_softmax(
+    logits: np.ndarray, *, temperature: float | None = None
+) -> np.ndarray:
+    with np.errstate(over="ignore", invalid="ignore"):
+        scaled = logits if temperature is None else logits / float(temperature)
+        maximum = np.max(scaled, axis=-1, keepdims=True)
+        if temperature is not None and not np.isfinite(maximum).all():
+            # Preserve ordinary dtype and operation order. Center before scaling
+            # only when an extreme finite input overflowed the scaled row maximum.
+            centered = logits.astype(np.float64) - np.max(
+                logits, axis=-1, keepdims=True
+            )
+            scaled = centered / float(temperature)
+            maximum = np.max(scaled, axis=-1, keepdims=True)
+        shifted = scaled.astype(np.float64) - maximum
+        exponential = np.exp(shifted)
     return exponential / np.sum(exponential, axis=-1, keepdims=True)
 
 
@@ -1140,7 +1174,7 @@ def _clone_state(model: nn.Module) -> dict[str, torch.Tensor]:
 def _event_log_loss_numpy(
     logits: np.ndarray, labels: np.ndarray, temperature: float
 ) -> float:
-    probabilities = _numpy_softmax(logits / float(temperature))
+    probabilities = _numpy_softmax(logits, temperature=temperature)
     selected = np.take_along_axis(probabilities, labels[..., None], axis=-1)[..., 0]
     return float(-np.mean(np.log(np.clip(selected, 1e-12, 1.0))))
 
@@ -1162,12 +1196,30 @@ def fit_event_temperature(
         ValueError: Calibration dimensions or values are invalid.
         RuntimeError: Temperature optimization fails.
     """
-    if logits.ndim != labels.ndim + 1 or logits.shape[:-1] != labels.shape:
-        raise ValueError("Round 50 event calibration shapes are invalid")
-    if not np.isfinite(logits).all() or np.any(
-        (labels < 0) | (labels >= EVENT_CLASSES)
+    if (
+        not isinstance(logits, np.ndarray)
+        or logits.dtype.kind not in "fiu"
+        or np.ma.is_masked(logits)
+        or not isinstance(labels, np.ndarray)
+        or labels.dtype.kind not in "iu"
+        or np.ma.is_masked(labels)
     ):
         raise ValueError("Round 50 event calibration values are invalid")
+    if (
+        logits.ndim != labels.ndim + 1
+        or logits.shape[:-1] != labels.shape
+        or logits.shape[-1] != EVENT_CLASSES
+        or labels.size == 0
+    ):
+        raise ValueError("Round 50 event calibration shapes are invalid")
+    logits, labels = np.asarray(logits), np.asarray(labels)
+    if (
+        not math.isfinite(float(np.max(logits)))
+        or not math.isfinite(float(np.min(logits)))
+        or np.any((labels < 0) | (labels >= EVENT_CLASSES))
+    ):
+        raise ValueError("Round 50 event calibration values are invalid")
+    labels = labels.astype(np.intp, copy=False)
     before = _event_log_loss_numpy(logits, labels, 1.0)
     result = minimize_scalar(
         lambda value: _event_log_loss_numpy(logits, labels, float(value)),
@@ -1175,7 +1227,9 @@ def fit_event_temperature(
         bounds=EVENT_TEMPERATURE_BOUNDS,
         options={"xatol": 1e-6, "maxiter": 200},
     )
-    if not result.success or not math.isfinite(float(result.x)):
+    if not result.success or not (
+        EVENT_TEMPERATURE_BOUNDS[0] <= float(result.x) <= EVENT_TEMPERATURE_BOUNDS[1]
+    ):
         raise RuntimeError("Round 50 event temperature calibration failed")
     temperature = float(result.x)
     after = _event_log_loss_numpy(logits, labels, temperature)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,6 +12,8 @@ from simple_ai_trading.barrier_competing_risk_analysis import (
 )
 from simple_ai_trading.barrier_competing_risk_tcn_model import (
     EVENT_CLASSES,
+    EventTemperatureCalibration,
+    _event_log_loss_numpy,
     BarrierCompetingRiskForecastBundle,
     barrier_event_classes,
     barrier_risk_targets,
@@ -307,3 +310,69 @@ def test_barrier_risk_targets_require_exact_shapes_and_finite_positive_stops() -
                     dataset, net_payoff_bps=np.full(dataset.net_payoff_bps.shape, value)
                 )
             )
+
+
+def test_event_temperature_requires_exact_class_and_calibration_evidence() -> None:
+    logits = np.zeros((3, EVENT_CLASSES), dtype=np.float32)
+    labels = np.arange(3, dtype=np.int64)
+    calibration = fit_event_temperature(logits, labels)
+    assert (
+        calibration.multinomial_log_loss_before
+        == calibration.multinomial_log_loss_after
+    )
+    for bad_logits, bad_labels in (
+        (logits.tolist(), labels),
+        (logits.astype(bool), labels),
+        (logits, labels.astype(float)),
+        (logits, labels.astype(bool)),
+        (logits, np.ma.array(labels, mask=np.ones(3, dtype=bool))),
+        (logits[:, :3], labels),
+        (logits[:0], labels[:0]),
+        (np.full_like(logits, np.inf), labels),
+        (logits, np.full(3, EVENT_CLASSES, dtype=np.int64)),
+    ):
+        with pytest.raises(ValueError, match="event calibration"):
+            fit_event_temperature(bad_logits, bad_labels)
+    for values in (
+        (True, 1.0, 1.0),
+        (0.4, 1.0, 1.0),
+        (1.0, np.nan, 1.0),
+        (1.0, 1.0, np.inf),
+        (1.0, 1.0, 1.1),
+    ):
+        with pytest.raises(ValueError, match="temperature evidence"):
+            EventTemperatureCalibration(*values)
+
+
+def test_event_temperature_preserves_finite_extreme_equal_logits() -> None:
+    logits = np.full((3, EVENT_CLASSES), 1e308, dtype=np.float64)
+    labels = np.arange(3, dtype=np.int64)
+    expected = np.log(EVENT_CLASSES)
+    assert _event_log_loss_numpy(logits, labels, 0.5) == pytest.approx(expected)
+    logits[:] = -1e308
+    assert _event_log_loss_numpy(logits, labels, 0.5) == pytest.approx(expected)
+    calibration = fit_event_temperature(logits, labels)
+    assert calibration.multinomial_log_loss_after == pytest.approx(expected)
+    logits32 = np.full((3, EVENT_CLASSES), np.finfo(np.float32).max, dtype=np.float32)
+    assert _event_log_loss_numpy(logits32, labels, 0.5) == pytest.approx(expected)
+
+
+def test_event_temperature_qualifies_optimizer_result_and_reverts_worsening(
+    monkeypatch,
+) -> None:
+    import simple_ai_trading.barrier_competing_risk_tcn_model as model
+
+    logits = np.zeros((3, EVENT_CLASSES), dtype=np.float64)
+    labels = np.arange(3, dtype=np.int64)
+    logits[np.arange(3), labels] = 3.0
+    monkeypatch.setattr(
+        model, "minimize_scalar", lambda *a, **kw: SimpleNamespace(success=True, x=4.0)
+    )
+    with pytest.raises(RuntimeError, match="calibration failed"):
+        fit_event_temperature(logits, labels)
+    monkeypatch.setattr(
+        model, "minimize_scalar", lambda *a, **kw: SimpleNamespace(success=True, x=3.0)
+    )
+    result = fit_event_temperature(logits, labels)
+    assert result.temperature == 1.0
+    assert result.multinomial_log_loss_before == result.multinomial_log_loss_after

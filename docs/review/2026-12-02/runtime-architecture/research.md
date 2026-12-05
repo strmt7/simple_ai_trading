@@ -903,3 +903,16 @@ scaling arithmetic. The isolated synthetic scan comparison was run on
 the installed NumPy 2.2.6 and is not a training throughput claim.
 
 [NumPy iterator reference](https://numpy.org/doc/2.4/reference/generated/numpy.nditer.html)
+
+## Multiclass event calibration, reviewed 2026-12-05
+
+The current scikit-learn calibration reference describes temperature
+scaling as a single-parameter transformation of multiclass logits
+followed by softmax. The current SciPy bounded optimization reference
+distinguishes the optimizer success flag from the returned solution.
+Preserve the project's frozen calibration objective, actual class axis
+and bounds; independently qualify the returned temperature and
+nonworsening log loss. This does not qualify a trained trading model.
+
+[scikit-learn probability calibration](https://scikit-learn.org/stable/modules/calibration.html)
+· [SciPy bounded optimization](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize_scalar.html)

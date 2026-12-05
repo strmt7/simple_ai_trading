@@ -10081,3 +10081,24 @@ All 16 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `18ad9eca3e6596371bbb758c260cdfd4d33fc3b3348131aafbf310a5bc40c03f` |
 | Source distribution | `2f4cb358f6d8e72084df036d088c3148ccca3f697d3f1c1eb93cb7245ff30e7e` |
 | Wheel built from source distribution | `c512f4a3d95dc8db4c70797c39f1eba5b044518c72ceccd7cc4d6e0cb4903735` |
+
+## Qualify bounded multiclass event temperature calibration
+
+Require actual aligned finite real logits and exact integer labels with the complete frozen class axis. Bind native bounded temperature and nonworsening finite log-loss evidence and qualify the optimizer result. Center before scaling only if the scaled row maximum overflows, retaining the ordinary dtype and operation order. All sixteen ordinary synthetic calibration populations shared digest 9598f071694ce0a5756fcd84fd367cb68917a5b9f5cdd22faeca7971e9f3c806.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 47 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 35 supported cases without failures, skips or errors.
+All 23 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cf657dce2efeb1f1d35b948813ecae9d88fa9b23ff2b94f52c191eaa7caff855` |
+| Locked base JUnit | `8c7dad6f5b3312ce53bce806021ff1d4ad04b6e10bae8e390172ab4414020700` |
+| Installed base wheel JUnit | `712975e455c6c286fa02d2f2f563f51d33fae9c3ca9acced2404e1705e5423ad` |
+| Prior-source regression JUnit | `84fb4814545c6669c01add52588b1232775b6f90ad3dad713ac5686935791689` |
+| Source distribution | `e9d9f68c2e48168ce504545c81323e508d468e52149693fdf5a59de5c410fe95` |
+| Wheel built from source distribution | `dbdbca50130fa8457f278fbd52068de82e4ee1cef512d771fcd24bfabd9c9552` |
+| Exact ordinary synthetic calibration parity | `9598f071694ce0a5756fcd84fd367cb68917a5b9f5cdd22faeca7971e9f3c806` |
