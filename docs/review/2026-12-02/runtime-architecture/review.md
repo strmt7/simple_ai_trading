@@ -11932,3 +11932,25 @@ All 34 changed executable application lines had coverage, and all
 | Source distribution | `108684eab898c3731bb551610eb7c689164da79d251c7c0c51b3152352d7768c` |
 | Wheel built from source distribution | `233d85a38225e0ce5ebbff38d46f54e89bfeba1111612bbf0a2a4f3d031de21d` |
 | Synthetic software-only parity receipt | `3ce9ec427b639fc8c6abab5209c32caebbc48194cfca781e4d0e85da5a276285` |
+
+## Group exact UTC day metric populations in one ordered traversal
+
+Admit native integer day identifiers and the correct binary or continuous forecast population before aggregation. Reuse contiguous chronological day slices without full-population masks; stably group unsorted days once and preserve within-day order. Omit undefined single-observation rank days and require native finite bootstrap values, exact draw counts and nonnegative seeds. Generated UTC-day grouped metric evidence retains exact digest 47d44b491787278156494c061b88a6af4d2886fca29a140d8b0cbe6d9ad188c8. Three software-only samples per implementation on 500,000 generated rows: shuffled_balanced median 108.950 to 40.702 ms, traced peak 5,001,367 to 8,503,055 bytes; shuffled_spearman median 265.072 to 154.019 ms, traced peak 5,001,367 to 8,503,055 bytes; sorted_balanced median 60.678 to 7.804 ms, traced peak 5,002,887 to 1,002,624 bytes; sorted_spearman median 195.680 to 120.567 ms, traced peak 5,001,367 to 502,743 bytes.
+The stable unsorted path trades temporary sort storage for fewer full-population passes; the chronological path avoids that sort.
+
+The prior source failed 14 of 16 selected regressions. Source passed
+all 331 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 280 supported cases without failures, skips or errors.
+All 29 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `47a1114114fc78427157cab20560d8c75327c59362fc0681297fceadea7346ad` |
+| Locked base JUnit | `63ec5651fcc88da0e714e298b79e360658bb13e846495e361ded386e5b011b28` |
+| Installed base wheel JUnit | `a838d906a1f28f1eb575414d72074bf2cc84af4d30a0639a89aa1b533bd486ee` |
+| Prior-source regression JUnit | `d1b09855066e76f8b5b8f129e255a3464450b402c14d1aaf1d6e35dae60bd06a` |
+| Source distribution | `e640097924a02f67ff3dbced0603ca503de158308760ae0c4762fc2195c22f91` |
+| Wheel built from source distribution | `e64a7b467a1a63b5e25e5e35a4e831f33975aa798560a6292e76fd24584d48ea` |
+| Synthetic software-only parity receipt | `e891ff1ef622db13bf2ffc588215100069b39c4659c21cefe14826c92556d721` |

@@ -11,7 +11,12 @@ import numpy as np
 
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
-from .array_contract import _require_finite_values, _stable_average_ranks
+from .array_contract import (
+    _exact_float64_vector,
+    _nonnegative_integer_vector,
+    _require_finite_values,
+    _stable_average_ranks,
+)
 
 from .depth_stress_screen import (
     benjamini_hochberg_q_values,
@@ -396,42 +401,51 @@ def day_metric_values(
     Args:
         target: Observed outcome or continuous return vector.
         prediction: Aligned probability or continuous forecast vector.
-        utc_day: Aligned integer UTC-day identifiers.
+        utc_day: Aligned nonnegative native integer UTC-day identifiers.
         metric: Registered balanced_accuracy, MCC or Spearman metric name.
 
     Returns:
         Float64 vector of finite day metrics in increasing day order;
-        undefined days are omitted.
+        undefined or single-observation rank days are omitted.
 
     Raises:
         ValueError: Arrays or metric are invalid.
     """
 
-    truth = np.asarray(target, dtype=np.float64)
-    forecast = np.asarray(prediction, dtype=np.float64)
-    days = np.asarray(utc_day, dtype=np.int64)
-    if (
-        truth.ndim != 1
-        or truth.shape != forecast.shape
-        or truth.shape != days.shape
-        or len(truth) == 0
-        or not np.all(np.isfinite(truth))
-        or not np.all(np.isfinite(forecast))
-    ):
-        raise ValueError("Round 72 UTC-day metric inputs are invalid")
+    if type(metric) is not str or metric not in {
+        "balanced_accuracy",
+        "MCC",
+        "Spearman",
+    }:
+        raise ValueError("Round 72 UTC-day metric is unknown")
+    label = "Round 72 UTC-day metric inputs are invalid"
+    if metric == "Spearman":
+        truth, forecast = _admit_continuous_forecasts(target, prediction, label=label)
+    else:
+        truth, forecast = _admit_binary_forecasts(target, prediction, label=label)
+    days = _nonnegative_integer_vector(utc_day, label)
+    if truth.shape != days.shape:
+        raise ValueError(label)
+    # Chronological inputs need no sorting or per-day full-population masks.
+    order = None
+    if np.any(days[1:] < days[:-1]):
+        order = np.argsort(days, kind="stable")
+        days = days[order]
+    boundaries = np.flatnonzero(days[1:] != days[:-1]) + 1
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(days)]))
     output: list[float] = []
-    for day in np.unique(days):
-        selected = days == day
+    for start, end in zip(starts, ends, strict=True):
+        selected = slice(start, end) if order is None else order[start:end]
+        day_truth, day_forecast = truth[selected], forecast[selected]
         if metric == "balanced_accuracy":
-            value = _balanced_accuracy(truth[selected], forecast[selected] >= 0.5)
+            value = _balanced_accuracy(day_truth, day_forecast >= 0.5)
         elif metric == "MCC":
-            value = _matthews(
-                truth[selected], forecast[selected] >= 0.5, undefined_nan=True
-            )
-        elif metric == "Spearman":
-            value = spearman_rank_correlation(truth[selected], forecast[selected])
+            value = _matthews(day_truth, day_forecast >= 0.5, undefined_nan=True)
         else:
-            raise ValueError("Round 72 UTC-day metric is unknown")
+            if day_truth.size < 2:
+                continue
+            value = _spearman_rank_correlation_admitted(day_truth, day_forecast)
         if math.isfinite(value):
             output.append(float(value))
     return np.asarray(output, dtype=np.float64)
@@ -447,8 +461,8 @@ def day_block_bootstrap_lower(
 
     Args:
         values: Finite day-level metric vector.
-        draws: Bootstrap resample count from 100 through 1000000.
-        seed: Deterministic random seed.
+        draws: Native integer bootstrap count from 100 through 1000000.
+        seed: Native nonnegative deterministic random seed.
 
     Returns:
         Finite-day count, draw count, seed, day mean and 2.5th-percentile
@@ -458,16 +472,16 @@ def day_block_bootstrap_lower(
         ValueError: Values, draw count or seed are invalid.
     """
 
-    data = np.asarray(values, dtype=np.float64)
-    draw_count = int(draws)
+    label = "Round 72 day bootstrap inputs are invalid"
+    data = _exact_float64_vector(values, label)
     if (
-        data.ndim != 1
-        or not np.all(np.isfinite(data))
-        or not 100 <= draw_count <= 1_000_000
-        or isinstance(seed, bool)
-        or not isinstance(seed, int)
+        type(draws) is not int
+        or not 100 <= draws <= 1_000_000
+        or type(seed) is not int
+        or seed < 0
     ):
-        raise ValueError("Round 72 day bootstrap inputs are invalid")
+        raise ValueError(label)
+    draw_count = draws
     if len(data) < 10:
         return {
             "finite_days": len(data),

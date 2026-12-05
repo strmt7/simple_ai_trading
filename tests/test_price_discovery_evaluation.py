@@ -12,6 +12,7 @@ from simple_ai_trading.price_discovery_evaluation import (
     binary_predictive_metrics,
     continuous_predictive_metrics,
     day_block_bootstrap_lower,
+    day_metric_values,
     evaluate_price_discovery_primary,
 )
 from simple_ai_trading.price_discovery_model import (
@@ -224,3 +225,95 @@ def test_round72_full_primary_gate_passes_only_real_feature_increment() -> None:
     assert rejected["feature_increment_gate_passed"] is False
     assert rejected["decision"] == "reject_round_072_price_discovery"
     assert not any(value["passed"] for value in rejected["feature_comparisons"])
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        np.array([1.0, 1.0, 2.0, 2.0]),
+        np.array(["1", "1", "2", "2"]),
+        np.array([True, True, False, False]),
+        np.array([-1, -1, 0, 0]),
+        np.ma.array([1, 1, 2, 2], mask=[True, False, False, False]),
+        np.array([1, 2]),
+        np.array([2**63, 2**63, 2**63, 2**63], dtype=np.uint64),
+    ],
+)
+def test_price_discovery_day_metrics_require_exact_native_day_identifiers(days):
+    target = np.array([0.0, 1.0, 0.0, 1.0])
+    prediction = np.array([0.1, 0.9, 0.2, 0.8])
+    with pytest.raises(ValueError, match="UTC-day metric inputs"):
+        day_metric_values(target, prediction, days, metric="balanced_accuracy")
+
+
+def test_price_discovery_day_metrics_preserve_order_and_omit_undefined_rank_days():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    days = np.array([3, 1, 3, 2, 1, 2, 3, 1, 2], dtype=np.int32)
+    target = np.array([0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0])
+    prediction = np.array([0.3, 0.6, 0.9, 0.7, 0.2, 0.4, 0.1, 0.8, 0.9])
+    for metric in ("balanced_accuracy", "MCC", "Spearman"):
+        expected = []
+        for day in np.unique(days):
+            selected = days == day
+            if metric == "balanced_accuracy":
+                value = evaluation._balanced_accuracy(
+                    target[selected], prediction[selected] >= 0.5
+                )
+            elif metric == "MCC":
+                value = evaluation._matthews(
+                    target[selected], prediction[selected] >= 0.5, undefined_nan=True
+                )
+            else:
+                value = evaluation.spearman_rank_correlation(
+                    target[selected], prediction[selected]
+                )
+            if np.isfinite(value):
+                expected.append(value)
+        order = np.argsort(days, kind="stable")
+        np.testing.assert_array_equal(
+            day_metric_values(target, prediction, days, metric=metric),
+            np.asarray(expected),
+        )
+        np.testing.assert_array_equal(
+            day_metric_values(
+                target[order], prediction[order], days[order], metric=metric
+            ),
+            np.asarray(expected),
+        )
+    singleton = day_metric_values(
+        np.array([1.0, 2.0, 3.0]),
+        np.array([1.0, 2.0, 3.0]),
+        np.array([1, 2, 2]),
+        metric="Spearman",
+    )
+    np.testing.assert_allclose(singleton, [1.0])
+
+
+def test_price_discovery_day_metric_admission_precedes_grouping():
+    days = np.array([1, 1, 2, 2], dtype=np.int64)
+    target = np.array([0.0, 1.0, 0.0, 1.0])
+    prediction = np.array([0.1, 0.9, 0.2, 0.8])
+    with pytest.raises(ValueError, match="metric is unknown"):
+        day_metric_values(target, prediction, days, metric=[])
+    with pytest.raises(ValueError, match="UTC-day metric inputs"):
+        day_metric_values(target, np.array([1.1, 0.8, 0.2, 0.8]), days, metric="MCC")
+    with pytest.raises(ValueError, match="UTC-day metric inputs"):
+        day_metric_values(target.astype(str), prediction, days, metric="Spearman")
+
+
+@pytest.mark.parametrize(
+    "values,kwargs",
+    [
+        (np.arange(12, dtype=np.float64), {"draws": 100.5}),
+        (np.arange(12, dtype=np.float64), {"draws": "100"}),
+        (np.arange(12, dtype=np.float64), {"seed": -1}),
+        (np.arange(12, dtype=np.float64), {"seed": True}),
+        (np.arange(4, dtype=np.float64), {"seed": -1}),
+        (np.arange(12).astype(str), {"draws": 100}),
+        (np.ma.array(np.arange(12), mask=[True] + [False] * 11), {"draws": 100}),
+    ],
+)
+def test_price_discovery_day_bootstrap_controls_are_native(values, kwargs):
+    with pytest.raises(ValueError, match="day bootstrap inputs"):
+        day_block_bootstrap_lower(values, **kwargs)
