@@ -541,3 +541,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind three action prediction probability and side evidence.** Three-action predictions reuse exact endpoint, real-vector and side-agreement admission. Preserve separate side-profit and decision-class probabilities, require positive opportunity mass for a defined conditional direction, and check the probability identities. Prediction uses the same non-overflowing mean comparison and bounded decision-side score.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-three-action-prediction-probability-and-side-evidence)
+
+**Revalidate typed ordered factorized ensemble members.** A common ordered typed sequence helper validates every member again before aggregation. Shared, selective and three-action ensembles reject mutable member evidence that no longer meets its prediction contract, and reject unordered or non-sequence containers and wrong member types. The shared public list/tuple admission remains unchanged.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#revalidate-typed-ordered-factorized-ensemble-members)

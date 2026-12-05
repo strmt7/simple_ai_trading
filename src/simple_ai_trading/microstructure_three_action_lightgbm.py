@@ -60,6 +60,7 @@ from .microstructure_shared_action_lightgbm import (
     _shared_preference_sides,
     _train_booster,
     _validate_preference_evidence,
+    _validated_ensemble_members,
 )
 from .probability_calibration import apply_platt_scaling, fit_platt_scaling
 from .storage import write_json_atomic
@@ -1607,10 +1608,15 @@ def ensemble_three_action_predictions(
         ValueError: Member count, endpoint or aggregate evidence is invalid.
     """
 
-    values = tuple(members)
-    if len(values) < 2:
-        raise ValueError("three-action ensemble requires at least two members")
-    endpoints = np.asarray(values[0].endpoint_indexes, dtype=np.int64)
+    values = _validated_ensemble_members(
+        members,
+        ThreeActionPredictionBatch,
+        _validate_three_action_prediction,
+        "three-action ensemble",
+    )
+    endpoints = _exact_index_clock_vector(
+        values[0].endpoint_indexes, "three-action ensemble endpoint identities differ"
+    )
     if any(
         not np.array_equal(endpoints, value.endpoint_indexes) for value in values[1:]
     ):

@@ -866,6 +866,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind three action prediction probability and side evidence.** Three-action predictions reuse exact endpoint, real-vector and side-agreement admission. Preserve separate side-profit and decision-class probabilities, require positive opportunity mass for a defined conditional direction, and check the probability identities. Prediction uses the same non-overflowing mean comparison and bounded decision-side score.
 
+**Revalidate typed ordered factorized ensemble members.** A common ordered typed sequence helper validates every member again before aggregation. Shared, selective and three-action ensembles reject mutable member evidence that no longer meets its prediction contract, and reject unordered or non-sequence containers and wrong member types. The shared public list/tuple admission remains unchanged.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

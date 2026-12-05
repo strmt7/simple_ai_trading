@@ -9395,3 +9395,27 @@ All 11 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `6c1895568cb2f9c3f7e1131ed6bf952b80f939e8feae1d7d589cd89482d3b5f8` |
 | Source distribution | `c5952839e347b4d30c5d8f6bc7d52e526616055855b2f4af6c8feb980f06758f` |
 | Wheel built from source distribution | `025a246de61f50dae465baa43aaadc6b59ce0e5542d9cac52d01478e5b1a9b57` |
+
+## Revalidate typed ordered factorized ensemble members
+
+A common ordered typed sequence helper validates every member again before
+aggregation. Shared, selective and three-action ensembles reject mutable
+member evidence that no longer meets its prediction contract, and reject
+unordered or non-sequence containers and wrong member types. The shared
+public list/tuple admission remains unchanged.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 167 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 146 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0aebbe5279cf5eafb130f343f62bdc95c528b1c5a123a3b10a9b4a1def175d5d` |
+| Locked base JUnit | `a1161cb66e1b01ff0c3655b6a5f034b2a67c50ceb17a7f4759e599cfb1288a74` |
+| Installed base wheel JUnit | `6598700ee75cdbaac5ca0c9143ba23c0e129287578a01124ce05433acabd82df` |
+| Prior-source regression JUnit | `95e09a49d44dce1416efaecc4fc39346de44cbef1910ef28dd70939805836233` |
+| Source distribution | `4c3bfb9d24d42c347ccd97d595846a5a9c8042b500f6038b1ab990a4d1c92dac` |
+| Wheel built from source distribution | `276b2e5add2619a46b9bfb7cc276d7ecca19f05a5788682c1d71b962721720ac` |

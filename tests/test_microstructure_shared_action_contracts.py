@@ -12,9 +12,11 @@ from simple_ai_trading.microstructure_outcome_lightgbm import (
 )
 from simple_ai_trading.microstructure_selective_action_lightgbm import (
     SelectiveActionPredictionBatch,
+    ensemble_selective_action_predictions,
 )
 from simple_ai_trading.microstructure_three_action_lightgbm import (
     ThreeActionPredictionBatch,
+    ensemble_three_action_predictions,
 )
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
     SharedActionPredictionBatch,
@@ -519,3 +521,28 @@ def test_three_action_prediction_preserves_finite_preference_and_requires_opport
                 decision_preference_side=np.zeros(3, dtype=np.int8),
                 side_consensus=np.zeros(3, dtype=bool),
             )
+
+
+@pytest.mark.parametrize(
+    ("create", "combine", "label"),
+    [
+        (_selective_member, ensemble_selective_action_predictions, "selective-action"),
+        (_three_action_member, ensemble_three_action_predictions, "three-action"),
+    ],
+)
+def test_factorized_ensemble_rechecks_mutable_members_and_admits_ordered_batches(
+    create, combine, label
+):
+    first, second = create(), create()
+    assert combine([first, second]).member_count == 2
+    for invalid in (
+        (first,),
+        (first, object()),
+        iter((first, second)),
+        {1: first, 2: second},
+    ):
+        with pytest.raises(ValueError, match=label):
+            combine(invalid)
+    second.opportunity_probability[0] = 0.25
+    with pytest.raises(ValueError, match=label + " prediction batch"):
+        combine((first, second))

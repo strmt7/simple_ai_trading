@@ -57,6 +57,7 @@ from .microstructure_shared_action_lightgbm import (
     _shared_preference_sides,
     _train_booster,
     _validate_preference_evidence,
+    _validated_ensemble_members,
 )
 from .probability_calibration import apply_platt_scaling, fit_platt_scaling
 from .storage import write_json_atomic
@@ -1225,11 +1226,19 @@ def ensemble_selective_action_predictions(
         ValueError: Member count, endpoint or aggregate evidence is invalid.
     """
 
-    values = tuple(members)
-    if len(values) < 2:
-        raise ValueError("selective-action ensemble requires at least two members")
-    endpoints = np.asarray(values[0].endpoint_indexes, dtype=np.int64)
-    if any(not np.array_equal(endpoints, value.endpoint_indexes) for value in values[1:]):
+    values = _validated_ensemble_members(
+        members,
+        SelectiveActionPredictionBatch,
+        _validate_selective_prediction,
+        "selective-action ensemble",
+    )
+    endpoints = _exact_index_clock_vector(
+        values[0].endpoint_indexes,
+        "selective-action ensemble endpoint identities differ",
+    )
+    if any(
+        not np.array_equal(endpoints, value.endpoint_indexes) for value in values[1:]
+    ):
         raise ValueError("selective-action ensemble endpoint identities differ")
     action_values = ensemble_action_value_predictions(
         tuple(

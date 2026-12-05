@@ -7,7 +7,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence, TypeVar
 
 import lightgbm as lgb
 import numpy as np
@@ -225,6 +225,27 @@ def _shared_preference_sides(
     advantage_side = np.sign(advantage).astype(np.int8)
     consensus = (action_side != 0) & (action_side == advantage_side)
     return action_side, advantage_side, consensus
+
+
+_PredictionMember = TypeVar("_PredictionMember")
+
+
+def _validated_ensemble_members(
+    members: Sequence[_PredictionMember],
+    member_type: type[_PredictionMember],
+    validate: Callable[[_PredictionMember], None],
+    label: str,
+) -> tuple[_PredictionMember, ...]:
+    if isinstance(members, (str, bytes)) or not isinstance(members, Sequence):
+        raise ValueError(f"{label} members must be an ordered sequence")
+    values = tuple(members)
+    if len(values) < 2:
+        raise ValueError(f"{label} requires at least two members")
+    if any(not isinstance(value, member_type) for value in values):
+        raise ValueError(f"{label} member contract is invalid")
+    for value in values:
+        validate(value)
+    return values
 
 
 def _validate_preference_evidence(
@@ -1159,13 +1180,12 @@ def ensemble_shared_action_predictions(
 
     if not isinstance(members, (list, tuple)):
         raise ValueError("shared-action ensemble members must be an ordered sequence")
-    values = tuple(members)
-    if len(values) < 2:
-        raise ValueError("shared-action ensemble requires at least two members")
-    if any(not isinstance(value, SharedActionPredictionBatch) for value in values):
-        raise ValueError("shared-action ensemble member contract is invalid")
-    for value in values:
-        _validate_shared_prediction(value)
+    values = _validated_ensemble_members(
+        members,
+        SharedActionPredictionBatch,
+        _validate_shared_prediction,
+        "shared-action ensemble",
+    )
     endpoints = _exact_index_clock_vector(
         values[0].endpoint_indexes, "shared-action ensemble endpoint identities differ"
     )
