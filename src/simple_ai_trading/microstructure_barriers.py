@@ -642,12 +642,36 @@ def _day_path(
         [symbol, day_start_ms - 5_000, day_start_ms + _DAY_MS],
     )
     raw = cursor.fetchnumpy()
-    return {
-        name: np.asarray(
-            raw[name], dtype=np.int64 if name == "bucket_ms" else np.float64
-        )
+    names = (
+        "bucket_ms",
+        "min_bid",
+        "max_bid",
+        "close_bid",
+        "min_ask",
+        "max_ask",
+        "close_ask",
+    )
+    if any(np.ma.is_masked(raw[name]) for name in names):
+        raise ValueError("adaptive barrier 100 ms path contains missing values")
+    return {name: np.asarray(raw[name]) for name in names}
+
+
+def _validated_path_times(path: dict[str, np.ndarray], day_id: int) -> np.ndarray:
+    times = path.get("bucket_ms")
+    if (
+        not isinstance(times, np.ndarray)
+        or times.ndim != 1
+        or not times.size
+        or times.dtype.kind not in "iu"
+        or int(times[0]) < 0
+        or int(times[-1]) > np.iinfo(np.int64).max
+        or np.any(times[1:] <= times[:-1])
+        or np.any(times % 100 != 0)
+    ):
+        raise ValueError(f"adaptive barrier 100 ms path is invalid for day {day_id}")
+    values = tuple(
+        path.get(name)
         for name in (
-            "bucket_ms",
             "min_bid",
             "max_bid",
             "close_bid",
@@ -655,7 +679,26 @@ def _day_path(
             "max_ask",
             "close_ask",
         )
-    }
+    )
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != times.shape
+        or value.dtype.kind not in "fiu"
+        or not np.all(np.isfinite(value))
+        or np.any(value <= 0.0)
+        for value in values
+    ):
+        raise ValueError(f"adaptive barrier 100 ms path is invalid for day {day_id}")
+    min_bid, max_bid, close_bid, min_ask, max_ask, close_ask = values
+    if (
+        np.any(min_bid > close_bid)
+        or np.any(close_bid > max_bid)
+        or np.any(min_ask > close_ask)
+        or np.any(close_ask > max_ask)
+        or np.any(close_bid >= close_ask)
+    ):
+        raise ValueError(f"adaptive barrier 100 ms path is invalid for day {day_id}")
+    return times.astype(np.int64, copy=False)
 
 
 def _scenario_ranges(
@@ -684,7 +727,7 @@ def _scenario_ranges(
         & (protected < end)
         & (end <= len(path_times))
         & ((protected_start - path_times[np.maximum(asof, 0)]) <= max_quote_age_ms)
-        & (end_time <= ((decision_times // _DAY_MS) + 1) * _DAY_MS)
+        & (end_time - decision_times <= _DAY_MS - decision_times % _DAY_MS)
     )
     return protected, end, gap, valid
 
@@ -737,11 +780,7 @@ def build_adaptive_barrier_targets(
         day_id = day_ids[start]
         positions = slice(start, end)
         path = _day_path(warehouse, dataset.symbol, int(day_id) * _DAY_MS)
-        path_times = path["bucket_ms"]
-        if path_times.size == 0 or np.any(np.diff(path_times) <= 0):
-            raise ValueError(
-                f"adaptive barrier 100 ms path is invalid for day {day_id}"
-            )
+        path_times = _validated_path_times(path, int(day_id))
         tree = _extreme_trees(
             path["min_bid"],
             path["max_bid"],

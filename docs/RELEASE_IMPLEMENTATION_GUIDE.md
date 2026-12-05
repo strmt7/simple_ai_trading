@@ -382,6 +382,12 @@ rows. Repeat sparse day populations, invalid boundary rows and
 progress callback evidence.
 [Day partition verification](review/2026-12-02/runtime-architecture/review.md#partition-adaptive-barrier-source-days-once)
 
+Adaptive path evaluation requires exact aligned 100 ms bucket clocks,
+finite positive BBO fields, consistent extrema and non-crossed closing
+quotes. Repeat missing values, incorrect shapes and the final signed
+clock day without accepting malformed retained path evidence.
+[Path qualification verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-retained-adaptive-barrier-path-and-clock-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

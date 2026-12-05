@@ -717,6 +717,11 @@ Adaptive barrier specifications admit exact native horizon, protection
 delays and path resolution; numerical barrier and adverse cost assumptions
 must be finite real values within their original bounds.
 
+The retained 100 ms adaptive barrier path requires nonnegative aligned
+exact clocks, finite positive quotes, coherent side extrema and
+non-crossed BBO closes. Missing masked values and invalid paths do not
+qualify numerical evaluation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

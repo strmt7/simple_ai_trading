@@ -7727,3 +7727,39 @@ All 15 changed executable application lines had coverage and all
 | Prior-source regression JUnit | `eac921a63f458b7544ae9c86e78ac5c777e15f269550fe5c2d6c158eb5c66acb` |
 | Source distribution | `963c82a0084a3c48f35b41b12c58165dea3e10c13d797ab7d178620ac9091367` |
 | Wheel built from source distribution | `f625e49c66ea13789933adc95bac2a79dc7137b50fdca9c2db813f58252cec28` |
+
+## Qualify exact retained adaptive barrier path and clock evidence
+
+The selected warehouse path now rejects missing masked values before
+discarding any array mask. Its bucket clocks must be exact ordered
+nonnegative integers on the 100 ms grid, with all six positive finite
+real quote arrays matching the clock shape. The close must lie within
+each retained side's extrema and bid must be below ask. Invalid path
+evidence cannot reach the numerical path evaluator.
+
+The remaining UTC-day window is compared in integer arithmetic without
+constructing an overflowing next-day epoch value. The final signed
+64-bit day is covered by disposable clock-range evidence.
+
+The prior source failed 20 of 22 selected regressions. The initial
+broader test run correctly rejected one artificial crossed closing
+quote in the existing disposable database fixture. The repaired
+fixture has a coherent bid/ask close and retains the original asserted
+base take-profit and adverse protection-gap stop. No historical market
+data was altered. The initial failing receipt is retained.
+
+The final source selection passed 337 of 339 cases with two unavailable
+DirectML backend skips, no failures or errors. Locked Python 3.11 and
+installed Python 3.14 base each passed all 219 supported cases. All
+16 changed executable application lines had coverage and all 636
+application modules matched between wheel and source distribution.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `812197bc9425146b3d263ec9c7c86402bf3580ae95cfd63fff395e570bf1cca2` |
+| Locked base JUnit | `aa5d37aea68986b2744ac841c1d0c68d5164d608fc129ace4b297562fda38c59` |
+| Installed base wheel JUnit | `438606a07b184dfa2c3ecc322cf24da57eedcf86d22b009ba2e595514b9477ae` |
+| Prior-source regression JUnit | `bbf2c6b93aeeee1746a7479c7f039824b77a545367caac29c8aab49b903921c9` |
+| Initial contradictory fixture JUnit | `843311b1715c0311141ceb40af1de76dc55856df89661d7d35105a8394daccbf` |
+| Source distribution | `10b83180f3ff5daef5add72a17b62bbd49fc12062d48be0d30234d09f7317e0b` |
+| Wheel built from source distribution | `05cac269491365273eec3c361f8f3e6b31e92a56fa71f631979e51ef86f615fa` |

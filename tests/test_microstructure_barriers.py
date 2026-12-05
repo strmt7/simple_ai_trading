@@ -294,7 +294,7 @@ def test_database_wrapper_separates_base_fill_from_protection_gap_stress() -> No
             (800, 99.0, 100.2, 100.1, 100.1, 101.0, 100.2),
             (1_000, 100.0, 100.2, 100.1, 100.1, 100.3, 100.2),
             (1_500, 100.0, 100.2, 100.1, 100.1, 100.3, 100.2),
-            (2_000, 100.0, 101.0, 100.8, 99.0, 100.3, 99.4),
+            (2_000, 100.0, 101.0, 100.8, 100.1, 101.1, 100.9),
             (60_700, 100.3, 100.5, 100.4, 100.4, 100.6, 100.5),
         ],
     )
@@ -573,7 +573,7 @@ def test_adaptive_barrier_builder_partitions_sparse_utc_days_and_reports_cumulat
         return {
             "bucket_ms": times,
             **{
-                name: values
+                name: values + (0.1 if "ask" in name else 0.0)
                 for name in (
                     "min_bid",
                     "max_bid",
@@ -621,3 +621,123 @@ def test_adaptive_barrier_builder_partitions_sparse_utc_days_and_reports_cumulat
 def test_adaptive_barrier_volatility_requires_actual_spec():
     with pytest.raises(ValueError, match="source indexes"):
         volatility_scaled_barriers(_dataset(), np.arange(3, dtype=np.int64), None)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("bucket_ms", None),
+        ("bucket_ms", np.array([], dtype=np.int64)),
+        ("bucket_ms", np.array([100.0, 200.0])),
+        ("bucket_ms", np.array([[100, 200]])),
+        ("bucket_ms", np.array([-100, 0])),
+        ("bucket_ms", np.array([200, 100], dtype=np.uint64)),
+        ("bucket_ms", np.array([100, 2**63], dtype=np.uint64)),
+        ("bucket_ms", np.array([100, 100])),
+        ("bucket_ms", np.array([100, 201])),
+        ("min_bid", np.array([100.0])),
+        ("min_bid", np.array([100.0, np.nan])),
+        ("min_bid", np.array([100.0, np.inf])),
+        ("min_bid", np.array([100.0, 0.0])),
+        ("min_bid", np.array(["100", "100"])),
+        ("min_bid", np.array([True, True])),
+        ("min_bid", np.array([102.0, 102.0])),
+        ("max_bid", np.array([99.0, 99.0])),
+        ("min_ask", np.array([103.0, 103.0])),
+        ("max_ask", np.array([100.0, 100.0])),
+        ("close_ask", np.array([100.1, 100.1])),
+    ],
+)
+def test_adaptive_barrier_path_requires_exact_aligned_bbo_evidence(
+    field, value, monkeypatch
+):
+    import simple_ai_trading.microstructure_barriers as barriers
+
+    values = {
+        "bucket_ms": np.array([100, 200], dtype=np.int64),
+        "min_bid": np.array([99.0, 99.0]),
+        "max_bid": np.array([100.2, 100.2]),
+        "close_bid": np.array([100.1, 100.1]),
+        "min_ask": np.array([100.0, 100.0]),
+        "max_ask": np.array([101.0, 101.0]),
+        "close_ask": np.array([100.2, 100.2]),
+    }
+    monkeypatch.setattr(barriers, "_day_path", lambda *_args: values | {field: value})
+
+    def unexpected_trees(*_args):
+        pytest.fail("Invalid retained path reached numerical evaluation")
+
+    monkeypatch.setattr(barriers, "_extreme_trees", unexpected_trees)
+    with pytest.raises(ValueError, match="100 ms path is invalid"):
+        build_adaptive_barrier_targets(
+            None, _dataset(), np.arange(3, dtype=np.int64), _spec()
+        )
+
+
+def test_adaptive_barrier_path_keeps_valid_native_clock_width():
+    import simple_ai_trading.microstructure_barriers as barriers
+
+    path = {
+        "bucket_ms": np.array([100, 200], dtype=np.uint32),
+        **{
+            name: np.full(2, 100.1 if "ask" in name else 100.0)
+            for name in (
+                "min_bid",
+                "max_bid",
+                "close_bid",
+                "min_ask",
+                "max_ask",
+                "close_ask",
+            )
+        },
+    }
+    result = barriers._validated_path_times(path, 0)
+    np.testing.assert_array_equal(result, [100, 200])
+    assert result.dtype == np.int64
+
+
+def test_adaptive_barrier_range_does_not_overflow_final_signed_clock_day():
+    limit = np.iinfo(np.int64).max
+    decision = (int(limit) - 100_000) // 100 * 100
+    path = np.arange(decision + 500, decision + 60_800, 100, dtype=np.int64)
+    _, _, _, valid = _scenario_ranges(
+        path,
+        np.array([decision], dtype=np.int64),
+        total_latency_ms=750,
+        protection_delay_ms=250,
+        horizon_seconds=60,
+        max_quote_age_ms=1000,
+        check_gap=False,
+    )
+    assert valid.tolist() == [True]
+
+
+def test_adaptive_barrier_warehouse_path_rejects_missing_bbo_value():
+    import simple_ai_trading.microstructure_barriers as barriers
+
+    class Cursor:
+        def execute(self, *_args):
+            return self
+
+        def fetchnumpy(self):
+            return {
+                "bucket_ms": np.array([100, 200], dtype=np.int64),
+                **{
+                    name: np.full(2, 100.0)
+                    for name in (
+                        "min_bid",
+                        "max_bid",
+                        "close_bid",
+                        "min_ask",
+                        "max_ask",
+                    )
+                },
+                "close_ask": np.ma.array([100.1, 100.1], mask=[False, True]),
+            }
+
+    class Warehouse:
+        def connect(self):
+            return Cursor()
+
+    with pytest.raises(ValueError, match="path contains missing values"):
+        barriers._day_path(Warehouse(), "BTCUSDT", 0)
