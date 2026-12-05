@@ -271,6 +271,12 @@ invalid symbol and cadence, boundary overflow, warmup reset and exact
 107-column parity before accepting a new live feature observation.
 [Closed-second verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-closed-second-evidence-before-causal-feature-warmup)
 
+The seven causal microstructure modules have complete named public
+argument and value-result documentation. Run the maintained AST contract
+test on source and installed packages; continue review by subsystem and
+compare non-docstring ASTs for documentation-only changes.
+[Public contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-public-causal-microstructure-function-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

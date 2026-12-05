@@ -51,7 +51,24 @@ class MicrostructureScorer(Protocol):
         close_ask_qty: float,
         quote_time_ms: int,
         observation_time_ms: int,
-    ) -> MicrostructureActionPrediction: ...
+    ) -> MicrostructureActionPrediction:
+        """Score one causal feature vector against the retained executable quote.
+
+        Args:
+            features: Values in the registered model feature order.
+            decision_time_ms: Causal feature decision clock, in milliseconds.
+            order_notional_quote: Reference order size in quote currency.
+            close_bid: Observed executable bid price.
+            close_ask: Observed executable ask price.
+            close_bid_qty: Observed quantity at the bid.
+            close_ask_qty: Observed quantity at the ask.
+            quote_time_ms: Native quote event clock, in milliseconds.
+            observation_time_ms: Current observed exchange clock, in milliseconds.
+
+        Returns:
+            Model action prediction, not order submission authority.
+        """
+        ...
 
 
 @dataclass
@@ -259,6 +276,12 @@ class LiveMicrostructureSecondAggregator:
         self.integrity_reset_count += 1
 
     def current_quote(self) -> LiveTopOfBook | None:
+        """Read the newest admitted quote under the aggregator lock.
+
+        Returns:
+            Immutable current top-of-book observation, or None when absent
+            or invalidated.
+        """
         with self._lock:
             return self._latest_quote
 
@@ -472,6 +495,15 @@ class StreamingMicrostructureCoordinator:
         self.missing_current_quote_count = 0
 
     def ingest(self, payload: Mapping[str, object]) -> None:
+        """Route an admitted native event to the shared live engine.
+
+        Args:
+            payload: Native selected-symbol quote or trade observation.
+
+        Raises:
+            MicrostructureFeedIntegrityError: Feed admission fails and
+                pending feature history is reset.
+        """
         try:
             self.aggregator.ingest(payload)
         except MicrostructureFeedIntegrityError as exc:
@@ -488,7 +520,21 @@ class StreamingMicrostructureCoordinator:
         order_notional_quote: float,
         allow_inference: bool = True,
     ) -> tuple[LiveMicrostructurePrediction, ...]:
-        """Keep bounded feature warmup moving even when inference is unavailable."""
+        """Keep bounded feature warmup moving even when inference is unavailable.
+
+        Args:
+            exchange_now_ms: Exact observed exchange millisecond clock.
+            order_notional_quote: Positive reference order size in quote currency.
+            allow_inference: Whether due features may be scored after availability.
+
+        Returns:
+            Predictions completed before their deadlines with retained quote evidence.
+
+        Raises:
+            ValueError: Inference availability or reference notional is invalid.
+            MicrostructureFeedIntegrityError: The exchange observation clock fails
+                admission and the pending feature history is reset.
+        """
         if type(allow_inference) is not bool:
             raise ValueError("inference availability must be boolean")
         notional = float(order_notional_quote)

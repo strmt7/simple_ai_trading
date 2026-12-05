@@ -66,10 +66,26 @@ class MicrostructureDataset:
 
     @property
     def rows(self) -> int:
+        """Count aligned decision observations.
+
+        Returns:
+            Number of rows in the feature matrix.
+        """
         return int(self.features.shape[0])
 
     def select_rows(self, indexes: np.ndarray) -> MicrostructureDataset:
-        """Return a chronological subset while keeping every row array aligned."""
+        """Return a chronological subset while keeping every row array aligned.
+
+        Args:
+            indexes: Nonempty one-dimensional, strictly increasing integer
+                row positions within the current dataset.
+
+        Returns:
+            New dataset containing the same metadata and contiguous selected arrays.
+
+        Raises:
+            ValueError: Index selection or source-array alignment is invalid.
+        """
 
         selected = np.asarray(indexes)
         if (
@@ -93,6 +109,12 @@ class MicrostructureDataset:
 
     @property
     def best_side_net_bps(self) -> np.ndarray:
+        """Select the better executable after-cost directional outcome.
+
+        Returns:
+            Per-row best eligible return in basis points, or NaN when
+            neither action is eligible.
+        """
         long = np.where(self.long_liquidity_eligible, self.long_net_bps, -np.inf)
         short = np.where(self.short_liquidity_eligible, self.short_net_bps, -np.inf)
         output = np.maximum(long, short)
@@ -100,6 +122,12 @@ class MicrostructureDataset:
 
     @property
     def best_side(self) -> np.ndarray:
+        """Identify the better eligible directional outcome.
+
+        Returns:
+            Per-row int8 direction: one for long, minus one for short,
+            and zero without an eligible outcome. Exact ties prefer long.
+        """
         long = np.where(self.long_liquidity_eligible, self.long_net_bps, -np.inf)
         short = np.where(self.short_liquidity_eligible, self.short_net_bps, -np.inf)
         return np.where(
@@ -109,6 +137,12 @@ class MicrostructureDataset:
         ).astype(np.int8)
 
     def summary(self) -> dict[str, object]:
+        """Summarize the selected executable feature and outcome population.
+
+        Returns:
+            Mapping of feature identity, timing, execution assumptions,
+            outcome aggregates and retained source evidence.
+        """
         best = self.best_side_net_bps
         executable_best = best[np.isfinite(best)]
         long_executable = self.long_net_bps[self.long_liquidity_eligible]
@@ -369,7 +403,17 @@ AGGREGATE_DEPTH_FEATURE_NAMES = (
 
 
 def microstructure_feature_names(feature_version: str) -> tuple[str, ...]:
-    """Return an immutable, versioned feature contract."""
+    """Return an immutable, versioned feature contract.
+
+    Args:
+        feature_version: Registered microstructure feature identifier.
+
+    Returns:
+        Exact ordered tuple of feature column names.
+
+    Raises:
+        ValueError: The feature version is not registered.
+    """
 
     contracts = {
         "l1-tape-causal-v7": _FEATURE_COLUMNS_V7,
@@ -387,7 +431,18 @@ def microstructure_feature_names(feature_version: str) -> tuple[str, ...]:
 def microstructure_feature_source_contract(
     feature_version: str,
 ) -> dict[str, object] | None:
-    """Return extra source semantics bound to a versioned feature matrix."""
+    """Return extra source semantics bound to a versioned feature matrix.
+
+    Args:
+        feature_version: Registered microstructure feature identifier.
+
+    Returns:
+        Fresh sampled-depth source contract when that feature version
+        requires it, otherwise None for the registered L1/tape versions.
+
+    Raises:
+        ValueError: The feature version is not registered.
+    """
 
     version = str(feature_version)
     microstructure_feature_names(version)
@@ -415,7 +470,23 @@ def verify_executable_microstructure_source(
     require_full_history_inventory: bool,
     feature_version: str = MICROSTRUCTURE_FEATURE_VERSION,
 ) -> VerifiedMicrostructureSource:
-    """Perform one physical certificate audit and seal it to this connection."""
+    """Perform one physical certificate audit and seal it to this connection.
+
+    Args:
+        warehouse: Selected open microstructure source warehouse.
+        symbol: Native asset symbol selection.
+        start_ms: Optional requested lower UTC millisecond bound.
+        end_ms: Optional requested upper UTC millisecond bound.
+        require_full_history_inventory: Whether complete history inventory
+            is a condition of the retained physical source certificate.
+        feature_version: Registered feature and required data-product scope.
+
+    Returns:
+        Source evidence sealed to this warehouse identity and request.
+
+    Raises:
+        ValueError: Scope, causal bars or physical corpus verification fails.
+    """
 
     normalized = normalize_symbol(symbol)
     selected_version = str(feature_version)
@@ -519,7 +590,35 @@ def build_executable_microstructure_dataset(
     feature_version: str = MICROSTRUCTURE_FEATURE_VERSION,
     verified_source: VerifiedMicrostructureSource | None = None,
 ) -> MicrostructureDataset:
-    """Build strictly causal features with real bid/ask entry and exit labels."""
+    """Build strictly causal features with real bid/ask entry and exit labels.
+
+    Args:
+        warehouse: Selected microstructure observation warehouse.
+        symbol: Native asset symbol selection.
+        horizon_seconds: Fixed outcome holding horizon in seconds.
+        total_latency_ms: Assumed decision-to-execution latency in milliseconds.
+        taker_fee_bps: Taker fee per side in basis points.
+        additional_slippage_bps_per_side: Adverse slippage per side in basis points.
+        max_quote_age_ms: Maximum accepted executable quote age in milliseconds.
+        reference_order_notional_quote: Reference order notional in quote currency.
+        max_l1_participation: Maximum fraction of observed top-of-book liquidity.
+        decision_cadence_seconds: Spacing between eligible decisions in seconds.
+        start_ms: Optional lower requested decision clock in UTC milliseconds.
+        end_ms: Optional upper requested decision clock in UTC milliseconds.
+        require_full_history_inventory: Whether complete source inventory
+            is required for qualification.
+        feature_version: Registered feature column and data-product contract.
+        verified_source: Optional previously sealed source observation
+            for this exact warehouse and request.
+
+    Returns:
+        Chronological aligned causal feature matrix, executable side
+        labels, quote evidence and retained source contract.
+
+    Raises:
+        ValueError: Parameters, source evidence or constructed dataset
+            fail the feature or execution contract.
+    """
 
     normalized_symbol = normalize_symbol(symbol)
     horizon = int(horizon_seconds)
@@ -1112,7 +1211,15 @@ def build_executable_microstructure_dataset(
 
 
 def validate_microstructure_dataset(dataset: MicrostructureDataset) -> None:
-    """Validate the complete causal feature, label, and execution contract."""
+    """Validate the complete causal feature, label, and execution contract.
+
+    Args:
+        dataset: Selected aligned feature, side outcome and execution evidence.
+
+    Raises:
+        ValueError: Matrix, identity, timing, label or quote evidence
+            fails the declared contract.
+    """
 
     rows = dataset.rows
     if dataset.features.ndim != 2 or dataset.features.shape[1] != len(
@@ -1381,7 +1488,23 @@ def apply_path_aware_lifecycle_targets(
     take_profit_bps: float,
     trigger_execution_slippage_bps: float,
 ) -> tuple[MicrostructureDataset, PathTargetEvidence]:
-    """Apply adverse-first stop/take triggers with conservative one-second market exits."""
+    """Apply adverse-first stop/take triggers with conservative one-second market exits.
+
+    Args:
+        warehouse: Selected observation warehouse supplying the price path.
+        dataset: Existing aligned fixed-horizon feature and outcome dataset.
+        stop_loss_bps: Positive adverse trigger distance in basis points.
+        take_profit_bps: Positive favorable trigger distance in basis points.
+        trigger_execution_slippage_bps: Nonnegative additional adverse
+            execution slippage on triggered exits.
+
+    Returns:
+        New path-aware outcome dataset and retained target evidence.
+
+    Raises:
+        ValueError: The selected population, trigger assumptions or
+            required observed price path fails qualification.
+    """
 
     stop = float(stop_loss_bps)
     take = float(take_profit_bps)

@@ -51,6 +51,12 @@ class ClockSyncEvidence:
     measured_at_ms: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained clock-probe evidence.
+
+        Returns:
+            Fresh mapping of the offset, round-trip measurements, sample
+            count and measurement clock.
+        """
         return asdict(self)
 
 
@@ -97,6 +103,12 @@ class SymbolMicrostructureEvidence:
     normalization: Mapping[str, object] | None = None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the selected symbol's capture evidence.
+
+        Returns:
+            Fresh mapping of artifact identities, sequence and timing
+            measurements, row counts and any qualification failure.
+        """
         return asdict(self)
 
 
@@ -119,6 +131,12 @@ class MicrostructureCaptureResult:
     errors: tuple[str, ...]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the complete capture manifest.
+
+        Returns:
+            Fresh mapping with nested clock and symbol evidence and
+            list-valued selected symbols and errors.
+        """
         payload = asdict(self)
         payload["clock_sync"] = self.clock_sync.asdict()
         payload["evidence"] = [item.asdict() for item in self.evidence]
@@ -264,8 +282,22 @@ def probe_binance_futures_clock(
 ) -> ClockSyncEvidence:
     """Estimate offset; reject malformed clocks and host clock discontinuities.
 
-    The disagreement limit is a declared probe policy, not a bound on exchange
-    clock accuracy, network asymmetry or collector synchronization.
+    Args:
+        session: Optional caller-owned HTTP session; otherwise own one.
+        rest_url: Selected public USD-M REST base URL.
+        samples: Requested positive sample count, with a minimum of three.
+        timeout_seconds: Finite positive timeout for each request.
+        wall_clock_disagreement_limit_ms: Maximum admitted wall versus
+            monotonic elapsed-time disagreement, in milliseconds.
+
+    Returns:
+        Offset estimate, round-trip observations and measurement time.
+
+    Raises:
+        ValueError: Probe policy or native clock evidence is invalid.
+
+    The disagreement limit is a declared probe policy, not a bound on
+    exchange clock accuracy, network asymmetry or collector synchronization.
     """
 
     if type(samples) is not int or samples <= 0:

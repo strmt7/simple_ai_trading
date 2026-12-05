@@ -1,0 +1,68 @@
+"""Enforce documented public interfaces across the causal microstructure stack."""
+
+from __future__ import annotations
+
+import ast
+from importlib.util import find_spec
+from pathlib import Path
+import re
+
+import pytest
+
+
+_PUBLIC_MODULES = (
+    "microstructure_data",
+    "microstructure_validation",
+    "microstructure_normalization",
+    "microstructure_live",
+    "microstructure_shadow",
+    "microstructure_runtime",
+    "microstructure_features",
+)
+_FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _contracts(tree: ast.Module):
+    for node in tree.body:
+        if isinstance(node, _FUNCTION_TYPES) and not node.name.startswith("_"):
+            yield node.name, node
+        if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+            for method in node.body:
+                if isinstance(method, _FUNCTION_TYPES) and not method.name.startswith(
+                    "_"
+                ):
+                    yield f"{node.name}.{method.name}", method
+
+
+@pytest.mark.parametrize("module", _PUBLIC_MODULES)
+def test_public_microstructure_contracts_document_every_argument_and_result(module):
+    spec = find_spec(f"simple_ai_trading.{module}")
+    assert spec and spec.origin
+    tree = ast.parse(Path(spec.origin).read_text(encoding="utf-8"))
+    checked = 0
+    for name, node in _contracts(tree):
+        checked += 1
+        doc = ast.get_docstring(node)
+        assert doc, f"{name}: missing public contract"
+        args = [
+            arg.arg
+            for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
+            if arg.arg not in {"self", "cls"}
+        ]
+        if node.args.vararg:
+            args.append(node.args.vararg.arg)
+        if node.args.kwarg:
+            args.append(node.args.kwarg.arg)
+        if args:
+            assert "Args:" in doc.splitlines(), f"{name}: missing Args"
+            for arg in args:
+                assert re.search(rf"^\s+\*{{0,2}}{re.escape(arg)}:", doc, re.M), (
+                    f"{name}: missing {arg} argument documentation"
+                )
+        if node.returns is not None and not (
+            isinstance(node.returns, ast.Constant) and node.returns.value is None
+        ):
+            assert {"Returns:", "Yields:"} & set(doc.splitlines()), (
+                f"{name}: missing result documentation"
+            )
+    assert checked > 0

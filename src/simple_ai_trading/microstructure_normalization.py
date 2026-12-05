@@ -49,6 +49,12 @@ class TimedNormalization:
     initial_snapshot_rows: int = 0
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the timed replay normalization receipt.
+
+        Returns:
+            Fresh mapping of original clock identities, selected timing
+            semantics, engine identity and message and row counts.
+        """
         return asdict(self)
 
 
@@ -227,7 +233,26 @@ def normalize_capture(
     snapshot_received_at_ns: int,
     clock_offset_ms: float,
 ) -> TimedNormalization:
-    """Export timed data without a future time-zero book or silent clock shifts."""
+    """Export timed data without a future time-zero book or silent clock shifts.
+
+    Args:
+        source_path: Compressed synchronized native event input.
+        normalized_path: New normalized HftBacktest NPZ output.
+        initial_snapshot_path: New empty initial-state NPZ output; the
+            timed stream supplies the book only when it becomes available.
+        snapshot: Original REST depth snapshot.
+        symbol: Exact selected USD-M symbol.
+        snapshot_received_at_ns: Physical snapshot receipt in nanoseconds.
+        clock_offset_ms: Declared exchange clock estimate in milliseconds.
+
+    Returns:
+        Timed normalization receipt including final normalized row count.
+
+    Raises:
+        ValueError: Output identities or native observations are invalid.
+        FileExistsError: A converter output already exists.
+        ImportError: Required numerical conversion dependencies are absent.
+    """
     import numpy as np
     from hftbacktest import event_dtype
     from hftbacktest.data.utils import binancefutures

@@ -63,6 +63,15 @@ class ShadowConfig:
     maximum_capture_age_seconds: int = 900
 
     def validated(self) -> "ShadowConfig":
+        """Check the configured shadow evaluation acceptance bounds.
+
+        Returns:
+            The same immutable configuration after its bounds pass.
+
+        Raises:
+            ValueError: A duration, population, settlement delay or capture
+                age violates its configured limit.
+        """
         if self.minimum_duration_seconds < 60.0:
             raise ValueError("shadow minimum duration must be at least 60 seconds")
         if self.minimum_decisions < 1 or self.minimum_virtual_trades < 1:
@@ -74,6 +83,11 @@ class ShadowConfig:
         return self
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the configured shadow acceptance criteria.
+
+        Returns:
+            Fresh mapping of the duration, population, delay and age bounds.
+        """
         return asdict(self)
 
 
@@ -92,6 +106,12 @@ class VirtualShadowTrade:
     exit_reason: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one completed virtual shadow outcome.
+
+        Returns:
+            Fresh mapping of side, entry and exit clocks and prices,
+            predicted and realized basis-point returns, and exit reason.
+        """
         return asdict(self)
 
 
@@ -122,6 +142,11 @@ class ShadowReplayResult:
 
     @property
     def duration_seconds(self) -> float:
+        """Compute the usable shadow observation duration.
+
+        Returns:
+            Nonnegative seconds between the retained usable start and end.
+        """
         return max(0.0, (self.completed_at_ms - self.started_at_ms) / 1_000.0)
 
 
@@ -145,9 +170,20 @@ class ShadowEvaluationReport:
 
     @property
     def passed(self) -> bool:
+        """Check the outcome of the shadow acceptance procedure.
+
+        Returns:
+            True only for the exact passed report status.
+        """
         return self.status == "passed"
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the shadow evaluation report.
+
+        Returns:
+            Fresh mapping of report fields, computed pass status and
+            rejection reasons as a list.
+        """
         payload = asdict(self)
         payload["passed"] = self.passed
         payload["reasons"] = list(self.reasons)
@@ -615,7 +651,25 @@ def evaluate_shadow_capture(
     trades_path: str | Path,
     config: ShadowConfig | None = None,
 ) -> tuple[ShadowEvaluationReport, MicrostructureModelArtifact | None]:
-    """Evaluate one immutable capture and return an accepted artifact only on pass."""
+    """Evaluate one immutable capture and return an accepted artifact only on pass.
+
+    Args:
+        artifact: Unrejected deployment-refit shadow candidate.
+        artifact_path: Original candidate artifact to bind and verify.
+        capture: Manifest of the passing, selected-symbol public capture.
+        report_path: Destination for the shadow evaluation report.
+        trades_path: Destination for the original virtual trade ledger.
+        config: Optional qualification criteria; defaults to the
+            promotion shadow configuration.
+
+    Returns:
+        Durable evaluation report and a qualified artifact only when
+        all shadow gates pass, otherwise None for the artifact.
+
+    Raises:
+        ValueError: Candidate, source capture, clocks or scope fail admission.
+        OSError: Required artifacts cannot be read or published.
+    """
 
     cfg = (config or ShadowConfig()).validated()
     if artifact.status != "shadow_candidate" or artifact.rejection_reasons:

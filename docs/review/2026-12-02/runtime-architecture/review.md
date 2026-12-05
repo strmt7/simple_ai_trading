@@ -7093,3 +7093,37 @@ Both native Windows and locked Python 3.14 wheel checks passed at
 `9ea4514d`.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675429341)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675428940)
+
+## Complete the public causal microstructure function contracts
+
+Document actual argument semantics, units, results, unavailable states
+and error behavior for the public capture, normalization, aggregation,
+shadow replay and feature-dataset interfaces. This adds or completes
+28 contracts in five modules. Together with the streaming engine and
+shared validation contracts, the seven reviewed modules now contain
+46 documented publicly named functions and methods.
+
+A maintained AST test verifies each public function's actual argument
+names and value-return section, including the installed source.
+The prior source failed five of the seven module checks; the candidate
+passes all seven. Independently remove docstrings from the prior and
+candidate ASTs and compare the complete remaining trees across all
+five changed application modules. They are identical; this is a
+documentation-only change to application behavior.
+
+The source scope passed all 505 cases. Locked Python 3.11 and the
+installed Python 3.14 wheel each passed 491 with 14 optional skips;
+all had zero failures or errors. All 636 application modules match
+the wheel and source distribution. Continue per-path public contract
+admission rather than blanket boilerplate or changing unrelated
+implementation behavior merely to satisfy a documentation metric.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2d1db07b1ec5c6027028323abfa7b285b4c83144e9d5a5ee7a9787f06e1ad535` |
+| Locked JUnit | `111c92f5af76de9d2bee041a45b7e2b539da29d4d4c96eca8378f44225a099fe` |
+| Installed wheel JUnit | `aae0fbfe99b16f6ce1b277a001996327c0097d5961e88c86a9be84d63548be7b` |
+| Source distribution | `91bad75e0872e5ccdfaee4a74a6d33103810c1372caca585a4838726675bd1cb` |
+| Wheel built from source distribution | `a76d8af0ce8993aabe3f9d1e60353d1d6b6ce39ff89e4d84ee4f4d9cde0c2e0f` |
+| Prior-source regression JUnit | `b678d6de401d74ca1e75b12facca407bd0388dcdcd839cc138409c09d1e5ad52` |
+| Docstring-only AST equivalence receipt | `8ff68cd55cfd3af4846e0e2982905ba2eaeb579c0afb0e53aaa4de3d35c14b5b` |
