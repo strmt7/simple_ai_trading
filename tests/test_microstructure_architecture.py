@@ -1029,6 +1029,132 @@ def test_cusum_rejects_unrepresentable_threshold_and_keeps_empty_population():
     )
 
 
+def _gross_contract_prediction(actual):
+    return GrossPredictionBatch(
+        endpoint_indexes=np.arange(len(actual), dtype=np.int64),
+        mean_prediction_bps=actual.copy(),
+        direction_probability=np.where(actual > 0.0, 0.8, 0.2),
+        lower_prediction_bps=actual - 1.0,
+        upper_prediction_bps=actual + 1.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "kind"),
+    [
+        ("endpoint_indexes", "float"),
+        ("endpoint_indexes", "bool"),
+        ("mean_prediction_bps", "object"),
+        ("mean_prediction_bps", "text"),
+        ("mean_prediction_bps", "complex"),
+        ("direction_probability", "bool"),
+        ("lower_prediction_bps", "text"),
+        ("upper_prediction_bps", "complex"),
+    ],
+)
+def test_gross_forecast_and_action_score_require_exact_prediction_array_types(
+    field, kind
+):
+    dataset, actual = _dataset(8)
+    prediction = _gross_contract_prediction(actual)
+    score = derive_gross_action_scores(prediction, method="mean")
+    types = {
+        "float": float,
+        "bool": bool,
+        "object": object,
+        "text": str,
+        "complex": complex,
+    }
+    malformed = replace(
+        prediction, **{field: getattr(prediction, field).astype(types[kind])}
+    )
+    with pytest.raises(ValueError, match="gross forecast evaluation"):
+        evaluate_gross_forecast(dataset, actual, malformed)
+    with pytest.raises(ValueError, match="gross action score"):
+        derive_gross_action_scores(malformed, method="mean")
+    with pytest.raises(ValueError, match="gross action diagnostics"):
+        evaluate_gross_action_scores(dataset, actual, malformed, score)
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [(True,), (1.5,), ("1",), (0,), (-1,), (2**63,), "3", np.array(3), {3}],
+)
+def test_gross_diagnostic_top_counts_require_exact_positive_integers(counts):
+    dataset, actual = _dataset(8)
+    prediction = _gross_contract_prediction(actual)
+    score = derive_gross_action_scores(prediction, method="mean")
+    with pytest.raises(ValueError, match="top-row count"):
+        evaluate_gross_forecast(dataset, actual, prediction, requested_top_rows=counts)
+    with pytest.raises(ValueError, match="diagnostic rows"):
+        evaluate_gross_action_scores(
+            dataset, actual, prediction, score, requested_top_rows=counts
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.arange(8, dtype=float)),
+        ("side", np.ones(8, dtype=float)),
+        ("side", np.ones(8, dtype=bool)),
+        ("side", np.full(8, 257, dtype=np.int64)),
+        ("side", [1] * 8),
+        ("strength", np.ones(8, dtype=bool)),
+        ("strength", np.ones(8, dtype=object)),
+        ("strength", np.full(8, np.nan)),
+        ("strength_units", "incorrect_units"),
+        ("strength_units", None),
+        ("method", None),
+    ],
+)
+def test_gross_action_diagnostics_requires_exact_score_arrays_and_units(field, value):
+    dataset, actual = _dataset(8)
+    prediction = _gross_contract_prediction(actual)
+    score = derive_gross_action_scores(prediction, method="mean")
+    malformed = replace(score, **{field: value})
+    with pytest.raises(ValueError, match="gross action diagnostics"):
+        evaluate_gross_action_scores(dataset, actual, prediction, malformed)
+
+
+def test_gross_diagnostics_rejects_invalid_actual_and_preserves_valid_count_widths():
+    dataset, actual = _dataset(8)
+    prediction = _gross_contract_prediction(actual)
+    score = derive_gross_action_scores(prediction, method="mean")
+    for invalid in (actual.astype(str), np.full(8, np.nan), actual.astype(bool)):
+        with pytest.raises(ValueError, match="gross forecast evaluation"):
+            evaluate_gross_forecast(dataset, invalid, prediction)
+        with pytest.raises(ValueError, match="gross action diagnostics"):
+            evaluate_gross_action_scores(dataset, invalid, prediction, score)
+    with pytest.raises(ValueError, match="method is unsupported"):
+        derive_gross_action_scores(prediction, method=1)
+    expected = evaluate_gross_forecast(
+        dataset, actual, prediction, requested_top_rows=(2, 4)
+    )
+    assert (
+        evaluate_gross_forecast(
+            dataset,
+            actual,
+            prediction,
+            requested_top_rows=np.array([2, 4], dtype=np.uint8),
+        )
+        == expected
+    )
+    expected_action = evaluate_gross_action_scores(
+        dataset, actual, prediction, score, requested_top_rows=(2, 4)
+    )
+    assert (
+        evaluate_gross_action_scores(
+            dataset,
+            actual,
+            prediction,
+            score,
+            requested_top_rows=np.array([2, 4], dtype=np.uint8),
+        )
+        == expected_action
+    )
+
+
 def test_gross_midpoint_widens_only_unrepresentable_low_precision_return():
     dataset, _ = _dataset(3)
     entry_bid = np.full(3, 0.001, dtype=np.float16)

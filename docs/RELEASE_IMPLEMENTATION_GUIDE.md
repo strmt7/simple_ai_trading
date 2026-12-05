@@ -420,6 +420,12 @@ inputs. Repeat crossed quotes, negative volatility and low-precision
 widening.
 [Gross and causal calculation verification](review/2026-12-02/runtime-architecture/review.md#preserve-finite-gross-midpoint-and-causal-event-calculations)
 
+Gross forecast, score and diagnostic paths share exact endpoint and
+real finite array admission. Repeat typed labels, probability limits,
+signed sides, ranking units and exact requested top counts; retain
+valid interval-crossing diagnostics.
+[Gross forecast array verification](review/2026-12-02/runtime-architecture/review.md#admit-common-gross-prediction-and-diagnostic-arrays)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

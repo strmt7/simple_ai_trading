@@ -614,6 +614,70 @@ def _auc(labels: np.ndarray, scores: np.ndarray) -> float:
     )
 
 
+def _gross_real_vector(value: np.ndarray, label: str) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != 1
+        or value.dtype.kind not in "fiu"
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", invalid="ignore"):
+        numeric = value.astype(np.float64, copy=False)
+    if not np.all(np.isfinite(numeric)):
+        raise ValueError(label)
+    return numeric
+
+
+def _gross_prediction_arrays(
+    prediction: GrossPredictionBatch,
+    endpoint_label: str,
+    array_label: str,
+    *,
+    max_rows: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    endpoints = _exact_index_clock_vector(prediction.endpoint_indexes, endpoint_label)
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or (max_rows is not None and int(endpoints[-1]) >= max_rows)
+    ):
+        raise ValueError(endpoint_label)
+    arrays = tuple(
+        _gross_real_vector(value, array_label)
+        for value in (
+            prediction.mean_prediction_bps,
+            prediction.direction_probability,
+            prediction.lower_prediction_bps,
+            prediction.upper_prediction_bps,
+        )
+    )
+    if any(value.shape != endpoints.shape for value in arrays) or np.any(
+        (arrays[1] < 0.0) | (arrays[1] > 1.0)
+    ):
+        raise ValueError(array_label)
+    return endpoints, *arrays
+
+
+def _gross_top_counts(requested: Sequence[int], label: str) -> tuple[int, ...]:
+    if (
+        isinstance(requested, (str, bytes))
+        or not isinstance(requested, (Sequence, np.ndarray))
+        or isinstance(requested, np.ndarray)
+        and requested.ndim != 1
+    ):
+        raise ValueError(label)
+    counts = []
+    for value in requested:
+        if (
+            not isinstance(value, (int, np.integer))
+            or isinstance(value, (bool, np.bool_))
+            or not 0 < int(value) <= np.iinfo(np.int64).max
+        ):
+            raise ValueError(label)
+        counts.append(int(value))
+    return tuple(counts)
+
+
 def evaluate_gross_forecast(
     dataset: MicrostructureDataset,
     actual_gross_bps: np.ndarray,
@@ -636,34 +700,22 @@ def evaluate_gross_forecast(
         ValueError: Endpoint, probability, forecast or evaluation inputs are invalid.
     """
 
-    endpoints = np.asarray(prediction.endpoint_indexes, dtype=np.int64)
-    actual_full = np.asarray(actual_gross_bps, dtype=np.float64)
-    if (
-        actual_full.shape != (dataset.rows,)
-        or endpoints.ndim != 1
-        or endpoints.size == 0
-        or endpoints[0] < 0
-        or endpoints[-1] >= dataset.rows
-        or np.any(np.diff(endpoints) <= 0)
-    ):
+    counts = _gross_top_counts(
+        requested_top_rows, "requested top-row count must be positive"
+    )
+    validate_microstructure_dataset(dataset)
+    endpoints, predicted, probability, lower_raw, upper_raw = _gross_prediction_arrays(
+        prediction,
+        "gross forecast evaluation endpoints are invalid",
+        "gross forecast evaluation arrays are invalid",
+        max_rows=dataset.rows,
+    )
+    actual_full = _gross_real_vector(
+        actual_gross_bps, "gross forecast evaluation arrays are invalid"
+    )
+    if actual_full.shape != (dataset.rows,) or endpoints[-1] >= dataset.rows:
         raise ValueError("gross forecast evaluation endpoints are invalid")
     actual = actual_full[endpoints]
-    predicted = np.asarray(prediction.mean_prediction_bps, dtype=np.float64)
-    probability = np.asarray(prediction.direction_probability, dtype=np.float64)
-    lower_raw = np.asarray(prediction.lower_prediction_bps, dtype=np.float64)
-    upper_raw = np.asarray(prediction.upper_prediction_bps, dtype=np.float64)
-    if (
-        any(
-            values.shape != actual.shape
-            for values in (predicted, probability, lower_raw, upper_raw)
-        )
-        or not all(
-            np.all(np.isfinite(values))
-            for values in (actual, predicted, probability, lower_raw, upper_raw)
-        )
-        or np.any((probability < 0.0) | (probability > 1.0))
-    ):
-        raise ValueError("gross forecast evaluation arrays are invalid")
     labels = (actual > 0.0).astype(np.int8)
     prevalence = float(np.mean(labels))
     lower = np.minimum(lower_raw, upper_raw)
@@ -687,14 +739,12 @@ def evaluate_gross_forecast(
     strength = np.abs(predicted)
     ranking = eligible_indexes[np.argsort(-strength[eligible_indexes], kind="stable")]
     top_rows: list[dict[str, object]] = []
-    for requested in requested_top_rows:
-        count = min(int(requested), len(ranking))
-        if count <= 0:
-            raise ValueError("requested top-row count must be positive")
+    for requested in counts:
+        count = min(requested, len(ranking))
         indexes = ranking[:count]
         top_rows.append(
             {
-                "requested_rows": int(requested),
+                "requested_rows": requested,
                 "rows": count,
                 "mean_abs_prediction_bps": float(np.mean(strength[indexes])),
                 "mean_signed_gross_bps": float(np.mean(signed_gross[indexes])),
@@ -753,34 +803,18 @@ def derive_gross_action_scores(
         ValueError: Method, numerical arrays or endpoint contract is invalid.
     """
 
-    selected_method = str(method).strip().lower()
+    if not isinstance(method, str):
+        raise ValueError("gross action score method is unsupported")
+    selected_method = method.strip().lower()
     if selected_method not in GROSS_ACTION_SCORE_METHODS:
         raise ValueError("gross action score method is unsupported")
-    endpoints = np.asarray(prediction.endpoint_indexes, dtype=np.int64)
-    mean = np.asarray(prediction.mean_prediction_bps, dtype=np.float64)
-    probability = np.asarray(prediction.direction_probability, dtype=np.float64)
-    lower = np.minimum(
-        np.asarray(prediction.lower_prediction_bps, dtype=np.float64),
-        np.asarray(prediction.upper_prediction_bps, dtype=np.float64),
+    endpoints, mean, probability, lower_raw, upper_raw = _gross_prediction_arrays(
+        prediction,
+        "gross action score inputs are invalid",
+        "gross action score inputs are invalid",
     )
-    upper = np.maximum(
-        np.asarray(prediction.lower_prediction_bps, dtype=np.float64),
-        np.asarray(prediction.upper_prediction_bps, dtype=np.float64),
-    )
-    if (
-        endpoints.ndim != 1
-        or endpoints.size == 0
-        or np.any(np.diff(endpoints) <= 0)
-        or any(
-            values.shape != endpoints.shape
-            for values in (mean, probability, lower, upper)
-        )
-        or not all(
-            np.all(np.isfinite(values)) for values in (mean, probability, lower, upper)
-        )
-        or np.any((probability < 0.0) | (probability > 1.0))
-    ):
-        raise ValueError("gross action score inputs are invalid")
+    lower = np.minimum(lower_raw, upper_raw)
+    upper = np.maximum(lower_raw, upper_raw)
     mean_side = np.sign(mean).astype(np.int8)
     direction_signal = 2.0 * probability - 1.0
     direction_side = np.sign(direction_signal).astype(np.int8)
@@ -863,27 +897,46 @@ def evaluate_gross_action_scores(
         ValueError: Identity, score, target or eligible population is invalid.
     """
 
+    label = "gross action diagnostics contract is invalid"
+    counts = _gross_top_counts(
+        requested_top_rows, "requested action diagnostic rows must be positive"
+    )
     validate_microstructure_dataset(dataset)
-    endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
-    actual_full = np.asarray(actual_gross_bps, dtype=np.float64)
+    prediction_indexes, predicted, probability, _lower, _upper = (
+        _gross_prediction_arrays(
+            prediction,
+            label,
+            label,
+        )
+    )
+    endpoints = _exact_index_clock_vector(score.endpoint_indexes, label)
+    actual_full = _gross_real_vector(actual_gross_bps, label)
+    strength = _gross_real_vector(score.strength, label)
+    units = {
+        "mean": "basis_points",
+        "direction_confidence": "probability_margin",
+        "direction_magnitude": "confidence_weighted_basis_points",
+        "head_consensus": "confidence_weighted_basis_points",
+        "conservative_quantile": "gross_lower_bound_basis_points",
+    }
     if (
         actual_full.shape != (dataset.rows,)
-        or endpoints.shape != prediction.endpoint_indexes.shape
-        or not np.array_equal(endpoints, prediction.endpoint_indexes)
-        or score.side.shape != endpoints.shape
-        or score.strength.shape != endpoints.shape
-        or endpoints.size == 0
-        or endpoints[0] < 0
+        or not np.array_equal(endpoints, prediction_indexes)
         or endpoints[-1] >= dataset.rows
-        or score.method not in GROSS_ACTION_SCORE_METHODS
+        or not isinstance(score.side, np.ndarray)
+        or score.side.dtype.kind not in "iu"
+        or score.side.shape != endpoints.shape
+        or strength.shape != endpoints.shape
+        or not isinstance(score.method, str)
+        or score.method not in units
+        or not isinstance(score.strength_units, str)
+        or score.strength_units != units[score.method]
         or np.any(~np.isin(score.side, (-1, 0, 1)))
-        or not np.all(np.isfinite(score.strength))
-        or np.any(score.strength < 0.0)
-        or np.any((score.side == 0) != (score.strength == 0.0))
+        or np.any(strength < 0.0)
+        or np.any((score.side == 0) != (strength == 0.0))
     ):
-        raise ValueError("gross action diagnostics contract is invalid")
-    side = np.asarray(score.side, dtype=np.int8)
-    strength = np.asarray(score.strength, dtype=np.float64)
+        raise ValueError(label)
+    side = score.side.astype(np.int8, copy=False)
     active = side != 0
     selected_side_eligible = np.where(
         side > 0,
@@ -904,15 +957,13 @@ def evaluate_gross_action_scores(
     )
     days = dataset.decision_time_ms[endpoints] // _DAY_MS
     top_rows: list[dict[str, object]] = []
-    for requested in requested_top_rows:
-        count = min(int(requested), len(ranking))
-        if count <= 0:
-            raise ValueError("requested action diagnostic rows must be positive")
+    for requested in counts:
+        count = min(requested, len(ranking))
         indexes = ranking[:count]
         _unique_days, rows_per_day = np.unique(days[indexes], return_counts=True)
         top_rows.append(
             {
-                "requested_rows": int(requested),
+                "requested_rows": requested,
                 "rows": count,
                 "mean_action_strength": float(np.mean(strength[indexes])),
                 "mean_signed_gross_bps": float(np.mean(signed_gross[indexes])),
@@ -929,8 +980,8 @@ def evaluate_gross_action_scores(
                 "portfolio_claim": False,
             }
         )
-    mean_side = np.sign(prediction.mean_prediction_bps)
-    direction_side = np.sign(2.0 * prediction.direction_probability - 1.0)
+    mean_side = np.sign(predicted)
+    direction_side = np.sign(2.0 * probability - 1.0)
     comparable = (mean_side != 0) & (direction_side != 0)
     agreement = (
         float(np.mean(mean_side[comparable] == direction_side[comparable]))

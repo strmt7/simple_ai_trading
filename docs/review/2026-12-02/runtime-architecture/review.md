@@ -7941,3 +7941,36 @@ All 636 source distribution and wheel application modules matched.
 | Source distribution | `749111ee6edf4e66adf208ed0e1dfb771e306d528773ba0762669f4a3e3f1319` |
 | Wheel built from source distribution | `6571e0e37599cbfa5ea9728514c28235b17f478fa689003ad836190d3090f8ba` |
 | Initial partial changed-line coverage receipt | `e2f8c418e471f7b3b31d97fe12a86a0ae9308ad347813ea267259ec50f250792` |
+
+## Admit common gross prediction and diagnostic arrays
+
+Forecast evaluation, action score construction and action
+diagnostics share exact ordered endpoint and real finite prediction
+vector admission. Gross evaluation validates the selected source
+dataset, actual labels and bounded positive requested row counts.
+Diagnostic sides require integer arrays before narrowing; strength
+units must match the registered ranking rule.
+
+Valid crossed forecast intervals remain measured as crossings,
+not silently changed into a different prediction. The existing
+valid interval ordering for ranking and top-row diagnostics is
+preserved. Valid narrow integer count arrays produce exactly
+equal diagnostic records.
+
+The prior source failed 23 of 29 selected regression cases.
+Source passed 364 of 366 selected cases, with 2 unavailable
+DirectML backend skips. Locked Python 3.11 and installed Python 3.14
+each passed all 213 selected supported cases without failures,
+skips or errors.
+The broader optional architecture modules are source-only evidence.
+All 51 changed executable application lines had coverage.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `59ddbc6617c74d05014a1017ae6720b93449c76c09eb50edb463295b0f534084` |
+| Locked JUnit | `c681b0ea952d43325307dfd5600a0559eeae6ab1e950af2c7b1b2c22444cc8fc` |
+| Installed wheel JUnit | `12979367e04b041474a68e2c95a7939a7513db155344d6ec5f8a05983839b8a2` |
+| Prior-source regression JUnit | `aed4f33e150d0a4deff4b44eda68c6dc23c2fe300a8534f476b9eebbb32aa934` |
+| Source distribution | `6a564882a578749bf1011811672addd05cb615ca1400140a0dcffe1c30cf898e` |
+| Wheel built from source distribution | `1a32161cdab85b9c7a6fa70f383444b1f505498af1a9d8c0793f6d79d5316019` |

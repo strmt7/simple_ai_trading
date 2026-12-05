@@ -742,6 +742,11 @@ intermediate ratios use the equivalent difference-of-logs calculation.
 CUSUM causal features require exact ordered clocks and finite
 nonnegative volatility evidence.
 
+Gross forecasts and derived score diagnostics bind exact ordered
+source identities, real finite numerical vectors, actual signed
+integer sides and the selected ranking method's units. Requested
+diagnostic counts are exact positive integers.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
