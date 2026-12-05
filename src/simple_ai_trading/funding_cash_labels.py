@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 import re
 from typing import TYPE_CHECKING, Mapping
 
@@ -93,6 +94,16 @@ class FundingLabelBounds:
     lower_bps: np.ndarray
     upper_bps: np.ndarray
     uncertain_events: np.ndarray
+
+
+@dataclass(frozen=True)
+class _FundingPrefixEvidence:
+    times: np.ndarray
+    held: tuple[np.ndarray, np.ndarray]
+    negative: tuple[np.ndarray, np.ndarray]
+    positive: tuple[np.ndarray, np.ndarray]
+    negative_count: np.ndarray
+    positive_count: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -193,6 +204,56 @@ class FundingCashLabelSeries:
                 "funding cash consumer population conflicts with marked events"
             )
 
+    def _build_prefix_evidence(self, side: int) -> _FundingPrefixEvidence:
+        times = np.asarray(
+            [event.funding_time_ms for event in self.settlements], dtype=np.int64
+        )
+        # The source series and exact event records are immutable; build the
+        # directional prefix once per series, not once per holding population.
+        payments = tuple(
+            funding_cash_bounds_for_events(
+                (event,),
+                (FundingEntitlement.HELD,),
+                expected_symbol=self.symbol,
+                signed_base_quantity=Fraction(side),
+                entry_price=Fraction(1),
+            ).cash_lower
+            for event in self.settlements
+        )
+        held = _prefix_enclosure(payments)
+        negative = _prefix_enclosure(
+            tuple(min(Fraction(0), value) for value in payments)
+        )
+        positive = _prefix_enclosure(
+            tuple(max(Fraction(0), value) for value in payments)
+        )
+        negative_count = np.concatenate(
+            ([0], np.cumsum([value < 0 for value in payments]))
+        )
+        positive_count = np.concatenate(
+            ([0], np.cumsum([value > 0 for value in payments]))
+        )
+        for array in (
+            times,
+            *held,
+            *negative,
+            *positive,
+            negative_count,
+            positive_count,
+        ):
+            array.setflags(write=False)
+        return _FundingPrefixEvidence(
+            times, held, negative, positive, negative_count, positive_count
+        )
+
+    @cached_property
+    def _long_prefix_evidence(self) -> _FundingPrefixEvidence:
+        return self._build_prefix_evidence(1)
+
+    @cached_property
+    def _short_prefix_evidence(self) -> _FundingPrefixEvidence:
+        return self._build_prefix_evidence(-1)
+
     def holding_bounds(
         self,
         entry_time_ms: np.ndarray,
@@ -244,20 +305,10 @@ class FundingCashLabelSeries:
             or np.any(price <= 0)
         ):
             raise ValueError(label)
-        times = np.asarray(
-            [event.funding_time_ms for event in self.settlements], dtype=np.int64
+        evidence = (
+            self._long_prefix_evidence if side == 1 else self._short_prefix_evidence
         )
-        # Use the shared exact law once per event, not once per training row.
-        payments = tuple(
-            funding_cash_bounds_for_events(
-                (event,),
-                (FundingEntitlement.HELD,),
-                expected_symbol=self.symbol,
-                signed_base_quantity=Fraction(side),
-                entry_price=Fraction(1),
-            ).cash_lower
-            for event in self.settlements
-        )
+        times = evidence.times
         possible_start = np.searchsorted(times, entry, side="left")
         possible_end = np.searchsorted(times, late, side="right")
         held_start = np.searchsorted(times, entry, side="right")
@@ -276,17 +327,9 @@ class FundingCashLabelSeries:
                 start == end, 0.0, np.nextafter(value, -np.inf if lower else np.inf)
             )
 
-        held_prefix = _prefix_enclosure(payments)
-        negative_prefix = _prefix_enclosure(
-            tuple(min(Fraction(0), value) for value in payments)
-        )
-        positive_prefix = _prefix_enclosure(
-            tuple(max(Fraction(0), value) for value in payments)
-        )
-
         def enclosed_cash(*, lower: bool) -> np.ndarray:
-            value = totals(held_prefix, held_start, held_end, lower=lower)
-            prefix = negative_prefix if lower else positive_prefix
+            value = totals(evidence.held, held_start, held_end, lower=lower)
+            prefix = evidence.negative if lower else evidence.positive
             for start, end in ((possible_start, held_start), (held_end, possible_end)):
                 uncertain = totals(prefix, start, end, lower=lower)
                 value = np.nextafter(value + uncertain, -np.inf if lower else np.inf)
@@ -296,14 +339,14 @@ class FundingCashLabelSeries:
             )
 
         lower_bps, upper_bps = enclosed_cash(lower=True), enclosed_cash(lower=False)
-        negative_count = np.concatenate(
-            ([0], np.cumsum([value < 0 for value in payments]))
+        no_negative = (
+            evidence.negative_count[possible_end]
+            == evidence.negative_count[possible_start]
         )
-        positive_count = np.concatenate(
-            ([0], np.cumsum([value > 0 for value in payments]))
+        no_positive = (
+            evidence.positive_count[possible_end]
+            == evidence.positive_count[possible_start]
         )
-        no_negative = negative_count[possible_end] == negative_count[possible_start]
-        no_positive = positive_count[possible_end] == positive_count[possible_start]
         lower_bps[no_negative] = np.maximum(lower_bps[no_negative], 0.0)
         upper_bps[no_positive] = np.minimum(upper_bps[no_positive], 0.0)
         no_payment = possible_start == possible_end

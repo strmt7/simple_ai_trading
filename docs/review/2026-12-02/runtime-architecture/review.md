@@ -10379,3 +10379,24 @@ All 41 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `1eeeca240c175569271e98efc7ca48ded0bf34144044474f22e9b968e5a53c83` |
 | Source distribution | `07761b3dec5dbaf49a60aa07af95eec7da3e2deab1057d51aeec810dd6e1958c` |
 | Wheel built from source distribution | `38442e78188adc2d856c6c6b2d57f299b2c0ef7293e777393881f72bcb66b401` |
+
+## Reuse immutable exact funding payment prefixes
+
+A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic benchmark of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 179 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 179 supported cases without failures, skips or errors.
+All 32 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `45e38b0c5ea89b66c5d740df0a7735e24bee9e15e74fd41ae1dbc60dc098b20b` |
+| Locked base JUnit | `e82b5abb6f874271125bc6d0476431b56d7c5ffa4baa912b012b621615c0bdac` |
+| Installed base wheel JUnit | `8c7f9caf9358d59c9eced647f7d5aa6ede2fb240a2e40ff10d2183f62b5df509` |
+| Prior-source regression JUnit | `49493d79f979af40464c87da0376ca7178140e5cd6090213d2c4c2c4b04e561b` |
+| Source distribution | `eb909d1ef1a80b77675a9fe3fc163b291f58c8db323dd96fe3778464858ba83b` |
+| Wheel built from source distribution | `d065a586d12b7e975909792352eeaf4274bc11c8cef5706d61f58f53d15dd7e0` |
+| Exact prefix reuse and local cost comparison | `d6fb7986d8646ef857737394bfe5a893b79428df67d7c771501b3a2ae9622438` |

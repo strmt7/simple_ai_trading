@@ -940,3 +940,13 @@ float32 representation. This preserves the supplied label law, not
 exchange funding entitlement or total-profit acceptance.
 
 [NumPy nextafter](https://numpy.org/doc/stable/reference/generated/numpy.nextafter.html)
+
+## Per-instance exact funding prefix reuse, reviewed 2026-12-05
+
+Python 3.14 documents cached properties as instance-lifetime attributes,
+with concurrent first reads potentially repeating the getter in 3.12
+and later. Store idempotent read-only prefixes on each immutable source
+series, not in a global cache. Measure retained memory and both cold
+and warm execution separately; this is a synthetic software benchmark.
+
+[Python cached property](https://docs.python.org/3.14/library/functools.html#functools.cached_property)

@@ -684,3 +684,37 @@ def test_funding_rate_population_requires_actual_exact_vectors() -> None:
     ):
         with pytest.raises(ValueError, match="consumer rate state"):
             source.validate_rate_state(replace(state, **changes))
+
+
+def test_funding_prefix_is_reused_per_immutable_series_and_side(monkeypatch) -> None:
+    import simple_ai_trading.funding_cash_labels as labels
+
+    source = cash_source(times=(120_000, 180_000), rates=("0.005", "-0.002"))
+    original = labels.funding_cash_bounds_for_events
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs["signed_base_quantity"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(labels, "funding_cash_bounds_for_events", counted)
+    clocks = np.array([60_000])
+    exits = np.array([240_000])
+    prices = np.array([100.0])
+    first = source.holding_bounds(clocks, exits, exits, prices, side=1)
+    expected = first.lower_bps.copy()
+    first.lower_bps[:] = 999.0
+    second = source.holding_bounds(clocks, exits, exits, prices, side=1)
+    np.testing.assert_array_equal(second.lower_bps, expected)
+    assert calls == [1, 1]
+    short = source.holding_bounds(clocks, exits, exits, prices, side=-1)
+    again = source.holding_bounds(clocks, exits, exits, prices, side=-1)
+    np.testing.assert_array_equal(short.lower_bps, again.lower_bps)
+    assert calls == [1, 1, -1, -1]
+    assert not source._long_prefix_evidence.times.flags.writeable
+    assert all(not item.flags.writeable for item in source._long_prefix_evidence.held)
+    # A replaced source object has independent prefix evidence and unchanged provenance.
+    replacement = replace(source)
+    assert replacement.provenance() == source.provenance()
+    replacement.holding_bounds(clocks, exits, exits, prices, side=1)
+    assert calls == [1, 1, -1, -1, 1, 1]
