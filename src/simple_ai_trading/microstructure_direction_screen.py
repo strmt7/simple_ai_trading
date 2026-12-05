@@ -197,6 +197,11 @@ class DirectionScreenPrediction:
 
     @property
     def rows(self) -> int:
+        """Count aligned prediction endpoints.
+
+        Returns:
+            Number of scored event rows.
+        """
         return len(self.endpoint_indexes)
 
 
@@ -253,7 +258,19 @@ def utility_margin_multiplier(
     short_values: np.ndarray,
     scale_bps: float,
 ) -> np.ndarray:
-    """Return the frozen bounded economic-separation multiplier."""
+    """Return the frozen bounded utility-separation multiplier.
+
+    Args:
+        long_values: Aligned long-side stress-scenario net outcomes in basis points.
+        short_values: Aligned short-side stress-scenario net outcomes in basis points.
+        scale_bps: Positive finite training-derived median separation in basis points.
+
+    Returns:
+        Absolute side separation divided by the scale and clipped to [0.5, 3.0].
+
+    Raises:
+        ValueError: Scale or resulting one-dimensional margins are invalid.
+    """
 
     if not np.isfinite(scale_bps) or scale_bps <= 0.0:
         raise ValueError("direction-screen utility-margin scale is invalid")
@@ -350,7 +367,29 @@ def train_direction_screen_model(
     compute_backend: str,
     seed: int,
 ) -> TrainedDirectionScreenModel:
-    """Fit one prespecified consumed-data direction-screen variant."""
+    """Fit one prespecified consumed-data direction-screen variant.
+
+    Args:
+        dataset: Validated canonical microstructure feature and event rows.
+        barrier_targets: Aligned adaptive barrier targets for stress-scenario outcomes.
+        train_endpoints: Ordered prior training row indexes, at least 1,024.
+        early_stop_endpoints: Later disjoint early-stop indexes, at least 512.
+        train_sample_weights: Aligned training event weights before opportunity selection.
+        early_stop_sample_weights: Aligned early-stop event weights before selection.
+        selected_feature_names: Ordered exact canonical source-feature subset.
+        variant: Nonempty frozen experiment variant identity.
+        feature_set: Nonempty frozen feature-set identity.
+        weighting: Frozen weighting method: uniqueness or utility margin.
+        spec: Frozen classifier training and supported backend settings.
+        compute_backend: Requested LightGBM compute backend.
+        seed: Reproducibility seed for the selected model member.
+
+    Returns:
+        Validated shared binary classifier artifact with training role evidence and no authority.
+
+    Raises:
+        ValueError: Source, role, target, class or model evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -550,7 +589,19 @@ def predict_direction_screen_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> DirectionScreenPrediction:
-    """Score both action orientations with the same fitted classifier."""
+    """Score both action orientations using the same fitted classifier.
+
+    Args:
+        model: Validated canonical direction-screen research artifact.
+        dataset: Validated dataset matching the stored source-feature contract.
+        endpoints: Ordered nonempty in-range event indexes to score.
+
+    Returns:
+        Aligned paired superiority probabilities, conditional long probability, signed score and side.
+
+    Raises:
+        ValueError: Model, endpoint, booster or probability evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     _validate_model(model, reload=False)
@@ -615,14 +666,32 @@ def save_direction_screen_model(
     path: str | Path,
     model: TrainedDirectionScreenModel,
 ) -> None:
-    """Persist a validated research artifact atomically."""
+    """Persist a validated research artifact atomically.
+
+    Args:
+        path: Destination JSON file path.
+        model: Direction-screen research artifact whose contract and booster must validate.
+
+    Raises:
+        ValueError: The artifact contract or booster cannot validate.
+    """
 
     _validate_model(model, reload=True)
     write_json_atomic(Path(path), asdict(model), indent=2, sort_keys=True)
 
 
 def load_direction_screen_model(path: str | Path) -> TrainedDirectionScreenModel:
-    """Load and fully validate a research artifact."""
+    """Load and validate a direction-screen research artifact.
+
+    Args:
+        path: Existing JSON artifact within the configured size limit.
+
+    Returns:
+        Reconstructed and validated classifier and retained training evidence.
+
+    Raises:
+        ValueError: Artifact is missing, unreadable, oversized or invalid.
+    """
 
     artifact = Path(path)
     if not artifact.is_file() or artifact.stat().st_size > _MAXIMUM_ARTIFACT_BYTES:

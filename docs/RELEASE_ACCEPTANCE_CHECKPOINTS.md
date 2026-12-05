@@ -526,3 +526,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Align real signal path evidence before routing.** Share real vector alignment and float64 admission for signal, direction, routed and ranked outcome and placebo inputs. Reject malformed types, shapes and unrepresentable finite extended-range inputs before conditional selection. Retain explicit nonfinite exclusions and convert unsigned midpoint evidence before signed negation so unsigned wrap cannot reverse its interpretation.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#align-real-signal-path-evidence-before-routing)
+
+**Document the remaining causal microstructure model interfaces.** Document the six direction-screen, eight selective-action and nine three-action interfaces using named Args, Returns and applicable Raises sections. The maintained contract covers 192 interfaces in 27 modules, including all publicly named module functions and direct methods in this subsystem with the scoped naming convention. The source edits preserve the executable AST after docstrings are removed. Source qualification includes the actual synthetic CPU model and artifact tests.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-remaining-causal-microstructure-model-interfaces)

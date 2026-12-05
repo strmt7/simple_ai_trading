@@ -9274,3 +9274,28 @@ qualified contract or source reference was removed.
 | Local import inventory | `44b9a20f6be7aa8cacea5a4bd14a1b478ec42ce11c33e2263e5fc9ae07dab848` |
 | Public API documentation inventory | `29e35b95ab1603db9c6ed8e6931e4ef8a79c0656def2e579ce602699c8ce2e22` |
 | Relocated candidate text, excluding trailing whitespace | `c248f80a20df330b60a6e0998dab55923339417981b500c5d6886bbbc89e6ee7` |
+
+## Document the remaining causal microstructure model interfaces
+
+Document the six direction-screen, eight selective-action and nine three-action
+interfaces using named Args, Returns and applicable Raises sections. The maintained
+contract covers 192 interfaces in 27 modules, including all publicly named module
+functions and direct methods in this subsystem with the scoped naming convention.
+The source edits preserve the executable AST after docstrings are removed.
+Source qualification includes the actual synthetic CPU model and artifact tests.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 55 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 27 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `27691cf01e5f1b978405eb023bb8081baebe2f14d19d98f5f1eb5089d759bc0b` |
+| Locked base JUnit | `85200d0dc5408c8f5b31986ba9c0608ba614d7af8602bb7d0a85ce6c192dd709` |
+| Installed base wheel JUnit | `e7a7b64d23693c0df9ffb8aa0666f4471623d0085c858c6cb740040e94f6fbbb` |
+| Prior-source regression JUnit | `9cdda56e37b8b32323017a99963c3caa43f69cd8d60f07f26087ce732d8e5744` |
+| Source distribution | `ea4269698b350771527bfcaed6abe25e39cdd8a11dda42ab302e404f523aeb97` |
+| Wheel built from source distribution | `0f02e0330b928a343edec6182b0d846bc6bf64983b3d7cbee874b5a4e6bcb25b` |

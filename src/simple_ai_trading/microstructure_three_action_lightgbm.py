@@ -337,6 +337,11 @@ class ThreeActionPredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count prediction endpoints.
+
+        Returns:
+            Number of aligned scored events.
+        """
         return len(self.endpoint_indexes)
 
 
@@ -515,10 +520,20 @@ class ThreeActionEnsembleBatch:
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
+        """Expose the shared event identities.
+
+        Returns:
+            Endpoint index vector from the nested action-value aggregate.
+        """
         return self.action_values.endpoint_indexes
 
     @property
     def rows(self) -> int:
+        """Count shared ensemble prediction endpoints.
+
+        Returns:
+            Number of aligned scored events.
+        """
         return self.action_values.rows
 
 
@@ -1039,7 +1054,26 @@ def train_three_action_lightgbm_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: ThreeActionProgressCallback | None = None,
 ) -> TrainedThreeActionLightGBMModel:
-    """Fit one utility-weighted three-action member on prior roles only."""
+    """Fit one three-action model member using earlier roles only.
+
+    Args:
+        dataset: Canonical microstructure dataset with exact ordered feature rows.
+        barrier_targets: Aligned adaptive barrier outcomes used in the stress scenario.
+        train_endpoints: Ordered training event indexes, at least 512.
+        tuning_endpoints: Later disjoint event indexes, at least 1,024, split into purged early-stop and calibration roles.
+        spec: Frozen model, calibration and backend requirements.
+        compute_backend: Requested LightGBM backend identity.
+        seed: Reproducibility seed for this member.
+        train_sample_weights: Optional aligned training event weights; omitted means unit weights.
+        tuning_sample_weights: Optional aligned tuning event weights before the role split.
+        progress: Optional callback receiving the head name, one-based head index and total before fitting.
+
+    Returns:
+        Validated multi-head research artifact with calibration, role support and denied execution authority.
+
+    Raises:
+        ValueError: Dataset, role, target, calibration or model evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -1436,7 +1470,19 @@ def predict_three_action_lightgbm_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> ThreeActionPredictionBatch:
-    """Predict three action probabilities and after-cost action values."""
+    """Predict calibrated three-action event evidence.
+
+    Args:
+        model: Validated frozen trained member artifact.
+        dataset: Canonical microstructure dataset matching the model source contract.
+        endpoints: Ordered nonempty in-range event indexes to score.
+
+    Returns:
+        Three action probabilities, side-profit probabilities, after-cost mean and interval evidence. The result carries no execution or portfolio authority.
+
+    Raises:
+        ValueError: Model, dataset, endpoint or prediction evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     _validate_model_contract(model, reload_boosters=False)
@@ -1553,7 +1599,17 @@ def predict_three_action_lightgbm_model(
 def ensemble_three_action_predictions(
     members: Sequence[ThreeActionPredictionBatch],
 ) -> ThreeActionEnsembleBatch:
-    """Ensemble compatible members without aliasing probability semantics."""
+    """Combine compatible three-action member predictions.
+
+    Args:
+        members: At least two member batches with the same exact endpoint identities.
+
+    Returns:
+        Action-value aggregate, member probability evidence, agreement and dispersion; no authority.
+
+    Raises:
+        ValueError: Member count, endpoint or aggregate evidence is invalid.
+    """
 
     values = tuple(members)
     if len(values) < 2:
@@ -1626,7 +1682,17 @@ def ensemble_three_action_predictions(
 def as_selective_action_ensemble(
     ensemble: ThreeActionEnsembleBatch,
 ) -> SelectiveActionEnsembleBatch:
-    """Adapt verified routing evidence to the shared fail-closed policy API."""
+    """Adapt three-action routing evidence to the selective policy interface.
+
+    Args:
+        ensemble: Three-action ensemble with action-value and member probability evidence.
+
+    Returns:
+        Selective ensemble retaining opportunity, conditional direction, member agreement and denied authority.
+
+    Raises:
+        ValueError: Adapted selective ensemble evidence is invalid.
+    """
 
     return SelectiveActionEnsembleBatch(
         action_values=ensemble.action_values,
@@ -1649,7 +1715,15 @@ def save_three_action_lightgbm_model(
     path: str | Path,
     model: TrainedThreeActionLightGBMModel,
 ) -> None:
-    """Atomically persist a complete authority-denied three-action model."""
+    """Atomically persist a complete authority-denied three-action model.
+
+    Args:
+        path: Destination JSON artifact path.
+        model: Frozen trained model whose schema, hash and LightGBM boosters validate.
+
+    Raises:
+        ValueError: The model contract or booster evidence is invalid.
+    """
 
     _validate_model_contract(model, reload_boosters=True)
     write_json_atomic(
@@ -1663,7 +1737,17 @@ def save_three_action_lightgbm_model(
 def load_three_action_lightgbm_model(
     path: str | Path,
 ) -> TrainedThreeActionLightGBMModel:
-    """Load and independently validate a three-action model artifact."""
+    """Load and independently validate a three-action artifact.
+
+    Args:
+        path: Existing JSON model artifact path.
+
+    Returns:
+        Reconstructed model contract with validated digests, calibration and boosters.
+
+    Raises:
+        ValueError: Artifact is unreadable, oversized, or its contents fail validation.
+    """
 
     target = Path(path)
     try:

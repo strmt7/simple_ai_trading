@@ -35,6 +35,9 @@ _PUBLIC_MODULES = (
     "microstructure_outcome_mixture",
     "microstructure_shared_action_lightgbm",
     "microstructure_action_features",
+    "microstructure_direction_screen",
+    "microstructure_selective_action_lightgbm",
+    "microstructure_three_action_lightgbm",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

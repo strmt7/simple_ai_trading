@@ -315,6 +315,11 @@ class SelectiveActionPredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count prediction endpoints.
+
+        Returns:
+            Number of aligned scored events.
+        """
         return len(self.endpoint_indexes)
 
 
@@ -423,10 +428,20 @@ class SelectiveActionEnsembleBatch:
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
+        """Expose the shared event identities.
+
+        Returns:
+            Endpoint index vector from the nested action-value aggregate.
+        """
         return self.action_values.endpoint_indexes
 
     @property
     def rows(self) -> int:
+        """Count shared ensemble prediction endpoints.
+
+        Returns:
+            Number of aligned scored events.
+        """
         return self.action_values.rows
 
 
@@ -707,7 +722,26 @@ def train_selective_action_lightgbm_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: SelectiveActionProgressCallback | None = None,
 ) -> TrainedSelectiveActionLightGBMModel:
-    """Fit one selective-action member without accessing later roles."""
+    """Fit one selective-action model member using earlier roles only.
+
+    Args:
+        dataset: Canonical microstructure dataset with exact ordered feature rows.
+        barrier_targets: Aligned adaptive barrier outcomes used in the stress scenario.
+        train_endpoints: Ordered training event indexes, at least 512.
+        tuning_endpoints: Later disjoint event indexes, at least 1,024, split into purged early-stop and calibration roles.
+        spec: Frozen model, calibration and backend requirements.
+        compute_backend: Requested LightGBM backend identity.
+        seed: Reproducibility seed for this member.
+        train_sample_weights: Optional aligned training event weights; omitted means unit weights.
+        tuning_sample_weights: Optional aligned tuning event weights before the role split.
+        progress: Optional callback receiving the head name, one-based head index and total before fitting.
+
+    Returns:
+        Validated multi-head research artifact with calibration, role support and denied execution authority.
+
+    Raises:
+        ValueError: Dataset, role, target, calibration or model evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -1087,7 +1121,19 @@ def predict_selective_action_lightgbm_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> SelectiveActionPredictionBatch:
-    """Predict exact three-state probabilities and after-cost action values."""
+    """Predict calibrated selective-action event evidence.
+
+    Args:
+        model: Validated frozen trained member artifact.
+        dataset: Canonical microstructure dataset matching the model source contract.
+        endpoints: Ordered nonempty in-range event indexes to score.
+
+    Returns:
+        Opportunity, conditional direction and three-state probabilities, after-cost means and intervals. The result carries no execution or portfolio authority.
+
+    Raises:
+        ValueError: Model, dataset, endpoint or prediction evidence is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     _validate_model_contract(model, reload_boosters=False)
@@ -1188,7 +1234,17 @@ def predict_selective_action_lightgbm_model(
 def ensemble_selective_action_predictions(
     members: Sequence[SelectiveActionPredictionBatch],
 ) -> SelectiveActionEnsembleBatch:
-    """Combine members while retaining opportunity and direction probabilities."""
+    """Combine compatible selective-action member predictions.
+
+    Args:
+        members: At least two member batches with the same exact endpoint identities.
+
+    Returns:
+        Action-value aggregate, member probability evidence, agreement and dispersion; no authority.
+
+    Raises:
+        ValueError: Member count, endpoint or aggregate evidence is invalid.
+    """
 
     values = tuple(members)
     if len(values) < 2:
@@ -1243,7 +1299,15 @@ def save_selective_action_lightgbm_model(
     path: str | Path,
     model: TrainedSelectiveActionLightGBMModel,
 ) -> None:
-    """Atomically persist a complete authority-denied selective model."""
+    """Atomically persist a complete authority-denied selective-action model.
+
+    Args:
+        path: Destination JSON artifact path.
+        model: Frozen trained model whose schema, hash and LightGBM boosters validate.
+
+    Raises:
+        ValueError: The model contract or booster evidence is invalid.
+    """
 
     _validate_model_contract(model, reload_boosters=True)
     write_json_atomic(
@@ -1257,7 +1321,17 @@ def save_selective_action_lightgbm_model(
 def load_selective_action_lightgbm_model(
     path: str | Path,
 ) -> TrainedSelectiveActionLightGBMModel:
-    """Load and independently validate a selective-action artifact."""
+    """Load and independently validate a selective-action artifact.
+
+    Args:
+        path: Existing JSON model artifact path.
+
+    Returns:
+        Reconstructed model contract with validated digests, calibration and boosters.
+
+    Raises:
+        ValueError: Artifact is unreadable, oversized, or its contents fail validation.
+    """
 
     target = Path(path)
     try:
