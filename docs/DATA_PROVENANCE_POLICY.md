@@ -858,6 +858,8 @@ non-finite selected labels and empty eligible populations.
 
 **Align real signal path evidence before routing.** Share real vector alignment and float64 admission for signal, direction, routed and ranked outcome and placebo inputs. Reject malformed types, shapes and unrepresentable finite extended-range inputs before conditional selection. Retain explicit nonfinite exclusions and convert unsigned midpoint evidence before signed negation so unsigned wrap cannot reverse its interpretation.
 
+**Bind exact direction screen prediction evidence.** Direction-screen predictions require nonempty ordered exact endpoint identities, actual finite real unmasked vectors and integer side evidence. The conditional probability, signed score and selected side must match the two raw probabilities. Authority and claim flags must be explicitly false. Aligned CPU predictions retain the original probability calculation and mirrored orientation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

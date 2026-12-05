@@ -1,10 +1,11 @@
-"""Exact research-only shared action prediction and ensemble contracts."""
+"""Exact research-only action prediction and ensemble contracts."""
 
 from dataclasses import replace
 
 import numpy as np
 import pytest
 
+from simple_ai_trading.microstructure_direction_screen import DirectionScreenPrediction
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
     SharedActionPredictionBatch,
     ensemble_shared_action_predictions,
@@ -257,3 +258,60 @@ def test_action_side_and_consensus_evidence_cannot_hide_masked_cells():
     )
     np.testing.assert_array_equal(actual[1], score.side)
     assert type(actual[1]) is np.ndarray
+
+
+def _direction_member():
+    long_probability = np.array([0.7, 0.2, 0.5])
+    short_probability = np.array([0.3, 0.8, 0.5])
+    return DirectionScreenPrediction(
+        endpoint_indexes=np.array([1, 3, 7]),
+        long_superiority_probability=long_probability,
+        short_superiority_probability=short_probability,
+        conditional_long_probability=long_probability
+        / (long_probability + short_probability),
+        direction_score=long_probability - short_probability,
+        selected_side=np.array([1, -1, 0], dtype=np.int8),
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([1.0, 3.0, 7.0])),
+        ("endpoint_indexes", np.array([1, 3, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([-1, 3, 7])),
+        ("endpoint_indexes", np.array([1, 1, 7])),
+        ("endpoint_indexes", np.array(1)),
+        ("long_superiority_probability", ["0.7", "0.2", "0.5"]),
+        (
+            "long_superiority_probability",
+            np.ma.array([0.7, 0.2, 0.5], mask=[False, True, False]),
+        ),
+        ("long_superiority_probability", np.array([0.7, 0.2])),
+        ("direction_score", np.zeros(3)),
+        ("selected_side", np.array([1.0, -1.0, 0.0])),
+        ("selected_side", [1, -1, 0]),
+        ("selected_side", np.ma.array([1, -1, 0], mask=[True, False, False])),
+        ("promotion_permitted", 0),
+        ("trading_authority", np.bool_(False)),
+        ("execution_claim", None),
+    ],
+)
+def test_direction_prediction_requires_exact_identity_and_authority(field, value):
+    with pytest.raises(ValueError, match="direction-screen prediction contract"):
+        replace(_direction_member(), **{field: value})
+
+
+def test_direction_prediction_preserves_exact_probability_relations_and_rejects_zero_mass():
+    member = _direction_member()
+    with np.errstate(all="raise"):
+        changed = replace(
+            member, endpoint_indexes=np.ma.array(member.endpoint_indexes, mask=False)
+        )
+        np.testing.assert_array_equal(changed.selected_side, member.selected_side)
+        with pytest.raises(ValueError, match="direction-screen prediction contract"):
+            replace(
+                member,
+                long_superiority_probability=np.zeros(3),
+                short_superiority_probability=np.zeros(3),
+            )

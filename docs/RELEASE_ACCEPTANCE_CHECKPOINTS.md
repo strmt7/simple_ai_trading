@@ -529,3 +529,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the remaining causal microstructure model interfaces.** Document the six direction-screen, eight selective-action and nine three-action interfaces using named Args, Returns and applicable Raises sections. The maintained contract covers 192 interfaces in 27 modules, including all publicly named module functions and direct methods in this subsystem with the scoped naming convention. The source edits preserve the executable AST after docstrings are removed. Source qualification includes the actual synthetic CPU model and artifact tests.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-remaining-causal-microstructure-model-interfaces)
+
+**Bind exact direction screen prediction evidence.** Direction-screen predictions require nonempty ordered exact endpoint identities, actual finite real unmasked vectors and integer side evidence. The conditional probability, signed score and selected side must match the two raw probabilities. Authority and claim flags must be explicitly false. Aligned CPU predictions retain the original probability calculation and mirrored orientation.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-direction-screen-prediction-evidence)

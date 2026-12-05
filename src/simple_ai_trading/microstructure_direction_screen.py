@@ -16,6 +16,10 @@ from .lightgbm_backend import (
     lightgbm_backend_parameters,
 )
 from .microstructure_action_features import mirror_microstructure_direction
+from .microstructure_architecture import (
+    _exact_index_clock_vector,
+    _gross_real_vector,
+)
 from .microstructure_barriers import (
     AdaptiveBarrierTargets,
     validate_adaptive_barrier_targets,
@@ -24,6 +28,7 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_NAMES,
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
+    _has_masked_cells,
     validate_microstructure_dataset,
 )
 from .microstructure_outcome_lightgbm import (
@@ -152,10 +157,10 @@ class DirectionScreenPrediction:
     leverage_applied: bool = False
 
     def __post_init__(self) -> None:
-        indexes = np.asarray(self.endpoint_indexes)
-        rows = len(indexes)
+        label = "direction-screen prediction contract is invalid"
+        indexes = _exact_index_clock_vector(self.endpoint_indexes, label)
         vectors = tuple(
-            np.asarray(value, dtype=np.float64)
+            _gross_real_vector(value, label)
             for value in (
                 self.long_superiority_probability,
                 self.short_superiority_probability,
@@ -163,8 +168,7 @@ class DirectionScreenPrediction:
                 self.direction_score,
             )
         )
-        side = np.asarray(self.selected_side)
-        denominator = vectors[0] + vectors[1]
+        side = self.selected_side
         authority = (
             self.promotion_permitted,
             self.trading_authority,
@@ -174,26 +178,26 @@ class DirectionScreenPrediction:
             self.leverage_applied,
         )
         if (
-            indexes.ndim != 1
-            or rows == 0
-            or indexes.dtype.kind not in {"i", "u"}
-            or any(value.shape != (rows,) for value in vectors)
-            or side.shape != (rows,)
-            or any(not np.all(np.isfinite(value)) for value in vectors)
+            not indexes.size
+            or np.any(indexes[1:] <= indexes[:-1])
+            or any(value.shape != indexes.shape for value in vectors)
             or any(np.any(value < 0.0) or np.any(value > 1.0) for value in vectors[:3])
-            or np.any(denominator <= 0.0)
-            or not np.array_equal(vectors[2], vectors[0] / denominator)
-            or not np.array_equal(vectors[3], vectors[0] - vectors[1])
-            or np.any(vectors[3] < -1.0)
-            or np.any(vectors[3] > 1.0)
-            or not set(np.unique(side)).issubset({-1, 0, 1})
-            or not np.array_equal(
-                side,
-                np.sign(vectors[0] - vectors[1]).astype(np.int8),
-            )
-            or any(authority)
+            or not isinstance(side, np.ndarray)
+            or side.dtype.kind not in "iu"
+            or _has_masked_cells(side)
+            or side.shape != indexes.shape
+            or any(flag is not False for flag in authority)
         ):
-            raise ValueError("direction-screen prediction contract is invalid")
+            raise ValueError(label)
+        long_probability, short_probability, conditional_long, direction_score = vectors
+        denominator = long_probability + short_probability
+        if (
+            np.any(denominator <= 0.0)
+            or not np.array_equal(conditional_long, long_probability / denominator)
+            or not np.array_equal(direction_score, long_probability - short_probability)
+            or not np.array_equal(side, np.sign(direction_score).astype(np.int8))
+        ):
+            raise ValueError(label)
 
     @property
     def rows(self) -> int:

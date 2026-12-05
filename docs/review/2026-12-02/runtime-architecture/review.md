@@ -9299,3 +9299,27 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `9cdda56e37b8b32323017a99963c3caa43f69cd8d60f07f26087ce732d8e5744` |
 | Source distribution | `ea4269698b350771527bfcaed6abe25e39cdd8a11dda42ab302e404f523aeb97` |
 | Wheel built from source distribution | `0f02e0330b928a343edec6182b0d846bc6bf64983b3d7cbee874b5a4e6bcb25b` |
+
+## Bind exact direction screen prediction evidence
+
+Direction-screen predictions require nonempty ordered exact endpoint identities,
+actual finite real unmasked vectors and integer side evidence. The conditional
+probability, signed score and selected side must match the two raw probabilities.
+Authority and claim flags must be explicitly false. Aligned CPU predictions retain
+the original probability calculation and mirrored orientation.
+
+The prior source failed 13 of 16 selected regressions. Source passed
+all 97 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 90 supported cases without failures, skips or errors.
+All 9 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b60feef7f9e2cd2bd51596a889409458681ce65e2be30bf446354a387c1ab211` |
+| Locked base JUnit | `343e7693d34bad1e1b3f4f46db51f43b96d8a944e365c77f2fa11e580f5fbd09` |
+| Installed base wheel JUnit | `d6a7d0cc45cabc27aa332c07cb5acddf8fda0853099f93a89c6c1f55e1be75ba` |
+| Prior-source regression JUnit | `9d48023b761265cbf6d633dd0193749b4fe18ec445707a017344a5c1905585e7` |
+| Source distribution | `7fcf5ef23bea533c99db6e7ffb6d70bd1060c4b782a3b348fc459be52284fb49` |
+| Wheel built from source distribution | `85c5e90adbc0672e2e148d97f021443acf1bf1c1aa6eefde852267dc992a1d4d` |
