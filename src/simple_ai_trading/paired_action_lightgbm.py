@@ -14,6 +14,12 @@ import lightgbm as lgb
 import numpy as np
 from scipy.optimize import isotonic_regression
 
+from .array_contract import (
+    _boolean_row_mask,
+    _millisecond_vector,
+    _ordered_millisecond_clock,
+    _real_numeric_array,
+)
 from .cross_asset_cost_data import SYMBOLS
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
@@ -411,7 +417,9 @@ def action_conditioned_feature_names(
             transformation.
     """
 
-    names = tuple(str(name) for name in source_feature_names)
+    names = tuple(source_feature_names)
+    if any(type(name) is not str or not name for name in names):
+        raise ValueError("paired-action source feature names are invalid")
     positions = {name: index for index, name in enumerate(names)}
     required = set(SIGNED_FEATURES) | set(CENTERED_SIGNED_FEATURES)
     required.update(
@@ -420,7 +428,6 @@ def action_conditioned_feature_names(
     if (
         not names
         or len(positions) != len(names)
-        or any(not name for name in names)
         or not required.issubset(positions)
         or "action_sign" in positions
     ):
@@ -478,25 +485,26 @@ def build_paired_action_panel(
         RuntimeError: Action alignment invariant fails.
     """
 
-    matrix = np.asarray(features, dtype=np.float32)
-    timestamps = np.asarray(timestamps_ms, dtype=np.int64)
-    names = tuple(str(name) for name in feature_names)
+    message = "paired-action source panel is invalid"
+    timestamps = _ordered_millisecond_clock(timestamps_ms, "paired-action")
+    names = tuple(feature_names)
+    output_names = action_conditioned_feature_names(names)
     expected = (timestamps.size, len(SYMBOLS))
-    numeric_arrays = (
-        np.asarray(stop_bps, dtype=np.float32),
-        np.asarray(long_target_bps, dtype=np.float32),
-        np.asarray(short_target_bps, dtype=np.float32),
-    )
-    exit_arrays = (
-        np.asarray(long_exit_time_ms, dtype=np.int64),
-        np.asarray(short_exit_time_ms, dtype=np.int64),
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        matrix = np.asarray(_real_numeric_array(features, 3, message), dtype=np.float32)
+        numeric_arrays = tuple(
+            np.asarray(_real_numeric_array(value, 2, message), dtype=np.float32)
+            for value in (stop_bps, long_target_bps, short_target_bps)
+        )
+    exit_arrays = []
+    for value in (long_exit_time_ms, short_exit_time_ms):
+        admitted = _real_numeric_array(value, 2, message)
+        exit_arrays.append(
+            _millisecond_vector(admitted.reshape(-1), message).reshape(admitted.shape)
+        )
+    exit_arrays = tuple(exit_arrays)
     if (
-        matrix.ndim != 3
-        or matrix.shape != (*expected, len(names))
-        or timestamps.ndim != 1
-        or timestamps.size == 0
-        or np.any(np.diff(timestamps) <= 0)
+        matrix.shape != (*expected, len(names))
         or any(value.shape != expected for value in numeric_arrays + exit_arrays)
         or not np.isfinite(matrix).all()
         or not all(np.isfinite(value).all() for value in numeric_arrays)
@@ -505,7 +513,6 @@ def build_paired_action_panel(
     ):
         raise ValueError("paired-action source panel is invalid")
 
-    output_names = action_conditioned_feature_names(names)
     positions = {name: index for index, name in enumerate(names)}
     paired = np.repeat(matrix[:, :, None, :], len(ACTION_NAMES), axis=2)
     signs = ACTION_SIGNS.reshape(1, 1, len(ACTION_NAMES))
@@ -665,17 +672,25 @@ def embargoed_interval_mask(
 
 
 def _row_mask(timestamp_mask: np.ndarray, timestamps: int) -> np.ndarray:
-    mask = np.asarray(timestamp_mask, dtype=bool)
-    if mask.shape != (timestamps,) or np.count_nonzero(mask) == 0:
-        raise ValueError("paired-action timestamp mask is invalid")
+    mask = _boolean_row_mask(
+        timestamp_mask, timestamps, "paired-action timestamp mask is invalid"
+    )
     return np.repeat(mask, len(SYMBOLS) * len(ACTION_NAMES))
 
 
 def _validate_outer_fold(panel: PairedActionPanel, fold: OuterFold) -> None:
     masks = (
-        np.asarray(fold.training_mask, dtype=bool),
-        np.asarray(fold.early_stopping_mask, dtype=bool),
-        np.asarray(fold.outer_mask, dtype=bool),
+        _boolean_row_mask(
+            fold.training_mask, panel.timestamps, "paired-action fold mask is invalid"
+        ),
+        _boolean_row_mask(
+            fold.early_stopping_mask,
+            panel.timestamps,
+            "paired-action fold mask is invalid",
+        ),
+        _boolean_row_mask(
+            fold.outer_mask, panel.timestamps, "paired-action fold mask is invalid"
+        ),
     )
     if (
         not fold.fold_id.strip()

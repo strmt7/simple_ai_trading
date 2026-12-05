@@ -15,6 +15,7 @@ from simple_ai_trading.paired_action_lightgbm import (
     OuterFold,
     PairedActionPanel,
     PairedActionSpec,
+    _row_mask,
     action_conditioned_feature_names,
     apply_paired_action_calibration,
     build_monthly_outer_folds,
@@ -123,6 +124,48 @@ def test_paired_action_training_rejects_coerced_seed(seed) -> None:
             spec=PairedActionSpec(),
             compute_backend="cpu",
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "transform"),
+    [
+        ("timestamps_ms", lambda x: x.astype(np.float64) + 0.5),
+        ("timestamps_ms", lambda x: x.astype(np.uint64) + 2**63),
+        ("timestamps_ms", lambda x: x.astype(str)),
+        ("long_exit_time_ms", lambda x: x.astype(np.float64) + 0.5),
+        ("short_exit_time_ms", lambda x: x.astype(np.uint64) + 2**63),
+        ("short_exit_time_ms", lambda x: np.ma.array(x, mask=True)),
+        ("features", lambda x: x.astype(str)),
+        ("features", lambda x: np.ma.array(x, mask=True)),
+        ("long_target_bps", lambda x: x.astype(bool)),
+        ("stop_bps", lambda x: x.astype(np.float64) * 1e100),
+        ("feature_names", lambda x: (*x[:-1], 123)),
+    ],
+)
+def test_paired_action_panel_rejects_non_native_inputs(field, transform) -> None:
+    panel = _source_panel(20)
+    kwargs = {
+        "features": panel.features[:, :, 0, :-1],
+        "feature_names": panel.source_feature_names,
+        "timestamps_ms": panel.timestamps_ms,
+        "stop_bps": panel.stop_bps[:, :, 0],
+        "long_target_bps": panel.target_bps[:, :, 0],
+        "short_target_bps": panel.target_bps[:, :, 1],
+        "long_exit_time_ms": panel.exit_time_ms[:, :, 0],
+        "short_exit_time_ms": panel.exit_time_ms[:, :, 1],
+    }
+    kwargs[field] = transform(kwargs[field])
+    with pytest.raises(ValueError, match="paired-action"):
+        build_paired_action_panel(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [np.array([0, 1]), np.array(["", "x"]), np.ma.array([False, True], mask=True)],
+)
+def test_paired_action_row_mask_rejects_coercion(mask) -> None:
+    with pytest.raises(ValueError, match="timestamp mask"):
+        _row_mask(mask, 2)
 
 
 def test_paired_action_transform_is_exact_and_symmetric() -> None:

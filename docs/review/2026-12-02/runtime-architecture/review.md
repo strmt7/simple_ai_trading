@@ -11256,3 +11256,24 @@ All 6 changed executable application lines had coverage, and all
 | Source distribution | `a37985004c2982b769315b21abb271e5bb93a19be220b8462c5a342a46b00955` |
 | Wheel built from source distribution | `5921bf841a8673a0e6420aca83ad8056ce314739a0988b33e33d77f6b3a8f5df` |
 | Synthetic CPU model, OOF and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
+
+## Admit paired action clocks source arrays and row masks exactly
+
+Validate real unmasked source arrays and native integer decision and exit clocks before narrowing, reject nonnative feature names and truthy-coerced fold masks, and use the shared chronology and mask contracts. The ordinary synthetic CPU model, OOF and calibration panel retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
+The prior source failed 12 of 14 selected regressions. Source passed
+all 109 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+All 17 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8d0174f80a45bc5c1eb4934756e721b22991d9608167663be05a5e6c40e3e662` |
+| Locked base JUnit | `405edad6c7df4c90746ee093e60917b391e95937ac2dc01b1eeb189ecceb2f3a` |
+| Installed base wheel JUnit | `8e0033e52ef63867d249273e81d0b89911d374514628205cb0ace1733c7fac2a` |
+| Prior-source regression JUnit | `efb31a8b341596b639679709cd882463ecdce56d1390506c5a25db86b093f5c0` |
+| Source distribution | `a5982c63ad814de5f22deddbe0a31a12f02b3aadb6d0932c318018a18d43d7e5` |
+| Wheel built from source distribution | `0d77e7af2f78a862dc62ceff40a72936dfc2833e871a92c99e60b0ea50f9e6de` |
+| Synthetic CPU panel, model and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |

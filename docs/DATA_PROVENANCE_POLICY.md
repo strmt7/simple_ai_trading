@@ -980,6 +980,8 @@ non-finite selected labels and empty eligible populations.
 
 **Enforce native paired action boosting specification and seed admission.** Reject fractional and coercive structural boosting fields, nonnative or nonfinite real settings and coerced LightGBM seeds. Pass the unchanged seed to the shared backend contract before execution, and reuse shared canonical JSON identity for existing model and calibration artifacts. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
 
+**Admit paired action clocks source arrays and row masks exactly.** Validate real unmasked source arrays and native integer decision and exit clocks before narrowing, reject nonnative feature names and truthy-coerced fold masks, and use the shared chronology and mask contracts. The ordinary synthetic CPU model, OOF and calibration panel retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
