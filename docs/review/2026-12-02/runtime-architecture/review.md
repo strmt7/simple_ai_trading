@@ -11493,3 +11493,24 @@ All 22 changed executable application lines had coverage, and all
 | Source distribution | `bc28188b242e75caf9aa5c0c629f4b25f34a6f81b3b8de5cfeaee9ac0487594e` |
 | Wheel built from source distribution | `e6aa5a472597839852d168119c9aec53ff6bf5ab7a0ed9f0e2033d09018abfe4` |
 | Synthetic rank and metric parity timing and memory | `86982d29d8add915fe327a7952c01a8a1eed8e941e80142c7986afef42f93ea0` |
+
+## Admit cross asset calibration and replay populations exactly
+
+Validate exact native role masks, aligned real prediction and observed target arrays, native symbol indexes, threshold and bootstrap controls. Cache finite fit-role rows and selected prediction arrays before identical per-symbol dot products. An ordinary synthetic replay retains digest 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. On 900,000 generated rows, exact amplitude digest 3c541cb4c305e009a308cfc17477e8e4781322ffff2cd982827003f077f47844 retains six interleaved software-only samples: median 18.515 to 8.801 ms, traced peak 7,802,908 to 9,663,100 bytes. Preserve the empty-role result and original bootstrap arithmetic.
+
+The prior source failed 13 of 14 selected regressions. Source passed
+all 145 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 118 supported cases without failures, skips or errors.
+All 36 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `990bccad82a22bb57daf35222c46911881f6c3d2dd45942bc2eda40a57be9077` |
+| Locked base JUnit | `9203a230e4945cda46ce5b0f470a8d64896c2710bdb6e60e3fd7028aa92d4636` |
+| Installed base wheel JUnit | `7a38532628d494376d81f32a19827cfcd222ab97ade63be47cb53ea48c32fdd4` |
+| Prior-source regression JUnit | `1815102c2ec5ec0c608802e0c536255cbf7a4eeae69a09817bf9d60e83bf2002` |
+| Source distribution | `db83064550d215d89fa5d51fd20ecd68ac5a5e9d243f408632e787facbbd9088` |
+| Wheel built from source distribution | `a40b2a4c9824e2fb1d6ad03a525bb344cd4a12742474809422b15e1e7222bf07` |
+| Synthetic calibration and replay parity timing and memory | `3222a04c09bf8c95cadbba0cdde66273534dfefe79a48d918d2a620b1630e5d8` |

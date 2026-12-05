@@ -17,6 +17,7 @@ from simple_ai_trading.cross_asset_cost_data import (
     build_cross_asset_dataset,
 )
 from simple_ai_trading.cross_asset_cost_model import (
+    _amplitude_calibrate,
     _rankdata,
     prediction_metrics,
     replay_nonoverlapping,
@@ -193,6 +194,91 @@ def _replay_dataset() -> CrossAssetDataset:
         persistence_prediction_bps={15: np.zeros(len(times), dtype=np.float32)},
         role_masks={15: masks},
         source_evidence=source,
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("threshold_bps", True),
+        ("threshold_bps", -1.0),
+        ("threshold_bps", float("nan")),
+        ("bootstrap_samples", 0),
+        ("bootstrap_samples", 1.5),
+        ("bootstrap_seed", True),
+        ("horizon", 15.0),
+        ("role", "unknown"),
+    ],
+)
+def test_cross_asset_replay_rejects_non_native_parameters(field, value) -> None:
+    dataset = _replay_dataset()
+    params = {
+        "horizon": 15,
+        "role": "calibration",
+        "threshold_bps": 15.0,
+        "bootstrap_samples": 4,
+    }
+    params[field] = value
+    with pytest.raises(ValueError, match="cross-asset replay"):
+        replay_nonoverlapping(dataset, np.full(dataset.rows, 20.0), **params)
+
+
+@pytest.mark.parametrize(
+    "prediction", [np.ones(1), np.ones((12, 1)), np.ones(12, dtype=bool)]
+)
+def test_cross_asset_replay_and_calibration_require_aligned_vectors(prediction) -> None:
+    dataset = _replay_dataset()
+    with pytest.raises(ValueError, match="replay vectors"):
+        replay_nonoverlapping(
+            dataset,
+            prediction,
+            horizon=15,
+            role="calibration",
+            threshold_bps=15.0,
+            bootstrap_samples=4,
+        )
+    with pytest.raises(ValueError, match="replay vectors"):
+        _amplitude_calibrate(dataset, prediction, horizon=15)
+
+
+def test_cross_asset_replay_rejects_coerced_masks_and_unknown_symbol() -> None:
+    dataset = _replay_dataset()
+    prediction = np.full(dataset.rows, 20.0, dtype=np.float32)
+    invalid_mask = replace(
+        dataset, role_masks={15: {"calibration": np.ones(dataset.rows, dtype=np.int8)}}
+    )
+    with pytest.raises(ValueError, match="role mask"):
+        _amplitude_calibrate(invalid_mask, prediction, horizon=15)
+    invalid_symbol = replace(
+        dataset, symbol_index=np.full(dataset.rows, 99, dtype=np.int8)
+    )
+    with pytest.raises(ValueError, match="replay vectors"):
+        _amplitude_calibrate(invalid_symbol, prediction, horizon=15)
+    empty = replay_nonoverlapping(
+        dataset,
+        prediction,
+        horizon=15,
+        role="viability",
+        threshold_bps=15.0,
+        bootstrap_samples=4,
+    )
+    assert empty.total_trades == 0
+
+
+def test_cross_asset_calibration_rejects_missing_target_panel() -> None:
+    dataset = replace(_replay_dataset(), gross_return_bps={})
+    with pytest.raises(ValueError, match="replay vectors"):
+        _amplitude_calibrate(dataset, np.full(dataset.rows, 20.0), horizon=15)
+
+
+def test_cross_asset_amplitude_calibration_preserves_symbol_fit() -> None:
+    dataset = _replay_dataset()
+    prediction = np.full(dataset.rows, 20.0, dtype=np.float32)
+    calibrated, slopes = _amplitude_calibrate(dataset, prediction, horizon=15)
+    assert set(slopes) == set(SYMBOLS)
+    assert np.isfinite(calibrated).all()
+    np.testing.assert_array_equal(
+        calibrated, np.full(dataset.rows, 17.5, dtype=np.float32)
     )
 
 

@@ -994,6 +994,8 @@ non-finite selected labels and empty eligible populations.
 
 **Vectorize exact cross asset ranks and admit aligned prediction metrics.** Admit aligned native real prediction and observed vectors and exact finite float64 conversion, retaining explicit nonfinite prediction counts. Replace per-row Python ranking with stable zero-based average tie ranks. The ordinary synthetic metric digest cbcb9c8ed72379cf5abe7c5727250e575bdf7f1fbc620e63dbab4cc31b578526 is unchanged. Six interleaved synthetic software-only samples on 500,000 values retain exact unique ranks ba641f4a6cfd2184185ec5431467bc1a324cfab56faa60e405b05e02622aa763 (median 2713.811 to 67.856 ms; peak 12,001,112 to 16,501,255 bytes) and tied ranks 71b0cb4593894ab8b25bf996f0b63a607a9c231182666dea60fd343dd7cb5631 (median 934.457 to 59.544 ms; peak 12,001,096 to 16,533,943 bytes). The temporary-memory tradeoff is explicit.
 
+**Admit cross asset calibration and replay populations exactly.** Validate exact native role masks, aligned real prediction and observed target arrays, native symbol indexes, threshold and bootstrap controls. Cache finite fit-role rows and selected prediction arrays before identical per-symbol dot products. An ordinary synthetic replay retains digest 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. On 900,000 generated rows, exact amplitude digest 3c541cb4c305e009a308cfc17477e8e4781322ffff2cd982827003f077f47844 retains six interleaved software-only samples: median 18.515 to 8.801 ms, traced peak 7,802,908 to 9,663,100 bytes. Preserve the empty-role result and original bootstrap arithmetic.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

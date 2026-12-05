@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import math
+import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -542,29 +543,94 @@ def train_fixed_candidates(
     )
 
 
+def _aligned_role_mask(
+    dataset: CrossAssetDataset, horizon: int, role: str
+) -> np.ndarray:
+    """Admit one exact timestamp-role mask aligned to the dataset rows.
+
+    Args:
+        dataset: Cross-asset dataset containing registered horizon-role masks.
+        horizon: Native integer target horizon in minutes.
+        role: Native registered chronological role name.
+
+    Returns:
+        Boolean row mask, including an allowed empty selected role.
+
+    Raises:
+        ValueError: Horizon, role, mask dtype or row shape is invalid.
+    """
+    message = "cross-asset replay role mask is invalid"
+    if type(horizon) is not int or type(role) is not str:
+        raise ValueError(message)
+    try:
+        mask = dataset.role_masks[horizon][role]
+    except KeyError as exc:
+        raise ValueError(message) from exc
+    if (
+        not isinstance(mask, np.ndarray)
+        or mask.shape != (dataset.rows,)
+        or mask.dtype.kind != "b"
+        or np.ma.is_masked(mask)
+    ):
+        raise ValueError(message)
+    return np.asarray(mask)
+
+
+def _aligned_replay_vectors(
+    dataset: CrossAssetDataset, prediction: np.ndarray, horizon: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Admit aligned native prediction, observed target and symbol vectors.
+
+    Args:
+        dataset: Original cross-asset dataset and registered symbol indexes.
+        prediction: Supplied model prediction vector in basis points.
+        horizon: Admitted target horizon in minutes.
+
+    Returns:
+        Prediction, actual and symbol arrays retaining original numeric dtypes.
+
+    Raises:
+        ValueError: Native shapes, symbol identifiers or target horizon differ.
+    """
+    message = "cross-asset replay vectors are invalid"
+    try:
+        actual = _real_numeric_array(dataset.gross_return_bps[horizon], 1, message)
+    except KeyError as exc:
+        raise ValueError(message) from exc
+    prediction = _real_numeric_array(prediction, 1, message)
+    symbols = _real_numeric_array(dataset.symbol_index, 1, message)
+    if (
+        prediction.shape != (dataset.rows,)
+        or actual.shape != prediction.shape
+        or symbols.shape != prediction.shape
+        or symbols.dtype.kind not in "iu"
+        or np.any(symbols < 0)
+        or np.any(symbols >= len(SYMBOLS))
+    ):
+        raise ValueError(message)
+    return prediction, actual, symbols
+
+
 def _amplitude_calibrate(
     dataset: CrossAssetDataset,
     prediction: np.ndarray,
     *,
     horizon: int,
 ) -> tuple[np.ndarray, dict[str, float]]:
+    calibration = _aligned_role_mask(dataset, horizon, "calibration")
+    prediction, actual, symbols = _aligned_replay_vectors(dataset, prediction, horizon)
     calibrated = np.full(prediction.size, np.nan, dtype=np.float32)
     slopes: dict[str, float] = {}
-    calibration = dataset.role_masks[horizon]["calibration"]
-    actual = dataset.gross_return_bps[horizon]
+    fit_rows = calibration & np.isfinite(prediction) & np.isfinite(actual)
     for symbol_index, symbol in enumerate(SYMBOLS):
-        fit_mask = (
-            calibration
-            & (dataset.symbol_index == symbol_index)
-            & np.isfinite(prediction)
-            & np.isfinite(actual)
-        )
-        numerator = float(np.dot(prediction[fit_mask], actual[fit_mask]))
-        denominator = float(np.dot(prediction[fit_mask], prediction[fit_mask]))
+        symbol_mask = symbols == symbol_index
+        fit_mask = fit_rows & symbol_mask
+        selected_prediction = prediction[fit_mask]
+        numerator = float(np.dot(selected_prediction, actual[fit_mask]))
+        denominator = float(np.dot(selected_prediction, selected_prediction))
         slope = numerator / denominator if denominator > 1e-12 else 0.0
         slope = float(np.clip(slope, 0.0, 3.0))
         slopes[symbol] = slope
-        symbol_mask = dataset.symbol_index == symbol_index
         calibrated[symbol_mask] = prediction[symbol_mask] * slope
     return calibrated, slopes
 
@@ -653,12 +719,24 @@ def replay_nonoverlapping(
         and day-block interval, not execution authority.
 
     Raises:
-        ValueError: Selected replay outcomes are nonfinite.
+        ValueError: Replay parameters, aligned native vectors or selected outcomes
+            are invalid.
     """
     if threshold_bps is None:
         return _empty_replay(None)
-    role_mask = dataset.role_masks[horizon][role]
-    actual = dataset.gross_return_bps[horizon]
+    if (
+        type(threshold_bps) not in (int, float)
+        or not 0.0 < threshold_bps <= sys.float_info.max
+        or type(bootstrap_samples) is not int
+        or bootstrap_samples < 1
+        or type(bootstrap_seed) is not int
+        or bootstrap_seed < 0
+    ):
+        raise ValueError("cross-asset replay parameters are invalid")
+    role_mask = _aligned_role_mask(dataset, horizon, role)
+    calibrated_prediction, actual, symbols = _aligned_replay_vectors(
+        dataset, calibrated_prediction, horizon
+    )
     candidates = (
         role_mask
         & np.isfinite(calibrated_prediction)
@@ -669,7 +747,7 @@ def replay_nonoverlapping(
     overlap_rejections = 0
     trades_by_symbol: dict[str, int] = {}
     for symbol_index, symbol in enumerate(SYMBOLS):
-        indices = np.flatnonzero(candidates & (dataset.symbol_index == symbol_index))
+        indices = np.flatnonzero(candidates & (symbols == symbol_index))
         indices = indices[np.argsort(dataset.decision_time_ms[indices], kind="stable")]
         next_available_ms = -1
         symbol_selected: list[int] = []
