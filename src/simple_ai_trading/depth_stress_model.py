@@ -13,6 +13,11 @@ import lightgbm as lgb
 from lightgbm.basic import LightGBMError
 import numpy as np
 
+from .array_contract import (
+    _finite_native_float64_number,
+    _nonnegative_integer_vector,
+    _real_numeric_array,
+)
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
@@ -40,6 +45,36 @@ def _canonical_json(payload: object) -> str:
     )
 
 
+def _integer_sequence(
+    values: Sequence[int] | np.ndarray,
+    label: str,
+    *,
+    maximum: int = np.iinfo(np.int64).max,
+) -> np.ndarray:
+    """Admit native integer sequences before narrowing a state or row index.
+
+    Args:
+        values: One-dimensional integer ndarray or sequence of native integers.
+        label: Caller-supplied validation error message.
+        maximum: Inclusive upper bound for each integer.
+
+    Returns:
+        Exact native integer vector without narrowing an existing array.
+
+    Raises:
+        ValueError: The sequence or integer storage bounds are invalid.
+    """
+    if isinstance(values, np.ndarray):
+        return _nonnegative_integer_vector(values, label, maximum=maximum)
+    if (
+        not isinstance(values, Sequence)
+        or isinstance(values, (str, bytes, bytearray))
+        or any(type(value) is not int or not 0 <= value <= maximum for value in values)
+    ):
+        raise ValueError(label)
+    return np.asarray(values, dtype=np.int64)
+
+
 def _row_indexes(
     values: Sequence[int] | np.ndarray,
     *,
@@ -47,11 +82,11 @@ def _row_indexes(
     label: str,
     minimum: int = 1,
 ) -> np.ndarray:
-    indexes = np.asarray(values, dtype=np.int64)
+    indexes = np.asarray(
+        _integer_sequence(values, f"{label} row indexes are invalid"), dtype=np.int64
+    )
     if (
-        indexes.ndim != 1
-        or len(indexes) < minimum
-        or np.any(indexes < 0)
+        len(indexes) < minimum
         or np.any(indexes >= rows)
         or len(np.unique(indexes)) != len(indexes)
     ):
@@ -60,18 +95,20 @@ def _row_indexes(
 
 
 def _state_array(values: Sequence[int] | np.ndarray, *, label: str) -> np.ndarray:
-    states = np.asarray(values, dtype=np.int8)
-    if states.ndim != 1 or np.any((states < 0) | (states >= _STATE_COUNT)):
-        raise ValueError(f"{label} states are invalid")
-    return states
+    states = _integer_sequence(
+        values, f"{label} states are invalid", maximum=_STATE_COUNT - 1
+    )
+    return states.astype(np.int8, copy=False)
 
 
 def _probability_matrix(values: np.ndarray, *, rows: int) -> np.ndarray:
-    probabilities = np.asarray(values, dtype=np.float64)
+    admitted = _real_numeric_array(values, 2, "depth-stress probabilities are invalid")
+    probabilities = np.asarray(admitted, dtype=np.float64)
     if (
         probabilities.shape != (rows, _STATE_COUNT)
         or not np.all(np.isfinite(probabilities))
         or np.any(probabilities < 0.0)
+        or np.any(probabilities > 1.0)
     ):
         raise ValueError("depth-stress probabilities are invalid")
     totals = np.sum(probabilities, axis=1)
@@ -394,7 +431,12 @@ def fit_depth_transition_probabilities(
 
     pre = _state_array(pre_states, label="pre")
     post = _state_array(post_states, label="post")
-    if pre.shape != post.shape or not math.isfinite(alpha) or alpha <= 0.0:
+    if (
+        pre.shape != post.shape
+        or not _finite_native_float64_number(alpha)
+        or alpha <= 0.0
+        or type(condition_on_pre_state) is not bool
+    ):
         raise ValueError("depth-stress transition inputs are invalid")
     indexes = (
         np.arange(len(pre), dtype=np.int64)

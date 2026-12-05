@@ -241,3 +241,78 @@ def test_challenger_rejects_overlap_and_prediction_contract_drift() -> None:
     invalid[0, 0] = np.nan
     with pytest.raises(ValueError, match="prediction matrix"):
         predict_depth_stress_challenger(artifact, invalid)
+
+
+@pytest.mark.parametrize(
+    "states",
+    [
+        [True, 1],
+        [0.5, 1],
+        ["0", "1"],
+        b"01",
+        np.array([256, 1], dtype=np.int64),
+        np.array([2**64 - 1, 1], dtype=np.uint64),
+        np.array([True, False]),
+        np.ma.array([0, 1], mask=[True, False]),
+    ],
+)
+def test_depth_state_codes_are_admitted_before_integer_narrowing(states):
+    with pytest.raises(ValueError, match="pre states"):
+        predict_depth_transition_probabilities(np.eye(3), states)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [True] + list(range(1, 31)),
+        np.arange(31, dtype=np.float64) + 0.5,
+        [str(index) for index in range(31)],
+        np.ma.array(np.arange(31), mask=[True] + [False] * 30),
+        np.array([2**63], dtype=np.uint64),
+    ],
+)
+def test_depth_threshold_rows_require_native_integer_indexes(rows):
+    with pytest.raises(ValueError, match="threshold-fit row indexes"):
+        fit_depth_stress_thresholds(_descriptors(), rows)
+
+
+@pytest.mark.parametrize(
+    "probabilities",
+    [
+        np.array([["0.5", "0.2", "0.3"]]),
+        np.array([[0.5 + 1j, 0.2, 0.3]]),
+        np.array([[True, False, False]]),
+        np.ma.array([[0.5, 0.2, 0.3]], mask=[[True, False, False]]),
+        np.array([[1.0 + 1e-10, 0.0, 0.0]]),
+    ],
+)
+def test_depth_probabilities_require_native_normalized_real_arrays(probabilities):
+    with pytest.raises(ValueError, match="probabilities are invalid"):
+        depth_stress_loss_rows([0], probabilities)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"alpha": True},
+        {"alpha": "1"},
+        {"alpha": 10**400},
+        {"condition_on_pre_state": 1},
+    ],
+)
+def test_depth_transition_requires_native_smoothing_and_policy(change):
+    with pytest.raises(ValueError, match="transition inputs"):
+        fit_depth_transition_probabilities([0, 1], [1, 2], **change)
+
+
+def test_depth_native_sequences_keep_sorted_fit_and_state_identity():
+    rows = list(range(30, -1, -1))
+    assert fit_depth_stress_thresholds(_descriptors(), rows) == (
+        fit_depth_stress_thresholds(_descriptors(), np.arange(31, dtype=np.uint64))
+    )
+    np.testing.assert_array_equal(
+        predict_depth_transition_probabilities(np.eye(3), [0, 2, 1]),
+        predict_depth_transition_probabilities(
+            np.eye(3), np.array([0, 2, 1], dtype=np.uint8)
+        ),
+    )

@@ -192,6 +192,34 @@ def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
     return digest.hexdigest()
 
 
+def _nonnegative_integer_vector(
+    value: np.ndarray, label: str, *, maximum: int = np.iinfo(np.int64).max
+) -> np.ndarray:
+    """Admit actual nonnegative native integer values without lossy conversion.
+
+    Args:
+        value: Unmasked one-dimensional integer array, possibly empty.
+        label: Caller-supplied validation error message.
+        maximum: Inclusive upper bound for the native integer values.
+
+    Returns:
+        Plain ndarray with exactly the original integer dtype and values.
+
+    Raises:
+        ValueError: Rank, dtype, mask or signed-int64 storage bound is invalid.
+    """
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != 1
+        or value.dtype.kind not in "iu"
+        or np.ma.is_masked(value)
+        or np.any(value < 0)
+        or np.any(value > maximum)
+    ):
+        raise ValueError(label)
+    return np.asarray(value)
+
+
 def _millisecond_vector(value: np.ndarray, label: str) -> np.ndarray:
     """Admit actual nonnegative native integer millisecond values.
 
@@ -205,16 +233,7 @@ def _millisecond_vector(value: np.ndarray, label: str) -> np.ndarray:
     Raises:
         ValueError: Rank, dtype, mask or signed-int64 storage bound is invalid.
     """
-    if (
-        not isinstance(value, np.ndarray)
-        or value.ndim != 1
-        or value.dtype.kind not in "iu"
-        or np.ma.is_masked(value)
-        or np.any(value < 0)
-        or np.any(value > np.iinfo(np.int64).max)
-    ):
-        raise ValueError(label)
-    return np.asarray(value, dtype=np.int64)
+    return np.asarray(_nonnegative_integer_vector(value, label), dtype=np.int64)
 
 
 def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:

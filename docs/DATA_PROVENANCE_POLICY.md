@@ -1012,6 +1012,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact source bound tape depth cache requests before storage.** Share the registered native horizon, latency, cadence and snapshot age controls between feature builds and cache requests. Require exact verified source fingerprints, supported symbol and UTC clock bounds before warehouse access. Validate normalized dataset symbol and aligned native decision and label clocks before cache writes. Preserve ordinary transactional reconstruction and exact generated cache identity. A generated source-bound request retains exact cache key d1d02964e87d4d6bc00f961e80047129d061c689828d452efc02d41ed7ab1db2.
 
+**Admit depth stress states and row indexes before narrowing.** Validate native integer sequences and arrays before casting state codes or row indexes. Reject fractional, masked, boolean and overflowing values; preserve original integer array dtype until its admitted storage conversion. Admit native real normalized probability matrices, finite positive smoothing and explicit conditional policy. Shared numeric boundary inventory now covers 21 public and private functions. The generated threshold, state transitions, proper scores, complete CPU model and prediction evidence retain exact digest 9330f7f9518e6eae8454858ff21456f79924e5838c5c8758993c06d227d0c247.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

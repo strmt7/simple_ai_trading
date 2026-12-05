@@ -1058,3 +1058,13 @@ aligned counts and finite native metric fields at persistence and replay
 boundaries; preserve ordinary generated artifacts and exact replay.
 
 [Python 3.11 dataclasses](https://docs.python.org/3.11/library/dataclasses.html)
+
+## Integer state admission before numerical narrowing, reviewed 2026-12-05
+
+NumPy's astype conversion defaults to its unrestricted casting mode.
+A narrow destination dtype is not evidence that the source values
+represented the registered states or integer indexes. Check native
+dtype, mask, rank and value bounds first, then retain the existing
+state storage dtype without an additional copy when possible.
+
+[NumPy 2.2 astype](https://numpy.org/doc/2.2/reference/generated/numpy.ndarray.astype.html)
