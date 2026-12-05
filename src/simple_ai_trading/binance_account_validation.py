@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 
 
 def _quantity(value: object) -> float | None:
@@ -13,7 +14,15 @@ def _quantity(value: object) -> float | None:
         number = float(value)
     except (ValueError, OverflowError):
         return None
-    return number if math.isfinite(number) else None
+    if not math.isfinite(number):
+        return None
+    if number == 0.0 and isinstance(value, str):
+        try:
+            if not Decimal(value).is_zero():
+                return None
+        except InvalidOperation:
+            return None
+    return number
 
 
 def _account_identity(value: object) -> str | None:

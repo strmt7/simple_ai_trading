@@ -296,10 +296,12 @@ characters. Its retained result SHA-256 was
 
 ## Hosted validation continuity
 
-GitHub Actions permits a conditional `cancel-in-progress` setting. By
-default, a concurrency group holds one running and one pending run. A new
-pending run replaces the previous pending run. Full CI uses that limit
-on `main` and cancels superseded in-progress pull request runs. The December 3
+GitHub Actions permits job-level concurrency with a conditional
+`cancel-in-progress` setting. By default, each group has one running
+and one pending job. A new pending job replaces the previous pending
+job in its group. CI applies this separately to Linux coverage,
+the locked wheel and native Windows on `main`. Each group cancels
+superseded in-progress pull request jobs. The December 3
 capture returned HTTP 200 with all required terms and 40,702 extracted
 characters. Its retained result SHA-256 was
 `b14dd614fcbc2be60d05e4e7e3940dea934639f51888c51594b37573bc8f76b3`.
@@ -700,3 +702,13 @@ the descriptor before attempting the final permission and replacement
 steps, including when stream creation raises. Python exception notes
 attach cleanup detail to the original write error.
 [Temporary descriptors](https://docs.python.org/3.14/library/tempfile.html#tempfile.mkstemp) · [Stream ownership](https://docs.python.org/3.14/builtins/functions.html#open) · [Exception notes](https://docs.python.org/3.14/library/exceptions.html#BaseException.add_note)
+
+## Verify the numeric origin of zero quantities
+
+The Python decimal constructor can represent the original decimal
+string before conversion to binary floating-point. Its `is_zero`
+predicate identifies exact zero even with a signed zero or a small
+exponent. Checking that predicate only after float conversion yields
+zero keeps ordinary nonzero quantity validation on its existing
+fast path.
+[Python Decimal construction](https://docs.python.org/3.14/library/decimal.html#decimal.Decimal) · [Python exact zero predicate](https://docs.python.org/3.14/library/decimal.html#decimal.Decimal.is_zero)

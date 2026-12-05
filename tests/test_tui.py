@@ -1071,6 +1071,58 @@ def test_operator_app_shutdown_joins_its_pending_action_and_restores_streams(
     asyncio.run(runner())
 
 
+@pytest.mark.parametrize("queued_checks", [1, 2])
+def test_connection_refresh_displays_only_the_latest_requested_observation(
+    monkeypatch, queued_checks: int
+) -> None:
+    async def runner() -> None:
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls: list[str] = []
+        displayed: list[str] = []
+
+        def connection_provider() -> str:
+            raise AssertionError(
+                "the synthetic thread adapter supplies the observations"
+            )
+
+        async def thread_adapter(callback):
+            assert callback is connection_provider
+            calls.append("observed")
+            if len(calls) == 1:
+                started.set()
+                await release.wait()
+                return "older connection observation"
+            return "current connection observation"
+
+        app = OperatorApp(
+            title_text="connection",
+            actions=[],
+            snapshot_provider=lambda _width: "snapshot",
+            connection_provider=connection_provider,
+        )
+        monkeypatch.setattr(asyncio, "to_thread", thread_adapter)
+        monkeypatch.setattr(app, "set_connection_status", displayed.append)
+        monkeypatch.setattr(app, "refresh_action_availability", lambda: None)
+
+        first = asyncio.create_task(app.refresh_connection_status())
+        await started.wait()
+        pending = [
+            asyncio.create_task(app.refresh_connection_status())
+            for _ in range(queued_checks)
+        ]
+        await asyncio.sleep(0)
+        had_overlapping_calls = len(calls) > 1
+        release.set()
+        await asyncio.gather(first, *pending)
+
+        assert not had_overlapping_calls
+        assert calls == ["observed", "observed"]
+        assert displayed == ["current connection observation"]
+
+    asyncio.run(runner())
+
+
 def test_operator_app_keeps_the_dashboard_available_without_commands() -> None:
     async def runner() -> None:
         app = OperatorApp(

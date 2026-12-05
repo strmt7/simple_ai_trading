@@ -12,8 +12,8 @@ import uuid
 from decimal import Decimal, ROUND_DOWN, InvalidOperation
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -1606,3 +1606,18 @@ def build_runtime_client(
         max_calls_per_minute=runtime.max_rate_calls_per_minute,
         recv_window_ms=getattr(runtime, "recv_window_ms", 5000),
     )
+
+
+@contextmanager
+def owned_market_client(client: BinanceClient) -> Iterator[BinanceClient]:
+    """Keep the supplied market client alive and close its session on exit.
+
+    Args:
+        client: Client created for this command by the configured factory.
+
+    Yields:
+        The active client. Adapters without a session need no teardown.
+    """
+    session = getattr(client, "session", None)
+    with closing(session) if session is not None else nullcontext():
+        yield client

@@ -8,13 +8,13 @@ import sqlite3
 import subprocess  # nosec B404
 import sys
 import time
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, closing, contextmanager, nullcontext
+from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import fields
 from pathlib import Path
 from typing import Protocol
 
-from .api import BinanceAPIError, BinanceClient
+from .api import BinanceAPIError, BinanceClient, owned_market_client
 from .assets import is_supported_major_symbol, normalize_symbol
 from .data_downloader import (
     MarketDataSyncConfig,
@@ -227,21 +227,6 @@ def _reap_unpublished_data_sync(process: BackgroundProcess) -> None:
         )
 
 
-@contextmanager
-def _owned_market_client(client: BinanceClient) -> Iterator[BinanceClient]:
-    """Keep the supplied market client alive and close its session on exit.
-
-    Args:
-        client: Client created for this command by the configured factory.
-
-    Yields:
-        The active client. Adapters without a session need no teardown.
-    """
-    session = getattr(client, "session", None)
-    with closing(session) if session is not None else nullcontext():
-        yield client
-
-
 def command_data_sync(
     args: argparse.Namespace,
     *,
@@ -282,14 +267,14 @@ def command_data_sync(
         exit_code = 0
         with ExitStack() as sessions:
             client = sessions.enter_context(
-                _owned_market_client(
+                owned_market_client(
                     build_client_fn(runtime_with_market(runtime, config.market_type))
                 )
             )
             futures_client = None
             if config.include_futures_metrics and config.market_type != "futures":
                 futures_client = sessions.enter_context(
-                    _owned_market_client(
+                    owned_market_client(
                         build_client_fn(runtime_with_market(runtime, "futures"))
                     )
                 )
@@ -347,7 +332,7 @@ def command_fetch(
             1,
             min(max_limit(runtime.market_type), int(getattr(args, "batch_size", 1000))),
         )
-        with _owned_market_client(build_client_fn(runtime)) as client:
+        with owned_market_client(build_client_fn(runtime)) as client:
             ensure_symbol = getattr(client, "ensure_symbol", None)
             if callable(ensure_symbol):
                 ensure_symbol(symbol)

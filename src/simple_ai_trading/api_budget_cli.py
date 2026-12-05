@@ -89,12 +89,12 @@ def api_budget_snapshot_is_fresh(
 def _refresh_report(
     runtime: RuntimeConfig, market_type: str, db_path: Path
 ) -> ApiBudgetReport:
+    from .api import owned_market_client
     from .cli import _build_client, _refresh_api_budget_report, _runtime_with_market
 
     selected_runtime = _runtime_with_market(runtime, market_type)
-    return _refresh_api_budget_report(
-        selected_runtime, _build_client(selected_runtime), db_path=db_path
-    )
+    with owned_market_client(_build_client(selected_runtime)) as client:
+        return _refresh_api_budget_report(selected_runtime, client, db_path=db_path)
 
 
 def command_api_budget(

@@ -15,12 +15,11 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   test-with-coverage:
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-test-with-coverage
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     name: Python tests and coverage
     runs-on: ubuntu-24.04
     steps:
@@ -108,6 +107,9 @@ jobs:
             test-summary.json
 
   python314-wheel-smoke:
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-python314-wheel-smoke
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     name: Python 3.14 locked wheel smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -242,6 +244,9 @@ jobs:
             --basetemp "$RUNNER_TEMP/sat-python314-tests"
 
   windows-python311-smoke:
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-windows-python311-smoke
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     name: Windows Python 3.11 and native UI smoke
     runs-on: windows-2025
     timeout-minutes: 15

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
+import re
 import tomllib
 from unittest import mock
 
@@ -172,10 +173,25 @@ def test_ci_coverage_and_path_audit_share_the_full_push_or_pull_request_base() -
     assert 'compare_branch="HEAD^"' not in workflow
 
 
-def test_full_ci_finishes_running_main_validation() -> None:
+def test_ci_keeps_the_validation_jobs_in_independent_concurrency_groups() -> None:
     workflow = _read(".github/workflows/ci.yml")
-    assert "group: ${{ github.workflow }}-${{ github.ref }}" in workflow
-    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
+    workflow_header, jobs_text = workflow.split("\njobs:\n", 1)
+    assert "\nconcurrency:\n" not in workflow_header
+    _, *job_sections = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", jobs_text)
+    jobs = dict(zip(job_sections[::2], job_sections[1::2], strict=True))
+
+    for job in (
+        "test-with-coverage",
+        "python314-wheel-smoke",
+        "windows-python311-smoke",
+    ):
+        opening = jobs[job].split("    steps:\n", 1)[0]
+        expected = (
+            "    concurrency:\n"
+            f"      group: ${{{{ github.workflow }}}}-${{{{ github.ref }}}}-{job}\n"
+            "      cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
+        )
+        assert expected in opening
 
 
 def test_static_workflows_cancel_superseded_runs_on_the_same_ref() -> None:

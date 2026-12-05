@@ -2199,6 +2199,42 @@ def test_api_budget_refresh_failure_preserves_the_original_cache(
         assert store.latest_api_rate_limit_snapshot() == cached
 
 
+@pytest.mark.parametrize("fail_observation", [False, True])
+def test_api_budget_refresh_closes_its_public_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fail_observation: bool,
+) -> None:
+    operations: list[str] = []
+
+    class PublicBudgetClient:
+        def __init__(self) -> None:
+            self.session = SimpleNamespace(close=lambda: operations.append("close"))
+
+        def get_exchange_info(self):
+            operations.append("observe")
+            if fail_observation:
+                raise OSError("synthetic observation failure")
+            return {"rateLimits": []}
+
+    monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(market_type="spot"))
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: PublicBudgetClient())
+    db = tmp_path / "market.sqlite"
+    args = argparse.Namespace(db=db, refresh=True, json=True)
+
+    assert cli.command_api_budget(args) == (2 if fail_observation else 0)
+    assert operations == ["observe", "close"]
+    output = capsys.readouterr()
+    if fail_observation:
+        assert output.out == ""
+        assert "synthetic observation failure" in output.err
+        assert not db.exists()
+    else:
+        assert json.loads(output.out)["market_type"] == "spot"
+        assert db.is_file()
+
+
 def test_api_budget_refresh_survives_an_unreadable_cache(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -4935,6 +4971,58 @@ def test_command_risk_reports_json_text_and_conflicting_modes(
     payload = json.loads(capsys.readouterr().out)
     assert payload["allowed"] is False
     assert payload["block_count"] >= 1
+
+
+@pytest.mark.parametrize(
+    "leverage",
+    [0.0, -1.0, float("nan"), float("inf"), True, 10**400],
+    ids=["zero", "negative", "nan", "infinite", "boolean", "overflow"],
+)
+def test_command_risk_rejects_an_invalid_futures_leverage_override(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    leverage: object,
+) -> None:
+    from simple_ai_trading import risk_workflows
+
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: RuntimeConfig(market_type="futures")
+    )
+    monkeypatch.setattr(cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        risk_workflows,
+        "build_risk_policy_report",
+        lambda *_args, **_kwargs: pytest.fail("invalid leverage reached risk policy"),
+    )
+
+    assert (
+        cli.command_risk(argparse.Namespace(paper=True, leverage=leverage, json=True))
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "futures leverage must be finite and at least one" in captured.err
+
+
+def test_command_risk_uses_a_valid_futures_leverage_override(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading import risk_workflows
+
+    runtime = RuntimeConfig(market_type="futures")
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "load_strategy", lambda: StrategyConfig())
+
+    def policy(selected_runtime, _strategy, *, leverage, **_kwargs):
+        assert selected_runtime is runtime
+        assert isinstance(leverage, float)
+        assert leverage == 2.5
+        return SimpleNamespace(allowed=True, asdict=lambda: {"leverage": leverage})
+
+    monkeypatch.setattr(risk_workflows, "build_risk_policy_report", policy)
+    args = argparse.Namespace(paper=True, leverage="2.5", json=True)
+    assert cli.command_risk(args) == 0
+    assert json.loads(capsys.readouterr().out) == {"leverage": 2.5}
 
 
 def test_command_risk_live_requests_strict_model_evidence(

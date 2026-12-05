@@ -258,3 +258,48 @@ def test_invalid_account_blocks_lifecycle_that_accepts_valid_flat_account(
     assert [check.label for check in blocked.checks if check.status == "block"] == [
         "reconciliation"
     ]
+
+
+@pytest.mark.parametrize(
+    "quantity", ["1e-10000", "-1e-10000", "0e999999999999999999999999999"]
+)
+def test_quantity_evidence_rejects_values_with_unusable_decimal_scale(
+    quantity: str,
+) -> None:
+    assert (
+        account_quantity_rejection(
+            {"positions": [{"symbol": "BTCUSDC", "positionAmt": quantity}]}, "futures"
+        )
+        == "futures_position_quantity_invalid"
+    )
+    assert (
+        account_quantity_rejection(
+            {"balances": [{"asset": "BTC", "free": quantity, "locked": "0"}]}, "spot"
+        )
+        == "spot_balance_quantity_invalid"
+    )
+    assert (
+        futures_balance_rejection(
+            {
+                "assets": [
+                    {
+                        "asset": "USDC",
+                        "walletBalance": quantity,
+                        "availableBalance": "0",
+                        "unrealizedProfit": "0",
+                    }
+                ]
+            }
+        )
+        == "futures_asset_balance_invalid"
+    )
+
+
+def test_quantity_evidence_accepts_exact_zero_with_a_small_exponent() -> None:
+    assert (
+        account_quantity_rejection(
+            {"balances": [{"asset": "BTC", "free": "0E-10000", "locked": "-0.0"}]},
+            "spot",
+        )
+        is None
+    )

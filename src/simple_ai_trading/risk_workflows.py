@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections.abc import Callable
 import sys
 
@@ -51,8 +52,25 @@ def command_risk(
     else:
         effective_dry_run = bool(runtime.dry_run)
     leverage = getattr(args, "leverage", None)
-    if leverage is not None and runtime.market_type != "futures":
-        leverage = 1.0
+    if leverage is not None:
+        if runtime.market_type != "futures":
+            leverage = 1.0
+        else:
+            try:
+                requested = float(leverage)
+            except (TypeError, ValueError, OverflowError):
+                requested = math.nan
+            if (
+                isinstance(leverage, bool)
+                or not math.isfinite(requested)
+                or requested < 1.0
+            ):
+                print(
+                    "risk: futures leverage must be finite and at least one",
+                    file=sys.stderr,
+                )
+                return 2
+            leverage = requested
     model_path = getattr(args, "model", None)
     strict_model_evidence = not effective_dry_run and model_path is not None
     report = build_risk_policy_report(

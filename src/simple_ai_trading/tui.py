@@ -1120,6 +1120,8 @@ class OperatorApp(App[int]):
         self.snapshot_provider = snapshot_provider
         self.connection_provider = connection_provider
         self.connection_interval = max(5.0, float(connection_interval))
+        self._connection_check_lock = asyncio.Lock()
+        self._connection_check_generation = 0
         self.controller = TerminalUI(self)
         self._ignored_initial_highlight = False
         self._nav_width = 30
@@ -1318,16 +1320,23 @@ class OperatorApp(App[int]):
         preview.update(rendered)
 
     async def refresh_connection_status(self) -> None:
-        """Run the connection provider in a worker and refresh command availability."""
-        if self.connection_provider is None:
+        """Display the latest requested connection check and refresh command availability."""
+        self._connection_check_generation += 1
+        generation = self._connection_check_generation
+        provider = self.connection_provider
+        if provider is None:
             self.set_connection_status("Connection: no checker configured")
             return
-        try:
-            line = await asyncio.to_thread(self.connection_provider)
-        except Exception as exc:
-            line = f"Connection: check failed ({exc})"
-        self.set_connection_status(line)
-        self.refresh_action_availability()
+        async with self._connection_check_lock:
+            if generation != self._connection_check_generation:
+                return
+            try:
+                line = await asyncio.to_thread(provider)
+            except Exception as exc:
+                line = f"Connection: check failed ({exc})"
+            if generation == self._connection_check_generation:
+                self.set_connection_status(line)
+                self.refresh_action_availability()
 
     def _current_action(self) -> TUIAction | None:
         if not self.actions_data:

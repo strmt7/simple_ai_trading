@@ -4741,3 +4741,107 @@ and wheel agreed on 618 application modules.
 | `src/simple_ai_trading/reconciliation.py` 85–129, 277–323, 382–392 | `d6541414e24c7f35b7c2bfb454ac219f2dcbd958` | Reserve profile storage and apply one finite base quantity threshold to all comparisons. |
 | `src/simple_ai_trading/storage.py` 17–55, 65–152 | `27a481ec4454d8667c630a2994e41a4e3d44a7b7` | Manage the destination identity, staging descriptor, replacement and failure cleanup. |
 | `src/simple_ai_trading/tui.py` 27–768, 1099–1692 | `eab04e43c5b07ed622e0fa2ca82cb38bfa5c2695` | Describe and verify dialogs, availability and action lifetime in the terminal console. |
+
+## Reject unusable futures leverage overrides
+
+The risk command validates an explicit futures leverage before
+building its local policy report. The override must be finite and
+at least one. A malformed override returns status two and identifies
+the invalid setting on stderr. The policy still applies its configured
+limit when it evaluates a valid override.
+
+Exercise zero, negative, NaN, infinite, Boolean and out-of-range
+values. Verify the command exits before asking the policy builder
+to run. Exercise a valid override and the separate paper or live
+mode checks.
+
+## Distinguish exact zero balances from numerical underflow
+
+The account validator admits finite observations in representable
+quantity units. When a decimal string converts to zero, it checks
+the original value before accepting zero evidence. This rejects a
+nonzero value that underflowed and a decimal exponent that cannot
+be parsed. Exact zero remains available for signed-position and
+wallet comparisons.
+
+Supply both signs of an underflowed quantity and an invalid decimal
+scale to the Spot balance, futures position and futures wallet
+validators. Confirm each context reports its existing invalid
+quantity reason. Verify signed zero and a zero with a small exponent
+remain valid.
+[Python decimal evidence](research.md#verify-the-numeric-origin-of-zero-quantities)
+
+## Close the public client after an API budget refresh
+
+Explicit and automatic refreshes acquire a public market client,
+observe its counters and close the owned session. The session is
+closed after either a successful observation or a request error.
+The market downloader uses the same lifetime helper. The cached
+route continues to enter through its lightweight handler.
+
+Use a synthetic session that records its close call. Exercise a
+successful request and a request that raises. Verify one observation
+and one close in each case, with a report written only after a
+successful observation.
+
+## Give each hosted validation job its own queue
+
+The CI workflow scopes concurrency to the Linux, Windows and locked
+wheel jobs individually. Each group remains tied to its ref and
+keeps the existing cancellation rule for pull requests. A pending
+Windows or wheel job can therefore run independently of an older
+Linux integration job.
+
+The queued run at `bdd09e0e` had no jobs while Linux integration at
+`d3f0449d` remained active. The structural regression test exercises
+all three group names and cancellation expressions. A separate YAML
+comparison verified that triggers, permissions and job steps agree
+with the preceding workflow.
+[Queued CI run](https://github.com/strmt7/simple_ai_trading/actions/runs/47455818559) · [Earlier Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47453076090/job/145463478625)
+
+## Coalesce overlapping terminal connection checks
+
+The console serializes periodic, startup and manual status checks.
+A newer request replaces earlier waiting requests. If a new check
+arrives during an active one, the earlier result yields to the
+latest requested observation. The resulting status line and
+availability refresh use that one observation.
+
+Suspend the first check, then schedule one or two more checks.
+Verify two provider calls in total, no overlapping calls and a
+single update from the latest result. The previous console could
+display the older result after displaying the newer one.
+
+The application scope passed 196 cases each on source Python 3.13,
+locked Python 3.11 and installed Python 3.14. All 52 changed
+executable application lines had coverage. The locked and source
+runs also passed four CI workflow contract cases each. Building
+the wheel from the retained source distribution produced the
+same 618 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e034623cfa59404282ff19a33a8ccb12f15454d404e8a11490a3dbc73009076a` |
+| Locked JUnit | `c27e16d6b802a86f63b5d28121947e4c9ae2a5464737686611e98f95d3350708` |
+| Installed JUnit | `5999f3f74d8b7eed73eeff7ee5759b9958cb52ab8b941b5e9ecd9b9a6bbec668` |
+| Workflow source JUnit | `1fbd47fbfd8bb24a45d66de7aaa8a562975598ec5e20c70dc757bbecf4ad5c69` |
+| Workflow locked JUnit | `42f54d117ac4065fe047ae8f77f346321ccea0c10383f50baae79a67ec2c9259` |
+| Previous explicit leverage JUnit | `cdda1af09d21c187609d620ac14a825bd9e217882d8d3e15b57ffe26e548233c` |
+| Previous quantity underflow JUnit | `8ea9b825c31ba57f69804db969f94d8f7bc4cb788e9d7dbe39972cb4ed1178f6` |
+| Previous public session lifetime JUnit | `bc22aca98d1a0f518bd376c6633d4f688c7e455c146338016f669d2a0beb8d43` |
+| Previous workflow queue JUnit | `39158b0423d94513bdba370a883fe8af8cefba3b1806e05b9e0ee402eb98a9e8` |
+| Previous overlapping connection checks JUnit | `bf3860a6bcde7d35d0aadb25582825f4ea478a320acd88c67544da91a77fe9ae` |
+| Wheel built from the source distribution | `8108bd47218de73dbee36d72c038345ad124eef8f43010e61842b3c0903f9219` |
+| Source distribution | `21413177b7d1d43fe63a612cd3f3fc316eac969702cb499ec0415a52fce42dc4` |
+
+## Numeric, observation and CI source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/api.py` 15–19, 1595–1620 | `1e42c3cc5d90bf7d1676cab44e2853f0eeb86198` | Own and close public market-data sessions through success and failure. |
+| `src/simple_ai_trading/api_budget_cli.py` 89–99 | `551cefdbcb0db156ed2475a0b4f8c446bceb612b` | Release the public client after observing the new budget. |
+| `src/simple_ai_trading/binance_account_validation.py` 5–25 | `bfd1c4e1bc0ada51077703fb80d578505ecc983b` | Verify decimal zero before admitting zero quantities. |
+| `src/simple_ai_trading/data_workflows.py` 10–34, 250–350 | `80d4d1bcc93c736f5470b23ffba396a80b990172` | Reuse the public client lifetime during download and optional backfill. |
+| `src/simple_ai_trading/risk_workflows.py` 5–10, 54–75 | `0d59425da023a6446fd1e0079a387c8e2c200ad1` | Reject an unusable explicit futures leverage before building the risk report. |
+| `src/simple_ai_trading/tui.py` 1110–1130, 1282–1306 | `c75ab13a959fd06a4cb269350a71f182f0f7d426` | Serialize connection observations and publish only the latest result. |
+| `.github/workflows/ci.yml` 18–24, 110–117, 247–255 | `e6296c85f72404c31f7142af956630d50c125683` | Define independent queues for Linux integration, the locked wheel and native Windows. |

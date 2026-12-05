@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `bdd09e0e` passed 12,854 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-operator-path-and-terminal-refactors) |
-| Hosted Linux | `46c91658` passed 12,855 tests with 99 skips, eight matching original-input failures and zero errors. All 40 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452086773) |
+| Local Linux | `124dfa4a` passed 12,884 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-storage-and-console-lifecycle-changes) |
+| Hosted Linux | `d3f0449d` passed 12,862 tests with 99 skips, eight matching original-input failures and zero errors. All seven measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47453076090/job/145463478625) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `46c91658` passed the hosted Windows native UI and recovery job, including the portable candidate and installation teardown. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452087262) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452087171) |
+| Native Windows | `124dfa4a` passed the hosted native UI and recovery job, the portable installation lifecycle and the corrected transport regression. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473825) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47458828790/job/145479473914) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -58,11 +58,10 @@ summary and coverage. The restoration plan lists the exact missing source
 objects and shared snapshot population.
 [Missing original inputs](review/2026-12-02/historical-input-restoration/missing-original-inputs.md) · [Hosted verification](https://github.com/strmt7/simple_ai_trading/actions/runs/46929795546)
 
-The next hosted Windows job at `d3f0449d` built the portable
-candidate and passed the terminal and owned-order recovery steps.
-Its final regression step found one clock-dependent assertion.
-Repeat the native job on the next candidate with the corrected
-transport test before using that checkpoint for qualification.
+The hosted Windows job at `d3f0449d` reached the final
+regression step and found a clock-dependent assertion.
+The hosted run at `124dfa4a` passed that regression with the
+corrected test and completed the native qualification steps.
 [Transport clock verification](review/2026-12-02/runtime-architecture/review.md#stabilize-the-hosted-transport-deadline-check)
 
 The financial registry still records zero qualified stable edges. Exercise
@@ -72,8 +71,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,222 tracked Python files at `bdd09e0e`.
-Its top-level application import inventory found 618 modules and 2,443
+Locked Python 3.11.18 compiled all 2,222 tracked Python files at `124dfa4a`.
+Its top-level application import inventory found 618 modules and 2,447
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -88,10 +87,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `bdd09e0e` documentation inventory found 5,015 publicly named module
+The `124dfa4a` documentation inventory found 5,020 publicly named module
 functions and direct methods of public top-level classes across 611
-application modules. Of these, 3,178 had no docstring, 2,797 accepted
-arguments without an `Args` section and 4,067 annotated a value result
+application modules. Of these, 3,117 had no docstring, 2,783 accepted
+arguments without an `Args` section and 4,062 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -107,6 +106,13 @@ build metadata, license and README. The inventory receipt SHA-256 was
 `ebf755ab8ea39e1aa89d85b808dcc8e2e8f675c76b90f207d7a32c7dc82dcf7c`.
 
 ## 1. Maintain useful feedback
+
+Use the job-specific GitHub queues to qualify the Linux, Windows and
+locked-wheel evidence for a candidate. For the first hosted run using
+these groups, verify that Windows and wheel jobs can start while the
+previous Linux run is still active. Record the job IDs and exact
+source revisions for each completed check.
+[Hosted validation queues](review/2026-12-02/runtime-architecture/review.md#give-each-hosted-validation-job-its-own-queue)
 
 1. Start from clean `main`. Record the actual commit, lock and applicable
    instructions. Select one work-package ID and the smallest test that can
@@ -1094,7 +1100,7 @@ build metadata, license and README. The inventory receipt SHA-256 was
    remaining failure path. Reopen changed ranges and affected call sites.
    Cover tests and packaging assertions against the same implementation.
    Record provenance checks for retained evidence and artifact inspection
-   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges) · [Report metadata and budget ranges](review/2026-12-02/runtime-architecture/review.md#report-metadata-and-budget-source-ranges) · [Budget, prompt and diagnostic ranges](review/2026-12-02/runtime-architecture/review.md#budget-prompt-and-diagnostic-source-ranges) · [Saved JSON and inventory ranges](review/2026-12-02/runtime-architecture/review.md#saved-json-and-source-inventory-ranges) · [Runtime and terminal ranges](review/2026-12-02/runtime-architecture/review.md#runtime-and-terminal-source-ranges) · [Storage and console ranges](review/2026-12-02/runtime-architecture/review.md#storage-and-console-source-ranges)
+   for binaries in the same scope inventory. [Current source ranges](review/2026-12-02/runtime-architecture/review.md#profile-replay-and-packaging-source-ranges) · [Operator diagnostics ranges](review/2026-12-02/runtime-architecture/review.md#operator-diagnostics-source-ranges) · [Market observation ranges](review/2026-12-02/runtime-architecture/review.md#market-observation-source-ranges) · [Local JSON and configuration ranges](review/2026-12-02/runtime-architecture/review.md#local-json-and-configuration-source-ranges) · [Report metadata and budget ranges](review/2026-12-02/runtime-architecture/review.md#report-metadata-and-budget-source-ranges) · [Budget, prompt and diagnostic ranges](review/2026-12-02/runtime-architecture/review.md#budget-prompt-and-diagnostic-source-ranges) · [Saved JSON and inventory ranges](review/2026-12-02/runtime-architecture/review.md#saved-json-and-source-inventory-ranges) · [Runtime and terminal ranges](review/2026-12-02/runtime-architecture/review.md#runtime-and-terminal-source-ranges) · [Storage and console ranges](review/2026-12-02/runtime-architecture/review.md#storage-and-console-source-ranges) · [Numeric, observation and CI ranges](review/2026-12-02/runtime-architecture/review.md#numeric-observation-and-ci-source-ranges)
 6. Present the readiness evidence and supported profiles for the user's
    release decision. Keep candidate validation on its read-only workflow.
 
