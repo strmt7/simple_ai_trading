@@ -9491,3 +9491,27 @@ All 17 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `edee25da23a5ef5031dd823a9824d7bf2aa549fa421ed69957c850236d2f7e8a` |
 | Source distribution | `eff022a950a7ac84bff3893db8137a86516ed5a3923f019c194d5700f1f17de2` |
 | Wheel built from source distribution | `d741f872941cd9f8d15f053b57b0c960eafdcbabc9461336fcf2c442f0cf9d21` |
+
+## Reuse exact nested action evidence at the shared policy boundary
+
+Shared-action aggregate construction and policy consumption use the common
+exact nested action-value admission before signed advantage checks. The
+consumer passes the already qualified action arrays to the common policy
+calculation, avoiding a duplicate validation pass. The shared public APIs
+retain identical ordinary research score semantics.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 310 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 285 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `391932d7c1e0ae4fd1d2341e67bb3175cf8cace6602248671a28d23bc68630dc` |
+| Locked base JUnit | `7dc5ac989fdf52abe9937ba3c21836e295d323386691a4e85c9cc09c707d4281` |
+| Installed base wheel JUnit | `fa3e091a2a673b47e0ea8b929b7afe5e1169029f1f0f5222e1b27062b0421999` |
+| Prior-source regression JUnit | `5da10801b314f6f4f764b8c54d279f78bfda29a349568782f8efe6fd86b08a04` |
+| Source distribution | `a92719f8f0e0274f87cda8af57a36ba6802d11de11ca56bbc10c42dc205c854e` |
+| Wheel built from source distribution | `1af31472b92d272a9019a99086bf9d4b979cf19aed0e1282680daa10d5e544ae` |

@@ -217,6 +217,12 @@ def derive_action_scores(
         ValueError: The input ensemble contract is inconsistent.
     """
 
+    return _derive_action_scores_from_arrays(_ensemble_arrays(ensemble), spec)
+
+
+def _derive_action_scores_from_arrays(
+    arrays: tuple[np.ndarray, ...], spec: ActionPolicySpec
+) -> ActionScoreBatch:
     (
         endpoints,
         long_mean,
@@ -231,7 +237,7 @@ def derive_action_scores(
         _short_upper,
         long_agreement,
         short_agreement,
-    ) = _ensemble_arrays(ensemble)
+    ) = arrays
     with np.errstate(over="ignore", invalid="ignore"):
         long_strength = long_mean - spec.epistemic_penalty * long_std
         short_strength = short_mean - spec.epistemic_penalty * short_std

@@ -7,7 +7,7 @@ import numpy as np
 from .microstructure_action_policy import (
     ActionPolicySpec,
     ActionScoreBatch,
-    derive_action_scores,
+    _derive_action_scores_from_arrays,
 )
 from .microstructure_shared_action_lightgbm import (
     SharedActionEnsembleBatch,
@@ -35,10 +35,9 @@ def derive_shared_action_scores(
         ValueError: Action or advantage output shape is inconsistent.
     """
 
-    mean, std, long_agreement, short_agreement, consensus = _shared_ensemble_arrays(
-        ensemble
-    )
-    base = derive_action_scores(ensemble.action_values, spec)
+    action_arrays, advantage_arrays = _shared_ensemble_arrays(ensemble)
+    mean, std, long_agreement, short_agreement, consensus = advantage_arrays
+    base = _derive_action_scores_from_arrays(action_arrays, spec)
     side = np.asarray(base.side, dtype=np.int8)
     with np.errstate(over="ignore", invalid="ignore"):
         advantage_strength = np.abs(mean) - spec.epistemic_penalty * std

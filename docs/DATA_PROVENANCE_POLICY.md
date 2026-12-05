@@ -874,6 +874,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind three action ensemble and adapter evidence.** Three-action ensembles reuse exact nested action-value admission and typed probability matrices, keeping decision classes separate from side profit. The aggregate binds both side masses and limits consensus to members with nonzero decision preference. The selective-policy adapter revalidates the entire mutable source ensemble before creating the separate policy view.
 
+**Reuse exact nested action evidence at the shared policy boundary.** Shared-action aggregate construction and policy consumption use the common exact nested action-value admission before signed advantage checks. The consumer passes the already qualified action arrays to the common policy calculation, avoiding a duplicate validation pass. The shared public APIs retain identical ordinary research score semantics.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

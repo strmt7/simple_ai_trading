@@ -676,3 +676,30 @@ def test_three_action_ensemble_and_adapter_bind_distinct_member_probability_evid
     ensemble.long_action_member_probabilities[0, 0] = 0.1
     with pytest.raises(ValueError, match="three-action ensemble batch"):
         as_selective_action_ensemble(ensemble)
+
+
+def test_shared_ensemble_constructor_rechecks_nested_action_value_evidence():
+    from simple_ai_trading.microstructure_shared_action_policy import (
+        derive_shared_action_scores,
+    )
+
+    with pytest.raises(ValueError, match="shared-action ensemble batch"):
+        derive_shared_action_scores(object(), _selective_policy().action_policy)
+    ensemble = ensemble_shared_action_predictions([_member(), _member()])
+    for field, value in (
+        ("long_mean_bps", np.array([np.nan, 1.0, 0.0])),
+        ("long_profitable_probability", np.array([1.1, 0.2, 0.5])),
+        ("long_lower_bps", np.array([3.0, 3.0, 3.0])),
+        ("long_epistemic_std_bps", np.array([-1.0, 0.0, 0.0])),
+        ("endpoint_indexes", np.ma.array([1, 2, 3], mask=[True, False, False])),
+    ):
+        with pytest.raises(ValueError, match="shared-action ensemble batch"):
+            replace(
+                ensemble,
+                action_values=replace(ensemble.action_values, **{field: value}),
+            )
+    spec = _selective_policy().action_policy
+    derive_shared_action_scores(ensemble, spec)
+    ensemble.action_values.long_profitable_probability[0] = np.nan
+    with pytest.raises(ValueError, match="shared-action ensemble batch"):
+        derive_shared_action_scores(ensemble, spec)
