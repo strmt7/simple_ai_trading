@@ -9854,3 +9854,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `1e9e6235522d06a0d2218f72cd4f9c9c44e42aa568258c0c6b8a45e066b60ffd` |
 | Source distribution | `9c8b71ade3762b0cf78e8654e142efef374059320348b9f6a58bbb91cc73a697` |
 | Wheel built from source distribution | `1f4e8e17402f8a98f375c7213c1030f450a759b31ef3b7f88f9d22a6a293a76f` |
+
+## Document the action hurdle temporal model interfaces
+
+Document 26 additional public temporal action model interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 231 interfaces in 31 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 42 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 31 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5c6ffdd0115399f2dee93e518b4f4585522e3f6aa7447333dfc9854cd616c02b` |
+| Locked base JUnit | `b0e62e79d1dcc60f57a3263a210f66490f4a8df7ac04d69d47522a821e9a6f0b` |
+| Installed base wheel JUnit | `baad1d7b7ac0fadf1ed93db76edf3ed5e62be10434d55ffe8fc313eb3b39016d` |
+| Prior-source regression JUnit | `76746a1fc00406420cbb4fe538c6c7926a82df00dd08b7a619810f6a9df749dc` |
+| Source distribution | `7da5cb2f8ecc45cf49349e446d8a3b87c3f67eeb903884987cb7b4f0b025d377` |
+| Wheel built from source distribution | `42e3d31719fd4284924c113d1edef4f632053234b3fbbaec05cb65fe0f4b5165` |

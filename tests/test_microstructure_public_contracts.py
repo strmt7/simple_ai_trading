@@ -41,6 +41,7 @@ _PUBLIC_MODULES = (
     "lightgbm_backend",
     "probability_calibration",
     "action_hurdle_analysis",
+    "action_hurdle_tcn_model",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

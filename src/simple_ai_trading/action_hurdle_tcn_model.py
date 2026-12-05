@@ -84,6 +84,15 @@ class ActionTargetScaler:
     def normalize_direct(
         self, values: np.ndarray, symbol_indices: np.ndarray
     ) -> np.ndarray:
+        """Normalize primary after-cost action values by symbol and side.
+
+        Args:
+            values: Aligned primary action values in basis points, with time axis last.
+            symbol_indices: Source symbol indexes matching the leading batch axis.
+
+        Returns:
+            Float32 standardized direct action values.
+        """
         mean = self.direct_mean_bps[symbol_indices]
         scale = self.direct_scale_bps[symbol_indices]
         return ((values - mean[..., None]) / scale[..., None]).astype(np.float32)
@@ -91,6 +100,15 @@ class ActionTargetScaler:
     def denormalize_direct(
         self, values: np.ndarray, symbol_indices: np.ndarray
     ) -> np.ndarray:
+        """Recover primary action values in basis points.
+
+        Args:
+            values: Aligned normalized direct action values.
+            symbol_indices: Source symbol indexes selecting the frozen training statistics.
+
+        Returns:
+            Float32 action values in basis points.
+        """
         mean = self.direct_mean_bps[symbol_indices]
         scale = self.direct_scale_bps[symbol_indices]
         return (values * scale[..., None] + mean[..., None]).astype(np.float32)
@@ -98,6 +116,15 @@ class ActionTargetScaler:
     def normalize_auxiliary(
         self, values: np.ndarray, symbol_indices: np.ndarray
     ) -> np.ndarray:
+        """Normalize the auxiliary signed target using training-only robust statistics.
+
+        Args:
+            values: Aligned auxiliary signed values in basis points, with time axis last.
+            symbol_indices: Source symbol indexes matching the batch axis.
+
+        Returns:
+            Float32 robust standardized auxiliary values.
+        """
         median = self.auxiliary_median_bps[symbol_indices]
         scale = self.auxiliary_scale_bps[symbol_indices]
         return ((values - median[..., None]) / scale[..., None]).astype(np.float32)
@@ -105,11 +132,25 @@ class ActionTargetScaler:
     def denormalize_auxiliary(
         self, values: np.ndarray, symbol_indices: np.ndarray
     ) -> np.ndarray:
+        """Recover auxiliary signed values in basis points.
+
+        Args:
+            values: Aligned normalized auxiliary values.
+            symbol_indices: Source symbol indexes selecting training median and scale.
+
+        Returns:
+            Float32 auxiliary signed values in basis points.
+        """
         median = self.auxiliary_median_bps[symbol_indices]
         scale = self.auxiliary_scale_bps[symbol_indices]
         return (values * scale[..., None] + median[..., None]).astype(np.float32)
 
     def asdict(self) -> dict[str, object]:
+        """Serialize frozen training statistics.
+
+        Returns:
+            All scaler fields as JSON-compatible nested numeric lists.
+        """
         return {
             field: np.asarray(value).tolist() for field, value in asdict(self).items()
         }
@@ -161,6 +202,11 @@ class ActionHurdleArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one trained candidate-member evidence record.
+
+        Returns:
+            Complete dataclass fields, including model, prediction and verification identities.
+        """
         return asdict(self)
 
 
@@ -210,7 +256,17 @@ def _stream_bool_sha256(values: np.ndarray, label: str) -> str:
 def build_action_hurdle_temporal_dataset(
     source: DerivativesHurdleDataset,
 ) -> MinuteTemporalDataset:
-    """Reuse the verified matrix with the Round 49 30-minute role embargo."""
+    """Reuse the verified matrix with the Round 49 30-minute role embargo.
+
+    Args:
+        source: Retained predecessor derivatives hurdle dataset with source role masks.
+
+    Returns:
+        Minute temporal dataset with disjoint retained role masks and bound dataset hash.
+
+    Raises:
+        ValueError: A role is empty, overlaps another role or differs across symbols.
+    """
 
     base = build_minute_temporal_dataset(source)
     symbol_count = len(SYMBOLS)
@@ -250,6 +306,17 @@ def build_action_hurdle_temporal_dataset(
 
 
 def side_net_targets(dataset: MinuteTemporalDataset) -> np.ndarray:
+    """Construct the frozen short and long after-cost outcome arrays.
+
+    Args:
+        dataset: Minute temporal dataset with aligned signed horizon returns in basis points.
+
+    Returns:
+        Float32 array ordered by timestamp, symbol, horizon and side.
+
+    Raises:
+        ValueError: The side targets contain nonfinite values.
+    """
     signed = dataset.signed_target_bps[..., : len(HORIZONS_MINUTES)].astype(
         np.float32, copy=False
     )
@@ -273,6 +340,18 @@ def fit_action_target_scaler(
     dataset: MinuteTemporalDataset,
     targets: np.ndarray,
 ) -> ActionTargetScaler:
+    """Fit the primary and auxiliary target statistics on the training role.
+
+    Args:
+        dataset: Minute temporal dataset defining chronological training rows.
+        targets: Aligned after-cost short and long targets in basis points.
+
+    Returns:
+        Per-symbol direct mean and scale, conditional gain/loss means and robust auxiliary statistics.
+
+    Raises:
+        ValueError: Conditional support or scaler statistics are invalid.
+    """
     training = dataset.role_masks["training"]
     primary = targets[training, :, PRIMARY_HORIZON_INDEX]
     direct_mean = np.mean(primary, axis=0, dtype=np.float64)
@@ -331,6 +410,17 @@ class ActionEncoder(nn.Module):
         self.final_normalization = PerTimestampLayerNorm(HIDDEN_CHANNELS)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Encode one causal feature batch.
+
+        Args:
+            values: Tensor shaped batch, feature channels and time.
+
+        Returns:
+            Causally encoded hidden channels with the time axis preserved.
+
+        Raises:
+            ValueError: Feature tensor dimensions do not match the encoder.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 49 model input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -356,6 +446,14 @@ class DirectActionMeanTCN(nn.Module):
     def forward(
         self, values: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute direct expected-value and profit heads.
+
+        Args:
+            values: Causal batch, feature-channel and time tensor.
+
+        Returns:
+            Profit logits by horizon and side, bounded normalized primary means and auxiliary signed means.
+        """
         encoded = self.encoder(values)
         logits = self.profit_head(encoded).reshape(
             values.shape[0], len(HORIZONS_MINUTES), len(SIDES), values.shape[-1]
@@ -391,6 +489,14 @@ class HurdleActionValueTCN(nn.Module):
     def forward(
         self, values: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute profit and conditional-severity heads.
+
+        Args:
+            values: Causal batch, feature-channel and time tensor.
+
+        Returns:
+            Profit logits, positive conditional gain and loss multipliers and bounded auxiliary means.
+        """
         encoded = self.encoder(values)
         logits = self.profit_head(encoded).reshape(
             values.shape[0], len(HORIZONS_MINUTES), len(SIDES), values.shape[-1]
@@ -408,6 +514,19 @@ def gamma_mean_score(
     target: torch.Tensor,
     condition: torch.Tensor,
 ) -> torch.Tensor:
+    """Evaluate the conditional Gamma arithmetic-mean score.
+
+    Args:
+        predicted_mean: Positive predicted conditional mean tensor.
+        target: Aligned target values in the same normalized units.
+        condition: Aligned boolean selection mask.
+
+    Returns:
+        Scalar score averaged over selected entries, with a bounded denominator.
+
+    Raises:
+        ValueError: Input shapes or dimensions do not match.
+    """
     if predicted_mean.shape != target.shape or target.shape != condition.shape:
         raise ValueError("Round 49 Gamma score shapes are invalid")
     if predicted_mean.ndim != 3:
@@ -423,6 +542,19 @@ def pairwise_action_rank_loss(
     *,
     offset: int = PAIRWISE_RANK_OFFSET_STEPS,
 ) -> torch.Tensor:
+    """Compute the frozen temporal pairwise ranking objective.
+
+    Args:
+        prediction: Batch, side and time prediction tensor.
+        target: Aligned normalized target tensor.
+        offset: Positive temporal comparison offset smaller than the time dimension.
+
+    Returns:
+        Bounded softplus loss over non-tied target pairs.
+
+    Raises:
+        ValueError: Tensor shapes, dimensions or temporal offset are invalid.
+    """
     if prediction.shape != target.shape or prediction.ndim != 3:
         raise ValueError("Round 49 pairwise rank shapes are invalid")
     if offset <= 0 or prediction.shape[-1] <= offset:
@@ -446,6 +578,18 @@ def pairwise_action_rank_loss(
 
 
 def binary_logit_loss(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+    """Compute stable binary cross-entropy directly from logits.
+
+    Args:
+        logits: Uncalibrated binary prediction logits.
+        labels: Aligned binary outcome tensor.
+
+    Returns:
+        Mean stable binary logit loss.
+
+    Raises:
+        ValueError: Logit and label shapes differ.
+    """
     if logits.shape != labels.shape:
         raise ValueError("Round 49 binary logit shapes are invalid")
     positive = torch.maximum(logits, torch.zeros_like(logits))
@@ -460,6 +604,18 @@ def direct_objective(
     normalized_auxiliary_targets: torch.Tensor,
     direct_scale_bps: torch.Tensor,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Evaluate the frozen direct-action training objective.
+
+    Args:
+        output: Profit logits, normalized direct action means and auxiliary means.
+        net_targets_bps: Aligned after-cost side and horizon targets in basis points.
+        normalized_primary_targets: Aligned frozen standardized primary targets.
+        normalized_auxiliary_targets: Aligned frozen standardized auxiliary targets.
+        direct_scale_bps: Compatibility argument shared with hurdle objective; unused here.
+
+    Returns:
+        Composite loss and named component tensors.
+    """
     logits, direct, auxiliary = output
     labels = (net_targets_bps > 0.0).to(dtype=logits.dtype)
     profit_bce = binary_logit_loss(logits, labels)
@@ -492,6 +648,18 @@ def hurdle_expected_net_bps(
     gain_baseline_bps: torch.Tensor,
     loss_baseline_bps: torch.Tensor,
 ) -> torch.Tensor:
+    """Combine primary opportunity probability and conditional magnitudes.
+
+    Args:
+        logits: Profit logits ordered by horizon and side.
+        gain_multiplier: Predicted positive gain multiplier for each primary side.
+        loss_multiplier: Predicted positive loss multiplier for each primary side.
+        gain_baseline_bps: Training-only conditional gain means in basis points.
+        loss_baseline_bps: Training-only conditional loss magnitudes in basis points.
+
+    Returns:
+        Expected primary net basis points per side and time.
+    """
     gain_baseline_bps = gain_baseline_bps.to(dtype=logits.dtype)
     loss_baseline_bps = loss_baseline_bps.to(dtype=logits.dtype)
     probability = torch.sigmoid(logits[:, PRIMARY_HORIZON_INDEX])
@@ -509,6 +677,20 @@ def hurdle_objective(
     gain_baseline_bps: torch.Tensor,
     loss_baseline_bps: torch.Tensor,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Evaluate the frozen hurdle action-value training objective.
+
+    Args:
+        output: Profit logits, gain and loss multipliers and auxiliary means.
+        net_targets_bps: Aligned after-cost side and horizon targets in basis points.
+        normalized_primary_targets: Compatibility argument shared with direct objective; unused here.
+        normalized_auxiliary_targets: Aligned frozen standardized auxiliary targets.
+        direct_scale_bps: Training-only scale for normalizing primary net ranking.
+        gain_baseline_bps: Training-only conditional gain means in basis points.
+        loss_baseline_bps: Training-only conditional loss magnitudes in basis points.
+
+    Returns:
+        Composite loss and named probability, severity, auxiliary and rank components.
+    """
     logits, gain_multiplier, loss_multiplier, auxiliary = output
     direct_scale_bps = direct_scale_bps.to(dtype=logits.dtype)
     gain_baseline_bps = gain_baseline_bps.to(dtype=logits.dtype)
@@ -553,6 +735,15 @@ def hurdle_objective(
 def apply_probability_calibration(
     logits: np.ndarray, calibration: ProbabilityCalibration
 ) -> np.ndarray:
+    """Transform retained logits using the frozen affine calibration.
+
+    Args:
+        logits: Raw model logits in the original array shape.
+        calibration: Fitted probability calibration slope and intercept.
+
+    Returns:
+        Float32 calibrated probabilities strictly inside the unit interval.
+    """
     epsilon = np.finfo(np.float32).eps
     probabilities = expit(calibration.slope * logits + calibration.intercept)
     return np.clip(probabilities, epsilon, 1.0 - epsilon).astype(np.float32)
@@ -569,6 +760,18 @@ def _binary_log_loss(probabilities: np.ndarray, labels: np.ndarray) -> float:
 def fit_probability_calibration(
     logits: np.ndarray, labels: np.ndarray
 ) -> ProbabilityCalibration:
+    """Fit the bounded affine calibration on retained calibration logits.
+
+    Args:
+        logits: Finite retained uncalibrated logits, flattened for fitting.
+        labels: Corresponding binary outcomes, with the same flattened support.
+
+    Returns:
+        Bounded slope and intercept, and before/after binary log losses.
+
+    Raises:
+        ValueError: Input is empty, nonfinite or labels are not binary.
+    """
     flat_logits = np.asarray(logits, dtype=np.float64).reshape(-1)
     flat_labels = np.asarray(labels, dtype=np.float64).reshape(-1)
     if (
@@ -620,6 +823,19 @@ def numpy_gamma_mean_score(
     target: np.ndarray,
     condition: np.ndarray,
 ) -> float:
+    """Evaluate conditional Gamma mean score in NumPy.
+
+    Args:
+        predicted_mean: Positive finite mean predictions.
+        target: Aligned conditional observations in the same units.
+        condition: Aligned selection mask with nonempty support.
+
+    Returns:
+        Mean target-over-prediction plus log-prediction score on selected rows.
+
+    Raises:
+        ValueError: Shapes, support or prediction range are invalid.
+    """
     prediction = np.asarray(predicted_mean, dtype=np.float64)
     values = np.asarray(target, dtype=np.float64)
     mask = np.asarray(condition, dtype=bool)
@@ -639,6 +855,16 @@ def fit_severity_multiplier(
     target_bps: np.ndarray,
     condition: np.ndarray,
 ) -> tuple[float, float, float]:
+    """Fit the bounded multiplicative severity calibration.
+
+    Args:
+        predicted_mean_bps: Conditional magnitude predictions in basis points.
+        target_bps: Aligned realized magnitudes in basis points.
+        condition: Selection mask for the corresponding conditional population.
+
+    Returns:
+        Frozen multiplier, score before calibration and score after calibration.
+    """
     prediction = np.asarray(predicted_mean_bps, dtype=np.float64)
     target = np.asarray(target_bps, dtype=np.float64)
     mask = np.asarray(condition, dtype=bool)
@@ -813,6 +1039,14 @@ def _preflight(
 def action_hurdle_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
+    """Resolve and qualify the requested tensor backend using a small model update.
+
+    Args:
+        compute_backend: Requested backend identity; auto follows the existing runtime resolver.
+
+    Returns:
+        Resolved tensor device and measured preflight evidence dictionary.
+    """
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
     return device, _preflight(
@@ -821,10 +1055,20 @@ def action_hurdle_preflight(
 
 
 def directml_action_hurdle_preflight() -> tuple[object, dict[str, object]]:
+    """Run the explicit DirectML qualification path.
+
+    Returns:
+        Qualified DirectML tensor device and preflight evidence; no CPU substitution.
+    """
     return action_hurdle_preflight("directml")
 
 
 def cpu_action_hurdle_preflight() -> tuple[object, dict[str, object]]:
+    """Run the explicit CPU qualification path.
+
+    Returns:
+        CPU tensor device and measured preflight evidence.
+    """
     return action_hurdle_preflight("cpu")
 
 
@@ -1648,6 +1892,18 @@ def train_action_hurdle_candidates(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, ActionHurdleForecastBundle], dict[str, object]]:
+    """Train all prespecified candidate members on retained chronological roles.
+
+    Args:
+        dataset: Exact minute temporal dataset with frozen role and outcome identities.
+        model_dir: Local destination for trained member artifacts.
+        prediction_dir: Local destination for retained forecast artifacts.
+        compute_backend: Requested tensor backend, qualified before model fitting.
+        progress: Optional callback receiving stage identity and structured progress evidence.
+
+    Returns:
+        Candidate forecast bundles keyed by frozen candidate ID and backend preflight evidence.
+    """
     device, preflight = action_hurdle_preflight(compute_backend)
     if progress is not None:
         progress("round49_preflight", {"status": "complete", **preflight})

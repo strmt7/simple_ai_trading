@@ -598,3 +598,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the fixed action hurdle analysis interfaces.** Document six additional public analysis interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 205 interfaces in 30 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-fixed-action-hurdle-analysis-interfaces)
+
+**Document the action hurdle temporal model interfaces.** Document 26 additional public temporal action model interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 231 interfaces in 31 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-action-hurdle-temporal-model-interfaces)
