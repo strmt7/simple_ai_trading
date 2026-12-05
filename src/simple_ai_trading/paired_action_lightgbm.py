@@ -25,7 +25,11 @@ from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
 )
-from .json_contract import canonical_json_sha256, canonical_json_text
+from .json_contract import (
+    canonical_json_sha256,
+    canonical_json_text,
+    decode_strict_json,
+)
 from .storage import write_json_atomic
 
 
@@ -1413,6 +1417,46 @@ def fit_isotonic_calibration(
     )
 
 
+def _finite_native_number(value: object) -> bool:
+    return (
+        type(value) in (int, float)
+        and -sys.float_info.max <= value <= sys.float_info.max
+    )
+
+
+def _validate_isotonic_calibration(calibration: IsotonicCalibration) -> None:
+    if (
+        type(calibration) is not IsotonicCalibration
+        or type(calibration.upper_score_bounds) is not tuple
+        or type(calibration.calibrated_values_bps) is not tuple
+        or not calibration.upper_score_bounds
+        or len(calibration.upper_score_bounds) != len(calibration.calibrated_values_bps)
+        or type(calibration.training_rows) is not int
+        or calibration.training_rows < 100
+        or not all(
+            _finite_native_number(value) for value in calibration.upper_score_bounds
+        )
+        or not all(
+            _finite_native_number(value) for value in calibration.calibrated_values_bps
+        )
+        or any(
+            right <= left
+            for left, right in zip(
+                calibration.upper_score_bounds, calibration.upper_score_bounds[1:]
+            )
+        )
+        or any(
+            right < left
+            for left, right in zip(
+                calibration.calibrated_values_bps, calibration.calibrated_values_bps[1:]
+            )
+        )
+        or calibration.calibration_sha256
+        != canonical_json_sha256(_isotonic_payload(calibration))
+    ):
+        raise ValueError("isotonic calibration identity is invalid")
+
+
 def apply_isotonic_calibration(
     calibration: IsotonicCalibration,
     score_bps: np.ndarray,
@@ -1429,15 +1473,7 @@ def apply_isotonic_calibration(
     Raises:
         ValueError: Calibration identity or score values differ.
     """
-    if (
-        not calibration.upper_score_bounds
-        or len(calibration.upper_score_bounds)
-        != len(calibration.calibrated_values_bps)
-        or calibration.training_rows < 100
-        or calibration.calibration_sha256
-        != canonical_json_sha256(_isotonic_payload(calibration))
-    ):
-        raise ValueError("isotonic calibration identity is invalid")
+    _validate_isotonic_calibration(calibration)
     score = np.asarray(score_bps, dtype=np.float64)
     if not np.isfinite(score).all():
         raise ValueError("isotonic calibration score is nonfinite")
@@ -1501,6 +1537,22 @@ def fit_quantile_calibration(
     )
 
 
+def _validate_quantile_calibration(calibration: QuantileCalibration) -> None:
+    if (
+        type(calibration) is not QuantileCalibration
+        or not _finite_native_number(calibration.alpha)
+        or not 0.0 < calibration.alpha < 1.0
+        or type(calibration.training_rows) is not int
+        or calibration.training_rows < 100
+        or not _finite_native_number(calibration.additive_offset_bps)
+        or not _finite_native_number(calibration.empirical_training_coverage)
+        or not 0.0 <= calibration.empirical_training_coverage <= 1.0
+        or calibration.calibration_sha256
+        != canonical_json_sha256(_quantile_payload(calibration))
+    ):
+        raise ValueError("quantile calibration identity is invalid")
+
+
 def apply_quantile_calibration(
     calibration: QuantileCalibration,
     prediction_bps: np.ndarray,
@@ -1517,15 +1569,7 @@ def apply_quantile_calibration(
     Raises:
         ValueError: Calibration identity or prediction values differ.
     """
-    if (
-        not 0.0 < calibration.alpha < 1.0
-        or calibration.training_rows < 100
-        or not math.isfinite(calibration.additive_offset_bps)
-        or not 0.0 <= calibration.empirical_training_coverage <= 1.0
-        or calibration.calibration_sha256
-        != canonical_json_sha256(_quantile_payload(calibration))
-    ):
-        raise ValueError("quantile calibration identity is invalid")
+    _validate_quantile_calibration(calibration)
     prediction = np.asarray(prediction_bps, dtype=np.float64)
     if not np.isfinite(prediction).all():
         raise ValueError("quantile calibration prediction is nonfinite")
@@ -1540,41 +1584,33 @@ def _calibration_payload(calibration: PairedActionCalibration) -> dict[str, obje
 
 def _validate_calibration(calibration: PairedActionCalibration) -> None:
     if (
-        calibration.schema_version != PAIRED_ACTION_CALIBRATION_SCHEMA_VERSION
+        type(calibration) is not PairedActionCalibration
+        or calibration.schema_version != PAIRED_ACTION_CALIBRATION_SCHEMA_VERSION
+        or type(calibration.treatment_id) is not str
         or not calibration.treatment_id.strip()
         or calibration.view_ids != VIEW_IDS
+        or type(calibration.point) is not tuple
+        or type(calibration.lower_tail) is not tuple
         or len(calibration.point) != len(VIEW_IDS)
         or len(calibration.lower_tail) != len(VIEW_IDS)
-        or calibration.fit_start_ms >= calibration.fit_end_ms
-        or calibration.trading_authority
-        or calibration.profitability_claim
-        or calibration.calibration_sha256
-        != canonical_json_sha256(_calibration_payload(calibration))
+        or type(calibration.fit_start_ms) is not int
+        or type(calibration.fit_end_ms) is not int
+        or not 0
+        <= calibration.fit_start_ms
+        < calibration.fit_end_ms
+        <= np.iinfo(np.int64).max
+        or calibration.trading_authority is not False
+        or calibration.profitability_claim is not False
     ):
         raise ValueError("paired-action calibration contract is invalid")
     for point in calibration.point:
-        if (
-            not point.upper_score_bounds
-            or len(point.upper_score_bounds) != len(point.calibrated_values_bps)
-            or point.training_rows < 100
-            or not np.isfinite(point.upper_score_bounds).all()
-            or not np.isfinite(point.calibrated_values_bps).all()
-            or np.any(np.diff(point.upper_score_bounds) <= 0.0)
-            or np.any(np.diff(point.calibrated_values_bps) < 0.0)
-            or point.calibration_sha256
-            != canonical_json_sha256(_isotonic_payload(point))
-        ):
-            raise ValueError("paired-action point calibration is invalid")
+        _validate_isotonic_calibration(point)
     for quantile in calibration.lower_tail:
-        if (
-            not 0.0 < quantile.alpha < 1.0
-            or quantile.training_rows < 100
-            or not math.isfinite(quantile.additive_offset_bps)
-            or not 0.0 <= quantile.empirical_training_coverage <= 1.0
-            or quantile.calibration_sha256
-            != canonical_json_sha256(_quantile_payload(quantile))
-        ):
-            raise ValueError("paired-action quantile calibration is invalid")
+        _validate_quantile_calibration(quantile)
+    if calibration.calibration_sha256 != canonical_json_sha256(
+        _calibration_payload(calibration)
+    ):
+        raise ValueError("paired-action calibration contract is invalid")
 
 
 def fit_paired_action_calibration(
@@ -1749,24 +1785,48 @@ def load_paired_action_calibration(path: str | Path) -> PairedActionCalibration:
     source = Path(path)
     if not source.is_file() or source.stat().st_size > _MAX_ARTIFACT_BYTES:
         raise ValueError("paired-action calibration artifact is missing or oversized")
-    payload = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError("paired-action calibration artifact must be an object")
-    payload["view_ids"] = tuple(payload["view_ids"])
-    payload["point"] = tuple(
-        IsotonicCalibration(
-            **{
-                **value,
-                "upper_score_bounds": tuple(value["upper_score_bounds"]),
-                "calibrated_values_bps": tuple(value["calibrated_values_bps"]),
-            }
+    try:
+        payload = decode_strict_json(source.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or set(payload) != {
+            field.name for field in fields(PairedActionCalibration)
+        }:
+            raise ValueError("paired-action calibration artifact fields drifted")
+        for name in ("view_ids", "point", "lower_tail"):
+            if type(payload[name]) is not list:
+                raise ValueError("paired-action calibration artifact fields drifted")
+        payload["view_ids"] = tuple(payload["view_ids"])
+        points = []
+        for value in payload["point"]:
+            if (
+                type(value) is not dict
+                or set(value) != {field.name for field in fields(IsotonicCalibration)}
+                or type(value["upper_score_bounds"]) is not list
+                or type(value["calibrated_values_bps"]) is not list
+            ):
+                raise ValueError("paired-action calibration artifact fields drifted")
+            points.append(
+                IsotonicCalibration(
+                    **{
+                        **value,
+                        "upper_score_bounds": tuple(value["upper_score_bounds"]),
+                        "calibrated_values_bps": tuple(value["calibrated_values_bps"]),
+                    }
+                )
+            )
+        payload["point"] = tuple(points)
+        payload["lower_tail"] = tuple(
+            QuantileCalibration(**value) for value in payload["lower_tail"]
         )
-        for value in payload["point"]
-    )
-    payload["lower_tail"] = tuple(
-        QuantileCalibration(**value) for value in payload["lower_tail"]
-    )
-    calibration = PairedActionCalibration(**payload)
+        calibration = PairedActionCalibration(**payload)
+    except (
+        OSError,
+        UnicodeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        RecursionError,
+    ) as exc:
+        raise ValueError("paired-action calibration artifact fields drifted") from exc
     _validate_calibration(calibration)
     return calibration
 

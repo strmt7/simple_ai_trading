@@ -11299,3 +11299,24 @@ All 22 changed executable application lines had coverage, and all
 | Wheel built from source distribution | `cb9ddb469e5bf9a4eaa1e231aa8c5ba618435c34c15afb31f38f015a39117f2f` |
 | Synthetic CPU panel, model and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
 | Synthetic role-bounded calibration timing and memory comparison | `3662777da37f1034896c27ed9056099008d4826548cfdb07a707169be57adfc4` |
+
+## Unify paired action calibration admission and local artifact reload
+
+Unify standalone and paired isotonic and quantile validation, enforcing native fit counts, finite ordered blocks, exact chronological bounds and explicit non-authority fields. Strict JSON decoding and exact artifact field admission reject malformed local evidence before the calibration is usable. The ordinary CPU model, OOF and calibration panel retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
+The prior source failed 17 of 18 selected regressions. Source passed
+all 141 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+All 33 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `334483e925b658e2ea7e3372242c283f287451146ee8500e20eeccbf571d43b5` |
+| Locked base JUnit | `fa8b5a6542dd9f6e796f1fa1a531c708605a33d90c58a14f718f556983a5eebd` |
+| Installed base wheel JUnit | `3899dd3589d30cad85c85533eb634a75e859268ad2618e960c89762cd6d3d0cb` |
+| Prior-source regression JUnit | `760ba6a7ce4ecfebcc070aa306285a29289cf44a9db860e7bcd924f783f265ef` |
+| Source distribution | `522ef19e205e49340e0c252e9fd2ea8e964854a1e21e27248a1556a22fa71c0e` |
+| Wheel built from source distribution | `f4fc6bca6684638945da4c58af2d56504aaf21008dd203b2f5b83577d03e14b5` |
+| Synthetic CPU calibration validation parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |

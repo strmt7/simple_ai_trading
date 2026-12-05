@@ -984,6 +984,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bound paired action calibration to admitted native rows and finite peers.** Use exact native clocks, boolean fit masks and real numerical tensors, and validate every admitted peer before taking a median. Convert and aggregate only fit-role rows while preserving unselected missing predictions. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0. In six interleaved synthetic software-only samples on 50,000 generated timestamps with 2,000 selected fit timestamps, calibration digest 918575cdb854f3885983240a1753dbacb95f1bbceb3994e41ba3ae75f76a7b94 is unchanged; traced allocation peak falls from 48,620,015 to 2,040,197 bytes and median wall time from 234.523 to 47.665 ms. The timings were measured under concurrent CPU test load and are not isolated host benchmarks.
 
+**Unify paired action calibration admission and local artifact reload.** Unify standalone and paired isotonic and quantile validation, enforcing native fit counts, finite ordered blocks, exact chronological bounds and explicit non-authority fields. Strict JSON decoding and exact artifact field admission reject malformed local evidence before the calibration is usable. The ordinary CPU model, OOF and calibration panel retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

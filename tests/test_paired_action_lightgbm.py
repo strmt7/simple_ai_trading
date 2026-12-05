@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from dataclasses import replace
 
@@ -7,6 +8,7 @@ import numpy as np
 import pytest
 
 from simple_ai_trading.cross_asset_cost_data import MINUTE_MS, SYMBOLS
+from simple_ai_trading.json_contract import canonical_json_sha256
 from simple_ai_trading.paired_action_lightgbm import (
     ACTION_NAMES,
     CENTERED_SIGNED_FEATURES,
@@ -18,6 +20,8 @@ from simple_ai_trading.paired_action_lightgbm import (
     _row_mask,
     action_conditioned_feature_names,
     apply_paired_action_calibration,
+    apply_isotonic_calibration,
+    apply_quantile_calibration,
     build_monthly_outer_folds,
     build_paired_action_panel,
     embargoed_interval_mask,
@@ -365,6 +369,100 @@ def test_paired_calibration_rejects_invalid_peer_before_median(value) -> None:
         apply_paired_action_calibration(
             calibration, kwargs["point_predictions_bps"], kwargs["q20_predictions_bps"]
         )
+
+
+def _with_calibration_digest(value):
+    payload = value.asdict()
+    payload.pop("calibration_sha256")
+    return replace(value, calibration_sha256=canonical_json_sha256(payload))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("training_rows", 600.0),
+        ("upper_score_bounds", (2.0, 1.0)),
+        ("calibrated_values_bps", (2.0, 1.0)),
+        ("upper_score_bounds", (False, True)),
+    ],
+)
+def test_paired_isotonic_contract_rejects_invalid_native_blocks(field, value) -> None:
+    point = fit_paired_action_calibration(**_calibration_source()).point[0]
+    point = replace(
+        point, upper_score_bounds=(1.0, 2.0), calibrated_values_bps=(1.0, 2.0)
+    )
+    invalid = _with_calibration_digest(replace(point, **{field: value}))
+    with pytest.raises(ValueError, match="isotonic calibration identity"):
+        apply_isotonic_calibration(invalid, np.array([1.5]))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("training_rows", 600.0),
+        ("additive_offset_bps", False),
+        ("empirical_training_coverage", True),
+    ],
+)
+def test_paired_quantile_contract_rejects_invalid_native_fields(field, value) -> None:
+    quantile = fit_paired_action_calibration(**_calibration_source()).lower_tail[0]
+    invalid = _with_calibration_digest(replace(quantile, **{field: value}))
+    with pytest.raises(ValueError, match="quantile calibration identity"):
+        apply_quantile_calibration(invalid, np.array([1.5]))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("trading_authority", 0),
+        ("profitability_claim", 0),
+        ("fit_start_ms", 0.0),
+        ("fit_end_ms", 2**63),
+    ],
+)
+def test_paired_calibration_requires_exact_local_evidence_fields(
+    field, value, tmp_path
+) -> None:
+    calibration = fit_paired_action_calibration(**_calibration_source())
+    invalid = _with_calibration_digest(replace(calibration, **{field: value}))
+    with pytest.raises(ValueError, match="calibration contract"):
+        save_paired_action_calibration(tmp_path / "invalid.json", invalid)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"unknown": None},
+        {"view_ids": "invalid"},
+        {"point": [None]},
+        {"lower_tail": [None]},
+        {"point": [{"upper_score_bounds": []}]},
+    ],
+)
+def test_paired_calibration_loader_rejects_malformed_payloads(change, tmp_path) -> None:
+    calibration = fit_paired_action_calibration(**_calibration_source())
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(calibration.asdict() | change), encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact fields drifted"):
+        load_paired_action_calibration(path)
+
+
+def test_paired_calibration_rejects_changed_outer_digest(tmp_path) -> None:
+    calibration = fit_paired_action_calibration(**_calibration_source())
+    invalid = replace(calibration, calibration_sha256="0" * 64)
+    with pytest.raises(ValueError, match="calibration contract"):
+        save_paired_action_calibration(tmp_path / "invalid.json", invalid)
+
+
+def test_paired_calibration_loader_normalizes_invalid_json_and_missing_path(
+    tmp_path,
+) -> None:
+    path = tmp_path / "invalid.json"
+    with pytest.raises(ValueError, match="missing or oversized"):
+        load_paired_action_calibration(path)
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact fields drifted"):
+        load_paired_action_calibration(path)
 
 
 def test_calibration_reloads_and_decisions_apply_all_gates(tmp_path: Path) -> None:
