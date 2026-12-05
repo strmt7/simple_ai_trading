@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `b98b5dd2` passed 16,089 CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,031 paths. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-temporal-scaler-and-barrier-source-admission) |
-| Hosted Linux | `392f90ff` passed 16,100 tests with 99 skips, the same eight original-input failures and zero errors. All 21 changed executable lines had coverage. The newer `b98b5dd2` job is still running. | Restore exact historical inputs; retain every failed case. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47550295371/job/145768195190) · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47550295371/artifacts/15947436852) |
+| Local Linux | `b6fbcebc` passed 16,133 CPU cases with 80 skips, eight original-input failures, two architecture guard regressions and zero errors across 1,032 paths. | Correct the exact neutral-helper dependency guards, repeat the CPU checkpoint, and restore the four original source objects and shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-canonical-source-and-funding-bound-admission) |
+| Hosted Linux | `b98b5dd2` passed 16,122 tests with 99 skips, eight original-input failures and zero errors; all 62 changed executable lines had coverage. The newer `b6fbcebc` Linux job was still running. | Restore exact historical inputs; retain every failed case. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47553221525/job/145777403830) · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47553221525/artifacts/15947953427) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `b98b5dd2` passed the hosted native UI and recovery job and locked Python 3.14 wheel smoke. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47553221525/job/145777404063) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47553221525/job/145777404360) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b98b5dd2`. On `b98b5dd2`, all 2,259 tracked Python files compiled without errors; 637 application modules have 2,561 direct local edges and no unresolved imports or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b98b5dd24826096c1c080dd0f701ad8efab066ab) |
+| Native Windows | `b98b5dd2` passed native UI/recovery; `b6fbcebc` failed one neutral JSON helper dependency guard but passed locked Python 3.14 wheel smoke. | Correct the explicit architecture guard and qualify the intended package on a physical desktop. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47556368803/job/145787410718) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47556368803/job/145787410990) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `b6fbcebc`. All 2,262 tracked Python files compiled without errors; 639 application modules have 2,579 direct local edges and no unresolved imports or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=b6fbcebc22085cdb227302bda1a38d826bfa4c62) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -80,9 +80,9 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,259 tracked Python files and
-1,121,575 lines at `b98b5dd2`. Its top-level application import inventory
-found 637 modules and 2,561 dependency edges, with zero unresolved local
+Locked Python 3.11.18 compiled all 2,262 tracked Python files and
+1,122,463 lines at `b6fbcebc`. Its top-level application import inventory
+found 639 modules and 2,579 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -97,12 +97,12 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `b98b5dd2` documentation inventory found 5,076 publicly named module
-functions and direct methods of public top-level classes across 629
-application modules. Of these, 2,843 had no docstring, 2,487 accepted
-arguments without an `Args` section and 3,653 annotated a value result
-without `Returns` or `Yields`. The maintained contract check covers 288
-interfaces across 35 causal model and dependency modules with scoped
+The `b6fbcebc` documentation inventory found 5,079 publicly named module
+functions and direct methods of public top-level classes across 630
+application modules. Of these, 2,828 had no docstring, 2,476 accepted
+arguments without an `Args` section and 3,631 annotated a value result
+without `Returns` or `Yields`. The maintained contract check covers 318
+interfaces across 41 causal model and dependency modules with scoped
 named public interfaces. In each remaining subsystem, inspect the actual input units,
 persistence and error behavior before documenting the interface.
 [Function contract standard](../CONTRIBUTING.md#function-contract-example)
@@ -121,15 +121,13 @@ maintained in the [release acceptance checkpoints](RELEASE_ACCEPTANCE_CHECKPOINT
 This keeps the current status and sequence visible without losing any
 qualified contract or review link.
 
-The latest temporal wave qualifies exact training scalers, source-bound
-fixed replay events, barrier event-time targets and multiclass calibration.
-The last candidate passed 50 source cases and 35 locked and installed base
-cases, without failures, skips or errors; all 637 packaged application
-modules matched. The optional temporal model is verified by exact installed
-bytes, with independent CPU source tests. These are synthetic software
-checks, not economic or hardware acceptance.
+The latest source wave consolidates exact JSON and array identities,
+native payoff grids, and outward funding cash bound storage. Its complete
+CPU verification exposed two architecture guard expectations that predated
+the shared neutral JSON dependency. Keep explicit venue-isolation tests,
+verify the neutral helper has no local dependencies, and repeat the
+full checkpoint; do not weaken venue authority or substitute inputs.
 [Candidate verification](RELEASE_ACCEPTANCE_CHECKPOINTS.md)
-· [Temporal replay evidence](review/2026-12-02/runtime-architecture/review.md#bind-fixed-barrier-replay-to-the-retained-source-outcome)
 
 ## 1. Maintain useful feedback
 

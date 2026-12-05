@@ -1484,3 +1484,36 @@ verification was recorded. No historical input was substituted.
 | Combined JUnit | `1881b45789102a56026cb0e1f4917b80287df7f95504568f1fba5bd07c5bd134` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `803438a0aaa2f1d1619ad2770b48d8f359cd979278a0fd3126c1a797ca3082b9` |
+
+## CPU verification after canonical source and funding-bound admission
+
+Source Python 3.13 at
+`b6fbcebc22085cdb227302bda1a38d826bfa4c62`
+completed 16,223 cases across 1,032 selected paths and ten groups:
+16,133 passed, 80 skipped, ten failed and zero errors. The eight
+original failed-case identities are retained; two additional
+architecture assertions expect the old import boundaries.
+
+- `test_polymarket_authority_modules_keep_venue_boundaries_independent`
+- `test_live_polymarket_local_import_graph_is_explicitly_isolated`
+
+Keep both guards and amend only the explicit neutral JSON helper
+dependency. Its imports must remain independent of venue, account
+and model state. Repeat the complete CPU checkpoint after correction.
+The new array contract test path is included; no historical input
+was substituted.
+
+The previous `b98b5dd2` hosted Linux job passed 16,122 cases, skipped
+99 and failed exactly the original eight, with no errors and 100%
+coverage of 62 changed executable lines. The `b6fbcebc` locked wheel
+and static jobs passed; Windows failed the first architecture guard.
+
+[Previous hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47553221525/job/145777403830)
+· [Current native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47556368803/job/145787410718)
+· [Current locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47556368803/job/145787410990)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `1e44bbb463064329c7d3c7021ea1f175196c8a6e64364e9fa292521e9226ca7b` |
+| Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled regression receipt | `1bcf8c0ddff1897bd98bb54123e78779d5ccd9411568b13f3fcaea1bfef7c830` |
