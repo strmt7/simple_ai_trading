@@ -5529,3 +5529,105 @@ missing return or yield sections.
 | Ordered Python source manifest | `78d10d223e3d098fca97d3126fe68de34b2aa249a0be516b17abea756a4fea7a` |
 | Ordered eager local import edges | `a4b4bc73ab51b0c40b2f085534536746ff18ca8a3bda795c7d6b6da6a0d11dd4` |
 | Public function and method documentation inventory | `3c09bccc62e13c183d17d436dc0270246d0c5556a230212c324046538a45e31b` |
+
+## Render one local operator profile with bounded artifact previews
+
+The installed report command can render its dashboard and missing-file
+readiness section without the numerical or transport handlers. Read the
+runtime and strategy settings once and pass those exact objects to both
+sections. An unavailable saved configuration blocks the report instead
+of rendering invented defaults. Explicit account and online options
+retain their existing adapters; no account is read by the default local
+route. Determine account-read availability from the account section's
+own observations before wrapping its text, not from arbitrary text
+elsewhere in the report.
+
+Order equal modification times by stable filenames and read only the
+three visible local artifact previews. The display budget admits at
+most 4 MiB of UTF-8 JSON per preview, with an additional byte used only
+to identify an oversized file. The
+[Python buffered read contract](https://docs.python.org/3.11/library/io.html#io.BufferedIOBase.read)
+specifies an upper byte count for each read. A larger report remains
+listed with an explicit omitted-preview marker; its full original file
+is neither modified nor treated as invalid. A preview is not a model or
+economic acceptance decision.
+
+Five fresh CPU processes per revision rendered identical local output
+without doctor. Median CPU time declined from 1,299.524 to 93.572 ms,
+and loaded modules from 1,769 to 193. The candidate did not import the
+general CLI or NumPy.
+
+## Cache only immutable advanced feature compatibility contracts
+
+The saved model compatibility resolver now retains bounded pure results:
+up to 32 ordered feature selections for the default objective contracts
+and 128 exact saved-signature and feature-selection pairs. These values
+contain frozen configurations, not model parameters, candles, account
+observations or operator state. Preserve the earlier parsing contract
+for custom and unsupported signatures. The
+[Python LRU contract](https://docs.python.org/3.11/library/functools.html#functools.lru_cache)
+defines bounded, coherent caching of hashable function arguments.
+
+Verify default, custom, unknown and distinct-feature selections against
+the uncached parser. Check the frozen result and eviction bound. Five
+fresh CPU processes per revision repeatedly resolved the same three
+synthetic signatures 1,000 times. Exact objective and canonical
+signature results matched. Median lookup time declined from 110.002
+to 0.784 ms for the 3,000 resolutions; this measures contract lookup,
+not model inference or training.
+
+## Keep market universe observations exact and separately available
+
+The standalone universe command validates the explicit symbol selection,
+quote scope and market before transport construction. It owns the
+public client session and closes it on both successful and failed
+observations. An empty exchange listing is one observed empty listing,
+not permission to request a different snapshot per symbol.
+
+The current [Binance Spot REST market documentation](https://developers.binance.com/en/docs/catalog/core-trading-spot-trading/api/rest-api/market)
+defines 24-hour quote volume in quote-asset units and trade count as an
+integer in the 64-bit range. The shared native integer parser preserves
+that count without a float round trip. Invalid present counts or quote
+volumes fail eligibility even when configured numeric thresholds are zero.
+An invalid observation is not a measured zero; strict JSON uses null
+for unavailable metrics. Preserve an observed ticker when the separate
+book observation fails. Validate ranking scan bounds so the requested
+scope covers selected symbols. Reuse one typed amount observation in
+the relative threshold and ranking passes.
+
+The previous implementation failed all 26 selected dashboard and
+universe regressions. Tests use disposable local reports, fake market
+clients and fixed observations; no public provider or signed account
+was accessed. The existing optimization evidence reader retains its
+shared exact integer adapter and its existing source population.
+
+## Local report and universe candidate verification
+
+Source Python 3.13 passed 960 of 961 selected cases. Locked Python
+3.11 and the installed Python 3.14 wheel each passed 959 cases;
+the only skips were the unavailable DirectML and optional Torch
+cases. No accelerator qualification was performed. All 225
+measured changed executable application lines had coverage.
+The rebuilt wheel matched all 629 source-distribution application
+modules. Verify the eight changed application modules against
+their actual installed bytes and the final selected test inputs.
+
+Locked Python 3.11.18 compiled all 2,231 tracked Python files at
+`52860a1e`, containing 1,100,403 lines. The 626 application modules
+and 2,488 eager local import edges had zero unresolved targets and
+zero cycles. The public contract inventory counted 5,041
+functions and methods across 619 modules: 3,083 missing docstrings,
+2,758 missing argument sections and 4,020 missing result sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `057e279edc28d63a62567edf457fa2c744566167b0291147251c948efc6c5e78` |
+| Locked JUnit | `0391e28676c8c73ddab7ad55b429ad3e55093121f0865b7d6d93c47cf75ac247` |
+| Installed wheel JUnit | `4bb4c491baa1f440b4d90b7f8ee8c2ba883a9f9608b65dae9faa7db04ee7f6d8` |
+| Source distribution | `e96399675cc13c0829e6070f637f600a0ab9e243c6b2479304e5bd592f963bc9` |
+| Wheel built from source distribution | `6eace4ee916b87c9106835b4a68ed6fc0823a79842b9b079687c14721a07287a` |
+| Original-revision regression JUnit | `b4a9a6cb9977cfb812e36c6ef5377e51cf54d33be662edfa03cebb3a93b2c8db` |
+| Local report and compatibility cache comparison | `9b1cc3f4d2cdef48263e69869de509ce5e80f79083f5b411202cf82778000578` |
+| Ordered Python source manifest | `439414dc598adddc2fd3bffe6d273ced0a3e215b17bc3afd214fa3a67451677f` |
+| Ordered eager local import edges | `97af7bbb50bf494083a59e66e33a855ad09fe12342bdce14895d82a83b104c03` |
+| Public function and method documentation inventory | `4291019a935a9643f441586cd00231ece28d6bb9194fe69d0ee89f26510b473d` |

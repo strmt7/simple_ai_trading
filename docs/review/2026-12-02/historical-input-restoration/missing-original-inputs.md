@@ -1076,3 +1076,36 @@ the hosted locked wheel detected. Both pass in the corrected
 | Combined JUnit | `c35ce14ceeb098d2d1ffa02b290339de4489b3303fa9eec92103fb414ebb4ef7` |
 | Original eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt with both new fixture identities | `f511cb25139de334713e9b0c734ee4b00f95d3acbc995441051e7729e32e8fbe` |
+
+## Hosted archive planning checkpoint
+
+Hosted Python 3.12 at `0e375ba3` passed 13,068 tests with
+99 skips, eight failures and zero errors. The exact failure digest
+matches the historical-input set. All 387 measured changed
+executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/job/145600405150)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47496406633/artifacts/15924592077)
+(`3df991d54b1a6d7cce8447cb1c2a51019d3a184927741abfbeea11362e989207`)
+
+At `52860a1e`, both the hosted native Windows and locked Python
+3.14 wheel jobs passed, including the corrected conversion
+diagnostics. The local candidate also passed both fixtures.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/job/145613767009)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/job/145613767410)
+
+## CPU verification after doctor and saved model evidence qualification
+
+Source Python 3.13 at
+`52860a1e36cb4284c98067225b2271204cced254`
+completed 13,287 cases across 1,014 test paths and nine groups.
+There were 13,199 passes, 80 skips, exactly the eight original-input
+failures and zero errors. Both stale conversion fixtures passed.
+The selected path set differs from the `0e375ba3` checkpoint only
+by the new readiness CLI test file; the path order and group
+partition were recomputed. The failed-case identities match exactly.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `fcd265bb7b59a862b56473158b67d46337776540db9f0766dd1e99a702c3c8a4` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `f3de0ce9b118be4d8f0502f025b150e335d109e2bf90346b6bd89c9ce5b6ba4a` |

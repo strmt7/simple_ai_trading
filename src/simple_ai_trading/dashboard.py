@@ -6,10 +6,12 @@ import json
 import textwrap
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_ISREG
 from typing import Any
 
 
 DASHBOARD_ARTIFACT_LIMIT = 3
+MAX_ARTIFACT_PREVIEW_BYTES = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,34 @@ def render_dashboard(snapshot: DashboardSnapshot, *, width: int = 72) -> str:
     return "\n\n".join(sections)
 
 
+def recent_artifacts(*, base_dir: Path = Path("data"), limit: int = 8) -> list[Path]:
+    """List recently modified JSON artifacts from one metadata observation each.
+
+    Args:
+        base_dir: Directory containing the local reports.
+        limit: Maximum number of paths to return.
+
+    Returns:
+        Regular JSON files in newest-first modification order, with stable
+        filename ordering for equal modification times. Unreadable entries
+        are skipped and nonpositive limits return an empty list.
+    """
+    if limit <= 0:
+        return []
+    artifacts: list[tuple[int, Path]] = []
+    for path in base_dir.glob("*.json"):
+        try:
+            metadata = path.stat()
+        except OSError:
+            continue
+        if S_ISREG(metadata.st_mode):
+            artifacts.append((metadata.st_mtime_ns, path))
+    artifacts.sort(
+        key=lambda entry: (-entry[0], entry[1].name.casefold(), entry[1].name)
+    )
+    return [path for _, path in artifacts[:limit]]
+
+
 def load_artifact_preview(path: Path) -> str:
     """Read the local report fields shown in an artifact list.
 
@@ -109,10 +139,15 @@ def load_artifact_preview(path: Path) -> str:
         path: Local UTF-8 JSON report, optionally beginning with a byte order mark.
 
     Returns:
-        A formatted report summary or an unreadable or invalid-shape marker.
+        A formatted report summary, an unreadable or invalid-shape marker,
+        or an explicit omitted-preview marker for a file beyond the display budget.
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        with path.open("rb") as stream:
+            document = stream.read(MAX_ARTIFACT_PREVIEW_BYTES + 1)
+        if len(document) > MAX_ARTIFACT_PREVIEW_BYTES:
+            return f"{path.name} [preview exceeds {MAX_ARTIFACT_PREVIEW_BYTES} bytes]"
+        payload = json.loads(document.decode("utf-8-sig"))
     except (OSError, RecursionError, TypeError, ValueError):
         return f"{path.name} [unreadable]"
     if not isinstance(payload, dict):

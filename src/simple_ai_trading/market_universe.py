@@ -3,25 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
+from fractions import Fraction
 from typing import Iterable, Mapping
 
 from .api import BinanceAPIError, BinanceClient
 from .assets import (
     DEFAULT_QUOTE_ASSET,
-    DEFAULT_SYMBOL,
     is_supported_major_symbol,
-    normalize_symbol,
-    normalize_symbols,
 )
 from .execution_simulation import SymbolExecutionProfile
-from .market_data import parse_market_amount
+from .market_data import parse_market_amount, parse_market_integer
 from .types import StrategyConfig
+from .universe_contract import normalize_universe_quote, normalize_universe_symbols
 
 _DANGEROUS_SUFFIXES = ("UP", "DOWN", "BULL", "BEAR")
 _AUTO_VOLUME_FLOOR_USDC = 10_000_000.0
 _AUTO_TRADE_COUNT_FLOOR = 5_000
 _AUTO_RELATIVE_VOLUME_FRACTION = 0.35
-_AUTO_RELATIVE_TRADE_FRACTION = 0.25
+_AUTO_RELATIVE_TRADE_FRACTION = Fraction(1, 4)
 _AUTO_MIN_LIQUIDITY_SCORE = 0.70
 _PEGGED_PRICE_MIN = 0.98
 _PEGGED_PRICE_MAX = 1.02
@@ -48,9 +48,35 @@ class MarketEligibility:
     reasons: tuple[str, ...]
 
     def asdict(self) -> dict[str, object]:
-        return asdict(self)
+        """Serialize measured eligibility without nonstandard JSON numbers.
+
+        Returns:
+            Market identity, observed amounts, gate reasons and finite
+            metrics. Unavailable observations are represented by None.
+        """
+        payload = asdict(self)
+        if "invalid_quote_volume" in self.reasons or not math.isfinite(
+            self.quote_volume
+        ):
+            payload["quote_volume"] = None
+        if "invalid_trade_count" in self.reasons:
+            payload["trade_count"] = None
+        if not math.isfinite(self.spread_bps):
+            payload["spread_bps"] = None
+        if not math.isfinite(self.liquidity_score):
+            payload["liquidity_score"] = None
+        return payload
 
     def execution_profile(self, *, latency_ms: int, liquidity_haircut: float) -> SymbolExecutionProfile:
+        """Project the observed liquidity into the execution simulator.
+
+        Args:
+            latency_ms: Added latency assumption in milliseconds.
+            liquidity_haircut: Fraction of observed liquidity admitted by simulation.
+
+        Returns:
+            Symbol execution profile carrying the original observations.
+        """
         return SymbolExecutionProfile(
             symbol=self.symbol,
             spread_bps=self.spread_bps,
@@ -72,13 +98,31 @@ class UniverseSelection:
 
     @property
     def allowed(self) -> bool:
+        """Whether the eligible universe satisfies the diversification gate.
+
+        Returns:
+            True when the required number of distinct eligible symbols is met.
+        """
         return len(self.eligible) >= self.min_required
 
     @property
     def symbols(self) -> tuple[str, ...]:
+        """List eligible symbols in their selected order.
+
+        Returns:
+            Native symbols admitted by the eligibility gate.
+        """
         return tuple(item.symbol for item in self.eligible)
 
     def execution_profiles(self, strategy: StrategyConfig) -> tuple[SymbolExecutionProfile, ...]:
+        """Build execution assumptions for each admitted symbol.
+
+        Args:
+            strategy: Latency and liquidity haircut policy.
+
+        Returns:
+            Profiles in the same order as the eligible universe.
+        """
         return tuple(
             item.execution_profile(
                 latency_ms=strategy.latency_buffer_ms,
@@ -88,6 +132,11 @@ class UniverseSelection:
         )
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the complete requested and rejected universe.
+
+        Returns:
+            Selection identities, measured eligibility and diversification result.
+        """
         return {
             "quote_asset": self.quote_asset,
             "requested": list(self.requested),
@@ -100,17 +149,56 @@ class UniverseSelection:
 
 def _safe_float(value: object, default: float = 0.0) -> float:
     try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError):
+        return parse_market_amount(value)
+    except ValueError:
         return default
-    return parsed if parsed == parsed and parsed not in {float("inf"), float("-inf")} else default
 
 
 def _safe_int(value: object, default: int = 0) -> int:
+    """Retain the shared legacy integer adapter without floating conversion.
+
+    Args:
+        value: Native integer or numeric text.
+        default: Fallback for an invalid observation.
+
+    Returns:
+        Exact storage-range integer or the supplied fallback.
+    """
     try:
-        return int(float(value))
-    except (TypeError, ValueError, OverflowError):
+        return parse_market_integer(value)
+    except ValueError:
         return default
+
+
+def _liquidity_amounts(
+    ticker: Mapping[str, object],
+) -> tuple[float, int, tuple[str, ...]]:
+    """Read exact volume and trade-count observations for liquidity gates.
+
+    Args:
+        ticker: Public 24-hour ticker carrying native quoteVolume and count.
+
+    Returns:
+        Finite nonnegative quote volume, exact nonnegative trade count and
+        explicit reason codes for unavailable amounts. Invalid fields use
+        zero only for internal threshold arithmetic.
+    """
+    reasons: list[str] = []
+    try:
+        volume = parse_market_amount(ticker.get("quoteVolume"))
+        if volume < 0:
+            raise ValueError("negative quote volume")
+    except ValueError:
+        volume = 0.0
+        reasons.append("invalid_quote_volume")
+    try:
+        count = parse_market_integer(ticker.get("count"), field="trade count")
+        if count < 0:
+            raise ValueError("negative trade count")
+    except ValueError:
+        count = 0
+        reasons.append("invalid_trade_count")
+    return volume, count, tuple(reasons)
 
 
 def _base_symbol(symbol: str, quote_asset: str) -> str:
@@ -126,9 +214,9 @@ def _looks_price_pegged(ticker: Mapping[str, object]) -> bool:
     last = _safe_float(ticker.get("lastPrice") or ticker.get("weightedAvgPrice"))
     high = _safe_float(ticker.get("highPrice"))
     low = _safe_float(ticker.get("lowPrice"))
-    if last <= 0.0 or high <= 0.0 or low <= 0.0:
+    if last <= 0.0 or high < low or low <= 0.0:
         return False
-    mid = (high + low) / 2.0
+    mid = low + (high - low) / 2.0
     if mid <= 0.0:
         return False
     range_bps = ((high - low) / mid) * 10_000.0
@@ -270,10 +358,11 @@ def assess_symbol_liquidity(
         Eligibility, observed measurements and reason codes for the symbol.
     """
 
-    normalized = normalize_symbol(symbol, default=DEFAULT_SYMBOL)
-    quote_asset = str(quote_asset or DEFAULT_QUOTE_ASSET).upper()
+    (normalized,) = normalize_universe_symbols((symbol,))
+    quote_asset = normalize_universe_quote(quote_asset)
     reasons: list[str] = []
-    exchange_symbols = exchange_symbols or _exchange_symbol_map(client)
+    if exchange_symbols is None:
+        exchange_symbols = _exchange_symbol_map(client)
     symbol_info = exchange_symbols.get(normalized)
     status = str(symbol_info.get("status") if symbol_info else "MISSING")
     if not symbol_info:
@@ -290,15 +379,18 @@ def assess_symbol_liquidity(
     quote_volume = 0.0
     trade_count = 0
     spread_bps = float("inf")
+    ticker_read = False
     try:
         ticker = client.get_ticker_24h(normalized)
-        book = client.get_book_ticker(normalized)
-        quote_volume = _safe_float(ticker.get("quoteVolume"))
-        trade_count = _safe_int(ticker.get("count"))
-        spread_bps = _spread_bps(book)
+        quote_volume, trade_count, amount_reasons = _liquidity_amounts(ticker)
+        reasons.extend(amount_reasons)
+        ticker_read = True
         if _looks_price_pegged(ticker):
             reasons.append("stable_or_pegged_pair_pattern")
+        spread_bps = _spread_bps(client.get_book_ticker(normalized))
     except BinanceAPIError as exc:
+        if not ticker_read:
+            reasons.extend(("invalid_quote_volume", "invalid_trade_count"))
         reasons.append(f"market_data_unavailable:{exc}")
 
     if quote_volume < strategy.min_quote_volume_usdc:
@@ -348,7 +440,8 @@ def select_tradeable_universe(
         The requested, eligible and rejected symbols with their measurements.
     """
 
-    requested = normalize_symbols(requested_symbols)
+    requested = normalize_universe_symbols(requested_symbols)
+    quote_asset = normalize_universe_quote(quote_asset)
     exchange_symbols = _exchange_symbol_map(client)
     assessed = [
         assess_symbol_liquidity(
@@ -386,14 +479,32 @@ def rank_high_liquidity_universe(
         strategy: Eligibility limits and minimum number of eligible symbols.
         quote_asset: Required asset in which each symbol is quoted.
         max_symbols: Maximum number of eligible symbols selected.
-        max_scan: Maximum eligible entries kept in the reported request scope.
+        max_scan: Maximum eligible entries kept in the reported request scope;
+            must be at least max_symbols.
 
     Returns:
         The ranked eligible symbols and rejection measurements.
+
+    Raises:
+        ValueError: The quote or selection bounds are invalid.
     """
 
-    quote_asset = str(quote_asset or DEFAULT_QUOTE_ASSET).upper()
+    quote_asset = normalize_universe_quote(quote_asset)
+    if (
+        type(max_symbols) is not int
+        or max_symbols <= 0
+        or type(max_scan) is not int
+        or max_scan < max_symbols
+    ):
+        raise ValueError(
+            "market universe scan must cover the positive selected symbol limit"
+        )
     exchange_symbols, tickers, books = _load_liquidity_observations(client)
+    amounts = {
+        symbol: _liquidity_amounts(ticker)
+        for symbol, ticker in tickers.items()
+        if symbol.endswith(quote_asset)
+    }
     measurements: list[tuple[float, int]] = []
     for symbol, symbol_info in exchange_symbols.items():
         if not symbol.endswith(quote_asset):
@@ -413,7 +524,9 @@ def rank_high_liquidity_universe(
         spread_bps = _spread_bps(books.get(symbol, {}))
         if spread_bps > strategy.max_spread_bps:
             continue
-        measurements.append((_safe_float(ticker.get("quoteVolume")), _safe_int(ticker.get("count"))))
+        volume, count, amount_reasons = amounts[symbol]
+        if not amount_reasons:
+            measurements.append((volume, count))
 
     thresholds = _automatic_thresholds(strategy, measurements)
     candidates: list[tuple[float, str, MarketEligibility]] = []
@@ -424,11 +537,10 @@ def rank_high_liquidity_universe(
         ticker = tickers.get(symbol)
         if ticker is None:
             continue
-        quote_volume = _safe_float(ticker.get("quoteVolume"))
-        trade_count = _safe_int(ticker.get("count"))
+        quote_volume, trade_count, amount_reasons = amounts[symbol]
         rank = quote_volume + (trade_count * 1000.0)
         status = str(symbol_info.get("status") if symbol_info else "MISSING")
-        reasons: list[str] = []
+        reasons: list[str] = list(amount_reasons)
         if status != "TRADING":
             reasons.append(f"status_{status.lower()}")
         if not is_supported_major_symbol(symbol, quote_asset):
@@ -468,12 +580,12 @@ def rank_high_liquidity_universe(
             rejected.append(item)
     candidates.sort(key=lambda entry: (entry[0], entry[2].liquidity_score), reverse=True)
     rejected.sort(key=lambda item: (item.quote_volume, item.trade_count), reverse=True)
-    selected = tuple(item for _rank, _symbol, item in candidates[: max(1, int(max_symbols))])
-    requested = tuple(item.symbol for _rank, _symbol, item in candidates[: max(1, int(max_scan))])
+    selected = tuple(item for _rank, _symbol, item in candidates[:max_symbols])
+    requested = tuple(item.symbol for _rank, _symbol, item in candidates[:max_scan])
     return UniverseSelection(
         quote_asset=quote_asset,
         requested=requested or tuple(item.symbol for item in selected),
         eligible=selected,
-        rejected=tuple(rejected[: max(0, int(max_scan))]),
-        min_required=max(1, min(strategy.min_diversified_assets, int(max_symbols))),
+        rejected=tuple(rejected[:max_scan]),
+        min_required=max(1, min(strategy.min_diversified_assets, max_symbols)),
     )

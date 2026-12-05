@@ -163,3 +163,154 @@ def test_auto_rank_uses_relative_liquidity_without_admitting_illiquid_pairs() ->
     assert "quote_volume_below_threshold" in rejected["ALTUSDC"].reasons
     assert "quote_volume_below_threshold" in rejected["MICROUSDC"].reasons
     assert "leveraged_or_inverse_token_pattern" in rejected["BADUPUSDC"].reasons
+
+
+@pytest.mark.parametrize(
+    ("field", "bad", "reason"),
+    [
+        ("quoteVolume", True, "invalid_quote_volume"),
+        ("quoteVolume", "nan", "invalid_quote_volume"),
+        ("quoteVolume", "-1", "invalid_quote_volume"),
+        ("count", True, "invalid_trade_count"),
+        ("count", "2.5", "invalid_trade_count"),
+        ("count", "-1", "invalid_trade_count"),
+        ("count", str(1 << 63), "invalid_trade_count"),
+        ("count", None, "invalid_trade_count"),
+    ],
+)
+def test_invalid_liquidity_amounts_cannot_pass_zero_thresholds(
+    monkeypatch, field, bad, reason
+) -> None:
+    import json
+
+    strategy = StrategyConfig(
+        min_quote_volume_usdc=0, min_trade_count_24h=0, min_liquidity_score=0
+    )
+    client = _Client()
+    ticker = {"quoteVolume": "200000000", "count": "300000"} | {field: bad}
+    monkeypatch.setattr(client, "get_ticker_24h", lambda _symbol: ticker)
+    result = assess_symbol_liquidity(client, "ETHUSDC", strategy)
+    assert not result.eligible
+    assert reason in result.reasons
+    payload = result.asdict()
+    assert payload["quote_volume" if field == "quoteVolume" else "trade_count"] is None
+    json.dumps(payload, allow_nan=False)
+
+    auto = _AutoRankClient()
+    tickers = auto.get_all_tickers_24h()
+    tickers[0][field] = bad
+    monkeypatch.setattr(auto, "get_all_tickers_24h", lambda: tickers)
+    ranked = rank_high_liquidity_universe(auto, strategy, max_symbols=3, max_scan=10)
+    assert "BTCUSDC" not in ranked.symbols
+    rejected = next(item for item in ranked.rejected if item.symbol == "BTCUSDC")
+    assert reason in rejected.reasons
+
+
+def test_liquidity_preserves_exact_trade_counts_above_float_precision(
+    monkeypatch,
+) -> None:
+    client = _Client()
+    value = 9_007_199_254_740_993
+    monkeypatch.setattr(
+        client,
+        "get_ticker_24h",
+        lambda _symbol: {"quoteVolume": "100000000", "count": str(value)},
+    )
+    result = assess_symbol_liquidity(client, "ETHUSDC", StrategyConfig())
+    assert result.trade_count == value
+    assert result.asdict()["trade_count"] == value
+
+
+def test_liquidity_preserves_observed_ticker_when_book_is_unavailable(
+    monkeypatch,
+) -> None:
+    import json
+
+    from simple_ai_trading.api import BinanceAPIError
+
+    client = _Client()
+
+    def missing(_symbol):
+        raise BinanceAPIError("book unavailable")
+
+    monkeypatch.setattr(client, "get_book_ticker", missing)
+    result = assess_symbol_liquidity(client, "ETHUSDC", StrategyConfig())
+    assert not result.eligible
+    assert result.quote_volume == 200_000_000
+    assert result.trade_count == 300_000
+    assert result.asdict()["spread_bps"] is None
+    assert any("market_data_unavailable" in reason for reason in result.reasons)
+    json.dumps(result.asdict(), allow_nan=False)
+
+
+def test_explicit_empty_listing_is_reused_for_all_requested_symbols(
+    monkeypatch,
+) -> None:
+    client = _Client()
+    calls = []
+
+    def empty():
+        calls.append("listing")
+        return {"symbols": []}
+
+    monkeypatch.setattr(client, "get_exchange_info", empty)
+    selection = select_tradeable_universe(
+        client, ["ETHUSDC", "BTCUSDC"], StrategyConfig()
+    )
+    assert calls == ["listing"]
+    assert not selection.allowed
+    assert all("missing_exchange_info" in item.reasons for item in selection.rejected)
+
+
+@pytest.mark.parametrize("symbols", [[], ["!"], ["ETHUSDC", "!"]])
+def test_universe_selection_rejects_invalid_scope_without_provider_reads(
+    monkeypatch, symbols
+) -> None:
+    client = _Client()
+
+    def unexpected():
+        raise AssertionError("invalid scope requested provider data")
+
+    monkeypatch.setattr(client, "get_exchange_info", unexpected)
+    with pytest.raises(ValueError, match="valid requested symbols"):
+        select_tradeable_universe(client, symbols, StrategyConfig())
+    with pytest.raises(ValueError, match="quote must be"):
+        select_tradeable_universe(
+            client, ["ETHUSDC"], StrategyConfig(), quote_asset="EUR"
+        )
+
+
+@pytest.mark.parametrize(
+    ("max_symbols", "max_scan"), [(0, 10), (True, 10), (3, 2), (3, 0)]
+)
+def test_rank_rejects_invalid_scan_before_provider_reads(
+    monkeypatch, max_symbols, max_scan
+) -> None:
+    client = _AutoRankClient()
+
+    def unexpected():
+        raise AssertionError("invalid scan requested provider data")
+
+    monkeypatch.setattr(client, "get_exchange_info", unexpected)
+    with pytest.raises(ValueError, match="scan must cover"):
+        rank_high_liquidity_universe(
+            client, StrategyConfig(), max_symbols=max_symbols, max_scan=max_scan
+        )
+
+
+def test_universe_serializes_unavailable_metrics_and_legacy_integer_adapter() -> None:
+    import json
+
+    from simple_ai_trading.market_universe import MarketEligibility, _safe_int
+
+    value = 9_007_199_254_740_993
+    assert _safe_int(str(value)) == value
+    assert _safe_int("2.5", default=-1) == -1
+    result = MarketEligibility(
+        "ETHUSDC", False, "TRADING", float("inf"), 0, float("inf"), float("nan"), ()
+    )
+    payload = result.asdict()
+    assert payload["quote_volume"] is None
+    assert payload["spread_bps"] is None
+    assert payload["liquidity_score"] is None
+    json.dumps(payload, allow_nan=False)

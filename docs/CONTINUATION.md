@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Local report and market universe](review/2026-12-02/runtime-architecture/review.md#render-one-local-operator-profile-with-bounded-artifact-previews)
+  shares one selected configuration, bounds artifact previews and retains
+  exact market observations. Compatibility caching retains only immutable
+  feature contracts.
 - [Local doctor and native saved metrics](review/2026-12-02/runtime-architecture/review.md#separate-local-doctor-from-numerical-execution-and-verify-compatible-rows)
   uses shared standard and advanced compatibility, strict local candle
   inputs and finite diagnostic evidence before reporting readiness.

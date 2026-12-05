@@ -2454,3 +2454,70 @@ raise SystemExit(main(sys.argv[3:]))
             "[fix] feature drift: no model-compatible feature rows available"
             in result.stdout
         )
+
+
+@pytest.mark.parametrize("doctor", [False, True])
+def test_report_reads_local_dashboard_without_numerical_or_transport_handlers(
+    tmp_path: Path, doctor: bool
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+for name in ("requests", "websockets", "simple_ai_trading.api"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+os.chdir(sys.argv[2])
+root = Path("data")
+root.mkdir()
+(root / "fixture.json").write_text('{"command":"backtest","symbol":"BTCUSDC"}', encoding="utf-8")
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (str(tmp_path), "report", "--doctor" if doctor else "--no-doctor"),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "fixture.json command=backtest symbol=BTCUSDC" in result.stdout
+    assert ("Readiness report (fix)" in result.stdout) is doctor
+
+
+def test_report_rejects_damaged_profile_without_numerical_handlers(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from simple_ai_trading.types import config_paths
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+path = config_paths()["runtime"]
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text("[]", encoding="utf-8")
+raise SystemExit(main(["report", "--no-doctor"]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "Local configuration is unavailable" in result.stderr
+
+
+@pytest.mark.parametrize("symbols", ["!", "ETHUSDC,!"])
+def test_universe_rejects_invalid_identity_without_transport_or_numerical_handlers(
+    tmp_path: Path, symbols: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+for name in ("simple_ai_trading.api", "requests", "simple_ai_trading.market_universe"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (str(tmp_path), "universe", "--symbols", symbols, "--json"),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "valid requested symbols" in result.stderr

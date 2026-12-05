@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 from pathlib import Path
 
 from .advanced_model import (
@@ -42,6 +43,48 @@ def strategy_feature_signature(
     )
 
 
+@lru_cache(maxsize=32)
+def _default_advanced_contracts(
+    enabled_features: tuple[str, ...],
+) -> tuple[tuple[str, AdvancedFeatureConfig, str], ...]:
+    """Compile the immutable default signatures for one ordered feature set.
+
+    Args:
+        enabled_features: Exact ordered base feature names.
+
+    Returns:
+        Objective name, frozen configuration and canonical signature tuples.
+    """
+    contracts = []
+    for objective_name in available_objectives():
+        config = default_config_for(objective_name, enabled_features)
+        contracts.append((objective_name, config, advanced_feature_signature(config)))
+    return tuple(contracts)
+
+
+@lru_cache(maxsize=128)
+def _resolve_advanced_signature(
+    signature: str, enabled_features: tuple[str, ...]
+) -> tuple[str, AdvancedFeatureConfig] | None:
+    """Resolve one exact saved signature against immutable feature contracts.
+
+    Args:
+        signature: Original saved artifact signature.
+        enabled_features: Exact ordered base feature names.
+
+    Returns:
+        Matching objective and frozen configuration, or None for an unknown
+        signature. The bounded cache retains no model, candle or account state.
+    """
+    for objective_name, config, expected in _default_advanced_contracts(
+        enabled_features
+    ):
+        if signature == expected:
+            return objective_name, config
+    config = advanced_config_from_signature(signature, enabled_features)
+    return ("custom", config) if config is not None else None
+
+
 def advanced_objective_for_model(
     model: TrainedModel, strategy: StrategyConfig
 ) -> tuple[str, AdvancedFeatureConfig] | None:
@@ -58,14 +101,9 @@ def advanced_objective_for_model(
     model_signature = getattr(model, "feature_signature", None)
     if not model_signature:
         return None
-    for objective_name in available_objectives():
-        feature_cfg = default_config_for(objective_name, strategy.enabled_features)
-        if advanced_feature_signature(feature_cfg) == str(model_signature):
-            return objective_name, feature_cfg
-    feature_cfg = advanced_config_from_signature(
-        str(model_signature), strategy.enabled_features
+    return _resolve_advanced_signature(
+        str(model_signature), tuple(strategy.enabled_features)
     )
-    return ("custom", feature_cfg) if feature_cfg is not None else None
 
 
 def load_standard_model(

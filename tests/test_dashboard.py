@@ -130,3 +130,48 @@ def test_artifact_preview_rejects_container_runtime_metadata(
 def test_dashboard_does_not_invent_environment(runtime, environment) -> None:
     snapshot = DashboardSnapshot(runtime, {}, [], [], [])
     assert f"environment={environment} " in render_dashboard(snapshot)
+
+
+def test_artifact_preview_has_exact_byte_budget_and_preserves_file(
+    tmp_path, monkeypatch
+) -> None:
+    from simple_ai_trading import dashboard
+
+    path = tmp_path / "large.json"
+    retained = b'{"command":"backtest","timestamp":123}'
+    path.write_bytes(retained)
+    monkeypatch.setattr(dashboard, "MAX_ARTIFACT_PREVIEW_BYTES", len(retained))
+    assert dashboard.load_artifact_preview(path).startswith(
+        "large.json command=backtest"
+    )
+    monkeypatch.setattr(dashboard, "MAX_ARTIFACT_PREVIEW_BYTES", len(retained) - 1)
+
+    def unexpected(_document):
+        raise AssertionError("oversized report entered the JSON decoder")
+
+    monkeypatch.setattr(dashboard, "json", SimpleNamespace(loads=unexpected))
+    assert (
+        dashboard.load_artifact_preview(path)
+        == f"large.json [preview exceeds {len(retained) - 1} bytes]"
+    )
+    assert path.read_bytes() == retained
+
+
+def test_recent_artifacts_orders_equal_times_and_handles_nonpositive_limits(
+    tmp_path,
+) -> None:
+    import os
+
+    from simple_ai_trading.dashboard import recent_artifacts
+
+    for name in ("z.json", "a.json", "B.json"):
+        path = tmp_path / name
+        path.write_text("{}", encoding="utf-8")
+        os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+    assert [path.name for path in recent_artifacts(base_dir=tmp_path)] == [
+        "a.json",
+        "B.json",
+        "z.json",
+    ]
+    assert recent_artifacts(base_dir=tmp_path, limit=0) == []
+    assert recent_artifacts(base_dir=tmp_path, limit=-1) == []

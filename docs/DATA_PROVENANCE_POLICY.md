@@ -508,6 +508,12 @@ for explicitly filtered inputs. Local doctor requires compatible rows
 and finite drift evidence before qualifying a saved model.
 [Strict input and doctor verification](review/2026-12-02/runtime-architecture/review.md#reject-silently-dropped-local-candle-rows-in-readiness-commands)
 
+Universe trade counts retain native exact integer precision. Invalid
+amounts fail eligibility and unavailable displayed metrics use JSON null,
+not an invented zero or infinity. Preserve available ticker evidence
+when the separate book observation fails.
+[Universe verification](review/2026-12-02/runtime-architecture/review.md#keep-market-universe-observations-exact-and-separately-available)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

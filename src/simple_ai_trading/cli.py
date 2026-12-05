@@ -15,7 +15,6 @@ from itertools import product
 import json
 import math
 import random
-from stat import S_ISREG
 import subprocess  # nosec B404
 import sqlite3
 import sys
@@ -127,7 +126,6 @@ from .config import (
     save_strategy,
 )
 from .dashboard import (
-    DASHBOARD_ARTIFACT_LIMIT,
     DashboardSnapshot,
     load_artifact_preview,
     render_dashboard,
@@ -1194,29 +1192,29 @@ async def _ui_edit_strategy_args(ui, cfg: StrategyConfig) -> argparse.Namespace:
 
 
 def _recent_artifacts(*, base_dir: Path = Path("data"), limit: int = 8) -> list[Path]:
-    """List recently modified JSON artifacts using one observation per file.
+    """List local JSON artifacts for the legacy operator menu.
 
     Args:
-        base_dir: Directory containing the local reports.
-        limit: Maximum number of paths to return.
+        base_dir: Directory containing local reports.
+        limit: Maximum number of paths.
 
     Returns:
-        Regular JSON files in newest-first modification order. An entry
-        that cannot be observed is skipped.
+        Regular reports in deterministic newest-first order.
     """
-    artifacts: list[tuple[int, Path]] = []
-    for path in base_dir.glob("*.json"):
-        try:
-            metadata = path.stat()
-        except OSError:
-            continue
-        if S_ISREG(metadata.st_mode):
-            artifacts.append((metadata.st_mtime_ns, path))
-    artifacts.sort(key=lambda entry: entry[0], reverse=True)
-    return [path for _, path in artifacts[:limit]]
+    from .dashboard import recent_artifacts
+
+    return recent_artifacts(base_dir=base_dir, limit=limit)
 
 
 def _artifact_summary(path: Path) -> str:
+    """Read a bounded preview of a local artifact.
+
+    Args:
+        path: Selected report file.
+
+    Returns:
+        Summary or an explicit unavailable-preview marker.
+    """
     return load_artifact_preview(path)
 
 
@@ -1240,16 +1238,33 @@ def _render_operator_report(
     model_path: str,
     width: int = 90,
 ) -> str:
-    sections = [
-        render_dashboard(_dashboard_snapshot(with_account=with_account), width=width)
-    ]
-    if doctor:
-        ok, lines = _readiness_report(
-            input_path=input_path, model_path=model_path, online=online
-        )
-        status = "ok" if ok else "fix"
-        sections.append("\n".join([f"Readiness report ({status})", *lines]))
-    return "\n\n".join(sections)
+    """Render a dashboard and readiness report using one saved profile.
+
+    Args:
+        with_account: Include the selected account overview.
+        doctor: Include readiness diagnostics.
+        online: Explicitly request connection diagnostics within readiness.
+        input_path: Local candles for readiness.
+        model_path: Local model for readiness.
+        width: Target terminal width.
+
+    Returns:
+        Human-readable operator report.
+    """
+    from .report_cli import build_operator_report
+
+    return build_operator_report(
+        load_runtime(strict=True),
+        load_strategy(strict=True),
+        with_account=with_account,
+        doctor=doctor,
+        online=online,
+        input_path=input_path,
+        model_path=model_path,
+        width=width,
+        snapshot_builder=_report_dashboard_for_profile,
+        readiness_builder=_report_readiness_for_profile,
+    ).text
 
 
 def _account_overview_lines(runtime) -> list[str]:  # skipcq: PY-R1000
@@ -1339,32 +1354,78 @@ def _show_account_overview() -> int:
     return 0
 
 
-def _dashboard_snapshot(*, with_account: bool) -> DashboardSnapshot:
-    """Read the operator dashboard's settings and visible artifact summaries.
+def _dashboard_snapshot(
+    *,
+    with_account: bool,
+    runtime: RuntimeConfig | None = None,
+    strategy: StrategyConfig | None = None,
+) -> DashboardSnapshot:
+    """Read dashboard settings and visible artifact summaries.
 
     Args:
         with_account: Include the current account overview when requested.
+        runtime: Optional already observed runtime profile.
+        strategy: Optional already observed strategy profile.
 
     Returns:
-        The local dashboard snapshot with up to the displayed number of artifacts.
+        Local dashboard with at most the displayed number of artifact previews.
     """
-    runtime = load_runtime()
-    strategy = load_strategy()
-    notes = [
-        "Operate the system from the interactive console actions and modal forms.",
-        "Use authenticated execution only on testnet and only after checking runtime state.",
-    ]
-    return DashboardSnapshot(
-        runtime=runtime.public_dict(),
-        strategy=strategy.asdict(),
-        artifacts=[
-            _artifact_summary(path)
-            for path in _recent_artifacts(limit=DASHBOARD_ARTIFACT_LIMIT)
-        ],
-        account_lines=_account_overview_lines(runtime)
-        if with_account
-        else ["Run Account balances after Connect to fetch balances."],
-        notes=notes,
+    from .report_cli import build_dashboard_snapshot
+
+    return build_dashboard_snapshot(
+        runtime if runtime is not None else load_runtime(),
+        strategy if strategy is not None else load_strategy(),
+        with_account=with_account,
+        artifact_loader=_recent_artifacts,
+        preview_loader=_artifact_summary,
+        account_loader=_account_overview_lines,
+    )
+
+
+def _report_dashboard_for_profile(
+    runtime: RuntimeConfig, strategy: StrategyConfig, *, with_account: bool
+) -> DashboardSnapshot:
+    """Bind the legacy dashboard adapters to an already observed profile.
+
+    Args:
+        runtime: Selected runtime settings.
+        strategy: Selected strategy settings.
+        with_account: Include account observations when requested.
+
+    Returns:
+        Dashboard snapshot for this exact profile.
+    """
+    return _dashboard_snapshot(
+        with_account=with_account, runtime=runtime, strategy=strategy
+    )
+
+
+def _report_readiness_for_profile(
+    runtime: RuntimeConfig,
+    strategy: StrategyConfig,
+    *,
+    input_path: str,
+    model_path: str,
+    online: bool,
+) -> tuple[bool, list[str]]:
+    """Bind the legacy readiness adapters to the dashboard's profile.
+
+    Args:
+        runtime: Selected runtime settings.
+        strategy: Selected strategy settings.
+        input_path: Local candle JSON.
+        model_path: Local saved model.
+        online: Explicitly request online diagnostics.
+
+    Returns:
+        Readiness result and ordered diagnostic lines.
+    """
+    return _readiness_report(
+        runtime=runtime,
+        strategy=strategy,
+        input_path=input_path,
+        model_path=model_path,
+        online=online,
     )
 
 
@@ -1426,7 +1487,12 @@ def _connection_status(runtime: RuntimeConfig | None = None) -> _ConnectionObser
 
 
 def _readiness_report(
-    *, input_path: str, model_path: str, online: bool = False
+    *,
+    input_path: str,
+    model_path: str,
+    online: bool = False,
+    runtime: RuntimeConfig | None = None,
+    strategy: StrategyConfig | None = None,
 ) -> tuple[bool, list[str]]:
     """Build local readiness through the legacy operator adapters.
 
@@ -1434,6 +1500,8 @@ def _readiness_report(
         input_path: Selected local candle JSON file.
         model_path: Selected standard or advanced model artifact.
         online: Explicitly request the existing connection check.
+        runtime: Optional already observed runtime profile.
+        strategy: Optional already observed strategy profile.
 
     Returns:
         Whether all required checks passed and ordered diagnostic lines.
@@ -1444,8 +1512,12 @@ def _readiness_report(
         input_path=input_path,
         model_path=model_path,
         online=online,
-        runtime_loader=lambda: load_runtime(strict=True),
-        strategy_loader=lambda: load_strategy(strict=True),
+        runtime_loader=lambda: (
+            runtime if runtime is not None else load_runtime(strict=True)
+        ),
+        strategy_loader=lambda: (
+            strategy if strategy is not None else load_strategy(strict=True)
+        ),
         candle_loader=lambda path, *, label: _load_rows_for_command(
             path, label=label, reject_invalid_rows=True
         ),
@@ -4247,64 +4319,43 @@ def command_reconcile(args: argparse.Namespace) -> int:
     )
 
 def command_universe(args: argparse.Namespace) -> int:
-    from .assets import normalize_symbols
-    from .market_universe import select_tradeable_universe
+    """Inspect the chosen market universe through the legacy client adapter.
 
-    runtime = load_runtime()
-    strategy = load_strategy()
-    requested = (
-        normalize_symbols(str(args.symbols).split(","))
-        if getattr(args, "symbols", None)
-        else tuple(runtime.symbols)
+    Args:
+        args: Parsed requested symbols and output format.
+
+    Returns:
+        Zero for an admitted universe, or two for invalid or blocked evidence.
+    """
+    from .market_universe_cli import command_universe as universe
+
+    return universe(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        client_factory=_build_client,
     )
-    try:
-        selection = select_tradeable_universe(
-            _build_client(runtime),
-            requested,
-            strategy,
-            quote_asset=runtime.quote_asset,
-        )
-    except BinanceAPIError as exc:
-        print(f"universe selection failed: {exc}", file=sys.stderr)
-        return 2
-    if getattr(args, "json", False):
-        print(json.dumps(selection.asdict(), indent=2))
-    else:
-        print(
-            f"universe quote={selection.quote_asset} allowed={selection.allowed} "
-            f"eligible={len(selection.eligible)}/{len(selection.requested)} min_required={selection.min_required}"
-        )
-        for item in selection.eligible:
-            print(
-                f"ok {item.symbol}: volume={item.quote_volume:.0f} trades={item.trade_count} "
-                f"spread={item.spread_bps:.2f}bps score={item.liquidity_score:.2f}"
-            )
-        for item in selection.rejected:
-            print(
-                f"reject {item.symbol}: volume={item.quote_volume:.0f} trades={item.trade_count} "
-                f"spread={item.spread_bps:.2f}bps score={item.liquidity_score:.2f} "
-                f"reasons={','.join(item.reasons)}"
-            )
-    return 0 if selection.allowed else 2
 
 
 def command_report(args: argparse.Namespace) -> int:
-    if bool(args.account) and not _has_api_credentials(load_runtime()):
-        print(
-            _credential_required_message("Full report account section"), file=sys.stderr
-        )
-        return 2
-    report = _render_operator_report(
-        with_account=bool(args.account),
-        doctor=bool(args.doctor),
-        online=bool(args.online),
-        input_path=args.input,
-        model_path=args.model,
+    """Render the selected operator profile through legacy adapters.
+
+    Args:
+        args: Parsed account, readiness, online and local artifact options.
+
+    Returns:
+        Zero for a complete report, or two for unavailable configuration
+        or failed requested account observations.
+    """
+    from .report_cli import command_report as report
+
+    return report(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        snapshot_builder=_report_dashboard_for_profile,
+        readiness_builder=_report_readiness_for_profile,
     )
-    print(report)
-    if bool(args.account) and "Account balances failed:" in report:
-        return 2
-    return 0
 
 
 def command_coordinator(args: argparse.Namespace) -> int:
