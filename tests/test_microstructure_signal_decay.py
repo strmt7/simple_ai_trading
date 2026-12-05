@@ -11,6 +11,7 @@ from simple_ai_trading.microstructure_features import (
 )
 from simple_ai_trading.microstructure_signal_decay import (
     AsOfBboQuotes,
+    average_ranks,
     build_horizon_path,
     chronological_nonoverlapping_mask,
     daily_direction_metrics,
@@ -22,6 +23,7 @@ from simple_ai_trading.microstructure_signal_decay import (
     placebo_weighted_auc_distribution,
     ranked_event_outcomes,
     routed_cost_metrics,
+    spearman_information_coefficient,
     weighted_roc_auc,
 )
 
@@ -233,3 +235,45 @@ def test_horizon_path_metrics_are_complete_and_placebo_is_reproducible() -> None
     assert np.array_equal(first, second)
     assert summary["replicates"] == 20
     assert summary["formal_multiple_testing_significance_claim"] is False
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.array([True]),
+        np.array(["1"]),
+        np.array([1], dtype=object),
+        np.array([np.nan]),
+        np.array([[1]]),
+        [1],
+    ],
+)
+def test_rank_and_spearman_require_actual_finite_real_vectors(values):
+    with pytest.raises(ValueError, match="rank inputs"):
+        average_ranks(values)
+    with pytest.raises(ValueError, match="Spearman inputs"):
+        spearman_information_coefficient(values, np.ones(1))
+    with pytest.raises(ValueError, match="Spearman inputs"):
+        spearman_information_coefficient(np.ones(1), values)
+
+
+def test_shared_average_ranks_match_exact_stable_tie_reference():
+    rng = np.random.default_rng(2468)
+    for values in (
+        np.array([], dtype=np.uint16),
+        np.arange(100),
+        rng.integers(-5, 6, size=1000),
+    ):
+        expected = np.array(
+            [
+                np.count_nonzero(values < value)
+                + (np.count_nonzero(values == value) - 1) / 2
+                for value in values
+            ]
+        )
+        np.testing.assert_array_equal(average_ranks(values), expected)
+    assert spearman_information_coefficient(np.arange(3), np.arange(3)[::-1]) == -1.0
+    assert spearman_information_coefficient(np.ones(3), np.arange(3)) is None
+    assert spearman_information_coefficient(np.ones(1), np.ones(1)) is None
+    with pytest.raises(ValueError, match="Spearman inputs"):
+        spearman_information_coefficient(np.ones(1), np.ones(2))

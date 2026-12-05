@@ -8394,3 +8394,27 @@ No executable application lines changed in this documentation pass. All
 | Prior-source regression JUnit | `1f92e9950412fb27686a596bc82b3e525b608840b02e4f0e0013947454cb05ba` |
 | Source distribution | `966d553310edc7b0501174ff1b01e34ea7034bc54715161d41d9e5a050087cdb` |
 | Wheel built from source distribution | `fb6699b84efb93857bdf14245949e03eff4c45b5099842d13badf8ab6d7e791a` |
+
+## Reuse shared exact stable ranks in signal decay diagnostics
+
+Signal-decay average ranks and Spearman diagnostics share the
+qualified finite real vector and vectorized stable rank implementation
+with the gross architecture. Spearman admits each vector once and
+then reuses the internal rank calculation without a redundant finite
+scan. Empty, tied, distinct and constant populations preserve the
+defined results and exact rank values.
+
+The prior source failed 4 of 7 selected regressions. Source passed
+all 32 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 32 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `00bfdd75d58a4cc994345d5c61f931fd6bea133c583008a1e8feb3bffe081ac7` |
+| Locked base JUnit | `c22e3aaa99ee92ca939a5f674216357e31bc26cd2124e7da67208f7d3c134d56` |
+| Installed base wheel JUnit | `72210673b68d353f496a77767193692e27aadc107feb8ab59e9358d9a4906cc2` |
+| Prior-source regression JUnit | `4994dbd65e261b7cc0ca66f003f986070ef0faed0f5d9b633885b56023dd142e` |
+| Source distribution | `48eeda4cf490777b4f8e2bffc4c667332cbe6628e8f0bcc5f403647c9c9c0064` |
+| Wheel built from source distribution | `fb97990637e29bddbad5d4ef23e1967f8e6ab7c5b97245721d6cb7f74d5387f1` |

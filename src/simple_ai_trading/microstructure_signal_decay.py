@@ -8,7 +8,11 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from .microstructure_architecture import average_label_uniqueness
+from .microstructure_architecture import (
+    _gross_real_vector,
+    _rank,
+    average_label_uniqueness,
+)
 from .microstructure_features import (
     MicrostructureDataset,
     validate_microstructure_dataset,
@@ -501,19 +505,8 @@ def average_ranks(values: np.ndarray) -> np.ndarray:
         ValueError: Values are not a finite vector.
     """
 
-    source = np.asarray(values, dtype=np.float64)
-    if source.ndim != 1 or np.any(~np.isfinite(source)):
-        raise ValueError("rank inputs must be a finite vector")
-    order = np.argsort(source, kind="stable")
-    sorted_values = source[order]
-    starts = np.flatnonzero(
-        np.concatenate(([True], sorted_values[1:] != sorted_values[:-1]))
-    )
-    ends = np.concatenate((starts[1:], [len(source)]))
-    ranks = np.empty(len(source), dtype=np.float64)
-    for start, end in zip(starts, ends, strict=True):
-        ranks[order[start:end]] = (start + end - 1) / 2.0
-    return ranks
+    source = _gross_real_vector(values, "rank inputs must be a finite real vector")
+    return _rank(source)
 
 
 def weighted_roc_auc(
@@ -583,19 +576,15 @@ def spearman_information_coefficient(
         ValueError: Signal or outcomes are invalid or misaligned.
     """
 
-    left = np.asarray(signal, dtype=np.float64)
-    right = np.asarray(outcome, dtype=np.float64)
-    if (
-        left.ndim != 1
-        or right.shape != left.shape
-        or np.any(~np.isfinite(left))
-        or np.any(~np.isfinite(right))
-    ):
-        raise ValueError("Spearman inputs are invalid")
+    label = "Spearman inputs are invalid"
+    left = _gross_real_vector(signal, label)
+    right = _gross_real_vector(outcome, label)
+    if right.shape != left.shape:
+        raise ValueError(label)
     if len(left) < 2:
         return None
-    left_rank = average_ranks(left)
-    right_rank = average_ranks(right)
+    left_rank = _rank(left)
+    right_rank = _rank(right)
     left_centered = left_rank - np.mean(left_rank)
     right_centered = right_rank - np.mean(right_rank)
     denominator = math.sqrt(

@@ -505,6 +505,11 @@ exclusions and the difference between diagnostic outcomes and
 execution. Repeat the maintained contract check and AST parity.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#complete-public-signal-decay-diagnostic-contracts)
 
+Signal-decay ranking and Spearman use the common finite real
+stable rank contract. Repeat exact tie, empty, and constant
+populations and valid integer widths.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-shared-exact-stable-ranks-in-signal-decay-diagnostics)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
