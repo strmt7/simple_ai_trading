@@ -727,6 +727,11 @@ integer source row and clock identities before any cast. Selected label
 clocks follow their original decision; unselected missing labels retain
 the minus-one sentinel. Malformed roles cannot qualify training.
 
+An action-value ensemble binds every member to exact ordered source
+rows with aligned real finite arrays, paired normalized router
+evidence and finite aggregates. No coercion or overflow qualifies a
+derived research population.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -13,6 +13,7 @@ import numpy as np
 from .compute import require_backend, resolve_backend
 from .microstructure_architecture import (
     _ManualAdam,
+    _exact_index_clock_vector,
     _feature_scaler,
     _seed_torch,
     _sequence_batch,
@@ -750,6 +751,16 @@ def predict_action_value_model(
     )
 
 
+def _finite_member_array(value: np.ndarray, label: str) -> np.ndarray:
+    if not isinstance(value, np.ndarray) or value.dtype.kind not in "fiu":
+        raise ValueError(label)
+    with np.errstate(over="ignore", invalid="ignore"):
+        numeric = value.astype(np.float64, copy=False)
+    if not np.all(np.isfinite(numeric)):
+        raise ValueError(label)
+    return numeric
+
+
 def ensemble_action_value_predictions(
     members: Sequence[ActionValuePredictionBatch],
 ) -> ActionValueEnsembleBatch:
@@ -768,7 +779,19 @@ def ensemble_action_value_predictions(
     values = tuple(members)
     if len(values) < 2:
         raise ValueError("action-value ensemble requires at least two members")
-    endpoints = np.asarray(values[0].endpoint_indexes, dtype=np.int64)
+    identities = "action-value ensemble endpoint identities differ"
+    endpoints = _exact_index_clock_vector(values[0].endpoint_indexes, identities)
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or any(
+            not np.array_equal(
+                endpoints, _exact_index_clock_vector(value.endpoint_indexes, identities)
+            )
+            for value in values[1:]
+        )
+    ):
+        raise ValueError(identities)
     fields = (
         "long_mean_bps",
         "short_mean_bps",
@@ -779,23 +802,18 @@ def ensemble_action_value_predictions(
         "long_upper_bps",
         "short_upper_bps",
     )
-    if endpoints.size == 0 or any(
-        not np.array_equal(endpoints, value.endpoint_indexes) for value in values[1:]
-    ):
-        raise ValueError("action-value ensemble endpoint identities differ")
-    stacks = {
-        field: np.stack(
-            [np.asarray(getattr(value, field), dtype=np.float64) for value in values],
-            axis=0,
+    invalid_members = "action-value ensemble member arrays are invalid"
+    stacks = {}
+    for field in fields:
+        arrays = tuple(
+            _finite_member_array(getattr(value, field), invalid_members)
+            for value in values
         )
-        for field in fields
-    }
-    if any(
-        stack.shape != (len(values), len(endpoints)) or not np.all(np.isfinite(stack))
-        for stack in stacks.values()
-    ) or (
-        np.any(np.diff(endpoints) <= 0)
-        or np.any(stacks["long_profitable_probability"] < 0.0)
+        if any(array.shape != endpoints.shape for array in arrays):
+            raise ValueError(invalid_members)
+        stacks[field] = np.stack(arrays, axis=0)
+    if (
+        np.any(stacks["long_profitable_probability"] < 0.0)
         or np.any(stacks["long_profitable_probability"] > 1.0)
         or np.any(stacks["short_profitable_probability"] < 0.0)
         or np.any(stacks["short_profitable_probability"] > 1.0)
@@ -820,22 +838,25 @@ def ensemble_action_value_predictions(
     long_router_weights = None
     short_router_weights = None
     if all(router_presence):
-        long_router_stack = np.stack(
-            [np.asarray(value[0], dtype=np.float64) for value in router_members],
-            axis=0,
+        invalid_router = "action-value ensemble router evidence is invalid"
+        long_router = tuple(
+            _finite_member_array(value[0], invalid_router) for value in router_members
         )
-        short_router_stack = np.stack(
-            [np.asarray(value[1], dtype=np.float64) for value in router_members],
-            axis=0,
+        short_router = tuple(
+            _finite_member_array(value[1], invalid_router) for value in router_members
         )
+        shape = long_router[0].shape
         if (
-            long_router_stack.ndim != 3
-            or short_router_stack.shape != long_router_stack.shape
-            or long_router_stack.shape[:2] != (len(values), len(endpoints))
-            or long_router_stack.shape[2] < 2
-            or not np.all(np.isfinite(long_router_stack))
-            or not np.all(np.isfinite(short_router_stack))
-            or np.any(long_router_stack < 0.0)
+            len(shape) != 2
+            or shape[0] != len(endpoints)
+            or shape[1] < 2
+            or any(array.shape != shape for array in (*long_router, *short_router))
+        ):
+            raise ValueError(invalid_router)
+        long_router_stack = np.stack(long_router, axis=0)
+        short_router_stack = np.stack(short_router, axis=0)
+        if (
+            np.any(long_router_stack < 0.0)
             or np.any(short_router_stack < 0.0)
             or not np.allclose(np.sum(long_router_stack, axis=2), 1.0, atol=1.0e-6)
             or not np.allclose(np.sum(short_router_stack, axis=2), 1.0, atol=1.0e-6)
@@ -843,28 +864,44 @@ def ensemble_action_value_predictions(
             raise ValueError("action-value ensemble router evidence is invalid")
         long_router_weights = np.mean(long_router_stack, axis=0)
         short_router_weights = np.mean(short_router_stack, axis=0)
-    return ActionValueEnsembleBatch(
-        endpoint_indexes=endpoints.copy(),
-        long_mean_bps=np.mean(stacks["long_mean_bps"], axis=0),
-        short_mean_bps=np.mean(stacks["short_mean_bps"], axis=0),
-        long_epistemic_std_bps=np.std(stacks["long_mean_bps"], axis=0),
-        short_epistemic_std_bps=np.std(stacks["short_mean_bps"], axis=0),
-        long_profitable_probability=np.mean(
-            stacks["long_profitable_probability"], axis=0
-        ),
-        short_profitable_probability=np.mean(
-            stacks["short_profitable_probability"], axis=0
-        ),
-        long_lower_bps=np.mean(stacks["long_lower_bps"], axis=0),
-        short_lower_bps=np.mean(stacks["short_lower_bps"], axis=0),
-        long_upper_bps=np.mean(stacks["long_upper_bps"], axis=0),
-        short_upper_bps=np.mean(stacks["short_upper_bps"], axis=0),
-        long_positive_member_ratio=np.mean(stacks["long_mean_bps"] > 0.0, axis=0),
-        short_positive_member_ratio=np.mean(stacks["short_mean_bps"] > 0.0, axis=0),
-        member_count=len(values),
-        long_router_weights=long_router_weights,
-        short_router_weights=short_router_weights,
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        result = ActionValueEnsembleBatch(
+            endpoint_indexes=endpoints.copy(),
+            long_mean_bps=np.mean(stacks["long_mean_bps"], axis=0),
+            short_mean_bps=np.mean(stacks["short_mean_bps"], axis=0),
+            long_epistemic_std_bps=np.std(stacks["long_mean_bps"], axis=0),
+            short_epistemic_std_bps=np.std(stacks["short_mean_bps"], axis=0),
+            long_profitable_probability=np.mean(
+                stacks["long_profitable_probability"], axis=0
+            ),
+            short_profitable_probability=np.mean(
+                stacks["short_profitable_probability"], axis=0
+            ),
+            long_lower_bps=np.mean(stacks["long_lower_bps"], axis=0),
+            short_lower_bps=np.mean(stacks["short_lower_bps"], axis=0),
+            long_upper_bps=np.mean(stacks["long_upper_bps"], axis=0),
+            short_upper_bps=np.mean(stacks["short_upper_bps"], axis=0),
+            long_positive_member_ratio=np.mean(stacks["long_mean_bps"] > 0.0, axis=0),
+            short_positive_member_ratio=np.mean(stacks["short_mean_bps"] > 0.0, axis=0),
+            member_count=len(values),
+            long_router_weights=long_router_weights,
+            short_router_weights=short_router_weights,
+        )
+    if any(
+        not np.all(np.isfinite(value))
+        for value in (
+            result.long_mean_bps,
+            result.short_mean_bps,
+            result.long_epistemic_std_bps,
+            result.short_epistemic_std_bps,
+            result.long_lower_bps,
+            result.short_lower_bps,
+            result.long_upper_bps,
+            result.short_upper_bps,
+        )
+    ):
+        raise ValueError("action-value ensemble aggregate is non-finite")
+    return result
 
 
 __all__ = [

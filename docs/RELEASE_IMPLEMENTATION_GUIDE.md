@@ -401,6 +401,12 @@ integer widths, invalid selected labels, unselected missing sentinels,
 out-of-range context length and backend admission across neural roles.
 [Sequence and label verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-causal-sequence-and-label-clock-identities)
 
+Action-value ensembles validate each retained member's exact ordered
+row identity and numerical outputs before alignment. Repeat malformed
+members, paired router weights, normalized router dimensions and
+aggregate overflow while preserving valid member results.
+[Ensemble verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-action-value-ensemble-member-and-router-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

@@ -7826,3 +7826,33 @@ and all 636 application modules matched between source and wheel.
 | Prior-source regression JUnit | `1d81b931adf02eb84bdd602f4228a2062c7b9097dbb9b73c1baedd972867f48f` |
 | Source distribution | `152edbd76451f95f2cf6c216df598ade416f0a48a40c969c227023f01964b6f5` |
 | Wheel built from source distribution | `3d9784287f74f161571ed84ce091c827a8ae1bcaa8276579cc420a9e2739e2c2` |
+
+## Qualify exact action-value ensemble member and router evidence
+
+Every independently selected member must retain actual ordered
+source indexes before conversion. Real finite arrays and exact
+row alignment are established before stacking; router evidence
+additionally retains paired normalized member arrays and consistent
+router dimensions. The aggregate mean, uncertainty and interval
+values must remain finite rather than allowing overflow to qualify
+a derived population.
+
+Valid mixed integer widths and normalized synthetic router members
+retain exact endpoints, means, deviations and research-only flags.
+
+The prior source failed 12 of 26 selected regressions. Source passed
+288 of 290 cases with 2 unavailable DirectML backend skips, no failures
+or errors. Locked Python 3.11 and installed Python 3.14 base each
+passed all 185 supported cases. The optional research modules were
+qualified on source; the base does not import the safetensors-based
+outcome mixture module. All 33 changed executable lines had coverage
+and all 636 application modules matched between source and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `823527fb8620b23afd12a530ff9b3a3a38a1ed451c17d3ba4d9a8e777bda3c57` |
+| Locked base JUnit | `b78fa764d297dca308494c8e81557081ca422e63a39a5d68be23e17ccd1f8061` |
+| Installed base wheel JUnit | `de8f8deae178179f88b9872eb6e6617f8b888fd5c80461e0ad453bc637a60301` |
+| Prior-source regression JUnit | `6083f3439df0fc3739d842c3eadb187a51e4692b1994477182c8e8292b63633b` |
+| Source distribution | `86b7b38c2bcd62775b665e2ff35a6746008504860631ac7b9540a6932ae5a859` |
+| Wheel built from source distribution | `254fcd367edcdc45197b2b433f71228ef571b6227af5d0d8535414ecabba68c7` |

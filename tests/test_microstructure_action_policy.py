@@ -759,3 +759,116 @@ def test_prepared_selection_retains_exact_sparse_mixed_side_trace():
         dataset, targets, score, scenario="base", strength_threshold_bps=10.0
     )
     assert rejected.source_endpoint_indexes == rejected.exit_times_ms == ()
+
+
+def _prediction_member():
+    from simple_ai_trading.microstructure_action_architecture import (
+        ActionValuePredictionBatch,
+    )
+
+    return ActionValuePredictionBatch(
+        endpoint_indexes=np.array([0, 1, 2], dtype=np.int64),
+        long_mean_bps=np.array([3.0, 4.0, 5.0]),
+        short_mean_bps=np.array([1.0, 2.0, 3.0]),
+        long_profitable_probability=np.array([0.6, 0.7, 0.8]),
+        short_profitable_probability=np.array([0.5, 0.6, 0.7]),
+        long_lower_bps=np.array([-5.0, -4.0, -3.0]),
+        short_lower_bps=np.array([-4.0, -3.0, -2.0]),
+        long_upper_bps=np.array([8.0, 9.0, 10.0]),
+        short_upper_bps=np.array([6.0, 7.0, 8.0]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([0.0, 1.0, 2.0])),
+        ("endpoint_indexes", np.array([0, 2, 1], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([0, 1, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([-1, 0, 1])),
+        ("endpoint_indexes", np.array([], dtype=np.int64)),
+        ("endpoint_indexes", np.array([0, 0, 1])),
+        ("endpoint_indexes", np.array([0, 1, 3])),
+        ("long_mean_bps", np.array(["3", "4", "5"])),
+        ("long_mean_bps", np.array([3, 4, 5], dtype=object)),
+        ("long_mean_bps", np.array([True, True, True])),
+        ("long_mean_bps", np.array([3, 4, 5], dtype=complex)),
+        ("long_mean_bps", np.array([3.0, 4.0])),
+        ("long_mean_bps", np.array([3.0, 4.0, np.inf])),
+        ("long_profitable_probability", np.array([0.7, -0.1, 0.7])),
+        ("short_profitable_probability", np.array([0.7, 1.1, 0.7])),
+        ("long_lower_bps", np.full(3, 100.0)),
+    ],
+)
+def test_action_prediction_ensemble_requires_exact_member_evidence(field, value):
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    member = _prediction_member()
+    other = replace(member, **{field: value})
+    with pytest.raises(ValueError, match="action-value ensemble"):
+        ensemble_action_value_predictions([other, member])
+    with pytest.raises(ValueError, match="action-value ensemble"):
+        ensemble_action_value_predictions([member, other])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        np.array([[0.5, 0.5]] * 2),
+        np.array([[0.5, 0.5]] * 3, dtype=object),
+        np.array([["0.5", "0.5"]] * 3),
+        np.array([[True, False]] * 3),
+        np.array([[0.6, 0.6]] * 3),
+        np.array([[1.2, -0.2]] * 3),
+        np.array([[0.5, np.nan]] * 3),
+        np.array([1.0, 1.0, 1.0]),
+    ],
+)
+def test_action_prediction_ensemble_rejects_inconsistent_router_member_evidence(value):
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    valid = np.array([[0.5, 0.5]] * 3)
+    member = replace(
+        _prediction_member(), long_router_weights=valid, short_router_weights=valid
+    )
+    malformed = replace(member, long_router_weights=value)
+    with pytest.raises(ValueError, match="router evidence"):
+        ensemble_action_value_predictions([member, malformed])
+
+
+def test_action_prediction_ensemble_rejects_nonfinite_aggregate():
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    left = replace(_prediction_member(), long_mean_bps=np.full(3, 1e308))
+    right = replace(_prediction_member(), long_mean_bps=np.full(3, -1e308))
+    with pytest.raises(ValueError, match="aggregate is non-finite"):
+        ensemble_action_value_predictions([left, right])
+
+
+def test_action_prediction_ensemble_preserves_valid_member_and_router_outputs():
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    weights = np.array([[0.25, 0.75], [0.5, 0.5], [0.75, 0.25]])
+    member = replace(
+        _prediction_member(), long_router_weights=weights, short_router_weights=weights
+    )
+    second = replace(
+        member,
+        endpoint_indexes=member.endpoint_indexes.astype(np.uint32),
+        long_mean_bps=np.array([5.0, 6.0, 7.0]),
+    )
+    result = ensemble_action_value_predictions([member, second])
+    np.testing.assert_array_equal(result.endpoint_indexes, [0, 1, 2])
+    np.testing.assert_array_equal(result.long_mean_bps, [4.0, 5.0, 6.0])
+    np.testing.assert_array_equal(result.long_epistemic_std_bps, [1.0, 1.0, 1.0])
+    np.testing.assert_array_equal(result.long_router_weights, weights)
+    assert result.member_count == 2
+    assert result.trading_authority is False
