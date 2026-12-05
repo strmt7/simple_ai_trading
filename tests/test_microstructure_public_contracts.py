@@ -30,6 +30,7 @@ _PUBLIC_MODULES = (
     "microstructure_architecture",
     "microstructure_prequential",
     "microstructure_walkforward",
+    "microstructure_signal_decay",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

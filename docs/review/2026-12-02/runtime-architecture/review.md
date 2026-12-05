@@ -8370,3 +8370,27 @@ All 24 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `6f3cd05ee99d55421f419a6ae94455a05d2671e6383f3a21238c3c133e56f0c4` |
 | Source distribution | `16daf647d8e2dd1f026accb112faeb619454eb6c172a9d62fb31f0cc4306615d` |
 | Wheel built from source distribution | `943cb69bf8baabb018ce66bc1431f6c3bca4e58c4c70561196ab42d3adeb6367` |
+
+## Complete public signal decay diagnostic contracts
+
+All 16 named public functions and methods now identify their input,
+output and relevant failure contracts. The fixed horizon and event
+diagnostics distinguish quotes, consumed-data outcomes, placebo
+statistics and executable trading claims. The maintained public
+contract check now covers 150 interfaces in 20 modules. The
+non-docstring AST is identical to the preceding source.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 25 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 25 supported cases without failures, skips or errors.
+No executable application lines changed in this documentation pass. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `791ae940b3ef1221178ad81cc1917eb008781f9294cb3c6b09f8187b3dd2b955` |
+| Locked base JUnit | `fe91c42e1cdf42ac124fc2bfb59f4529986a84a280ddac3977f21a1a2309150b` |
+| Installed base wheel JUnit | `b6c17832b32f16de373f52d691a6ed05f15492df895478d0de4b7997bd4a38b4` |
+| Prior-source regression JUnit | `1f92e9950412fb27686a596bc82b3e525b608840b02e4f0e0013947454cb05ba` |
+| Source distribution | `966d553310edc7b0501174ff1b01e34ea7034bc54715161d41d9e5a050087cdb` |
+| Wheel built from source distribution | `fb6699b84efb93857bdf14245949e03eff4c45b5099842d13badf8ab6d7e791a` |

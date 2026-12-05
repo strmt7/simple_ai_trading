@@ -35,6 +35,11 @@ class AsOfBboQuotes:
 
     @property
     def rows(self) -> int:
+        """Count requested quote arrivals.
+
+        Returns:
+            Number of aligned quote states, including invalid lookups.
+        """
         return int(len(self.arrival_time_ms))
 
 
@@ -64,6 +69,11 @@ class HorizonPath:
 
     @property
     def rows(self) -> int:
+        """Count retained exact event endpoints.
+
+        Returns:
+            Number of same-day source and future row pairs.
+        """
         return int(len(self.source_indexes))
 
 
@@ -82,7 +92,20 @@ def load_bbo_quotes_asof(
     arrival_time_ms: np.ndarray,
     maximum_quote_age_ms: int,
 ) -> AsOfBboQuotes:
-    """Read one BBO state per timestamp without creating a persistent table."""
+    """Read one BBO state per timestamp without creating a persistent table.
+
+    Args:
+        warehouse: Warehouse with the selected normalized BBO source.
+        symbol: Instrument symbol normalized to uppercase.
+        arrival_time_ms: Ordered UTC millisecond arrival clocks.
+        maximum_quote_age_ms: Positive maximum transaction age in milliseconds.
+
+    Returns:
+        Aligned quote states with source clocks, age and validity mask.
+
+    Raises:
+        ValueError: Request contract or returned ordering is invalid.
+    """
 
     timestamps = np.asarray(arrival_time_ms, dtype=np.int64)
     max_age = int(maximum_quote_age_ms)
@@ -184,7 +207,19 @@ def exact_horizon_rows(
     *,
     horizon_seconds: int,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, int]]:
-    """Match each endpoint to an exact same-day future decision row."""
+    """Match each endpoint to an exact same-day future decision row.
+
+    Args:
+        decision_time_ms: Ordered source decision clocks in UTC milliseconds.
+        endpoints: Ordered source row indexes selected for diagnostics.
+        horizon_seconds: Positive exact future offset in seconds.
+
+    Returns:
+        Retained source and future indexes and counts for each exclusion reason.
+
+    Raises:
+        ValueError: Input clocks, indexes or horizon contract is invalid.
+    """
 
     times = np.asarray(decision_time_ms, dtype=np.int64)
     source = np.asarray(endpoints, dtype=np.int64)
@@ -227,7 +262,22 @@ def linear_cross_spread_cash_returns_bps(
     *,
     execution_cost_bps_per_side: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return gross and net linear-contract cash PnL for both taker sides."""
+    """Return gross and net linear-contract cash PnL for both taker sides.
+
+    Args:
+        entry_bid: Aligned entry bid prices.
+        entry_ask: Aligned entry ask prices.
+        exit_bid: Aligned exit bid prices.
+        exit_ask: Aligned exit ask prices.
+        execution_cost_bps_per_side: Nonnegative fee and slippage per side.
+
+    Returns:
+        Long gross, short gross, long net and short net basis-point arrays
+        relative to entry notional, with costs on actual entry and exit notional.
+
+    Raises:
+        ValueError: Quotes, alignment or execution cost are invalid.
+    """
 
     cost = float(execution_cost_bps_per_side)
     arrays = tuple(
@@ -297,7 +347,21 @@ def build_horizon_path(
     *,
     horizon_seconds: int,
 ) -> HorizonPath:
-    """Build exact delayed outcomes and a historical zero-latency comparison."""
+    """Build exact delayed outcomes and a historical zero-latency comparison.
+
+    Args:
+        dataset: Source feature and delayed BBO evidence.
+        endpoints: Ordered event row indexes to match to future rows.
+        zero_latency_quotes: Historical quotes aligned to the actual decision clocks.
+        horizon_seconds: Fixed diagnostic horizon in seconds.
+
+    Returns:
+        Same-day paired outcomes, liquidity eligibility, uniqueness weights and
+        exclusion counts. Zero-latency outcomes are comparisons, not fills.
+
+    Raises:
+        ValueError: Source, horizon or required quote support is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     source, future, exclusions = exact_horizon_rows(
@@ -425,7 +489,17 @@ def build_horizon_path(
 
 
 def average_ranks(values: np.ndarray) -> np.ndarray:
-    """Return deterministic average ranks with stable tie handling."""
+    """Return deterministic average ranks with stable tie handling.
+
+    Args:
+        values: Finite one-dimensional numeric values.
+
+    Returns:
+        Zero-based floating ranks in original row order, averaging ties.
+
+    Raises:
+        ValueError: Values are not a finite vector.
+    """
 
     source = np.asarray(values, dtype=np.float64)
     if source.ndim != 1 or np.any(~np.isfinite(source)):
@@ -447,7 +521,19 @@ def weighted_roc_auc(
     scores: np.ndarray,
     sample_weight: np.ndarray,
 ) -> float | None:
-    """Return weighted binary ROC AUC with exact half credit for score ties."""
+    """Return weighted binary ROC AUC with exact half credit for score ties.
+
+    Args:
+        labels: Aligned binary direction labels.
+        scores: Finite real ranking scores.
+        sample_weight: Finite strictly positive weight per observation.
+
+    Returns:
+        Weighted ROC AUC, or None when either class is absent.
+
+    Raises:
+        ValueError: Aligned labels, scores or weights are invalid.
+    """
 
     y = np.asarray(labels, dtype=np.int8)
     score = np.asarray(scores, dtype=np.float64)
@@ -484,7 +570,18 @@ def spearman_information_coefficient(
     signal: np.ndarray,
     outcome: np.ndarray,
 ) -> float | None:
-    """Return unweighted Spearman rank correlation or None when undefined."""
+    """Return unweighted Spearman rank correlation.
+
+    Args:
+        signal: Finite numeric signal vector.
+        outcome: Aligned finite numeric outcome vector.
+
+    Returns:
+        Pearson correlation of average ranks, or None when undefined.
+
+    Raises:
+        ValueError: Signal or outcomes are invalid or misaligned.
+    """
 
     left = np.asarray(signal, dtype=np.float64)
     right = np.asarray(outcome, dtype=np.float64)
@@ -516,7 +613,20 @@ def direction_metrics(
     *,
     row_mask: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Measure prespecified signal orientation against delayed midquote direction."""
+    """Measure prespecified signal orientation against delayed midquote direction.
+
+    Args:
+        path: Exact horizon outcomes and uniqueness weight per row.
+        signal: Aligned signed signal; non-finite entries are excluded.
+        row_mask: Optional mask restricting the diagnostic population.
+
+    Returns:
+        Direction support counts, weighted and unweighted AUC and accuracy,
+        and Spearman correlation without execution claims.
+
+    Raises:
+        ValueError: Signal or selected mask does not align to the path.
+    """
 
     values = np.asarray(signal, dtype=np.float64)
     if values.shape != (path.rows,):
@@ -568,7 +678,15 @@ def daily_direction_metrics(
     path: HorizonPath,
     signal: np.ndarray,
 ) -> list[dict[str, object]]:
-    """Return one direction record per UTC day."""
+    """Return one direction record per represented UTC day.
+
+    Args:
+        path: Exact horizon path with decision clocks and outcomes.
+        signal: Aligned signed signal used across the daily partitions.
+
+    Returns:
+        Chronologically ordered daily direction records with integer UTC days.
+    """
 
     days = path.decision_time_ms // _DAY_MS
     records: list[dict[str, object]] = []
@@ -579,7 +697,15 @@ def daily_direction_metrics(
 
 
 def chronological_nonoverlapping_mask(path: HorizonPath) -> np.ndarray:
-    """Select the first chronological nonoverlapping event in each UTC day."""
+    """Select first chronological nonoverlapping events within each UTC day.
+
+    Args:
+        path: Exact horizon path with ordered decision clocks and fixed horizon.
+
+    Returns:
+        Boolean mask admitting an event only after the prior retained horizon
+        has elapsed within its UTC day.
+    """
 
     keep = np.zeros(path.rows, dtype=bool)
     days = path.decision_time_ms // _DAY_MS
@@ -602,7 +728,20 @@ def routed_cost_metrics(
     *,
     row_mask: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Decompose delayed taker event outcomes for the signal's fixed orientation."""
+    """Decompose delayed taker event outcomes for a fixed signal orientation.
+
+    Args:
+        path: Exact delayed and historical zero-latency outcomes and eligibility.
+        signal: Aligned signed signal; non-finite or zero entries are excluded.
+        row_mask: Optional mask restricting the diagnostic population.
+
+    Returns:
+        Routed and comparable row counts and gross, spread, cost, latency
+        and net event metrics, not a portfolio return.
+
+    Raises:
+        ValueError: Signal or selected mask does not align to the path.
+    """
 
     values = np.asarray(signal, dtype=np.float64)
     if values.shape != (path.rows,):
@@ -675,7 +814,20 @@ def ranked_event_outcomes(
     *,
     requested_counts: Sequence[int],
 ) -> list[dict[str, object]]:
-    """Report fixed absolute-signal ranks as event outcomes, never as trades."""
+    """Report fixed absolute-signal ranks as event outcomes, never as trades.
+
+    Args:
+        path: Exact horizon path with delayed cost and liquidity evidence.
+        signal: Aligned signed signal determining side and absolute rank.
+        requested_counts: Positive requested sizes in original request order.
+
+    Returns:
+        Ranked eligible subset summaries with actual support and explicit
+        non-executable event outcome flags.
+
+    Raises:
+        ValueError: A requested subset size is not positive.
+    """
 
     values = np.asarray(signal, dtype=np.float64)
     side = np.zeros(path.rows, dtype=np.int8)
@@ -732,7 +884,20 @@ def placebo_weighted_auc_distribution(
     replicates: int,
     seed: int,
 ) -> np.ndarray:
-    """Permute signal values within UTC day and return weighted AUC placebos."""
+    """Permute signal values within UTC day and return weighted AUC placebos.
+
+    Args:
+        path: Exact horizon path with direction outcomes and uniqueness weights.
+        signal: Aligned signed signal; non-finite or flat outcomes are excluded.
+        replicates: Positive number of within-day permutations.
+        seed: Seed for the local reproducible NumPy random generator.
+
+    Returns:
+        One weighted direction AUC per replicate in generated order.
+
+    Raises:
+        ValueError: Signal, replicate count or two-class target is invalid.
+    """
 
     values = np.asarray(signal, dtype=np.float64)
     count = int(replicates)
@@ -783,7 +948,19 @@ def placebo_weighted_auc_distribution(
 
 
 def placebo_summary(observed: float | None, values: np.ndarray) -> dict[str, object]:
-    """Summarize a descriptive placebo distribution without a significance claim."""
+    """Summarize a descriptive placebo distribution without a significance claim.
+
+    Args:
+        observed: Finite observed weighted AUC from the fixed diagnostic.
+        values: Nonempty finite vector of placebo AUC values.
+
+    Returns:
+        Empirical rank, exceedance fraction, mean, dispersion, percentile
+        interval and explicit absence of a formal significance claim.
+
+    Raises:
+        ValueError: Observed statistic or placebo vector is undefined.
+    """
 
     samples = np.asarray(values, dtype=np.float64)
     if observed is None or not math.isfinite(observed):
