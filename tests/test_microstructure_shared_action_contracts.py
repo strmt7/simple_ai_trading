@@ -931,3 +931,28 @@ def test_lightgbm_native_artifact_binding_preserves_json_types_and_nested_identi
         assert not _native_artifact_fields_match(changed, evidence)
     assert not _native_artifact_fields_match({"rows": 3}, {"rows": True})
     assert not _native_artifact_fields_match([1], {"rows": 1})
+
+
+def test_streaming_model_digest_matches_canonical_serialization_exactly():
+    import hashlib
+    import json
+    from simple_ai_trading.microstructure_outcome_lightgbm import (
+        _canonical_value_sha256,
+    )
+
+    payload = {
+        "booster": {"z": "line\n" * 100, "a": "unicode \u03bb \U0001f680"},
+        "fields": (None, False, 1, -0.0, 1e-300, 1e308),
+    }
+    expected = hashlib.sha256(
+        json.dumps(
+            payload,
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
+        ).encode("ascii")
+    ).hexdigest()
+    assert _canonical_value_sha256(payload) == expected
+    with pytest.raises(ValueError):
+        _canonical_value_sha256({"invalid": float("nan")})

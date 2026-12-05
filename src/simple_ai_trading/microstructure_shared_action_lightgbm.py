@@ -47,6 +47,7 @@ from .microstructure_features import (
     _has_masked_cells,
 )
 from .microstructure_outcome_lightgbm import (
+    _canonical_value_sha256,
     _read_model_artifact,
     _validate_native_artifact_fields,
     _target_arrays,
@@ -379,9 +380,7 @@ def _model_payload(model: TrainedSharedActionLightGBMModel) -> dict[str, object]
 
 
 def _model_sha256(model: TrainedSharedActionLightGBMModel) -> str:
-    return hashlib.sha256(
-        _canonical_json(_model_payload(model)).encode("ascii")
-    ).hexdigest()
+    return _canonical_value_sha256(_model_payload(model))
 
 
 def _class_support(labels: np.ndarray) -> dict[str, int]:

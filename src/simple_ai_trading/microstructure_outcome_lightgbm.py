@@ -196,6 +196,16 @@ def _canonical_json(value: object) -> str:
     )
 
 
+def _canonical_value_sha256(value: object) -> str:
+    digest = hashlib.sha256()
+    encoder = json.JSONEncoder(
+        ensure_ascii=True, separators=(",", ":"), sort_keys=True, allow_nan=False
+    )
+    for chunk in encoder.iterencode(value):
+        digest.update(chunk.encode("ascii"))
+    return digest.hexdigest()
+
+
 def _target_contract_sha256(targets: AdaptiveBarrierTargets) -> str:
     return hashlib.sha256(
         _canonical_json(
@@ -215,7 +225,7 @@ def _model_payload(model: TrainedLightGBMHurdleModel) -> dict[str, object]:
 
 
 def _model_sha256(model: TrainedLightGBMHurdleModel) -> str:
-    return hashlib.sha256(_canonical_json(_model_payload(model)).encode("ascii")).hexdigest()
+    return _canonical_value_sha256(_model_payload(model))
 
 
 def _validate_indexes(

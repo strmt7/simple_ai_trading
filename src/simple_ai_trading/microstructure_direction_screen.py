@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields, replace
-import hashlib
-import json
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -33,6 +31,7 @@ from .microstructure_features import (
 )
 from .microstructure_outcome_lightgbm import (
     _finite_spec_number,
+    _canonical_value_sha256,
     _read_model_artifact,
     _validate_native_artifact_fields,
     _target_arrays,
@@ -217,24 +216,10 @@ class DirectionScreenPrediction:
         return len(self.endpoint_indexes)
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
-
-
 def _model_sha256(model: TrainedDirectionScreenModel) -> str:
     payload = asdict(model)
     payload.pop("model_sha256")
-    return _canonical_sha256(payload)
+    return _canonical_value_sha256(payload)
 
 
 def _selected_feature_indexes(names: Sequence[str]) -> np.ndarray:

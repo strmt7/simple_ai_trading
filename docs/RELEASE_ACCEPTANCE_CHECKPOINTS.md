@@ -571,3 +571,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind native retained model fields without coercion.** All five LightGBM artifact loaders compare the decoded JSON tree to the reconstructed model recursively, preserving exact scalar types and signed zero, ordered arrays, nested fields and dataclass identity. Valid canonical artifacts round trip unchanged. Four synthetic fitted-family regressions distinguish the prior permissive native-field conversion from the retained exact contract.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-native-retained-model-fields-without-coercion)
+
+**Stream canonical model digests with bounded temporaries.** The five model families share an incremental canonical JSON digest. The complete canonical hash remains exact. For six synthetic 16 KiB text heads, median runtime was 0.301 to 0.373 ms and traced peak allocation fell from 198,652 to 37,264 bytes. For six synthetic 2 MiB text heads, median runtime fell from 40.342 to 29.636 ms and peak allocation fell from 25,473,284 to 4,249,648 bytes. These are local synthetic serialization measurements only.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#stream-canonical-model-digests-with-bounded-temporaries)

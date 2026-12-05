@@ -48,6 +48,7 @@ from .microstructure_features import (
     validate_microstructure_dataset,
 )
 from .microstructure_outcome_lightgbm import (
+    _canonical_value_sha256,
     _read_model_artifact,
     _validate_native_artifact_fields,
     _target_arrays,
@@ -523,9 +524,7 @@ def _model_payload(model: TrainedThreeActionLightGBMModel) -> dict[str, object]:
 
 
 def _model_sha256(model: TrainedThreeActionLightGBMModel) -> str:
-    return hashlib.sha256(
-        _canonical_json(_model_payload(model)).encode("ascii")
-    ).hexdigest()
+    return _canonical_value_sha256(_model_payload(model))
 
 
 def _is_sha256(value: object) -> bool:
