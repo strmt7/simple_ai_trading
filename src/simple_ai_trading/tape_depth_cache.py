@@ -119,6 +119,25 @@ def tape_depth_dataset_cache_key(
     maximum_depth_age_ms: int,
     source_evidence: Mapping[str, object],
 ) -> str:
+    """Derive the exact identity of a source-bound tape/depth cache request.
+
+    Args:
+        symbol: Market symbol used for the verified dataset.
+        requested_start_ms: Inclusive first requested UTC decision millisecond.
+        requested_end_ms: Inclusive last requested UTC decision millisecond.
+        horizon_seconds: Gross-return target horizon in seconds.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds.
+        maximum_depth_age_ms: Maximum permitted depth snapshot age in milliseconds.
+        source_evidence: Verified source evidence including manifest fingerprint.
+
+    Returns:
+        Lowercase SHA-256 identity of the retained cache contract.
+
+    Raises:
+        ValueError: Source evidence or requested interval is invalid.
+    """
+
     if not bool(source_evidence.get("verified")) or not _is_sha256(
         source_evidence.get("manifest_fingerprint")
     ):
@@ -163,6 +182,19 @@ def save_tape_depth_dataset_cache(
     warehouse: MicrostructureWarehouse,
     dataset: TapeDepthForecastDataset,
 ) -> str:
+    """Persist a verified source-bound dataset in the local warehouse cache.
+
+    Args:
+        warehouse: Local microstructure warehouse containing the cache tables.
+        dataset: Nonempty tape/depth dataset in its registered feature contract.
+
+    Returns:
+        Lowercase SHA-256 cache key; an existing identical dataset is reused.
+
+    Raises:
+        ValueError: Dataset, schema or existing cache evidence differs.
+    """
+
     if (
         dataset.feature_version != TAPE_DEPTH_FEATURE_VERSION
         or dataset.feature_names != TAPE_DEPTH_FEATURE_NAMES
@@ -277,6 +309,26 @@ def load_tape_depth_dataset_cache(
     maximum_depth_age_ms: int,
     source_evidence: Mapping[str, object],
 ) -> TapeDepthForecastDataset | None:
+    """Load and independently verify a tape/depth dataset by exact request identity.
+
+    Args:
+        warehouse: Local microstructure warehouse containing the cache tables.
+        symbol: Market symbol used for the verified dataset.
+        requested_start_ms: Inclusive first requested UTC decision millisecond.
+        requested_end_ms: Inclusive last requested UTC decision millisecond.
+        horizon_seconds: Gross-return target horizon in seconds.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds.
+        maximum_depth_age_ms: Maximum permitted depth snapshot age in milliseconds.
+        source_evidence: Verified source evidence including manifest fingerprint.
+
+    Returns:
+        Reconstructed, fingerprint-checked dataset, or None for a cache miss.
+
+    Raises:
+        ValueError: Cache schema, manifest, rows or reconstructed fingerprint differs.
+    """
+
     _ensure_cache_schema(warehouse)
     cache_key = tape_depth_dataset_cache_key(
         symbol=symbol,

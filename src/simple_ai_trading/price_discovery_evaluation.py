@@ -61,6 +61,19 @@ def binary_loss_rows(
     target: np.ndarray,
     probability: np.ndarray,
 ) -> dict[str, np.ndarray]:
+    """Retain paired binary classification losses for each observation.
+
+    Args:
+        target: Aligned binary outcome vector.
+        probability: Predicted positive-class probabilities in [0, 1].
+
+    Returns:
+        Per-row clipped log loss and unclipped Brier loss vectors.
+
+    Raises:
+        ValueError: The outcome or probability contract is invalid.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     prediction = np.asarray(probability, dtype=np.float64)
     binary_log_loss(truth, prediction)
@@ -83,6 +96,20 @@ def continuous_loss_rows(
     target: np.ndarray,
     prediction: np.ndarray,
 ) -> dict[str, np.ndarray]:
+    """Compute paired continuous forecast errors without aggregating observations.
+
+    Args:
+        target: Finite observed return vector in basis points.
+        prediction: Aligned finite forecast in basis points.
+
+    Returns:
+        Per-row squared error in squared basis points and absolute error
+        in basis points.
+
+    Raises:
+        ValueError: Observations or forecasts are empty, misaligned or nonfinite.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     forecast = np.asarray(prediction, dtype=np.float64)
     if (
@@ -116,6 +143,19 @@ def spearman_rank_correlation(
     target: np.ndarray,
     prediction: np.ndarray,
 ) -> float:
+    """Compute Spearman association with stable one-based average tie ranks.
+
+    Args:
+        target: Finite observed vector with at least two rows.
+        prediction: Aligned finite forecast vector.
+
+    Returns:
+        Dimensionless correlation; NaN denotes a constant-rank population.
+
+    Raises:
+        ValueError: Inputs are too small, misaligned or nonfinite.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     forecast = np.asarray(prediction, dtype=np.float64)
     if (
@@ -222,6 +262,20 @@ def binary_predictive_metrics(
     target: np.ndarray,
     probability: np.ndarray,
 ) -> dict[str, float | None | int]:
+    """Summarize proper scores, discrimination and calibration for binary forecasts.
+
+    Args:
+        target: Observed binary outcomes.
+        probability: Aligned positive-class probabilities.
+
+    Returns:
+        Row count and dimensionless losses, rates, discrimination, calibration
+        and prevalence; undefined metrics are represented by None.
+
+    Raises:
+        ValueError: Outcomes or probabilities are invalid.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     prediction = np.asarray(probability, dtype=np.float64)
     losses = binary_loss_rows(truth, prediction)
@@ -252,6 +306,21 @@ def continuous_predictive_metrics(
     target: np.ndarray,
     prediction: np.ndarray,
 ) -> dict[str, float | None | int]:
+    """Summarize continuous return errors and rank association.
+
+    Args:
+        target: Finite observed returns in basis points.
+        prediction: Aligned finite predictions in basis points.
+
+    Returns:
+        Row count, squared and absolute errors, rank and sign diagnostics,
+        and mean observed and predicted basis points; undefined rank skill
+        is None.
+
+    Raises:
+        ValueError: Observations or forecasts are invalid.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     forecast = np.asarray(prediction, dtype=np.float64)
     losses = continuous_loss_rows(truth, forecast)
@@ -273,6 +342,22 @@ def day_metric_values(
     *,
     metric: str,
 ) -> np.ndarray:
+    """Calculate one finite metric per UTC-day population without pooling days.
+
+    Args:
+        target: Observed outcome or continuous return vector.
+        prediction: Aligned probability or continuous forecast vector.
+        utc_day: Aligned integer UTC-day identifiers.
+        metric: Registered balanced_accuracy, MCC or Spearman metric name.
+
+    Returns:
+        Float64 vector of finite day metrics in increasing day order;
+        undefined days are omitted.
+
+    Raises:
+        ValueError: Arrays or metric are invalid.
+    """
+
     truth = np.asarray(target, dtype=np.float64)
     forecast = np.asarray(prediction, dtype=np.float64)
     days = np.asarray(utc_day, dtype=np.int64)
@@ -309,6 +394,21 @@ def day_block_bootstrap_lower(
     draws: int = 10_000,
     seed: int = ROUND72_SEED,
 ) -> dict[str, float | int | None]:
+    """Estimate a lower two-sided 95-percent bootstrap endpoint using day blocks.
+
+    Args:
+        values: Finite day-level metric vector.
+        draws: Bootstrap resample count from 100 through 1000000.
+        seed: Deterministic random seed.
+
+    Returns:
+        Finite-day count, draw count, seed, day mean and 2.5th-percentile
+        bootstrap mean; lower endpoint is None below ten finite days.
+
+    Raises:
+        ValueError: Values, draw count or seed are invalid.
+    """
+
     data = np.asarray(values, dtype=np.float64)
     draw_count = int(draws)
     if (
@@ -598,7 +698,22 @@ def evaluate_price_discovery_primary(
     corpus_certificate: Mapping[str, object],
     progress: _ProgressCallback | None = None,
 ) -> dict[str, object]:
-    """Evaluate the exact primary layers and apply all frozen gates."""
+    """Evaluate the exact primary layers and apply all frozen gates.
+
+    Args:
+        run: Validated prediction run containing both fixed primary layers.
+        implementation_path: Registered Round 72 implementation contract file.
+        corpus_certificate: Verified source population certificate matching
+            the retained inventory.
+        progress: Optional phase-name and progress-details callback.
+
+    Returns:
+        Hash-bound primary model, comparison, resampling and non-authoritative
+        gate report.
+
+    Raises:
+        ValueError: The prediction run, corpus, implementation or gate contract differs.
+    """
 
     run.validate()
     if run.feature_layers != PRIMARY_FEATURE_LAYERS:
@@ -842,6 +957,16 @@ def evaluate_price_discovery_primary(
 
 
 def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
+    """Validate the frozen report population and non-authoritative gate contract.
+
+    Args:
+        report: Candidate Round 72 evaluation report.
+
+    Raises:
+        ValueError: Schema, population cardinality, component keys, gate result
+            or authority declarations differ.
+    """
+
     canonical = dict(report)
     observed_hash = canonical.pop("report_sha256", "")
     raw_certificate = report.get("corpus_certificate")

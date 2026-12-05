@@ -72,6 +72,9 @@ _PUBLIC_MODULES = (
     "cross_asset_cost_data",
     "tape_depth_features",
     "second_flow_data",
+    "depth_stress_model",
+    "price_discovery_evaluation",
+    "tape_depth_cache",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

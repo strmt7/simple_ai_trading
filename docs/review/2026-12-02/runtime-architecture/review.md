@@ -11700,3 +11700,23 @@ All 30 changed executable application lines had coverage, and all
 | Source distribution | `3613413e266d7970c0f0d35f66e71ca5ebfd406c65351a1f5c5dfb55246e3914` |
 | Wheel built from source distribution | `5ebb14d5bd3450dd91e27099a82eaf1b59aba78067eac7c47a22bb6442bf37bd` |
 | Synthetic software-only parity receipt | `8c60c1ee55a840667adcd7eaf0e0c0f2143b0405e786acda3708a0ff7a845a38` |
+
+## Document depth stress price discovery evaluation and tape cache interfaces
+
+Document 24 distinct public classifier, proper-score evaluation, resampling, probability, cache identity and transactional reuse interfaces with named arguments, output dimensions and units, and applicable errors. Preserve all executable ASTs. The maintained public contract inventory covers 571 distinct interfaces across 64 modules.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 187 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 187 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed model modules were checked by exact installed bytes and location in the base wheel; the source AST comparison verifies this documentation-only change.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e82fd3565d34650a2ae3a8ba434bd7e31ba2de02fe8c53120383b7517ba3d2c4` |
+| Locked base JUnit | `8144298e1a309262d25da1eec5faca705944f167564197dfb8f4809b159770e6` |
+| Installed base wheel JUnit | `94cd42c1eba6bf94db2b29ff25928ba7fe235b40a22b672d480a85601073d9d4` |
+| Prior-source regression JUnit | `521fbcea0e24442553ceb5350b0be3279d9dada0c8023eea78e54e41bc3e31f9` |
+| Source distribution | `efc7703362ca26ddbb78205fda5cfb17013cb52e84b398541410f280e8e2c96f` |
+| Wheel built from source distribution | `f87c366945f35bafb2ece00e5ad30b145851bbd13f3fee206b7926a4a9857972` |

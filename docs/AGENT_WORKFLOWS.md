@@ -601,6 +601,8 @@ uv sync --locked --group test --extra polymarket-live
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check path/to/changed.py
 uv run --no-sync python tools/update_readme_badges.py --check
+uv run --no-sync python tools/audit_data_provenance.py
+uv run --no-sync python tools/audit_financial_terminology.py
 uv run --no-sync python -m pytest -q
 ```
 

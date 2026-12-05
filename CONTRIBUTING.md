@@ -37,7 +37,10 @@ uv run --locked --group test python -m ruff format --check src/simple_ai_trading
 Before publishing any code or documentation change, run the whole-repository
 provenance audit with `uv run --locked --group test python tools/audit_data_provenance.py`.
 Describe synthetic software-only measurements explicitly without presenting them
-as financial evidence. The audit must pass even for documentation-only commits.
+as financial evidence. The audit must pass even for documentation-only commits. Also run the whole
+authored terminology audit with
+`uv run --locked --group test python tools/audit_financial_terminology.py`
+before publication; it checks source docstrings as well as prose and UI text.
 
 Run focused tests during iteration and the affected domain at a behavior
 checkpoint. After installing dependencies in a fresh clone, run

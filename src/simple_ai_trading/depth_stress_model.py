@@ -101,6 +101,13 @@ class DepthStressThresholds:
             raise ValueError("depth-stress threshold evidence is invalid")
 
     def asdict(self) -> dict[str, object]:
+        """Serialize fitted threshold parameters and exact fit-population identity.
+
+        Returns:
+            JSON-compatible descriptor names, upper-tercile thresholds, fitted
+            row count and lowercase fingerprint.
+        """
+
         payload = asdict(self)
         payload["descriptor_names"] = list(self.descriptor_names)
         payload["upper_tercile"] = list(self.upper_tercile)
@@ -155,6 +162,13 @@ class DepthStressModelArtifact:
         }
 
     def validate(self) -> None:
+        """Verify the non-authoritative model contract and serialized-model digest.
+
+        Raises:
+            ValueError: The registered schema, feature identity, training
+                metadata, authority flags, or model digest differ.
+        """
+
         names = self.feature_names
         if (
             self.schema_version != DEPTH_STRESS_MODEL_SCHEMA_VERSION
@@ -183,6 +197,12 @@ class DepthStressModelArtifact:
             raise ValueError("depth-stress artifact digest does not match its model")
 
     def asdict(self) -> dict[str, object]:
+        """Serialize retained classifier metadata and native model text.
+
+        Returns:
+            JSON-compatible research artifact with ordered feature names.
+        """
+
         payload = asdict(self)
         payload["feature_names"] = list(self.feature_names)
         return payload
@@ -206,10 +226,23 @@ def orient_depth_stress_descriptors(
 ) -> np.ndarray:
     """Return scale-stable descriptors where larger values mean greater stress.
 
-    Binance's official ``bookDepth`` files contain cumulative notional bands,
-    not an order-by-order L2 book. Near-depth thinness, absolute near-depth
-    imbalance, and far/near concentration are therefore named and modeled as
-    coarse depth stress rather than full-book liquidity.
+    Binance bookDepth bands contain cumulative notional, not an order-by-order
+    L2 book; these descriptors represent coarse depth stress.
+
+    Args:
+        bid_near_depth: Bid-side near-band quantities.
+        ask_near_depth: Ask-side near-band quantities.
+        bid_near_notional: Bid-side cumulative near-band quote notional.
+        ask_near_notional: Ask-side cumulative near-band quote notional.
+        bid_far_notional: Bid-side cumulative far-band quote notional.
+        ask_far_notional: Ask-side cumulative far-band quote notional.
+
+    Returns:
+        Float64 matrix with one row per aligned observation, in the fixed
+        thinness, absolute imbalance and concentration descriptor order.
+
+    Raises:
+        ValueError: Arrays, cumulative bands or computed descriptors are invalid.
     """
 
     arrays = tuple(
@@ -254,7 +287,18 @@ def fit_depth_stress_thresholds(
     descriptors: np.ndarray,
     fit_rows: Sequence[int] | np.ndarray,
 ) -> DepthStressThresholds:
-    """Fit the state encoder on explicitly supplied historical rows only."""
+    """Fit the state encoder on explicitly supplied historical rows only.
+
+    Args:
+        descriptors: Finite row-by-descriptor matrix in registered order.
+        fit_rows: Unique historical row indexes (at least 30).
+
+    Returns:
+        Upper-tercile thresholds with fitted-row count and exact fit fingerprint.
+
+    Raises:
+        ValueError: Descriptor matrix or fitting population is invalid.
+    """
 
     matrix = np.asarray(descriptors, dtype=np.float64)
     if (
@@ -290,7 +334,20 @@ def assign_depth_stress_states(
     *,
     fail_closed: bool = True,
 ) -> np.ndarray:
-    """Map zero, one, or at least two severe descriptors to three states."""
+    """Map zero, one, or at least two severe descriptors to three states.
+
+    Args:
+        descriptors: Row-by-descriptor matrix in threshold order.
+        thresholds: Previously fitted historical thresholds.
+        fail_closed: Map nonfinite rows to stressed state when true; otherwise
+            reject them.
+
+    Returns:
+        Int8 vector of calm (0), mixed (1), or stressed (2) state codes.
+
+    Raises:
+        ValueError: Descriptor shape or finite-row policy is invalid.
+    """
 
     if not isinstance(fail_closed, bool):
         raise ValueError("fail_closed must be a boolean")
@@ -318,7 +375,22 @@ def fit_depth_transition_probabilities(
     alpha: float = 1.0,
     condition_on_pre_state: bool = True,
 ) -> np.ndarray:
-    """Fit a Dirichlet-smoothed marginal or conditional transition baseline."""
+    """Fit a Dirichlet-smoothed marginal or conditional transition baseline.
+
+    Args:
+        pre_states: Aligned pre-observation state codes 0 through 2.
+        post_states: Aligned outcome state codes 0 through 2.
+        rows: Optional exact fitting row indexes; otherwise use all rows.
+        alpha: Positive Dirichlet pseudocount per state.
+        condition_on_pre_state: Fit separate conditional transition rows rather
+            than repeating the common outcome marginal.
+
+    Returns:
+        Float64 3-by-3 probability matrix indexed by pre- and post-state.
+
+    Raises:
+        ValueError: States, row indexes, smoothing or probabilities are invalid.
+    """
 
     pre = _state_array(pre_states, label="pre")
     post = _state_array(post_states, label="post")
@@ -344,6 +416,20 @@ def predict_depth_transition_probabilities(
     transition_probabilities: np.ndarray,
     pre_states: Sequence[int] | np.ndarray,
 ) -> np.ndarray:
+    """Select fitted transition probabilities for observed pre-state codes.
+
+    Args:
+        transition_probabilities: Normalized 3-by-3 conditional probability matrix.
+        pre_states: Observed pre-state codes 0 through 2.
+
+    Returns:
+        Float64 probability matrix with one observation per row and three
+        outcome-state columns.
+
+    Raises:
+        ValueError: State codes or probability matrix are invalid.
+    """
+
     pre = _state_array(pre_states, label="pre")
     matrix = _probability_matrix(transition_probabilities, rows=_STATE_COUNT)
     return np.asarray(matrix[pre], dtype=np.float64)
@@ -353,6 +439,20 @@ def depth_stress_metrics(
     post_states: Sequence[int] | np.ndarray,
     probabilities: np.ndarray,
 ) -> DepthStressMetrics:
+    """Summarize proper scores and stressed-state classification diagnostics.
+
+    Args:
+        post_states: Observed outcome-state codes 0 through 2.
+        probabilities: Aligned normalized three-class probability matrix.
+
+    Returns:
+        Dimensionless mean losses, accuracy, stressed prevalence, mean
+        stressed-state probability and row count.
+
+    Raises:
+        ValueError: Outcome states, probability rows or computed metrics are invalid.
+    """
+
     post = _state_array(post_states, label="post")
     predicted = _probability_matrix(probabilities, rows=len(post))
     losses = depth_stress_loss_rows(post, predicted)
@@ -376,7 +476,19 @@ def depth_stress_loss_rows(
     post_states: Sequence[int] | np.ndarray,
     probabilities: np.ndarray,
 ) -> dict[str, np.ndarray]:
-    """Return paired proper-score losses without reducing away time blocks."""
+    """Return paired proper-score losses without reducing away time blocks.
+
+    Args:
+        post_states: Observed outcome-state codes 0 through 2.
+        probabilities: Aligned normalized three-class probability matrix.
+
+    Returns:
+        Dictionary of per-row negative log likelihood, multiclass Brier
+        and stressed-state Brier losses.
+
+    Raises:
+        ValueError: Outcome states or probability rows are invalid.
+    """
 
     post = _state_array(post_states, label="post")
     predicted = _probability_matrix(probabilities, rows=len(post))
@@ -401,7 +513,25 @@ def train_depth_stress_challenger(
     seed: int = 20260717,
     maximum_iterations: int = 256,
 ) -> DepthStressModelArtifact:
-    """Fit a bounded shallow classifier with no execution authority."""
+    """Fit a bounded shallow classifier with no execution authority.
+
+    Args:
+        features: Finite row-by-feature training matrix.
+        post_states: Aligned observed post-state codes.
+        train_rows: Unique training row indexes (at least 90; all states).
+        tuning_rows: Disjoint tuning row indexes (at least 30).
+        feature_names: Ordered, unique names matching the feature columns.
+        compute_backend: Requested LightGBM backend.
+        seed: Base training seed.
+        maximum_iterations: Boosting-round limit from 32 through 2048.
+
+    Returns:
+        Research-only serialized multiclass classifier with verified digest,
+        measured backend identity and early-stopping evidence.
+
+    Raises:
+        ValueError: Training population, feature contract or reloaded model is invalid.
+    """
 
     matrix = np.asarray(features, dtype=np.float32)
     labels = _state_array(post_states, label="post")
@@ -500,6 +630,19 @@ def predict_depth_stress_challenger(
     artifact: DepthStressModelArtifact,
     features: np.ndarray,
 ) -> np.ndarray:
+    """Reconstruct the validated classifier and score a fixed feature population.
+
+    Args:
+        artifact: Digest-bound research-only depth stress classifier.
+        features: Finite row-by-feature matrix in artifact feature order.
+
+    Returns:
+        Normalized float64 row-by-three outcome probability matrix.
+
+    Raises:
+        ValueError: Artifact, feature matrix or resulting probabilities are invalid.
+    """
+
     artifact.validate()
     matrix = np.asarray(features, dtype=np.float32)
     if (
