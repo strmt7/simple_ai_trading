@@ -17,6 +17,7 @@ from .compute import (
 from .feature_contract import (
     FEATURE_NAMES as FEATURE_NAMES,
     FEATURE_VERSION as FEATURE_VERSION,
+    feature_signature as feature_signature,
     normalize_enabled_features as normalize_enabled_features,
 )
 from .market_data import Candle, clean_candles
@@ -28,45 +29,6 @@ _FEATURE_INDEX = {name: index for index, name in enumerate(FEATURE_NAMES)}
 def _feature_indices(enabled_features: Sequence[str] | None = None) -> tuple[int, ...]:
     normalized = normalize_enabled_features(enabled_features)
     return tuple(_FEATURE_INDEX[name] for name in normalized)
-
-
-def feature_signature(
-    short_window: int,
-    long_window: int,
-    label_threshold: float,
-    *,
-    feature_version: str = FEATURE_VERSION,
-    enabled_features: Sequence[str] | None = None,
-) -> str:
-    """Describe the ordered feature contract stored with a model.
-
-    Args:
-        short_window: Short rolling window in candles.
-        long_window: Long rolling window in candles.
-        label_threshold: Minimum fractional forward return for a positive label.
-        feature_version: Feature implementation version to record.
-        enabled_features: Ordered names to retain, or None for all features.
-
-    Returns:
-        A stable signature with the selected names, windows and label threshold.
-
-    Raises:
-        ValueError: A field cannot be converted or a feature selection is invalid.
-    """
-    short_window = int(short_window)
-    long_window = int(long_window)
-    threshold = float(label_threshold)
-    selected = normalize_enabled_features(enabled_features)
-    return "|".join(
-        [
-            f"feature_version={feature_version}",
-            f"feature_count={len(selected)}",
-            f"feature_names={','.join(selected)}",
-            f"short_window={short_window}",
-            f"long_window={long_window}",
-            f"label_threshold={threshold:.10g}",
-        ]
-    )
 
 
 @dataclass(frozen=True)

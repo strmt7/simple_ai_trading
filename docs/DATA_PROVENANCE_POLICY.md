@@ -603,6 +603,11 @@ and the exact holding and neutral-signal counts. Independent reverse,
 time and neutral-signal gates keep their established priority.
 [Position exit verification](review/2026-12-02/runtime-architecture/review.md#distinguish-unavailable-price-observations-from-valid-position-exits)
 
+Standard feature signatures bind an ordered sequence of known feature names,
+exact positive windows, a finite nonnegative label threshold and an
+unambiguous version token. Reject malformed signature inputs rather than
+coercing them into a valid saved model identity.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

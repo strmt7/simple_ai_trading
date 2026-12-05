@@ -88,6 +88,9 @@ evidence when those families are selected.
   [Objective ranking](review/2026-12-02/runtime-architecture/review.md#rank-candidates-with-one-retained-gate-evaluation)
   evaluates the registered gate once, retains stable rejection reasons
   and excludes unavailable scores without changing finite ranking formulas.
+- [Standard model feature identity](review/2026-12-02/runtime-architecture/review.md#admit-exact-saved-feature-signatures-in-the-lightweight-contract)
+  preserves ordered names and valid saved signatures while rejecting ambiguous
+  window, threshold and version evidence.
 - [Strict local status and terminal presentation](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
   rejects ambiguous saved configuration and heartbeat evidence, bounds
   the heartbeat read, and keeps plain output free of styling. Terminal

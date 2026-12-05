@@ -6596,3 +6596,76 @@ account, original economic population or accelerator was used.
 | Source distribution | `c85a14c279808048fb3ddc1069638df0f151f41a6268ef9e3844ae728bc1edd8` |
 | Wheel built from source distribution | `d492cd050d9050c084dc6a98c7e8894588c43089e9e4f81541a52b824b4eead7` |
 | Prior-source regression JUnit | `2d8e950b7212f8037258bb799fcc3bbc64b95f36b988a8cb1c31f41352562b1f` |
+
+## Admit exact saved feature signatures in the lightweight contract
+
+Move standard signature construction to the ordered feature contract
+module, retaining the existing import from the feature-building module.
+Accept exact positive windows with the long window no shorter than
+the short one, a finite nonnegative label threshold, and a nonempty
+version identifier without signature delimiters. The ordered feature
+selection requires actual known names; do not stringify an object or
+accept an unordered mapping or set as a feature order. Preserve the
+first occurrence of each valid name.
+
+The original stable signature field order and numeric formatting
+remain byte-identical for valid settings, including the established
+equal-window and zero-threshold cases. Load the shared exact numeric
+parser only when constructing a signature, so importing the
+configuration module does not load additional handlers. The isolated
+contract test verifies signature construction after package
+initialization with feature-building and numerical modules unavailable.
+
+Nine alternating cold local process comparisons yielded identical
+selected signatures. Median import-and-render time changed from
+61.306 to 52.782 milliseconds and loaded modules from 172 to 171.
+The configuration import retained 172 modules, with medians 47.351
+and 47.707 milliseconds. These are local import observations, not
+a model inference or accelerator qualification.
+
+## Standard feature signature candidate verification
+
+Source Python 3.13 passed 580 of 584 selected cases with four
+optional capability skips. Locked Python 3.11 and installed Python
+3.14 each passed 579 with five skips. All runs had zero failures or
+errors. All 27 measured changed executable application lines had
+coverage. The prior implementation failed 20 of 26 selected contract
+checks. The source distribution and rebuilt wheel matched 636
+application modules. The scope includes retained standard and
+advanced model compatibility, configuration, audit and readiness
+tests using existing synthetic CPU fixtures only.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2d842e9161cfca85595fb5eb47c64fc0f3f0345390a3285329d3d6f29ef3e426` |
+| Locked JUnit | `b95439f6a05649b0950ecd0758186639a8829fd0e7c1daa7d1f3f25092652755` |
+| Installed wheel JUnit | `7d25c5d661bb56765172830d2e44398f94d3588bfea40cb3dae9c1cebd69055f` |
+| Source distribution | `5be3a5df994d09daa113051a31aed3f2e7bef0352864de62918db23903d47dcf` |
+| Wheel built from source distribution | `36293d834c80d52ea0021ac57e3b2f8f39fc0cee80606c63b5fff5447ca0f75c` |
+| Prior-source regression JUnit | `45443906bcaf8298dc512c72c714b3821a091e09674b1a82cd206de4323407ee` |
+| Cold signature/configuration comparison | `c0ea5e62e15d01463c6a71fe3d777ec06429e88e2019100e02d9197ea16e8205` |
+
+Locked Python 3.11.18 compiled all 2,255 tracked Python files at
+`6b36bf1c`, containing 1,108,241 lines. The 636 application modules
+and 2,534 eager local import edges had no unresolved target or cycle.
+The public contract inventory counted 5,075 functions and methods
+across 629 modules: 3,023 missing docstrings, 2,689 missing argument
+sections and 3,928 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `8e2ea9c9bcb9cbf08fcd0dacfa25adef71f1d6c0e03f5833386ac40982cdfbc8` |
+| Ordered eager local import edges | `ea7229e798e00457ede227d0e07ae0aa8f671d4242fb37fb917d2f6ebc7df27a` |
+| Public function and method documentation inventory | `0970c3c228d12fab5a7daccb3ffcdbce3cd2f9dba5e6fe562e8cc8228322b88f` |
+
+Hosted Linux at `0a484738` passed 14,055 tests with 99 skips,
+the exact eight original-input failures and zero errors. All 50
+measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/job/145651792279)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/artifacts/15930718656)
+(`9e0b530968219ea76d2c494cccc81ddb0a35b5a2b1897f9cc780d33a83afc842`)
+
+Both hosted native Windows and locked Python 3.14 wheel jobs
+passed at `6b36bf1c`.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658768752)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658768974)

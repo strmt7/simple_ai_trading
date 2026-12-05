@@ -1210,3 +1210,19 @@ matched the preceding checkpoint.
 | Combined JUnit | `11152b96b73a3eb88696979b276a28d158c0044063f13c96c60311a963b9fe1e` |
 | Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `f2c1a586c291fc73758101b8e5a1c20035d9356e24139928dbb6473264333572` |
+
+## CPU verification after execution liquidity and position exit
+
+Source Python 3.13 at
+`6b36bf1c253f73a733cdce21ac1b8f7723242c22`
+completed 14,268 cases across 1,028 test paths and nine groups:
+14,180 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The selected path set adds only the liquidity
+session contract test file. All eight failed-case identities match
+the preceding checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `1e62e9dbc69b9b838a81677bc49a3ae1d57defd7613159c4bacefe26f799d29e` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `d38bb176a9ac285a1f0f4a6d451a2b7ea26d5ed718f931715e49aabf80181b77` |
