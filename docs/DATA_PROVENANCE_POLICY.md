@@ -888,6 +888,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require exact probability calibration input evidence.** Require actual finite unmasked real probability arrays in the unit interval before clipping, aligned binary labels, strictly positive finite weights and exact bounded native coefficient tuples. Preserve ordinary calibration shape, clipping and operation order.
 
+**Normalize calibration weights safely at finite extremes.** Preserve ordinary weight normalization and fall back to scaling when the direct sum overflows or the direct mean loses relative support. Equal extreme finite positive weights retain the uniform result; unrepresentable relative support is rejected without mutating caller arrays.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

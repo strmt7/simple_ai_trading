@@ -586,3 +586,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Require exact probability calibration input evidence.** Require actual finite unmasked real probability arrays in the unit interval before clipping, aligned binary labels, strictly positive finite weights and exact bounded native coefficient tuples. Preserve ordinary calibration shape, clipping and operation order.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-probability-calibration-input-evidence)
+
+**Normalize calibration weights safely at finite extremes.** Preserve ordinary weight normalization and fall back to scaling when the direct sum overflows or the direct mean loses relative support. Equal extreme finite positive weights retain the uniform result; unrepresentable relative support is rejected without mutating caller arrays.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#normalize-calibration-weights-safely-at-finite-extremes)

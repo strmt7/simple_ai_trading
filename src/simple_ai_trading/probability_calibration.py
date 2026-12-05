@@ -83,6 +83,30 @@ def apply_platt_scaling(
     return 1.0 / (1.0 + np.exp(-scaled))
 
 
+def _normalize_calibration_weights(weights: np.ndarray) -> np.ndarray:
+    count = len(weights)
+    peak = float(np.max(weights))
+    minimum = float(np.min(weights))
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        factor = count / np.sum(weights)
+        if (
+            math.isfinite(factor)
+            and factor > 0.0
+            and minimum * factor > 0.0
+            and math.isfinite(peak * factor)
+        ):
+            # Preserve the existing operation order for ordinary evidence.
+            weights *= factor
+            return weights
+        # The relative mean is representable without summing huge raw weights.
+        relative_mean = np.sum(weights / peak) / count
+        divisor = peak * relative_mean
+        weights /= divisor
+    if not np.all(np.isfinite(weights)) or np.any(weights <= 0.0):
+        raise ValueError("probability calibration weights cannot be represented")
+    return weights
+
+
 def fit_platt_scaling(
     probabilities: np.ndarray,
     labels: np.ndarray,
@@ -94,6 +118,7 @@ def fit_platt_scaling(
         probabilities: One-dimensional finite real probabilities in [0, 1], clipped at the endpoints.
         labels: Aligned actual binary outcomes with at least two examples per class.
         sample_weights: Optional aligned unmasked finite positive real observation weights.
+            Their normalized relative weights must remain representable.
 
     Returns:
         Fitted slope in [0.05, 10] and intercept in [-10, 10].
@@ -120,7 +145,7 @@ def fit_platt_scaling(
         raise ValueError(label)
     if min(int(np.sum(outcomes == 0.0)), int(np.sum(outcomes == 1.0))) < 2:
         raise ValueError("probability calibration requires both outcomes")
-    observation_weights *= len(observation_weights) / np.sum(observation_weights)
+    observation_weights = _normalize_calibration_weights(observation_weights)
     logits = np.log(values / (1.0 - values))
     slope = 1.0
     base_rate = float(

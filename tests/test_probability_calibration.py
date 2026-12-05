@@ -112,3 +112,35 @@ def test_platt_calibration_preserves_endpoint_clipping_shape_and_binary_labels()
         actual.ravel(), apply_platt_scaling(probabilities, expected)
     )
     assert np.all((actual > 0) & (actual < 1))
+
+
+@pytest.mark.parametrize("scale", [1e308, 1e-320, np.nextafter(0.0, 1.0)])
+def test_platt_weight_normalization_preserves_uniform_extreme_finite_weights(scale):
+    probability = np.array([0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9])
+    labels = np.array([0, 1, 0, 0, 1, 0, 1, 1])
+    baseline = fit_platt_scaling(probability, labels, np.ones(8))
+    weights = np.full(8, scale)
+    with np.errstate(all="raise"):
+        assert fit_platt_scaling(probability, labels, weights) == baseline
+    np.testing.assert_array_equal(weights, np.full(8, scale))
+
+
+def test_platt_weight_normalization_preserves_ordinary_operation_order():
+    from simple_ai_trading.probability_calibration import _normalize_calibration_weights
+
+    weights = np.array([0.2, 0.5, 1.0, 3.0, 4.0, 2.0])
+    expected = weights.copy()
+    expected *= len(weights) / np.sum(weights)
+    np.testing.assert_array_equal(
+        _normalize_calibration_weights(weights.copy()), expected
+    )
+
+
+def test_platt_weight_normalization_rejects_unrepresentable_relative_support():
+    with np.errstate(all="raise"):
+        with pytest.raises(ValueError, match="weights cannot be represented"):
+            fit_platt_scaling(
+                np.array([0.2, 0.3, 0.7, 0.8]),
+                np.array([0, 0, 1, 1]),
+                np.array([1e-320, 1e308, 1e308, 1e308]),
+            )

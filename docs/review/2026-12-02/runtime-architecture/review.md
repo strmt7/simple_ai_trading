@@ -9773,3 +9773,23 @@ All 32 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `63bc76d5802cc07b85078db20a72854d6b5bb9b15ed7b8239c4975a9f9864c17` |
 | Source distribution | `a768c917d86cf287e37c894cf3b7c67fee2c3c98e9a7f25531e0541723c18257` |
 | Wheel built from source distribution | `89f5642eea7addaae20d132077f0dbac7d624130b4f55d1be52c8ee15aaec43f` |
+
+## Normalize calibration weights safely at finite extremes
+
+Preserve ordinary weight normalization and fall back to scaling when the direct sum overflows or the direct mean loses relative support. Equal extreme finite positive weights retain the uniform result; unrepresentable relative support is rejected without mutating caller arrays.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 143 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 81 supported cases without failures, skips or errors.
+All 16 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `eab17a0f393adcdd022dfa3fa3446e0e281acdbcabc8cdf26864702ce4f68431` |
+| Locked base JUnit | `fb7673db8d2b75c9294834202a9a827468a21b8a3f5fc9291ed306b4572155ef` |
+| Installed base wheel JUnit | `2460332916feede1a3cfc220a08cb1683f3460e499ac81acdba58f79daaa7eea` |
+| Prior-source regression JUnit | `b6bae34c8acaed8b8c72de2a355a2610f8475f5439c274fd50ad84ae71cb0d6f` |
+| Source distribution | `6b71cf57f3973524a3fc0ac4f859bb24b0f08911da846ecfa584ac1fcd54c186` |
+| Wheel built from source distribution | `0acd59a8139a658c687e3afae69f9938a1e525bca5ee218a2ccc44c3f830228b` |
