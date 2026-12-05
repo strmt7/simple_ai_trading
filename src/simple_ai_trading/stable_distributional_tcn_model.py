@@ -70,6 +70,11 @@ class StabilityTCNArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the per-seed stability artifact and reload evidence.
+
+        Returns:
+            A new dictionary of artifact fields.
+        """
         return asdict(self)
 
 
@@ -98,7 +103,18 @@ def pinball_components(
     predictions: torch.Tensor,
     targets: torch.Tensor,
 ) -> torch.Tensor:
-    """Return mean pinball loss for each horizon and quantile."""
+    """Return mean pinball loss for each horizon and quantile.
+
+    Args:
+        predictions: Batch-by-horizon-by-quantile-by-time forecast tensor.
+        targets: Aligned batch-by-horizon-by-time target tensor.
+
+    Returns:
+        Horizon-by-quantile loss tensor averaged over batch and time.
+
+    Raises:
+        ValueError: Prediction and target tensor dimensions are incompatible.
+    """
 
     if predictions.ndim != 4 or targets.ndim != 3:
         raise ValueError("Round 46 pinball tensors have invalid dimensions")
@@ -127,7 +143,21 @@ def wavebound_pinball_loss(
     *,
     epsilon: float = WAVEBOUND_EPSILON,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Apply WaveBound's dynamic lower bound to horizon-quantile losses."""
+    """Apply WaveBound's dynamic lower bound to horizon-quantile losses.
+
+    Args:
+        source_predictions: Trainable source forecast tensor.
+        target_predictions: Reference target-network forecast tensor, detached
+            in the loss.
+        targets: Aligned realized target tensor.
+        epsilon: Nonnegative bound displacement.
+
+    Returns:
+        Scalar bounded, source and detached target mean losses.
+
+    Raises:
+        ValueError: Epsilon or input tensor dimensions are invalid.
+    """
 
     if epsilon < 0.0:
         raise ValueError("WaveBound epsilon must be nonnegative")
@@ -144,6 +174,17 @@ def update_ema_target(
     *,
     decay: float = EMA_DECAY,
 ) -> None:
+    """Update target-network parameters from the source model in place.
+
+    Args:
+        target: Target model whose parameters are updated without gradients.
+        source: Trainable source model with corresponding parameters.
+        decay: Exponential moving average decay in [0, 1).
+
+    Raises:
+        ValueError: Decay is outside the admitted range or parameter counts
+            differ.
+    """
     if not 0.0 <= decay < 1.0:
         raise ValueError("EMA decay must be in [0, 1)")
     for target_value, source_value in zip(
@@ -157,7 +198,19 @@ def standardized_median_consistency(
     *,
     epsilon: float = 1e-6,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Measure pairwise agreement of standardized median forecasts."""
+    """Measure pairwise agreement of standardized median forecasts.
+
+    Args:
+        peer_predictions: Three aligned batch-by-horizon-by-quantile-by-time
+            peer tensors.
+        epsilon: Positive stabilizer for the variance normalization.
+
+    Returns:
+        Scalar mean consistency loss and pair-by-horizon component tensor.
+
+    Raises:
+        ValueError: Peer count, epsilon or tensor shapes are invalid.
+    """
 
     if len(peer_predictions) != len(SEEDS):
         raise ValueError("Round 46 consistency requires exactly three peers")
@@ -308,6 +361,17 @@ def _run_preflight(
 def stability_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
+    """Run synthetic WaveBound and mutual-learning backend probes.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+
+    Returns:
+        Resolved Torch device and backend probe evidence.
+
+    Raises:
+        RuntimeError: Backend qualification or finite update checks fail.
+    """
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
     evidence = _run_preflight(
@@ -322,10 +386,26 @@ def stability_preflight(
 
 
 def directml_stability_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic stability probe on DirectML.
+
+    Returns:
+        Resolved DirectML device and probe evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return stability_preflight("directml")
 
 
 def cpu_stability_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic stability probe on CPU.
+
+    Returns:
+        CPU device and probe evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return stability_preflight("cpu")
 
 
@@ -896,6 +976,20 @@ def train_stability_candidates(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, StabilityForecastBundle], dict[str, object]]:
+    """Fit the frozen WaveBound and mutual-learning stability candidates.
+
+    Args:
+        dataset: Retained chronological distributional dataset.
+        model_dir: Directory for persisted per-seed artifacts.
+        compute_backend: Requested registered compute backend identifier.
+        progress: Optional callback receiving phase and progress mapping.
+
+    Returns:
+        Candidate-ID mapping of forecast bundles and backend preflight evidence.
+
+    Raises:
+        ValueError: Required role or scaler evidence is invalid.
+    """
     training_mask = role_mask(dataset, "training")
     feature_scaler = fit_feature_scaler(dataset, training_mask)
     target_scaler = fit_target_scaler(dataset, training_mask)
@@ -930,6 +1024,20 @@ def stability_mechanism_gate(
     bundle: StabilityForecastBundle,
     forecast_diagnostics: Mapping[str, object],
 ) -> dict[str, object]:
+    """Evaluate stability and validation degradation against the frozen predecessor.
+
+    Args:
+        bundle: Candidate forecast bundle with per-seed artifact evidence.
+        forecast_diagnostics: Recorded forecast diagnostics including the
+            registered gate mapping.
+
+    Returns:
+        Pass flag, failure reasons and predecessor-relative stability and
+        validation statistics.
+
+    Raises:
+        TypeError: The retained forecast gate payload is not a mapping.
+    """
     median_validation = float(
         np.median([artifact.best_early_stop_pinball for artifact in bundle.artifacts])
     )

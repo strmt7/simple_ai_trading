@@ -712,3 +712,6 @@ each candidate publication.
 
 **Bind distributional fixed ledgers to exact source decisions.** Require contiguous evaluation spans, actual exactly representable selected forecasts and hourly source values, native finite cost and repricing inputs, and every retained trade identity bound to its clock, registered symbol, side, horizon and original base-cost relationship. Reject overlaps and nonfinite conditional trade cash without changing the selection or accounting laws. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 0c259be2ed87034f258ad05852af65754b57791f3d91b86bfa246bedf2d0e9fa.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-distributional-fixed-ledgers-to-exact-source-decisions)
+
+**Document stable and joint distributional model interfaces.** Document 27 more named stability and joint model methods, optimizer steps, training, preflight, diagnostics, fixed-ledger and conditional gate inputs and results without executable AST changes. The maintained contract covers 402 interfaces across 51 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-stable-and-joint-distributional-model-interfaces)

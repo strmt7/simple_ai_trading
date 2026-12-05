@@ -72,6 +72,11 @@ class JointTCNArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the joint model artifact and reload evidence.
+
+        Returns:
+            A new dictionary of artifact fields.
+        """
         return asdict(self)
 
 
@@ -101,6 +106,11 @@ class ConsensusTrade:
     expected_after_cost_bps: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize a frozen conditional consensus selection.
+
+        Returns:
+            A new dictionary of retained trade fields.
+        """
         return asdict(self)
 
 
@@ -126,6 +136,15 @@ class JointCausalResidualBlock(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Apply the left-padded causal residual convolution.
+
+        Args:
+            values: Batch-by-channel-by-time tensor.
+
+        Returns:
+            Residual output with the original chronological length and channel
+            count.
+        """
         residual = values
         values = F.pad(values, (self.left_padding, 0))
         values = self.temporal(values)
@@ -162,6 +181,17 @@ class JointDistributionalTCN(nn.Module):
                 reshaped[:, :, 0] = 0.0
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Predict ordered quantiles jointly across registered symbols.
+
+        Args:
+            values: Batch-by-flattened-symbol-feature-by-time tensor.
+
+        Returns:
+            Batch-by-symbol-by-horizon-by-quantile-by-time tensor.
+
+        Raises:
+            ValueError: Input rank or channel count is invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 45 joint TCN input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -190,6 +220,18 @@ def joint_pinball_loss(
     predictions: torch.Tensor,
     targets: torch.Tensor,
 ) -> torch.Tensor:
+    """Compute mean quantile pinball loss across symbols and horizons.
+
+    Args:
+        predictions: Batch-by-symbol-by-horizon-by-quantile-by-time tensor.
+        targets: Aligned batch-by-symbol-by-horizon-by-time target tensor.
+
+    Returns:
+        Scalar mean loss tensor suitable for differentiation.
+
+    Raises:
+        ValueError: Input tensor ranks are invalid.
+    """
     if predictions.ndim != 5 or targets.ndim != 4:
         raise ValueError("Round 45 pinball tensors have invalid dimensions")
     flattened_predictions = predictions.reshape(
@@ -229,7 +271,20 @@ def sam_training_step(
     values: torch.Tensor,
     targets: torch.Tensor,
 ) -> tuple[float, float]:
-    """Apply one non-adaptive SAM step over the explicit AdamW base optimizer."""
+    """Apply one non-adaptive SAM step over the explicit AdamW base optimizer.
+
+    Args:
+        model: Joint causal forecast model.
+        optimizer: Explicit AdamW optimizer over the model parameters.
+        values: Batch-by-feature-by-time training tensor.
+        targets: Aligned supervised tail target tensor.
+
+    Returns:
+        Detached first-pass and perturbed second-pass scalar losses.
+
+    Raises:
+        RuntimeError: The first gradient norm is nonfinite or nonpositive.
+    """
 
     optimizer.zero_grad(set_to_none=True)
     first_predictions = model(values)[..., -targets.shape[-1] :]
@@ -273,6 +328,17 @@ def adamw_training_step(
     values: torch.Tensor,
     targets: torch.Tensor,
 ) -> tuple[float, float]:
+    """Apply one ordinary clipped-gradient AdamW update.
+
+    Args:
+        model: Joint causal forecast model.
+        optimizer: Explicit AdamW optimizer over the model parameters.
+        values: Batch-by-feature-by-time training tensor.
+        targets: Aligned batch training targets.
+
+    Returns:
+        The detached scalar loss repeated for the two-pass reporting format.
+    """
     optimizer.zero_grad(set_to_none=True)
     loss = joint_pinball_loss(model(values), targets)
     loss.backward()
@@ -285,7 +351,17 @@ def adamw_training_step(
 def joint_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
-    """Require warning-free backward updates for both frozen optimizers."""
+    """Require warning-free backward updates for both frozen optimizers.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+
+    Returns:
+        Resolved Torch device and synthetic optimizer preflight evidence.
+
+    Raises:
+        RuntimeError: Backend or finite update checks fail.
+    """
 
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
@@ -348,10 +424,26 @@ def joint_preflight(
 
 
 def directml_joint_preflight() -> tuple[object, dict[str, object]]:
+    """Run the joint optimizer probe on DirectML.
+
+    Returns:
+        Resolved DirectML device and probe evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return joint_preflight("directml")
 
 
 def cpu_joint_device() -> tuple[object, dict[str, object]]:
+    """Run the joint optimizer probe on CPU.
+
+    Returns:
+        CPU device and probe evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return joint_preflight("cpu")
 
 
@@ -423,6 +515,27 @@ def train_joint_tcn_seed(
     backend_device: str,
     progress: ProgressCallback | None = None,
 ) -> tuple[JointDistributionalTCN, JointTCNArtifact, np.ndarray]:
+    """Fit one frozen joint candidate and seed with chronological early stopping.
+
+    Args:
+        dataset: Retained chronological distributional dataset.
+        normalized_features: Aligned standardized time-by-symbol-by-feature
+            array.
+        target_scaler: Training-only per-horizon target scaler.
+        candidate_id: Registered AdamW or SAM candidate identifier.
+        seed: Registered training seed.
+        artifact_path: File for the restored best model state.
+        device: Qualified Torch device.
+        backend_kind: Recorded backend kind.
+        backend_device: Recorded device identifier.
+        progress: Optional callback receiving phase and progress mapping.
+
+    Returns:
+        Restored model, per-seed artifact evidence and basis-point forecasts.
+
+    Raises:
+        ValueError: Candidate, seed or required role evidence is invalid.
+    """
     if candidate_id not in CANDIDATES or seed not in SEEDS:
         raise ValueError("Round 45 candidate or seed is not frozen")
     torch.manual_seed(seed)
@@ -616,6 +729,23 @@ def train_joint_candidate(
     preflight: Mapping[str, object],
     progress: ProgressCallback | None = None,
 ) -> JointForecastBundle:
+    """Fit the registered seed ensemble for one joint candidate.
+
+    Args:
+        dataset: Retained chronological distributional dataset.
+        candidate_id: Registered optimizer candidate identifier.
+        model_dir: Directory for the per-seed model states.
+        device: Previously qualified Torch device.
+        preflight: Retained backend probe evidence.
+        progress: Optional callback receiving phase and progress mapping.
+
+    Returns:
+        Joint forecast bundle with artifacts, scalers and exact backend
+        identity.
+
+    Raises:
+        ValueError: The candidate or chronological roles are invalid.
+    """
     if candidate_id not in CANDIDATES:
         raise ValueError(f"Round 45 candidate is invalid: {candidate_id}")
     training_mask = role_mask(dataset, "training")
@@ -691,6 +821,19 @@ def joint_forecast_diagnostics(
     dataset: DistributionalDataset,
     bundle: JointForecastBundle,
 ) -> tuple[list[dict[str, object]], list[dict[str, object]], dict[str, object]]:
+    """Measure joint forecast skill, calibration and seed agreement.
+
+    Args:
+        dataset: Retained source dataset with chronological target roles.
+        bundle: Joint ensemble and per-seed forecasts with artifact evidence.
+
+    Returns:
+        Monthly forecast rows, seed stability rows and registered forecast gate
+        evidence.
+
+    Raises:
+        ValueError: Artifact and forecast seed counts or roles are invalid.
+    """
     bundle_seeds = tuple(artifact.seed for artifact in bundle.artifacts)
     if len(bundle_seeds) != bundle.seed_predictions_bps.shape[0]:
         raise ValueError("Forecast artifacts and seed predictions differ in count")
@@ -940,6 +1083,16 @@ def select_consensus_trades(
     dataset: DistributionalDataset,
     bundle: JointForecastBundle,
 ) -> tuple[ConsensusTrade, ...]:
+    """Construct the frozen conditional ledger from worst-seed median agreement.
+
+    Args:
+        dataset: Retained chronological evaluation dataset.
+        bundle: Joint per-seed forecast bundle and candidate identity.
+
+    Returns:
+        An ordered tuple of non-overlapping conditional consensus selections,
+        not live orders.
+    """
     evaluation_mask = role_mask(dataset, "evaluation")
     evaluation_indexes = np.flatnonzero(evaluation_mask)
     first = int(evaluation_indexes[0])
@@ -1045,6 +1198,23 @@ def replay_consensus_trades(
     one_way_cost_bps: float,
     bootstrap_seed: int | None = None,
 ) -> PlannedReplay:
+    """Reprice the fixed consensus ledger without selecting actions again.
+
+    Args:
+        dataset: Retained legacy hourly return and evaluation grid.
+        trades: Supplied frozen consensus selections.
+        candidate_id: Candidate identifier bound to the trade ledger.
+        scenario: Label for the repricing cost scenario.
+        one_way_cost_bps: One-way transaction cost in basis points.
+        bootstrap_seed: Optional explicit seed for the fixed replay bootstrap.
+
+    Returns:
+        Positions, conditional returns and fixed-ledger replay metrics.
+
+    Raises:
+        ValueError: Candidate identity, evaluation bounds, overlap or replay
+            equity is invalid.
+    """
     if any(trade.candidate_id != candidate_id for trade in trades):
         raise ValueError("Round 45 replay candidate differs from its trade ledger")
     evaluation_mask = role_mask(dataset, "evaluation")
@@ -1166,6 +1336,16 @@ def joint_economic_gate(
     forecast_gate_passed: bool,
     stress: PlannedReplay,
 ) -> dict[str, object]:
+    """Evaluate the registered joint economic checks without permitting promotion.
+
+    Args:
+        forecast_gate_passed: Whether the registered forecast gate passed.
+        stress: Stress-cost replay of the frozen ledger.
+
+    Returns:
+        Pass flag, failure reasons and fixed no-promotion and contamination
+        flags.
+    """
     metrics = stress.metrics
     bootstrap = metrics["bootstrap_mean_hourly_portfolio_bps"]
     reasons: list[str] = []
@@ -1201,6 +1381,18 @@ def optimizer_ablation_gate(
     sam_bundle: JointForecastBundle,
     sam_diagnostics: Mapping[str, object],
 ) -> dict[str, object]:
+    """Compare the registered SAM candidate against the AdamW control.
+
+    Args:
+        adam_bundle: AdamW control forecast bundle.
+        adam_diagnostics: Retained AdamW forecast diagnostics.
+        sam_bundle: SAM candidate forecast bundle.
+        sam_diagnostics: Retained SAM forecast diagnostics.
+
+    Returns:
+        Pass flag, failure reasons, validation losses and comparative seed-
+        stability evidence.
+    """
     adam_validation = float(
         np.median(
             [artifact.best_early_stop_pinball for artifact in adam_bundle.artifacts]

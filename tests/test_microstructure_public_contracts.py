@@ -59,6 +59,8 @@ _PUBLIC_MODULES = (
     "stateful_position_policy",
     "funding_cash_inventory",
     "distributional_tcn_model",
+    "stable_distributional_tcn_model",
+    "joint_distributional_tcn_model",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
