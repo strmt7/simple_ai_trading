@@ -101,6 +101,8 @@ evidence when those families are selected.
 - [Execution observation qualification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-execution-observations-before-a-simulated-fill)
   retains exact trade counts and finite adverse assumptions. An impossible
   simulated exit cannot produce a replay cash receipt.
+  [Rolling liquidity windows](review/2026-12-02/runtime-architecture/review.md#reuse-causal-rolling-liquidity-and-matching-session-windows)
+  retain the same causal thresholds and sizing with one read per row.
 - [Typed entry-risk evidence](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
   rejects malformed counts, directions, limits and flags, and writes
   unavailable metrics as null. Valid entry gates and stop-sized risk

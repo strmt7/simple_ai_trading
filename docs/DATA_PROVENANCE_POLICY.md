@@ -590,6 +590,13 @@ cannot become a cash application. Valid finite execution formulas
 and original economic populations remain unchanged.
 [Execution observation verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-execution-observations-before-a-simulated-fill)
 
+Liquidity/session medians use only preceding observations from the
+same stream and matching UTC bucket. The rolling replay computation
+retains the direct formula, exact clock membership and bounded
+lookback. Malformed explicit volume is not an observed zero or an
+eligible risk input.
+[Rolling liquidity verification](review/2026-12-02/runtime-architecture/review.md#reuse-causal-rolling-liquidity-and-matching-session-windows)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

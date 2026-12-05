@@ -199,6 +199,12 @@ direction and unavailable exit-price checks on disposable CPU replay
 fixtures. Preserve valid fee, latency, impact and spread formulas.
 [Execution observation verification](review/2026-12-02/runtime-architecture/review.md#execution-observation-candidate-verification)
 
+Liquidity precomputation uses a bounded causal rolling window. Compare
+direct and batch results for zero and repeated volumes, different UTC
+buckets and lookbacks, and ensure unavailable observations and invalid
+sizing multipliers do not qualify an adjustment.
+[Rolling liquidity verification](review/2026-12-02/runtime-architecture/review.md#rolling-liquidity-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

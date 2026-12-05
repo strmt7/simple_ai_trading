@@ -36,7 +36,12 @@ from .execution_simulation import (
 )
 from .features import ModelRow
 from .financial_sanity import blocking_reasons, build_backtest_financial_sanity_report
-from .liquidity_session import LiquiditySessionAdjustment, apply_liquidity_session_meta, liquidity_session_adjustment
+from .liquidity_session import (
+    LiquiditySessionAdjustment,
+    apply_liquidity_session_meta,
+    iter_liquidity_session_adjustments,
+    liquidity_session_adjustment as liquidity_session_adjustment,
+)
 from .market_data import parse_market_amount
 from .meta_label import MetaLabelDecision, apply_meta_label_policy
 from .position_lifecycle import evaluate_position_exit
@@ -2499,13 +2504,19 @@ def precompute_backtest_liquidity_adjustments(
     rows: Sequence[ModelRow],
     cfg: StrategyConfig,
 ) -> list[tuple[float, float, bool, bool]]:
-    """Cache threshold-neutral liquidity/session flags for repeated replays."""
+    """Precompute causal, threshold-neutral liquidity flags for repeated replays.
 
-    row_list = list(rows)
+    Args:
+        rows: Ordered market observations.
+        cfg: Strategy defining the trailing liquidity and UTC session policy.
+
+    Returns:
+        Threshold offset, size multiplier and the two observed risk flags
+        for every row, in source order.
+    """
     base_threshold = 0.5
     adjustments: list[tuple[float, float, bool, bool]] = []
-    for row_index in range(len(row_list)):
-        adjustment = liquidity_session_adjustment(row_list, row_index, cfg, base_threshold)
+    for adjustment in iter_liquidity_session_adjustments(rows, cfg, base_threshold):
         threshold_add = max(-1.0, min(1.0, float(adjustment.threshold) - base_threshold))
         adjustments.append((
             threshold_add,

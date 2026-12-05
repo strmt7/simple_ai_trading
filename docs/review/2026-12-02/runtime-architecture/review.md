@@ -6500,3 +6500,59 @@ Both hosted native Windows and locked Python 3.14 wheel jobs
 passed at `0a484738`.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/job/145651792435)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47512839201/job/145651792530)
+
+## Reuse causal rolling liquidity and matching-session windows
+
+Replay now computes the existing liquidity and same-UTC-session
+medians with a bounded rolling window. Keep one sorted trailing
+volume list and one sorted list per observed UTC weekday/hour/minute
+bucket. Evaluate the current row before inserting it into history;
+evict the outgoing observation and its exact bucket membership.
+Storage remains bounded by the selected lookback, including removal
+of empty buckets. The direct single-row live and batch replay paths
+share the same median and risk-adjustment formulas.
+
+Read each used volume and optional UTC clock once. Disabled guards
+and warmup-only sequences do not read observations; a disabled
+session guard does not read clocks. Malformed explicit volume or
+policy bounds are rejected instead of inventing an observed zero;
+legacy absent volume retains its established zero fallback. Exact
+millisecond clocks determine UTC bucket membership, and an invalid
+clock cannot match a session. Active meta-label sizing cannot admit
+a nonfinite, negative or oversized multiplier.
+
+The [Python bisect performance notes](https://docs.python.org/3/library/bisect.html#performance-notes)
+describe logarithmic location and linear list insertion. The
+rolling design avoids sorting an entire trailing window and
+re-decoding all its clocks for every row; it does not claim
+logarithmic list shifts. A synthetic 10,000-row, 96-bar, 30-second
+comparison produced identical risk flags, thresholds and multipliers
+for every row. Across five alternating batches, median time changed
+from 891.550 to 31.824 milliseconds, about 28 times faster.
+This is a CPU calculation comparison, not a trading-performance claim.
+
+## Rolling liquidity candidate verification
+
+The 280 selected cases passed with 270 passes and ten optional
+capability skips in source Python 3.13, and 268 passes and 12 skips
+each in locked Python 3.11 and installed Python 3.14. There were
+no failures or errors. All 125 measured changed executable
+application lines had coverage. The previous implementation did
+not pass any of the 25 selected numeric and observation-contract
+checks. The source distribution and rebuilt wheel matched 636
+modules. The new tests additionally compare 18 combinations of
+lookback, session width and dynamic policy with an independent
+direct causal reference and verify that no future row is read.
+All five publicly named liquidity/session functions and methods
+have applicable argument and result sections. No original market
+population, venue, model server or accelerator was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `05c4591f153dfa7946c135d46f61a350321ab943380ada75815dd11e614ddf1f` |
+| Locked JUnit | `7f425e77c14a171bc4d1e558a801fe5b7e11b43150f1528770f3da32b2ebe4bf` |
+| Installed wheel JUnit | `11eef3a65e99452a832bba6b7111b8bc9571c858d62f0b15a646dcca56ed749e` |
+| Source distribution | `1afe848b9783476fb02f8326df6ef883dea2505c65f85d8cd1211bd317f74a11` |
+| Wheel built from source distribution | `1b36ab28a5ad04d36f72d181ed832107704f80dbc8ec9eb47d5b15127ba6a2a5` |
+| Prior-source regression JUnit | `65722bd64b5961dd9485e59e7ae1dd54d09d4b8d9d0b70af1058b876111e9f23` |
+| Exact rolling-window comparison | `33b4aac49fbc7e9025a86b6d378675bbb1eb2f3a029c0618907411da262c21f4` |
