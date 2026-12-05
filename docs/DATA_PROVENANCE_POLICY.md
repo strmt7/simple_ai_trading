@@ -968,6 +968,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require aligned floating tensors before utility loss arithmetic.** Validate actual nonempty aligned floating utility, logistic, ranking, quantile and action-label tensors and their devices before implicit broadcasting; require the native registered rank weight and offset. Keep the original losses, reductions and gradients without new device synchronization. Ordinary CPU control and ranked objective, component and gradient outputs match digest aa5d0b32ab4fd251a495fb080408d4d1fd6be5afc58551e326b9ab85572ef534.
 
+**Restore exact joint optimizer parameters after failed perturbation.** Reject nonfinite first and second joint optimizer losses before update. Retain pre-perturbation parameter copies until the SAM second pass and clipping succeed; restore exact copies and clear gradients on failure without advancing optimizer state. Preserve the frozen successful subtraction and update law. Ordinary CPU SAM and AdamW loss, state and moment outputs match digest 1405f7507170dd7d1da018cafe8df729999442763953c2ed7d9c4cf354685dd2. The isolated four-feature-per-symbol model needs 415,216 nominal extra snapshot bytes; target GPU memory and runtime remain unqualified.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

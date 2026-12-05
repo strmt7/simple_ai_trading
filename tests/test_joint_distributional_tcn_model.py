@@ -26,6 +26,7 @@ from simple_ai_trading.joint_distributional_tcn_model import (
     JointDistributionalTCN,
     JointForecastBundle,
     JointTCNArtifact,
+    adamw_training_step,
     joint_economic_gate,
     joint_forecast_diagnostics,
     joint_pinball_loss,
@@ -407,3 +408,83 @@ def test_joint_replay_retains_exact_candidate_and_source_bound_trade():
         )
     result = replay_consensus_trades(dataset, list(trades), **kwargs, bootstrap_seed=12)
     assert result.trades == trades
+
+
+@pytest.mark.parametrize("failure", ["forward", "nonfinite", "clip"])
+def test_sam_restores_exact_parameters_and_clears_gradients_on_failed_second_pass(
+    monkeypatch, failure
+):
+    torch.manual_seed(584)
+    model = JointDistributionalTCN(features_per_symbol=4, dropout=0)
+    optimizer = ExplicitAdamW(
+        tuple(model.parameters()), learning_rate=1e-3, weight_decay=1e-4
+    )
+    values = torch.randn(2, 12, 24)
+    targets = torch.randn(2, len(SYMBOLS), len(HORIZONS), 12)
+    before = tuple(p.detach().clone() for p in model.parameters())
+    before_moments = tuple(
+        p.detach().clone() for p in (*optimizer.first_moment, *optimizer.second_moment)
+    )
+    forward = model.forward
+    calls = 0
+
+    def observed(value):
+        nonlocal calls
+        calls += 1
+        result = forward(value)
+        if calls == 2 and failure == "forward":
+            raise RuntimeError("synthetic second pass fault")
+        if calls == 2 and failure == "nonfinite":
+            return result * float("nan")
+        return result
+
+    monkeypatch.setattr(model, "forward", observed)
+    if failure == "clip":
+
+        def fault(*args, **kwargs):
+            raise RuntimeError("synthetic clipping fault")
+
+        monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", fault)
+    with pytest.raises(RuntimeError):
+        sam_training_step(model, optimizer, values, targets)
+    assert calls == 2
+    assert optimizer.iteration == 0
+    assert all(
+        torch.equal(old, new)
+        for old, new in zip(before, model.parameters(), strict=True)
+    )
+    assert all(
+        torch.equal(old, new)
+        for old, new in zip(
+            before_moments,
+            (*optimizer.first_moment, *optimizer.second_moment),
+            strict=True,
+        )
+    )
+    assert all(p.grad is None for p in model.parameters())
+
+
+def test_joint_optimizers_reject_nonfinite_initial_loss_before_update():
+    torch.manual_seed(584)
+    model = JointDistributionalTCN(features_per_symbol=4, dropout=0)
+    unused = torch.nn.Parameter(torch.ones(1))
+    optimizer = ExplicitAdamW(
+        (*model.parameters(), unused), learning_rate=1e-3, weight_decay=1e-4
+    )
+    values = torch.randn(2, 12, 24)
+    targets = torch.full((2, len(SYMBOLS), len(HORIZONS), 24), float("nan"))
+    before = tuple(p.detach().clone() for p in model.parameters())
+    for step in (sam_training_step, adamw_training_step):
+        with pytest.raises(RuntimeError, match="loss is nonfinite"):
+            step(model, optimizer, values, targets)
+        assert optimizer.iteration == 0
+        assert all(
+            torch.equal(old, new)
+            for old, new in zip(before, model.parameters(), strict=True)
+        )
+    finite = torch.zeros_like(targets)
+    first, second = adamw_training_step(model, optimizer, values, finite)
+    assert first == second and np.isfinite(first) and optimizer.iteration == 1
+    sam_training_step(model, optimizer, values, finite)
+    assert optimizer.iteration == 2
+    assert torch.equal(unused, torch.ones_like(unused))

@@ -269,43 +269,55 @@ def sam_training_step(
         Detached first-pass and perturbed second-pass scalar losses.
 
     Raises:
-        RuntimeError: The first gradient norm is nonfinite or nonpositive.
+        RuntimeError: A loss is nonfinite or the first gradient norm is
+            nonfinite or nonpositive.
+
+    A failed perturbation or second pass restores the exact pre-perturbation
+    parameter values and clears gradients before propagating the failure.
     """
 
     optimizer.zero_grad(set_to_none=True)
     first_predictions = model(values)[..., -targets.shape[-1] :]
     first_loss = joint_pinball_loss(first_predictions, targets)
+    first_value = float(first_loss.detach().cpu().item())
+    if not math.isfinite(first_value):
+        raise RuntimeError("Round 45 SAM first loss is nonfinite")
     first_loss.backward()
     gradient_norm = _gradient_norm(optimizer.parameters)
     gradient_norm_value = float(gradient_norm.detach().cpu().item())
     if not math.isfinite(gradient_norm_value) or gradient_norm_value <= 0.0:
         raise RuntimeError("Round 45 SAM gradient norm is invalid")
     scale = SAM_RHO / (gradient_norm + 1e-12)
-    perturbations: list[torch.Tensor | None] = []
-    with torch.no_grad():
-        for parameter in optimizer.parameters:
-            if parameter.grad is None:
-                perturbations.append(None)
-                continue
-            perturbation = parameter.grad * scale
-            parameter.add_(perturbation)
-            perturbations.append(perturbation)
-    optimizer.zero_grad(set_to_none=True)
-    second_predictions = model(values)[..., -targets.shape[-1] :]
-    second_loss = joint_pinball_loss(second_predictions, targets)
-    second_loss.backward()
-    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, foreach=False)
-    with torch.no_grad():
-        for parameter, perturbation in zip(
-            optimizer.parameters, perturbations, strict=True
-        ):
-            if perturbation is not None:
+    snapshots: list[tuple[torch.nn.Parameter, torch.Tensor, torch.Tensor]] = []
+    try:
+        with torch.no_grad():
+            for parameter in optimizer.parameters:
+                if parameter.grad is None:
+                    continue
+                perturbation = parameter.grad * scale
+                snapshots.append((parameter, parameter.detach().clone(), perturbation))
+                parameter.add_(perturbation)
+        optimizer.zero_grad(set_to_none=True)
+        second_predictions = model(values)[..., -targets.shape[-1] :]
+        second_loss = joint_pinball_loss(second_predictions, targets)
+        second_value = float(second_loss.detach().cpu().item())
+        if not math.isfinite(second_value):
+            raise RuntimeError("Round 45 SAM second loss is nonfinite")
+        second_loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, foreach=False)
+        with torch.no_grad():
+            for parameter, _original, perturbation in snapshots:
+                # Preserve the frozen successful subtraction and update law.
                 parameter.sub_(perturbation)
+    except BaseException:
+        # Subtracting a rounded perturbation is not an exact failure rollback.
+        with torch.no_grad():
+            for parameter, original, _perturbation in snapshots:
+                parameter.copy_(original)
+        optimizer.zero_grad(set_to_none=True)
+        raise
     optimizer.step()
-    return (
-        float(first_loss.detach().cpu().item()),
-        float(second_loss.detach().cpu().item()),
-    )
+    return first_value, second_value
 
 
 def adamw_training_step(
@@ -324,13 +336,18 @@ def adamw_training_step(
 
     Returns:
         The detached scalar loss repeated for the two-pass reporting format.
+
+    Raises:
+        RuntimeError: The loss is nonfinite before the optimizer update.
     """
     optimizer.zero_grad(set_to_none=True)
     loss = joint_pinball_loss(model(values), targets)
+    value = float(loss.detach().cpu().item())
+    if not math.isfinite(value):
+        raise RuntimeError("Round 45 AdamW loss is nonfinite")
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, foreach=False)
     optimizer.step()
-    value = float(loss.detach().cpu().item())
     return value, value
 
 

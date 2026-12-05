@@ -11023,3 +11023,24 @@ All 12 changed executable application lines had coverage, and all
 | Source distribution | `5db293bb20a8e0498ae75076b2d97718fd79d8b0dbfe09fae3eb10cf81c0e437` |
 | Wheel built from source distribution | `15f2f96fc70bcc0576fe39280752c6cc6a1f9fb0eb127ba1114270081cbb35e4` |
 | Exact ordinary CPU objective parity | `77b0ef0d0b0dc4f7a170f08a7e294b5613df2314e5790e5631dd14de93cb8112` |
+
+## Restore exact joint optimizer parameters after failed perturbation
+
+Reject nonfinite first and second joint optimizer losses before update. Retain pre-perturbation parameter copies until the SAM second pass and clipping succeed; restore exact copies and clear gradients on failure without advancing optimizer state. Preserve the frozen successful subtraction and update law. Ordinary CPU SAM and AdamW loss, state and moment outputs match digest 1405f7507170dd7d1da018cafe8df729999442763953c2ed7d9c4cf354685dd2. The isolated four-feature-per-symbol model needs 415,216 nominal extra snapshot bytes; target GPU memory and runtime remain unqualified.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 271 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 32 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ebc02a22433aa1ccb9ddc282d3affd7deba4926cb552687d0cbedc3fc78b2369` |
+| Locked base JUnit | `0137d054915e340b92a5d8701b1058ad2f5858fe73013a0c02108e88bd8273aa` |
+| Installed base wheel JUnit | `bae3fa68036dd538dd4e21ec8c5d871b5e749b1fe7eaf2e79c66b7bf1ef60280` |
+| Prior-source regression JUnit | `3797fe16a1f556d340314a74dcde3fb6a701f3f4ac1d344c8f8d59edcdd6d951` |
+| Source distribution | `af3b35fd755e6ab921306eb3f63b2f83f68a542a23dac5aa37066371a9e7cf29` |
+| Wheel built from source distribution | `7c8ce9e3af5d8649990ca9c03afa1a0f8ad9abb4f5d30a2cc988d2b7beba1849` |
+| Exact ordinary CPU optimizer parity | `d54a57ca0a9760b0970d27aeeb0965e6c074f285f71502d004a78fe3bf3e0cd4` |
