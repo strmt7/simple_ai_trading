@@ -445,6 +445,222 @@ def test_market_data_store_catalogues_only_valid_microstructure_capture_evidence
         assert store.latest_microstructure_capture("BTCUSDT", require_passed=False)["capture_id"] == "capture-2"
 
 
+def _catalog_capture_payload() -> dict[str, object]:
+    return {
+        "capture_id": "catalog-race",
+        "provider": "binance",
+        "market_type": "futures",
+        "status": "pass",
+        "started_at_ms": 100,
+        "completed_at_ms": 200,
+        "evidence": [
+            {"symbol": "BTCUSDT", "raw_messages": 10, "replay_smoke_passed": True},
+            {"symbol": "ETHUSDT", "raw_messages": 8, "replay_smoke_passed": True},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("started_at_ms", 100.5),
+        ("started_at_ms", -1),
+        ("completed_at_ms", 99),
+        ("completed_at_ms", 2**63),
+        ("completed_at_ms", True),
+        ("clock_sync", {"offset_ms": float("inf")}),
+        ("evidence", [{"symbol": "BTCUSDT", "raw_messages": 0.5}]),
+        ("evidence", [{"symbol": "BTCUSDT", "sequence_gap_count": -1}]),
+        ("evidence", [{"symbol": "BTCUSDT", "invalid_event_count": True}]),
+        ("evidence", [{"symbol": "BTCUSDT", "replay_smoke_passed": "false"}]),
+        ("evidence", [{"symbol": "BTCUSDT"}, {"symbol": "btcusdt"}]),
+        ("evidence", [{"symbol": ""}]),
+        ("evidence", [None]),
+        ("evidence", None),
+        ("capture_id", ""),
+        ("capture_id", None),
+        ("capture_id", True),
+        ("evidence", [{"symbol": None}]),
+    ],
+)
+def test_catalog_capture_rejects_invalid_evidence_before_io(
+    tmp_path: Path, field: str, value: object
+) -> None:
+    path = tmp_path / "catalog.sqlite"
+    payload = _catalog_capture_payload()
+    payload[field] = value
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError):
+            store.record_microstructure_capture(payload)
+    finally:
+        store.close()
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("same_manifest", [True, False])
+def test_catalog_capture_competing_writer_preserves_one_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same_manifest: bool
+) -> None:
+    path = tmp_path / "catalog.sqlite"
+    winner = _catalog_capture_payload()
+    contender = _catalog_capture_payload()
+    if not same_manifest:
+        contender["status"] = "fail"
+    with MarketDataStore(path) as first, MarketDataStore(path) as second:
+        connection = first.connect()
+        events = []
+
+        class ContendedConnection:
+            def __getattr__(self, name):
+                return getattr(connection, name)
+
+            def __enter__(self):
+                connection.__enter__()
+                return self
+
+            def __exit__(self, *args):
+                return connection.__exit__(*args)
+
+            def execute(self, statement, parameters=()):
+                if "INSERT INTO microstructure_captures" in statement and not events:
+                    events.append("competing publication")
+                    assert second.record_microstructure_capture(winner) == 3
+                return connection.execute(statement, parameters)
+
+        monkeypatch.setattr(first, "connect", lambda: ContendedConnection())
+        if same_manifest:
+            assert first.record_microstructure_capture(contender) == 0
+        else:
+            with pytest.raises(ValueError, match="capture_id is immutable"):
+                first.record_microstructure_capture(contender)
+        assert events == ["competing publication"]
+        assert second.latest_microstructure_capture("BTCUSDT") == winner
+        assert second.latest_microstructure_capture("ETHUSDT") == winner
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM microstructure_captures"
+            ).fetchone()[0]
+            == 1
+        )
+        assert (
+            connection.execute(
+                "SELECT COUNT(*) FROM microstructure_capture_symbols"
+            ).fetchone()[0]
+            == 2
+        )
+
+
+def test_catalog_capture_exact_replay_preserves_original_manifest(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "catalog.sqlite"
+    payload = _catalog_capture_payload()
+    with MarketDataStore(path) as store:
+        assert store.record_microstructure_capture(payload) == 3
+        assert store.record_microstructure_capture(payload) == 0
+        changed = dict(payload, status="fail")
+        with pytest.raises(ValueError, match="capture_id is immutable"):
+            store.record_microstructure_capture(changed)
+        assert store.latest_microstructure_capture("BTCUSDT") == payload
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "malformed",
+        "scalar",
+        "duplicate",
+        "nonfinite",
+        "manifest_replay",
+        "manifest_symbols",
+        "indexed_count",
+        "indexed_header",
+    ],
+)
+def test_catalog_read_preserves_latest_invalid_evidence_without_falling_back(
+    tmp_path: Path, damage: str
+) -> None:
+    path = tmp_path / "catalog.sqlite"
+    latest = _catalog_capture_payload()
+    older = dict(latest, capture_id="older", completed_at_ms=150)
+    capture_id = latest["capture_id"]
+    with MarketDataStore(path) as store:
+        assert store.record_microstructure_capture(older) == 3
+        assert store.record_microstructure_capture(latest) == 3
+        conn = store.connect()
+        with conn:
+            raw = json.dumps(latest, sort_keys=True, separators=(",", ":"))
+            if damage == "malformed":
+                raw = "{"
+            elif damage == "scalar":
+                raw = "[]"
+            elif damage == "duplicate":
+                raw = raw[:-1] + ',"capture_id":"catalog-race"}'
+            elif damage == "nonfinite":
+                raw = raw[:-1] + ',"clock_sync":{"offset_ms":Infinity}}'
+            elif damage == "manifest_replay":
+                changed = dict(
+                    latest,
+                    evidence=[{"symbol": "BTCUSDT", "replay_smoke_passed": False}],
+                )
+                raw = json.dumps(changed)
+            elif damage == "manifest_symbols":
+                raw = json.dumps(
+                    dict(
+                        latest,
+                        evidence=[{"symbol": "SOLUSDT", "replay_smoke_passed": True}],
+                    )
+                )
+            elif damage == "indexed_count":
+                conn.execute(
+                    "UPDATE microstructure_capture_symbols SET raw_messages=99 WHERE capture_id=? AND symbol='BTCUSDT'",
+                    (capture_id,),
+                )
+            else:
+                conn.execute(
+                    "UPDATE microstructure_captures SET started_at_ms=101 WHERE capture_id=?",
+                    (capture_id,),
+                )
+            conn.execute(
+                "UPDATE microstructure_captures SET payload_json=? WHERE capture_id=?",
+                (raw, capture_id),
+            )
+        before = conn.execute(
+            "SELECT payload_json,started_at_ms FROM microstructure_captures WHERE capture_id=?",
+            (capture_id,),
+        ).fetchone()
+        before_counts = conn.execute(
+            "SELECT raw_messages FROM microstructure_capture_symbols WHERE capture_id=? ORDER BY symbol",
+            (capture_id,),
+        ).fetchall()
+
+    with MarketDataStore(path, read_only=True) as store:
+        assert store.latest_microstructure_capture("BTCUSDT") is None
+        assert (
+            store.latest_microstructure_capture("BTCUSDT", require_passed=False) is None
+        )
+        conn = store.connect()
+        assert (
+            conn.execute(
+                "SELECT payload_json,started_at_ms FROM microstructure_captures WHERE capture_id=?",
+                (capture_id,),
+            ).fetchone()
+            == before
+        )
+        assert (
+            conn.execute(
+                "SELECT raw_messages FROM microstructure_capture_symbols WHERE capture_id=? ORDER BY symbol",
+                (capture_id,),
+            ).fetchall()
+            == before_counts
+        )
+        assert (
+            conn.execute("SELECT COUNT(*) FROM microstructure_captures").fetchone()[0]
+            == 2
+        )
+
+
 def test_market_data_store_reports_coverage_gaps(tmp_path) -> None:
     with MarketDataStore(tmp_path / "gaps.sqlite") as store:
         store.upsert_candles("BTCUSDC", "spot", "1m", [_candle(0), _candle(180_000)])

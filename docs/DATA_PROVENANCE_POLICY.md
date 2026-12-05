@@ -326,6 +326,21 @@ produce a finite positive quote notional. CSV and direct writes use the
 same flag and amount readers.
 [Aggregate store verification](review/2026-12-04/market-coverage-evidence/review.md#validate-aggregate-trades-before-storage)
 
+A group of individually finite retained trades can still overflow its
+derived candle or bucket totals. An unrepresentable derived candle
+fails the archive receipt; a bucket reader rejects the invalid selected
+bucket without changing the raw trades.
+[Aggregate archive projection](review/2026-12-02/runtime-architecture/review.md#reject-an-unrepresentable-aggregate-archive-candle)
+· [Aggregate bucket projection](review/2026-12-02/runtime-architecture/review.md#reject-unrepresentable-aggregate-trade-bucket-totals)
+
+A microstructure capture catalog binds each capture ID to its original
+finite manifest and normalized symbol records in one SQLite transaction.
+Exact repeated capture IDs are unchanged; different manifests with the
+same ID are rejected. A local read verifies the latest selected catalog
+projection against its original manifest, returning unavailable when they
+disagree without replacing that evidence or substituting an older capture.
+[Capture catalog verification](review/2026-12-02/runtime-architecture/review.md#read-market-captures-against-their-original-manifest)
+
 When a Binance file has a known archive period, each candle open and raw
 aggregate trade timestamp must fall inside that UTC period. An out-of-period
 row stops ingestion and the receipt records any valid chunks already written.

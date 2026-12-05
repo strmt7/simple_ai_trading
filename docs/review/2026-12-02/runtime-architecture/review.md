@@ -5048,3 +5048,134 @@ loading the selected test files.
 | Installed wheel JUnit | `4b190baae3900922a61d47c1e345410aaaa7f8ae036bff961a2001fe7166e032` |
 | Source distribution | `7047b52e2efb34a0af09568cb36ecf772c20e5402a74b66438d6846734434514` |
 | Wheel built from source distribution | `0665980ca0683c3c886f61e8e237ff365bc2a2b28c40a4c533c47a147518fec9` |
+
+## Publish an immutable market capture catalog atomically
+
+Prepare the finite capture manifest, exact nonnegative clocks,
+unique symbol identities, nonnegative integer counters and
+actual Boolean replay observations before opening SQLite.
+A single typed projection supplies the header and symbol rows.
+The capture-ID insertion and per-symbol publication occur in
+one transaction. A competing exact replay returns zero;
+a competing different manifest retains the winning revision
+and reports its immutable identity.
+
+Inject an independent writer immediately before the original
+insert, with equal and different manifests. Verify one retained
+capture and its two original symbol rows. Reject fractional,
+invalid or nonfinite clocks and counters, duplicate symbols and
+a text Boolean before creating storage.
+
+## Read market captures against their original manifest
+
+The selected catalog row is a derived index of the original
+capture. Decode the retained manifest as finite JSON with unique
+field names, reconstruct the same typed projection, and compare
+the selected header and symbol fields to the stored index.
+Return unavailable for damaged or disagreeing newest evidence;
+do not substitute an earlier capture for it.
+
+Store two valid captures, then independently damage the newest
+manifest, a replay observation, a symbol membership, an indexed
+count or a header clock. Inspect both passing-only and unrestricted
+queries through a read-only connection. Verify neither query
+qualifies the invalid latest capture and the original retained
+bytes and columns are unchanged.
+
+## Keep local data health independent of the market transport
+
+The market store and archive module now import the shared candle
+record from its defining data module, rather than through the
+Binance transport. The standalone data-health command works with
+the transport and Requests imports unavailable. Both the installed
+and legacy handlers use the same bounded profile-loading error.
+
+A five-process local CPU fixture per route retained identical
+output from the same read-only database. The original route imported
+407 modules with a median CPU time of 237.266 ms; the candidate
+imported 220 modules with a median of 127.885 ms. Neither the
+Binance transport module nor Requests was loaded by the candidate.
+This measures local inspection, not provider latency.
+The benchmark receipt SHA-256 is
+`d519bd347bddf4ec9d37fbf3f315a6890c2315990d9e3d68fa4e7b23d44a80bb`.
+
+## Reject an unrepresentable aggregate archive candle
+
+The retained trade tape can contain individually admissible
+amounts whose sum is not representable as a candle. The derived
+one-second projection checks all candle fields before emitting it.
+An invalid derived second fails the archive receipt instead of
+silently dropping it and delegating a complete receipt to later
+valid candles.
+
+In a synthetic verified archive, retain a valid first second,
+two individually finite trades in the next second, and another
+later trade. Repeat for overflowing base and quote totals.
+Verify the first candle and raw trades remain available, the
+invalid second and later projected candles are not published,
+and the archive receipt identifies the invalid UTC second.
+An unrepresentable constituent trade count also fails projection.
+
+## Document archive and local market-inspection contracts
+
+All 76 market-store functions and methods, 50 archive functions
+and methods, seven coverage functions and methods, four market
+history health functions and the standalone data-health handler
+have documentation with argument and value-result sections where
+applicable. The documentation-only changes preserve executable
+ASTs after removing docstring nodes. The frozen derivatives
+archive producer and its original-source contracts remain intact.
+
+## Rebind installed profile reconciliation fixtures
+
+The hosted native job at `7a5e04a5` exposed a stale integration
+fixture after the installed reconciliation handler was isolated.
+The fixture patched the legacy CLI instead of the selected
+handler and therefore did not provide its synthetic account.
+The same case failed on `268e62ad`. Persist an isolated synthetic
+runtime, bind the offline client to the standalone handler,
+and verify positions and reconciliation share the original
+profile path with spaces and a percent sign, the session closes,
+and local-only close still refuses to erase the position.
+
+The standalone and legacy reconciliation handlers also handle
+profile-loading failures before a client opens or a prior report
+is replaced.
+[First hosted native failure](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/job/145587800548)
+· [Next hosted native failure](https://github.com/strmt7/simple_ai_trading/actions/runs/47492500565/job/145588191132)
+
+## Separate functional recovery from hosted child startup timing
+
+The native run at `268e62ad` also reported a bounded exact-order
+read error in the Spot terminal-collection fixture. The failure
+did not identify the underlying phase. The functional fixture
+now verifies the production caller supplies its original
+five-second-or-less startup budget, while allowing the synthetic
+child up to 15 seconds to start within a 30-second aggregate
+fixture budget. Production deadlines and failure handling are
+unchanged. The actual stalled and expired-budget tests retain
+their original budgets and real child teardown assertions.
+Requalify both the functional and real deadline cases on the
+next hosted native job.
+
+## Capture, archive and operator candidate verification
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed all 272 selected cases. Coverage reached all 111
+changed executable application lines. The wheel built from the
+source distribution matched all 619 application Python modules;
+the seven selected changed modules matched the exact candidate
+and installed bytes. The installed runner imported the actual
+installed package before loading the candidate test files.
+Seven additional functional and deadline fixture cases passed
+on source and locked Python.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8f56a341238e336c94f40f96eca901cfdfdbfe70bf09486dea82f7e2f3f61e0d` |
+| Locked JUnit | `d85feac4c1603d725f87f6d3991b5a745bdafdc5b1fa8355a2706bedece07246` |
+| Installed wheel JUnit | `5e83e0076fed96f3d34172d8b2dd11bae4f896b8ed5ea1d7ec718316b8b30fc8` |
+| Source recovery fixture JUnit | `7958132c4a64080c446133fbfb6b283f9007c81b78408d2eeff9861391247f23` |
+| Locked recovery fixture JUnit | `8ea15a6a5b494c87be56d84c232da31d22590ed7127a89b36c57b6c9f383c1c7` |
+| Source distribution | `50d9fa5836740ef8865e013dfb62aa7a720453731d5702c92db4dbe2dea6a15a` |
+| Wheel built from source distribution | `ac2b9f200bc036fb12c665847af5dd582f8ae8fba26118a843dd37a5131ef0ea` |

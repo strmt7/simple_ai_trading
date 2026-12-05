@@ -21,8 +21,8 @@ from uuid import uuid4
 
 from defusedxml import ElementTree
 
-from .api import Candle
 from .market_data import (
+    Candle,
     candle_fields_are_valid,
     clean_candles,
     deduplicate_candles,
@@ -45,6 +45,13 @@ def _emit_progress(
     phase: str,
     payload: Mapping[str, object],
 ) -> None:
+    """Notify the optional progress observer without interrupting archive work.
+
+    Args:
+        progress: Optional observer accepting a phase and structured fields.
+        phase: Current archive processing phase.
+        payload: Counters and context for this notification.
+    """
     if progress is None:
         return
     try:
@@ -55,6 +62,8 @@ def _emit_progress(
 
 @dataclass(frozen=True)
 class ArchiveIngestResult:
+    """One archive attempt's provenance, processing status and retained row counts."""
+
     url: str
     symbol: str
     market_type: str
@@ -71,11 +80,19 @@ class ArchiveIngestResult:
     error: str = ""
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the archive attempt for operator reporting.
+
+        Returns:
+            URL and series identity, status, read and changed row counts, archive
+            and checksum digests, verification status and error diagnostic.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ArchiveListingItem:
+    """Observed ZIP and checksum-sidecar metadata from the public archive listing."""
+
     url: str
     key: str
     period: str
@@ -87,11 +104,18 @@ class ArchiveListingItem:
     checksum_etag: str = ""
 
     def asdict(self) -> dict[str, object]:
+        """Serialize retained listing metadata.
+
+        Returns:
+            Dated object identity, sizes in bytes, modification times and ETags.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class _ListingEntry:
+    """One raw archive listing item before correlation with its checksum sidecar."""
+
     key: str
     size_bytes: int = 0
     last_modified: str = ""
@@ -102,6 +126,17 @@ _ARCHIVE_LISTING_ITEM_CACHE: dict[str, ArchiveListingItem] = {}
 
 
 def _archive_market_segment(market_type: str) -> str:
+    """Map the supported market to its public archive directory segment.
+
+    Args:
+        market_type: Spot or USD-M futures; an empty value defaults to spot.
+
+    Returns:
+        Native market directory segment.
+
+    Raises:
+        ValueError: The market is unsupported.
+    """
     market = str(market_type or "spot").lower()
     if market == "spot":
         return "spot"
@@ -111,6 +146,17 @@ def _archive_market_segment(market_type: str) -> str:
 
 
 def _normalize_archive_data_type(data_type: str = "klines") -> str:
+    """Resolve the native archive product name.
+
+    Args:
+        data_type: Requested public archive data type, defaulting to klines.
+
+    Returns:
+        The supported spelling used in the archive path.
+
+    Raises:
+        ValueError: The archive product is unsupported.
+    """
     value = str(data_type or "klines").strip()
     supported = {"klines", "aggTrades", "trades", "bookTicker", "bookDepth"}
     if value in supported:
@@ -284,12 +330,26 @@ def list_archive_urls(
 
 
 def _archive_url_from_key(origin: str, key: str) -> str:
+    """Resolve a retained archive listing key against its origin.
+
+    Args:
+        origin: Public archive origin URL.
+        key: Listing object key or already absolute URL.
+
+    Returns:
+        Absolute URL for the listed object.
+    """
     if key.startswith("http://") or key.startswith("https://"):
         return key
     return f"{origin}/{key.lstrip('/')}"
 
 
 def _remember_archive_listing_items(items: Sequence[ArchiveListingItem]) -> None:
+    """Remember the latest observed listing metadata for each URL.
+
+    Args:
+        items: Listed ZIP records paired with available checksum metadata.
+    """
     for item in items:
         _ARCHIVE_LISTING_ITEM_CACHE[item.url] = item
 
@@ -475,6 +535,14 @@ def archive_url_matches_scope(
 
 
 def _period_date_bounds(period: str) -> tuple[date, date] | None:
+    """Read the first and last calendar dates named by a native period.
+
+    Args:
+        period: Native YYYY-MM or YYYY-MM-DD period.
+
+    Returns:
+        Inclusive dates, or None for an unrecognized or invalid period.
+    """
     value = str(period or "").strip()
     try:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
@@ -491,6 +559,15 @@ def _period_date_bounds(period: str) -> tuple[date, date] | None:
 
 
 def _period_ms_bounds(period: str) -> tuple[int, int] | None:
+    """Resolve a dated archive to its first and last whole-second opens.
+
+    Args:
+        period: Native day or month label.
+
+    Returns:
+        Inclusive UTC whole-second opens in epoch milliseconds, or None
+        for an invalid period.
+    """
     bounds = _period_date_bounds(period)
     if bounds is None:
         return None
@@ -637,6 +714,15 @@ def filter_archive_urls_by_period(
 
 
 def _xml_text(element: object, tag: str) -> str:
+    """Read one local-name child value from a listing XML element.
+
+    Args:
+        element: Parsed XML element, or None when absent.
+        tag: Child local name.
+
+    Returns:
+        Text, or an empty string when the child has no text.
+    """
     if element is None:
         return ""
     found = element.find(f"{{*}}{tag}")  # type: ignore[attr-defined]
@@ -644,6 +730,15 @@ def _xml_text(element: object, tag: str) -> str:
 
 
 def _parse_int(value: object, default: int = 0) -> int:
+    """Decode a nonnegative listing counter.
+
+    Args:
+        value: Listing value representing a whole integer.
+        default: Fallback when absent, malformed or negative.
+
+    Returns:
+        Parsed nonnegative count or the supplied fallback.
+    """
     try:
         parsed = int(str(value).strip())
     except (TypeError, ValueError, OverflowError):
@@ -652,6 +747,15 @@ def _parse_int(value: object, default: int = 0) -> int:
 
 
 def _parse_listing_entries(listing_text: str) -> tuple[list[_ListingEntry], str | None, bool]:
+    """Read listing objects, continuation marker and truncation state.
+
+    Args:
+        listing_text: Public listing response as XML or archive HTML.
+
+    Returns:
+        Object entries, optional next marker and whether another page exists.
+        An HTML listing returns link-only entries without pagination metadata.
+    """
     try:
         root = ElementTree.fromstring(listing_text)
     except ElementTree.ParseError:
@@ -675,6 +779,14 @@ def _parse_listing_entries(listing_text: str) -> tuple[list[_ListingEntry], str 
 
 
 def _parse_listing_keys(listing_text: str) -> tuple[list[str], str | None, bool]:
+    """Read only archive object keys from a listing page.
+
+    Args:
+        listing_text: Public listing response.
+
+    Returns:
+        Object keys, continuation marker and truncation state.
+    """
     entries, next_marker, truncated = _parse_listing_entries(listing_text)
     keys = [entry.key for entry in entries]
     return keys, next_marker, truncated
@@ -737,6 +849,14 @@ def _parse_archive_row(row: Sequence[str]) -> Candle | None:
 
 
 def _is_kline_header(row: Sequence[str]) -> bool:
+    """Recognize the native first seven candle column names.
+
+    Args:
+        row: CSV fields in source order.
+
+    Returns:
+        True when the normalized prefix is the documented kline header.
+    """
     columns = tuple(
         field.strip().lower().replace("_", "").replace(" ", "") for field in row[:7]
     )
@@ -791,6 +911,8 @@ def _iter_zip_candles(
 
 @dataclass
 class _AggTradeSecond:
+    """Mutable prices, counts and volumes for one UTC aggregate trade second."""
+
     open_time: int
     open: float
     high: float
@@ -852,7 +974,18 @@ def _parse_agg_trade_row(
 
 
 def _agg_second_to_candle(second: _AggTradeSecond) -> Candle:
-    return Candle(
+    """Project a completed aggregate-trade second into a retained candle.
+
+    Args:
+        second: Accumulated native prices, volumes and constituent trade count.
+
+    Returns:
+        An exact one-second candle with finite values.
+
+    Raises:
+        ValueError: An aggregate exceeds the supported candle numeric range.
+    """
+    candle = Candle(
         open_time=second.open_time,
         open=second.open,
         high=second.high,
@@ -866,8 +999,21 @@ def _agg_second_to_candle(second: _AggTradeSecond) -> Candle:
         taker_buy_quote_volume=second.taker_buy_quote_volume,
     )
 
+    if not candle_fields_are_valid(candle):
+        raise ValueError(f"aggregate candle at {second.open_time} has invalid totals")
+    return candle
+
 
 def _no_trade_candle(open_time: int, price: float) -> Candle:
+    """Represent an empty second using the last observed price.
+
+    Args:
+        open_time: Aligned UTC second open in epoch milliseconds.
+        price: Previously observed close in quote units per base unit.
+
+    Returns:
+        A flat OHLC candle with zero base and quote turnover and trade count.
+    """
     return Candle(
         open_time=open_time,
         open=price,
@@ -884,6 +1030,14 @@ def _no_trade_candle(open_time: int, price: float) -> Candle:
 
 
 def _is_agg_trade_header(row: Sequence[str]) -> bool:
+    """Recognize supported native aggregate-trade CSV headers.
+
+    Args:
+        row: CSV fields in source order.
+
+    Returns:
+        True for the documented short or descriptive column prefix.
+    """
     columns = tuple(
         field.strip().lower().replace("_", "").replace(" ", "") for field in row[:6]
     )
@@ -941,7 +1095,17 @@ def _iter_zip_agg_trades(
 
 
 def _iter_agg_trade_candles(trades: Iterable[AggTrade]) -> Iterable[Candle]:
-    """Aggregate normalized trades into deterministic 1-second OHLCV candles."""
+    """Aggregate ordered trades into deterministic one-second OHLCV candles.
+
+    Args:
+        trades: Parsed native aggregate trades in chronological source order.
+
+    Yields:
+        Observed trade seconds and flat zero-volume seconds between observations.
+
+    Raises:
+        ValueError: A completed trade second has unrepresentable candle values.
+    """
 
     current: _AggTradeSecond | None = None
     for trade in trades:
@@ -995,7 +1159,16 @@ def _iter_zip_agg_trade_candles(
     symbol: str = "",
     market_type: str = "",
 ) -> Iterable[Candle]:
-    """Stream aggregate trades and emit deterministic 1-second OHLCV candles."""
+    """Project the aggregate trades in one ZIP to one-second candles.
+
+    Args:
+        path: Local aggregate-trade archive.
+        symbol: Exchange symbol attached to parsed trades.
+        market_type: Market associated with the native trade records.
+
+    Returns:
+        Iterator of normalized one-second candles.
+    """
 
     return _iter_agg_trade_candles(_iter_zip_agg_trades(path, symbol=symbol, market_type=market_type))
 
@@ -1007,7 +1180,18 @@ def _iter_period_bounded_agg_trade_candles(
     end_ms: int,
     prior_close: float | None = None,
 ) -> Iterable[Candle]:
-    """Fill verified no-trade seconds at archive period edges without inventing unknown prices."""
+    """Fill known no-trade seconds within a dated archive period.
+
+    Args:
+        candles: Chronological derived one-second candles.
+        start_ms: Inclusive earliest aligned open in UTC milliseconds.
+        end_ms: Inclusive latest aligned open in UTC milliseconds.
+        prior_close: Immediately preceding retained close, when available.
+
+    Yields:
+        Observed and supported flat seconds in the requested window.
+        Unknown leading prices are not invented.
+    """
 
     expected_open_time = int(start_ms)
     previous_close = prior_close
@@ -1039,6 +1223,18 @@ def _download_to_temp(
     chunk_size: int = 1024 * 1024,
     progress: ArchiveProgress | None = None,
 ) -> tuple[Path, int, str]:
+    """Copy one archive stream to an owned temporary file and hash its bytes.
+
+    Args:
+        url: Public ZIP archive URL.
+        timeout: Request timeout in seconds.
+        chunk_size: Read buffer size in bytes.
+        progress: Optional observer of downloaded bytes and elapsed time.
+
+    Returns:
+        Temporary ZIP path, downloaded byte count and SHA-256 digest. The
+        caller owns the completed path; the downloader cleans up on error.
+    """
     digest = hashlib.sha256()
     handle = tempfile.NamedTemporaryFile(prefix="simple-ai-trading-binance-", suffix=".zip", delete=False)
     path = Path(handle.name)
@@ -1112,15 +1308,40 @@ def _download_to_temp(
 
 
 def _checksum_url(url: str) -> str:
+    """Derive the native checksum-sidecar URL.
+
+    Args:
+        url: Archive ZIP URL.
+
+    Returns:
+        URL with the published CHECKSUM suffix.
+    """
     return f"{url}.CHECKSUM"
 
 
 def _parse_checksum_text(text: str) -> str | None:
+    """Read the SHA-256 token from the public checksum sidecar.
+
+    Args:
+        text: Decoded checksum response text.
+
+    Returns:
+        Lowercase digest, or None when no digest is present.
+    """
     match = _CHECKSUM_PATTERN.search(text)
     return match.group("sha256").lower() if match else None
 
 
 def _fetch_archive_checksum(url: str, *, timeout: int) -> str | None:
+    """Read the published checksum if the sidecar is available.
+
+    Args:
+        url: Archive ZIP URL whose sidecar is requested.
+        timeout: Request timeout in seconds.
+
+    Returns:
+        Lowercase SHA-256, or None when the sidecar cannot be read or parsed.
+    """
     try:
         with urlopen(_checksum_url(url), timeout=timeout) as response:  # nosec B310 - official public archive URL
             return _parse_checksum_text(response.read(4096).decode("utf-8", errors="ignore"))
@@ -1292,6 +1513,12 @@ def ingest_archive_url(
     last_ingest_progress_rows = 0
 
     def archive_progress(phase: str, payload: Mapping[str, object]) -> None:
+        """Attach this archive attempt's series identity to a progress report.
+
+        Args:
+            phase: Current archive processing phase.
+            payload: Observed counters and timing fields.
+        """
         _emit_progress(
             progress,
             phase,
@@ -1345,6 +1572,11 @@ def ingest_archive_url(
         )
 
         def store_candle_batch() -> None:
+            """Publish the buffered candle batch under the current attempt lease.
+
+            Batch counts advance only after the writer admits the rows. The function
+            clears the buffer after successful storage.
+            """
             nonlocal rows_inserted, rows_validated
             # The native ZIP iterator validates each row before it enters the batch.
             cleaned = (
@@ -1374,9 +1606,25 @@ def ingest_archive_url(
             def _store_trades_while_streaming(
                 trades: Iterable[AggTrade],
             ) -> Iterable[AggTrade]:
+                """Retain raw trade batches while the candle projection consumes them.
+
+                Args:
+                    trades: Parsed native aggregate trade stream.
+
+                Yields:
+                    Each original trade in input order.
+
+                Raises:
+                    RuntimeError: The archive attempt no longer owns its write lease.
+                """
                 raw_batch: list[AggTrade] = []
 
                 def store_raw_batch() -> bool:
+                    """Write buffered aggregate trades under the current archive attempt.
+
+                    Returns:
+                        True after a successful write, or false when the attempt was replaced.
+                    """
                     with store.archive_write_transaction(url, attempt_id) as owned:
                         if not owned:
                             raw_batch.clear()
@@ -1624,6 +1872,13 @@ def ingest_archive_urls(
                     *,
                     current_index: int = file_index,
                 ) -> None:
+                    """Add the current file position to the archive progress report.
+
+                    Args:
+                        phase: Current per-file processing phase.
+                        payload: Per-file counters, timings and status.
+                        current_index: One-based index selected for this archive attempt.
+                    """
                     _emit_progress(
                         progress,
                         phase,

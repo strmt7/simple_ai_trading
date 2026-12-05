@@ -63,6 +63,8 @@ def normalize_coverage_threshold(value: object) -> float:
 
 @dataclass(frozen=True)
 class MarketHistoryHealth:
+    """Admission diagnostics for one retained candle-and-archive snapshot."""
+
     span_days: float
     span_years: float
     archive_status_counts: dict[str, int]
@@ -74,7 +76,11 @@ class MarketHistoryHealth:
 
     @property
     def status(self) -> str:
-        """Return the admission verdict associated with these diagnostics."""
+        """Expose the admission verdict.
+
+        Returns:
+            Block for any unmet requirement, otherwise ok.
+        """
         return "block" if self.reasons else "ok"
 
 

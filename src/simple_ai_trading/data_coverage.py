@@ -24,6 +24,8 @@ _UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 @dataclass(frozen=True)
 class DataCoverageReport:
+    """Coverage and integrity evidence for the selected backtest data window."""
+
     symbol: str
     market_type: str
     interval: str
@@ -134,6 +136,15 @@ def iso_utc(ts_ms: int | None, *, include_subseconds: bool = False) -> str | Non
 
 
 def _span(candles: Sequence[Candle]) -> tuple[int | None, int | None]:
+    """Measure the extrema of retained candle closes without sorting.
+
+    Args:
+        candles: Retained candles whose close times are already normalized.
+
+    Returns:
+        Earliest and latest close in epoch milliseconds, or two None values
+        when the selection is empty.
+    """
     closes = (int(candle.close_time) for candle in candles)
     first = next(closes, None)
     if first is None:

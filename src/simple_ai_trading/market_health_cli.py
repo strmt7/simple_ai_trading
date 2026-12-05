@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import json
 from pathlib import Path
 import sqlite3
@@ -22,7 +23,10 @@ from .types import RuntimeConfig
 
 
 def command_data_health(
-    args: argparse.Namespace, *, runtime: RuntimeConfig | None = None
+    args: argparse.Namespace,
+    *,
+    runtime: RuntimeConfig | None = None,
+    runtime_loader: Callable[[], RuntimeConfig] | None = None,
 ) -> int:
     """Print retained market-data health from one local read snapshot.
 
@@ -30,33 +34,38 @@ def command_data_health(
         args: Parsed database, series, inclusive epoch millisecond bounds,
             native candle interval, coverage threshold and output options.
         runtime: Runtime preferences already loaded by a calling adapter.
+        runtime_loader: Optional profile loader used when runtime is absent.
 
     Returns:
         Zero when all selected series qualify, or two when health blocks.
-        An unsupported market or interval blocks before opening SQLite.
+        Invalid configuration, market or interval blocks before opening SQLite.
         A series with invalid retained values reports its own failure.
     """
-    if runtime is None:
-        runtime = load_runtime()
-    market_filter = getattr(args, "market", None) or runtime.market_type
-    interval_filter = getattr(args, "interval", None) or runtime.interval
-    raw_symbols = str(getattr(args, "symbols", "") or "").strip()
-    symbols = list(
-        dict.fromkeys(
-            item.strip().upper() for item in raw_symbols.split(",") if item.strip()
-        )
-    )
-    if not symbols and (selected := str(getattr(args, "symbol", None) or "").strip()):
-        symbols = [selected.upper()]
-    min_rows = max(0, int(getattr(args, "min_rows", 0) or 0))
-    requested_coverage = getattr(args, "min_coverage_ratio", None)
-    max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
-    require_verified_checksum = bool(getattr(args, "require_verified_checksum", False))
-    db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
-    start_ms = getattr(args, "start_ms", None)
-    end_ms = getattr(args, "end_ms", None)
-
     try:
+        if runtime is None:
+            runtime = (runtime_loader or load_runtime)()
+        market_filter = getattr(args, "market", None) or runtime.market_type
+        interval_filter = getattr(args, "interval", None) or runtime.interval
+        raw_symbols = str(getattr(args, "symbols", "") or "").strip()
+        symbols = list(
+            dict.fromkeys(
+                item.strip().upper() for item in raw_symbols.split(",") if item.strip()
+            )
+        )
+        if not symbols and (
+            selected := str(getattr(args, "symbol", None) or "").strip()
+        ):
+            symbols = [selected.upper()]
+        min_rows = max(0, int(getattr(args, "min_rows", 0) or 0))
+        requested_coverage = getattr(args, "min_coverage_ratio", None)
+        max_gap_count = max(0, int(getattr(args, "max_gap_count", 0) or 0))
+        require_verified_checksum = bool(
+            getattr(args, "require_verified_checksum", False)
+        )
+        db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
+        start_ms = getattr(args, "start_ms", None)
+        end_ms = getattr(args, "end_ms", None)
+
         if market_filter not in ("spot", "futures"):
             raise ValueError("market must be spot or futures")
         if start_ms is not None:
@@ -72,7 +81,7 @@ def command_data_health(
         )
         step_ms = interval_milliseconds(interval_filter)
         validate_interval(interval_filter, market_filter)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         print(f"data-health failed: {exc}", file=sys.stderr)
         return 2
 

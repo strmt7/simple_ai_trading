@@ -5331,7 +5331,7 @@ def command_data_health(args: argparse.Namespace) -> int:
     """
     from .market_health_cli import command_data_health as report_market_health
 
-    return report_market_health(args, runtime=load_runtime())
+    return report_market_health(args, runtime_loader=load_runtime)
 
 
 def command_api_budget(args: argparse.Namespace) -> int:

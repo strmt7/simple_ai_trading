@@ -462,6 +462,48 @@ def test_command_reconcile_requires_existing_selected_profile(
     assert not output.exists()
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_reconciliation_reports_configuration_failure_before_observation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    legacy: bool,
+) -> None:
+    from simple_ai_trading import reconciliation_cli
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "existing.json"
+    path.write_bytes(b"retained report")
+    args = argparse.Namespace(
+        data_dir=None, quantity_tolerance=1e-8, output=str(path), json=True
+    )
+
+    def invalid_runtime():
+        raise ValueError("synthetic reconciliation profile failure")
+
+    def unexpected_client(*_args, **_kwargs):
+        raise AssertionError("invalid configuration opened an account client")
+
+    if legacy:
+        monkeypatch.setattr(cli, "load_runtime", invalid_runtime)
+        monkeypatch.setattr(cli, "_build_client", unexpected_client)
+        status = cli.command_reconcile(args)
+    else:
+        from simple_ai_trading.entrypoint import main
+
+        monkeypatch.setattr(reconciliation_cli, "load_runtime", invalid_runtime)
+        monkeypatch.setattr(
+            reconciliation_cli, "build_runtime_client", unexpected_client
+        )
+        status = main(["reconcile", "--output", str(path), "--json"])
+
+    assert status == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "reconcile failed: synthetic reconciliation profile failure" in result.err
+    assert path.read_bytes() == b"retained report"
+
+
 def test_command_reconcile_preserves_the_previous_report_when_publication_fails(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1197,6 +1239,7 @@ def test_cli_rejects_an_unobserved_explicit_autonomous_profile(
 def test_profile_positions_and_reconciliation_share_the_selected_directory(
     tmp_path, monkeypatch, capsys
 ):
+    from simple_ai_trading import reconciliation_cli
     from simple_ai_trading.entrypoint import main
 
     monkeypatch.chdir(tmp_path)
@@ -1221,18 +1264,21 @@ def test_profile_positions_and_reconciliation_share_the_selected_directory(
         calls.append("account")
         return {"balances": []}
 
-    monkeypatch.setattr(
-        cli,
-        "load_runtime",
-        lambda: RuntimeConfig(
+    save_runtime(
+        RuntimeConfig(
             api_key="fixture-key", api_secret="fixture-secret", market_type="spot"
-        ),
+        )
     )
     client = SimpleNamespace(
         session=SimpleNamespace(close=lambda: calls.append("close")),
         get_account=account,
     )
-    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    def build(runtime):
+        assert runtime.market_type == "spot"
+        assert runtime.api_key == "fixture-key"
+        return client
+
+    monkeypatch.setattr(reconciliation_cli, "build_runtime_client", build)
     selection = ["--data-dir", str(selected.root)]
     assert main(["positions", *selection]) == 0
     assert "paper-position" in capsys.readouterr().out

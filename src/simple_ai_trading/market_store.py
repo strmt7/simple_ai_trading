@@ -11,9 +11,8 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Mapping, Sequence, cast
+from typing import Any, Mapping, NamedTuple, Sequence, cast
 
-from .api import Candle
 from .intervals import (
     fixed_candle_window_edges,
     interval_milliseconds,
@@ -21,6 +20,7 @@ from .intervals import (
     utc_month_window,
 )
 from .market_data import (
+    Candle,
     candle_fields_are_valid,
     parse_aggregate_trade_amounts,
     parse_aggregate_trade_flag,
@@ -526,6 +526,145 @@ class DerivativesArchiveFileRecord:
         return asdict(self)
 
 
+class _CaptureCatalogHeader(NamedTuple):
+    """Typed columns of a capture's immutable manifest row."""
+
+    capture_id: str
+    provider: str
+    market_type: str
+    schema_version: str
+    status: str
+    started_at_ms: int
+    completed_at_ms: int
+    output_dir: str
+    manifest_path: str
+    payload_json: str
+
+
+class _CaptureCatalogSymbol(NamedTuple):
+    """Typed columns of a captured symbol's derived catalog entry."""
+
+    capture_id: str
+    symbol: str
+    raw_path: str
+    normalized_path: str
+    initial_snapshot_path: str
+    raw_sha256: str
+    normalized_sha256: str
+    raw_messages: int
+    normalized_rows: int
+    depth_messages: int
+    trade_messages: int
+    book_ticker_messages: int
+    sequence_gap_count: int
+    crossed_book_count: int
+    invalid_event_count: int
+    replay_smoke_passed: int
+    error: str
+
+
+def _capture_catalog_projection(
+    payload: Mapping[str, object],
+) -> tuple[_CaptureCatalogHeader, list[_CaptureCatalogSymbol]]:
+    """Validate and project one immutable microstructure capture manifest.
+
+    Args:
+        payload: Full capture manifest with native clocks and per-symbol evidence.
+
+    Returns:
+        Typed header and symbol rows in their original manifest order.
+
+    Raises:
+        ValueError: The manifest, clocks, counters or symbol identities are invalid.
+        TypeError: The manifest cannot be represented as JSON.
+    """
+    capture_id = payload.get("capture_id")
+    evidence = payload.get("evidence")
+    if (
+        not isinstance(capture_id, str)
+        or not capture_id.strip()
+        or not isinstance(evidence, list)
+    ):
+        raise ValueError("microstructure capture requires capture_id and evidence")
+    capture_id = capture_id.strip()
+    encoded = json.dumps(
+        dict(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    started_at = parse_market_integer(
+        payload.get("started_at_ms", 0), field="capture start time"
+    )
+    completed_at = parse_market_integer(
+        payload.get("completed_at_ms", 0), field="capture completion time"
+    )
+    if not 0 <= started_at <= completed_at:
+        raise ValueError(
+            "microstructure capture clocks must be nonnegative and ordered"
+        )
+    header = _CaptureCatalogHeader(
+        capture_id,
+        str(payload.get("provider", "")),
+        str(payload.get("market_type", "")),
+        str(payload.get("schema_version", "")),
+        str(payload.get("status", "")),
+        started_at,
+        completed_at,
+        str(payload.get("output_dir", "")),
+        str(payload.get("manifest_path", "")),
+        encoded,
+    )
+    count_fields = (
+        "raw_messages",
+        "normalized_rows",
+        "depth_messages",
+        "trade_messages",
+        "book_ticker_messages",
+        "sequence_gap_count",
+        "crossed_book_count",
+        "invalid_event_count",
+    )
+    rows: list[_CaptureCatalogSymbol] = []
+    symbols: set[str] = set()
+    for item in evidence:
+        if not isinstance(item, Mapping):
+            raise ValueError("microstructure symbol evidence must be an object")
+        raw_symbol = item.get("symbol")
+        symbol = raw_symbol.strip().upper() if isinstance(raw_symbol, str) else ""
+        if not symbol or symbol in symbols:
+            raise ValueError("microstructure symbol evidence requires unique symbols")
+        symbols.add(symbol)
+        counts = {
+            field: parse_market_integer(item.get(field, 0), field=field)
+            for field in count_fields
+        }
+        if any(value < 0 for value in counts.values()):
+            raise ValueError("microstructure evidence counts must be nonnegative")
+        replay_passed = item.get("replay_smoke_passed", False)
+        if not isinstance(replay_passed, bool):
+            raise ValueError("microstructure replay_smoke_passed must be Boolean")
+        rows.append(
+            _CaptureCatalogSymbol(
+                capture_id,
+                symbol,
+                str(item.get("raw_path", "")),
+                str(item.get("normalized_path", "")),
+                str(item.get("initial_snapshot_path", "")),
+                str(item.get("raw_sha256", "")),
+                str(item.get("normalized_sha256", "")),
+                counts["raw_messages"],
+                counts["normalized_rows"],
+                counts["depth_messages"],
+                counts["trade_messages"],
+                counts["book_ticker_messages"],
+                counts["sequence_gap_count"],
+                counts["crossed_book_count"],
+                counts["invalid_event_count"],
+                int(replay_passed),
+                str(item.get("error", "")),
+            )
+        )
+    return header, rows
+
+
 def _reference_bar_values(
     kind: str,
     opened: object,
@@ -582,7 +721,7 @@ def _funding_values(
 
 
 def _finite_snapshot_number(text: str) -> float:
-    """Decode a numeric token from an API budget snapshot.
+    """Decode a numeric token from a finite structured snapshot.
 
     Args:
         text: A JSON float or nonstandard numeric constant.
@@ -595,12 +734,12 @@ def _finite_snapshot_number(text: str) -> float:
     """
     value = float(text)
     if not math.isfinite(value):
-        raise ValueError("API budget snapshot numbers must be finite")
+        raise ValueError("structured snapshot numbers must be finite")
     return value
 
 
-def _unique_budget_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Decode a budget object with unique field names.
+def _unique_snapshot_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Decode a structured snapshot object with unique field names.
 
     Args:
         pairs: The original JSON field names and decoded values.
@@ -613,7 +752,7 @@ def _unique_budget_json_object(pairs: list[tuple[str, object]]) -> dict[str, obj
     """
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("API budget snapshot field names must be unique")
+        raise ValueError("structured snapshot field names must be unique")
     return fields
 
 
@@ -636,7 +775,7 @@ def _decode_snapshot_payload(
             {
                 "parse_float": _finite_snapshot_number,
                 "parse_constant": _finite_snapshot_number,
-                "object_pairs_hook": _unique_budget_json_object,
+                "object_pairs_hook": _unique_snapshot_json_object,
             }
             if strict_budget_json
             else {}
@@ -1038,79 +1177,42 @@ class MarketDataStore:
             Total changed catalog records, or zero for an exact replay.
 
         Raises:
-            ValueError: The manifest or symbol identity is missing or an
-                existing capture ID is bound to different contents.
+            ValueError: The manifest, clocks or per-symbol evidence is invalid,
+                or an existing capture ID is bound to different contents.
             sqlite3.Error: The catalog write cannot be committed.
         """
 
-        capture_id = str(payload.get("capture_id", "")).strip()
-        evidence = payload.get("evidence")
-        if not capture_id or not isinstance(evidence, list):
-            raise ValueError("microstructure capture requires capture_id and evidence")
-        encoded = json.dumps(dict(payload), sort_keys=True, separators=(",", ":"))
+        header, rows = _capture_catalog_projection(payload)
         conn = self.connect()
-        existing = conn.execute(
-            "SELECT payload_json FROM microstructure_captures WHERE capture_id = ?",
-            (capture_id,),
-        ).fetchone()
-        if existing is not None:
-            if str(existing["payload_json"]) == encoded:
-                return 0
-            raise ValueError(f"microstructure capture_id is immutable: {capture_id}")
         before_changes = conn.total_changes
         with conn:
-            conn.execute(
+            cursor = conn.execute(
                 """
                 INSERT INTO microstructure_captures (
                     capture_id, provider, market_type, schema_version, status,
                     started_at_ms, completed_at_ms, output_dir, manifest_path, payload_json
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(capture_id) DO NOTHING
                 """,
-                (
-                    capture_id,
-                    str(payload.get("provider", "")),
-                    str(payload.get("market_type", "")),
-                    str(payload.get("schema_version", "")),
-                    str(payload.get("status", "")),
-                    int(cast(Any, payload.get("started_at_ms", 0))),
-                    int(cast(Any, payload.get("completed_at_ms", 0))),
-                    str(payload.get("output_dir", "")),
-                    str(payload.get("manifest_path", "")),
-                    encoded,
-                ),
+                header,
             )
+            if cursor.rowcount == 0:
+                existing = conn.execute(
+                    "SELECT payload_json FROM microstructure_captures WHERE capture_id = ?",
+                    (header.capture_id,),
+                ).fetchone()
+                if (
+                    existing is not None
+                    and str(existing["payload_json"]) == header.payload_json
+                ):
+                    return 0
+                raise ValueError(
+                    f"microstructure capture_id is immutable: {header.capture_id}"
+                )
             conn.execute(
                 "DELETE FROM microstructure_capture_symbols WHERE capture_id = ?",
-                (capture_id,),
+                (header.capture_id,),
             )
-            rows: list[tuple[object, ...]] = []
-            for item in evidence:
-                if not isinstance(item, Mapping):
-                    raise ValueError("microstructure symbol evidence must be an object")
-                symbol = str(item.get("symbol", "")).strip().upper()
-                if not symbol:
-                    raise ValueError("microstructure symbol evidence requires symbol")
-                rows.append(
-                    (
-                        capture_id,
-                        symbol,
-                        str(item.get("raw_path", "")),
-                        str(item.get("normalized_path", "")),
-                        str(item.get("initial_snapshot_path", "")),
-                        str(item.get("raw_sha256", "")),
-                        str(item.get("normalized_sha256", "")),
-                        int(item.get("raw_messages", 0)),
-                        int(item.get("normalized_rows", 0)),
-                        int(item.get("depth_messages", 0)),
-                        int(item.get("trade_messages", 0)),
-                        int(item.get("book_ticker_messages", 0)),
-                        int(item.get("sequence_gap_count", 0)),
-                        int(item.get("crossed_book_count", 0)),
-                        int(item.get("invalid_event_count", 0)),
-                        1 if bool(item.get("replay_smoke_passed", False)) else 0,
-                        str(item.get("error", "")),
-                    )
-                )
             conn.executemany(
                 """
                 INSERT INTO microstructure_capture_symbols (
@@ -1139,13 +1241,14 @@ class MarketDataStore:
                 symbol has passed replay without integrity diagnostics.
 
         Returns:
-            The retained full manifest, or None when no capture qualifies.
+            The retained full manifest, or None when no capture qualifies or
+            the newest selected index disagrees with its original manifest.
         """
 
         conn = self.connect()
         row = conn.execute(
             """
-            SELECT c.payload_json
+            SELECT c.*, s.*
             FROM microstructure_captures c
             JOIN microstructure_capture_symbols s ON s.capture_id = c.capture_id
             WHERE s.symbol = ?
@@ -1167,8 +1270,29 @@ class MarketDataStore:
         ).fetchone()
         if row is None:
             return None
-        payload = json.loads(str(row["payload_json"]))
-        return cast(dict[str, object], payload)
+        try:
+            payload = json.loads(
+                str(row["payload_json"]),
+                parse_float=_finite_snapshot_number,
+                parse_constant=_finite_snapshot_number,
+                object_pairs_hook=_unique_snapshot_json_object,
+            )
+            if not isinstance(payload, dict):
+                return None
+            header, symbols = _capture_catalog_projection(payload)
+        except (ValueError, TypeError, RecursionError):
+            return None
+        if tuple(row[field] for field in header._fields[:-1]) != header[:-1]:
+            return None
+        selected = next(
+            (item for item in symbols if item.symbol == row["symbol"]), None
+        )
+        if (
+            selected is None
+            or tuple(row[field] for field in selected._fields) != selected
+        ):
+            return None
+        return payload
 
     @staticmethod
     def _now_ms() -> int:

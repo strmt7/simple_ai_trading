@@ -940,3 +940,34 @@ with annotated results lacked return or yield sections.
 | Ordered Python source manifest | `c44df6071b797591c885240d2e031b8e0d04f9fa98cae043cc1bebf9269762f3` |
 | Ordered eager local import edges | `26d9cc1d1eb6539e054f0d65ef38dc584c3bb7e69024eed0a5e8c66b0ee7f6d1` |
 | Public function and method documentation inventory | `7b32e3f146516ac103fd4f7b9d93515f21e9229958e3ec28cc731c1f7481493a` |
+
+## CPU verification after market observation storage contracts
+
+Source Python 3.13 at `268e62ad5f0d5944f9bc58d8d560948a19e36ce5`
+completed 13,035 cases across 1,013 test paths and eight groups.
+It reported 12,946 passes, 80 skips, nine failures and zero
+errors. Eight failures matched the original-input set exactly.
+The new failure was
+`test_profile_positions_and_reconciliation_share_the_selected_directory`
+in the CLI integration suite; the hosted native jobs at both
+intermediate revisions reported the same stale fixture failure.
+The next candidate's 272-case source, locked and installed wheel
+scope includes the corrected fixture and passes it.
+[Fixture correction](../runtime-architecture/review.md#rebind-installed-profile-reconciliation-fixtures)
+
+Locked Python 3.11.18 compiled all 2,223 tracked Python files
+with 1,095,297 Python lines. The eager import inventory found 619
+application modules and 2,455 edges with zero unresolved
+targets or cycles. The public contract inventory counted 5,024
+functions and methods across 612 modules. Of these, 3,094 lacked
+docstrings, 2,771 with inputs lacked argument sections and 4,037
+with annotated values lacked return or yield sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `b2e62df98580e6b29f29a26ae80434f3f974913df92c549c6202f9fe255a8925` |
+| Nine exact failed case identities | `1bf4670f7390748aa66cbe680f43400fbdc9064cea4e170737a69c714e910e66` |
+| Reconciled outcome receipt | `2d514b42457f586fc4c9ff7241cd0cf73184634e95c340699ebe83667ab4723c` |
+| Ordered Python source manifest | `119f1703e7b1563f68efe2f5cdd1c671ed64a3a0a2ed7ed8e3eb8b8006c10509` |
+| Ordered eager local import edges | `6ffb50df33908c99730be6b29951a8e12281fe4f9f5052347356871916690a8b` |
+| Public function and method documentation inventory | `c2962d6666633cb4f407dbb53c5e7cd3a1bc2d6250e134724f70037079795734` |

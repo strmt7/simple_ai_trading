@@ -11,7 +11,7 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `7e95c98d` passed 12,899 CPU cases with 80 skips, eight matching original-input failures and zero errors. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-independent-queues-and-strict-observations) |
+| Local Linux | `268e62ad` passed 12,946 CPU cases with 80 skips, the same eight original-input failures, one stale integration fixture and zero errors. The next candidate passes the corrected fixture. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-market-observation-storage-contracts) |
 | Hosted Linux | `7e95c98d` passed 12,932 tests with 99 skips, eight matching original-input failures and zero errors. All 52 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621120) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `7e95c98d` passed the hosted native UI and recovery job, including the portable installation lifecycle. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488620838) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621125) |
@@ -64,6 +64,15 @@ The hosted run at `124dfa4a` passed that regression with the
 corrected test and completed the native qualification steps.
 [Transport clock verification](review/2026-12-02/runtime-architecture/review.md#stabilize-the-hosted-transport-deadline-check)
 
+The later native runs at `7a5e04a5` and `268e62ad` passed the
+native build and portable installation steps, then reported
+the stale installed reconciliation fixture. The second run
+also reported one bounded recovery read error. Both revisions
+passed the locked wheel smoke. Requalify the corrected fixture
+and independent deadline behavior on the next native run.
+[Profile fixture correction](review/2026-12-02/runtime-architecture/review.md#rebind-installed-profile-reconciliation-fixtures)
+· [Recovery fixture timing](review/2026-12-02/runtime-architecture/review.md#separate-functional-recovery-from-hosted-child-startup-timing)
+
 The financial registry still records zero qualified stable edges. Exercise
 software routes with offline fixtures until native data, account scope,
 capital and model acceptance are independently available for the specific
@@ -71,8 +80,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,222 tracked Python files at `7e95c98d`.
-Its top-level application import inventory found 618 modules and 2,447
+Locked Python 3.11.18 compiled all 2,223 tracked Python files at `268e62ad`.
+Its top-level application import inventory found 619 modules and 2,455
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -87,10 +96,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `7e95c98d` documentation inventory found 5,021 publicly named module
-functions and direct methods of public top-level classes across 611
-application modules. Of these, 3,117 had no docstring, 2,783 accepted
-arguments without an `Args` section and 4,062 annotated a value result
+The `268e62ad` documentation inventory found 5,024 publicly named module
+functions and direct methods of public top-level classes across 612
+application modules. Of these, 3,094 had no docstring, 2,771 accepted
+arguments without an `Args` section and 4,037 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -961,6 +970,14 @@ source revisions for each completed check.
    reference values, and observed funding cadence through both storage
    and read interfaces.
    [Standalone candle fetch](review/2026-12-02/runtime-architecture/review.md#run-candle-fetch-without-the-numerical-cli) · [Finite sync receipts](review/2026-12-02/runtime-architecture/review.md#keep-derived-market-data-receipts-finite) · [Aggregate bucket validation](review/2026-12-02/runtime-architecture/review.md#reject-unrepresentable-aggregate-trade-bucket-totals) · [Derivatives storage](review/2026-12-02/runtime-architecture/review.md#validate-derivatives-observations-at-storage-and-read-boundaries)
+   Publish a capture catalog through two competing writers. Verify
+   exact replay is unchanged and a conflicting manifest retains the
+   first publication. Damage the latest retained manifest or one of its
+   indexed fields, then check both read-only queries report unavailable
+   while preserving the original. Exercise an aggregate archive with an
+   unrepresentable derived second and verify the committed receipt
+   remains an error.
+   [Capture catalog publication](review/2026-12-02/runtime-architecture/review.md#publish-an-immutable-market-capture-catalog-atomically) · [Catalog inspection](review/2026-12-02/runtime-architecture/review.md#read-market-captures-against-their-original-manifest) · [Archive aggregate validation](review/2026-12-02/runtime-architecture/review.md#reject-an-unrepresentable-aggregate-archive-candle)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

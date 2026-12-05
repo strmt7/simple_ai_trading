@@ -23,6 +23,14 @@ from .types import RuntimeConfig
 
 @contextmanager
 def _account_connection(runtime: RuntimeConfig) -> Iterator[BinanceClient]:
+    """Own the account observation client for the selected configuration.
+
+    Args:
+        runtime: Configured market and synthetic or operator account settings.
+
+    Yields:
+        Active account client, whose session closes when observation ends.
+    """
     with owned_market_client(build_runtime_client(runtime)) as client:
         yield client
 
@@ -33,7 +41,7 @@ def command_reconcile(
     profile_loader: Callable[
         [str | Path | None], PositionsStore
     ] = autonomous_profile_store,
-    runtime_loader: Callable[[], RuntimeConfig] = load_runtime,
+    runtime_loader: Callable[[], RuntimeConfig] | None = None,
     connection_factory: Callable[
         [RuntimeConfig], AbstractContextManager[BinanceClient]
     ] = _account_connection,
@@ -43,7 +51,7 @@ def command_reconcile(
     Args:
         args: Parsed profile, base-quantity tolerance, report path and JSON option.
         profile_loader: Resolves the selected local position store.
-        runtime_loader: Supplies the configured account and market settings.
+        runtime_loader: Optional loader for the configured account and market settings.
         connection_factory: Supplies an owned account client context.
 
     Returns:
@@ -70,11 +78,11 @@ def command_reconcile(
     except (OSError, ValueError) as exc:
         print(f"reconcile failed: {exc}", file=sys.stderr)
         return 2
-    runtime = runtime_loader()
-    if not has_api_credentials(runtime):
-        print(credential_required_message("Reconciliation"), file=sys.stderr)
-        return 2
     try:
+        runtime = (runtime_loader or load_runtime)()
+        if not has_api_credentials(runtime):
+            print(credential_required_message("Reconciliation"), file=sys.stderr)
+            return 2
         with connection_factory(runtime) as client:
             account = client.get_account()
         report = reconcile_account_positions(

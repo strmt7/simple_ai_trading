@@ -329,6 +329,71 @@ def test_ingest_archive_url_streams_zip_into_market_store(tmp_path, monkeypatch)
     assert archive_rows[0].checksum_status == "unavailable"
 
 
+@pytest.mark.parametrize(
+    ("price", "quantity"),
+    [(1.0, 1e308), (1e308, 1.0)],
+)
+def test_archive_aggregate_overflow_fails_receipt_instead_of_dropping_candle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, price: float, quantity: float
+) -> None:
+    member = "BTCUSDT-aggTrades-2024-06-01.csv"
+    url = f"https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/{member[:-4]}.zip"
+    fixture = tmp_path / "fixture.zip"
+    opened = 1_717_200_000_000
+    with zipfile.ZipFile(fixture, "w") as archive:
+        archive.writestr(
+            member,
+            "\n".join(
+                [
+                    f"1,100,1,1,1,{opened + 1},false",
+                    f"2,{price},{quantity},2,2,{opened + 1001},false",
+                    f"3,{price},{quantity},3,3,{opened + 1002},false",
+                    f"4,101,1,4,4,{opened + 2001},true",
+                ]
+            ),
+        )
+    raw = fixture.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    monkeypatch.setattr(
+        binance_archive,
+        "_download_to_temp",
+        lambda *_a, **_k: (fixture, len(raw), digest),
+    )
+    monkeypatch.setattr(
+        binance_archive, "_fetch_archive_checksum", lambda *_a, **_k: digest
+    )
+    with MarketDataStore(tmp_path / "market.sqlite") as store:
+        result = ingest_archive_url(
+            store,
+            url=url,
+            symbol="BTCUSDT",
+            interval="1s",
+            market_type="futures",
+            data_type="aggTrades",
+            period="2024-06-01",
+            require_checksum=True,
+            fill_period_edges=False,
+            chunk_size=1,
+        )
+        (receipt,) = store.archive_files(url=url)
+        candles = store.fetch_candles("BTCUSDT", "futures", "1s")
+        raw_trades = store.fetch_agg_trades("BTCUSDT", "futures")
+    assert result.status == receipt.status == "error"
+    assert result.checksum_status == receipt.checksum_status == "verified"
+    assert f"aggregate candle at {opened + 1000} has invalid totals" in result.error
+    assert result.rows_read == result.rows_inserted == receipt.rows_validated == 1
+    assert [row.open_time for row in candles] == [opened]
+    assert [trade.agg_trade_id for trade in raw_trades] == [1, 2, 3, 4]
+
+
+def test_aggregate_candle_rejects_unrepresentable_constituent_trade_count() -> None:
+    from simple_ai_trading.market_store import AggTrade
+
+    trade = AggTrade("BTCUSDT", "futures", 1, 100, 1, 0, 2**63 - 1, 1001, False)
+    with pytest.raises(ValueError, match="aggregate candle at 1000 has invalid totals"):
+        list(binance_archive._iter_agg_trade_candles([trade]))
+
+
 def test_ingest_agg_trades_archive_aggregates_real_trades_to_one_second_candles(tmp_path, monkeypatch) -> None:
     zip_path = tmp_path / "BTCUSDT-aggTrades-2024-06-01.zip"
     base_ts = 1_717_200_000_123

@@ -410,6 +410,79 @@ def test_data_health_runs_without_the_numerical_command_handlers(
     assert item["verified_native_archive_rows"] == 0
 
 
+def test_data_health_reads_retained_candles_without_transport_imports(
+    tmp_path: Path,
+) -> None:
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    path = tmp_path / "market.sqlite"
+    with MarketDataStore(path) as store:
+        store.upsert_candles(
+            "BTCUSDC", "spot", "1m", [Candle(0, 100, 101, 99, 100, 1, 59_999)]
+        )
+    original = path.read_bytes()
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+sys.modules["requests"] = None
+sys.modules["simple_ai_trading.api"] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "data-health",
+            "--db",
+            str(path),
+            "--symbol",
+            "BTCUSDC",
+            "--market",
+            "spot",
+            "--interval",
+            "1m",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "ok"
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_data_health_reports_configuration_failure_without_opening_storage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    legacy: bool,
+) -> None:
+    from simple_ai_trading import market_health_cli
+
+    def invalid_runtime():
+        raise ValueError("synthetic profile failure")
+
+    def unexpected_store(*_args, **_kwargs):
+        raise AssertionError("invalid profile opened a database")
+
+    monkeypatch.setattr(market_health_cli, "MarketDataStore", unexpected_store)
+    arguments = ["data-health", "--db", str(tmp_path / "missing.sqlite"), "--json"]
+    if legacy:
+        from simple_ai_trading import cli
+
+        monkeypatch.setattr(cli, "load_runtime", invalid_runtime)
+        status = cli.command_data_health(cli._parse_args(arguments))
+    else:
+        monkeypatch.setattr(market_health_cli, "load_runtime", invalid_runtime)
+        status = entrypoint.main(arguments)
+
+    assert status == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "data-health failed: synthetic profile failure" in result.err
+    assert not (tmp_path / "missing.sqlite").exists()
+
+
 def test_data_health_text_explains_blocked_rows_and_superseded_archives(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

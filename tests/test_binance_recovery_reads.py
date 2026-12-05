@@ -79,6 +79,7 @@ def native_reads(tmp_path, monkeypatch):
         api_key="offline-placeholder",
         recv_window_ms=5000,
         expected_selectors=None,
+        hosted_startup_allowance=None,
     ):
         payload = tmp_path / f"fixture-{len(settings)}.json"
         payload.write_text(
@@ -105,6 +106,17 @@ def native_reads(tmp_path, monkeypatch):
                 mode,
                 str(marker),
             )
+            if hosted_startup_allowance is not None:
+                original_start = worker.start
+
+                def start(*, timeout_seconds=None):
+                    # This functional fixture measures recovery, not hosted
+                    # process scheduling. Still verify the production cap;
+                    # only the synthetic child's physical startup gets grace.
+                    assert timeout_seconds is not None and 0 < timeout_seconds <= 5
+                    original_start(timeout_seconds=hosted_startup_allowance)
+
+                worker.start = start
             return worker
 
         monkeypatch.setattr(module, "_http_process", factory)
@@ -143,9 +155,11 @@ def test_terminal_collection_retains_without_applying_or_rearming(
     store, position, client_id, order, trades = _stage(tmp_path, product, side)
     authority = enrolled_binance_runtime(store, _scope(product), start=False)
     configure, children, _, settings = native_reads
-    marker = configure(order, trades)
+    marker = configure(order, trades, hosted_startup_allowance=15.0)
     before, stopped = store.load_snapshot(strict=True), authority.control.snapshot()
-    options = selection(store, client_id, authority.control, _scope(product))
+    options = selection(
+        store, client_id, authority.control, _scope(product), timeout_seconds=30.0
+    )
     result = module.collect_stopped_closing_recovery(store, **options)
     assert result.execution.executed_quantity == "0.002"
     assert result.execution.commissions == (("USDT", "0.11"),)
