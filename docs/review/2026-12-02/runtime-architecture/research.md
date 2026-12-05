@@ -1068,3 +1068,13 @@ dtype, mask, rank and value bounds first, then retain the existing
 state storage dtype without an additional copy when possible.
 
 [NumPy 2.2 astype](https://numpy.org/doc/2.2/reference/generated/numpy.ndarray.astype.html)
+
+## Exact lowercase digest predicates, reviewed 2026-12-05
+
+Python's compiled regular-expression fullmatch checks the whole
+string. One fixed ASCII hexadecimal pattern and native-string type
+check can replace identical strict digest predicates without adopting
+the normalization behavior of other historical callers. Compare exact
+admission outcomes and synthetic timing before publication.
+
+[Python 3.11 re fullmatch](https://docs.python.org/3.11/library/re.html#re.Pattern.fullmatch)

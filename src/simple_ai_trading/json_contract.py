@@ -5,6 +5,22 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
+
+
+_LOWERCASE_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def _is_native_sha256(value: object) -> bool:
+    """Identify an exact native lowercase SHA-256 hexadecimal digest.
+
+    Args:
+        value: Candidate digest without normalization or coercion.
+
+    Returns:
+        Whether the value is a native 64-character lowercase hex string.
+    """
+    return type(value) is str and _LOWERCASE_SHA256.fullmatch(value) is not None
 
 
 def unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -26,6 +42,17 @@ def unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def _finite_json_float(value: str) -> float:
+    """Decode a JSON floating token within native finite binary64 bounds.
+
+    Args:
+        value: Decoded JSON numeric token text.
+
+    Returns:
+        Native finite float.
+
+    Raises:
+        ValueError: The numeric token is invalid or not finite.
+    """
     parsed = float(value)
     if not math.isfinite(parsed):
         raise ValueError("JSON number is outside the finite float range")
@@ -33,6 +60,14 @@ def _finite_json_float(value: str) -> float:
 
 
 def _reject_json_constant(value: str) -> None:
+    """Reject nonstandard nonfinite JSON numeric tokens.
+
+    Args:
+        value: Nonstandard numeric constant supplied by the parser.
+
+    Raises:
+        ValueError: Always, because the token is not strict JSON.
+    """
     raise ValueError(f"Invalid JSON numeric constant: {value}")
 
 

@@ -20,7 +20,7 @@ from .array_contract import (
     _ordered_millisecond_clock,
     _write_canonical_little_endian_array,
 )
-from .json_contract import canonical_json_text, decode_strict_json
+from .json_contract import _is_native_sha256, canonical_json_text, decode_strict_json
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     _MAXIMUM_LIGHTGBM_INT,
@@ -1385,11 +1385,7 @@ def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
     if payload.get("trading_authority") is not False or payload.get("execution_claim") is not False:
         raise ValueError("tape/depth gross forecast cannot authorize trading")
     dataset_fingerprint = payload.get("dataset_fingerprint")
-    if (
-        type(dataset_fingerprint) is not str
-        or len(dataset_fingerprint) != 64
-        or any(character not in "0123456789abcdef" for character in dataset_fingerprint)
-    ):
+    if not _is_native_sha256(dataset_fingerprint):
         raise ValueError("tape/depth dataset fingerprint is invalid")
     dataset_summary = payload.get("dataset_summary")
     if (

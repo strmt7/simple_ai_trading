@@ -10,15 +10,12 @@ import re
 from typing import Sequence
 
 from .json_contract import decode_strict_json
+from .json_contract import _is_native_sha256 as _valid_sha256
 
 
 USDM_SYMBOLS = frozenset(("BTCUSDT", "ETHUSDT", "SOLUSDT"))
 MAX_HISTORY_ROWS = 1_000
 MAX_HISTORY_BYTES = 5_000_000
-
-
-def _valid_sha256(value: str) -> bool:
-    return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
 def _decimal_fraction(value: object) -> Fraction:

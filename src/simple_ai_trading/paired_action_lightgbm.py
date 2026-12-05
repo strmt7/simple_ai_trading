@@ -27,6 +27,7 @@ from .lightgbm_backend import (
     lightgbm_backend_parameters,
 )
 from .json_contract import (
+    _is_native_sha256 as _is_sha256,
     canonical_json_sha256,
     canonical_json_text,
     decode_strict_json,
@@ -89,14 +90,6 @@ SEMIVOLATILITY_FEATURES = {
         "target_upside_semivolatility_240m_bps",
     ),
 }
-
-
-def _is_sha256(value: object) -> bool:
-    return (
-        type(value) is str
-        and len(value) == 64
-        and all(character in "0123456789abcdef" for character in value)
-    )
 
 
 @dataclass(frozen=True)

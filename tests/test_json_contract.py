@@ -134,3 +134,53 @@ def test_operator_modules_share_the_canonical_json_contract(module):
         assert target._canonical_json is json_contract.canonical_json_text
     value = {"account_id": "synthetic", "amount": "1.00", "events": [True, None, -0.0]}
     assert target._canonical_sha256(value) == json_contract.canonical_json_sha256(value)
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("a" * 64, True),
+        ("0123456789abcdef" * 4, True),
+        ("A" * 64, False),
+        ("a" * 63, False),
+        ("a" * 64 + "\n", False),
+        ("g" * 64, False),
+        (b"a" * 64, False),
+        (None, False),
+        (10**63, False),
+        (type("DigestSubclass", (str,), {})("a" * 64), False),
+    ],
+)
+def test_native_sha256_admission_has_no_coercion(value, expected):
+    from simple_ai_trading.json_contract import _is_native_sha256
+
+    assert _is_native_sha256(value) is expected
+
+
+def test_native_sha256_contract_reuses_one_predicate():
+    import ast
+    from importlib.util import find_spec
+    from pathlib import Path
+    from simple_ai_trading.json_contract import _is_native_sha256
+    from simple_ai_trading.funding_cash import _valid_sha256
+
+    assert _valid_sha256 is _is_native_sha256
+    for module, alias in (
+        ("depth_stress_model", "_is_lowercase_sha256"),
+        ("tape_depth_cache", "_is_sha256"),
+        ("paired_action_lightgbm", "_is_sha256"),
+        ("tape_depth_model", "_is_native_sha256"),
+    ):
+        spec = find_spec(f"simple_ai_trading.{module}")
+        assert spec is not None and spec.origin is not None
+        tree = ast.parse(Path(spec.origin).read_text(encoding="utf-8"))
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "json_contract"
+            and any(
+                binding.name == "_is_native_sha256"
+                and (binding.asname or binding.name) == alias
+                for binding in node.names
+            )
+            for node in tree.body
+        ), module

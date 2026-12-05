@@ -18,6 +18,7 @@ from .array_contract import (
     _nonnegative_integer_vector,
     _real_numeric_array,
 )
+from .json_contract import _is_native_sha256 as _is_lowercase_sha256
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     _MAXIMUM_LIGHTGBM_INT,
@@ -265,22 +266,6 @@ class DepthStressModelArtifact:
         payload = asdict(self)
         payload["feature_names"] = list(self.feature_names)
         return payload
-
-
-def _is_lowercase_sha256(value: object) -> bool:
-    """Identify a native lowercase SHA-256 hexadecimal digest.
-
-    Args:
-        value: Candidate digest without coercion.
-
-    Returns:
-        Whether the value is a native 64-character lowercase hex string.
-    """
-    return (
-        type(value) is str
-        and len(value) == 64
-        and all(character in "0123456789abcdef" for character in value)
-    )
 
 
 def _serialized_model_sha256(contract: dict[str, object], model_string: str) -> str:

@@ -11783,3 +11783,24 @@ All 17 changed executable application lines had coverage, and all
 | Source distribution | `2d9ed830512d773908984843695a8a35fa247592bf5a828981b0214669d2cac0` |
 | Wheel built from source distribution | `0fb550c3ed2c5136726f1b3efb924e05d9501697863ec1fd588db93f2a2251a4` |
 | Synthetic software-only parity receipt | `b5196fd81a1854721c3ae86865ee44bc8eae9041e3f49bef3723c721497c246b` |
+
+## Share exact native lowercase digest admission across evidence modules
+
+Consolidate identical lowercase native SHA-256 validation across tape/depth model and cache, depth stress, paired LightGBM and exact funding evidence. Retain private compatibility aliases and use a compiled full-string ASCII predicate. Extend the maintained shared boundary documentation check to strict JSON; it covers 28 public and private functions across three modules, including overlap with the public inventory. Do not change legacy normalization contracts. All 101,004 generated digest-admission outcomes retain exact identity 54b4fb256d19f24f29b643f1fdb6bafbcd19beca0f15f432dc0d92c86865e7de. Three software-only samples per implementation: cache median 242.139 to 100.497 ms, traced peak 110,090 to 110,896 bytes; depth median 234.885 to 101.949 ms, traced peak 110,090 to 110,896 bytes; paired median 242.272 to 106.199 ms, traced peak 110,090 to 110,896 bytes; funding median 150.623 to 100.252 ms, traced peak 110,960 to 110,896 bytes.
+
+The prior source failed 11 of 11 selected regressions. Source passed
+all 420 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 267 supported cases without failures, skips or errors.
+All 9 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9526ae0a1040df31bc07dc926b5a59ceb6d5b5d4bd72548a148c56ccea8394e5` |
+| Locked base JUnit | `ed4b3808caade54d80a722b86441a678c139a6d95d52f48927674e9039b1a356` |
+| Installed base wheel JUnit | `9d3557aaaca8e2868a7b92f289d4797fe6d19f6c75a3e019a237bd304b2416f7` |
+| Prior-source regression JUnit | `5eb809e30f4ec12e640937fcda5c3aa189ea5ad116abad4ac587dcea37ed2f97` |
+| Source distribution | `e38c519825a2c9607ed5d19bbd3daf085fc203284213ba4e244a3ff8ebed13a1` |
+| Wheel built from source distribution | `e94ca1344f01840f058bf9e395bb5a590f6f50e6b162a285c11ab27024ca0b37` |
+| Synthetic software-only parity receipt | `bb6fe192c4d4429ec6b4e92aafde8f8037a56e47eb9ad861a405027fb1d5b390` |

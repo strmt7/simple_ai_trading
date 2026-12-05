@@ -12,6 +12,7 @@ import numpy as np
 
 from .array_contract import _millisecond_vector, _ordered_millisecond_clock
 from .assets import is_supported_major_symbol, normalize_symbol
+from .json_contract import _is_native_sha256 as _is_sha256
 from .microstructure_warehouse import MicrostructureWarehouse
 from .tape_depth_features import (
     TAPE_DEPTH_FEATURE_NAMES,
@@ -72,14 +73,6 @@ def _canonical_json(value: object) -> str:
         separators=(",", ":"),
         sort_keys=True,
         allow_nan=False,
-    )
-
-
-def _is_sha256(value: object) -> bool:
-    return (
-        type(value) is str
-        and len(value) == 64
-        and all(character in "0123456789abcdef" for character in value)
     )
 
 

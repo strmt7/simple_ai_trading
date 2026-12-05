@@ -203,8 +203,10 @@ def test_exact_float64_cast_preserves_chunked_native_extremes():
             _exact_float64_vector(extended, "invalid cast")
 
 
-@pytest.mark.parametrize("module", ("array_contract", "_payoff_spec_contract"))
-def test_shared_numeric_contract_documents_private_and_public_arguments(module):
+@pytest.mark.parametrize(
+    "module", ("array_contract", "_payoff_spec_contract", "json_contract")
+)
+def test_shared_boundary_contract_documents_private_and_public_arguments(module):
     import ast
     from importlib.util import find_spec
     from pathlib import Path
