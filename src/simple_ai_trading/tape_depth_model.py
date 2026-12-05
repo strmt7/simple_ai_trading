@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Callable, Mapping
@@ -15,11 +14,12 @@ from lightgbm.basic import LightGBMError
 import numpy as np
 
 from .array_contract import (
+    _finite_native_float64_number,
     _millisecond_vector,
     _ordered_millisecond_clock,
     _write_canonical_little_endian_array,
 )
-from .json_contract import canonical_json_text
+from .json_contract import canonical_json_text, decode_strict_json
 from .lightgbm_backend import (
     _MAXIMUM_LIGHTGBM_INT,
     _MINIMUM_LIGHTGBM_INT,
@@ -511,6 +511,21 @@ def _correlation(left: np.ndarray, right: np.ndarray) -> float:
 
 
 def _validate_signal_policy(policy: TapeDepthSignalPolicy) -> None:
+    if type(policy) is not TapeDepthSignalPolicy or type(policy.risk_level) is not str:
+        raise ValueError("tape/depth signal policy is invalid")
+    if not all(
+        _finite_native_float64_number(value)
+        for value in (
+            policy.magnitude_quantile,
+            policy.direction_confidence_quantile,
+            policy.minimum_direction_probability,
+            policy.interval_width_quantile,
+            policy.signal_threshold_bps,
+            policy.maximum_interval_width_bps,
+            policy.direction_baseline_probability,
+        )
+    ):
+        raise ValueError("tape/depth signal policy is invalid")
     expected = _RISK_SIGNAL_POLICY_SPECS.get(policy.risk_level)
     if expected is None:
         raise ValueError("tape/depth signal policy risk level is unsupported")
@@ -522,13 +537,9 @@ def _validate_signal_policy(policy: TapeDepthSignalPolicy) -> None:
             confidence_quantile,
         )
         or not math.isclose(policy.interval_width_quantile, width_quantile)
-        or not math.isfinite(policy.minimum_direction_probability)
         or not 0.5 <= policy.minimum_direction_probability <= 1.0
-        or not math.isfinite(policy.signal_threshold_bps)
         or policy.signal_threshold_bps < 0.0
-        or not math.isfinite(policy.maximum_interval_width_bps)
         or policy.maximum_interval_width_bps < 0.0
-        or not math.isfinite(policy.direction_baseline_probability)
         or not 0.0 <= policy.direction_baseline_probability <= 1.0
     ):
         raise ValueError("tape/depth signal policy is invalid")
@@ -1020,7 +1031,7 @@ def score_tape_depth_evaluation(
 
     if artifact.schema_version != TAPE_DEPTH_MODEL_SCHEMA_VERSION:
         raise ValueError("tape/depth artifact schema is unsupported")
-    if artifact.trading_authority or artifact.execution_claim:
+    if artifact.trading_authority is not False or artifact.execution_claim is not False:
         raise ValueError("gross tape/depth artifacts cannot carry execution authority")
     if artifact.risk_level not in _RISK_LEVELS:
         raise ValueError("tape/depth artifact risk level is unsupported")
@@ -1199,7 +1210,7 @@ def save_tape_depth_model_artifact(
         ValueError: The artifact claims execution or trading authority.
         OSError: The artifact cannot be written.
     """
-    if artifact.trading_authority or artifact.execution_claim:
+    if artifact.trading_authority is not False or artifact.execution_claim is not False:
         raise ValueError("gross tape/depth artifacts cannot carry execution authority")
     write_json_atomic(Path(path), artifact.asdict(), indent=2, sort_keys=True)
 
@@ -1219,8 +1230,8 @@ def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
             the research-only contract.
     """
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        payload = decode_strict_json(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("tape/depth artifact is unreadable") from exc
     if not isinstance(payload, Mapping):
         raise ValueError("tape/depth artifact must be a JSON object")
@@ -1228,28 +1239,41 @@ def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
         raise ValueError("tape/depth artifact schema is unsupported")
     if payload.get("feature_version") != TAPE_DEPTH_FEATURE_VERSION:
         raise ValueError("tape/depth feature version is unsupported")
-    if tuple(payload.get("feature_names") or ()) != TAPE_DEPTH_FEATURE_NAMES:
+    if (
+        type(payload.get("feature_names")) is not list
+        or tuple(payload["feature_names"]) != TAPE_DEPTH_FEATURE_NAMES
+    ):
         raise ValueError("tape/depth feature names drifted")
     if payload.get("target_mode") != TAPE_DEPTH_TARGET_MODE:
         raise ValueError("tape/depth target mode is unsupported")
-    if payload.get("status") not in {"research_candidate", "rejected"}:
+    if type(payload.get("status")) is not str or payload["status"] not in {
+        "research_candidate",
+        "rejected",
+    }:
         raise ValueError("tape/depth artifact status is unsupported")
-    if payload.get("model_profile") not in _MODEL_PROFILES:
+    if (
+        type(payload.get("model_profile")) is not str
+        or payload["model_profile"] not in _MODEL_PROFILES
+    ):
         raise ValueError("tape/depth model profile is unsupported")
-    risk_level = str(payload.get("risk_level") or "")
-    if risk_level not in _RISK_LEVELS:
+    risk_level = payload.get("risk_level")
+    if type(risk_level) is not str or risk_level not in _RISK_LEVELS:
         raise ValueError("tape/depth risk level is unsupported")
-    feature_set = str(payload.get("feature_set") or "")
-    if feature_set not in _FEATURE_SETS:
+    feature_set = payload.get("feature_set")
+    if type(feature_set) is not str or feature_set not in _FEATURE_SETS:
         raise ValueError("tape/depth feature set is unsupported")
-    model_feature_names = tuple(payload.get("model_feature_names") or ())
+    if type(payload.get("model_feature_names")) is not list:
+        raise ValueError("tape/depth model feature names drifted")
+    model_feature_names = tuple(payload["model_feature_names"])
     if model_feature_names != _selected_feature_names(feature_set):
         raise ValueError("tape/depth model feature names drifted")
     if payload.get("trading_authority") is not False or payload.get("execution_claim") is not False:
         raise ValueError("tape/depth gross forecast cannot authorize trading")
-    dataset_fingerprint = str(payload.get("dataset_fingerprint") or "").lower()
-    if len(dataset_fingerprint) != 64 or any(
-        character not in "0123456789abcdef" for character in dataset_fingerprint
+    dataset_fingerprint = payload.get("dataset_fingerprint")
+    if (
+        type(dataset_fingerprint) is not str
+        or len(dataset_fingerprint) != 64
+        or any(character not in "0123456789abcdef" for character in dataset_fingerprint)
     ):
         raise ValueError("tape/depth dataset fingerprint is invalid")
     dataset_summary = payload.get("dataset_summary")
@@ -1259,25 +1283,45 @@ def load_tape_depth_model_artifact(path: str | Path) -> TapeDepthModelArtifact:
     ):
         raise ValueError("tape/depth dataset summary binding is invalid")
     try:
-        training_weight_scale_bps = float(payload["training_weight_scale_bps"])
-        probability_calibration = tuple(
-            float(value) for value in payload["probability_calibration"]
-        )
-        signal_policy = TapeDepthSignalPolicy(**dict(payload["signal_policy"]))
+        raw_weight_scale = payload["training_weight_scale_bps"]
+        raw_probability_calibration = payload["probability_calibration"]
+        raw_signal_policy = payload["signal_policy"]
+        if type(raw_signal_policy) is not dict:
+            raise ValueError("tape/depth signal policy is invalid")
+        signal_policy = TapeDepthSignalPolicy(**raw_signal_policy)
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("tape/depth calibration fields are incomplete") from exc
-    _validate_signal_policy(signal_policy)
     if (
-        not math.isfinite(training_weight_scale_bps)
-        or training_weight_scale_bps <= 0.0
-        or len(probability_calibration) != 2
-        or not all(math.isfinite(value) for value in probability_calibration)
-        or signal_policy.risk_level != risk_level
+        not _finite_native_float64_number(raw_weight_scale)
+        or type(raw_probability_calibration) is not list
+        or len(raw_probability_calibration) != 2
+        or not all(
+            _finite_native_float64_number(value)
+            for value in raw_probability_calibration
+        )
     ):
         raise ValueError("tape/depth calibration fields are invalid")
+    training_weight_scale_bps = float(raw_weight_scale)
+    probability_calibration = tuple(
+        float(value) for value in raw_probability_calibration
+    )
+    _validate_signal_policy(signal_policy)
+    if training_weight_scale_bps <= 0.0 or signal_policy.risk_level != risk_level:
+        raise ValueError("tape/depth calibration fields are invalid")
     try:
+        if set(payload) != {field.name for field in fields(TapeDepthModelArtifact)}:
+            raise ValueError("tape/depth artifact fields differ")
+        if type(payload["rejection_reasons"]) is not list or any(
+            type(value) is not str for value in payload["rejection_reasons"]
+        ):
+            raise ValueError("tape/depth rejection reasons differ")
+        if (
+            type(payload["split"]) is not dict
+            or type(payload["evaluation_metrics"]) is not dict
+        ):
+            raise ValueError("tape/depth artifact fields differ")
         values = dict(payload)
-        values["rejection_reasons"] = tuple(payload.get("rejection_reasons") or ())
+        values["rejection_reasons"] = tuple(payload["rejection_reasons"])
         values["feature_names"] = tuple(payload.get("feature_names") or ())
         values["model_feature_names"] = model_feature_names
         values["split"] = TapeDepthSplitEvidence(**dict(payload["split"]))

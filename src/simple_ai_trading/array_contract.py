@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from typing import Protocol, Sequence
 
 import numpy as np
@@ -250,6 +251,22 @@ def _wide_integer_mask(value: np.ndarray) -> np.ndarray:
     if value.dtype.kind == "i":
         wide |= value < -(2**53)
     return wide
+
+
+def _finite_native_float64_number(value: object) -> bool:
+    """Identify native finite scalars representable within float64 bounds.
+
+    Args:
+        value: Supplied scalar without coercion.
+
+    Returns:
+        Whether the value is a native Python integer or float within finite
+        binary64 bounds, excluding booleans and external numeric scalars.
+    """
+    return (
+        type(value) in (int, float)
+        and -sys.float_info.max <= value <= sys.float_info.max
+    )
 
 
 def _exact_float64_vector(value: np.ndarray, label: str) -> np.ndarray:

@@ -276,3 +276,25 @@ def test_canonical_little_endian_stream_matches_retained_header_and_bytes(
             digest, array, label="field", dtype=dtype, normalize_nan=normalize_nan
         )
         assert digest.hexdigest() == reference.hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (0, True),
+        (-1, True),
+        (1.5, True),
+        (True, False),
+        (np.float64(1.0), False),
+        (np.int64(1), False),
+        (float("nan"), False),
+        (float("inf"), False),
+        (10**400, False),
+        (float(np.finfo(np.float64).max), True),
+        ("1", False),
+    ],
+)
+def test_native_float64_scalar_admission_is_exact(value, expected):
+    from simple_ai_trading.array_contract import _finite_native_float64_number
+
+    assert _finite_native_float64_number(value) is expected

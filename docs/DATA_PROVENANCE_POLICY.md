@@ -1002,6 +1002,8 @@ non-finite selected labels and empty eligible populations.
 
 **Validate native tape depth training profiles and purged clocks.** Reject coercive profile, seed, segment and split controls before model fitting; admit exact ordered decision times and aligned native label-exit clocks, and require explicitly verified source evidence. Ordinary synthetic held-forward replay and split evidence retain digest a64ee66a78ff7b1d9971cfd3178d71aab0151ee6bec8f2a5a9f4cd136579ee9e.
 
+**Admit native tape depth artifact policy and metadata.** Use strict JSON decoding and native scalar admission for persisted tape depth signal policies and their metadata. Reject bool, coercive numeric text, nonfinite/overflowing scalars and malformed structures before model reconstruction; require explicitly false execution authority. An unchanged generated artifact and held-forward replay retain exact digest 0104ca574990925219386f5fd8a208b4ba7c2757f1189d2f6284330d1730c274. Private numeric boundary coverage now includes 20 functions in two shared modules.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

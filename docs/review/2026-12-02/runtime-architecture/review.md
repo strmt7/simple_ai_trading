@@ -11596,3 +11596,24 @@ All 20 changed executable application lines had coverage, and all
 | Source distribution | `e3439bdc4ae265d677f4640c30a32c82f70f3052b242881a398e45067d8abdd6` |
 | Wheel built from source distribution | `e4d4124583931ff318fa57063d02ec542a83dbbb69b8b8a1d0e4fb0bcc521cb6` |
 | Synthetic tape training split and replay parity | `79b8e8c66309f55caa08310026b7293ee69de57a113f74ee0260a2a1484aa6e9` |
+
+## Admit native tape depth artifact policy and metadata
+
+Use strict JSON decoding and native scalar admission for persisted tape depth signal policies and their metadata. Reject bool, coercive numeric text, nonfinite/overflowing scalars and malformed structures before model reconstruction; require explicitly false execution authority. An unchanged generated artifact and held-forward replay retain exact digest 0104ca574990925219386f5fd8a208b4ba7c2757f1189d2f6284330d1730c274. Private numeric boundary coverage now includes 20 functions in two shared modules.
+
+The prior source failed 7 of 7 selected regressions. Source passed
+all 143 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 133 supported cases without failures, skips or errors.
+All 43 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `bd52433557d2a08f3dd28ae4f5bc51c74f46679b7b90a3a54f3abfa6fa253743` |
+| Locked base JUnit | `cdd88b4f1d8df5e3ce2e503a022d9e3803dd492dcc9f19cdebe2e60f09d612a9` |
+| Installed base wheel JUnit | `49aa4d10c7f22a2ffa01ecc731cd3100452c1864b0a6be24808fdb9a1c7eb5d4` |
+| Prior-source regression JUnit | `9626c7317d11a7cf6b5783f3f0bad7cdc183a9fa9267b49331fc0809651885e4` |
+| Source distribution | `9548b296b074bec9c7f36a6255db8b022ffddcedab35f08550070134ab1f7f42` |
+| Wheel built from source distribution | `411526eb5434b489b4ab0fb7c4c12d8863e3f0dbacd91397074cc23966e278b2` |
+| Synthetic artifact and held-forward replay parity | `ee24eedc20d37ff4b1432c65e08d3b372b21d36658e8a06b0ef88755b55941de` |

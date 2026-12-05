@@ -66,6 +66,66 @@ def _predictive_dataset(rows: int = 12_000) -> TapeDepthForecastDataset:
 @pytest.mark.parametrize(
     "field,value",
     [
+        ("minimum_direction_probability", True),
+        ("signal_threshold_bps", False),
+        ("maximum_interval_width_bps", "2"),
+        ("direction_baseline_probability", True),
+        ("signal_threshold_bps", 10**400),
+        ("risk_level", []),
+    ],
+)
+def test_tape_depth_signal_policy_requires_native_scalars(field, value) -> None:
+    policy = TapeDepthSignalPolicy("regular", 0.90, 0.90, 0.56, 0.90, 0.5, 2.0, 0.25)
+    with pytest.raises(ValueError, match="signal policy"):
+        replace(policy, **{field: value})
+
+
+def test_tape_depth_loader_rejects_non_native_metadata(tmp_path) -> None:
+    artifact = train_tape_depth_forecaster(
+        _predictive_dataset(6000), compute_backend="cpu", minimum_segment_rows=256
+    )
+    payload = artifact.asdict()
+    for field, value, match in (
+        ("training_weight_scale_bps", True, "calibration fields are invalid"),
+        ("training_weight_scale_bps", "1.0", "calibration fields are invalid"),
+        ("probability_calibration", [False, 0.0], "calibration fields are invalid"),
+        ("probability_calibration", "12", "calibration fields are invalid"),
+        ("status", [], "artifact status"),
+        ("risk_level", [], "risk level"),
+        ("feature_set", [], "feature set"),
+        ("feature_names", "invalid", "feature names drifted"),
+        ("model_feature_names", "invalid", "model feature names drifted"),
+        ("signal_policy", [], "calibration fields are incomplete"),
+        ("split", [], "artifact fields are incomplete"),
+        ("evaluation_metrics", [], "artifact fields are incomplete"),
+        ("unknown_field", None, "artifact fields are incomplete"),
+        ("model_profile", [], "model profile"),
+        ("rejection_reasons", "rejected", "artifact fields are incomplete"),
+        (
+            "dataset_fingerprint",
+            artifact.dataset_fingerprint.upper(),
+            "fingerprint is invalid",
+        ),
+    ):
+        path = tmp_path / "invalid.json"
+        path.write_text(json.dumps(payload | {field: value}), encoding="utf-8")
+        with pytest.raises(ValueError, match=match):
+            load_tape_depth_model_artifact(path)
+    path = tmp_path / "invalid.json"
+    path.write_text(
+        json.dumps(payload | {"training_weight_scale_bps": float("nan")}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="artifact is unreadable"):
+        load_tape_depth_model_artifact(path)
+    invalid = replace(artifact, trading_authority=0)
+    with pytest.raises(ValueError, match="cannot carry execution authority"):
+        save_tape_depth_model_artifact(invalid, tmp_path / "invalid-save.json")
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
         ("risk_level", True),
         ("model_profile", None),
         ("feature_set", 1),
