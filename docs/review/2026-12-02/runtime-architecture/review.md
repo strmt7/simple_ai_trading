@@ -6669,3 +6669,44 @@ Both hosted native Windows and locked Python 3.14 wheel jobs
 passed at `6b36bf1c`.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658768752)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658768974)
+
+## Admit exact interval scopes and Gregorian clock boundaries
+
+A candle request requires a recognized Spot or USD-M futures market.
+An unknown market cannot inherit futures intervals or the 1,500-row
+cap; the predicate returns false and the explicit market lookup or
+validation rejects the input. The native registry and its case-sensitive
+minute/month distinction remain unchanged. Current primary documentation
+describes the
+[Spot kline endpoint](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#klinecandlestick-data)
+and the
+[USD-M futures market-data endpoint](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data),
+including their distinct row caps and signed 64-bit request clocks.
+
+Admit exact signed 64-bit timestamps before elapsed-window, fixed-edge
+or UTC month calculations. Require a positive exact fixed cadence and
+ordered observed edges, with genuine boolean open/close clock selection.
+Preserve whole-period rounding, optional request bounds, nominal 30-day
+monthly estimates and the existing no-slot monthly window semantics.
+Use the Gregorian calendar for actual monthly openings and inclusive
+closes, including leap years and years one through 9999.
+
+## Interval scope candidate verification
+
+All 418 selected cases passed in source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 51 measured changed executable
+application lines had coverage. The previous implementation failed
+37 of 65 selected interval contract checks. The source distribution
+and rebuilt wheel matched 636 application modules. Tests cover
+typed clocks, unsupported products, exact boundaries, retained
+coverage, local data-health and fake public acquisition paths.
+No real provider or original evidence population was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `36268e6e1dfe83a620c18522b86017cf22c8f9e58a9e0d01ddeec4a5aca93508` |
+| Locked JUnit | `bf785625f3fa9d141924784877c706f932fad1bf3480d86eeabdd21bd2859595` |
+| Installed wheel JUnit | `bc88d226d0808a623d2046f8b589ffe5dfa46995d6cf088d5b1398cf1ed5d1e3` |
+| Source distribution | `e3dadc3c455c2697da2695f9dbcf9dffbded80ceeeb86b6b512a51ea1341a785` |
+| Wheel built from source distribution | `02d21f42ac093ef8f295efaaef2ad31608daae22b9c8677ff9354ed376506794` |
+| Prior-source regression JUnit | `b2b9b04dd591d3e7a99c9d971765c1ac6684d771b283cb4e4291ef9e0a120f4f` |

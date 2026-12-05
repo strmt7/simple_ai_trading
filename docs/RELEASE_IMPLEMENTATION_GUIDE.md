@@ -217,6 +217,12 @@ ambiguous inputs and the lightweight cold import before accepting saved
 model identity.
 [Feature identity verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-saved-feature-signatures-in-the-lightweight-contract)
 
+Candle interval admission requires a recognized market, exact clock
+bounds and positive cadence. Repeat monthly Gregorian boundaries,
+observed ordered endpoints, and empty aligned ranges against the
+selected market limits.
+[Interval verification](review/2026-12-02/runtime-architecture/review.md#admit-exact-interval-scopes-and-gregorian-clock-boundaries)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

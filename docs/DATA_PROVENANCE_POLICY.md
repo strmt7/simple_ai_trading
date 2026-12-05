@@ -608,6 +608,11 @@ exact positive windows, a finite nonnegative label threshold and an
 unambiguous version token. Reject malformed signature inputs rather than
 coercing them into a valid saved model identity.
 
+Candle population bounds require a recognized market and interval, exact
+millisecond clocks, positive cadence and ordered observation boundaries.
+Do not treat an unknown market as USD-M futures or an invalid clock as
+an empty valid candle range.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

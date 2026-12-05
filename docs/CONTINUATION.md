@@ -88,6 +88,8 @@ evidence when those families are selected.
   [Objective ranking](review/2026-12-02/runtime-architecture/review.md#rank-candidates-with-one-retained-gate-evaluation)
   evaluates the registered gate once, retains stable rejection reasons
   and excludes unavailable scores without changing finite ranking formulas.
+- [Candle interval clocks](review/2026-12-02/runtime-architecture/review.md#admit-exact-interval-scopes-and-gregorian-clock-boundaries)
+  bind exact market scope and UTC elapsed or calendar boundaries.
 - [Standard model feature identity](review/2026-12-02/runtime-architecture/review.md#admit-exact-saved-feature-signatures-in-the-lightweight-contract)
   preserves ordered names and valid saved signatures while rejecting ambiguous
   window, threshold and version evidence.

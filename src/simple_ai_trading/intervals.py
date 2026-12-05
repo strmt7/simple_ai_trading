@@ -11,6 +11,8 @@ from calendar import monthrange
 from datetime import date
 from typing import Iterable
 
+from .market_data import parse_market_integer
+
 _UNIX_EPOCH = date(1970, 1, 1)
 _UNIX_EPOCH_ORDINAL = _UNIX_EPOCH.toordinal()
 _LAST_DATE_ORDINAL = date.max.toordinal()
@@ -52,9 +54,17 @@ def supported_intervals(market_type: str) -> tuple[str, ...]:
 
     Returns:
         Supported case-sensitive interval names in registry order.
-    """
 
-    return SPOT_INTERVALS if market_type == "spot" else FUTURES_INTERVALS
+    Raises:
+        ValueError: The market is not spot or futures.
+    """
+    if not isinstance(market_type, str):
+        raise ValueError("Market type must be spot or futures.")
+    if market_type == "spot":
+        return SPOT_INTERVALS
+    if market_type == "futures":
+        return FUTURES_INTERVALS
+    raise ValueError("Market type must be spot or futures.")
 
 
 def describe_supported_intervals(market_type: str) -> str:
@@ -65,6 +75,9 @@ def describe_supported_intervals(market_type: str) -> str:
 
     Returns:
         Comma-separated native intervals in the registry's order.
+
+    Raises:
+        ValueError: The market is not spot or futures.
     """
     return ", ".join(supported_intervals(market_type))
 
@@ -77,10 +90,15 @@ def is_supported(interval: str, market_type: str) -> bool:
         market_type: Binance spot or futures product.
 
     Returns:
-        True when the product supports the requested interval.
+        True when the named product supports the exact requested interval; otherwise false.
     """
 
-    return interval in supported_intervals(market_type)
+    return (
+        isinstance(market_type, str)
+        and isinstance(interval, str)
+        and market_type in ("spot", "futures")
+        and interval in supported_intervals(market_type)
+    )
 
 
 def validate_interval(interval: str, market_type: str) -> str:
@@ -94,13 +112,14 @@ def validate_interval(interval: str, market_type: str) -> str:
         The validated interval.
 
     Raises:
-        ValueError: The product cannot use the interval. The error lists
-            the accepted values.
+        ValueError: The product is unknown or cannot use the interval.
+            For a known product, the error lists the accepted values.
     """
 
-    if is_supported(interval, market_type):
+    supported = supported_intervals(market_type)
+    if isinstance(interval, str) and interval in supported:
         return interval
-    allowed = ", ".join(supported_intervals(market_type))
+    allowed = ", ".join(supported)
     raise ValueError(
         f"Interval {interval!r} is not supported on {market_type}. "
         f"Allowed intervals: {allowed}"
@@ -115,9 +134,17 @@ def max_limit(market_type: str) -> int:
 
     Returns:
         The maximum number of rows allowed per request.
-    """
 
-    return MAX_LIMIT_SPOT if market_type == "spot" else MAX_LIMIT_FUTURES
+    Raises:
+        ValueError: The market is not spot or futures.
+    """
+    if not isinstance(market_type, str):
+        raise ValueError("Market type must be spot or futures.")
+    if market_type == "spot":
+        return MAX_LIMIT_SPOT
+    if market_type == "futures":
+        return MAX_LIMIT_FUTURES
+    raise ValueError("Market type must be spot or futures.")
 
 
 def interval_minutes(interval: str) -> int:
@@ -148,7 +175,7 @@ def interval_milliseconds(interval: str) -> int:
         ValueError: The interval is unknown.
     """
 
-    if interval not in _MILLISECONDS_BY_INTERVAL:
+    if not isinstance(interval, str) or interval not in _MILLISECONDS_BY_INTERVAL:
         raise ValueError(f"Unknown interval: {interval!r}")
     return _MILLISECONDS_BY_INTERVAL[interval]
 
@@ -172,9 +199,26 @@ def fixed_candle_window_edges(
 
     Returns:
         The numbers of missing candles at the leading and trailing edges.
+
+    Raises:
+        ValueError: A supplied clock is not exact, observed edges are reversed,
+            or the cadence is not a positive exact integer.
     """
-    leading = 0 if start_ms is None else max(0, (first_ms - start_ms) // interval_ms)
-    trailing = 0 if end_ms is None else max(0, (end_ms - last_ms) // interval_ms)
+    first = parse_market_integer(first_ms, field="first candle clock")
+    last = parse_market_integer(last_ms, field="last candle clock")
+    step = parse_market_integer(interval_ms, field="candle cadence")
+    start = (
+        None
+        if start_ms is None
+        else parse_market_integer(start_ms, field="requested start")
+    )
+    end = (
+        None if end_ms is None else parse_market_integer(end_ms, field="requested end")
+    )
+    if last < first or step <= 0:
+        raise ValueError("Candle edges must be ordered with a positive cadence")
+    leading = 0 if start is None else max(0, (first - start) // step)
+    trailing = 0 if end is None else max(0, (end - last) // step)
     return leading, trailing
 
 
@@ -188,8 +232,15 @@ def utc_month_index(timestamp_ms: int) -> int:
         A consecutive month index suitable for counting calendar slots.
 
     Raises:
-        ValueError: The timestamp falls outside Gregorian years 1 through 9999.
+        ValueError: The clock is not exact or falls outside Gregorian years 1
+            through 9999.
     """
+    return _utc_month_index(
+        parse_market_integer(timestamp_ms, field="monthly candle clock")
+    )
+
+
+def _utc_month_index(timestamp_ms: int) -> int:
     ordinal = _UNIX_EPOCH_ORDINAL + timestamp_ms // _MS_PER_DAY
     if not 1 <= ordinal <= _LAST_DATE_ORDINAL:
         raise ValueError(
@@ -208,8 +259,16 @@ def utc_month_timestamp(month_index: int, *, on_close: bool) -> int:
 
     Returns:
         The requested month's open or inclusive close in epoch milliseconds.
+
+    Raises:
+        ValueError: The month index or close-clock flag is invalid.
     """
-    year, month0 = divmod(month_index, 12)
+    if type(on_close) is not bool:
+        raise ValueError("Monthly close-clock flag must be boolean")
+    index = parse_market_integer(month_index, field="UTC month index")
+    year, month0 = divmod(index, 12)
+    if not 1 <= year <= 9999:
+        raise ValueError("UTC month index must fall in Gregorian years 1 through 9999")
     month = month0 + 1
     open_ms = (date(year, month, 1) - _UNIX_EPOCH).days * _MS_PER_DAY
     return (
@@ -230,14 +289,21 @@ def utc_month_window(
     Returns:
         The first and last eligible month indexes. An omitted bound stays None.
         If the last index precedes the first, the bounded window has no slot.
+
+    Raises:
+        ValueError: A supplied clock or close-clock flag is invalid.
     """
+    if type(on_close) is not bool:
+        raise ValueError("Monthly close-clock flag must be boolean")
     first = last = None
     if start_ms is not None:
-        first = utc_month_index(start_ms)
-        first += utc_month_timestamp(first, on_close=on_close) < start_ms
+        start = parse_market_integer(start_ms, field="monthly requested start")
+        first = _utc_month_index(start)
+        first += utc_month_timestamp(first, on_close=on_close) < start
     if end_ms is not None:
-        last = utc_month_index(end_ms)
-        last -= utc_month_timestamp(last, on_close=on_close) > end_ms
+        end = parse_market_integer(end_ms, field="monthly requested end")
+        last = _utc_month_index(end)
+        last -= utc_month_timestamp(last, on_close=on_close) > end
     return first, last
 
 
@@ -250,11 +316,13 @@ def minutes_between(start_ms: int, end_ms: int) -> int:
 
     Returns:
         Elapsed whole minutes, or zero when the window does not advance.
-    """
 
-    if end_ms <= start_ms:
-        return 0
-    return (int(end_ms) - int(start_ms)) // 60_000
+    Raises:
+        ValueError: A supplied clock is not an exact integer.
+    """
+    start = parse_market_integer(start_ms, field="elapsed start")
+    end = parse_market_integer(end_ms, field="elapsed end")
+    return max(0, end - start) // 60_000
 
 
 def estimate_candle_count(interval: str, start_ms: int, end_ms: int) -> int:
@@ -269,10 +337,12 @@ def estimate_candle_count(interval: str, start_ms: int, end_ms: int) -> int:
         Complete intervals in the elapsed span. Monthly estimates use 30 days.
 
     Raises:
-        ValueError: The interval is unknown.
+        ValueError: The interval is unknown or a supplied clock is not exact.
     """
     step_ms = interval_milliseconds(interval)
-    return max(0, int(end_ms) - int(start_ms)) // step_ms
+    start = parse_market_integer(start_ms, field="candle estimate start")
+    end = parse_market_integer(end_ms, field="candle estimate end")
+    return max(0, end - start) // step_ms
 
 
 def describe(intervals: Iterable[str]) -> str:
