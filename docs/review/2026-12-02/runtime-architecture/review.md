@@ -9914,3 +9914,28 @@ All 21 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `e837cce91f5647a573767ddf270957891b9304b46c56807063f1d2a2e383a30d` |
 | Source distribution | `ffd7b5c571aa2176b352d6f7a13193312c8114616a5ef7a3fc45f908e07ffc30` |
 | Wheel built from source distribution | `abc7536aaf06acdaf607c543e23aed15aed92133e2ff739361778d2e0a690bcf` |
+
+## Exact static source inventory after temporal replay admission
+
+Locked Python 3.11.18 compiled all 2,258 tracked Python files containing
+1,119,988 lines on `392f90ffb87be81861ecfb465cdc501e131691c5`.
+The application dependency inventory identified 636 modules and
+2,558 direct local edges, no unresolved targets and no cycle.
+The public interface inventory contains 5,076 named functions and
+direct methods: 2,899 missing docstrings, 2,532 missing Args
+sections and 3,710 missing annotated result sections. The maintained
+test covers 231 interfaces across 31 causal model and dependency modules with scoped
+public functions or methods; the overall inventory still identifies
+substantial documentation debt outside this subsystem.
+
+The exact same revision completed 16,155 local CPU cases: 16,067 passed,
+80 skipped, eight original-input failures and zero errors. Its hosted
+static and native Windows jobs passed. The eight historical cases remain
+blocked by original data absence; no missing input was substituted.
+Repeat the complete CPU run on the next published checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `3fd78e1df1756ec12497935e4a348639d745648204a944f52dc256a7f5c0ecbb` |
+| Local import inventory | `403787408fd9fc40614dfeee1b214aea8e0cd85856415892504424baa6624b4d` |
+| Public API documentation inventory | `16b33de0512b8cd37225027579d9e19aa17c39cf2fb78c454de76a0b12caaaab` |

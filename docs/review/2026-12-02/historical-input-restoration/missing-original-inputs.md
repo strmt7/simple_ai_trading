@@ -1437,3 +1437,27 @@ verification was recorded. No historical input was substituted.
 | Combined JUnit | `518b3ac4b8cf300f458e7e1fff757164a831197dff8965db6ddb92500c2fa6ab` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `1f2702321e1abe019589c7ca13354a92864bb14e6aa2eb26f052ce6947a926a7` |
+
+## CPU verification after shared calibration and temporal replay admission
+
+Source Python 3.13 at
+`392f90ffb87be81861ecfb465cdc501e131691c5`
+completed 16,155 cases across 1,031 selected paths and ten groups:
+16,067 passed, 80 skipped, exactly eight original-input failures and
+zero errors. The nine synthetic diagnostics that failed on the intermediate
+checkpoint now pass. All eight historical failed-case identities remain identical.
+
+Native Windows and the locked base Python 3.14 wheel job passed on
+that exact revision. Ruff, Vulture, Super Linter and CodeQL passed.
+The newer hosted Linux job was still running when the local
+verification was recorded. No historical input was substituted.
+
+[Hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47550295371/job/145768195190)
+· [Native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47550295371/job/145768194984)
+· [Locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47550295371/job/145768195323)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `4f027773ba31694a379a2faa7abdfc0bdc5fcd47dfc1fdf54e6a8a53b1491c3a` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `1793adeba36b9696026876d6f9ecc6afe19374a58657c27dd948cc35fd989e8d` |
