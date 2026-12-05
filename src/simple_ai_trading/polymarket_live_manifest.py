@@ -9,6 +9,8 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 from typing import Mapping, Sequence
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 
 
 POLYMARKET_LIVE_IMPLEMENTATION_MANIFEST_SCHEMA_VERSION = (
@@ -61,20 +63,6 @@ def _strict_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _reject_nonfinite(value: str) -> object:
     raise ValueError(f"Polymarket implementation manifest JSON contains {value}")
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _sha256_file(path: Path) -> str:

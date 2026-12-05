@@ -7,11 +7,12 @@ from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from fractions import Fraction
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Iterator
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .autonomous import (
     STATE_PAUSED,
     STATE_RUNNING,
@@ -51,20 +52,6 @@ def default_polymarket_control_path(database: str | Path) -> Path:
     """Return the operator state file paired with one paper evidence database."""
 
     return Path(f"{Path(database)}.control.json")
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _tick_aligned(price: Decimal, tick_size: Decimal) -> bool:

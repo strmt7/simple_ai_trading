@@ -914,6 +914,8 @@ non-finite selected labels and empty eligible populations.
 
 **Stream retained numerical array identities in bounded chunks.** The barrier, stop-time and minute temporal families share bounded C-order numerical array hashing while retaining their distinct original label separators, dtype, shape and bit patterns. On one synthetic 32768-by-3-by-71 transposed float32 grid, the exact digest was 7ebc54446411c8ddc9427f6ae63761f92bea5057036b307f389b6ece3907b5f1. Traced peak temporary allocation fell from 55,836,971 to 8,390,154 bytes and interleaved median runtime from 40.639 to 21.102 ms. The new array contract adds one public named interface, for 293 across 37 modules.
 
+**Share canonical JSON across operator and paper evidence modules.** Eight runtime control, paper execution and Polymarket evidence modules reuse the common canonical JSON text and digest rather than retaining duplicate encoders. Preserve exact canonical text and digest semantics across the synthetic operator and ledger tests. The first partial scratch overlay lacked the full manifest source set; qualify the complete exact package source overlay before preparing release evidence. All operations in these tests are local synthetic fixtures, not account or venue execution.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -110,3 +110,27 @@ def test_optional_temporal_models_use_the_same_canonical_hash(module):
         )
         for node in tree.body
     )
+
+
+@pytest.mark.parametrize(
+    "module",
+    (
+        "runtime_control",
+        "paper_execution",
+        "polymarket",
+        "polymarket_paper",
+        "polymarket_live",
+        "polymarket_live_manifest",
+        "polymarket_live_activation",
+        "polymarket_live_qualification",
+    ),
+)
+def test_operator_modules_share_the_canonical_json_contract(module):
+    from simple_ai_trading import json_contract
+
+    target = import_module(f"simple_ai_trading.{module}")
+    assert target._canonical_sha256 is json_contract.canonical_json_sha256
+    if module != "runtime_control":
+        assert target._canonical_json is json_contract.canonical_json_text
+    value = {"account_id": "synthetic", "amount": "1.00", "events": [True, None, -0.0]}
+    assert target._canonical_sha256(value) == json_contract.canonical_json_sha256(value)

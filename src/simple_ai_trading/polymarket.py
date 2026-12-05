@@ -15,6 +15,8 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .paper_execution import BookLevel, PaperBookSnapshot, PolymarketFeeModel
 
 
@@ -61,20 +63,6 @@ POLYMARKET_FIVE_MINUTE_RESOLUTION_SOURCES = {
 POLYMARKET_FIFTEEN_MINUTE_RESOLUTION_SOURCES = {
     "BTC": (f"https://data.chain.link{_LEGACY_RESOLUTION_PATH['BTC']}",)
 }
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _decimal(value: object, *, name: str, minimum: Decimal | None = None) -> Decimal:

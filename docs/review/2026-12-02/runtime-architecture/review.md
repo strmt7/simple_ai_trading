@@ -10189,3 +10189,24 @@ All 31 changed executable application lines had coverage, and all
 | Source distribution | `8bab0d1714fd31f792cc847d676e603173d7f9a306f1527e1bbc7799cdfa8d7e` |
 | Wheel built from source distribution | `40e740099308137638bd6469845eb23b39be05d26c5f422e36085278d9988c8c` |
 | Exact digest and local cost comparison | `d998098eea4fbe731565ab84e1bc99a07f3ba68a0080cc4d866a9b5752fa8065` |
+
+## Share canonical JSON across operator and paper evidence modules
+
+Eight runtime control, paper execution and Polymarket evidence modules reuse the common canonical JSON text and digest rather than retaining duplicate encoders. Preserve exact canonical text and digest semantics across the synthetic operator and ledger tests. The first partial scratch overlay lacked the full manifest source set; qualify the complete exact package source overlay before preparing release evidence. All operations in these tests are local synthetic fixtures, not account or venue execution.
+
+The prior source failed 8 of 8 selected regressions. Source passed
+all 460 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 460 supported cases without failures, skips or errors.
+All 15 changed executable application lines had coverage, and all
+638 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `82b1120d5587feaa0c9cd6822b105773d36a6de0e4c859565db7bb544f95d0e2` |
+| Locked base JUnit | `a243ebcda432204e9d31b8a075cf1ff6129d493f15b164891b9abb6525d176c9` |
+| Installed base wheel JUnit | `3b3a2a6393b14937e56b7fdcfbc831fc18d24ce444d236bb8a982f4f565a5666` |
+| Prior-source regression JUnit | `2930a819bc048fe580381510df4525cc0e361f5be0d429122ddda2f07b8dac34` |
+| Source distribution | `3396650f393b17eff2cc099e0d8f076b75771d77100ae6cea8cc5e8e06dc7a35` |
+| Wheel built from source distribution | `5d01b70aef72f1b9ef48ff6051c5dbeee5ed46a5ecfac95316379a16891d8877` |
+| Initial incomplete scratch overlay JUnit | `e2c10045a586c1a059d237f62bc20f23828bf58f3769998a00d40ef6700b4fd5` |

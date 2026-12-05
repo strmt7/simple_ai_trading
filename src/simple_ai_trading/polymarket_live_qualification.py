@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 from typing import Mapping, Sequence
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .polymarket_live import PolymarketLiveBlocked
 from .polymarket_live_promotion import VerifiedPolymarketLivePromotion
 from .polymarket_live_v2 import PolymarketLiveCredentials
@@ -61,20 +63,6 @@ def _strict_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _reject_nonfinite(value: str) -> object:
     raise ValueError(f"Polymarket lifecycle JSON contains {value}")
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _mapping(value: object, *, name: str) -> Mapping[str, object]:

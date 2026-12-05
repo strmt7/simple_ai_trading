@@ -5,8 +5,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -17,6 +15,7 @@ from typing import BinaryIO, Callable, Iterator, Mapping
 import uuid
 from weakref import WeakValueDictionary
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .runtime_control_storage import (
     FileIdentity,
     RuntimeStorageEnrollment,
@@ -62,20 +61,6 @@ class RuntimeControlNamespace:
 _CONTROL_STATES = frozenset({"stopped", "running", "stop_requested"})
 _LOCAL_LOCKS: WeakValueDictionary[str, RLock] = WeakValueDictionary()
 _LOCAL_LOCKS_GUARD = Lock()
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _local_lock(path: Path) -> RLock:

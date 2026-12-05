@@ -8,12 +8,13 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, InvalidOperation, ROUND_HALF_EVEN, localcontext
 import hashlib
-import json
 import re
 from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Mapping
 
 import duckdb
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .polymarket_fees import PolymarketFeeModel
 from .positions import BOT_OWNER
 
@@ -120,20 +121,6 @@ _ALLOWED_TRANSITIONS = {
     ),
     "CLOSE_PENDING": frozenset({"PARTIAL", "FILLED", "UNKNOWN", "CLOSE_PENDING"}),
 }
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _aggressive_execution_event_id(

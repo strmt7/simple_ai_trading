@@ -19,6 +19,8 @@ import sqlite3
 import time
 from typing import Callable, ContextManager, Mapping, Protocol, Sequence, cast
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .polymarket_order_dispatch import PolymarketOrderNotSent, order_dispatch_scope
 from .polymarket_stop_budget import PolymarketStopTimedOut, current_stop_check
 
@@ -97,20 +99,6 @@ class PolymarketStateConflict(PolymarketLiveBlocked):
 
 class _PolymarketCancelNotSent(PolymarketStopTimedOut):
     """The Stop cutoff revoked a cancellation before its first transmission."""
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _remote_order_status(value: object) -> str:
