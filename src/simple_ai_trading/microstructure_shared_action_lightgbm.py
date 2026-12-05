@@ -966,6 +966,22 @@ def train_shared_action_lightgbm_model(
     return model
 
 
+def _antisymmetric_advantage(
+    forward: np.ndarray, mirrored: np.ndarray, rows: int
+) -> np.ndarray:
+    label = "shared-action signed advantage predictions are invalid"
+    left = _gross_real_vector(forward, label)
+    right = _gross_real_vector(mirrored, label)
+    if left.shape != (rows,) or right.shape != left.shape:
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        advantage = 0.5 * (left - right)
+        unstable = ~np.isfinite(advantage)
+        if np.any(unstable):
+            advantage[unstable] = 0.5 * left[unstable] - 0.5 * right[unstable]
+    return advantage
+
+
 def predict_shared_action_lightgbm_model(
     model: TrainedSharedActionLightGBMModel,
     dataset: MicrostructureDataset,
@@ -1073,7 +1089,9 @@ def predict_shared_action_lightgbm_model(
         ),
         dtype=np.float64,
     )
-    signed_advantage = 0.5 * (advantage_forward - advantage_mirrored)
+    signed_advantage = _antisymmetric_advantage(
+        advantage_forward, advantage_mirrored, len(selected)
+    )
     expected = expected.reshape(len(selected), 2)
     probability = probability.reshape(len(selected), 2)
     lower = lower.reshape(len(selected), 2)

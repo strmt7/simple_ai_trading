@@ -836,6 +836,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind shared action ensemble authority and agreement.** Shared action ensemble and consumer contracts bind member counts, endpoint identity, explicitly false authority flags, typed bounded agreement ratios, nonnegative standard deviations and consensus consistency. Consumer policy revalidates evidence and rejects nonfinite advantage strength. Source-only cases additionally exercise optional model runner dependencies.
 
+**Preserve finite antisymmetric advantage arithmetic.** Shared prediction advantage uses the original half-difference operation on ordinary finite inputs and halves operands only when the intermediate would overflow. This preserves representable extreme values, aligned typed evidence and ordinary output parity. A source-only actual CPU predictor was exercised.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

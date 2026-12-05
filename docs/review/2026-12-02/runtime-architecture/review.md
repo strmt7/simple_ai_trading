@@ -8965,3 +8965,26 @@ All 4 changed executable application lines had coverage, and all
 | Source distribution | `adc0d3082d3840aa5501c2577207cff60a171fdd3e2ba82382ec9d63a15bee8e` |
 | Wheel built from source distribution | `eea4d56978446b921bf6ac87a5868d6aa26ccc34adf6b822f27bf0844cf98da3` |
 | Exact result and local cost comparison | `753cb34842826e66d6285cdbbe014aabb2e4025b840de51ef67e319bd0edbf2d` |
+
+## Preserve finite antisymmetric advantage arithmetic
+
+Shared prediction advantage uses the original half-difference operation on
+ordinary finite inputs and halves operands only when the intermediate would
+overflow. This preserves representable extreme values, aligned typed evidence
+and ordinary output parity. A source-only actual CPU predictor was exercised.
+
+The prior source failed 5 of 5 selected regressions. Source passed
+all 215 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 214 supported cases without failures, skips or errors.
+All 13 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `451f0adad7136ad0e08c13849316e0fc1228b75cbaa6781c9c24b98ec26c8729` |
+| Locked base JUnit | `860f5672e7354d72140f796fc6ff83633712c1adda4917541978af30c89702ac` |
+| Installed base wheel JUnit | `779b8362fe4ae3112a056645c98b7bca02a0bec455e4628ae126ad5942d288d5` |
+| Prior-source regression JUnit | `57913f3053dd23a09eb6e64eca525043706270997d13bf467c6127bd725f44c7` |
+| Source distribution | `1aa4ee0ecf26a725c1506c434142b0336948df9a7e0f7eb5c91632cb3295fcf0` |
+| Wheel built from source distribution | `4f803b18176972f9a32a275d384812b6f389d08acd5f5121ce0641d6149225b1` |

@@ -149,3 +149,31 @@ def test_shared_policy_requalifies_mutable_ensemble_and_rejects_derived_overflow
     with np.errstate(all="raise"):
         with pytest.raises(ValueError, match="advantage strength"):
             derive_shared_action_scores(extreme, spec)
+
+
+def test_antisymmetric_advantage_preserves_ordinary_and_extreme_finite_values():
+    from simple_ai_trading.microstructure_shared_action_lightgbm import (
+        _antisymmetric_advantage,
+    )
+
+    forward = np.array([2.0, -3.0, 0.0, 1e308, -1e308])
+    mirrored = np.array([1.0, 2.0, -0.0, -1e308, 1e308])
+    with np.errstate(all="raise"):
+        actual = _antisymmetric_advantage(forward, mirrored, 5)
+        opposite = _antisymmetric_advantage(mirrored, forward, 5)
+    np.testing.assert_array_equal(actual, np.array([0.5, -2.5, 0.0, 1e308, -1e308]))
+    np.testing.assert_array_equal(actual, -opposite)
+
+
+@pytest.mark.parametrize(
+    "values", [np.array([True]), np.array([np.nan]), np.array([1, 2]), np.array(["1"])]
+)
+def test_antisymmetric_advantage_requires_aligned_finite_real_predictions(values):
+    from simple_ai_trading.microstructure_shared_action_lightgbm import (
+        _antisymmetric_advantage,
+    )
+
+    with pytest.raises(ValueError, match="signed advantage"):
+        _antisymmetric_advantage(values, np.ones(1), 1)
+    with pytest.raises(ValueError, match="signed advantage"):
+        _antisymmetric_advantage(np.ones(1), values, 1)
