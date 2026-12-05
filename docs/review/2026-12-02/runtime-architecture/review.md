@@ -11974,3 +11974,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `5f8a879bb5f37866456f6de0fff7ce1165e3b1225962c36cd3e8cef22a06af67` |
 | Source distribution | `3dd045dc3f77dc9262d4a32c10be6cbe073229e58cdf1ed4ac71b4d251347c58` |
 | Wheel built from source distribution | `5e3c876e474795a4db7c100a5b7847270e2363d57c35e27a0708e81330cb82a1` |
+
+## Validate native tape depth calendar plans and complete warehouse requests
+
+Share native target horizon, latency and cadence controls with feature building and caching. Admit exact UTC whole-second source clocks, calendar and fold budgets, supported native symbol sequences and their complete controls before warehouse access. Preserve original ordinary plan and coverage identities; enforce matching helper and public default controls. The ordinary generated symbol plan and coverage evidence retains exact identity f475923b994131cb4db9be4bad2305ca0fc9500a61a8871b1382de91199a9148.
+
+The prior source failed 18 of 18 selected regressions. Source passed
+all 359 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 285 supported cases without failures, skips or errors.
+All 33 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f17eafc657e67f10beab74bcc5917f4ab6c9dc4613c70be771175716e17cce3a` |
+| Locked base JUnit | `8e22f7c1256e0c23e19283a02c9baa0c4b488d88118d5bfec437e4393c20a95c` |
+| Installed base wheel JUnit | `4b88ec831646c4fa81ffcb0f80ad9fda144fd10ab2737ed9a0866a5ee7aa2d9c` |
+| Prior-source regression JUnit | `db1f73b464b279ffd9589533d8c5b4f43f43d7ff7bc74088671a4ca4c43a7d53` |
+| Source distribution | `91d382448d95a1d02c004fd692b4b84e14d8dabca385d2241118d32141eb130d` |
+| Wheel built from source distribution | `2dcfbd78f22ba634818cd1516540be2688533a1dabf7f90a1136faddf2306e65` |
+| Synthetic software-only parity receipt | `c78227c3c311fd62ab6a3c934904d21672f49d2a8dec3e1e9c8eeb1763346421` |

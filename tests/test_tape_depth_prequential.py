@@ -942,3 +942,108 @@ def test_tape_depth_prequential_reuses_verified_dataset_cache(
             max_folds=1,
             dataset_cache=True,
         )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"symbol": True},
+        {"source_first_second_ms": True},
+        {"source_first_second_ms": 1000.5},
+        {"source_last_second_ms": "2000000"},
+        {"source_last_second_ms": 253402300800000},
+        {"source_first_second_ms": 1001},
+        {"training_window_days": "730"},
+        {"tuning_window_days": 30.5},
+        {"calibration_window_days": True},
+        {"evaluation_window_days": np.int64(90)},
+        {"horizon_seconds": 60.5},
+        {"total_latency_ms": False},
+        {"decision_cadence_seconds": 20.0},
+        {"maximum_rows": "5000000"},
+        {"fold_start": 0.5},
+        {"max_folds": True},
+    ],
+)
+def test_tape_depth_plan_requires_native_source_and_calendar_controls(change):
+    options = {
+        "symbol": "BTCUSDT",
+        "source_first_second_ms": _ms("2020-01-01T00:00:00"),
+        "source_last_second_ms": _ms("2024-12-31T23:59:59"),
+    }
+    with pytest.raises(ValueError, match="native|whole seconds"):
+        plan_tape_depth_folds(**(options | change))
+
+
+def test_tape_depth_warehouse_plan_validates_complete_request_before_access():
+    for symbols, options in (
+        ([], {}),
+        ("BTCUSDT", {}),
+        (("BTCUSDT", "btcusdt"), {}),
+        (("BTCUSDT", "UNKNOWN"), {}),
+        (("BTCUSDT", False), {}),
+        (("BTCUSDT",), {"training_window_days": "730"}),
+        (("BTCUSDT",), {"max_folds": True}),
+    ):
+        with pytest.raises(ValueError, match="tape/depth"):
+            prequential.plan_tape_depth_warehouse(None, symbols=symbols, **options)
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"training_window_days": 364}, "training_window_days"),
+        ({"evaluation_window_days": 181}, "tuning, calibration, and evaluation"),
+    ],
+)
+def test_tape_depth_warehouse_plan_enforces_calendar_bounds_before_access(
+    change, message
+):
+    with pytest.raises(ValueError, match=message):
+        prequential.plan_tape_depth_warehouse(None, symbols=("BTCUSDT",), **change)
+
+
+def test_tape_depth_warehouse_and_direct_plan_share_exact_controls():
+    import inspect
+
+    direct = inspect.signature(plan_tape_depth_folds)
+    admitted = inspect.signature(prequential._admit_tape_plan_controls)
+    for name, parameter in admitted.parameters.items():
+        assert direct.parameters[name].default == parameter.default
+
+    first = _ms("2020-01-01T00:00:00")
+    last = _ms("2024-12-31T23:59:59")
+
+    class Warehouse:
+        def __init__(self, first_second):
+            self.first_second = first_second
+            self.symbols = []
+
+        def connect(self):
+            return self
+
+        def execute(self, statement, parameters):
+            self.symbols.extend(parameters)
+            return self
+
+        def fetchone(self):
+            return self.first_second, last
+
+    warehouse = Warehouse(first)
+    result = prequential.plan_tape_depth_warehouse(
+        warehouse, symbols=("btcusdt", "ETHUSDT"), max_folds=2
+    )
+    assert warehouse.symbols == ["BTCUSDT", "ETHUSDT"]
+    assert result == tuple(
+        plan_tape_depth_folds(
+            symbol=symbol,
+            source_first_second_ms=first,
+            source_last_second_ms=last,
+            max_folds=2,
+        )
+        for symbol in warehouse.symbols
+    )
+    with pytest.raises(ValueError, match="native UTC millisecond"):
+        prequential.plan_tape_depth_warehouse(
+            Warehouse(first + 0.5), symbols=("BTCUSDT",)
+        )

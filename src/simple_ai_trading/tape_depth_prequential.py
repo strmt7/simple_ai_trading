@@ -28,6 +28,9 @@ from .tape_depth_cache import (
     tape_depth_dataset_cache_key,
 )
 from .tape_depth_features import (
+    _admit_tape_depth_clock_controls,
+    _native_tape_symbol,
+    _native_utc_milliseconds,
     TapeDepthForecastDataset,
     build_tape_depth_forecast_dataset,
     slice_tape_depth_forecast_dataset,
@@ -134,6 +137,75 @@ def _plan_fingerprint(payload: dict[str, object]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def _admit_tape_plan_controls(
+    *,
+    training_window_days: int = 730,
+    tuning_window_days: int = 30,
+    calibration_window_days: int = 30,
+    evaluation_window_days: int = 90,
+    horizon_seconds: int = 60,
+    total_latency_ms: int = 750,
+    decision_cadence_seconds: int = 20,
+    maximum_rows: int = 5_000_000,
+    fold_start: int = 0,
+    max_folds: int = 0,
+) -> None:
+    """Admit common native calendar plan controls before any warehouse access.
+
+    Args:
+        training_window_days: Training window length in days.
+        tuning_window_days: Tuning window length in days.
+        calibration_window_days: Calibration window length in days.
+        evaluation_window_days: Evaluation window length in days.
+        horizon_seconds: Gross-return target horizon in seconds.
+        total_latency_ms: Decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds.
+        maximum_rows: Per-fold dataset row budget.
+        fold_start: Zero-based first requested fold.
+        max_folds: Maximum folds, or zero for all remaining.
+
+    Raises:
+        ValueError: A supplied control is not a native integer within the
+            registered calendar, clock or population bounds.
+    """
+    if any(
+        type(value) is not int
+        for value in (
+            training_window_days,
+            tuning_window_days,
+            calibration_window_days,
+            evaluation_window_days,
+            decision_cadence_seconds,
+            maximum_rows,
+            fold_start,
+            max_folds,
+        )
+    ):
+        raise ValueError("tape/depth plan controls must be native integers")
+    if not 365 <= training_window_days <= 3_650:
+        raise ValueError("training_window_days must lie in [365, 3650]")
+    if any(
+        not 7 <= value <= 180
+        for value in (
+            tuning_window_days,
+            calibration_window_days,
+            evaluation_window_days,
+        )
+    ):
+        raise ValueError(
+            "tuning, calibration, and evaluation days must lie in [7, 180]"
+        )
+    if not 1 <= decision_cadence_seconds <= 60 or 60 % decision_cadence_seconds != 0:
+        raise ValueError("decision_cadence_seconds must divide 60 and lie in [1, 60]")
+    _admit_tape_depth_clock_controls(
+        horizon_seconds, total_latency_ms, decision_cadence_seconds
+    )
+    if maximum_rows < 1 or fold_start < 0 or max_folds < 0:
+        raise ValueError(
+            "maximum_rows must be positive; fold_start and max_folds must be non-negative"
+        )
+
+
 def plan_tape_depth_folds(
     *,
     symbol: str,
@@ -175,35 +247,41 @@ def plan_tape_depth_folds(
         ValueError: Symbol, controls, source coverage or fold budget is invalid.
     """
 
-    normalized = normalize_symbol(symbol)
+    normalized = normalize_symbol(_native_tape_symbol(symbol))
     if not is_supported_major_symbol(normalized):
         raise ValueError(f"unsupported tape/depth symbol: {normalized}")
-    training_days = int(training_window_days)
-    tuning_days = int(tuning_window_days)
-    calibration_days = int(calibration_window_days)
-    evaluation_days = int(evaluation_window_days)
-    horizon = int(horizon_seconds)
-    latency = int(total_latency_ms)
-    cadence = int(decision_cadence_seconds)
-    row_limit = int(maximum_rows)
-    first_fold = int(fold_start)
-    fold_limit = int(max_folds)
-    if not 365 <= training_days <= 3_650:
-        raise ValueError("training_window_days must lie in [365, 3650]")
-    if any(not 7 <= value <= 180 for value in (tuning_days, calibration_days, evaluation_days)):
-        raise ValueError("tuning, calibration, and evaluation days must lie in [7, 180]")
-    if not 1 <= horizon <= 3_600:
-        raise ValueError("horizon_seconds must lie in [1, 3600]")
-    if not 0 <= latency <= 60_000:
-        raise ValueError("total_latency_ms must lie in [0, 60000]")
-    if not 1 <= cadence <= 60 or 60 % cadence != 0:
-        raise ValueError("decision_cadence_seconds must divide 60 and lie in [1, 60]")
-    if row_limit < 1 or first_fold < 0 or fold_limit < 0:
-        raise ValueError(
-            "maximum_rows must be positive; fold_start and max_folds must be non-negative"
-        )
-    first_second = int(source_first_second_ms)
-    last_second = int(source_last_second_ms)
+    _admit_tape_plan_controls(
+        training_window_days=training_window_days,
+        tuning_window_days=tuning_window_days,
+        calibration_window_days=calibration_window_days,
+        evaluation_window_days=evaluation_window_days,
+        horizon_seconds=horizon_seconds,
+        total_latency_ms=total_latency_ms,
+        decision_cadence_seconds=decision_cadence_seconds,
+        maximum_rows=maximum_rows,
+        fold_start=fold_start,
+        max_folds=max_folds,
+    )
+    training_days, tuning_days, calibration_days, evaluation_days = (
+        training_window_days,
+        tuning_window_days,
+        calibration_window_days,
+        evaluation_window_days,
+    )
+    horizon, latency, cadence = (
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+    )
+    row_limit, first_fold, fold_limit = maximum_rows, fold_start, max_folds
+    first_second = _native_utc_milliseconds(
+        source_first_second_ms, "source_first_second_ms"
+    )
+    last_second = _native_utc_milliseconds(
+        source_last_second_ms, "source_last_second_ms"
+    )
+    if first_second % 1_000 or last_second % 1_000:
+        raise ValueError("tape/depth source clocks must align to whole seconds")
     if first_second >= last_second:
         raise ValueError("trade source coverage is empty")
     cadence_ms = cadence * 1_000
@@ -321,9 +399,22 @@ def plan_tape_depth_warehouse(
         ValueError: Source coverage or requested fold controls are invalid.
     """
 
+    _admit_tape_plan_controls(**options)
+    if not isinstance(symbols, Sequence) or isinstance(
+        symbols, (str, bytes, bytearray)
+    ):
+        raise ValueError("tape/depth symbols must be a native symbol sequence")
+    normalized_symbols = tuple(
+        normalize_symbol(_native_tape_symbol(symbol)) for symbol in symbols
+    )
+    if (
+        not normalized_symbols
+        or len(set(normalized_symbols)) != len(normalized_symbols)
+        or any(not is_supported_major_symbol(symbol) for symbol in normalized_symbols)
+    ):
+        raise ValueError("tape/depth symbols are empty, duplicated or unsupported")
     plans: list[TapeDepthSymbolPlan] = []
-    for raw_symbol in symbols:
-        symbol = normalize_symbol(raw_symbol)
+    for symbol in normalized_symbols:
         row = warehouse.connect().execute(
             "SELECT min(second_ms), max(second_ms) FROM current_trade_1s WHERE symbol = ?",
             [symbol],
@@ -332,8 +423,8 @@ def plan_tape_depth_warehouse(
             raise ValueError(f"no current one-second trade rows exist for {symbol}")
         plan = plan_tape_depth_folds(
             symbol=symbol,
-            source_first_second_ms=int(row[0]),
-            source_last_second_ms=int(row[1]),
+            source_first_second_ms=row[0],
+            source_last_second_ms=row[1],
             **options,
         )
         if not plan.folds:
