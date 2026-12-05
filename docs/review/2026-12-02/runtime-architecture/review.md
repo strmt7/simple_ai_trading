@@ -5803,3 +5803,53 @@ methods across 624 modules: 3,069 missing docstrings,
 | Ordered Python source manifest | `c83ffb4bd13355c8a1bf88261e95dc6d393406e754887204fd5e61dc6549e19a` |
 | Ordered eager local import edges | `d227fd86d38defb2006a5d3040ab686b6d1df1e4175177d96cf2117d3fa0abd1` |
 | Public function and method documentation inventory | `3faa50ed32a6b71fa996a7934d1a04346b3b00b79ad2d355d3a37cddff429880` |
+
+## Validate external signal requests before starting provider collection
+
+Separate the signal command from the general CLI. Read the selected
+runtime and strategy once in strict mode, resolve its collection
+configuration once, and reuse that configuration across each polling
+iteration. Require exact integer counts and finite amounts before
+provider imports, including the polling options. Retain the declared
+minimums and maximums for valid values. An omitted news-provider
+limit uses the configured default, whereas explicit zero requests no
+RSS news providers. An explicit zero grade age still disables the
+age cap. Zero iterations explicitly means polling until interrupted;
+a negative iteration count is invalid, not permission for an
+indefinite poll.
+
+Reject nonfinite or unrepresentable combined timer bounds before
+acquiring a provider. The
+[Python threading timeout contract](https://docs.python.org/3.11/library/threading.html#threading.TIMEOUT_MAX)
+defines the runtime's maximum blocking timeout. Use that bound as a
+conservative upper limit for configured delays and separately report a
+scheduler failure. Poll only between iterations, not after the final
+collection. JSON rendering rejects nonfinite results; a missing
+optional provider module is reported as unavailable.
+
+Through injected fake adapters, the original command passed the saved
+limit seven to the collector when the explicit news-provider limit
+was zero. It also called the collector for NaN timeout and a negative
+iteration count; the fixture interrupted that loop immediately.
+The candidate passed zero in the first case and rejected the other
+two without any collection. No real providers, model endpoints or
+signed accounts were accessed.
+
+## Standalone signal candidate verification
+
+Source Python 3.13, locked Python 3.11 and the installed Python
+3.14 wheel each passed 235 selected cases without skips. All 97
+measured changed executable application lines had coverage.
+The package rebuilt from the source distribution matched 633
+application modules and the actual installed bytes of the three
+changed modules. The scope included all the source-grade and
+telemetry contract tests and the existing external signal adapters.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8cb29bad7f9911a344017323e7de944220834a7a20cd2a88aa02be4a58fa441d` |
+| Locked JUnit | `b49f9f9c1a1438877ea2ae8cc47d1aad5e26d66b49001a53c386dbfe1e8de384` |
+| Installed wheel JUnit | `d89153a3fc2a3f04266cff0022452788aa0429e41f68e8d201b515390ac8fdac` |
+| Source distribution | `e81e4bef4c5e7494bdaafe8de8253fb9cd5195ca44262168b2b3765faec72060` |
+| Wheel built from source distribution | `09b962cc80a3ccf20741528d6cc981c26fcd42c5ffe1da278413d8a54c759fed` |
+| Prior and candidate collection comparison | `334d37a488bcac3c82be78d27b004540988e314e13c4b5aabfd663bad036864d` |

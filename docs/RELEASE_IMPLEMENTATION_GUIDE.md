@@ -129,6 +129,13 @@ settings, rejected feature updates, adapter teardown and publication
 failure with a disposable profile before selecting any account.
 [Strategy candidate evidence](review/2026-12-02/runtime-architecture/review.md#standalone-strategy-candidate-verification)
 
+The external signal command now admits the entire local request before
+provider imports and polling. Verify explicit zero news-provider limits,
+negative iteration rejection, strict JSON and bounded timer errors through
+fake adapters. Repeat the intended provider observations independently
+only after the account and research prerequisites are available.
+[Signal candidate verification](review/2026-12-02/runtime-architecture/review.md#standalone-signal-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

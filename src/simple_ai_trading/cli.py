@@ -10651,8 +10651,9 @@ def command_evaluate(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
 
 def _external_signal_cache_path(model_path: Path) -> Path:
-    return model_path.parent / "signals" / "external_signals.json"
+    from .signals_cli import external_signal_cache_path
 
+    return external_signal_cache_path(model_path)
 
 def _strategy_with_external_risk(
     cfg: StrategyConfig, risk_multiplier: float
@@ -10747,134 +10748,26 @@ def _record_model_telemetry(
         return
 
 
-def command_signals(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
-    runtime = load_runtime()
-    cfg = load_strategy()
-    model_path = Path(getattr(args, "model", "data/model.json"))
-    cache_path = Path(
-        getattr(args, "cache", None) or _external_signal_cache_path(model_path)
-    )
+def command_signals(args: argparse.Namespace) -> int:
+    """Collect external observations through the standalone signal command.
 
-    def run_once() -> tuple[int, ExternalSignalReport | None]:
-        try:
-            telemetry_path = (
-                None
-                if getattr(args, "no_telemetry", False) or not cfg.telemetry_enabled
-                else (getattr(args, "telemetry_db", None) or cfg.telemetry_db_path)
-            )
-            report = collect_external_signals(
-                symbol=runtime.symbol,
-                cache_path=cache_path,
-                ttl_seconds=max(0, int(getattr(args, "ttl", 300))),
-                timeout_seconds=_clamp(float(getattr(args, "timeout", 3.0)), 0.1, 30.0),
-                max_adjustment=_clamp(
-                    float(getattr(args, "max_adjustment", 0.04)), 0.0, 0.20
-                ),
-                min_providers=max(0, min(120, int(getattr(args, "min_providers", 2)))),
-                force_refresh=bool(getattr(args, "refresh", False)),
-                compute_backend=str(
-                    getattr(args, "compute_backend", None)
-                    or runtime.compute_backend
-                    or "auto"
-                ),
-                short_reaction_refresh_seconds=max(
-                    1, int(getattr(args, "short_reaction_refresh", 30))
-                ),
-                news_provider_limit=max(
-                    0,
-                    int(
-                        getattr(args, "news_provider_limit", None)
-                        or cfg.external_signal_news_provider_limit
-                    ),
-                ),
-                news_items_per_provider=max(
-                    1,
-                    int(
-                        getattr(args, "news_items_per_provider", None)
-                        or cfg.external_signal_news_items_per_provider
-                    ),
-                ),
-                news_provider_parallelism=max(
-                    1,
-                    int(
-                        getattr(args, "provider_parallelism", None)
-                        or cfg.external_signal_provider_parallelism
-                    ),
-                ),
-                news_provider_jitter_seconds=max(
-                    0.0,
-                    float(
-                        getattr(args, "provider_jitter", None)
-                        if getattr(args, "provider_jitter", None) is not None
-                        else cfg.external_signal_provider_jitter_seconds
-                    ),
-                ),
-                ollama_news_enabled=(
-                    bool(getattr(args, "ollama_news", None))
-                    if getattr(args, "ollama_news", None) is not None
-                    else cfg.external_news_ai_enabled
-                ),
-                ollama_model=str(
-                    getattr(args, "ollama_model", None) or cfg.external_news_ai_model
-                ),
-                ollama_url=str(
-                    getattr(args, "ollama_url", None) or cfg.external_news_ai_url
-                ),
-                ollama_timeout_seconds=_clamp(
-                    float(
-                        getattr(args, "ollama_timeout", None)
-                        or cfg.external_news_ai_timeout_seconds
-                    ),
-                    0.1,
-                    30.0,
-                ),
-                telemetry_path=telemetry_path,
-                source_grade_max_age_hours=_clamp(
-                    float(
-                        cfg.source_grade_max_age_hours
-                        if getattr(args, "source_grade_max_age_hours", None) is None
-                        else getattr(args, "source_grade_max_age_hours", None)
-                    ),
-                    0.0,
-                    8760.0,
-                ),
-            )
-        except Exception as exc:
-            print(f"External signal collection failed: {exc}", file=sys.stderr)
-            return 2, None
-        if getattr(args, "json", False):
-            print(json.dumps(report.asdict(), indent=2, sort_keys=True))
-        else:
-            print(render_external_signal_report(report))
-        return (0 if report.status != "fail" else 2), report
+    Args:
+        args: Collection and optional polling settings.
 
-    if not getattr(args, "loop", False):
-        code, _report = run_once()
-        return code
+    Returns:
+        The selected signal command exit status.
+    """
+    from .signals_cli import command_signals as run
 
-    iterations = max(0, int(getattr(args, "iterations", 0) or 0))
-    sleep_seconds = float(
-        getattr(args, "sleep", None)
-        if getattr(args, "sleep", None) is not None
-        else 60.0
+    return run(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        collector=collect_external_signals,
+        renderer=render_external_signal_report,
+        sleeper=time.sleep,
+        jittered_delay=_jittered_seconds,
     )
-    jitter_seconds = float(
-        getattr(args, "jitter", None)
-        if getattr(args, "jitter", None) is not None
-        else cfg.external_signal_poll_jitter_seconds
-    )
-    code = 0
-    completed = 0
-    try:
-        while iterations <= 0 or completed < iterations:  # pragma: no branch
-            code, _report = run_once()
-            completed += 1
-            if iterations > 0 and completed >= iterations:
-                break
-            time.sleep(_jittered_seconds(sleep_seconds, jitter_seconds))
-    except KeyboardInterrupt:  # pragma: no cover - manual operator stop path
-        print("Signal loop stopped.")
-    return code
 
 
 def command_source_grades(args: argparse.Namespace) -> int:

@@ -2615,3 +2615,22 @@ raise SystemExit(main(["strategy", "--risk", "0.003", "--set-features", "rsi"]))
     assert result.stderr == ""
     assert '"risk_per_trade": 0.003' in result.stdout
     assert '"rsi"' in result.stdout
+
+
+def test_signals_invalid_options_without_numerical_or_transport_handlers(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+for name in ("requests", "simple_ai_trading.external_signals", "simple_ai_trading.api"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+raise SystemExit(main(["signals", "--loop", "--iterations", "-1"]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "--iterations must be a nonnegative integer" in result.stderr
