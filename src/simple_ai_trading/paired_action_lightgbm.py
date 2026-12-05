@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
-import hashlib
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -19,6 +19,7 @@ from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
 )
+from .json_contract import canonical_json_sha256, canonical_json_text
 from .storage import write_json_atomic
 
 
@@ -79,20 +80,6 @@ SEMIVOLATILITY_FEATURES = {
 }
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
-
-
 def _is_sha256(value: str) -> bool:
     return len(value) == 64 and all(
         character in "0123456789abcdef" for character in value
@@ -124,20 +111,31 @@ class PairedActionSpec:
             ValueError: Model hyperparameters or required double-precision policy
                 differ.
         """
-        numeric = np.asarray(
-            [
-                self.learning_rate,
-                self.feature_fraction,
-                self.bagging_fraction,
-                self.lambda_l1,
-                self.lambda_l2,
-                self.factor_lower_quantile,
-                self.factor_upper_quantile,
-            ],
-            dtype=np.float64,
+        numeric = (
+            self.learning_rate,
+            self.feature_fraction,
+            self.bagging_fraction,
+            self.lambda_l1,
+            self.lambda_l2,
+            self.factor_lower_quantile,
+            self.factor_upper_quantile,
+        )
+        counts = (
+            self.num_leaves,
+            self.max_depth,
+            self.min_data_in_leaf,
+            self.bagging_freq,
+            self.max_bin,
+            self.maximum_boosting_rounds,
+            self.early_stopping_rounds,
         )
         if (
-            not np.isfinite(numeric).all()
+            any(type(value) is not int for value in counts)
+            or not all(
+                type(value) in (int, float)
+                and -sys.float_info.max <= value <= sys.float_info.max
+                for value in numeric
+            )
             or not 0.0 < self.learning_rate <= 0.25
             or not 2 <= self.num_leaves <= 255
             or not 1 <= self.max_depth <= 16
@@ -899,7 +897,7 @@ def _model_payload(model: PairedActionModel) -> dict[str, object]:
 
 
 def _model_sha256(model: PairedActionModel) -> str:
-    return _sha256(_model_payload(model))
+    return canonical_json_sha256(_model_payload(model))
 
 
 def _validate_model(model: PairedActionModel, *, reload: bool) -> None:
@@ -1012,7 +1010,7 @@ def train_paired_action_model(
         view_id, flat_target_bps, flat_stop
     ).astype(np.float64)
     parameters, backend_kind, backend_device = _parameters(
-        spec, compute_backend, int(seed), objective_id
+        spec, compute_backend, seed, objective_id
     )
     oof_prediction = np.full(panel.rows, np.nan, dtype=np.float64)
     oof_baseline = np.full(panel.rows, np.nan, dtype=np.float64)
@@ -1293,7 +1291,7 @@ def save_paired_action_model(path: str | Path, model: PairedActionModel) -> None
     """
     _validate_model(model, reload=True)
     payload = model.asdict()
-    encoded = _canonical_json(payload).encode("utf-8")
+    encoded = canonical_json_text(payload).encode("utf-8")
     if len(encoded) > _MAX_ARTIFACT_BYTES:
         raise ValueError("paired-action model artifact is too large")
     write_json_atomic(Path(path), payload, indent=None, sort_keys=True)
@@ -1395,7 +1393,7 @@ def fit_isotonic_calibration(
     return IsotonicCalibration(
         **{
             **provisional.__dict__,
-            "calibration_sha256": _sha256(_isotonic_payload(provisional)),
+            "calibration_sha256": canonical_json_sha256(_isotonic_payload(provisional)),
         }
     )
 
@@ -1421,7 +1419,8 @@ def apply_isotonic_calibration(
         or len(calibration.upper_score_bounds)
         != len(calibration.calibrated_values_bps)
         or calibration.training_rows < 100
-        or calibration.calibration_sha256 != _sha256(_isotonic_payload(calibration))
+        or calibration.calibration_sha256
+        != canonical_json_sha256(_isotonic_payload(calibration))
     ):
         raise ValueError("isotonic calibration identity is invalid")
     score = np.asarray(score_bps, dtype=np.float64)
@@ -1482,7 +1481,7 @@ def fit_quantile_calibration(
     return QuantileCalibration(
         **{
             **provisional.__dict__,
-            "calibration_sha256": _sha256(_quantile_payload(provisional)),
+            "calibration_sha256": canonical_json_sha256(_quantile_payload(provisional)),
         }
     )
 
@@ -1508,7 +1507,8 @@ def apply_quantile_calibration(
         or calibration.training_rows < 100
         or not math.isfinite(calibration.additive_offset_bps)
         or not 0.0 <= calibration.empirical_training_coverage <= 1.0
-        or calibration.calibration_sha256 != _sha256(_quantile_payload(calibration))
+        or calibration.calibration_sha256
+        != canonical_json_sha256(_quantile_payload(calibration))
     ):
         raise ValueError("quantile calibration identity is invalid")
     prediction = np.asarray(prediction_bps, dtype=np.float64)
@@ -1534,7 +1534,7 @@ def _validate_calibration(calibration: PairedActionCalibration) -> None:
         or calibration.trading_authority
         or calibration.profitability_claim
         or calibration.calibration_sha256
-        != _sha256(_calibration_payload(calibration))
+        != canonical_json_sha256(_calibration_payload(calibration))
     ):
         raise ValueError("paired-action calibration contract is invalid")
     for point in calibration.point:
@@ -1546,7 +1546,8 @@ def _validate_calibration(calibration: PairedActionCalibration) -> None:
             or not np.isfinite(point.calibrated_values_bps).all()
             or np.any(np.diff(point.upper_score_bounds) <= 0.0)
             or np.any(np.diff(point.calibrated_values_bps) < 0.0)
-            or point.calibration_sha256 != _sha256(_isotonic_payload(point))
+            or point.calibration_sha256
+            != canonical_json_sha256(_isotonic_payload(point))
         ):
             raise ValueError("paired-action point calibration is invalid")
     for quantile in calibration.lower_tail:
@@ -1556,7 +1557,7 @@ def _validate_calibration(calibration: PairedActionCalibration) -> None:
             or not math.isfinite(quantile.additive_offset_bps)
             or not 0.0 <= quantile.empirical_training_coverage <= 1.0
             or quantile.calibration_sha256
-            != _sha256(_quantile_payload(quantile))
+            != canonical_json_sha256(_quantile_payload(quantile))
         ):
             raise ValueError("paired-action quantile calibration is invalid")
 
@@ -1642,7 +1643,9 @@ def fit_paired_action_calibration(
     return PairedActionCalibration(
         **{
             **provisional.__dict__,
-            "calibration_sha256": _sha256(_calibration_payload(provisional)),
+            "calibration_sha256": canonical_json_sha256(
+                _calibration_payload(provisional)
+            ),
         }
     )
 

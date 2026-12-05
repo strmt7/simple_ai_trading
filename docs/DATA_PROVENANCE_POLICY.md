@@ -978,6 +978,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reject noncanonical persisted event target-loss scale values.** Preserve exact serialized array scalar types and canonical payload identity on scale reload, rather than accepting booleans and integral floats as native counts or numeric values. Normalize malformed nonmapping, digest and overflow errors to contract failures. Ordinary fitted scale artifacts and the synthetic end-to-end pretest reload tests remain valid.
 
+**Enforce native paired action boosting specification and seed admission.** Reject fractional and coercive structural boosting fields, nonnative or nonfinite real settings and coerced LightGBM seeds. Pass the unchanged seed to the shared backend contract before execution, and reuse shared canonical JSON identity for existing model and calibration artifacts. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

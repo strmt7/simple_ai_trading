@@ -11235,3 +11235,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `e02adb716281cf22bb970e46d9dea28796fc29fa4fb8207061cbfd168d2b6922` |
 | Source distribution | `b93cd61502d79296ade436565677e048d82c2cd71ffe51b17ddee66a1cd6ca4d` |
 | Wheel built from source distribution | `52d0cbdf56d063441feb5fc7fadb51a077cf23efa181e883e928596b8c2804a9` |
+
+## Enforce native paired action boosting specification and seed admission
+
+Reject fractional and coercive structural boosting fields, nonnative or nonfinite real settings and coerced LightGBM seeds. Pass the unchanged seed to the shared backend contract before execution, and reuse shared canonical JSON identity for existing model and calibration artifacts. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
+The prior source failed 11 of 12 selected regressions. Source passed
+all 95 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+All 6 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f6e98198cc56f02d1df1c67f263204eab970db6a30831f869de18490756ee4a3` |
+| Locked base JUnit | `cc1d58927de651b3d35e2418d597a17d1239969f24ddf032bd3bfb17877be682` |
+| Installed base wheel JUnit | `17bbe40022e37c5249826e202195f32b9cc83ba8ac024d590e07659d9c701da5` |
+| Prior-source regression JUnit | `50177424bde20bb3b3374cfbfec9416ca8e1933f7e93e5e2c920928d31f912ec` |
+| Source distribution | `a37985004c2982b769315b21abb271e5bb93a19be220b8462c5a342a46b00955` |
+| Wheel built from source distribution | `5921bf841a8673a0e6420aca83ad8056ce314739a0988b33e33d77f6b3a8f5df` |
+| Synthetic CPU model, OOF and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |

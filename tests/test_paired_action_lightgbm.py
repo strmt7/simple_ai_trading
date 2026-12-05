@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 
 import numpy as np
+import pytest
 
 from simple_ai_trading.cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from simple_ai_trading.paired_action_lightgbm import (
@@ -79,6 +81,48 @@ def _source_panel(timestamps: int = 1_100) -> PairedActionPanel:
         long_exit_time_ms=exits,
         short_exit_time_ms=exits,
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("num_leaves", 31.5),
+        ("bagging_freq", True),
+        ("max_depth", np.int64(6)),
+        ("min_data_in_leaf", "256"),
+        ("lambda_l1", False),
+        ("lambda_l2", "1.0"),
+        ("lambda_l2", 10**400),
+        ("feature_fraction", np.float64(0.85)),
+        ("factor_lower_quantile", float("nan")),
+    ],
+)
+def test_paired_action_spec_rejects_non_native_fields(field, value) -> None:
+    with pytest.raises(ValueError, match="model specification is invalid"):
+        replace(PairedActionSpec(), **{field: value}).validate()
+
+
+@pytest.mark.parametrize("seed", [True, 5601.5, "5601"])
+def test_paired_action_training_rejects_coerced_seed(seed) -> None:
+    panel = _source_panel(20)
+    with pytest.raises(ValueError, match="seed"):
+        train_paired_action_model(
+            treatment_id="synthetic",
+            view_id="raw_stress_payoff",
+            objective_id="conditional_mean",
+            seed=seed,
+            panel=panel,
+            outer_folds=(None, None),
+            final_refit_mask=np.ones(panel.timestamps, dtype=bool),
+            prediction_probe_mask=np.ones(panel.timestamps, dtype=bool),
+            factor_values=None,
+            factor_feature_names=(),
+            source_dataset_sha256="a" * 64,
+            payoff_dataset_sha256="b" * 64,
+            design_sha256="c" * 64,
+            spec=PairedActionSpec(),
+            compute_backend="cpu",
+        )
 
 
 def test_paired_action_transform_is_exact_and_symmetric() -> None:

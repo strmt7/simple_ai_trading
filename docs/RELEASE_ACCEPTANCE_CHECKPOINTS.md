@@ -786,3 +786,6 @@ probe on the intended GPU host when available.
 
 **Document paired action model and calibration interfaces.** Document 29 public paired-action model, fold, target calibration, local persistence and forecast decision interfaces, including causal population boundaries, axis order, basis-point units, return values and errors. Preserve executable ASTs. The maintained public contract check covers 507 interfaces across 57 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-paired-action-model-and-calibration-interfaces)
+
+**Enforce native paired action boosting specification and seed admission.** Reject fractional and coercive structural boosting fields, nonnative or nonfinite real settings and coerced LightGBM seeds. Pass the unchanged seed to the shared backend contract before execution, and reuse shared canonical JSON identity for existing model and calibration artifacts. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#enforce-native-paired-action-boosting-specification-and-seed-admission)
