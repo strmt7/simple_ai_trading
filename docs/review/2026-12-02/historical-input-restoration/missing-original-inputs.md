@@ -1387,3 +1387,29 @@ still in progress when this verification was recorded.
 | Combined JUnit | `7316adc1f095e3522725ea5cea30adb9c8e58b5a30ffc19234b8a8588f672b7e` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `8e087bb7292b6d489e8b096dbf4ba18e84da86d86f3fa444b041ed7c4f7746c6` |
+
+## CPU verification after shared model public contracts
+
+Source Python 3.13 at
+`b9ba465ab4f69d6e7d4efe23f34aeb200a66a08c`
+completed 15,913 cases across the same 1,030 selected paths and ten
+groups: 15,825 passed, 80 skipped, exactly eight original-input
+failures and zero errors. The exact eight historical failed-case
+identities match the preceding checkpoint.
+
+The hosted Linux job on that exact revision reported 15,858 passed,
+99 skipped, the same eight failures and zero errors. The status-only
+diff had no separately executable lines. Native Windows and locked
+base Python 3.14 wheel smoke passed. Ruff, Vulture, Super Linter
+and CodeQL passed. The subsequent source refactors are individually
+qualified; their next full CPU run includes the new shared-action
+contract test module.
+
+[Hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47539428513/job/145734124153)
+· [Coverage](https://github.com/strmt7/simple_ai_trading/actions/runs/47539428513/artifacts/15941996433)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `0edce22bf1959b29cb040b3cbf38be71d2cf28ce27eb88d4fb42db51559f4835` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `e1eac59d880019bb2f5f0676cd6e9d7dfe061a52ed8fb4514caf66e5f9dcfa6d` |

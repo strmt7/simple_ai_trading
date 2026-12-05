@@ -9245,3 +9245,32 @@ All 11 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `8a21e0f01f4e99e044f1d9742b6abaee3c05365b07a61eee0f0322b0f542894a` |
 | Source distribution | `65a4c5572e865242bffe2abc64a4c5800218d61803556c062f616505d9f39069` |
 | Wheel built from source distribution | `9d0990f1add184e78a38c068f1857e249f559f8b03f5d4faf06769a4edddb280` |
+
+## Exact static source inventory after signal path admission
+
+Locked Python 3.11.18 compiled all 2,258 tracked Python files containing
+1,117,955 lines on `bf9744edc512ee9fd1c49ff63618923728fd06ad`.
+The application dependency inventory identified 636 modules and 2,550
+direct local edges, no unresolved local targets and no cycle. The named
+public interface inventory includes 5,076 functions and direct methods:
+2,940 missing docstrings, 2,579 missing Args sections and 3,769 missing
+annotated result sections. These counts represent remaining documentation
+debt, not completed API acceptance. The maintained contract check covers
+169 functions or methods across 24 modules.
+
+The preceding wave qualified each source change independently. Its final
+source, locked Python 3.11 and installed Python 3.14 base cases each
+passed all 758 tests without failures, skips or errors. The last full CPU
+checkpoint is recorded separately; the next full run adds the shared-action
+contract test module.
+
+The detailed candidate paragraphs formerly in the implementation guide
+are preserved in the companion release acceptance checkpoints. No
+qualified contract or source reference was removed.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `efa3332cac3acfec7217705b5ac400967f5fa9af0dcfbce2e4cc8ce1710aef1e` |
+| Local import inventory | `44b9a20f6be7aa8cacea5a4bd14a1b478ec42ce11c33e2263e5fc9ae07dab848` |
+| Public API documentation inventory | `29e35b95ab1603db9c6ed8e6931e4ef8a79c0656def2e579ce602699c8ce2e22` |
+| Relocated candidate text, excluding trailing whitespace | `c248f80a20df330b60a6e0998dab55923339417981b500c5d6886bbbc89e6ee7` |
