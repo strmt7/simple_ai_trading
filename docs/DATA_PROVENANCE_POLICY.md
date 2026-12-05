@@ -864,6 +864,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind selective prediction evidence and shared side agreement.** Factorized selective prediction admission preserves exact source endpoints, finite real vectors, distinct probability identities and ordered quantiles. A single preference validator checks actual integer sides and boolean consensus against shared comparison arithmetic, avoiding intermediate subtraction overflow for representable finite action values. Prediction uses the same side calculation.
 
+**Bind three action prediction probability and side evidence.** Three-action predictions reuse exact endpoint, real-vector and side-agreement admission. Preserve separate side-profit and decision-class probabilities, require positive opportunity mass for a defined conditional direction, and check the probability identities. Prediction uses the same non-overflowing mean comparison and bounded decision-side score.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

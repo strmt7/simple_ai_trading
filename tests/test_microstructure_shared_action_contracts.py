@@ -13,6 +13,9 @@ from simple_ai_trading.microstructure_outcome_lightgbm import (
 from simple_ai_trading.microstructure_selective_action_lightgbm import (
     SelectiveActionPredictionBatch,
 )
+from simple_ai_trading.microstructure_three_action_lightgbm import (
+    ThreeActionPredictionBatch,
+)
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
     SharedActionPredictionBatch,
     ensemble_shared_action_predictions,
@@ -448,3 +451,71 @@ def test_selective_prediction_checks_mean_preference_without_subtraction_overflo
             short_mean_bps=np.array([-1e308, 1e308, 0.0]),
         )
         np.testing.assert_array_equal(changed.action_preference_side, [1, -1, 0])
+
+
+def _three_action_member():
+    selective = _selective_member()
+    return ThreeActionPredictionBatch(
+        endpoint_indexes=selective.endpoint_indexes,
+        long_mean_bps=selective.long_mean_bps,
+        short_mean_bps=selective.short_mean_bps,
+        long_profitable_probability=np.array([0.7, 0.4, 0.6]),
+        short_profitable_probability=np.array([0.4, 0.7, 0.6]),
+        long_action_probability=selective.long_profitable_probability,
+        abstain_action_probability=selective.abstain_probability,
+        short_action_probability=selective.short_profitable_probability,
+        opportunity_probability=selective.opportunity_probability,
+        conditional_long_probability=selective.conditional_long_probability,
+        long_lower_bps=selective.long_lower_bps,
+        short_lower_bps=selective.short_lower_bps,
+        long_upper_bps=selective.long_upper_bps,
+        short_upper_bps=selective.short_upper_bps,
+        action_preference_side=selective.action_preference_side,
+        decision_preference_side=selective.direction_preference_side,
+        side_consensus=selective.side_consensus,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([1.5, 2.0, 3.0])),
+        ("endpoint_indexes", np.array([1, 2, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", [1, 2, 3]),
+        ("long_mean_bps", np.array([True, False, False])),
+        ("long_mean_bps", np.ma.array([1.0, -1.0, 0.0], mask=[True, False, False])),
+        ("long_action_probability", np.array([0.6, 0.2, 0.4], dtype=object)),
+        ("long_action_probability", np.array([0.6, 0.2])),
+        ("short_upper_bps", np.full(3, -3.0)),
+        ("decision_preference_side", np.array([1.0, -1.0, 0.0])),
+        ("decision_preference_side", np.array([257, 255, 0], dtype=np.int64)),
+        ("action_preference_side", np.ma.array([1, -1, 0], mask=[True, False, False])),
+        ("side_consensus", [True, True, False]),
+        ("side_consensus", np.ma.array([True, True, False], mask=[True, False, False])),
+    ],
+)
+def test_three_action_prediction_requires_exact_identity_and_distinct_probability_evidence(
+    field, value
+):
+    with pytest.raises(ValueError, match="three-action prediction batch"):
+        replace(_three_action_member(), **{field: value})
+
+
+def test_three_action_prediction_preserves_finite_preference_and_requires_opportunity_mass():
+    with np.errstate(all="raise"):
+        changed = replace(
+            _three_action_member(),
+            long_mean_bps=np.array([1e308, -1e308, 0.0]),
+            short_mean_bps=np.array([-1e308, 1e308, 0.0]),
+        )
+        np.testing.assert_array_equal(changed.action_preference_side, [1, -1, 0])
+        with pytest.raises(ValueError, match="three-action prediction batch"):
+            replace(
+                changed,
+                long_action_probability=np.zeros(3),
+                short_action_probability=np.zeros(3),
+                abstain_action_probability=np.ones(3),
+                opportunity_probability=np.zeros(3),
+                decision_preference_side=np.zeros(3, dtype=np.int8),
+                side_consensus=np.zeros(3, dtype=bool),
+            )

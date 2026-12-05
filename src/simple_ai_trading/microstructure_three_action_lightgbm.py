@@ -28,6 +28,10 @@ from .microstructure_action_features import (
     build_action_conditional_features,
     mirror_microstructure_direction,
 )
+from .microstructure_architecture import (
+    _exact_index_clock_vector,
+    _gross_real_vector,
+)
 from .microstructure_barriers import (
     ADAPTIVE_BARRIER_SCHEMA_VERSION,
     ADAPTIVE_BARRIER_TARGET_MODE,
@@ -53,7 +57,9 @@ from .microstructure_selective_action_lightgbm import (
 from .microstructure_shared_action_lightgbm import (
     _paired_values,
     _paired_weights,
+    _shared_preference_sides,
     _train_booster,
+    _validate_preference_evidence,
 )
 from .probability_calibration import apply_platt_scaling, fit_platt_scaling
 from .storage import write_json_atomic
@@ -242,98 +248,7 @@ class ThreeActionPredictionBatch:
     side_consensus: np.ndarray
 
     def __post_init__(self) -> None:
-        endpoints = np.asarray(self.endpoint_indexes, dtype=np.int64)
-        rows = len(endpoints)
-        numeric = tuple(
-            np.asarray(value, dtype=np.float64)
-            for value in (
-                self.long_mean_bps,
-                self.short_mean_bps,
-                self.long_profitable_probability,
-                self.short_profitable_probability,
-                self.long_action_probability,
-                self.abstain_action_probability,
-                self.short_action_probability,
-                self.opportunity_probability,
-                self.conditional_long_probability,
-                self.long_lower_bps,
-                self.short_lower_bps,
-                self.long_upper_bps,
-                self.short_upper_bps,
-            )
-        )
-        (
-            long_mean,
-            short_mean,
-            long_profitable,
-            short_profitable,
-            long_action,
-            abstain_action,
-            short_action,
-            opportunity,
-            conditional_long,
-            long_lower,
-            short_lower,
-            long_upper,
-            short_upper,
-        ) = numeric
-        action_side = np.asarray(self.action_preference_side, dtype=np.int8)
-        decision_side = np.asarray(self.decision_preference_side, dtype=np.int8)
-        consensus = np.asarray(self.side_consensus)
-        probabilities = numeric[2:9]
-        if (
-            rows <= 0
-            or endpoints.ndim != 1
-            or endpoints[0] < 0
-            or np.any(np.diff(endpoints) <= 0)
-            or any(value.shape != (rows,) for value in numeric)
-            or any(not np.all(np.isfinite(value)) for value in numeric)
-            or any(
-                np.any(value < 0.0) or np.any(value > 1.0) for value in probabilities
-            )
-            or not np.allclose(
-                long_action + abstain_action + short_action,
-                1.0,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or not np.allclose(
-                long_action + short_action,
-                opportunity,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or not np.allclose(
-                long_action,
-                opportunity * conditional_long,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or not np.allclose(
-                short_action,
-                opportunity * (1.0 - conditional_long),
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or np.any(long_lower > long_upper)
-            or np.any(short_lower > short_upper)
-            or action_side.shape != (rows,)
-            or decision_side.shape != (rows,)
-            or consensus.shape != (rows,)
-            or consensus.dtype != np.bool_
-            or not set(np.unique(action_side)).issubset({-1, 0, 1})
-            or not set(np.unique(decision_side)).issubset({-1, 0, 1})
-            or not np.array_equal(action_side, np.sign(long_mean - short_mean))
-            or not np.array_equal(
-                decision_side,
-                np.sign(long_action - short_action),
-            )
-            or not np.array_equal(
-                consensus,
-                (action_side != 0) & (action_side == decision_side),
-            )
-        ):
-            raise ValueError("three-action prediction batch is invalid")
+        _validate_three_action_prediction(self)
 
     @property
     def rows(self) -> int:
@@ -343,6 +258,87 @@ class ThreeActionPredictionBatch:
             Number of aligned scored events.
         """
         return len(self.endpoint_indexes)
+
+
+def _validate_three_action_prediction(member: ThreeActionPredictionBatch) -> None:
+    label = "three-action prediction batch is invalid"
+    endpoints = _exact_index_clock_vector(member.endpoint_indexes, label)
+    numeric = tuple(
+        _gross_real_vector(value, label)
+        for value in (
+            member.long_mean_bps,
+            member.short_mean_bps,
+            member.long_profitable_probability,
+            member.short_profitable_probability,
+            member.long_action_probability,
+            member.abstain_action_probability,
+            member.short_action_probability,
+            member.opportunity_probability,
+            member.conditional_long_probability,
+            member.long_lower_bps,
+            member.short_lower_bps,
+            member.long_upper_bps,
+            member.short_upper_bps,
+        )
+    )
+    (
+        long_mean,
+        short_mean,
+        _long_profitable,
+        _short_profitable,
+        long_action,
+        abstain_action,
+        short_action,
+        opportunity,
+        conditional_long,
+        long_lower,
+        short_lower,
+        long_upper,
+        short_upper,
+    ) = numeric
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or any(value.shape != endpoints.shape for value in numeric)
+        or any(np.any(value < 0.0) or np.any(value > 1.0) for value in numeric[2:9])
+        or np.any(opportunity <= 0.0)
+        or not np.allclose(
+            long_action + abstain_action + short_action,
+            1.0,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            long_action + short_action,
+            opportunity,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            long_action,
+            opportunity * conditional_long,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            short_action,
+            opportunity * (1.0 - conditional_long),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or np.any(long_lower > long_upper)
+        or np.any(short_lower > short_upper)
+    ):
+        raise ValueError(label)
+    _validate_preference_evidence(
+        long_mean,
+        short_mean,
+        long_action - short_action,
+        member.action_preference_side,
+        member.decision_preference_side,
+        member.side_consensus,
+        label,
+    )
 
 
 @dataclass(frozen=True)
@@ -1570,11 +1566,11 @@ def predict_three_action_lightgbm_model(
     ).reshape(len(selected), 2)
     lower = np.minimum(raw_lower, raw_upper)
     upper = np.maximum(raw_lower, raw_upper)
-    action_side = np.sign(expected[:, 0] - expected[:, 1]).astype(np.int8)
-    decision_side = np.sign(long_action_probability - short_action_probability).astype(
-        np.int8
+    action_side, decision_side, consensus = _shared_preference_sides(
+        expected[:, 0],
+        expected[:, 1],
+        long_action_probability - short_action_probability,
     )
-    consensus = (action_side != 0) & (action_side == decision_side)
     return ThreeActionPredictionBatch(
         endpoint_indexes=selected,
         long_mean_bps=expected[:, 0],

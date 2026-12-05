@@ -9371,3 +9371,27 @@ All 19 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `ed82833e01e22742c8d0b3db4f9ee49296493a3b8ebdd5a06a25c12d27c79d61` |
 | Source distribution | `df3a7ad1d5e3f96e86f824fe3f853a407ba8114798a74df63c37acd038d6f075` |
 | Wheel built from source distribution | `51cdc56aca27ecae1ea1823a5c9c1e6e90985c253bb701082b2b78efaecb7238` |
+
+## Bind three action prediction probability and side evidence
+
+Three-action predictions reuse exact endpoint, real-vector and side-agreement
+admission. Preserve separate side-profit and decision-class probabilities,
+require positive opportunity mass for a defined conditional direction, and
+check the probability identities. Prediction uses the same non-overflowing
+mean comparison and bounded decision-side score.
+
+The prior source failed 12 of 14 selected regressions. Source passed
+all 165 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 144 supported cases without failures, skips or errors.
+All 11 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `085b822f9f774b6b4e7762bdc1585220a3834867f2bf0b82889cb45cf03c2c9d` |
+| Locked base JUnit | `61611313694b6393b1798f9535b0fd7f836dab223c45add5a8bf1f6e1c5117c5` |
+| Installed base wheel JUnit | `275f81ec5661736e3a70b4f4b1c9c2045ab42a195f9e6f3af206f338e8c9c8d7` |
+| Prior-source regression JUnit | `6c1895568cb2f9c3f7e1131ed6bf952b80f939e8feae1d7d589cd89482d3b5f8` |
+| Source distribution | `c5952839e347b4d30c5d8f6bc7d52e526616055855b2f4af6c8feb980f06758f` |
+| Wheel built from source distribution | `025a246de61f50dae465baa43aaadc6b59ce0e5542d9cac52d01478e5b1a9b57` |
