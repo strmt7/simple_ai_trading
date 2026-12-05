@@ -658,6 +658,11 @@ exact nonnegative signed 64-bit decision and exit clocks. Compare
 ordered integers without wrapped differences and reject an unrepresentable
 latency or holding window before vector arithmetic.
 
+Shadow qualification binds exact capture and measurement clocks,
+finite offset and round-trip evidence, ordered native exchange limits
+and typed integrity counts before reading artifacts or constructing
+virtual outcomes. A malformed threshold cannot qualify population size.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -7168,3 +7168,37 @@ No historical research population or accelerator was reopened.
 | Source distribution | `028c433f7eef2d56106ac8bdeb9b6649eac2139938106301b2f6b04100cdfa6e` |
 | Wheel built from source distribution | `6a42c2d8cd264b0e332f85cb0e909868c17694043541601c3ee8a4de916398a4` |
 | Prior-source regression JUnit | `f3399d6bd4cc5bae039a40db9764dd725021e734b9b66b77e60aa64a84e8dd45` |
+
+## Admit shadow qualification clocks and population limits before artifact access
+
+Shadow qualification requires an actual finite configured duration,
+exact population counts and an exact bounded settlement delay and
+capture age. Preserve the locked promotion configuration and its
+existing minimums. A boolean or fractional count cannot satisfy a
+persisted qualification threshold.
+
+Before opening a model or capture artifact, validate the native
+capture start and completion clocks, the exact sample count and
+measurement clock within that capture, finite offset and round-trip
+measurements, and the exact physical snapshot receipt. Require ordered
+positive first and last exchange clocks and exact nonnegative integrity
+counts. The same admitted terminal exchange clock determines the
+existing entry cutoff; the validated offset is retained in the replay
+and report. Keep the original shadow acceptance and cash formulas.
+
+The prior source failed 43 of 55 selected regression cases. Source,
+locked Python 3.11 and installed Python 3.14 each passed all 301
+cases with no skips, failures or errors. All 37 measured changed
+executable application lines had coverage. Source distribution and
+wheel matched all 636 application modules. The fixtures replace
+model loading and artifact reads when proving invalid timing rejection;
+no provider, real account or economic study was reopened.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d068167383696b240eb6bbb534513a4cbcd54a2359dccf0341a725d28ebcbf98` |
+| Locked JUnit | `2f4d421f2391ed5a123f400b21f8def754c16180045d1dbdc87568d02875a281` |
+| Installed wheel JUnit | `3f847d5fc412d731ed08beb6c1628198fd04867b973a8e1546097517fb5ae7cc` |
+| Source distribution | `d903b533bafb2cf8d2038f2a933260e40d87fdb85b56db0047a1d9f8f95483db` |
+| Wheel built from source distribution | `dc5c3f3242bd7f40e61b0ee96c6b9b52bd0d1d76587b521a9df7b274ea6c04d1` |
+| Prior-source regression JUnit | `da305af41b34da0efa0a3aee8d36235ca1182585f79e38cde8b0d434b9eef6f7` |

@@ -23,6 +23,7 @@ from .microstructure_data import (
     BINANCE_FUTURES_PUBLIC_STREAM_URL,
     MICROSTRUCTURE_SCHEMA_VERSION,
 )
+from .market_data import parse_market_amount
 from .microstructure_validation import (
     nonnegative_native_integer,
     positive_native_integer,
@@ -54,6 +55,15 @@ SHADOW_EVIDENCE_VERSION = MICROSTRUCTURE_SHADOW_EVIDENCE_VERSION
 _PROVIDER = "binance_public_usdm_websocket"
 
 
+def _shadow_number(value: object, field: str) -> float:
+    if type(value) not in (int, float):
+        raise ValueError(f"{field} must be an actual finite number")
+    try:
+        return parse_market_amount(value)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an actual finite number") from exc
+
+
 @dataclass(frozen=True)
 class ShadowConfig:
     minimum_duration_seconds: float = 21_600.0
@@ -72,13 +82,26 @@ class ShadowConfig:
             ValueError: A duration, population, settlement delay or capture
                 age violates its configured limit.
         """
-        if self.minimum_duration_seconds < 60.0:
+        if (
+            _shadow_number(self.minimum_duration_seconds, "shadow minimum duration")
+            < 60.0
+        ):
             raise ValueError("shadow minimum duration must be at least 60 seconds")
-        if self.minimum_decisions < 1 or self.minimum_virtual_trades < 1:
-            raise ValueError("shadow decision and trade minimums must be positive")
-        if self.settlement_delay_ms < 0 or self.settlement_delay_ms > 5_000:
+        positive_native_integer(self.minimum_decisions, "shadow minimum decisions")
+        positive_native_integer(
+            self.minimum_virtual_trades, "shadow minimum virtual trades"
+        )
+        delay = nonnegative_native_integer(
+            self.settlement_delay_ms, "shadow settlement delay"
+        )
+        if delay > 5_000:
             raise ValueError("shadow settlement delay must lie in [0, 5000] ms")
-        if self.maximum_capture_age_seconds < 60:
+        if (
+            positive_native_integer(
+                self.maximum_capture_age_seconds, "shadow maximum capture age"
+            )
+            < 60
+        ):
             raise ValueError("shadow maximum capture age must be at least 60 seconds")
         return self
 
@@ -693,19 +716,48 @@ def evaluate_shadow_capture(
     capture_evidence = capture.evidence[0]
     if capture_evidence.error:
         raise ValueError("shadow capture symbol evidence contains an error")
-    receipt_ns = capture_evidence.snapshot_received_at_ns
+    started_ms = positive_native_integer(capture.started_at_ms, "capture started_at_ms")
+    completed_ms = positive_native_integer(
+        capture.completed_at_ms, "capture completed_at_ms"
+    )
+    if completed_ms <= started_ms:
+        raise ValueError("shadow capture timing evidence is invalid")
+    clock = capture.clock_sync
+    measured_ms = positive_native_integer(clock.measured_at_ms, "clock measured_at_ms")
+    samples = positive_native_integer(clock.samples, "clock sample count")
+    offset_ms = _shadow_number(clock.offset_ms, "clock offset")
+    minimum_rtt = _shadow_number(clock.minimum_rtt_ms, "clock minimum RTT")
+    median_rtt = _shadow_number(clock.median_rtt_ms, "clock median RTT")
     if (
-        type(receipt_ns) is not int
-        or not capture.started_at_ms * 1_000_000
-        <= receipt_ns
-        < (capture.completed_at_ms + 1) * 1_000_000
+        not started_ms <= measured_ms <= completed_ms
+        or samples < 3
+        or minimum_rtt < 0.0
+        or median_rtt < minimum_rtt
     ):
+        raise ValueError("shadow capture timing evidence is invalid")
+    try:
+        receipt_ns = positive_native_integer(
+            capture_evidence.snapshot_received_at_ns, "shadow snapshot receipt"
+        )
+    except ValueError as exc:
+        raise ValueError(
+            "shadow capture snapshot receipt is missing or outside capture"
+        ) from exc
+    if not started_ms * 1_000_000 <= receipt_ns < (completed_ms + 1) * 1_000_000:
         raise ValueError(
             "shadow capture snapshot receipt is missing or outside capture"
         )
-    boundary = SnapshotAvailability(
-        receipt_ns, capture.clock_sync.offset_ms
-    ).decision_not_before_ms
+    boundary = SnapshotAvailability(receipt_ns, offset_ms).decision_not_before_ms
+    first_exchange = positive_native_integer(
+        capture_evidence.first_exchange_time_ms, "first exchange clock"
+    )
+    last_exchange = positive_native_integer(
+        capture_evidence.last_exchange_time_ms, "last exchange clock"
+    )
+    if last_exchange < first_exchange:
+        raise ValueError("shadow capture exchange clock interval is reversed")
+    for field in ("sequence_gap_count", "crossed_book_count", "invalid_event_count"):
+        nonnegative_native_integer(getattr(capture_evidence, field), field)
     lower_symbol = artifact.symbol.lower()
     expected_stream_urls = (
         f"{BINANCE_FUTURES_PUBLIC_STREAM_URL}?streams="
@@ -735,22 +787,6 @@ def evaluate_shadow_capture(
         or _sha256(snapshot_path) != capture_evidence.snapshot_json_sha256
     ):
         raise ValueError("shadow capture artifact hash verification failed")
-    if (
-        capture.started_at_ms <= 0
-        or capture.completed_at_ms <= capture.started_at_ms
-        or capture.clock_sync.samples < 3
-        or not all(
-            math.isfinite(value)
-            for value in (
-                capture.clock_sync.offset_ms,
-                capture.clock_sync.median_rtt_ms,
-                capture.clock_sync.minimum_rtt_ms,
-            )
-        )
-        or capture.clock_sync.minimum_rtt_ms < 0.0
-        or capture.clock_sync.median_rtt_ms < capture.clock_sync.minimum_rtt_ms
-    ):
-        raise ValueError("shadow capture timing evidence is invalid")
     now_ms = int(time.time() * 1_000)
     if capture.completed_at_ms > now_ms + 60_000:
         raise ValueError("shadow capture completion time lies in the future")
@@ -772,10 +808,8 @@ def evaluate_shadow_capture(
         require_accepted=False,
         as_of_ms=capture.completed_at_ms,
     )
-    if capture_evidence.last_exchange_time_ms is None:
-        raise ValueError("shadow capture has no terminal exchange timestamp")
     entry_cutoff_ms = (
-        int(capture_evidence.last_exchange_time_ms)
+        last_exchange
         - int(scorer.horizon_seconds) * 1_000
         - max(2_000, int(scorer.total_latency_ms))
     )
@@ -783,7 +817,7 @@ def evaluate_shadow_capture(
         scorer,
         raw_path,
         settlement_delay_ms=cfg.settlement_delay_ms,
-        clock_offset_ms=capture.clock_sync.offset_ms,
+        clock_offset_ms=offset_ms,
         entry_cutoff_ms=entry_cutoff_ms,
         snapshot_received_at_ns=receipt_ns,
     )
@@ -900,7 +934,7 @@ def evaluate_shadow_capture(
         deployment_model_sha256=artifact.deployment_refit.deployment_model_sha256,
         symbol=artifact.symbol,
         provider=_PROVIDER,
-        clock_offset_ms=float(capture.clock_sync.offset_ms),
+        clock_offset_ms=offset_ms,
         snapshot_received_at_ns=receipt_ns,
         decision_not_before_ms=boundary,
         started_at_ms=replay.started_at_ms,

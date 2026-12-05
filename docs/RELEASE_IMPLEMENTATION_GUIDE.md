@@ -284,6 +284,12 @@ lifecycle clocks. Qualify optional research packages on their intended
 profiles in addition to the supported base subset.
 [Dataset clock verification](review/2026-12-02/runtime-architecture/review.md#validate-dataset-selection-and-lifecycle-clocks-without-unsigned-wrapping)
 
+Shadow qualification admits finite configured duration, exact population
+and timing bounds, original receipt and exchange clocks and typed
+integrity counts before touching artifacts. Repeat malformed original
+metadata without changing the locked promotion protocol.
+[Shadow qualification verification](review/2026-12-02/runtime-architecture/review.md#admit-shadow-qualification-clocks-and-population-limits-before-artifact-access)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

@@ -32,6 +32,7 @@ from simple_ai_trading.microstructure_model import (
 from simple_ai_trading.microstructure_runtime import StreamingFeatureRow
 from simple_ai_trading.microstructure_shadow import (
     PROMOTION_SHADOW_CONFIG,
+    ShadowConfig,
     ShadowReplayResult,
     VirtualShadowTrade,
     _VirtualShadowLedger,
@@ -663,3 +664,105 @@ def test_shadow_rejects_negative_corrected_receipt(tmp_path):
         replay_shadow_capture(
             _AlwaysLongScorer(), path, clock_offset_ms=-1.0, entry_cutoff_ms=None
         )
+
+
+@pytest.mark.parametrize(
+    "duration", [True, "21600", None, float("nan"), float("inf"), 59, 1 << 10000]
+)
+def test_shadow_config_admits_actual_finite_duration(duration):
+    with pytest.raises(ValueError, match="shadow minimum duration"):
+        ShadowConfig(minimum_duration_seconds=duration).validated()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "minimum_decisions",
+        "minimum_virtual_trades",
+        "settlement_delay_ms",
+        "maximum_capture_age_seconds",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 100.0, 100.5, "100", -1, 1 << 63])
+def test_shadow_config_requires_exact_native_clock_and_population_bounds(field, value):
+    with pytest.raises(ValueError):
+        replace(PROMOTION_SHADOW_CONFIG, **{field: value}).validated()
+
+
+def test_shadow_config_preserves_valid_values_and_existing_limits():
+    assert PROMOTION_SHADOW_CONFIG.validated() is PROMOTION_SHADOW_CONFIG
+    assert (
+        ShadowConfig(settlement_delay_ms=0, minimum_duration_seconds=60)
+        .validated()
+        .settlement_delay_ms
+        == 0
+    )
+    with pytest.raises(ValueError, match="settlement delay"):
+        ShadowConfig(settlement_delay_ms=5001).validated()
+    with pytest.raises(ValueError, match="maximum capture age"):
+        ShadowConfig(maximum_capture_age_seconds=59).validated()
+
+
+@pytest.mark.parametrize(
+    "scope,field,value",
+    [
+        ("capture", "started_at_ms", True),
+        ("capture", "started_at_ms", 1_800_000_000_000.0),
+        ("capture", "completed_at_ms", "1800000100000"),
+        ("capture", "completed_at_ms", 1_800_000_000_000),
+        ("clock", "measured_at_ms", 1_799_999_999_999),
+        ("clock", "measured_at_ms", 1_800_000_000_000.0),
+        ("clock", "samples", True),
+        ("clock", "samples", 5.0),
+        ("clock", "samples", 2),
+        ("clock", "offset_ms", True),
+        ("clock", "offset_ms", "0.5"),
+        ("clock", "offset_ms", float("nan")),
+        ("clock", "minimum_rtt_ms", False),
+        ("clock", "minimum_rtt_ms", -1.0),
+        ("clock", "median_rtt_ms", 1.0),
+        ("clock", "median_rtt_ms", float("inf")),
+        ("evidence", "first_exchange_time_ms", None),
+        ("evidence", "first_exchange_time_ms", 1_800_000_000_000.0),
+        ("evidence", "last_exchange_time_ms", 1_799_999_999_999),
+        ("evidence", "last_exchange_time_ms", 1 << 63),
+        ("evidence", "sequence_gap_count", False),
+        ("evidence", "crossed_book_count", 0.0),
+        ("evidence", "invalid_event_count", -1),
+    ],
+)
+def test_shadow_evaluation_admits_capture_timing_before_artifact_access(
+    tmp_path, monkeypatch, scope, field, value
+):
+    start = 1_800_000_000_000
+    capture = _capture_fixture(
+        tmp_path, started_at_ms=start, completed_at_ms=start + 100_000
+    )
+    if scope == "capture":
+        capture = replace(capture, **{field: value})
+    elif scope == "clock":
+        capture = replace(
+            capture, clock_sync=replace(capture.clock_sync, **{field: value})
+        )
+    else:
+        capture = replace(
+            capture, evidence=(replace(capture.evidence[0], **{field: value}),)
+        )
+    artifact = _ShadowCandidate(
+        "shadow_candidate", (), object(), {"fixture": "model"}, None
+    )
+    monkeypatch.setattr(
+        "simple_ai_trading.microstructure_shadow._sha256",
+        lambda _: pytest.fail("artifact was read before timing admission"),
+    )
+    with pytest.raises(
+        ValueError, match="clock|timing|RTT|offset|count|started_at_ms|completed_at_ms"
+    ):
+        evaluate_shadow_capture(
+            artifact,
+            tmp_path / "not-loaded.json",
+            capture,
+            report_path=tmp_path / "report.json",
+            trades_path=tmp_path / "trades.csv",
+        )
+    assert not (tmp_path / "report.json").exists()
