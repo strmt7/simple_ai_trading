@@ -10521,3 +10521,25 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `aa6439810461717459dc729b8f3469c22d6632a1b2997ca709e5267d58da2eac` |
 | Source distribution | `1a55979996f4f34777cbe7f66cc337dab5cbe7973bd64b8d601f64760909a4c6` |
 | Wheel built from source distribution | `c4418e1ff26d9953bd7d478c9c4d9575d949adf7abc894d0cee9a11a83a12c67` |
+
+## Retain explicit venue isolation with neutral JSON dependencies
+
+The two exact source architecture assertions now admit only the reviewed JSON helper edges and continue to forbid local venue, account and model imports inside the neutral helper. The helper is constrained to its three standard-library imports; the explicit Polymarket graph requires its empty local dependency set. Source-only CLI/native manifest evidence passed in source. The first installed attempt included that source-only test and failed because the native and project files are intentionally absent from the wheel. The supported locked and wheel selections exclude only that one source-only case, not either guard. The package source projection is identical to the preceding qualified candidate, so reuse its exact archived distribution after verifying every projected blob.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 90 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 89 supported cases without failures, skips or errors.
+Only architecture tests changed; no application executable lines changed. All
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9c805a24cea43f3e9c1c66b0af53ae043048ed865bcd50d6990334df5dcaf61c` |
+| Locked base JUnit | `120adf8fc17e9c10db908ae29c53bb2771f4f1a08f858592b7deac4fc8fda7ed` |
+| Installed base wheel JUnit | `b715aaeaa93009df7c9a4e892b7c03feccb847785baf574fa5d89e42543c9778` |
+| Prior-source regression JUnit | `35e542aa3c382bca4aff69f71c32f84acd5541eeb356ce8a6da32ee1e7386e48` |
+| Source distribution | `1a55979996f4f34777cbe7f66cc337dab5cbe7973bd64b8d601f64760909a4c6` |
+| Wheel built from source distribution | `c4418e1ff26d9953bd7d478c9c4d9575d949adf7abc894d0cee9a11a83a12c67` |
+| Initial installed source-only test JUnit | `8631fc8ef6b8de98ce6c2c8613c7718a1df6573a3cc1ef84ac0de2cec3afaab1` |
+| Exact package source projection | `4163db6e40d18835be91debed2557d0a598d9b1cc887dd19db0895d135a0aa66` |

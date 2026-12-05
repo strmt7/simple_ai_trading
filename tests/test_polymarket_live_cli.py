@@ -1091,11 +1091,14 @@ def test_polymarket_authority_modules_keep_venue_boundaries_independent() -> Non
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level:
                 assert node.module is not None
-                shared_control = (
-                    filename == "polymarket_runtime_control.py"
-                    and node.module == "runtime_control"
+                neutral_imports = {
+                    "polymarket_runtime_control.py": {"runtime_control"},
+                    "polymarket_live.py": {"json_contract"},
+                }
+                shared_helper = node.level == 1 and node.module in neutral_imports.get(
+                    filename, set()
                 )
-                assert node.module.startswith("polymarket") or shared_control, (
+                assert node.module.startswith("polymarket") or shared_helper, (
                     f"{filename} imports non-Polymarket local module "
                     f"{node.module!r}; keep venue authority independent"
                 )
@@ -1110,9 +1113,10 @@ def test_polymarket_authority_modules_keep_venue_boundaries_independent() -> Non
     # Explicit neutral dependencies may only reach the next reviewed neutral
     # helper; no venue, account, model or native order adapter is admitted.
     neutral_dependencies = {
-        "runtime_control.py": {"runtime_control_storage"},
+        "runtime_control.py": {"runtime_control_storage", "json_contract"},
         "runtime_control_storage.py": {"storage"},
         "storage.py": set(),
+        "json_contract.py": set(),
     }
     for filename, permitted in neutral_dependencies.items():
         shared = ast.parse((package_root / filename).read_text(encoding="utf-8"))
@@ -1122,11 +1126,18 @@ def test_polymarket_authority_modules_keep_venue_boundaries_independent() -> Non
                     assert node.level == 1 and node.module in permitted
                 else:
                     assert not (node.module or "").startswith("simple_ai_trading")
+                    if filename == "json_contract.py":
+                        assert node.module == "__future__"
             elif isinstance(node, ast.Import):
                 assert all(
                     not alias.name.startswith("simple_ai_trading")
                     for alias in node.names
                 )
+                if filename == "json_contract.py":
+                    assert all(
+                        alias.name in {"hashlib", "json", "math"}
+                        for alias in node.names
+                    )
 
 
 def test_supervision_argument_bounds_fail_before_network_tasks() -> None:
