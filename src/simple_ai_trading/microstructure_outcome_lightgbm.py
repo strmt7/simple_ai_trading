@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, is_dataclass
 import hashlib
 import json
 import math
@@ -934,6 +934,54 @@ def save_lightgbm_hurdle_model(
     write_json_atomic(path, payload, indent=None, sort_keys=True)
 
 
+def _native_artifact_fields_match(raw: object, reconstructed: object) -> bool:
+    if is_dataclass(reconstructed) and not isinstance(reconstructed, type):
+        record_fields = fields(reconstructed)
+        return (
+            isinstance(raw, dict)
+            and raw.keys() == {field.name for field in record_fields}
+            and all(
+                _native_artifact_fields_match(
+                    raw[field.name], getattr(reconstructed, field.name)
+                )
+                for field in record_fields
+            )
+        )
+    if isinstance(reconstructed, Mapping):
+        return (
+            isinstance(raw, dict)
+            and raw.keys() == reconstructed.keys()
+            and all(
+                _native_artifact_fields_match(raw[key], value)
+                for key, value in reconstructed.items()
+            )
+        )
+    if isinstance(reconstructed, (tuple, list)):
+        return (
+            isinstance(raw, list)
+            and len(raw) == len(reconstructed)
+            and all(
+                _native_artifact_fields_match(first, second)
+                for first, second in zip(raw, reconstructed, strict=True)
+            )
+        )
+    if type(reconstructed) is float:
+        # Preserve signed zero and the exact decoded binary float, not coercions.
+        return type(raw) is float and raw.hex() == reconstructed.hex()
+    return (
+        type(reconstructed) in (str, int, bool, type(None))
+        and type(raw) is type(reconstructed)
+        and raw == reconstructed
+    )
+
+
+def _validate_native_artifact_fields(
+    raw: dict[str, object], reconstructed: object, label: str
+) -> None:
+    if not _native_artifact_fields_match(raw, reconstructed):
+        raise ValueError(f"{label} artifact native field identity is invalid")
+
+
 def _read_model_artifact(
     path: str | Path, maximum_bytes: int, label: str
 ) -> dict[str, object]:
@@ -1059,6 +1107,7 @@ def load_lightgbm_hurdle_model(path: str | Path) -> TrainedLightGBMHurdleModel:
         )
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ValueError("LightGBM hurdle artifact values are invalid") from exc
+    _validate_native_artifact_fields(payload, model, "LightGBM hurdle")
     _validate_model_contract(model, reload_boosters=True)
     return model
 

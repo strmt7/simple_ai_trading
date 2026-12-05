@@ -884,6 +884,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind exact native direction model metadata.** Direction-screen model admission binds the complete native field set, exact scalar types, explicit false authority, canonical feature identities and consistent original role and class support. The loader preserves typed metadata rather than coercing it before recomputing its digest. The source fixture verifies valid model round trips and rejected malformed metadata.
 
+**Bind native retained model fields without coercion.** All five LightGBM artifact loaders compare the decoded JSON tree to the reconstructed model recursively, preserving exact scalar types and signed zero, ordered arrays, nested fields and dataclass identity. Valid canonical artifacts round trip unchanged. Four synthetic fitted-family regressions distinguish the prior permissive native-field conversion from the retained exact contract.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

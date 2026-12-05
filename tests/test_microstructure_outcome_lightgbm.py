@@ -562,3 +562,31 @@ def test_shared_action_artifact_tampering_fails_closed(
 
     with pytest.raises(ValueError, match="contract|invalid"):
         load_shared_action_lightgbm_model(artifact)
+
+
+def test_lightgbm_bundle_artifact_rejects_coerced_native_metadata(
+    lightgbm_bundle, tmp_path
+):
+    _, _, model, _ = lightgbm_bundle
+    path = tmp_path / "model.json"
+    save_lightgbm_hurdle_model(path, model)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    first = next(iter(payload["best_iterations"]))
+    payload["best_iterations"][first] = str(payload["best_iterations"][first])
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="native field identity"):
+        load_lightgbm_hurdle_model(path)
+
+
+def test_shared_action_bundle_artifact_rejects_coerced_native_metadata(
+    shared_action_bundle, tmp_path
+):
+    _, _, model, _ = shared_action_bundle
+    path = tmp_path / "model.json"
+    save_shared_action_lightgbm_model(path, model)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    first = next(iter(payload["best_iterations"]))
+    payload["best_iterations"][first] = str(payload["best_iterations"][first])
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="native field identity"):
+        load_shared_action_lightgbm_model(path)

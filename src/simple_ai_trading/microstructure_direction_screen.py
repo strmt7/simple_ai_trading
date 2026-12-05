@@ -34,6 +34,7 @@ from .microstructure_features import (
 from .microstructure_outcome_lightgbm import (
     _finite_spec_number,
     _read_model_artifact,
+    _validate_native_artifact_fields,
     _target_arrays,
     _validate_indexes,
     _validate_weights,
@@ -812,6 +813,7 @@ def load_direction_screen_model(path: str | Path) -> TrainedDirectionScreenModel
         )
     except (TypeError, ValueError) as exc:
         raise ValueError(label) from exc
+    _validate_native_artifact_fields(payload, model, "direction-screen")
     _validate_model(model, reload=True)
     return model
 

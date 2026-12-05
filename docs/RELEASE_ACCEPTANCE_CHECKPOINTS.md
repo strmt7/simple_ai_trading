@@ -568,3 +568,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind exact native direction model metadata.** Direction-screen model admission binds the complete native field set, exact scalar types, explicit false authority, canonical feature identities and consistent original role and class support. The loader preserves typed metadata rather than coercing it before recomputing its digest. The source fixture verifies valid model round trips and rejected malformed metadata.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-native-direction-model-metadata)
+
+**Bind native retained model fields without coercion.** All five LightGBM artifact loaders compare the decoded JSON tree to the reconstructed model recursively, preserving exact scalar types and signed zero, ordered arrays, nested fields and dataclass identity. Valid canonical artifacts round trip unchanged. Four synthetic fitted-family regressions distinguish the prior permissive native-field conversion from the retained exact contract.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-native-retained-model-fields-without-coercion)

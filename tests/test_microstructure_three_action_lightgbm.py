@@ -321,3 +321,17 @@ def test_three_action_ensemble_rejects_endpoint_identity_drift(
     )
     with pytest.raises(ValueError, match="endpoint identities"):
         ensemble_three_action_predictions((first, second))
+
+
+def test_three_action_bundle_artifact_rejects_coerced_native_metadata(
+    three_action_bundle, tmp_path
+):
+    _, _, model, _ = three_action_bundle
+    path = tmp_path / "model.json"
+    save_three_action_lightgbm_model(path, model)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    first = next(iter(payload["best_iterations"]))
+    payload["best_iterations"][first] = str(payload["best_iterations"][first])
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="native field identity"):
+        load_three_action_lightgbm_model(path)

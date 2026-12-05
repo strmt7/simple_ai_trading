@@ -904,3 +904,30 @@ def test_direction_screen_feature_identity_does_not_coerce_names():
     ):
         with pytest.raises(ValueError, match="selected feature contract"):
             _selected_feature_indexes(invalid)
+
+
+def test_lightgbm_native_artifact_binding_preserves_json_types_and_nested_identity():
+    from dataclasses import dataclass
+    from simple_ai_trading.microstructure_outcome_lightgbm import (
+        _native_artifact_fields_match,
+    )
+
+    @dataclass(frozen=True)
+    class Evidence:
+        counts: dict[str, int]
+        values: tuple[float, bool, str, None]
+
+    evidence = Evidence({"rows": 3}, (-0.0, False, "source", None))
+    raw = {"counts": {"rows": 3}, "values": [-0.0, False, "source", None]}
+    assert _native_artifact_fields_match(raw, evidence)
+    for changed in (
+        {**raw, "counts": {"rows": "3"}},
+        {**raw, "counts": {"rows": 3.0}},
+        {**raw, "values": [0.0, False, "source", None]},
+        {**raw, "values": [-0.0, 0, "source", None]},
+        {**raw, "values": [-0.0, False, "source"]},
+        {**raw, "unexpected": 1},
+    ):
+        assert not _native_artifact_fields_match(changed, evidence)
+    assert not _native_artifact_fields_match({"rows": 3}, {"rows": True})
+    assert not _native_artifact_fields_match([1], {"rows": 1})

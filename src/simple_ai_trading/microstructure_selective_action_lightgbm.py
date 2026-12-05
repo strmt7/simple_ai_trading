@@ -50,6 +50,7 @@ from .microstructure_features import (
 )
 from .microstructure_outcome_lightgbm import (
     _read_model_artifact,
+    _validate_native_artifact_fields,
     _target_arrays,
     _target_contract_sha256,
     _validate_hurdle_specification,
@@ -1355,6 +1356,7 @@ def load_selective_action_lightgbm_model(
         )
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ValueError("selective-action artifact values are invalid") from exc
+    _validate_native_artifact_fields(payload, model, "selective-action")
     _validate_model_contract(model, reload_boosters=True)
     return model
 

@@ -9636,3 +9636,27 @@ source. Repeat the complete CPU run on the next published checkpoint.
 | Syntax inventory | `efe68ccc6075eeb204d24bf3777a6b5e0f57fe5e1c990e20cf7d9439f0b96f17` |
 | Local import inventory | `0415baf888e4aec83abc1575840aa512ef9ff9774e3e31b67931536beb38861a` |
 | Public API documentation inventory | `2bbd09cf15b14431fc986655101c6e61568cb52782f7384873611eef42de5ba3` |
+
+## Bind native retained model fields without coercion
+
+All five LightGBM artifact loaders compare the decoded JSON tree to the
+reconstructed model recursively, preserving exact scalar types and signed zero,
+ordered arrays, nested fields and dataclass identity. Valid canonical artifacts
+round trip unchanged. Four synthetic fitted-family regressions distinguish the
+prior permissive native-field conversion from the retained exact contract.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 351 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 292 supported cases without failures, skips or errors.
+All 20 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `066af385207c02e5e105bcf2f4d2f4988b21a3cf86b0a7c65bd415b5ff86811b` |
+| Locked base JUnit | `fb93339ab41e00e183b52c067c505f609a8d801d6ee5d6b46e26bb1ccb374fc8` |
+| Installed base wheel JUnit | `f7d1ee4c1c402ff65d25eb2af059e92ff3340e4ff3cde69bc6bc34140a5cbe49` |
+| Prior-source regression JUnit | `3cbe421e9475892de6002726154cce03f4b84f46e97de386f437d8db26341f8c` |
+| Source distribution | `3f62631b12ddaa196d85f1449f23e9ed41d23c3f01b321cf820d50cbf4094b2a` |
+| Wheel built from source distribution | `5d850a2d8efe24a164f1e7d6c00730b39a0cd00d6890e18922085799760bf257` |
