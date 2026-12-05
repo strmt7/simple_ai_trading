@@ -10123,3 +10123,28 @@ All 62 changed executable application lines had coverage, and all
 | Source distribution | `33e16992154ba156fc1d916047e06f298a370b22d863e909d4db2ed88881e07b` |
 | Wheel built from source distribution | `7d541a3f32c6d491f64a96c70009ed21fd64c7e5cd48cda8bfe0bb8c18f1c865` |
 | Exact ordinary synthetic barrier replay parity | `9c5c91c08c8c13cc05b951d9b0f6662262ad731b36ef074ebf3f672154b75cc0` |
+
+## Exact static source inventory after barrier replay admission
+
+Locked Python 3.11.18 compiled all 2,259 tracked Python files containing
+1,121,575 lines on `b98b5dd24826096c1c080dd0f701ad8efab066ab`.
+The application dependency inventory identified 637 modules and
+2,561 direct local edges, no unresolved targets and no cycle.
+The public interface inventory contains 5,076 named functions and
+direct methods: 2,843 missing docstrings, 2,487 missing Args
+sections and 3,653 missing annotated result sections. The maintained
+test covers 288 interfaces across 35 causal model and dependency modules with scoped
+public functions or methods; the overall inventory still identifies
+substantial documentation debt outside this subsystem.
+
+The exact same revision completed 16,177 local CPU cases: 16,089 passed,
+80 skipped, eight original-input failures and zero errors. Its hosted
+static and native Windows jobs passed. The eight historical cases remain
+blocked by original data absence; no missing input was substituted.
+Repeat the complete CPU run on the next published checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `8f91358126fc80d5b86dd44b9d7c101b752a0c72c8853e4f10a2f31e7b86be94` |
+| Local import inventory | `2e621406006be331e72f9975308d0d244d3a1b19d644d51de34649a65eb54d80` |
+| Public API documentation inventory | `57372cb629dc7540f6c3622654d6cb14fcd2782dc12afd0eddf9681120c41c59` |
