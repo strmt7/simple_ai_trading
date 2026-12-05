@@ -151,3 +151,23 @@ def _symbol_major_millisecond_grid(
     ):
         raise ValueError(f"{label} symbol blocks are invalid")
     return timestamps_ms
+
+
+def _real_numeric_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != ndim
+        or value.dtype.kind not in "fiu"
+        or np.ma.is_masked(value)
+    ):
+        raise ValueError(label)
+    return np.asarray(value)
+
+
+def _require_finite_values(value: np.ndarray, label: str) -> None:
+    # Use bounded boolean temporaries even for a complete numerical grid.
+    for chunk in np.nditer(
+        value, flags=["external_loop", "buffered", "zerosize_ok"], buffersize=65_536
+    ):
+        if not np.isfinite(chunk).all():
+            raise ValueError(label)

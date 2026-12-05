@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-import hashlib
-import json
 import re
 from typing import Mapping
 
 import numpy as np
 
+from .array_contract import (
+    _millisecond_vector,
+    _real_numeric_array,
+    _require_finite_values,
+)
+from .json_contract import canonical_json_sha256, canonical_json_text
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS, MinuteSeries
 from .derivatives_hurdle_data import FundingState
 from .funding_cash_labels import bind_funding_cash_panel, FundingCashLabelSeries
@@ -99,50 +103,49 @@ def build_stateful_cash_labels(
         or set(funding) != set(SYMBOLS)
         or funding_cash is None
         or set(funding_cash) != set(SYMBOLS)
-        or not isinstance(one_way_cost_fraction, Fraction)
+        or type(one_way_cost_fraction) is not Fraction
         or one_way_cost_fraction <= 0
         or any(
-            not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None
+            type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None
             for value in (price_source_sha256, dataset.dataset_sha256)
         )
     ):
         raise ValueError("hourly cash source or cost contract is invalid")
     provenance = bind_funding_cash_panel(funding_cash, funding)
+    grid_label = "hourly cash feature/decision grid is invalid"
+    admitted_clocks = _millisecond_vector(dataset.decision_time_ms, grid_label)
+    admitted_symbols = _millisecond_vector(dataset.symbol_index, grid_label)
     clocks = np.asarray(dataset.decision_time_ms)
     symbols = np.asarray(dataset.symbol_index)
-    baseline = np.asarray(dataset.baseline_features)
-    augmented = np.asarray(dataset.augmented_features)
-    if baseline.ndim != 2:
-        raise ValueError("hourly cash feature/decision grid is invalid")
+    baseline = _real_numeric_array(dataset.baseline_features, 2, grid_label)
+    augmented = _real_numeric_array(dataset.augmented_features, 2, grid_label)
     rows = baseline.shape[0]
     if (
         not rows
         or rows % len(SYMBOLS)
         or clocks.shape != (rows,)
-        or clocks.dtype.kind not in "iu"
         or symbols.shape != clocks.shape
-        or symbols.dtype.kind not in "iu"
-        or np.any(clocks < 0)
-        or np.any(clocks >= 2**63 - (HORIZON_MINUTES + 1) * MINUTE_MS)
-        or np.any(clocks % (HORIZON_MINUTES * MINUTE_MS))
-        or baseline.ndim != 2
+        or np.any(admitted_clocks >= 2**63 - (HORIZON_MINUTES + 1) * MINUTE_MS)
+        or np.any(admitted_clocks % (HORIZON_MINUTES * MINUTE_MS))
+        or type(dataset.feature_names) is not tuple
+        or any(type(name) is not str or not name for name in dataset.feature_names)
+        or len(set(dataset.feature_names)) != len(dataset.feature_names)
         or baseline.shape[1] != len(dataset.feature_names)
-        or augmented.ndim != 2
         or augmented.shape[0] != rows
-        or any(
-            x.dtype.kind not in "fiu" or not np.isfinite(x).all()
-            for x in (baseline, augmented)
-        )
     ):
-        raise ValueError("hourly cash feature/decision grid is invalid")
-    times = clocks.reshape(-1, len(SYMBOLS))
+        raise ValueError(grid_label)
+    _require_finite_values(baseline, grid_label)
+    _require_finite_values(augmented, grid_label)
+    times = admitted_clocks.reshape(-1, len(SYMBOLS))
     if (
         not np.all(times == times[:, :1])
-        or not np.all(symbols.reshape(-1, len(SYMBOLS)) == np.arange(len(SYMBOLS)))
-        or np.any(np.diff(times[:, 0].astype(np.int64)) != HORIZON_MINUTES * MINUTE_MS)
+        or not np.all(
+            admitted_symbols.reshape(-1, len(SYMBOLS)) == np.arange(len(SYMBOLS))
+        )
+        or np.any(np.diff(times[:, 0]) != HORIZON_MINUTES * MINUTE_MS)
     ):
         raise ValueError("hourly cash grid is unordered, gapped or incomplete")
-    entry = clocks.astype(np.int64) + MINUTE_MS
+    entry = admitted_clocks + MINUTE_MS
     exit_ = entry + HORIZON_MINUTES * MINUTE_MS
     long_low, long_high, short_low, short_high = [np.empty(rows) for _ in range(4)]
     uncertain = np.empty(rows, dtype=np.int64)
@@ -187,9 +190,7 @@ def build_stateful_cash_labels(
     feature_digest = _array_identity(
         clocks, symbols, baseline, augmented, names=dataset.feature_names
     )
-    provenance_json = json.dumps(
-        provenance, sort_keys=True, separators=(",", ":"), allow_nan=False
-    )
+    provenance_json = canonical_json_text(provenance)
     binding = {
         "schema": "supplied-hourly-two-sided-cash-v1",
         "reference_dataset_sha256": dataset.dataset_sha256,
@@ -203,11 +204,7 @@ def build_stateful_cash_labels(
         ),
         "admission": "supplied_inputs_only_not_complete_hedge_or_training_admission",
     }
-    digest = hashlib.sha256(
-        json.dumps(
-            binding, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("ascii")
-    ).hexdigest()
+    digest = canonical_json_sha256(binding)
     arrays = (clocks.copy(), symbols.copy(), entry, exit_, *outputs, uncertain)
     for value in arrays:
         value.setflags(write=False)

@@ -10440,3 +10440,23 @@ All 13 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `753a584cf9246e30609f94531492c65e54e3a97957c739c0800fe2e95da0ea26` |
 | Source distribution | `f866ca4b76aff3ff039b63c329e0e2f357169e47e59627071d256cc0c255f79e` |
 | Wheel built from source distribution | `5d7fc94d5c9fa12bd71cb6e58f5abf87ddf40125e75f3e7e1caa017cabd4a284` |
+
+## Bind stateful cash labels to exact native source grids
+
+Share bounded finite array admission and require actual ordered clocks, unmasked native symbols and unique feature names, finite real features and exact source-bound identities. Preserve source clock dtype in the feature digest and canonical JSON semantics.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 186 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 156 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d174ae6ca5cb509bba5e0e04da63ed1004ea7436f03d171298787a69db5156b9` |
+| Locked base JUnit | `98f3153a7662f8f97a87a58f3dd496003f303a28e91a156a0b1496991b8708be` |
+| Installed base wheel JUnit | `e102089767467e66bca153fd70767dcd3290de1e20d770429ab6e2a77c3c6eb7` |
+| Prior-source regression JUnit | `b35a1600881ddbb109983e9f8029247883ef7840cb6af3e6de55f4030988571d` |
+| Source distribution | `e63b6e285fbf6fa40b136f86ac454e3c151d9e6daaaad2a032bdd2cd7bccfadf` |
+| Wheel built from source distribution | `97c90d2c850d2fc022b7f57e58290a898e72afdb99d87ecca98a7b941d0bb603` |

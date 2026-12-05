@@ -16,6 +16,8 @@ from torch import nn
 from torch.nn import functional as F
 
 from .array_contract import _symbol_major_millisecond_grid, stream_array_sha256
+from .array_contract import _real_numeric_array as _real_scaler_array
+from .array_contract import _require_finite_values as _require_finite_scaler_values
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
@@ -59,26 +61,6 @@ MAXIMUM_SCALE = 6.0
 SCALE_CALIBRATION_GRID = np.geomspace(0.5, 2.0, 121, dtype=np.float64)
 ANALYSIS_ROLES = ("calibration", "viability")
 ProgressCallback = Callable[[str, Mapping[str, object]], None]
-
-
-def _real_scaler_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
-    if (
-        not isinstance(value, np.ndarray)
-        or value.ndim != ndim
-        or value.dtype.kind not in "fiu"
-        or np.ma.is_masked(value)
-    ):
-        raise ValueError(label)
-    return np.asarray(value)
-
-
-def _require_finite_scaler_values(value: np.ndarray, label: str) -> None:
-    # Use bounded boolean temporaries even for a complete temporal feature grid.
-    for chunk in np.nditer(
-        value, flags=["external_loop", "buffered", "zerosize_ok"], buffersize=65_536
-    ):
-        if not np.isfinite(chunk).all():
-            raise ValueError(label)
 
 
 def _scaler_vectors(

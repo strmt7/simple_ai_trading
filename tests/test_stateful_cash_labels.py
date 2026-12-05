@@ -310,3 +310,30 @@ def test_invalid_evidence_rejects_without_proxy_fallback(mutation):
         dataset = replace(dataset, augmented_features=np.zeros((5, 1)))
     with pytest.raises(ValueError):
         build_stateful_cash_labels(dataset, **kwargs)
+
+
+def test_stateful_cash_requires_actual_unmasked_feature_and_clock_evidence():
+    dataset, kwargs = fixture()
+    expected = build_stateful_cash_labels(dataset, **kwargs)
+    for changes in (
+        {"decision_time_ms": dataset.decision_time_ms.tolist()},
+        {"decision_time_ms": np.ma.array(dataset.decision_time_ms, mask=True)},
+        {"symbol_index": np.ma.array(dataset.symbol_index, mask=True)},
+        {"baseline_features": dataset.baseline_features.tolist()},
+        {"baseline_features": np.ma.array(dataset.baseline_features, mask=True)},
+        {"augmented_features": np.ma.array(dataset.augmented_features, mask=True)},
+        {"feature_names": ["fixture"]},
+        {"feature_names": ("",)},
+        {"baseline_features": np.full_like(dataset.baseline_features, np.inf)},
+    ):
+        with pytest.raises(ValueError, match="feature/decision grid"):
+            build_stateful_cash_labels(replace(dataset, **changes), **kwargs)
+    unsigned = replace(
+        dataset, decision_time_ms=dataset.decision_time_ms.astype(np.uint64)
+    )
+    actual = build_stateful_cash_labels(unsigned, **kwargs)
+    np.testing.assert_array_equal(actual.entry_time_ms, expected.entry_time_ms)
+    np.testing.assert_array_equal(
+        actual.long_net_lower_bps, expected.long_net_lower_bps
+    )
+    assert actual.feature_grid_sha256 != expected.feature_grid_sha256
