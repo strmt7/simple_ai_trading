@@ -21,6 +21,8 @@ _OUTCOME_KINDS = ("external_signal_outcome", "signal_outcome", "source_outcome")
 
 @dataclass(frozen=True)
 class RawObservation:
+    """Retained raw observation with its original clock and bounded payload view."""
+
     id: int
     observed_at_ms: int
     kind: str
@@ -32,11 +34,18 @@ class RawObservation:
     payload: dict[str, object] | list[object]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained observation or receipt.
+
+        Returns:
+            A fresh dictionary containing the recorded fields.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class SourceGrade:
+    """Committed source and horizon grade receipt with its evidence window."""
+
     id: int
     created_at_ms: int
     source: str
@@ -50,6 +59,11 @@ class SourceGrade:
     evidence: dict[str, object]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained observation or receipt.
+
+        Returns:
+            A fresh dictionary containing the recorded fields.
+        """
         return asdict(self)
 
 
@@ -117,6 +131,27 @@ def _source_grade_from_row(row: sqlite3.Row) -> SourceGrade:
     )
 
 
+def _source_observation_clock(value: object, fallback: int) -> int:
+    """Choose an exact source clock or retain the report arrival clock."""
+    if value is None:
+        return fallback
+    try:
+        clock = parse_market_integer(value, field="source observation clock")
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+    return clock if clock > 0 else fallback
+
+
+def _raw_metric(value: object) -> float | None:
+    """Extract a numeric raw field without altering the retained payload."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class TradingTelemetryStore:
     """SQLite WAL store for replayable provider/model observations."""
 
@@ -131,16 +166,37 @@ class TradingTelemetryStore:
         self._conn: sqlite3.Connection | None = None
 
     def connect(self) -> sqlite3.Connection:
+        """Open or reuse this store's owned SQLite connection.
+
+        Returns:
+            The initialized WAL connection; close it through this store.
+
+        Raises:
+            OSError: The local storage directory is unavailable.
+            sqlite3.Error: Connection or schema initialization failed.
+        """
         if self._conn is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(self.path)
-            self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA synchronous=NORMAL")
-            self._init_schema()
+            connection = sqlite3.connect(self.path)
+            self._conn = connection
+            try:
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA journal_mode=WAL")
+                connection.execute("PRAGMA synchronous=NORMAL")
+                self._init_schema()
+            except BaseException as exc:
+                self._conn = None
+                try:
+                    connection.close()
+                except sqlite3.Error as close_error:
+                    exc.add_note(
+                        f"Could not close failed telemetry connection: {close_error}"
+                    )
+                raise
         return self._conn
 
     def close(self) -> None:
+        """Close the owned connection; a subsequent connect opens it again."""
         if self._conn is not None:
             self._conn.close()
             self._conn = None
@@ -275,6 +331,15 @@ class TradingTelemetryStore:
     def load_payload_blob(
         self, payload_hash: str
     ) -> Mapping[str, object] | Sequence[object] | None:
+        """Read a previously retained full raw payload by its stored identity.
+
+        Args:
+            payload_hash: Recorded raw payload identity.
+
+        Returns:
+            The decoded retained payload from SQLite or its file mirror,
+            or None when neither selected representation can be decoded.
+        """
         row = (
             self.connect()
             .execute(
@@ -327,8 +392,33 @@ class TradingTelemetryStore:
         score: float | None = None,
         confidence: float | None = None,
     ) -> int:
+        """Retain one raw observation with an exact UTC collection clock.
+
+        Args:
+            kind: Observation category used for subsequent selection.
+            source: Original provider or producer identity.
+            payload: Raw object or sequence; large values retain a bounded preview.
+            observed_at_ms: Exact nonnegative UTC milliseconds, or current time.
+            symbol: Asset symbol associated with the observation.
+            horizon: Optional observation horizon.
+            score: Optional original derived score.
+            confidence: Optional original derived confidence.
+
+        Returns:
+            Inserted or previously retained observation identity, or zero if
+            the existing identity could not be read back.
+
+        Raises:
+            ValueError: The explicit observation clock is invalid.
+            sqlite3.Error: The raw observation cannot be retained.
+        """
+        observed = parse_market_integer(
+            self._now_ms() if observed_at_ms is None else observed_at_ms,
+            field="observation clock",
+        )
+        if observed < 0:
+            raise ValueError("observation clock must be nonnegative")
         payload_json, payload_hash = self._bounded_payload_json(payload)
-        observed = self._now_ms() if observed_at_ms is None else int(observed_at_ms)
         created = self._now_ms()
         cursor = self.connect().execute(
             """
@@ -370,6 +460,26 @@ class TradingTelemetryStore:
     def record_signal_report(
         self, report: object, *, raw_payloads: Sequence[object] = ()
     ) -> int:
+        """Retain component observations and separately supplied raw payloads.
+
+        Args:
+            report: Source report with a collection clock and component sequence.
+            raw_payloads: Optional provider payloads including original metadata.
+
+        Returns:
+            Number of observations resolved to retained identities, including
+            duplicates that already existed. Unusable source clocks fall back
+            to the report collection clock without modifying the raw payload.
+        """
+        raw_clock = getattr(report, "known_at_ms", None)
+        report_clock = parse_market_integer(
+            self._now_ms() if raw_clock is None else raw_clock,
+            field="signal report clock",
+        )
+        if report_clock < 0:
+            raise ValueError("signal report clock must be nonnegative")
+        if report_clock == 0:
+            report_clock = self._now_ms()
         inserted = 0
         components = getattr(report, "components", [])
         for component in components:
@@ -382,21 +492,13 @@ class TradingTelemetryStore:
                     kind="external_signal_component",
                     source=str(payload.get("provider") or "unknown"),
                     payload=payload,
-                    observed_at_ms=int(
-                        float(
-                            payload.get("known_at_ms")
-                            or getattr(report, "known_at_ms", 0)
-                            or self._now_ms()
-                        )
+                    observed_at_ms=_source_observation_clock(
+                        payload.get("known_at_ms"), report_clock
                     ),
                     symbol=str(payload.get("source_symbol") or "BTCUSDC"),
                     horizon=str(payload.get("horizon") or ""),
-                    score=float(payload.get("score"))
-                    if payload.get("score") is not None
-                    else None,
-                    confidence=float(payload.get("urgency"))
-                    if payload.get("urgency") is not None
-                    else None,
+                    score=_raw_metric(payload.get("score")),
+                    confidence=_raw_metric(payload.get("urgency")),
                 )
                 else 0
             )
@@ -404,7 +506,7 @@ class TradingTelemetryStore:
             raw_horizon = ""
             raw_score: float | None = None
             raw_confidence: float | None = None
-            observed_at_ms = int(getattr(report, "known_at_ms", self._now_ms()))
+            observed_at_ms = report_clock
             if isinstance(payload, Mapping):
                 source = str(
                     payload.get("provider")
@@ -416,28 +518,14 @@ class TradingTelemetryStore:
                 observed_value = payload.get("known_at_ms") or payload.get(
                     "observed_at_ms"
                 )
-                if observed_value is not None:
-                    try:
-                        observed_at_ms = int(float(observed_value))
-                    except (TypeError, ValueError):
-                        observed_at_ms = int(
-                            getattr(report, "known_at_ms", self._now_ms())
-                        )
-                if payload.get("score") is not None:
-                    try:
-                        raw_score = float(payload.get("score"))
-                    except (TypeError, ValueError):
-                        raw_score = None
+                observed_at_ms = _source_observation_clock(observed_value, report_clock)
+                raw_score = _raw_metric(payload.get("score"))
                 confidence_value = (
                     payload.get("urgency")
                     if payload.get("urgency") is not None
                     else payload.get("confidence")
                 )
-                if confidence_value is not None:
-                    try:
-                        raw_confidence = float(confidence_value)
-                    except (TypeError, ValueError):
-                        raw_confidence = None
+                raw_confidence = _raw_metric(confidence_value)
             elif isinstance(payload, Sequence) and not isinstance(
                 payload, (str, bytes, bytearray)
             ):
@@ -468,7 +556,23 @@ class TradingTelemetryStore:
         limit: int = 500,
         kind: str | None = None,
     ) -> list[RawObservation]:
-        params: list[object] = [int(since_ms)]
+        """Read newest raw observations within the selected UTC interval.
+
+        Args:
+            since_ms: Inclusive exact nonnegative UTC lower bound.
+            limit: Maximum returned rows; zero returns no rows without opening storage.
+            kind: Optional exact observation category.
+
+        Returns:
+            Raw observations in descending observed clock and identity order.
+        """
+        since_ms = parse_market_integer(since_ms, field="observation lower bound")
+        limit = parse_market_integer(limit, field="observation limit")
+        if since_ms < 0 or limit < 0:
+            raise ValueError("observation bounds must be nonnegative")
+        if limit == 0:
+            return []
+        params: list[object] = [since_ms]
         query = """
             SELECT id, observed_at_ms, kind, source, symbol, horizon, score, confidence, payload_json
             FROM raw_observations
@@ -478,7 +582,7 @@ class TradingTelemetryStore:
             query += " AND kind = ?"
             params.append(str(kind))
         query += " ORDER BY observed_at_ms DESC, id DESC LIMIT ?"
-        params.append(max(1, int(limit)))
+        params.append(limit)
         rows = self.connect().execute(query, params).fetchall()
         return [
             RawObservation(
@@ -506,30 +610,58 @@ class TradingTelemetryStore:
         before_ms: int | None = None,
         keep_latest: int | None = None,
     ) -> int:
-        """Delete old raw observations by timestamp and/or keep only the newest rows."""
-        deleted = 0
+        """Apply explicitly supplied retention bounds in one transaction.
+
+        Args:
+            before_ms: Optional exact nonnegative UTC cutoff; older rows are removed.
+            keep_latest: Optional exact nonnegative newest-row count.
+
+        Returns:
+            Number of removed observation rows. No bounds perform no mutation.
+
+        Raises:
+            ValueError: A retention bound is invalid or negative.
+            RuntimeError: The caller owns an unrelated transaction.
+            sqlite3.Error: Retention changes could not be committed.
+        """
+        cutoff = (
+            None
+            if before_ms is None
+            else parse_market_integer(before_ms, field="retention cutoff")
+        )
+        keep = (
+            None
+            if keep_latest is None
+            else parse_market_integer(keep_latest, field="retention count")
+        )
+        if (cutoff is not None and cutoff < 0) or (keep is not None and keep < 0):
+            raise ValueError("retention bounds must be nonnegative")
+        if cutoff is None and keep is None:
+            return 0
         conn = self.connect()
-        if before_ms is not None:
-            cursor = conn.execute(
-                "DELETE FROM raw_observations WHERE observed_at_ms < ?",
-                (int(before_ms),),
-            )
-            deleted += max(0, int(cursor.rowcount))
-        if keep_latest is not None:
-            keep = max(0, int(keep_latest))
-            cursor = conn.execute(
-                """
-                DELETE FROM raw_observations
-                WHERE id NOT IN (
-                    SELECT id FROM raw_observations
-                    ORDER BY observed_at_ms DESC, id DESC
-                    LIMIT ?
+        if conn.in_transaction:
+            raise RuntimeError("raw retention cannot commit a caller-owned transaction")
+        deleted = 0
+        with conn:
+            if cutoff is not None:
+                cursor = conn.execute(
+                    "DELETE FROM raw_observations WHERE observed_at_ms < ?",
+                    (cutoff,),
                 )
-                """,
-                (keep,),
-            )
-            deleted += max(0, int(cursor.rowcount))
-        conn.commit()
+                deleted += max(0, int(cursor.rowcount))
+            if keep is not None:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM raw_observations
+                    WHERE id NOT IN (
+                        SELECT id FROM raw_observations
+                        ORDER BY observed_at_ms DESC, id DESC
+                        LIMIT ?
+                    )
+                    """,
+                    (keep,),
+                )
+                deleted += max(0, int(cursor.rowcount))
         return deleted
 
     def source_rollups(

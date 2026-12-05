@@ -1150,3 +1150,217 @@ def test_source_rollup_rejects_invalid_window_before_creating_storage(
     with pytest.raises(ValueError):
         TradingTelemetryStore(db).source_rollups(since_ms=start, until_ms=end)
     assert not db.exists()
+
+
+@pytest.mark.parametrize("clock", [-1, True, 1.5, float("nan"), float("inf")])
+def test_invalid_observation_clock_precedes_raw_storage(tmp_path, clock):
+    db = tmp_path / "not-created.sqlite"
+    store = TradingTelemetryStore(db)
+    with pytest.raises(ValueError):
+        store.record_observation(
+            kind="raw_provider_payload",
+            source="fixture",
+            payload={},
+            observed_at_ms=clock,
+        )
+    assert not db.exists()
+    assert not list(tmp_path.glob("*_raw_payloads"))
+
+
+@pytest.mark.parametrize("clock", [False, True, -1, 1.5, float("nan"), float("inf")])
+def test_invalid_signal_report_clock_precedes_any_storage(tmp_path, clock):
+    db = tmp_path / "not-created.sqlite"
+    report = type(
+        "Report", (), {"known_at_ms": clock, "components": [{"provider": "fixture"}]}
+    )()
+    with pytest.raises(ValueError):
+        TradingTelemetryStore(db).record_signal_report(report)
+    assert not db.exists()
+
+
+def test_signal_report_preserves_exact_native_component_and_raw_clocks(tmp_path):
+    clock = 9_007_199_254_740_993
+    db = tmp_path / "exact.sqlite"
+    report = type(
+        "Report",
+        (),
+        {
+            "known_at_ms": clock,
+            "components": [
+                {
+                    "provider": "component",
+                    "known_at_ms": clock,
+                    "score": 0.2,
+                }
+            ],
+        },
+    )()
+    raw = {"provider": "raw", "known_at_ms": str(clock + 1), "payload": {"x": 1}}
+    with TradingTelemetryStore(db) as store:
+        assert store.record_signal_report(report, raw_payloads=[raw]) == 2
+        assert store.record_signal_report(report, raw_payloads=[raw]) == 2
+        rows = store.recent_observations(since_ms=clock)
+    assert [(row.source, row.observed_at_ms) for row in rows] == [
+        ("raw", clock + 1),
+        ("component", clock),
+    ]
+    assert rows[0].payload == raw
+
+
+@pytest.mark.parametrize("clock", [False, -1, 1.5, "bad", float("inf"), 0])
+def test_unusable_source_clock_falls_back_without_altering_payload(tmp_path, clock):
+    payload = {
+        "provider": "fixture",
+        "known_at_ms": clock,
+        "score": "invalid",
+        "urgency": True,
+    }
+    report = type("Report", (), {"known_at_ms": NOW_MS, "components": [payload]})()
+    with TradingTelemetryStore(tmp_path / "fallback.sqlite") as store:
+        assert store.record_signal_report(report) == 1
+        (row,) = store.recent_observations(since_ms=NOW_MS)
+    assert row.observed_at_ms == NOW_MS
+    assert row.payload == payload
+    assert row.score is None
+    assert row.confidence is None
+
+
+def test_missing_report_clock_uses_observation_arrival_clock(tmp_path, monkeypatch):
+    store = TradingTelemetryStore(tmp_path / "arrival.sqlite")
+    monkeypatch.setattr(store, "_now_ms", lambda: NOW_MS)
+    report = type(
+        "Report",
+        (),
+        {"known_at_ms": 0, "components": [{"provider": "fixture", "known_at_ms": 0}]},
+    )()
+    with store:
+        assert store.record_signal_report(report) == 1
+        (row,) = store.recent_observations(since_ms=NOW_MS)
+    assert row.observed_at_ms == NOW_MS
+    assert row.payload["known_at_ms"] == 0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"since_ms": -1},
+        {"since_ms": True},
+        {"since_ms": 1.5},
+        {"limit": -1},
+        {"limit": True},
+        {"limit": 1.5},
+    ],
+)
+def test_invalid_observation_query_precedes_storage(tmp_path, kwargs):
+    db = tmp_path / "not-created.sqlite"
+    with pytest.raises(ValueError):
+        TradingTelemetryStore(db).recent_observations(**{"since_ms": 0, **kwargs})
+    assert not db.exists()
+
+
+def test_empty_query_and_unspecified_retention_do_not_create_storage(tmp_path):
+    db = tmp_path / "not-created.sqlite"
+    store = TradingTelemetryStore(db)
+    assert store.recent_observations(since_ms=0, limit=0) == []
+    assert store.prune_raw_observations() == 0
+    assert not db.exists()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"before_ms": -1},
+        {"before_ms": True},
+        {"before_ms": 1.5},
+        {"keep_latest": -1},
+        {"keep_latest": True},
+        {"keep_latest": 1.5},
+    ],
+)
+def test_invalid_retention_bounds_never_open_or_delete_storage(tmp_path, kwargs):
+    db = tmp_path / "not-created.sqlite"
+    with pytest.raises(ValueError):
+        TradingTelemetryStore(db).prune_raw_observations(**kwargs)
+    assert not db.exists()
+
+
+def test_retention_is_atomic_and_does_not_commit_caller_transaction(tmp_path):
+    import sqlite3
+
+    with TradingTelemetryStore(tmp_path / "retention.sqlite") as store:
+        for clock in (1, 2, 3):
+            store.record_observation(
+                kind="raw_provider_payload",
+                source="fixture",
+                payload={"clock": clock},
+                observed_at_ms=clock,
+            )
+        conn = store.connect()
+        conn.execute("BEGIN")
+        with pytest.raises(RuntimeError, match="caller-owned"):
+            store.prune_raw_observations(keep_latest=1)
+        assert conn.in_transaction
+        conn.rollback()
+        conn.executescript("""
+            CREATE TRIGGER reject_second_retention BEFORE DELETE ON raw_observations
+            WHEN OLD.observed_at_ms=2
+            BEGIN SELECT RAISE(ABORT, 'fixture retention failure'); END;
+        """)
+        with pytest.raises(sqlite3.IntegrityError, match="fixture retention failure"):
+            store.prune_raw_observations(before_ms=2, keep_latest=1)
+        assert not conn.in_transaction
+        assert [
+            row.observed_at_ms for row in store.recent_observations(since_ms=0)
+        ] == [3, 2, 1]
+
+
+def test_failed_schema_initialization_closes_owned_connection_and_can_retry(
+    tmp_path, monkeypatch
+):
+    import sqlite3
+
+    store = TradingTelemetryStore(tmp_path / "retry.sqlite")
+    captured = []
+    original = sqlite3.connect
+
+    def connect(path):
+        conn = original(path)
+        captured.append(conn)
+        return conn
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", connect)
+        patch.setattr(
+            store,
+            "_init_schema",
+            lambda: (_ for _ in ()).throw(sqlite3.OperationalError("fixture schema")),
+        )
+        with pytest.raises(sqlite3.OperationalError, match="fixture schema"):
+            store.connect()
+    with pytest.raises(sqlite3.ProgrammingError):
+        captured[0].execute("SELECT 1")
+    assert store._conn is None
+    with store:
+        assert store.connect().execute("SELECT 1").fetchone()[0] == 1
+
+
+def test_failed_connection_cleanup_preserves_original_schema_error(
+    tmp_path, monkeypatch
+):
+    import sqlite3
+    from unittest.mock import Mock
+
+    fake = Mock()
+    fake.close.side_effect = sqlite3.Error("fixture close")
+    store = TradingTelemetryStore(tmp_path / "failed.sqlite")
+    monkeypatch.setattr(sqlite3, "connect", lambda _: fake)
+    monkeypatch.setattr(
+        store,
+        "_init_schema",
+        lambda: (_ for _ in ()).throw(sqlite3.OperationalError("fixture schema")),
+    )
+    with pytest.raises(sqlite3.OperationalError, match="fixture schema") as error:
+        store.connect()
+    assert any("fixture close" in note for note in error.value.__notes__)
+    assert store._conn is None
+    fake.close.assert_called_once_with()

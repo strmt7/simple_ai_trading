@@ -6188,3 +6188,46 @@ seven missing argument sections and 13 missing result sections.
 | Source distribution | `1145807c2f5b65837c9a3f7a9809997a36d6a6b9d898dc077c6e8dc64a58f563` |
 | Wheel built from source distribution | `d1e7038cfed3b7331ff689460958cb8dbf4310e59681d1f353305820aba3da40` |
 | Prior-source regression JUnit | `d1371adda520d33502ae685ccbd0e70ad3567291230ce7f54f6930f48d480dc9` |
+
+## Retain exact raw observation clocks and atomic retention bounds
+
+Admit exact nonnegative signed 64-bit observation and report clocks before
+any payload or SQLite write. Missing or zero report clocks use collection
+arrival time. A valid positive source clock retains its exact integer
+identity even above the binary64 exact-integer range; unavailable or
+malformed source clocks use the admitted report clock without modifying
+the original source payload. Optional malformed derived metrics are null.
+Retain nonfinite raw numeric evidence for the existing downstream grade
+qualification rather than converting it into an eligible sample.
+
+Read and retention bounds reject booleans, fractional values and invalid
+ranges. A zero read limit and retention with no bounds do not open or
+create a store. Explicit zero retention still has its established meaning.
+Use one transaction for the complete deletion set, without committing a
+caller-owned transaction. The
+[Python SQLite connection context manager](https://docs.python.org/3/library/sqlite3.html#how-to-use-the-connection-context-manager)
+specifies commit on successful exit and rollback on exceptions; it does
+not close the connection. A failed initial schema setup closes the owned
+connection and clears its reference so that a later open can retry.
+
+## Raw telemetry candidate verification
+
+All 341 selected cases passed in source Python 3.13, locked Python 3.11
+and installed Python 3.14. All 66 measured changed executable application
+lines had coverage. The prior source failed 33 of 35 selected regression
+cases. The source distribution and rebuilt wheel matched 636 application
+modules, including exact installed telemetry code. All 14 publicly
+named telemetry methods now have applicable argument and result sections,
+from eight missing docstrings, five missing argument sections and eight
+missing result sections. The rollback and clock tests used disposable
+SQLite and synthetic reports only; no original population was pruned
+and no live provider or model was called.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `35fdd265cb97bb5789984e5f9cb9575f43eae6b93b6e6a84c8cde03904d9ba35` |
+| Locked JUnit | `f67da66a654665f045d68e046e410c4baa1608d69ce98c46660211ffb5ed53cf` |
+| Installed wheel JUnit | `03c1e2f59fc0324f1866d85a9ea8cbf85417ea71db48d8f1edd9b1bdfc6d27c3` |
+| Source distribution | `6166919e8fb9855b3bffa1dfc71ae2b0eaf3a8d9df7f3990c66c2bd2b625b857` |
+| Wheel built from source distribution | `2c9836baee6649824274cf2ffbddcf1c632177e76fb9ebfbf8a5d872aaf67656` |
+| Prior-source regression JUnit | `386c406e582498c9f2b029eff80667392a6273cb4f1bd62b57bf7668c03dfb86` |

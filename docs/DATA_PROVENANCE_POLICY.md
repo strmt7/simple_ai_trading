@@ -553,6 +553,14 @@ fabricated zero or nonstandard NaN. Missing optional regime confidence
 remains distinguishable from an observed zero.
 [Risk observation verification](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
 
+Raw telemetry preserves the original payload independently of derived
+metrics and exact observation clocks. A source without a valid positive
+clock uses the report collection clock; a malformed explicit report clock
+is rejected before storage. Retention accepts only exact nonnegative
+bounds and commits its complete deletion set or none. This qualification
+does not authorize pruning original evidence.
+[Raw observation verification](review/2026-12-02/runtime-architecture/review.md#retain-exact-raw-observation-clocks-and-atomic-retention-bounds)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

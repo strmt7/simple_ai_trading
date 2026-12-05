@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Exact raw observation clocks](review/2026-12-02/runtime-architecture/review.md#retain-exact-raw-observation-clocks-and-atomic-retention-bounds)
+  preserve integer observation identity, report-clock fallback and raw
+  payloads. Explicit retention bounds are atomic and invalid bounds never
+  start a database operation.
 - [Typed entry-risk evidence](review/2026-12-02/runtime-architecture/review.md#compare-the-same-typed-risk-observations-that-the-decision-retains)
   rejects malformed counts, directions, limits and flags, and writes
   unavailable metrics as null. Valid entry gates and stop-sized risk

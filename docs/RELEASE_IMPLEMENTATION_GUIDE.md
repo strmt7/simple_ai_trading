@@ -168,6 +168,12 @@ confidence through the local risk and paper-replay workflows.
 Do not interpret a local allowed result as venue or economic acceptance.
 [Typed risk candidate verification](review/2026-12-02/runtime-architecture/review.md#typed-entry-risk-candidate-verification)
 
+The telemetry observation contract admits exact nonnegative clocks and
+retention bounds. Repeat malformed-input rejection, source-clock fallback,
+schema-open retry and rollback on a late retention failure using disposable
+SQLite files. Do not run retention against an original evidence population.
+[Raw telemetry candidate verification](review/2026-12-02/runtime-architecture/review.md#raw-telemetry-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and
