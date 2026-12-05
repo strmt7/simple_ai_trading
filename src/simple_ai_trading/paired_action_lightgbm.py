@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
-import json
 import math
 import sys
 from pathlib import Path
@@ -23,6 +22,8 @@ from .array_contract import (
 from .cross_asset_cost_data import SYMBOLS
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
+    _MINIMUM_LIGHTGBM_INT,
+    _MAXIMUM_LIGHTGBM_INT,
     lightgbm_backend_parameters,
 )
 from .json_contract import (
@@ -90,9 +91,18 @@ SEMIVOLATILITY_FEATURES = {
 }
 
 
-def _is_sha256(value: str) -> bool:
-    return len(value) == 64 and all(
-        character in "0123456789abcdef" for character in value
+def _is_sha256(value: object) -> bool:
+    return (
+        type(value) is str
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def _finite_native_number(value: object) -> bool:
+    return (
+        type(value) in (int, float)
+        and -sys.float_info.max <= value <= sys.float_info.max
     )
 
 
@@ -920,38 +930,81 @@ def _model_sha256(model: PairedActionModel) -> str:
 
 
 def _validate_model(model: PairedActionModel, *, reload: bool) -> None:
+    if type(model) is not PairedActionModel or type(model.spec) is not PairedActionSpec:
+        raise ValueError("paired-action model contract is invalid")
+    model.spec.validate()
     if (
         model.schema_version != PAIRED_ACTION_MODEL_SCHEMA_VERSION
         or model.model_family != _MODEL_FAMILY
+        or type(model.treatment_id) is not str
         or not model.treatment_id.strip()
         or model.view_id not in VIEW_IDS
         or model.objective_id not in OBJECTIVE_IDS
+        or type(model.seed) is not int
+        or not _MINIMUM_LIGHTGBM_INT <= model.seed <= _MAXIMUM_LIGHTGBM_INT - 3
+        or any(
+            type(names) is not tuple
+            or any(type(name) is not str or not name for name in names)
+            for names in (
+                model.base_feature_names,
+                model.factor_feature_names,
+                model.feature_names,
+            )
+        )
         or not model.base_feature_names
-        or tuple(model.base_feature_names + model.factor_feature_names)
-        != model.feature_names
+        or model.base_feature_names + model.factor_feature_names != model.feature_names
         or len(set(model.feature_names)) != len(model.feature_names)
         or not _is_sha256(model.source_dataset_sha256)
         or not _is_sha256(model.payoff_dataset_sha256)
         or not _is_sha256(model.design_sha256)
         or not _is_sha256(model.model_sha256)
+        or type(model.backend_kind) is not str
         or model.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
+        or any(
+            type(value) is not str or not value.strip()
+            for value in (
+                model.backend_requested,
+                model.backend_device,
+                model.lightgbm_version,
+            )
+        )
+        or type(model.outer_fold_diagnostics) is not tuple
         or not model.outer_fold_diagnostics
+        or any(type(value) is not dict for value in model.outer_fold_diagnostics)
+        or type(model.final_iterations) is not int
         or not 1 <= model.final_iterations <= model.spec.maximum_boosting_rounds
+        or type(model.final_refit_rows) is not int
         or model.final_refit_rows < 1
+        or type(model.final_factor_lower_bounds) is not tuple
+        or type(model.final_factor_upper_bounds) is not tuple
         or len(model.final_factor_lower_bounds) != len(model.factor_feature_names)
         or len(model.final_factor_upper_bounds) != len(model.factor_feature_names)
-        or not math.isfinite(model.final_target_mean)
+        or any(
+            not _finite_native_number(lower)
+            or not _finite_native_number(upper)
+            or lower > upper
+            for lower, upper in zip(
+                model.final_factor_lower_bounds,
+                model.final_factor_upper_bounds,
+                strict=True,
+            )
+        )
+        or not _finite_native_number(model.final_target_mean)
+        or type(model.model_string) is not str
         or not model.model_string.strip()
-        or not math.isfinite(model.reload_max_abs_prediction_error_bps)
+        or not _finite_native_number(model.reload_max_abs_prediction_error_bps)
         or model.reload_max_abs_prediction_error_bps < 0.0
-        or model.trading_authority
-        or model.execution_claim
-        or model.profitability_claim
-        or model.leverage_applied
-        or _model_sha256(model) != model.model_sha256
+        or model.trading_authority is not False
+        or model.execution_claim is not False
+        or model.profitability_claim is not False
+        or model.leverage_applied is not False
     ):
         raise ValueError("paired-action model contract is invalid")
-    model.spec.validate()
+    try:
+        if _model_sha256(model) != model.model_sha256:
+            raise ValueError("paired-action model contract is invalid")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("paired-action model contract is invalid") from exc
     if reload:
         try:
             booster = lgb.Booster(model_str=model.model_string)
@@ -1332,23 +1385,38 @@ def load_paired_action_model(path: str | Path) -> PairedActionModel:
     source = Path(path)
     if not source.is_file() or source.stat().st_size > _MAX_ARTIFACT_BYTES:
         raise ValueError("paired-action model artifact is missing or oversized")
-    payload = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError("paired-action model artifact must be an object")
-    expected = {field.name for field in fields(PairedActionModel)}
-    if set(payload) != expected or not isinstance(payload.get("spec"), dict):
-        raise ValueError("paired-action model artifact fields drifted")
-    payload["spec"] = PairedActionSpec(**payload["spec"])
-    for name in (
-        "base_feature_names",
-        "factor_feature_names",
-        "feature_names",
-        "final_factor_lower_bounds",
-        "final_factor_upper_bounds",
-        "outer_fold_diagnostics",
-    ):
-        payload[name] = tuple(payload[name])
-    model = PairedActionModel(**payload)
+    try:
+        payload = decode_strict_json(source.read_text(encoding="utf-8"))
+        if (
+            type(payload) is not dict
+            or set(payload) != {field.name for field in fields(PairedActionModel)}
+            or type(payload["spec"]) is not dict
+            or set(payload["spec"])
+            != {field.name for field in fields(PairedActionSpec)}
+        ):
+            raise ValueError("paired-action model artifact fields drifted")
+        payload["spec"] = PairedActionSpec(**payload["spec"])
+        for name in (
+            "base_feature_names",
+            "factor_feature_names",
+            "feature_names",
+            "final_factor_lower_bounds",
+            "final_factor_upper_bounds",
+            "outer_fold_diagnostics",
+        ):
+            if type(payload[name]) is not list:
+                raise ValueError("paired-action model artifact fields drifted")
+            payload[name] = tuple(payload[name])
+        model = PairedActionModel(**payload)
+    except (
+        OSError,
+        UnicodeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        RecursionError,
+    ) as exc:
+        raise ValueError("paired-action model artifact fields drifted") from exc
     _validate_model(model, reload=True)
     return model
 
@@ -1414,13 +1482,6 @@ def fit_isotonic_calibration(
             **provisional.__dict__,
             "calibration_sha256": canonical_json_sha256(_isotonic_payload(provisional)),
         }
-    )
-
-
-def _finite_native_number(value: object) -> bool:
-    return (
-        type(value) in (int, float)
-        and -sys.float_info.max <= value <= sys.float_info.max
     )
 
 

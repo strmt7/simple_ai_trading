@@ -986,6 +986,8 @@ non-finite selected labels and empty eligible populations.
 
 **Unify paired action calibration admission and local artifact reload.** Unify standalone and paired isotonic and quantile validation, enforcing native fit counts, finite ordered blocks, exact chronological bounds and explicit non-authority fields. Strict JSON decoding and exact artifact field admission reject malformed local evidence before the calibration is usable. The ordinary CPU model, OOF and calibration panel retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
 
+**Validate complete native paired action model metadata before loading.** Validate native registered model metadata before any booster reload, including exact seed and count bounds, finite ordered factor bounds, feature names, provenance digests and explicitly false authority fields. Use shared strict JSON decoding and exact nested specification fields. Ordinary synthetic CPU model, OOF and calibration identity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

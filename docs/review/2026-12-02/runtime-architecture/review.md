@@ -11320,3 +11320,24 @@ All 33 changed executable application lines had coverage, and all
 | Source distribution | `522ef19e205e49340e0c252e9fd2ea8e964854a1e21e27248a1556a22fa71c0e` |
 | Wheel built from source distribution | `f4fc6bca6684638945da4c58af2d56504aaf21008dd203b2f5b83577d03e14b5` |
 | Synthetic CPU calibration validation parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
+
+## Validate complete native paired action model metadata before loading
+
+Validate native registered model metadata before any booster reload, including exact seed and count bounds, finite ordered factor bounds, feature names, provenance digests and explicitly false authority fields. Use shared strict JSON decoding and exact nested specification fields. Ordinary synthetic CPU model, OOF and calibration identity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0.
+
+The prior source failed 18 of 20 selected regressions. Source passed
+all 161 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3f34bf8a107ede140b12203b8931c2a34e9dd14cb697aa06d4cd9e399b799842` |
+| Locked base JUnit | `5015205401032295b3092a33abe6335588015e6eea344ee62b40c3a8428ff1b5` |
+| Installed base wheel JUnit | `e0b786ec1cb80f1a0977f9ece59093b0b620868e56e4a01d62d0c63b89dde88b` |
+| Prior-source regression JUnit | `8db274912de741fdf489bb80a10a4b72cd5a316ae98999ef609785a11fcb5f4f` |
+| Source distribution | `6000e8c14a6d18812b4040668eab5c5a46827d63c32082dd1d61870a83c9f6a4` |
+| Wheel built from source distribution | `0b0bcbec22a668729d633c817a04ec539f3f472e053e7c08449a1a73c8d24425` |
+| Synthetic CPU model artifact validation parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |

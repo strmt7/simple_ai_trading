@@ -16,6 +16,9 @@ from simple_ai_trading.paired_action_lightgbm import (
     SIGNED_FEATURES,
     OuterFold,
     PairedActionPanel,
+    PairedActionModel,
+    PAIRED_ACTION_MODEL_SCHEMA_VERSION,
+    _validate_model,
     PairedActionSpec,
     _row_mask,
     action_conditioned_feature_names,
@@ -264,6 +267,103 @@ def _fold(
         outer_start_ms=int(panel.timestamps_ms[outer.start or 0]),
         outer_end_ms=int(panel.timestamps_ms[(outer.stop or panel.timestamps) - 1] + 2 * HOUR_MS),
     )
+
+
+def _synthetic_model_metadata() -> PairedActionModel:
+    model = PairedActionModel(
+        schema_version=PAIRED_ACTION_MODEL_SCHEMA_VERSION,
+        model_family="shared_paired_action_distributional_lightgbm",
+        treatment_id="synthetic",
+        view_id="raw_stress_payoff",
+        objective_id="conditional_mean",
+        seed=5601,
+        base_feature_names=("base",),
+        factor_feature_names=("factor",),
+        feature_names=("base", "factor"),
+        source_dataset_sha256="a" * 64,
+        payoff_dataset_sha256="b" * 64,
+        design_sha256="c" * 64,
+        spec=PairedActionSpec(),
+        backend_requested="cpu",
+        backend_kind="cpu",
+        backend_device="cpu",
+        lightgbm_version="synthetic",
+        outer_fold_diagnostics=({"fold_id": "synthetic"},),
+        final_iterations=10,
+        final_refit_rows=100,
+        final_factor_lower_bounds=(0.0,),
+        final_factor_upper_bounds=(1.0,),
+        final_target_mean=0.0,
+        model_string="synthetic metadata only",
+        reload_max_abs_prediction_error_bps=0.0,
+        model_sha256="",
+    )
+    return _with_model_digest(model)
+
+
+def _with_model_digest(model):
+    payload = model.asdict()
+    payload.pop("model_sha256")
+    return replace(model, model_sha256=canonical_json_sha256(payload))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("seed", True),
+        ("seed", 2**31),
+        ("final_iterations", 10.0),
+        ("final_refit_rows", True),
+        ("final_factor_lower_bounds", (2.0,)),
+        ("final_factor_upper_bounds", (False,)),
+        ("final_target_mean", False),
+        ("reload_max_abs_prediction_error_bps", False),
+        ("trading_authority", 0),
+        ("execution_claim", 0),
+        ("profitability_claim", 0),
+        ("leverage_applied", 0),
+        ("backend_device", ""),
+    ],
+)
+def test_paired_model_metadata_rejects_non_native_fields(field, value) -> None:
+    model = _synthetic_model_metadata()
+    _validate_model(model, reload=False)
+    invalid = _with_model_digest(replace(model, **{field: value}))
+    with pytest.raises(ValueError, match="paired-action model contract"):
+        _validate_model(invalid, reload=False)
+
+
+def test_paired_model_metadata_rejects_invalid_digest_and_spec() -> None:
+    model = _synthetic_model_metadata()
+    with pytest.raises(ValueError, match="model contract"):
+        _validate_model(replace(model, model_sha256="0" * 64), reload=False)
+    with pytest.raises(ValueError, match="model contract"):
+        _validate_model(replace(model, spec=None), reload=False)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"spec": {}},
+        {"spec": None},
+        {"feature_names": "base"},
+        {"final_factor_lower_bounds": 0},
+        {"unknown": None},
+    ],
+)
+def test_paired_model_loader_rejects_malformed_payloads(change, tmp_path) -> None:
+    model = _synthetic_model_metadata()
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(model.asdict() | change), encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact fields drifted"):
+        load_paired_action_model(path)
+
+
+def test_paired_model_loader_normalizes_invalid_json(tmp_path) -> None:
+    path = tmp_path / "invalid.json"
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="artifact fields drifted"):
+        load_paired_action_model(path)
 
 
 def test_paired_action_model_rolls_refits_and_reloads(tmp_path: Path) -> None:
