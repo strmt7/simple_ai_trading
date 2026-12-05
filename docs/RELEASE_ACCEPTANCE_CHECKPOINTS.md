@@ -665,7 +665,7 @@ maintained public function checks and exact non-docstring AST parity.
 **Preserve exact funding label clocks and price vectors.** Shared exact millisecond and float64 vector admission rejects masked, nonnative and lossily representable inputs before constructing label state. Native integer clocks and finite real prices retain their exact supplied values; provenance remains canonical.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-exact-funding-label-clocks-and-price-vectors)
 
-**Reuse immutable exact funding payment prefixes.** A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic benchmark of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
+**Reuse immutable exact funding payment prefixes.** A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic software-only timing comparison of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-immutable-exact-funding-payment-prefixes)
 
 **Document exact cash and second-level source interfaces.** Document eleven named public interfaces in funding settlement, stateful cash labels and second flow evidence without executable AST changes. The maintained contract covers 329 interfaces in 44 modules.
@@ -688,3 +688,9 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Retain explicit venue isolation with neutral JSON dependencies.** The two exact source architecture assertions now admit only the reviewed JSON helper edges and continue to forbid local venue, account and model imports inside the neutral helper. The helper is constrained to its three standard-library imports; the explicit Polymarket graph requires its empty local dependency set. Source-only CLI/native manifest evidence passed in source. The first installed attempt included that source-only test and failed because the native and project files are intentionally absent from the wheel. The supported locked and wheel selections exclude only that one source-only case, not either guard. The package source projection is identical to the preceding qualified candidate, so reuse its exact archived distribution after verifying every projected blob.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#retain-explicit-venue-isolation-with-neutral-json-dependencies)
+
+**Preserve strict provenance wording for software timing comparisons.**
+Distinguish synthetic software-only timing from financial evidence.
+Keep the existing provenance audit unchanged and require it before
+each candidate publication.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-strict-provenance-wording-for-software-timing-comparisons)

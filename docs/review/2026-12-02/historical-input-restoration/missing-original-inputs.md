@@ -1517,3 +1517,33 @@ and static jobs passed; Windows failed the first architecture guard.
 | Combined JUnit | `1e44bbb463064329c7d3c7021ea1f175196c8a6e64364e9fa292521e9226ca7b` |
 | Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled regression receipt | `1bcf8c0ddff1897bd98bb54123e78779d5ccd9411568b13f3fcaea1bfef7c830` |
+
+## CPU verification after exact funding and stateful source admission
+
+Source Python 3.13 at
+`41ec067a5a4d4aee5d7ffad4c76455261b0fb9bd`
+completed 16,240 cases across 1,032 selected paths and ten groups:
+16,151 passed, 80 skipped, nine failed and zero errors. All eight
+original failed-case identities are retained. Both additional
+venue-isolation failures from the preceding checkpoint passed.
+One documentation provenance assertion failed:
+`test_tracked_repo_does_not_publish_synthetic_financial_evidence`.
+Four software timing descriptions used reserved wording; correct
+the wording without weakening the audit or claiming financial evidence.
+No historical input was substituted.
+
+Hosted Linux at `b6fbcebc` passed 16,166 tests, skipped 99, failed
+the original eight and both since-corrected architecture assertions,
+and reported zero errors and 100% changed-line coverage (16 lines).
+The corrected `41ec067a` native Windows, locked wheel and static jobs
+passed. The corrected hosted Linux job was still running.
+
+[Previous hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47556368803/job/145787410962)
+· [Corrected native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47559423435/job/145796992726)
+· [Corrected locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47559423435/job/145796993037)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `9c1b6382c43ebfdfda57e5e7fea3f660e5caa690c6c3600bb550fb7c7ac00a99` |
+| Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled regression receipt | `42e8a1708dc11681472592f3052e844cf97cb97dce5eac16a9c4454c3d1064fa` |

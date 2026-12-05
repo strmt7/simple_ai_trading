@@ -10382,7 +10382,7 @@ All 41 changed executable application lines had coverage, and all
 
 ## Reuse immutable exact funding payment prefixes
 
-A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic benchmark of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
+A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic software-only timing comparison of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
 
 The prior source failed 1 of 1 selected regressions. Source passed
 all 179 selected cases;
@@ -10543,3 +10543,39 @@ Only architecture tests changed; no application executable lines changed. All
 | Wheel built from source distribution | `c4418e1ff26d9953bd7d478c9c4d9575d949adf7abc894d0cee9a11a83a12c67` |
 | Initial installed source-only test JUnit | `8631fc8ef6b8de98ce6c2c8613c7718a1df6573a3cc1ef84ac0de2cec3afaab1` |
 | Exact package source projection | `4163db6e40d18835be91debed2557d0a598d9b1cc887dd19db0895d135a0aa66` |
+
+## Exact static source inventory after stateful funding admission
+
+Locked Python 3.11.18 compiled all 2,262 tracked Python files containing
+1,123,175 lines on `41ec067a5a4d4aee5d7ffad4c76455261b0fb9bd`.
+The application dependency inventory identifies 639 modules and
+2,588 direct local edges, no unresolved targets and no cycle.
+The public interface inventory contains 5,079 named functions and
+direct methods: 2,809 missing docstrings, 2,453 missing Args
+sections and 3,603 missing annotated result sections. The maintained
+test covers 347 interfaces across 48 scoped modules; the overall
+inventory still records substantial documentation debt.
+
+The exact same revision completed 16,240 local CPU cases with
+16,151 passing, 80 skipped, the eight historical failures,
+one documentation provenance wording regression and zero errors.
+Both neutral JSON isolation assertions now pass, and the hosted
+native Windows and wheel smoke passed. Retain the earlier evidence;
+correct the wording and repeat the release checkpoint.
+No missing historical input was substituted.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `1cacdf1c495ef9dcb06694480905b544220ceee910e693b606025d9f5cfd538f` |
+| Local import inventory | `cc0588accb4aa3795ba62645be1676db1a8605087ddcef2154e504b81a716c65` |
+| Public API documentation inventory | `937747f4739d3837aebcacbd3fa307498b3d45098e6dba3a05628ce37eb0717e` |
+
+## Preserve strict provenance wording for software timing comparisons
+
+The preceding complete CPU run exposed four repository-facing
+descriptions that used reserved generated-evidence wording. The
+measurements were isolated synthetic software timing comparisons,
+not financial evidence. Correct those descriptions without changing
+any test, historical population, timing value, digest or provenance
+rule. The whole-repository provenance audit is now part of each
+candidate publication preflight.

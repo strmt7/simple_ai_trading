@@ -34,6 +34,11 @@ uv run --locked --group test python -m ruff check src/simple_ai_trading/threshol
 uv run --locked --group test python -m ruff format --check src/simple_ai_trading/threshold_counts.py
 ```
 
+Before publishing any code or documentation change, run the whole-repository
+provenance audit with `uv run --locked --group test python tools/audit_data_provenance.py`.
+Describe synthetic software-only measurements explicitly without presenting them
+as financial evidence. The audit must pass even for documentation-only commits.
+
 Run focused tests during iteration and the affected domain at a behavior
 checkpoint. After installing dependencies in a fresh clone, run
 `uv run --no-sync python -m tools.prepare_test_history` before the historical
