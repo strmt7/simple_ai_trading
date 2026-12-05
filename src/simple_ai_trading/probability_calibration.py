@@ -131,31 +131,43 @@ def fit_platt_scaling(
     values = _clipped_probabilities(probabilities, label)
     outcomes = _real_calibration_array(labels, label, allow_bool=True)
     observation_weights = (
-        np.ones_like(outcomes)
+        None
         if sample_weights is None
         else _real_calibration_array(sample_weights, label).copy()
     )
     if (
         values.shape != outcomes.shape
-        or observation_weights.shape != outcomes.shape
         or values.ndim != 1
         or not np.all(np.isin(labels, (0, 1)))
-        or np.any(observation_weights <= 0.0)
+        or (
+            observation_weights is not None
+            and (
+                observation_weights.shape != outcomes.shape
+                or np.any(observation_weights <= 0.0)
+            )
+        )
     ):
         raise ValueError(label)
     if min(int(np.sum(outcomes == 0.0)), int(np.sum(outcomes == 1.0))) < 2:
         raise ValueError("probability calibration requires both outcomes")
-    observation_weights = _normalize_calibration_weights(observation_weights)
+    if observation_weights is not None:
+        observation_weights = _normalize_calibration_weights(observation_weights)
     logits = np.log(values / (1.0 - values))
     slope = 1.0
     base_rate = float(
         np.clip(
-            np.average(outcomes, weights=observation_weights),
+            np.mean(outcomes)
+            if observation_weights is None
+            else np.average(outcomes, weights=observation_weights),
             1e-6,
             1.0 - 1e-6,
         )
     )
-    mean_logit = float(np.average(logits, weights=observation_weights))
+    mean_logit = float(
+        np.mean(logits)
+        if observation_weights is None
+        else np.average(logits, weights=observation_weights)
+    )
     intercept = float(
         np.clip(
             math.log(base_rate / (1.0 - base_rate)) - mean_logit,
@@ -168,11 +180,11 @@ def fit_platt_scaling(
 
     def objective(candidate_slope: float, candidate_intercept: float) -> float:
         linear = candidate_slope * logits + candidate_intercept
+        losses = np.logaddexp(0.0, linear) - outcomes * linear
+        if observation_weights is not None:
+            losses = observation_weights * losses
         return float(
-            np.sum(
-                observation_weights
-                * (np.logaddexp(0.0, linear) - outcomes * linear)
-            )
+            np.sum(losses)
             + 0.5 * regularization * (candidate_slope - 1.0) ** 2
             + 0.5 * intercept_regularization * candidate_intercept**2
         )
@@ -180,8 +192,11 @@ def fit_platt_scaling(
     for _ in range(100):
         linear = slope * logits + intercept
         fitted = np.exp(-np.logaddexp(0.0, -linear))
-        residual = observation_weights * (fitted - outcomes)
-        weights = observation_weights * np.maximum(fitted * (1.0 - fitted), 1e-8)
+        residual = fitted - outcomes
+        weights = np.maximum(fitted * (1.0 - fitted), 1e-8)
+        if observation_weights is not None:
+            residual = observation_weights * residual
+            weights = observation_weights * weights
         gradient = np.asarray(
             [
                 np.sum(residual * logits) + regularization * (slope - 1.0),

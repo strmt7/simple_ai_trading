@@ -144,3 +144,33 @@ def test_platt_weight_normalization_rejects_unrepresentable_relative_support():
                 np.array([0, 0, 1, 1]),
                 np.array([1e-320, 1e308, 1e308, 1e308]),
             )
+
+
+def test_microstructure_model_reuses_exact_unweighted_calibration_contract():
+    from simple_ai_trading.microstructure_model import (
+        _apply_platt_scaling,
+        _fit_platt_scaling,
+    )
+
+    probabilities = np.array([0.0, 0.1, 0.3, 0.45, 0.6, 0.8, 0.9, 1.0])
+    labels = np.array([0, 1, 0, 0, 1, 0, 1, 1])
+    expected = fit_platt_scaling(probabilities, labels)
+    assert _fit_platt_scaling(probabilities, labels) == expected
+    np.testing.assert_array_equal(
+        _apply_platt_scaling(probabilities, expected),
+        apply_platt_scaling(probabilities, expected),
+    )
+    with pytest.raises(ValueError, match="arrays are inconsistent"):
+        _fit_platt_scaling(np.array([-0.1, 0.3, 0.7, 0.8]), np.array([0, 0, 1, 1]))
+    assert _fit_platt_scaling is fit_platt_scaling
+    assert _apply_platt_scaling is apply_platt_scaling
+
+
+def test_platt_unweighted_path_matches_explicit_unit_weight_fit():
+    rng = np.random.default_rng(21)
+    for rows in (4, 8, 101, 1000):
+        probabilities = rng.uniform(0, 1, rows)
+        labels = np.arange(rows) % 2
+        assert fit_platt_scaling(probabilities, labels) == fit_platt_scaling(
+            probabilities, labels, np.ones(rows)
+        )

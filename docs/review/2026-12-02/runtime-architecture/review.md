@@ -9793,3 +9793,24 @@ All 16 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `b6bae34c8acaed8b8c72de2a355a2610f8475f5439c274fd50ad84ae71cb0d6f` |
 | Source distribution | `6b71cf57f3973524a3fc0ac4f859bb24b0f08911da846ecfa584ac1fcd54c186` |
 | Wheel built from source distribution | `0acd59a8139a658c687e3afae69f9938a1e525bca5ee218a2ccc44c3f830228b` |
+
+## Share the deterministic unweighted Platt calibration solver
+
+Replace the duplicated private microstructure model calibration functions with the shared implementations. The unweighted path avoids unit-weight allocation and preserves the original operation order. Across 28 synthetic populations the original and new outputs had the exact same digest afc910accdc388d81d1343d006c7546d152c3c2099b4487a074c605dee1735ab. At 10,000 elements, traced peak allocation fell from 962,607 to 882,549 bytes and median runtime from 9.440 to 8.925 ms; at 64 elements allocation fell from 8,730 to 8,061 bytes and median from 2.684 to 1.421 ms. Separate-process timings are directional, not an interleaved benchmark.
+
+The prior source failed 1 of 2 selected regressions. Source passed
+all 391 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 329 supported cases without failures, skips or errors.
+All 12 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `11da6ef7b6d8ed25e773af63fe48860ba3eedd96e9ce453f15796507a8c65ed7` |
+| Locked base JUnit | `e3a6e759017e33e4770f54257360cc673eac4961838806426087b1c7fe4371f5` |
+| Installed base wheel JUnit | `70cffd8fafcc52448337751e22be232b95922e4af4298ea3953b8c0f2b57f994` |
+| Prior-source regression JUnit | `8f82ba26531f260220060aca3b06b99972fddb80e5f130ebc61161eeddc23610` |
+| Source distribution | `049f6051fbc0d61c56efdea2af8729db8c6a2d605ffc74c3074ae54fbc3c4503` |
+| Wheel built from source distribution | `6078b28f4268d40f7988a9e3cb3fbb5360fd1ce863e9e621210975c002295291` |
+| Exact result and local cost comparison | `f3927bda09273e1b601354497c6b31f920c2ab271253a8a1f325709f18b001b6` |
