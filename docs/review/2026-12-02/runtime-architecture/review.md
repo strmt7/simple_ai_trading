@@ -8346,3 +8346,27 @@ All 2 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `44e4d980c2483850841651e8d6a469732c04e35ce5dce747c4ba0a25620534fa` |
 | Source distribution | `4547473b45acefbbd6d55a6740396c5ad0e3bd1e5a1e77ec5a1f45b85f19cd6b` |
 | Wheel built from source distribution | `850b75ff1923f9a2b8d795a6d69b1dde4d24d92ea4c563261a39c056bcf03cd8` |
+
+## Qualify and reuse retained prequential fold policy thresholds
+
+The fold policy is admitted once as an actual JSON mapping with
+finite real edge, probability and selection utility. Edge and probability
+must remain within their declared bounds. The attachment verifier
+reuses the already qualified threshold pair for each retained prediction
+row, rather than converting the same report scalar values repeatedly.
+The existing per-row policy equality and non-overlap checks remain.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+all 466 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 466 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `7bafeb92042a4b7749fd8646e8d885b8c08bfabaabf22038ced98c48c60730ad` |
+| Locked base JUnit | `3751b5298533e6e7cc3aba1e923ff7e477801025fdb8fffb421510bed174202f` |
+| Installed base wheel JUnit | `c0b0e5618c725457dc428fefb3c0dc8d805f37ad89abeb8967223694acf8d290` |
+| Prior-source regression JUnit | `6f3cd05ee99d55421f419a6ae94455a05d2671e6383f3a21238c3c133e56f0c4` |
+| Source distribution | `16daf647d8e2dd1f026accb112faeb619454eb6c172a9d62fb31f0cc4306615d` |
+| Wheel built from source distribution | `943cb69bf8baabb018ce66bc1431f6c3bca4e58c4c70561196ab42d3adeb6367` |

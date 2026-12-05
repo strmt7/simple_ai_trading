@@ -787,6 +787,10 @@ Prequential aggregate gates and non-overlap suppression counts
 require exact integer identity and finite real metric evidence.
 Repeat typed scalar regressions while preserving the locked tolerances.
 
+Retained prequential fold policies require actual finite real values
+within the threshold domains. Repeat malformed policy records and
+valid boundary checks before row-wise attachment verification.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

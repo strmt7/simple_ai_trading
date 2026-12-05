@@ -598,6 +598,28 @@ def test_prequential_evaluation_persists_truthful_no_order_evidence(
                 chart_path=chart,
             )
 
+    for key in (
+        "minimum_predicted_edge_bps",
+        "minimum_profitable_probability",
+        "selection_utility_bps",
+    ):
+        changed = json.loads(original_report)
+        policy = changed["folds"][0]["policy"]
+        policy[key] = str(policy[key])
+        report_path.write_text(
+            json.dumps(changed, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        with pytest.raises(ValueError, match="fold policy"):
+            attach_verified_prequential_evidence(
+                artifact,
+                dataset,
+                report_path=report_path,
+                predictions_path=predictions,
+                chart_path=chart,
+            )
+
     changed = json.loads(original_report)
     changed["config"].pop("max_folds")
     report_path.write_text(
@@ -873,3 +895,37 @@ def test_retained_scalar_record_comparison_preserves_exact_types_and_real_tolera
     prequential._assert_record_matches({"value": 1}, {"value": 1.0}, label="receipt")
     with pytest.raises(ValueError, match="receipt"):
         prequential._assert_record_matches({}, expected, label="receipt")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("minimum_predicted_edge_bps", -0.1),
+        ("minimum_predicted_edge_bps", True),
+        ("minimum_predicted_edge_bps", np.inf),
+        ("minimum_profitable_probability", 1.1),
+        ("minimum_profitable_probability", -0.1),
+        ("minimum_profitable_probability", "0.5"),
+        ("selection_utility_bps", None),
+        ("selection_utility_bps", 10**400),
+    ],
+)
+def test_retained_policy_admits_only_finite_real_thresholds(field, value):
+    policy = {
+        "minimum_predicted_edge_bps": 1.0,
+        "minimum_profitable_probability": 0.5,
+        "selection_utility_bps": 2.0,
+    }
+    with pytest.raises(ValueError, match="fold policy"):
+        prequential._retained_policy_thresholds(policy | {field: value})
+
+
+def test_retained_policy_thresholds_accept_valid_boundaries_and_require_record():
+    policy = {
+        "minimum_predicted_edge_bps": 0,
+        "minimum_profitable_probability": 1,
+        "selection_utility_bps": -1,
+    }
+    assert prequential._retained_policy_thresholds(policy) == (0.0, 1.0)
+    with pytest.raises(ValueError, match="missing its policy"):
+        prequential._retained_policy_thresholds(None)

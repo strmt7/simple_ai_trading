@@ -1744,6 +1744,32 @@ def _csv_bool(value: object, label: str) -> bool:
     raise ValueError(f"prequential predictions contain invalid {label}")
 
 
+def _finite_report_number(value: object, label: str) -> float:
+    if type(value) not in (int, float):
+        raise ValueError(f"prequential report {label} is not a real number")
+    try:
+        observed = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"prequential report {label} is not finite") from exc
+    if not math.isfinite(observed):
+        raise ValueError(f"prequential report {label} is not finite")
+    return observed
+
+
+def _retained_policy_thresholds(policy: object) -> tuple[float, float]:
+    label = "fold policy"
+    if not isinstance(policy, Mapping):
+        raise ValueError("prequential report fold is missing its policy")
+    edge = _finite_report_number(policy.get("minimum_predicted_edge_bps"), label)
+    probability = _finite_report_number(
+        policy.get("minimum_profitable_probability"), label
+    )
+    _finite_report_number(policy.get("selection_utility_bps"), label)
+    if edge < 0.0 or not 0.0 <= probability <= 1.0:
+        raise ValueError("prequential report fold policy thresholds are invalid")
+    return edge, probability
+
+
 def _assert_record_matches(
     actual: object,
     expected: Mapping[str, object],
@@ -1759,18 +1785,7 @@ def _assert_record_matches(
             raise ValueError(f"prequential report {label} is missing {key}")
         actual_value = actual[key]
         if isinstance(expected_value, float):
-            if type(actual_value) not in (int, float):
-                raise ValueError(
-                    f"prequential report {label}.{key} is not a real number"
-                )
-            try:
-                observed = float(actual_value)
-            except OverflowError as exc:
-                raise ValueError(
-                    f"prequential report {label}.{key} is not finite"
-                ) from exc
-            if not math.isfinite(observed):
-                raise ValueError(f"prequential report {label}.{key} is not finite")
+            observed = _finite_report_number(actual_value, f"{label}.{key}")
             if not math.isclose(
                 observed,
                 expected_value,
@@ -1927,6 +1942,7 @@ def attach_verified_prequential_evidence(
     if not isinstance(raw_folds, list) or len(raw_folds) != planned_folds:
         raise ValueError("prequential report fold evidence is incomplete")
     folds: list[Mapping[str, object]] = []
+    fold_thresholds: list[tuple[float, float]] = []
     prior_end = int(artifact.split.selection_start_ms)
     fold_models: list[dict[str, object]] = []
     for expected_fold, (raw_fold, expected_plan) in enumerate(
@@ -1961,9 +1977,7 @@ def attach_verified_prequential_evidence(
         )
         if raw_fold["evaluation_rows"] != expected_fold_rows:
             raise ValueError("prequential report fold row count drifted")
-        policy = raw_fold.get("policy")
-        if not isinstance(policy, Mapping):
-            raise ValueError("prequential report fold is missing its policy")
+        fold_thresholds.append(_retained_policy_thresholds(raw_fold.get("policy")))
         folds.append(raw_fold)
         fold_models.append({"fold": expected_fold, "model_sha256": model_sha})
         prior_end = end_ms
@@ -2058,7 +2072,7 @@ def attach_verified_prequential_evidence(
             probability_threshold = _finite_csv_float(
                 row["minimum_profitable_probability"], "probability threshold"
             )
-            policy = fold["policy"]
+            policy_edge, policy_probability = fold_thresholds[fold_cursor]
             if (
                 not 0.0 <= long_prob <= 1.0
                 or not 0.0 <= short_prob <= 1.0
@@ -2066,13 +2080,13 @@ def attach_verified_prequential_evidence(
                 or not 0.0 <= probability_threshold <= 1.0
                 or not math.isclose(
                     edge_threshold,
-                    float(policy["minimum_predicted_edge_bps"]),
+                    policy_edge,
                     rel_tol=0.0,
                     abs_tol=1e-12,
                 )
                 or not math.isclose(
                     probability_threshold,
-                    float(policy["minimum_profitable_probability"]),
+                    policy_probability,
                     rel_tol=0.0,
                     abs_tol=1e-12,
                 )
