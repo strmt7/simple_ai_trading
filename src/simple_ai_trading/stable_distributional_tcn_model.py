@@ -148,10 +148,12 @@ def wavebound_pinball_loss(
         ValueError: Epsilon or input tensor dimensions are invalid.
     """
 
-    if epsilon < 0.0:
-        raise ValueError("WaveBound epsilon must be nonnegative")
+    if type(epsilon) not in (int, float) or not 0 <= epsilon < float("inf"):
+        raise ValueError("WaveBound epsilon must be finite and nonnegative")
     source = pinball_components(source_predictions, targets)
     target = pinball_components(target_predictions, targets).detach()
+    if epsilon > torch.finfo(source.dtype).max:
+        raise ValueError("WaveBound epsilon is outside the loss dtype")
     bounded = torch.abs(source - target + epsilon) + target - epsilon
     return bounded.mean(), source.mean(), target.mean()
 
@@ -174,12 +176,76 @@ def update_ema_target(
         ValueError: Decay is outside the admitted range or parameter counts
             differ.
     """
-    if not 0.0 <= decay < 1.0:
+    if type(decay) not in (int, float) or not 0.0 <= decay < 1.0:
         raise ValueError("EMA decay must be in [0, 1)")
+    if (
+        not isinstance(target, DistributionalTCN)
+        or not isinstance(source, DistributionalTCN)
+        or target is source
+    ):
+        raise ValueError("EMA requires distinct compatible models")
+    target_parameters = tuple(target.parameters())
+    source_parameters = tuple(source.parameters())
+    if len(target_parameters) != len(source_parameters) or any(
+        target_value is source_value
+        or target_value.shape != source_value.shape
+        or target_value.dtype != source_value.dtype
+        or target_value.device != source_value.device
+        for target_value, source_value in zip(
+            target_parameters, source_parameters, strict=True
+        )
+    ):
+        raise ValueError("EMA parameter contracts differ")
     for target_value, source_value in zip(
-        target.parameters(), source.parameters(), strict=True
+        target_parameters, source_parameters, strict=True
     ):
         target_value.mul_(decay).add_(source_value, alpha=1.0 - decay)
+
+
+def _standardized_peer_values(
+    peer_values: Sequence[torch.Tensor],
+    *,
+    epsilon: float,
+    label: str,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    if not isinstance(peer_values, Sequence) or len(peer_values) != len(SEEDS):
+        raise ValueError(label)
+    peers = tuple(peer_values)
+    if any(
+        not isinstance(values, torch.Tensor)
+        or values.ndim != 3
+        or not values.is_floating_point()
+        for values in peers
+    ):
+        raise ValueError(label)
+    shape = peers[0].shape
+    dtype = peers[0].dtype
+    device = peers[0].device
+    limits = torch.finfo(dtype)
+    if (
+        min(shape) <= 0
+        or shape[1] != len(HORIZONS)
+        or any(
+            values.shape != shape or values.dtype != dtype or values.device != device
+            for values in peers
+        )
+        or type(epsilon) not in (int, float)
+        or not limits.tiny * limits.eps <= epsilon <= limits.max
+    ):
+        raise ValueError(label)
+    standardized: list[torch.Tensor] = []
+    for values in peers:
+        center = values.mean(dim=(0, 2), keepdim=True)
+        variance = ((values - center) ** 2).mean(dim=(0, 2), keepdim=True)
+        standardized.append((values - center) / torch.sqrt(variance + epsilon))
+    pair_horizon: list[torch.Tensor] = []
+    for left in range(len(standardized)):
+        for right in range(left + 1, len(standardized)):
+            pair_horizon.append(
+                0.5 * ((standardized[left] - standardized[right]) ** 2).mean(dim=(0, 2))
+            )
+    matrix = torch.stack(pair_horizon)
+    return matrix.mean(), matrix
 
 
 def standardized_median_consistency(
@@ -201,29 +267,24 @@ def standardized_median_consistency(
         ValueError: Peer count, epsilon or tensor shapes are invalid.
     """
 
-    if len(peer_predictions) != len(SEEDS):
-        raise ValueError("Round 46 consistency requires exactly three peers")
-    if epsilon <= 0.0:
-        raise ValueError("Consistency epsilon must be positive")
-    shape = peer_predictions[0].shape
-    if len(shape) != 4 or shape[1] != len(HORIZONS) or shape[2] != len(QUANTILES):
-        raise ValueError("Round 46 peer prediction dimensions are invalid")
-    standardized: list[torch.Tensor] = []
-    for predictions in peer_predictions:
-        if predictions.shape != shape:
-            raise ValueError("Round 46 peer prediction shapes differ")
-        median = predictions[:, :, 2, :]
-        center = median.mean(dim=(0, 2), keepdim=True)
-        variance = ((median - center) ** 2).mean(dim=(0, 2), keepdim=True)
-        standardized.append((median - center) / torch.sqrt(variance + epsilon))
-    pair_horizon: list[torch.Tensor] = []
-    for left in range(len(standardized)):
-        for right in range(left + 1, len(standardized)):
-            pair_horizon.append(
-                0.5 * ((standardized[left] - standardized[right]) ** 2).mean(dim=(0, 2))
-            )
-    matrix = torch.stack(pair_horizon)
-    return matrix.mean(), matrix
+    label = "Round 46 peer prediction contract is invalid"
+    if not isinstance(peer_predictions, Sequence) or len(peer_predictions) != len(
+        SEEDS
+    ):
+        raise ValueError(label)
+    peers = tuple(peer_predictions)
+    if any(
+        not isinstance(predictions, torch.Tensor)
+        or predictions.ndim != 4
+        or predictions.shape[1:3] != (len(HORIZONS), len(QUANTILES))
+        for predictions in peers
+    ):
+        raise ValueError(label)
+    return _standardized_peer_values(
+        tuple(predictions[:, :, 2, :] for predictions in peers),
+        epsilon=epsilon,
+        label=label,
+    )
 
 
 def _fallback_messages(messages: Sequence[str]) -> list[str]:

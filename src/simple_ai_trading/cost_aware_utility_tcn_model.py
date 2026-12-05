@@ -41,7 +41,10 @@ from .distributional_tcn_model import (
     fit_target_scaler,
     role_mask,
 )
-from .stable_distributional_tcn_model import pinball_components
+from .stable_distributional_tcn_model import (
+    _standardized_peer_values,
+    pinball_components,
+)
 
 
 ROUND = 47
@@ -460,24 +463,11 @@ def _standardized_peer_consistency(
     *,
     epsilon: float = 1e-6,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    if len(peer_values) != len(SEEDS):
-        raise ValueError("Round 47 consistency requires three peers")
-    standardized: list[torch.Tensor] = []
-    shape = peer_values[0].shape
-    for values in peer_values:
-        if values.shape != shape or values.ndim != 3:
-            raise ValueError("Round 47 peer consistency shapes differ")
-        center = values.mean(dim=(0, 2), keepdim=True)
-        variance = ((values - center) ** 2).mean(dim=(0, 2), keepdim=True)
-        standardized.append((values - center) / torch.sqrt(variance + epsilon))
-    rows: list[torch.Tensor] = []
-    for left in range(len(standardized)):
-        for right in range(left + 1, len(standardized)):
-            rows.append(
-                0.5 * ((standardized[left] - standardized[right]) ** 2).mean(dim=(0, 2))
-            )
-    matrix = torch.stack(rows)
-    return matrix.mean(), matrix
+    return _standardized_peer_values(
+        peer_values,
+        epsilon=epsilon,
+        label="Round 47 peer consistency contract is invalid",
+    )
 
 
 def multitask_objective(

@@ -753,3 +753,6 @@ probe on the intended GPU host when available.
 
 **Share the monotone five-quantile model head.** Use one ordered softplus-width quantile construction across base, joint, utility and sequential model families without changing registered shapes or quantile levels. Four ordinary synthetic CPU model state, output and gradient populations match exact digest b936f1a7c704c8f514d06603d96be13b15670427ee31dff418060ac26aadc934. The added regression verifies the shared construction and exact gradients.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-monotone-five-quantile-model-head)
+
+**Share exact peer consistency and validate EMA updates.** Use one standardized peer consistency calculation across stable and utility families, enforce actual aligned floating tensor metadata and finite native epsilon, and validate every distinct EMA parameter pair before mutation. Preserve the successful update law and reject malformed WaveBound epsilon. Ordinary CPU peer components, gradients, bounded losses and EMA state match digest c05fc55354edd70b4435cec7defcdca8d1d1b9236ec623e7f5915638ff612834.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-peer-consistency-and-validate-ema-updates)

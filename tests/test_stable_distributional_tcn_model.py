@@ -133,3 +133,83 @@ def test_mechanism_gate_enforces_stability_and_validation_limits() -> None:
     assert (
         "median_early_stop_pinball_degraded_more_than_two_percent" in failed["reasons"]
     )
+
+
+def test_shared_peer_consistency_preserves_components_and_rejects_malformed_peers():
+    from simple_ai_trading.cost_aware_utility_tcn_model import (
+        _standardized_peer_consistency,
+    )
+
+    generator = torch.Generator().manual_seed(46)
+    peers = tuple(
+        torch.randn(
+            2, len(HORIZONS), len(QUANTILES), 7, generator=generator, requires_grad=True
+        )
+        for _ in range(3)
+    )
+    stable, matrix = standardized_median_consistency(peers)
+    utility, utility_matrix = _standardized_peer_consistency(
+        tuple(p[:, :, 2, :] for p in peers)
+    )
+    assert torch.equal(stable, utility)
+    assert torch.equal(matrix, utility_matrix)
+    for left, right in zip(
+        torch.autograd.grad(stable, peers),
+        torch.autograd.grad(utility, peers),
+        strict=True,
+    ):
+        assert torch.equal(left, right)
+    for invalid in (
+        iter(peers),
+        peers[:2],
+        (peers[0].detach().numpy(), *peers[1:]),
+        (peers[0][:, :, :1], *peers[1:]),
+        (peers[0][:, :, :, :1], *peers[1:]),
+        (peers[0].detach().to(torch.int64), *peers[1:]),
+        (peers[0].double(), *peers[1:]),
+        (torch.empty_like(peers[0], device="meta"), *peers[1:]),
+        tuple(p[:0] for p in peers),
+    ):
+        with pytest.raises(ValueError):
+            standardized_median_consistency(invalid)
+    for invalid in (True, 0, -1, np.nan, np.inf, 1e-100, 1e100):
+        with pytest.raises(ValueError):
+            standardized_median_consistency(peers, epsilon=invalid)
+    with pytest.raises(ValueError):
+        _standardized_peer_consistency(tuple(p[:, :, 2, :][:, :1, :] for p in peers))
+    with pytest.raises(ValueError):
+        _standardized_peer_consistency(iter(tuple(p[:, :, 2, :] for p in peers)))
+
+
+def test_wavebound_and_ema_validate_before_mutating_model_parameters():
+    values = torch.zeros(2, len(HORIZONS), len(QUANTILES), 7)
+    targets = torch.zeros(2, len(HORIZONS), 7)
+    for invalid in (True, -1, np.nan, np.inf, 1e100):
+        with pytest.raises(ValueError):
+            wavebound_pinball_loss(values, values, targets, epsilon=invalid)
+    target = DistributionalTCN(input_channels=4)
+    source = DistributionalTCN(input_channels=4)
+    before = tuple(p.detach().clone() for p in target.parameters())
+    for invalid in (True, -1, 1, np.nan, np.inf):
+        with pytest.raises(ValueError):
+            update_ema_target(target, source, decay=invalid)
+    for invalid in (
+        target,
+        object(),
+        DistributionalTCN(input_channels=5),
+        DistributionalTCN(input_channels=4).double(),
+    ):
+        with pytest.raises(ValueError):
+            update_ema_target(target, invalid)
+        assert all(
+            torch.equal(old, new)
+            for old, new in zip(before, target.parameters(), strict=True)
+        )
+    shorter = DistributionalTCN(input_channels=4)
+    shorter.blocks = torch.nn.ModuleList([])
+    with pytest.raises(ValueError):
+        update_ema_target(target, shorter)
+    assert all(
+        torch.equal(old, new)
+        for old, new in zip(before, target.parameters(), strict=True)
+    )

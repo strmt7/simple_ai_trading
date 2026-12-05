@@ -10981,3 +10981,24 @@ All 14 changed executable application lines had coverage, and all
 | Source distribution | `298ef054ec51289518f3a3e7120cc077298714b8e3948d40590a57ad0c5d1a44` |
 | Wheel built from source distribution | `2e056dce7dfa7a61ec3744201cd90d3c69a1f130cbe2dbee1e4c22e1134159fe` |
 | Exact ordinary CPU quantile-head parity | `9c4e70220e3c692b47404cd756a8228c4d4557798188dd3614adb9fdf3796b1c` |
+
+## Share exact peer consistency and validate EMA updates
+
+Use one standardized peer consistency calculation across stable and utility families, enforce actual aligned floating tensor metadata and finite native epsilon, and validate every distinct EMA parameter pair before mutation. Preserve the successful update law and reject malformed WaveBound epsilon. Ordinary CPU peer components, gradients, bounded losses and EMA state match digest c05fc55354edd70b4435cec7defcdca8d1d1b9236ec623e7f5915638ff612834.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 266 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 43 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5f907e46dc0433424aefa02f9cdcfe1098b3309e5b1488b69bd977e797c8fd6e` |
+| Locked base JUnit | `64b5a13667ff76678475508037b1000f1fb803f011a4b65e93833af3ce163b99` |
+| Installed base wheel JUnit | `8ee717a032037853660c8d1b8a58aa91044e4e2977f3a431333baec08971f685` |
+| Prior-source regression JUnit | `79e17ef860ca4b298eaf1d73d7f9c7b1d89f14062f32c686ffb6a9956e89126a` |
+| Source distribution | `f6f30a8160622ab644d0d480d1fcd4aae58228fda921a57407190de46d597278` |
+| Wheel built from source distribution | `5972c1537df4be0a311b73021f06bbd7f015c862f86d2d5f6b7b4af01a9bd281` |
+| Exact ordinary CPU peer and EMA parity | `af008e086183b0dd9eefab793da6ce3567f0b32ccc87c50b5a8919aa5d50dd61` |
