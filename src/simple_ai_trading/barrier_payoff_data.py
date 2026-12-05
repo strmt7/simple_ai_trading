@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
-import json
 import math
 from typing import TYPE_CHECKING, Mapping
 
 import numpy as np
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
 from .derivatives_hurdle_data import (
     DerivativesHurdleDataset,
@@ -98,17 +98,6 @@ class BarrierPayoffDataset:
     @property
     def rows(self) -> int:
         return self.timestamps * len(SYMBOLS)
-
-
-def _canonical_sha256(value: object) -> str:
-    encoded = json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _stream_array_sha256(values: np.ndarray, *, label: str) -> str:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
 import hashlib
-import json
 import math
 from pathlib import Path
 import time
@@ -18,6 +17,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from .derivatives_hurdle_data import (
@@ -254,17 +254,6 @@ class ActionHurdleForecastBundle:
     backend_kind: str
     backend_device: str
     training_history: tuple[Mapping[str, object], ...]
-
-
-def _canonical_sha256(value: object) -> str:
-    encoded = json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _file_sha256(path: Path) -> str:

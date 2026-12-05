@@ -12,6 +12,7 @@ from typing import Callable, Mapping
 
 import numpy as np
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .funding_cash_labels import (
     FundingCashLabelSeries,
     bind_funding_cash_panel,
@@ -186,17 +187,6 @@ class DerivativesHurdleDataset:
 
 
 ProgressCallback = Callable[[str, Mapping[str, object]], None]
-
-
-def _canonical_sha256(value: object) -> str:
-    encoded = json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _load_source_certificate(path: Path) -> tuple[dict[str, object], str]:

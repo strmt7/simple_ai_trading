@@ -46,6 +46,7 @@ _PUBLIC_MODULES = (
     "minute_logistic_mixture_analysis",
     "barrier_competing_risk_tcn_model",
     "barrier_competing_risk_analysis",
+    "json_contract",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

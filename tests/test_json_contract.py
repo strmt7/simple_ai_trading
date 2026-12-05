@@ -1,5 +1,12 @@
 """Exact persisted JSON decoding without silent duplicate or nonfinite values."""
 
+import ast
+import hashlib
+from importlib import import_module
+from importlib.util import find_spec
+import json
+from pathlib import Path
+
 import pytest
 
 from simple_ai_trading.json_contract import decode_strict_json
@@ -40,3 +47,66 @@ def test_strict_json_preserves_exact_counts_and_order():
 )
 def test_strict_json_preserves_generic_values(document, expected):
     assert decode_strict_json(document) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,
+        [1, 2.0, -0.0, "é", "漢"],
+        {"z": 9007199254740993, "a": {"b": 1e-20}},
+        {"quoted": '\n"\\'},
+    ],
+)
+def test_shared_canonical_json_text_and_digest_match_native_reference(value):
+    from simple_ai_trading import json_contract
+
+    expected = json.dumps(
+        value, ensure_ascii=True, separators=(",", ":"), sort_keys=True, allow_nan=False
+    )
+    assert json_contract.canonical_json_text(value) == expected
+    assert (
+        json_contract.canonical_json_sha256(value)
+        == hashlib.sha256(expected.encode("ascii")).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    "value", [float("nan"), float("inf"), {"nested": [-float("inf")]}]
+)
+def test_shared_canonical_json_rejects_nonfinite_values(value):
+    from simple_ai_trading import json_contract
+
+    with pytest.raises(ValueError):
+        json_contract.canonical_json_sha256(value)
+
+
+@pytest.mark.parametrize(
+    "module",
+    ["derivatives_hurdle_data", "barrier_payoff_data", "stop_time_payoff_data"],
+)
+def test_source_data_modules_reuse_the_canonical_hash(module):
+    from simple_ai_trading import json_contract
+
+    target = import_module(f"simple_ai_trading.{module}")
+    assert target._canonical_sha256 is json_contract.canonical_json_sha256
+
+
+@pytest.mark.parametrize(
+    "module", ["minute_logistic_mixture_tcn_model", "action_hurdle_tcn_model"]
+)
+def test_optional_temporal_models_use_the_same_canonical_hash(module):
+    spec = find_spec(f"simple_ai_trading.{module}")
+    assert spec and spec.origin
+    tree = ast.parse(Path(spec.origin).read_bytes())
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "json_contract"
+        and any(
+            alias.name == "canonical_json_sha256"
+            and alias.asname == "_canonical_sha256"
+            for alias in node.names
+        )
+        for node in tree.body
+    )

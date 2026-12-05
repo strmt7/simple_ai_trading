@@ -634,3 +634,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind fixed barrier replay to the retained source outcome.** Revalidate the ordered event mapping against the exact source clock, role, candidate, event code, side, holding time, stop, take and base/stress payoff before calculating daily hypothetical returns. Include a validated exit after the last viability date rather than dropping it or failing. Three ordinary synthetic replay populations matched the prior output exactly with digest 9c5c91c08c8c13cc05b951d9b0f6662262ad731b36ef074ebf3f672154b75cc0.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-fixed-barrier-replay-to-the-retained-source-outcome)
+
+**Share exact canonical JSON for temporal model source evidence.** Five temporal model and payoff data modules reuse one compact, sorted, finite canonical ASCII JSON digest. The shared text and digest preserve native reference bytes, Unicode escaping, exact counts, signed zero and nested order. The maintained documentation contract now covers 292 interfaces in 36 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-canonical-json-for-temporal-model-source-evidence)

@@ -10148,3 +10148,23 @@ Repeat the complete CPU run on the next published checkpoint.
 | Syntax inventory | `8f91358126fc80d5b86dd44b9d7c101b752a0c72c8853e4f10a2f31e7b86be94` |
 | Local import inventory | `2e621406006be331e72f9975308d0d244d3a1b19d644d51de34649a65eb54d80` |
 | Public API documentation inventory | `57372cb629dc7540f6c3622654d6cb14fcd2782dc12afd0eddf9681120c41c59` |
+
+## Share exact canonical JSON for temporal model source evidence
+
+Five temporal model and payoff data modules reuse one compact, sorted, finite canonical ASCII JSON digest. The shared text and digest preserve native reference bytes, Unicode escaping, exact counts, signed zero and nested order. The maintained documentation contract now covers 292 interfaces in 36 modules.
+
+The prior source failed 13 of 13 selected regressions. Source passed
+all 99 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 73 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `7a4157539817029c928f8cc0d95c0f17bf99ba2d3d1ac956ec29bc64944cab76` |
+| Locked base JUnit | `526e8c7e2557ec701713ecb5d0c9cedf8ca38e34d296837409eff3a95263298c` |
+| Installed base wheel JUnit | `43c2ad3325d219addcbece096c862d1eaf3afbdc32eacb8e1497068983cc0056` |
+| Prior-source regression JUnit | `8d77395a15676ae1576e2c296f59ded9806b2ab59bb9baa46fa5da523140bcb1` |
+| Source distribution | `c9a75d458a70ce6a6c08550d35caa8bc05b4dd0b02998b5f495f60535e9fb3c3` |
+| Wheel built from source distribution | `f8bf558a1433421abb50c92388bc35504e28f6c2077a8a2abfe76e094579e4c6` |
