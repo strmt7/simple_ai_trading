@@ -416,3 +416,26 @@ def test_minute_replay_checks_derived_base_identity_at_float_boundary() -> None:
             scenario="base",
             execution_charge_bps=12.0 + 1e-6,
         )
+
+
+def test_minute_temporal_stream_digest_retains_the_nul_header() -> None:
+    import hashlib
+    from simple_ai_trading.minute_logistic_mixture_tcn_model import _stream_array_sha256
+
+    array = np.arange(120, dtype=np.float32).reshape(5, 4, 6).transpose(1, 0, 2)
+    digest = hashlib.sha256(b"retained\0")
+    digest.update(str(array.dtype).encode("ascii"))
+    digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
+    digest.update(array.tobytes(order="C"))
+    assert (
+        _stream_array_sha256(array, label="retained", chunk_rows=1)
+        == digest.hexdigest()
+    )
+    assert (
+        _stream_array_sha256(array, label="retained", chunk_rows=3)
+        == digest.hexdigest()
+    )
+    with pytest.raises(ValueError, match="chunk row count"):
+        _stream_array_sha256(array, label="retained", chunk_rows=-1)
+    with pytest.raises(ValueError, match="stream identity"):
+        _stream_array_sha256(np.array(1), label="retained")

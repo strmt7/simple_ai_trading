@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-import hashlib
 import math
 from typing import Mapping
 
 import numpy as np
 
+from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
 from .derivatives_hurdle_data import FundingState
@@ -88,18 +88,6 @@ class StopTimePayoffDataset:
     @property
     def rows(self) -> int:
         return self.timestamps * len(SYMBOLS)
-
-
-def _stream_array_sha256(values: np.ndarray, *, label: str) -> str:
-    array = np.ascontiguousarray(values)
-    digest = hashlib.sha256(label.encode("ascii"))
-    digest.update(str(array.dtype).encode("ascii"))
-    digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
-    view = memoryview(array).cast("B")
-    chunk_bytes = 8 * 1024 * 1024
-    for offset in range(0, view.nbytes, chunk_bytes):
-        digest.update(view[offset : offset + chunk_bytes])
-    return digest.hexdigest()
 
 
 def _funding_in_holding_window(

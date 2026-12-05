@@ -912,6 +912,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact canonical JSON for temporal model source evidence.** Five temporal model and payoff data modules reuse one compact, sorted, finite canonical ASCII JSON digest. The shared text and digest preserve native reference bytes, Unicode escaping, exact counts, signed zero and nested order. The maintained documentation contract now covers 292 interfaces in 36 modules.
 
+**Stream retained numerical array identities in bounded chunks.** The barrier, stop-time and minute temporal families share bounded C-order numerical array hashing while retaining their distinct original label separators, dtype, shape and bit patterns. On one synthetic 32768-by-3-by-71 transposed float32 grid, the exact digest was 7ebc54446411c8ddc9427f6ae63761f92bea5057036b307f389b6ece3907b5f1. Traced peak temporary allocation fell from 55,836,971 to 8,390,154 bytes and interleaved median runtime from 40.639 to 21.102 ms. The new array contract adds one public named interface, for 293 across 37 modules.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

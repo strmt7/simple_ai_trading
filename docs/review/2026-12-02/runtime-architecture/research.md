@@ -916,3 +916,15 @@ nonworsening log loss. This does not qualify a trained trading model.
 
 [scikit-learn probability calibration](https://scikit-learn.org/stable/modules/calibration.html)
 · [SciPy bounded optimization](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize_scalar.html)
+
+## Bounded byte streaming for array identities, reviewed 2026-12-05
+
+The current Python buffer documentation describes memoryview access to
+binary buffers, and the NumPy 2.4 iterator reference documents ordered,
+buffered external loops. Preserve each original byte-stream header
+and C-order content; use views for contiguous arrays and bounded
+contiguous chunks for noncontiguous arrays. The isolated synthetic
+digest measurement used NumPy 2.2.6 and does not qualify training.
+
+[Python memory views](https://docs.python.org/3.14/library/stdtypes.html#memory-views)
+· [NumPy iterator reference](https://numpy.org/doc/2.4/reference/generated/numpy.nditer.html)

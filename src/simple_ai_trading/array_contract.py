@@ -1,0 +1,70 @@
+"""Shared exact byte-stream identities for retained numerical arrays."""
+
+from __future__ import annotations
+
+import hashlib
+
+import numpy as np
+
+
+_MAX_STREAM_CHUNK_BYTES = 8 * 1024 * 1024
+
+
+def stream_array_sha256(
+    values: np.ndarray,
+    *,
+    label: str,
+    label_separator: bytes = b"",
+    chunk_bytes: int = _MAX_STREAM_CHUNK_BYTES,
+) -> str:
+    """Hash the frozen array header and C-order numerical bytes in bounded chunks.
+
+    Args:
+        values: Actual unmasked nonscalar numerical array, preserving dtype,
+            shape, byte order and original element bit patterns.
+        label: ASCII domain label for the retained stream.
+        label_separator: Empty or NUL separator from the caller's frozen schema.
+        chunk_bytes: Positive maximum nominal chunk size, at most eight MiB.
+            An individual element is never split by a noncontiguous iterator.
+
+    Returns:
+        Lowercase SHA-256 digest of the label, separator, dtype, int64 shape
+        and the exact C-order array bytes.
+
+    Raises:
+        ValueError: Array, label, separator or chunk size is invalid.
+    """
+    if (
+        not isinstance(values, np.ndarray)
+        or values.ndim == 0
+        or values.dtype.kind not in "biufc"
+        or np.ma.is_masked(values)
+        or type(label) is not str
+        or not label.isascii()
+        or type(label_separator) is not bytes
+        or label_separator not in (b"", b"\0")
+        or type(chunk_bytes) is not int
+        or not 0 < chunk_bytes <= _MAX_STREAM_CHUNK_BYTES
+    ):
+        raise ValueError("Array stream identity inputs are invalid")
+    array = np.asarray(values)
+    digest = hashlib.sha256(label.encode("ascii"))
+    digest.update(label_separator)
+    digest.update(str(array.dtype).encode("ascii"))
+    digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
+    if array.size == 0:
+        return digest.hexdigest()
+    if array.flags.c_contiguous:
+        view = memoryview(array).cast("B")
+        for offset in range(0, view.nbytes, chunk_bytes):
+            digest.update(view[offset : offset + chunk_bytes])
+    else:
+        for chunk in np.nditer(
+            array,
+            flags=["buffered", "external_loop", "zerosize_ok"],
+            order="C",
+            buffersize=max(1, chunk_bytes // array.itemsize),
+        ):
+            contiguous = np.ascontiguousarray(chunk)
+            digest.update(memoryview(contiguous).cast("B"))
+    return digest.hexdigest()

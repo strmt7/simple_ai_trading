@@ -15,6 +15,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .array_contract import stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
@@ -399,15 +400,17 @@ def _stream_array_sha256(
     label: str,
     chunk_rows: int = 32_768,
 ) -> str:
-    digest = hashlib.sha256()
-    digest.update(label.encode("ascii"))
-    digest.update(b"\0")
-    digest.update(str(values.dtype).encode("ascii"))
-    digest.update(np.asarray(values.shape, dtype=np.int64).tobytes())
-    for start in range(0, values.shape[0], chunk_rows):
-        chunk = np.ascontiguousarray(values[start : start + chunk_rows])
-        digest.update(chunk.tobytes(order="C"))
-    return digest.hexdigest()
+    if type(chunk_rows) is not int or chunk_rows <= 0:
+        raise ValueError("Array stream chunk row count must be positive")
+    if not isinstance(values, np.ndarray) or values.ndim == 0:
+        raise ValueError("Array stream identity inputs are invalid")
+    chunk_bytes = min(
+        8 * 1024 * 1024,
+        max(1, chunk_rows * math.prod(values.shape[1:]) * values.itemsize),
+    )
+    return stream_array_sha256(
+        values, label=label, label_separator=b"\0", chunk_bytes=chunk_bytes
+    )
 
 
 def build_minute_temporal_dataset(

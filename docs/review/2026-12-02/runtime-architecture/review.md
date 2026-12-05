@@ -10168,3 +10168,24 @@ All 10 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `8d77395a15676ae1576e2c296f59ded9806b2ab59bb9baa46fa5da523140bcb1` |
 | Source distribution | `c9a75d458a70ce6a6c08550d35caa8bc05b4dd0b02998b5f495f60535e9fb3c3` |
 | Wheel built from source distribution | `f8bf558a1433421abb50c92388bc35504e28f6c2077a8a2abfe76e094579e4c6` |
+
+## Stream retained numerical array identities in bounded chunks
+
+The barrier, stop-time and minute temporal families share bounded C-order numerical array hashing while retaining their distinct original label separators, dtype, shape and bit patterns. On one synthetic 32768-by-3-by-71 transposed float32 grid, the exact digest was 7ebc54446411c8ddc9427f6ae63761f92bea5057036b307f389b6ece3907b5f1. Traced peak temporary allocation fell from 55,836,971 to 8,390,154 bytes and interleaved median runtime from 40.639 to 21.102 ms. The new array contract adds one public named interface, for 293 across 37 modules.
+
+The prior source failed 9 of 9 selected regressions. Source passed
+all 66 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 52 supported cases without failures, skips or errors.
+All 31 changed executable application lines had coverage, and all
+638 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `dd64d62ef8e30e8531b722ebbb49f457dc6e17709fafd68028df02be231a3150` |
+| Locked base JUnit | `cabfc6c2e6fad8d08cf7538b9cb9c18ec23ea03835da82c7e908889f0855a3c5` |
+| Installed base wheel JUnit | `7fe3f1e96542892e5e847a08f89891d86e5f5e66b04da1a0d2b2443d233590bf` |
+| Prior-source regression JUnit | `17ddd26a2cb2af7aefb1f33f4f2c47a88bc42f3a9a81b0af857948ffd40f135b` |
+| Source distribution | `8bab0d1714fd31f792cc847d676e603173d7f9a306f1527e1bbc7799cdfa8d7e` |
+| Wheel built from source distribution | `40e740099308137638bd6469845eb23b39be05d26c5f422e36085278d9988c8c` |
+| Exact digest and local cost comparison | `d998098eea4fbe731565ab84e1bc99a07f3ba68a0080cc4d866a9b5752fa8065` |
