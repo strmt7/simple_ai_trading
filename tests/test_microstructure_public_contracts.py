@@ -42,6 +42,7 @@ _PUBLIC_MODULES = (
     "probability_calibration",
     "action_hurdle_analysis",
     "action_hurdle_tcn_model",
+    "minute_logistic_mixture_tcn_model",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

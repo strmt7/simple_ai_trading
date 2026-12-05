@@ -607,3 +607,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Validate fixed temporal replay events before booking.** Snapshot ordered typed hypothetical event records and verify native integer identity, ownership, source target, finite cost and per-symbol overlap before booking the simulated timeline. Derive the booked time from the qualified source outcome. Empty base scenarios retain the frozen cost identity. Ordinary base and stress outcomes retain their prior algorithm.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-fixed-temporal-replay-events-before-booking)
+
+**Document the minute logistic mixture model interfaces.** Document thirty additional temporal mixture public interfaces with named inputs, axis order, units, outputs and applicable errors. The maintained contract now covers 261 interfaces in 32 modules. The application executable AST is unchanged; source tests exercise the existing synthetic CPU probability and loss routines.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-minute-logistic-mixture-model-interfaces)

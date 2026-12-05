@@ -65,6 +65,17 @@ class RobustFeatureScaler:
     scaled_iqr: np.ndarray
 
     def transform(self, values: np.ndarray) -> np.ndarray:
+        """Standardize feature observations and clip the result.
+
+        Args:
+            values: Time-by-symbol-by-feature observations in source feature units.
+
+        Returns:
+            Finite float32 standardized features clipped to [-12, 12].
+
+        Raises:
+            ValueError: Standardized features are nonfinite.
+        """
         transformed = (
             values.astype(np.float64) - self.median.reshape(1, 1, -1)
         ) / self.scaled_iqr.reshape(1, 1, -1)
@@ -74,6 +85,11 @@ class RobustFeatureScaler:
         return transformed
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the fitted feature scaling evidence.
+
+        Returns:
+            Native lists for the per-feature median and scaled interquartile range.
+        """
         return {
             "median": self.median.tolist(),
             "scaled_iqr": self.scaled_iqr.tolist(),
@@ -86,6 +102,17 @@ class RobustTargetScaler:
     scaled_iqr_bps: np.ndarray
 
     def normalize(self, values: np.ndarray) -> np.ndarray:
+        """Scale signed target outcomes into normalized units.
+
+        Args:
+            values: Signed basis-point outcomes with the frozen horizon axis last.
+
+        Returns:
+            Float32 normalized outcomes aligned to the original grid.
+
+        Raises:
+            ValueError: The horizon dimension does not match.
+        """
         if values.shape[-1] != len(HORIZONS_MINUTES):
             raise ValueError("Round 48 target dimensions are invalid")
         return (
@@ -94,6 +121,18 @@ class RobustTargetScaler:
         ).astype(np.float32)
 
     def denormalize_locations(self, values: np.ndarray) -> np.ndarray:
+        """Restore mixture component locations to basis points.
+
+        Args:
+            values: Normalized component locations with horizon and component axes
+                last.
+
+        Returns:
+            Float32 component locations in original basis-point units.
+
+        Raises:
+            ValueError: The horizon dimension does not match.
+        """
         if values.shape[-2] != len(HORIZONS_MINUTES):
             raise ValueError("Round 48 location dimensions are invalid")
         return (
@@ -102,6 +141,19 @@ class RobustTargetScaler:
         ).astype(np.float32)
 
     def denormalize_scales(self, values: np.ndarray) -> np.ndarray:
+        """Restore mixture dispersion scales to basis points.
+
+        Args:
+            values: Normalized component scales with horizon and component axes
+                last.
+
+        Returns:
+            Float32 component scales in basis points, without adding a location
+            shift.
+
+        Raises:
+            ValueError: The horizon dimension does not match.
+        """
         if values.shape[-2] != len(HORIZONS_MINUTES):
             raise ValueError("Round 48 scale dimensions are invalid")
         return (
@@ -109,11 +161,24 @@ class RobustTargetScaler:
         ).astype(np.float32)
 
     def normalized_thresholds(self, cost_bps: float) -> tuple[np.ndarray, np.ndarray]:
+        """Convert the symmetric execution hurdle to normalized units.
+
+        Args:
+            cost_bps: Positive-side execution hurdle in basis points.
+
+        Returns:
+            Two float32 horizon vectors for short and long thresholds respectively.
+        """
         short = (-cost_bps - self.median_bps) / self.scaled_iqr_bps
         long = (cost_bps - self.median_bps) / self.scaled_iqr_bps
         return short.astype(np.float32), long.astype(np.float32)
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the fitted signed-target scaling evidence.
+
+        Returns:
+            Native lists for the horizon medians and scaled ranges in basis points.
+        """
         return {
             "median_bps": self.median_bps.tolist(),
             "scaled_iqr_bps": self.scaled_iqr_bps.tolist(),
@@ -134,10 +199,20 @@ class MinuteTemporalDataset:
 
     @property
     def timestamps(self) -> int:
+        """Count time rows in the source grid.
+
+        Returns:
+            Number of retained timestamp entries.
+        """
         return int(self.timestamps_ms.size)
 
     @property
     def rows(self) -> int:
+        """Count time-symbol observations in the source grid.
+
+        Returns:
+            Timestamp count multiplied by the frozen symbol count.
+        """
         return self.timestamps * len(SYMBOLS)
 
 
@@ -171,6 +246,11 @@ class MixtureArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained mixture member evidence.
+
+        Returns:
+            Native field mapping of model, forecast, backend and training metadata.
+        """
         return asdict(self)
 
 
@@ -229,7 +309,20 @@ def _stream_array_sha256(
 def build_minute_temporal_dataset(
     source: DerivativesHurdleDataset,
 ) -> MinuteTemporalDataset:
-    """Reshape the verified symbol-major Round 38 matrix without copying it."""
+    """Reshape the verified symbol-major research matrix into a temporal grid.
+
+    Args:
+        source: Retained Round 38 derivative observations, signed outcomes and role
+            evidence.
+
+    Returns:
+        Time-major features, signed basis-point targets, disjoint role masks and
+        source digests.
+
+    Raises:
+        ValueError: Source dimensions, symbol clocks, role support or finite values
+            are invalid.
+    """
 
     symbol_count = len(SYMBOLS)
     if source.rows % symbol_count:
@@ -314,6 +407,17 @@ def build_minute_temporal_dataset(
 def fit_robust_feature_scaler(
     dataset: MinuteTemporalDataset,
 ) -> RobustFeatureScaler:
+    """Fit feature scaling using training observations only.
+
+    Args:
+        dataset: Temporal grid containing feature observations and training mask.
+
+    Returns:
+        Feature medians and scaled interquartile ranges floored at 1e-6.
+
+    Raises:
+        ValueError: Fitted feature scaling evidence is nonfinite.
+    """
     selected = dataset.features[dataset.role_masks["training"]].reshape(
         -1, dataset.features.shape[-1]
     )
@@ -328,6 +432,17 @@ def fit_robust_feature_scaler(
 def fit_robust_target_scaler(
     dataset: MinuteTemporalDataset,
 ) -> RobustTargetScaler:
+    """Fit target scaling using training observations only.
+
+    Args:
+        dataset: Temporal grid with signed basis-point outcomes and training mask.
+
+    Returns:
+        Horizon medians and scaled interquartile ranges floored at one basis point.
+
+    Raises:
+        ValueError: Fitted target scaling evidence is nonfinite.
+    """
     selected = dataset.signed_target_bps[dataset.role_masks["training"]].reshape(
         -1, len(HORIZONS_MINUTES)
     )
@@ -345,6 +460,14 @@ class PerTimestampLayerNorm(nn.Module):
         self.normalization = nn.LayerNorm(channels)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Normalize channels independently at each timestamp.
+
+        Args:
+            values: Batch-by-channel-by-time tensor.
+
+        Returns:
+            Tensor in the original axis order with channel normalization.
+        """
         return self.normalization(values.transpose(1, 2)).transpose(1, 2)
 
 
@@ -365,6 +488,14 @@ class LargeKernelCausalBlock(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Apply a causal depthwise temporal residual block.
+
+        Args:
+            values: Batch-by-channel-by-time tensor.
+
+        Returns:
+            Shape-preserving residual tensor using left-padded temporal context.
+        """
         residual = values
         normalized = self.normalization(values)
         temporal = self.depthwise(F.pad(normalized, (self.left_padding, 0)))
@@ -414,6 +545,18 @@ class LogisticMixtureTCN(nn.Module):
         self,
         values: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Predict ordered logistic mixture parameters at each timestamp.
+
+        Args:
+            values: Batch-by-input-channel-by-time feature tensor.
+
+        Returns:
+            Weights, normalized locations and positive bounded scales, each batch-
+            by-horizon-by-component-by-time.
+
+        Raises:
+            ValueError: Input tensor rank or channel count is invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 48 model input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -455,6 +598,20 @@ def logistic_mixture_log_density(
     scales: torch.Tensor,
     targets: torch.Tensor,
 ) -> torch.Tensor:
+    """Calculate the conditional logistic mixture log density.
+
+    Args:
+        weights: Batch-by-horizon-by-component-by-time mixing weights.
+        locations: Aligned normalized component locations.
+        scales: Aligned positive component dispersion scales.
+        targets: Batch-by-horizon-by-time normalized signed targets.
+
+    Returns:
+        Log density at each target without the component axis.
+
+    Raises:
+        ValueError: Component or target shapes are inconsistent.
+    """
     if (
         weights.shape != locations.shape
         or weights.shape != scales.shape
@@ -481,6 +638,20 @@ def logistic_mixture_cdf(
     scales: torch.Tensor,
     thresholds: torch.Tensor,
 ) -> torch.Tensor:
+    """Calculate conditional cumulative mixture probability.
+
+    Args:
+        weights: Batch-by-horizon-by-component-by-time mixing weights.
+        locations: Aligned normalized component locations.
+        scales: Aligned positive component dispersion scales.
+        thresholds: Batch-by-horizon-by-time normalized cutoffs.
+
+    Returns:
+        Cumulative probability at each cutoff without the component axis.
+
+    Raises:
+        ValueError: Component or threshold shapes are inconsistent.
+    """
     if weights.shape != locations.shape or weights.shape != scales.shape:
         raise ValueError("Round 48 mixture CDF component shapes are invalid")
     if thresholds.shape != weights.shape[:2] + weights.shape[3:]:
@@ -495,6 +666,18 @@ def mixture_mean(
     weights: torch.Tensor,
     locations: torch.Tensor,
 ) -> torch.Tensor:
+    """Calculate the location-weighted conditional mixture mean.
+
+    Args:
+        weights: Mixing weights with the component axis at index two.
+        locations: Aligned component locations.
+
+    Returns:
+        Conditional mean with the component axis removed.
+
+    Raises:
+        ValueError: Weight and location shapes differ.
+    """
     if weights.shape != locations.shape:
         raise ValueError("Round 48 mixture mean shapes are invalid")
     return torch.sum(weights * locations, dim=2)
@@ -507,6 +690,21 @@ def hurdle_probabilities(
     short_thresholds: torch.Tensor,
     long_thresholds: torch.Tensor,
 ) -> torch.Tensor:
+    """Derive short, flat and long decision-class probabilities.
+
+    Args:
+        weights: Batch-by-horizon-by-component-by-time mixing weights.
+        locations: Aligned normalized component locations.
+        scales: Aligned positive component scales.
+        short_thresholds: Normalized negative-side cutoffs.
+        long_thresholds: Normalized positive-side cutoffs.
+
+    Returns:
+        Normalized probabilities with short, flat and long at axis two.
+
+    Raises:
+        ValueError: Component or threshold shapes are inconsistent.
+    """
     short = logistic_mixture_cdf(
         weights, locations, scales, short_thresholds
     )
@@ -522,6 +720,18 @@ def hurdle_cross_entropy(
     probabilities: torch.Tensor,
     raw_targets_bps: torch.Tensor,
 ) -> torch.Tensor:
+    """Measure decision-class loss at the frozen cost hurdle.
+
+    Args:
+        probabilities: Batch-by-horizon-by-class-by-time class probabilities.
+        raw_targets_bps: Aligned signed outcomes in unnormalized basis points.
+
+    Returns:
+        Scalar mean negative log probability of the observed class.
+
+    Raises:
+        ValueError: Class probability or target shapes are inconsistent.
+    """
     if probabilities.ndim != 4 or raw_targets_bps.shape != (
         probabilities.shape[0],
         probabilities.shape[1],
@@ -549,6 +759,19 @@ def pairwise_expected_return_rank_loss(
     *,
     offset: int = PAIRWISE_RANK_OFFSET_STEPS,
 ) -> torch.Tensor:
+    """Measure fixed-offset signed-target ordering loss.
+
+    Args:
+        predicted_mean: Batch-by-horizon-by-time normalized forecast means.
+        target: Aligned normalized signed outcomes.
+        offset: Positive comparison separation in temporal steps.
+
+    Returns:
+        Scalar softplus ranking loss over non-tied target pairs.
+
+    Raises:
+        ValueError: Tensor shapes or comparison offset are invalid.
+    """
     if predicted_mean.shape != target.shape or predicted_mean.ndim != 3:
         raise ValueError("Round 48 pairwise rank shapes are invalid")
     if offset <= 0 or target.shape[-1] <= offset:
@@ -572,6 +795,22 @@ def mixture_objective(
     short_thresholds: torch.Tensor,
     long_thresholds: torch.Tensor,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Combine the frozen density, hurdle and rank training losses.
+
+    Args:
+        output: Tuple of mixture weights, normalized locations and scales.
+        normalized_targets: Aligned normalized signed outcomes for density and
+            ranking.
+        raw_targets_bps: Aligned original basis-point outcomes for hurdle classes.
+        short_thresholds: Normalized negative-side cutoffs.
+        long_thresholds: Normalized positive-side cutoffs.
+
+    Returns:
+        Composite scalar objective and named individual loss tensors.
+
+    Raises:
+        ValueError: A component objective receives inconsistent dimensions.
+    """
     weights, locations, scales = output
     negative_log_likelihood = -logistic_mixture_log_density(
         weights, locations, scales, normalized_targets
@@ -747,6 +986,17 @@ def _run_preflight(
 def mixture_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
+    """Resolve the requested backend and check the mixture operations.
+
+    Args:
+        compute_backend: Requested compute backend identifier, or auto resolution.
+
+    Returns:
+        Resolved Torch device and synthetic preflight evidence.
+
+    Raises:
+        RuntimeError: Backend qualification or the operation preflight fails.
+    """
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
     report = _run_preflight(
@@ -758,10 +1008,26 @@ def mixture_preflight(
 
 
 def directml_mixture_preflight() -> tuple[object, dict[str, object]]:
+    """Run the mixture preflight on the explicit DirectML backend.
+
+    Returns:
+        Resolved device and operation evidence for requested DirectML.
+
+    Raises:
+        RuntimeError: The backend or preflight is unavailable or fails.
+    """
     return mixture_preflight("directml")
 
 
 def cpu_mixture_preflight() -> tuple[object, dict[str, object]]:
+    """Run the mixture preflight on the explicit CPU backend.
+
+    Returns:
+        Resolved CPU device and synthetic operation evidence.
+
+    Raises:
+        RuntimeError: The backend or preflight fails.
+    """
     return mixture_preflight("cpu")
 
 
@@ -966,6 +1232,20 @@ def numpy_logistic_mixture_log_density(
     scales: np.ndarray,
     targets: np.ndarray,
 ) -> np.ndarray:
+    """Evaluate mixture log density for retained NumPy forecasts.
+
+    Args:
+        weights: Time-by-symbol-by-horizon-by-component mixing weights.
+        locations: Aligned component locations.
+        scales: Aligned positive component scales.
+        targets: Aligned outcomes in the same units as locations and scales.
+
+    Returns:
+        Time-by-symbol-by-horizon log densities.
+
+    Raises:
+        ValueError: Component or outcome shapes are inconsistent.
+    """
     if (
         weights.shape != locations.shape
         or weights.shape != scales.shape
@@ -992,6 +1272,20 @@ def numpy_logistic_mixture_cdf(
     scales: np.ndarray,
     thresholds: np.ndarray,
 ) -> np.ndarray:
+    """Evaluate cumulative mixture probability for NumPy forecasts.
+
+    Args:
+        weights: Mixing weights with the component axis last.
+        locations: Aligned component locations.
+        scales: Aligned positive component scales.
+        thresholds: Cutoffs broadcastable to the grid preceding the component axis.
+
+    Returns:
+        Cumulative probability with the component axis removed.
+
+    Raises:
+        ValueError: Component shapes or broadcast dimensions are inconsistent.
+    """
     if weights.shape != locations.shape or weights.shape != scales.shape:
         raise ValueError("Round 48 NumPy CDF shapes are invalid")
     z = np.clip((thresholds[..., None] - locations) / scales, -60.0, 60.0)
@@ -1005,6 +1299,21 @@ def numpy_hurdle_probabilities(
     short_thresholds: np.ndarray,
     long_thresholds: np.ndarray,
 ) -> np.ndarray:
+    """Derive NumPy short, flat and long class probabilities.
+
+    Args:
+        weights: Time-by-symbol-by-horizon-by-component mixing weights.
+        locations: Aligned normalized component locations.
+        scales: Aligned positive normalized scales.
+        short_thresholds: One normalized negative-side cutoff per horizon.
+        long_thresholds: One normalized positive-side cutoff per horizon.
+
+    Returns:
+        Time-by-symbol-by-horizon-by-class normalized probabilities.
+
+    Raises:
+        ValueError: Component or horizon threshold dimensions are inconsistent.
+    """
     threshold_shape = (1, 1, len(HORIZONS_MINUTES))
     short = numpy_logistic_mixture_cdf(
         weights,
@@ -1544,6 +1853,22 @@ def train_minute_mixture_candidates(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, MixtureForecastBundle], dict[str, object]]:
+    """Train the frozen mixture candidates on the supplied research grid.
+
+    Args:
+        dataset: Temporal observations with chronological role masks and signed
+            outcomes.
+        model_dir: Local destination for fitted member artifacts.
+        prediction_dir: Local destination for retained prediction artifacts.
+        compute_backend: Requested compute backend identifier, or auto resolution.
+        progress: Optional callback receiving named progress events and evidence.
+
+    Returns:
+        Candidate forecast bundles keyed by identity and backend preflight evidence.
+
+    Raises:
+        RuntimeError: Backend, training or retained-artifact verification fails.
+    """
     device, preflight = mixture_preflight(compute_backend)
     if progress is not None:
         progress("round48_preflight", {"status": "complete", **preflight})

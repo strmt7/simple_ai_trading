@@ -9939,3 +9939,23 @@ Repeat the complete CPU run on the next published checkpoint.
 | Syntax inventory | `3fd78e1df1756ec12497935e4a348639d745648204a944f52dc256a7f5c0ecbb` |
 | Local import inventory | `403787408fd9fc40614dfeee1b214aea8e0cd85856415892504424baa6624b4d` |
 | Public API documentation inventory | `16b33de0512b8cd37225027579d9e19aa17c39cf2fb78c454de76a0b12caaaab` |
+
+## Document the minute logistic mixture model interfaces
+
+Document thirty additional temporal mixture public interfaces with named inputs, axis order, units, outputs and applicable errors. The maintained contract now covers 261 interfaces in 32 modules. The application executable AST is unchanged; source tests exercise the existing synthetic CPU probability and loss routines.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 38 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 32 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0d8f91f2309d3a620af551d1077ed86a9085d7823d8ac25e4bb5ce65c0fe1175` |
+| Locked base JUnit | `a0135f52b3451ec63c8dcba37a83f244a6424e4845e666cd54b7a50b75d1dbec` |
+| Installed base wheel JUnit | `9bc9ea6121b633aec90c9ca6f211e05aef24f9792f7b690a70302e2cc676c879` |
+| Prior-source regression JUnit | `e9db860178e827615ae0409aeffcdc6b0e7fd2ca7eca8c27a7edf04bd03907e9` |
+| Source distribution | `b1caf2108e7cbbe316b15b6d6e30eb1992d19f941c4612e65f0166f1a99e32b5` |
+| Wheel built from source distribution | `78794b8d6ff1c95a52f3d567d4a51f2faebe4a6cd2cb68f060ec204d972c17d3` |
