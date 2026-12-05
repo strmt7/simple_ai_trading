@@ -201,3 +201,45 @@ def test_exact_float64_cast_preserves_chunked_native_extremes():
         extended[65_536] = np.nextafter(np.longdouble(1), np.longdouble(2))
         with pytest.raises(ValueError, match="invalid cast"):
             _exact_float64_vector(extended, "invalid cast")
+
+
+@pytest.mark.parametrize("module", ("array_contract", "_payoff_spec_contract"))
+def test_shared_numeric_contract_documents_private_and_public_arguments(module):
+    import ast
+    from importlib.util import find_spec
+    from pathlib import Path
+    import re
+
+    spec = find_spec(f"simple_ai_trading.{module}")
+    assert spec and spec.origin
+    tree = ast.parse(Path(spec.origin).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    assert functions
+    for function in functions:
+        doc = ast.get_docstring(function)
+        assert doc, function.name
+        args = [
+            arg.arg
+            for arg in (
+                *function.args.posonlyargs,
+                *function.args.args,
+                *function.args.kwonlyargs,
+            )
+            if arg.arg not in ("self", "cls")
+        ]
+        if function.args.vararg:
+            args.append(function.args.vararg.arg)
+        if function.args.kwarg:
+            args.append(function.args.kwarg.arg)
+        if args:
+            assert "Args:" in doc.splitlines(), function.name
+            for arg in args:
+                assert re.search(rf"^\s+\*{{0,2}}{re.escape(arg)}:", doc, re.M), (
+                    function.name,
+                    arg,
+                )
+        if function.returns is not None and not (
+            isinstance(function.returns, ast.Constant)
+            and function.returns.value is None
+        ):
+            assert "Returns:" in doc.splitlines(), function.name

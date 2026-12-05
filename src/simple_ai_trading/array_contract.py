@@ -52,10 +52,27 @@ def stream_array_sha256(
 
 
 class _DigestWriter(Protocol):
-    def update(self, value: bytes | memoryview) -> None: ...
+    def update(self, value: bytes | memoryview) -> None:
+        """Append bytes to the caller's digest state.
+
+        Args:
+            value: Exact bytes or byte-oriented memory view to append.
+        """
+        ...
 
 
 def _admitted_stream_array(values: np.ndarray) -> np.ndarray:
+    """Admit actual numerical arrays for exact byte streaming.
+
+    Args:
+        values: Nonscalar numerical array with no masked elements.
+
+    Returns:
+        Plain ndarray view with original dtype, shape and bit patterns.
+
+    Raises:
+        ValueError: The array does not meet the stream contract.
+    """
     if (
         not isinstance(values, np.ndarray)
         or values.ndim == 0
@@ -69,6 +86,13 @@ def _admitted_stream_array(values: np.ndarray) -> np.ndarray:
 def _write_array_stream(
     digest: _DigestWriter, array: np.ndarray, chunk_bytes: int
 ) -> None:
+    """Append the original array header and bounded C-order payload.
+
+    Args:
+        digest: Digest writer receiving the ordered bytes.
+        array: Previously admitted numerical ndarray.
+        chunk_bytes: Positive nominal maximum temporary payload size.
+    """
     digest.update(str(array.dtype).encode("ascii"))
     digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
     if array.size == 0:
@@ -89,7 +113,18 @@ def _write_array_stream(
 
 
 def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
-    """Preserve the original ordered NUL-terminated names and array headers."""
+    """Preserve the original ordered NUL-terminated names and array headers.
+
+    Args:
+        *arrays: Ordered actual numerical arrays to hash without narrowing.
+        names: Ordered native ASCII names from the retained identity schema.
+
+    Returns:
+        Lowercase SHA-256 digest of exact names, headers and array payloads.
+
+    Raises:
+        ValueError: A name or numerical array is invalid.
+    """
     if (
         not isinstance(names, Sequence)
         or isinstance(names, (str, bytes))
@@ -108,6 +143,18 @@ def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
 
 
 def _millisecond_vector(value: np.ndarray, label: str) -> np.ndarray:
+    """Admit actual nonnegative native integer millisecond values.
+
+    Args:
+        value: Unmasked one-dimensional integer array, possibly empty.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Int64 millisecond values with no lossy conversion.
+
+    Raises:
+        ValueError: Rank, dtype, mask or signed-int64 storage bound is invalid.
+    """
     if (
         not isinstance(value, np.ndarray)
         or value.ndim != 1
@@ -121,6 +168,18 @@ def _millisecond_vector(value: np.ndarray, label: str) -> np.ndarray:
 
 
 def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:
+    """Admit an exact nonempty strictly increasing clock.
+
+    Args:
+        value: Actual integer millisecond vector.
+        label: Caller domain label for the decision-clock error.
+
+    Returns:
+        Ordered int64 millisecond clock.
+
+    Raises:
+        ValueError: The clock is empty, invalid or not strictly increasing.
+    """
     message = f"{label} decision clock is invalid"
     clock = _millisecond_vector(value, message)
     if clock.size == 0 or np.any(clock[1:] <= clock[:-1]):
@@ -129,6 +188,15 @@ def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:
 
 
 def _wide_integer_mask(value: np.ndarray) -> np.ndarray:
+    """Locate integers outside the universally exact float64 range.
+
+    Args:
+        value: Actual native integer array.
+
+    Returns:
+        Boolean array identifying values beyond the signed or unsigned 2**53
+        boundary.
+    """
     wide = value > 2**53
     if value.dtype.kind == "i":
         wide |= value < -(2**53)
@@ -136,6 +204,19 @@ def _wide_integer_mask(value: np.ndarray) -> np.ndarray:
 
 
 def _exact_float64_vector(value: np.ndarray, label: str) -> np.ndarray:
+    """Admit an exact finite native real vector as float64.
+
+    Args:
+        value: Actual unmasked one-dimensional real numerical array.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Float64 vector retaining every supplied numeric value exactly.
+
+    Raises:
+        ValueError: The vector is invalid, nonfinite or cannot be represented
+            exactly.
+    """
     if (
         not isinstance(value, np.ndarray)
         or value.ndim != 1
@@ -182,6 +263,22 @@ def _symbol_major_millisecond_grid(
     symbol_count: int,
     label: str,
 ) -> np.ndarray:
+    """Admit complete symbol-major clock and symbol evidence.
+
+    Args:
+        clocks: Actual integer millisecond vector with one block per symbol.
+        symbols: Aligned native integer symbol identifiers.
+        rows: Expected total number of symbol rows.
+        symbol_count: Positive registered symbol count.
+        label: Caller domain label for source-grid errors.
+
+    Returns:
+        Shared strictly increasing int64 clock for all symbol blocks.
+
+    Raises:
+        ValueError: The row count, clock or registered symbol blocks are
+            invalid.
+    """
     if rows == 0 or rows % symbol_count:
         raise ValueError(f"{label} rows do not divide by symbol count")
     timestamps = rows // symbol_count
@@ -215,7 +312,22 @@ def _time_major_millisecond_grid(
     step_ms: int,
     label: str,
 ) -> np.ndarray:
-    """Admit a complete chronological symbol grid at its exact integer cadence."""
+    """Admit a complete chronological symbol grid at its exact integer cadence.
+
+    Args:
+        clocks: Actual integer millisecond vector grouped by decision time.
+        symbols: Aligned native integer symbol identifiers.
+        rows: Expected total number of symbol rows.
+        symbol_count: Positive registered symbol count.
+        step_ms: Required integer millisecond interval between decision times.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Ordered int64 decision times shared by each complete symbol group.
+
+    Raises:
+        ValueError: The actual row, symbol or exact cadence evidence is invalid.
+    """
     times = _millisecond_vector(clocks, label)
     symbol_ids = _millisecond_vector(symbols, label)
     if (
@@ -237,6 +349,19 @@ def _time_major_millisecond_grid(
 
 
 def _boolean_row_mask(mask: np.ndarray, rows: int, label: str) -> np.ndarray:
+    """Admit a nonempty selected-row mask without truth-value coercion.
+
+    Args:
+        mask: Actual unmasked one-dimensional boolean array.
+        rows: Expected number of aligned rows.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Plain boolean ndarray retaining the selected rows.
+
+    Raises:
+        ValueError: The mask is invalid, misaligned or selects no rows.
+    """
     if (
         not isinstance(mask, np.ndarray)
         or mask.shape != (rows,)
@@ -249,6 +374,19 @@ def _boolean_row_mask(mask: np.ndarray, rows: int, label: str) -> np.ndarray:
 
 
 def _real_numeric_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
+    """Admit an actual unmasked real numerical array at the required rank.
+
+    Args:
+        value: Supplied numerical ndarray.
+        ndim: Required number of array dimensions.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Plain ndarray preserving original real numeric dtype and values.
+
+    Raises:
+        ValueError: The array, rank, dtype or mask is invalid.
+    """
     if (
         not isinstance(value, np.ndarray)
         or value.ndim != ndim
@@ -261,6 +399,15 @@ def _real_numeric_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
 
 def _require_finite_values(value: np.ndarray, label: str) -> None:
     # Use bounded boolean temporaries even for a complete numerical grid.
+    """Check admitted numerical values with bounded boolean temporaries.
+
+    Args:
+        value: Previously admitted numerical ndarray.
+        label: Caller-supplied validation error message.
+
+    Raises:
+        ValueError: A numerical value is nonfinite.
+    """
     for chunk in np.nditer(
         value, flags=["external_loop", "buffered", "zerosize_ok"], buffersize=65_536
     ):

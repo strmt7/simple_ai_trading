@@ -11065,3 +11065,23 @@ All 9 changed executable application lines had coverage, and all
 | Source distribution | `b4459eade01cf99b65f22bdfa7ddf1abaea8f54f12a262cc36d117521bf6b787` |
 | Wheel built from source distribution | `84d203434ab3b8bc7e2eaf9d4a7940bf6d29043c46fe8cf594420dd62696dec4` |
 | Exact native cast timing and memory comparison | `cc9f135f25ad2ce6ded9189675b94ec6e3a6a4d4c3c0a8a4f1e0123dbfd06584` |
+
+## Document shared private numeric and payoff contracts
+
+Document 17 private array, digest-writer, clock, mask, exact-conversion and payoff specification interfaces with named inputs, units, outputs and applicable errors. Preserve executable ASTs. A dedicated static test covers all 18 private and public functions in the two modules; the separate maintained public interface count remains 435 across 53 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 191 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 191 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b8bbc8ab9c5b196e95f0da988bdd7ab85c97d6e08aa1bb23ba7eec4939f79e17` |
+| Locked base JUnit | `20554ddc87a9ce117c1bff21c38d4c52edd0e8deae962ca71006107ff932c2de` |
+| Installed base wheel JUnit | `f2fafa1a6872f8c789d3ed1e12e0c969cf718f26cfab96c1dd9705d04a82480a` |
+| Prior-source regression JUnit | `a9dfb14de06e959520995b43e45269d9911bb8cdf3aa4fcaf0740174bf8a5dc4` |
+| Source distribution | `dda04ca3dec874dd6d762b031d92c018bb0185a796663d33a41a62ecc84662c7` |
+| Wheel built from source distribution | `a24dd58ff74e202ab49d85813d6903c65435173a09b65946ff49930da7f332a7` |

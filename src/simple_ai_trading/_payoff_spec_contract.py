@@ -9,6 +9,15 @@ import numpy as np
 
 
 def _finite_native_number(value: object) -> bool:
+    """Identify a finite Python-native scalar representable within float64 bounds.
+
+    Args:
+        value: Supplied scalar object, without coercion.
+
+    Returns:
+        Whether the value is a native integer or float within finite binary64
+        bounds.
+    """
     return (
         type(value) in (int, float)
         and -sys.float_info.max <= value <= sys.float_info.max
@@ -24,6 +33,22 @@ def _validate_stop_width_spec(
     execution_charge_bps: float,
     label: str,
 ) -> None:
+    """Validate native representable stop-width and execution-cost inputs.
+
+    Args:
+        horizon_minutes: Positive native integer horizon in signed-int16 range.
+        volatility_multiple: Positive finite volatility scaling multiplier.
+        minimum_stop_bps: Positive minimum stop width in basis points, above
+            execution charge.
+        maximum_stop_bps: Finite maximum stop width in basis points.
+        execution_charge_bps: Nonnegative finite round-trip charge in basis
+            points.
+        label: Caller domain label for validation errors.
+
+    Raises:
+        ValueError: Specification inputs are invalid or stop widths cannot fit
+            float32.
+    """
     if (
         type(horizon_minutes) is not int
         or not 0 < horizon_minutes <= np.iinfo(np.int16).max
@@ -57,6 +82,16 @@ def _validate_stop_width_spec(
 
 
 def _require_payoff_source_digest(value: str, label: str) -> None:
+    """Admit an exact retained source SHA-256 certificate digest.
+
+    Args:
+        value: Native lowercase hexadecimal digest string.
+        label: Caller domain label for validation errors.
+
+    Raises:
+        ValueError: The digest is not a native 64-character lowercase
+            hexadecimal string.
+    """
     if (
         type(value) is not str
         or len(value) != 64
@@ -75,6 +110,26 @@ def _bounded_stop_widths(
     maximum_stop_bps: float,
     label: str,
 ) -> np.ndarray:
+    """Compute the frozen clipped path-payoff width law.
+
+    Args:
+        volatility: Actual aligned nonnegative real volatility grid in basis
+            points.
+        shape: Required time-by-symbol grid shape.
+        horizon_minutes: Previously validated positive horizon in minutes.
+        volatility_multiple: Previously validated positive volatility
+            multiplier.
+        minimum_stop_bps: Previously validated minimum stop width.
+        maximum_stop_bps: Previously validated maximum stop width.
+        label: Caller domain label for validation errors.
+
+    Returns:
+        Float64 width array clipped to the supplied minimum and maximum.
+
+    Raises:
+        ValueError: Actual volatility evidence is masked, nonfinite or
+            misaligned.
+    """
     if (
         not isinstance(volatility, np.ndarray)
         or volatility.shape != shape
