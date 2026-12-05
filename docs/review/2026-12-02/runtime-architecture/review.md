@@ -10939,3 +10939,24 @@ All 8 changed executable application lines had coverage, and all
 | Source distribution | `6d3cbe11c7e8938668761176bab74c11ebbb3ef38c25278600f94b5dc5944d70` |
 | Wheel built from source distribution | `35f954857d495da0c7d30d9479e4a69dde73b1a06fea0d33567f260a55899359` |
 | Exact ordinary CPU Bellman and loss parity | `f4f1936f0668813bc21f3277d078f6d6ae9965e65903bae02c7aee79beb1d0ee` |
+
+## Bind utility ledger forecasts and precompute exact seed evidence
+
+Require contiguous evaluation, actual source targets and hourly inputs, native candidate identity, exact finite selected seed utilities and probabilities between zero and one. Preserve the frozen accounting assertion, selection law and identity while computing per-seed extrema and medians once. Exact synthetic 3,003-selection ledger digest 37218b00934d78c753f3635e35a32427eb959cfce168ede3493b85f7757f37a7 and mixed 21-selection digest 2ab3f0396e7bdfae5caedc7e7e6842a9eae985398b5be3109adf3deb95776269. On 1,024 supplied synthetic hours, interleaved median software timing fell from 284.951 to 28.178 ms; traced peak temporary allocation increased from 1,457,575 to 2,914,979 bytes. This is an isolated timing/memory tradeoff, not economic evidence.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 263 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ee66e296655b9cbd3c0e47ba8e56713ec880e74cfbc4dc49341a447d9b08354a` |
+| Locked base JUnit | `58b29ccd2ad448981ef293db156aab1ec0bd45ff2c3051b1ff02c2d069f58978` |
+| Installed base wheel JUnit | `c78be9f591e5ee43e9237eab349372a5a2647c87e609f23787956a0316f724b9` |
+| Prior-source regression JUnit | `b778fdd64b39b124798ba2049e156576ecee3a6dca41551aeb74e16338e93f84` |
+| Source distribution | `126c158c855bbc42940dd15ff1b55b1e647603c84c85c943fb0e767f3648a646` |
+| Wheel built from source distribution | `3eea205c063767a7be1876765086c031988171f5a4818b7defccfc05303c8708` |
+| Exact software-only utility selection timing comparison | `8ba68ca0b7d5f5f6fd7b5a69b98adc0102fc674e8ff184d5f88b0ce9b60dfd36` |

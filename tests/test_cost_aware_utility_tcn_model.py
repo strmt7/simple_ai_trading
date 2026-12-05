@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import numpy as np
@@ -30,6 +31,7 @@ from simple_ai_trading.distributional_tcn_model import (
     FeatureScaler,
     TargetScaler,
     compounded_forward_returns,
+    role_mask,
 )
 
 
@@ -348,3 +350,75 @@ def test_utility_scaler_requires_actual_selected_rows_and_positive_finite_scales
             bad.normalize(values)
         with pytest.raises(ValueError):
             bad.denormalize(values)
+
+
+def test_utility_ledger_requires_actual_contiguous_source_and_probability_evidence():
+    dataset = _dataset()
+    utility = additive_forward_utility_bps(dataset.hourly_return_bps)
+    bundle = _bundle(dataset)
+    expected = select_utility_trades(dataset, utility, bundle)
+    for changes in (
+        {"candidate_id": ""},
+        {"candidate_id": "invalid|identifier"},
+        {"seed_utility_bps": bundle.seed_utility_bps.tolist()},
+        {"seed_utility_bps": bundle.seed_utility_bps[:1]},
+        {"seed_utility_bps": np.full(bundle.seed_utility_bps.shape, np.nan)},
+        {
+            "seed_utility_bps": np.full(
+                bundle.seed_utility_bps.shape, 2**60 + 1, dtype=np.int64
+            )
+        },
+        {"seed_action_probabilities": bundle.seed_action_probabilities[..., 0]},
+        {
+            "seed_action_probabilities": np.ma.array(
+                bundle.seed_action_probabilities, mask=True
+            )
+        },
+        {
+            "seed_action_probabilities": np.full(
+                bundle.seed_action_probabilities.shape, 1.1
+            )
+        },
+        {
+            "seed_action_probabilities": np.full(
+                bundle.seed_action_probabilities.shape, -0.1
+            )
+        },
+        {
+            "seed_action_probabilities": np.full(
+                bundle.seed_action_probabilities.shape, np.inf
+            )
+        },
+    ):
+        with pytest.raises(ValueError):
+            select_utility_trades(dataset, utility, replace(bundle, **changes))
+    for values in (
+        utility.tolist(),
+        utility[..., :1],
+        np.ma.array(utility, mask=True),
+        np.full(utility.shape, np.nan),
+    ):
+        with pytest.raises(ValueError):
+            select_utility_trades(dataset, values, bundle)
+    for hourly in (
+        dataset.hourly_return_bps[:, :1],
+        np.ma.array(dataset.hourly_return_bps, mask=True),
+        np.full(dataset.hourly_return_bps.shape, np.inf),
+    ):
+        with pytest.raises(ValueError):
+            select_utility_trades(
+                replace(dataset, hourly_return_bps=hourly), utility, bundle
+            )
+    with pytest.raises(ValueError):
+        select_utility_trades(dataset, utility, object())
+    changed = utility.copy()
+    changed[0, 0, 0] += 1
+    with pytest.raises(RuntimeError, match="differs from replay"):
+        select_utility_trades(dataset, changed, bundle)
+    cutoff = np.flatnonzero(role_mask(dataset, "evaluation"))[-1] + 1
+    bundle.seed_utility_bps[:, cutoff:] = np.nan
+    bundle.seed_action_probabilities[:, cutoff:] = np.nan
+    assert select_utility_trades(dataset, utility, bundle) == expected
+    dataset.forward_return_bps[10] = np.nan
+    with pytest.raises(ValueError, match="contiguous"):
+        select_utility_trades(dataset, utility, bundle)

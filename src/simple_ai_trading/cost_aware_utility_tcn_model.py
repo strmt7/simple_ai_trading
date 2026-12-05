@@ -30,6 +30,8 @@ from .distributional_tcn_model import (
     ExplicitAdamW,
     FeatureScaler,
     TargetScaler,
+    _evaluation_span,
+    _planned_trade_identity,
     _require_no_infinity,
     _scaler_parameters,
     _scaler_values,
@@ -1621,12 +1623,62 @@ def select_utility_trades(
         Ordered non-overlapping conditional selections, not live orders.
 
     Raises:
+        ValueError: Candidate, contiguous evaluation role or actual source and
+            forecast grids are invalid.
         RuntimeError: A selected realized utility target disagrees with replay
             accounting.
     """
-    evaluation_indexes = np.flatnonzero(role_mask(dataset, "evaluation"))
+    evaluation_indexes = _evaluation_span(dataset)
     first = int(evaluation_indexes[0])
     last = int(evaluation_indexes[-1])
+    label = "Round 47 utility ledger inputs are invalid"
+    if (
+        not isinstance(bundle, UtilityForecastBundle)
+        or type(bundle.candidate_id) is not str
+        or not bundle.candidate_id
+        or not bundle.candidate_id.isascii()
+        or "|" in bundle.candidate_id
+    ):
+        raise ValueError(label)
+    target = _real_numeric_array(utility_bps, 3, label)
+    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
+    forecasts = _real_numeric_array(bundle.seed_utility_bps, 4, label)
+    probabilities = _real_numeric_array(bundle.seed_action_probabilities, 5, label)
+    expected_shape = (dataset.timestamps, len(SYMBOLS), len(HORIZONS))
+    if (
+        target.shape != expected_shape
+        or hourly.shape != expected_shape[:2]
+        or forecasts.shape != (len(SEEDS), *expected_shape)
+        or probabilities.shape != (len(SEEDS), *expected_shape, 2)
+    ):
+        raise ValueError(label)
+    selected_targets = target[first : last + 1]
+    target = _exact_float64_vector(selected_targets.ravel(), label).reshape(
+        selected_targets.shape
+    )
+    selected_hourly = hourly[first : last + 1]
+    hourly = _exact_float64_vector(selected_hourly.ravel(), label).reshape(
+        selected_hourly.shape
+    )
+    selected_forecasts = forecasts[:, first : last + 1]
+    forecasts = _exact_float64_vector(selected_forecasts.ravel(), label).reshape(
+        selected_forecasts.shape
+    )
+    selected_probabilities = probabilities[:, first : last + 1]
+    probabilities = _exact_float64_vector(
+        selected_probabilities.ravel(), label
+    ).reshape(selected_probabilities.shape)
+    if np.any(probabilities < 0) or np.any(probabilities > 1):
+        raise ValueError(label)
+    median = np.median(forecasts, axis=0)
+    worst_expected_net = np.stack(
+        (
+            np.min(-forecasts - ROUND_TRIP_COST_BPS, axis=0),
+            np.min(forecasts - ROUND_TRIP_COST_BPS, axis=0),
+        ),
+        axis=-1,
+    )
+    worst_probabilities = np.min(probabilities, axis=0)
     trades: list[UtilityTrade] = []
     for symbol_index, symbol in enumerate(SYMBOLS):
         index = first
@@ -1635,18 +1687,16 @@ def select_utility_trades(
             for horizon_index, horizon in enumerate(HORIZONS):
                 if index + horizon - 1 > last:
                     continue
-                seed_utility = bundle.seed_utility_bps[
-                    :, index, symbol_index, horizon_index
-                ].astype(np.float64)
                 for side, side_index in ((-1, 0), (1, 1)):
-                    expected_net = side * seed_utility - ROUND_TRIP_COST_BPS
-                    worst_expected = float(np.min(expected_net))
+                    worst_expected = float(
+                        worst_expected_net[
+                            index - first, symbol_index, horizon_index, side_index
+                        ]
+                    )
                     worst_probability = float(
-                        np.min(
-                            bundle.seed_action_probabilities[
-                                :, index, symbol_index, horizon_index, side_index
-                            ]
-                        )
+                        worst_probabilities[
+                            index - first, symbol_index, horizon_index, side_index
+                        ]
                     )
                     if (
                         worst_expected > 0.0
@@ -1658,7 +1708,9 @@ def select_utility_trades(
                                 worst_probability,
                                 -horizon,
                                 side,
-                                float(np.median(seed_utility)),
+                                float(
+                                    median[index - first, symbol_index, horizon_index]
+                                ),
                             )
                         )
             if not choices:
@@ -1670,27 +1722,27 @@ def select_utility_trades(
             horizon = -negative_horizon
             horizon_index = HORIZONS.index(horizon)
             realized = (
-                side * float(utility_bps[index, symbol_index, horizon_index])
+                side * float(target[index - first, symbol_index, horizon_index])
                 - ROUND_TRIP_COST_BPS
             )
             replay_value = (
                 side
                 * float(
                     np.sum(
-                        dataset.hourly_return_bps[
-                            index : index + horizon, symbol_index
-                        ].astype(np.float64)
+                        hourly[index - first : index - first + horizon, symbol_index]
                     )
                 )
                 - ROUND_TRIP_COST_BPS
             )
             if not math.isclose(realized, replay_value, rel_tol=0.0, abs_tol=1e-4):
                 raise RuntimeError("Round 47 utility target differs from replay P&L")
-            identity = hashlib.sha256(
-                f"{bundle.candidate_id}|{symbol}|{int(dataset.timestamps_ms[index])}|{side}|{horizon}".encode(
-                    "ascii"
-                )
-            ).hexdigest()
+            identity = _planned_trade_identity(
+                symbol,
+                int(dataset.timestamps_ms[index]),
+                side,
+                horizon,
+                candidate_id=bundle.candidate_id,
+            )
             trades.append(
                 UtilityTrade(
                     trade_id=identity,
