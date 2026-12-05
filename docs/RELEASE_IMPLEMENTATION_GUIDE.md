@@ -465,6 +465,11 @@ positive finite training weights. Repeat wide integer, extreme finite
 normalization and underflow rejection cases before fitting.
 [Recency weighting verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-walk-forward-recency-weighting)
 
+Walk-forward trace and calibration share exact diagnostic score
+admission, including method units, source labels and actual finite
+policy values. Repeat inactive-score validation before abstention.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-shared-exact-gross-score-and-walk-forward-policy-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

@@ -767,6 +767,10 @@ row and clock identities. Source weights and optional half-life are finite
 real values. Reject decay or normalized float32 underflow rather than
 silently removing observations from training.
 
+Walk-forward trace and calibration share exact diagnostic score
+admission, including method units, source labels and actual finite
+policy values. Repeat inactive-score validation before abstention.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

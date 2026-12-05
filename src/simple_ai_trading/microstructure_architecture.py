@@ -29,13 +29,14 @@ from .microstructure_features import (
 
 GROSS_ARCHITECTURE_SCHEMA_VERSION = "exact-bbo-gross-architecture-v2"
 GROSS_TARGET_MODE = "latency_aligned_midpoint_log_return_no_execution_claim"
-GROSS_ACTION_SCORE_METHODS = (
-    "mean",
-    "direction_confidence",
-    "direction_magnitude",
-    "head_consensus",
-    "conservative_quantile",
-)
+_GROSS_ACTION_SCORE_UNITS = {
+    "mean": "basis_points",
+    "direction_confidence": "probability_margin",
+    "direction_magnitude": "confidence_weighted_basis_points",
+    "head_consensus": "confidence_weighted_basis_points",
+    "conservative_quantile": "gross_lower_bound_basis_points",
+}
+GROSS_ACTION_SCORE_METHODS = tuple(_GROSS_ACTION_SCORE_UNITS)
 _DAY_MS = 86_400_000
 _TRAINING_PRELOAD_LIMIT_BYTES = 512 * 1024 * 1024
 _MANUAL_ADAM_KIND = "manual_adam_tensor_native_v1"
@@ -698,6 +699,31 @@ def _gross_prediction_arrays(
     return endpoints, *arrays
 
 
+def _gross_score_arrays(
+    score: GrossActionScoreBatch, label: str, *, max_rows: int | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    endpoints = _exact_index_clock_vector(score.endpoint_indexes, label)
+    strength = _gross_real_vector(score.strength, label)
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or (max_rows is not None and endpoints[-1] >= max_rows)
+        or not isinstance(score.side, np.ndarray)
+        or score.side.dtype.kind not in "iu"
+        or score.side.shape != endpoints.shape
+        or strength.shape != endpoints.shape
+        or not isinstance(score.method, str)
+        or score.method not in _GROSS_ACTION_SCORE_UNITS
+        or not isinstance(score.strength_units, str)
+        or score.strength_units != _GROSS_ACTION_SCORE_UNITS[score.method]
+        or np.any(~np.isin(score.side, (-1, 0, 1)))
+        or np.any(strength < 0.0)
+        or np.any((score.side == 0) != (strength == 0.0))
+    ):
+        raise ValueError(label)
+    return endpoints, score.side.astype(np.int8, copy=False), strength
+
+
 def _gross_top_counts(requested: Sequence[int], label: str) -> tuple[int, ...]:
     if (
         isinstance(requested, (str, bytes))
@@ -864,15 +890,12 @@ def derive_gross_action_scores(
     if selected_method == "mean":
         side = mean_side
         strength = np.abs(mean)
-        units = "basis_points"
     elif selected_method == "direction_confidence":
         side = direction_side
         strength = np.abs(direction_signal)
-        units = "probability_margin"
     elif selected_method == "direction_magnitude":
         strength = np.abs(direction_signal) * np.abs(mean)
         side = np.where(strength > 0.0, direction_side, 0).astype(np.int8)
-        units = "confidence_weighted_basis_points"
     elif selected_method == "head_consensus":
         agreement = (mean_side == direction_side) & (mean_side != 0)
         side = np.where(agreement, direction_side, 0).astype(np.int8)
@@ -881,7 +904,6 @@ def derive_gross_action_scores(
             np.abs(direction_signal) * np.abs(mean),
             0.0,
         )
-        units = "confidence_weighted_basis_points"
     else:
         long_lower_bound = lower
         short_lower_bound = -upper
@@ -897,7 +919,6 @@ def derive_gross_action_scores(
             0,
         ).astype(np.int8)
         strength = np.maximum(best_lower_bound, 0.0)
-        units = "gross_lower_bound_basis_points"
     if (
         side.shape != endpoints.shape
         or strength.shape != endpoints.shape
@@ -912,7 +933,7 @@ def derive_gross_action_scores(
         side=side,
         strength=strength,
         method=selected_method,
-        strength_units=units,
+        strength_units=_GROSS_ACTION_SCORE_UNITS[selected_method],
     )
 
 
@@ -952,34 +973,12 @@ def evaluate_gross_action_scores(
             label,
         )
     )
-    endpoints = _exact_index_clock_vector(score.endpoint_indexes, label)
+    endpoints, side, strength = _gross_score_arrays(score, label, max_rows=dataset.rows)
     actual_full = _gross_real_vector(actual_gross_bps, label)
-    strength = _gross_real_vector(score.strength, label)
-    units = {
-        "mean": "basis_points",
-        "direction_confidence": "probability_margin",
-        "direction_magnitude": "confidence_weighted_basis_points",
-        "head_consensus": "confidence_weighted_basis_points",
-        "conservative_quantile": "gross_lower_bound_basis_points",
-    }
-    if (
-        actual_full.shape != (dataset.rows,)
-        or not np.array_equal(endpoints, prediction_indexes)
-        or endpoints[-1] >= dataset.rows
-        or not isinstance(score.side, np.ndarray)
-        or score.side.dtype.kind not in "iu"
-        or score.side.shape != endpoints.shape
-        or strength.shape != endpoints.shape
-        or not isinstance(score.method, str)
-        or score.method not in units
-        or not isinstance(score.strength_units, str)
-        or score.strength_units != units[score.method]
-        or np.any(~np.isin(score.side, (-1, 0, 1)))
-        or np.any(strength < 0.0)
-        or np.any((score.side == 0) != (strength == 0.0))
+    if actual_full.shape != (dataset.rows,) or not np.array_equal(
+        endpoints, prediction_indexes
     ):
         raise ValueError(label)
-    side = score.side.astype(np.int8, copy=False)
     active = side != 0
     selected_side_eligible = np.where(
         side > 0,

@@ -8197,3 +8197,27 @@ All 19 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `8c0e8a927e991e07215906812a25e2d2885a08f6bf0024af570595bf3c6dbc7e` |
 | Source distribution | `0551ad842d0892f65fe7ff81e6aa0da6b0f2f269f027848182ff5fa182622d1e` |
 | Wheel built from source distribution | `785471d5b273d355a0b908759b5993ce7e489444c795118fddb121b8f8e199f1` |
+
+## Admit shared exact gross score and walk forward policy contracts
+
+Gross action diagnostics and walk-forward trace and threshold selection
+share one exact score-array validator and method-to-units registry.
+Source endpoints are nonempty, ordered and bounded; sides are actual
+signed integers, strengths and labels are finite real vectors. Threshold
+controls and unique interior quantiles are qualified before any inactive
+score can produce abstention. Valid widths preserve the exact results.
+
+The prior source failed 45 of 50 selected regressions. Source passed
+all 273 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 130 supported cases without failures, skips or errors.
+All 34 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ba31ed772b82f607ef9d730666c33a595f4606f0ba221fcef74e736dd8d14ebe` |
+| Locked base JUnit | `792ca1bf2894a3cb9be88891133a05286af39f8cedf64adb908cb6a9a967f264` |
+| Installed base wheel JUnit | `eb96383bc4f6c2f738476a0ed81b1f4c2ba623a933d3bb78795d22798eda25b8` |
+| Prior-source regression JUnit | `79139b7b9ba73971703049a38fd7c1061f2b5d7ec3ac5729a5d95f45cb85328e` |
+| Source distribution | `ef302da468d2175ec080360b7034a739728aae51de2bc2872d1dae8c0904c5be` |
+| Wheel built from source distribution | `7361675726a0e4d945022a5aeff5e90ba6a665cd1d57c89dc69e83e29160b21f` |

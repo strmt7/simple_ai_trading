@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-import math
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -13,6 +12,7 @@ from .microstructure_architecture import (
     _exact_index_clock_vector,
     _finite_mean,
     _gross_real_vector,
+    _gross_score_arrays,
 )
 from .microstructure_features import (
     MicrostructureDataset,
@@ -409,29 +409,13 @@ def simulate_action_trace(
         ValueError: Source, score or threshold contract is invalid.
     """
 
+    label = "walk-forward action trace contract is invalid"
     validate_microstructure_dataset(dataset)
-    endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
-    gross = np.asarray(actual_gross_bps, dtype=np.float64)
-    threshold = float(strength_threshold)
-    if (
-        gross.shape != (dataset.rows,)
-        or endpoints.ndim != 1
-        or endpoints.size == 0
-        or endpoints[0] < 0
-        or endpoints[-1] >= dataset.rows
-        or np.any(np.diff(endpoints) <= 0)
-        or score.side.shape != endpoints.shape
-        or score.strength.shape != endpoints.shape
-        or np.any(~np.isin(score.side, (-1, 0, 1)))
-        or not np.all(np.isfinite(score.strength))
-        or np.any(score.strength < 0.0)
-        or np.any((score.side == 0) != (score.strength == 0.0))
-        or not math.isfinite(threshold)
-        or threshold < 0.0
-    ):
-        raise ValueError("walk-forward action trace contract is invalid")
-    side = np.asarray(score.side, dtype=np.int8)
-    strength = np.asarray(score.strength, dtype=np.float64)
+    endpoints, side, strength = _gross_score_arrays(score, label, max_rows=dataset.rows)
+    gross = _gross_real_vector(actual_gross_bps, label)
+    threshold = _dataset_real_scalar(strength_threshold, label)
+    if gross.shape != (dataset.rows,) or threshold < 0.0:
+        raise ValueError(label)
     decision_day = dataset.decision_time_ms[endpoints] // _DAY_MS
     long_same_day = dataset.long_exit_time_ms[endpoints] // _DAY_MS == decision_day
     short_same_day = dataset.short_exit_time_ms[endpoints] // _DAY_MS == decision_day
@@ -518,19 +502,37 @@ def select_calibrated_threshold(
         ValueError: Score or threshold policy contract is invalid.
     """
 
-    endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
-    values = np.asarray(score.strength, dtype=np.float64)
-    side = np.asarray(score.side, dtype=np.int8)
+    label = "walk-forward threshold score contract is invalid"
+    validate_microstructure_dataset(dataset)
+    endpoints, side, values = _gross_score_arrays(score, label, max_rows=dataset.rows)
+    gross = _gross_real_vector(actual_gross_bps, label)
+    if gross.shape != (dataset.rows,):
+        raise ValueError(label)
+    policy_label = "walk-forward threshold policy is invalid"
     if (
-        endpoints.ndim != 1
-        or endpoints.size == 0
-        or endpoints[0] < 0
-        or endpoints[-1] >= dataset.rows
-        or np.any(np.diff(endpoints) <= 0)
-        or side.shape != endpoints.shape
-        or values.shape != endpoints.shape
+        isinstance(quantiles, (str, bytes))
+        or not isinstance(quantiles, (Sequence, np.ndarray))
+        or isinstance(quantiles, np.ndarray)
+        and quantiles.ndim != 1
     ):
-        raise ValueError("walk-forward threshold score contract is invalid")
+        raise ValueError(policy_label)
+    requested = tuple(_dataset_real_scalar(value, policy_label) for value in quantiles)
+    minimum_trades = nonnegative_native_integer(minimum_trades, policy_label)
+    maximum_drawdown_bps = _dataset_real_scalar(maximum_drawdown_bps, policy_label)
+    minimum_positive_day_ratio = _dataset_real_scalar(
+        minimum_positive_day_ratio, policy_label
+    )
+    drawdown_penalty = _dataset_real_scalar(drawdown_penalty, policy_label)
+    if (
+        not requested
+        or len(set(requested)) != len(requested)
+        or any(not 0.0 < value < 1.0 for value in requested)
+        or minimum_trades < 1
+        or maximum_drawdown_bps <= 0.0
+        or not 0.0 <= minimum_positive_day_ratio <= 1.0
+        or drawdown_penalty < 0.0
+    ):
+        raise ValueError(policy_label)
     decision_day = dataset.decision_time_ms[endpoints] // _DAY_MS
     long_eligible = (
         (side == 1)
@@ -552,42 +554,29 @@ def select_calibrated_threshold(
             candidates=(),
             rejection_reasons=("calibration_has_no_active_scores",),
         )
-    requested = tuple(float(value) for value in quantiles)
-    if (
-        not requested
-        or len(set(requested)) != len(requested)
-        or any(not math.isfinite(value) or not 0.0 < value < 1.0 for value in requested)
-        or int(minimum_trades) < 1
-        or not math.isfinite(maximum_drawdown_bps)
-        or maximum_drawdown_bps <= 0.0
-        or not 0.0 <= minimum_positive_day_ratio <= 1.0
-        or not math.isfinite(drawdown_penalty)
-        or drawdown_penalty < 0.0
-    ):
-        raise ValueError("walk-forward threshold policy is invalid")
     candidates: list[dict[str, object]] = []
     accepted: list[tuple[tuple[float, float, int], float, float, ActionTrace]] = []
     for quantile in requested:
         threshold = float(np.quantile(values[active], quantile))
         trace = simulate_action_trace(
             dataset,
-            actual_gross_bps,
+            gross,
             score,
             strength_threshold=threshold,
         )
         positive_day_ratio = _positive_day_ratio(trace)
         reasons: list[str] = []
-        if trace.metrics.trades < int(minimum_trades):
+        if trace.metrics.trades < minimum_trades:
             reasons.append("minimum_calibration_trades_not_met")
         if trace.metrics.total_net_bps <= 0.0:
             reasons.append("calibration_total_net_not_positive")
-        if trace.metrics.max_drawdown_bps > float(maximum_drawdown_bps):
+        if trace.metrics.max_drawdown_bps > maximum_drawdown_bps:
             reasons.append("calibration_drawdown_limit_exceeded")
-        if positive_day_ratio < float(minimum_positive_day_ratio):
+        if positive_day_ratio < minimum_positive_day_ratio:
             reasons.append("calibration_positive_day_ratio_not_met")
         utility = float(
             trace.metrics.total_net_bps
-            - float(drawdown_penalty) * trace.metrics.max_drawdown_bps
+            - drawdown_penalty * trace.metrics.max_drawdown_bps
         )
         candidate = {
             "quantile": quantile,

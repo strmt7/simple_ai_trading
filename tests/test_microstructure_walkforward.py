@@ -418,3 +418,143 @@ def test_recency_weights_preserve_valid_integer_width_and_normalize_large_finite
         ),
         np.ones(3, dtype=np.float32),
     )
+
+
+def _score_admission_fixture():
+    dataset, gross = _dataset(days=2, rows_per_day=100)
+    score = GrossActionScoreBatch(
+        np.array([0, 1, 2], dtype=np.int64),
+        np.array([1, -1, 1], dtype=np.int8),
+        np.array([1.0, 2.0, 3.0]),
+        "mean",
+        "basis_points",
+    )
+    controls = {
+        "quantiles": (0.5, 0.8),
+        "minimum_trades": 1,
+        "maximum_drawdown_bps": 50.0,
+        "minimum_positive_day_ratio": 0.5,
+        "drawdown_penalty": 0.25,
+    }
+    return dataset, gross, score, controls
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([0.0, 1.0, 2.0])),
+        ("endpoint_indexes", np.array([], dtype=np.int64)),
+        ("endpoint_indexes", np.array([0, 1, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([0, 1, 200])),
+        ("side", np.array([1.0, -1.0, 1.0])),
+        ("side", np.array([True, True, True])),
+        ("side", np.array([1, 255, 1], dtype=np.uint16)),
+        ("side", np.array([1, 257, 1], dtype=np.uint16)),
+        ("side", [1, -1, 1]),
+        ("strength", np.array([1, 2, 3], dtype=object)),
+        ("strength", np.array([True, True, True])),
+        ("strength", np.array([1.0, np.nan, 3.0])),
+        ("strength", np.array([1.0, -2.0, 3.0])),
+        ("strength", np.array([1.0, 0.0, 3.0])),
+        ("strength", np.array([1.0, 2.0])),
+        ("method", "invented"),
+        ("strength_units", "probability_margin"),
+    ],
+)
+def test_trace_and_calibration_share_exact_score_admission(field, value):
+    dataset, gross, score, controls = _score_admission_fixture()
+    malformed = replace(score, **{field: value})
+    with pytest.raises(ValueError, match="walk-forward action trace contract"):
+        simulate_action_trace(dataset, gross, malformed, strength_threshold=0.5)
+    with pytest.raises(ValueError, match="walk-forward threshold score contract"):
+        select_calibrated_threshold(dataset, gross, malformed, **controls)
+
+
+@pytest.mark.parametrize("kind", ["str", "bool", "nan", "shape"])
+def test_trace_and_calibration_require_finite_real_gross_labels(kind):
+    dataset, gross, score, controls = _score_admission_fixture()
+    invalid = {
+        "str": gross.astype(str),
+        "bool": gross.astype(bool),
+        "nan": np.full(dataset.rows, np.nan),
+        "shape": gross[:-1],
+    }[kind]
+    with pytest.raises(ValueError, match="walk-forward action trace contract"):
+        simulate_action_trace(dataset, invalid, score, strength_threshold=0.5)
+    with pytest.raises(ValueError, match="walk-forward threshold score contract"):
+        select_calibrated_threshold(dataset, invalid, score, **controls)
+
+
+@pytest.mark.parametrize("threshold", [True, "0.5", -1, np.inf, 10**400])
+def test_trace_requires_actual_finite_nonnegative_threshold(threshold):
+    dataset, gross, score, _ = _score_admission_fixture()
+    with pytest.raises(ValueError, match="walk-forward action trace contract"):
+        simulate_action_trace(dataset, gross, score, strength_threshold=threshold)
+
+
+@pytest.mark.parametrize(
+    ("name", "bad"),
+    [
+        ("quantiles", "0.5"),
+        ("quantiles", {0.5}),
+        ("quantiles", np.array(0.5)),
+        ("quantiles", ("0.5",)),
+        ("quantiles", (True,)),
+        ("quantiles", (np.nan,)),
+        ("quantiles", ()),
+        ("quantiles", (0.5, 0.5)),
+        ("quantiles", (0.0,)),
+        ("quantiles", (1.0,)),
+        ("minimum_trades", 0),
+        ("minimum_trades", True),
+        ("minimum_trades", 1.5),
+        ("minimum_trades", "1"),
+        ("maximum_drawdown_bps", True),
+        ("maximum_drawdown_bps", "50"),
+        ("maximum_drawdown_bps", 0),
+        ("minimum_positive_day_ratio", True),
+        ("minimum_positive_day_ratio", 1.5),
+        ("minimum_positive_day_ratio", np.nan),
+        ("drawdown_penalty", True),
+        ("drawdown_penalty", -0.1),
+        ("drawdown_penalty", np.inf),
+    ],
+)
+def test_calibration_validates_controls_even_for_inactive_scores(name, bad):
+    dataset, gross, score, controls = _score_admission_fixture()
+    inactive = replace(score, side=np.zeros(3, dtype=np.int8), strength=np.zeros(3))
+    for candidate in (score, inactive):
+        with pytest.raises(ValueError, match="walk-forward threshold policy"):
+            select_calibrated_threshold(
+                dataset, gross, candidate, **(controls | {name: bad})
+            )
+
+
+def test_trace_and_calibration_preserve_valid_widths_and_inactive_reason():
+    dataset, gross, score, controls = _score_admission_fixture()
+    widened = replace(
+        score,
+        endpoint_indexes=score.endpoint_indexes.astype(np.uint16),
+        side=score.side.astype(np.int64),
+        strength=score.strength.astype(np.float32),
+    )
+    assert simulate_action_trace(dataset, gross, score, strength_threshold=0.5) == (
+        simulate_action_trace(
+            dataset, gross.astype(np.int64), widened, strength_threshold=np.float32(0.5)
+        )
+    )
+    assert select_calibrated_threshold(dataset, gross, score, **controls) == (
+        select_calibrated_threshold(
+            dataset,
+            gross,
+            widened,
+            **(controls | {"quantiles": np.array(controls["quantiles"])}),
+        )
+    )
+    inactive = replace(score, side=np.zeros(3, dtype=np.int8), strength=np.zeros(3))
+    result = select_calibrated_threshold(dataset, gross, inactive, **controls)
+    assert not result.accepted
+    assert result.rejection_reasons == ("calibration_has_no_active_scores",)
+    invalid = replace(dataset, decision_time_ms=dataset.decision_time_ms.astype(float))
+    with pytest.raises(ValueError):
+        select_calibrated_threshold(invalid, gross, inactive, **controls)
