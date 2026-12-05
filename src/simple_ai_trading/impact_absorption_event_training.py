@@ -283,6 +283,12 @@ class Round74EventTrainingConfig:
     pretraining: Round74EventPretrainingConfig = Round74EventPretrainingConfig()
 
     def validate(self) -> None:
+        """Validate the registered architecture, grouping, optimizer and training policies.
+
+        Raises:
+            ValueError: The configured pretraining, candidate panel, seed, count or
+                optimizer policy is invalid.
+        """
         if not isinstance(self.pretraining, Round74EventPretrainingConfig):
             raise ValueError("Round 74 event pretraining policy differs")
         self.pretraining.validate()
@@ -346,7 +352,19 @@ class Round74EventTrainingConfig:
             raise ValueError("Round 74 event training numeric policy differs")
 
     def device_run_group_size_for(self, candidate_id: str) -> int:
-        """Return the target-free supervised group selected for one candidate."""
+        """Resolve the target-free supervised device grouping for one candidate.
+
+        Return the target-free supervised group selected for one candidate.
+
+        Args:
+            candidate_id: Admitted event-model candidate identifier.
+
+        Returns:
+            Configured candidate-specific or uniform run group size.
+
+        Raises:
+            ValueError: The configuration or candidate identifier is invalid.
+        """
 
         self.validate()
         selected = str(candidate_id)
@@ -357,6 +375,15 @@ class Round74EventTrainingConfig:
         return dict(self.candidate_device_run_group_sizes)[selected]
 
     def as_dict(self) -> dict[str, object]:
+        """Serialize the complete validated supervised and pretraining protocol.
+
+        Returns:
+            Canonical policy field mapping, including target-free grouping and
+            candidate selection.
+
+        Raises:
+            ValueError: The configured training policy is invalid.
+        """
         self.validate()
         return {
             "candidate_ids": list(self.candidate_ids),
@@ -438,6 +465,12 @@ class Round74EventSelectionProtocol:
     schema_version: str = ROUND74_EVENT_SELECTION_PROTOCOL_SCHEMA_VERSION
 
     def validate(self) -> None:
+        """Validate chronologically separated training and promotion population identities.
+
+        Raises:
+            ValueError: Split, purge chronology, role membership, scaler or batch
+                identities are inconsistent.
+        """
         self.stage_partition.validate()
         self.training_split.validate()
         training_groups = (
@@ -511,10 +544,29 @@ class Round74EventSelectionProtocol:
 
     @property
     def protocol_sha256(self) -> str:
+        """Bind the validated full model-selection protocol to its canonical digest.
+
+        Returns:
+            Lowercase SHA-256 hex digest excluding its own field.
+
+        Raises:
+            ValueError: The selected population protocol is invalid.
+        """
         self.validate()
         return _canonical_sha256(self.as_dict(include_sha256=False))
 
     def as_dict(self, *, include_sha256: bool = True) -> dict[str, object]:
+        """Serialize the disjoint selection stages and training-role evidence.
+
+        Args:
+            include_sha256: Whether to attach the canonical protocol digest.
+
+        Returns:
+            Serializable role, stage, chronological-gap and source-binding evidence.
+
+        Raises:
+            ValueError: The protocol is invalid.
+        """
         self.validate()
         chronological_gap_ns = int(
             self.early_stopping_batches[0].decision_wall_ns[0]
@@ -706,6 +758,12 @@ class Round74EventTargetLossScale:
     schema_version: str = ROUND74_EVENT_TARGET_LOSS_SCALE_SCHEMA_VERSION
 
     def validate(self) -> None:
+        """Validate immutable training-only symbol, horizon and side scale panels.
+
+        Raises:
+            ValueError: Array types, shape, positivity, count, source hashes or
+                fallback groups differ.
+        """
         shape = (
             len(IMPACT_CAPTURE_SYMBOLS),
             len(ROUND74_EVENT_PAYOFF_HORIZONS_SECONDS),
@@ -753,6 +811,18 @@ class Round74EventTargetLossScale:
                 raise ValueError("Round 74 target-loss fallback group differs")
 
     def as_dict(self, *, include_sha256: bool = True) -> dict[str, object]:
+        """Serialize the validated empirical loss scales without changing forecast units.
+
+        Args:
+            include_sha256: Whether to include the canonical scale digest.
+
+        Returns:
+            Scale and eligible-count panels, training source bindings and fallback
+            evidence.
+
+        Raises:
+            ValueError: The scale contract is invalid.
+        """
         self.validate()
         payload: dict[str, object] = {
             "schema_version": self.schema_version,
@@ -781,6 +851,14 @@ class Round74EventTargetLossScale:
 
     @property
     def target_loss_scale_sha256(self) -> str:
+        """Bind the exact validated scale evidence to its canonical digest.
+
+        Returns:
+            Lowercase SHA-256 hex digest excluding its own field.
+
+        Raises:
+            ValueError: The scale contract is invalid.
+        """
         return _canonical_sha256(self.as_dict(include_sha256=False))
 
     @classmethod
@@ -788,6 +866,17 @@ class Round74EventTargetLossScale:
         cls,
         value: Mapping[str, object],
     ) -> Round74EventTargetLossScale:
+        """Reload and validate a persisted training-only target-loss scale.
+
+        Args:
+            value: Serialized scale, policy metadata and claimed digest.
+
+        Returns:
+            Validated read-only empirical target-loss scale panels.
+
+        Raises:
+            ValueError: Digest, policy, payload or reloaded evidence differs.
+        """
         payload = dict(value)
         claimed = str(payload.pop("target_loss_scale_sha256", ""))
         if claimed != _canonical_sha256(payload):
@@ -842,6 +931,19 @@ class Round74EventTargetLossScale:
         batch: Round74EventTrainingBatch,
         row_slice: slice,
     ) -> tuple[np.ndarray, np.ndarray]:
+        """Select loss scales for each row according to its capture symbol.
+
+        Args:
+            batch: Event training batch with populated symbol labels.
+            row_slice: Nonempty contiguous row slice to select.
+
+        Returns:
+            Contiguous float32 payoff and adverse-excursion scale arrays in row,
+            horizon, side order, in basis points.
+
+        Raises:
+            ValueError: The row slice or symbol is invalid.
+        """
         start, stop, step = row_slice.indices(batch.rows)
         if step != 1 or stop <= start:
             raise ValueError("Round 74 target-loss scale slice differs")
@@ -870,7 +972,23 @@ def fit_round74_event_target_loss_scale(
     *,
     require_complete_panel: bool,
 ) -> Round74EventTargetLossScale:
-    """Fit subgroup scales using eligible training targets and no later role."""
+    """Fit empirical subgroup scales using only eligible training targets.
+
+    Fit subgroup scales using eligible training targets and no later role.
+
+    Args:
+        training_batches: Nonempty unique batches from the training role.
+        require_complete_panel: Require nondegenerate complete symbol, horizon
+            and side panels rather than fallback scales.
+
+    Returns:
+        Read-only fitted payoff and adverse-excursion scales, counts and source
+        evidence.
+
+    Raises:
+        ValueError: Training population, eligibility or required coverage is
+            invalid.
+    """
 
     batches = tuple(training_batches)
     if not batches or not isinstance(require_complete_panel, bool):
@@ -1067,6 +1185,15 @@ class Round74EventEnsemble(nn.Module):
         _bind_round74_feature_view(self, feature_view)
 
     def forward(self, values: torch.Tensor) -> Round74EventModelOutput:
+        """Aggregate member distribution forecasts and peer disagreement.
+
+        Args:
+            values: Batch-by-event-by-feature input tensor shared by every peer.
+
+        Returns:
+            Ensemble distributional predictions and population epistemic
+            diagnostics.
+        """
         outputs = tuple(peer(values) for peer in self.peers)
 
         def tensor_stack(name: str) -> torch.Tensor:
@@ -2567,7 +2694,21 @@ def round74_paired_run_stability_evidence(
     *,
     minimum_improvement: float,
 ) -> dict[str, object]:
-    """Return assumption-free robustness gates for paired capture-run gains."""
+    """Evaluate material-win and leave-one-run-out robustness gates.
+
+    Return assumption-free robustness gates for paired capture-run gains.
+
+    Args:
+        improvements: Paired proper-loss improvements in the admitted capture-
+            run panel.
+        minimum_improvement: Nonnegative threshold for a material improvement.
+
+    Returns:
+        Run counts, majority and leave-one-run-out stability evidence.
+
+    Raises:
+        ValueError: Improvement panel or threshold is invalid.
+    """
 
     values = tuple(float(value) for value in improvements)
     minimum = float(minimum_improvement)
@@ -3337,7 +3478,34 @@ def train_and_seal_round74_pretest_policy(
     feature_scaler: Round74EventFeatureScaler | None = None,
     selection_protocol: Round74EventSelectionProtocol | None = None,
 ) -> Round74PretestPolicyArtifact:
-    """Train the declared panel and publish one reload-verified pretest policy."""
+    """Train the declared candidate panel and verify the resulting local pretest artifact.
+
+    Train the declared panel and publish one reload-verified pretest policy.
+
+    Args:
+        training_batches: Admitted historical training-role batches.
+        tuning_batches: Admitted model-selection batches, not calibration or
+            test batches.
+        output_directory: Local directory for content-bound policy and tensor
+            artifacts.
+        compute_backend: Configured training device identifier.
+        config: Training protocol, or None for registered defaults.
+        representative_window_policy_sha256: Representative cohort window-policy
+            digest, when required.
+        matched_preparation_sha256: Optional matched-cohort preparation digest.
+        feature_scaler: Bound training-only feature scaler, when required.
+        selection_protocol: Optional chronologically segmented selection
+            protocol.
+
+    Returns:
+        Reload-verified pretest policy artifact, without execution
+        authorization.
+
+    Raises:
+        ValueError: Population, window policy, configuration or persisted
+            evidence differs.
+        RuntimeError: Training or artifact verification fails.
+    """
 
     selected_config = config or Round74EventTrainingConfig()
     selected_config.validate()
@@ -4177,7 +4345,32 @@ def train_and_seal_round74_pretest_policy_from_prepared_roles(
     matched_preparation_sha256: str | None = None,
     segmented_training_split: Round74SegmentedTrainingSplit | None = None,
 ) -> Round74PretestPolicyArtifact:
-    """Fit candidates with model-selection runs and no later tuning role."""
+    """Train only with the prepared model-selection role in a representative cohort.
+
+    Fit candidates with model-selection runs and no later tuning role.
+
+    Args:
+        training_batches: Admitted training-role event batches.
+        tuning_roles: Validated prepared tuning roles including model-selection
+            batches.
+        output_directory: Local output directory for the policy and bound
+            artifacts.
+        compute_backend: Configured training device identifier.
+        config: Training protocol, or None for registered defaults.
+        feature_scaler: Bound training-only feature scaler.
+        matched_preparation_sha256: Optional legacy matched-cohort preparation
+            digest.
+        segmented_training_split: Required chronological split for segmented
+            cohort mode.
+
+    Returns:
+        Reload-verified pretest policy artifact, excluding later tuning roles.
+
+    Raises:
+        TypeError: Prepared tuning roles or required segmented split has the
+            wrong type.
+        ValueError: Selected training mode, roles or split identity differs.
+    """
 
     from .round74_event_model_operator import Round74PreparedTuningRoles
     from .round74_event_model_operator import (
@@ -4245,7 +4438,20 @@ def train_and_seal_round74_pretest_policy_from_prepared_roles(
 def load_round74_pretest_policy(
     policy_path: str | Path,
 ) -> tuple[Round74EventEnsemble, dict[str, object]]:
-    """Validate an immutable policy and load its safe tensor artifact on CPU."""
+    """Validate immutable policy identity and load the associated safe tensors on CPU.
+
+    Validate an immutable policy and load its safe tensor artifact on CPU.
+
+    Args:
+        policy_path: Local content-addressed JSON policy path.
+
+    Returns:
+        CPU ensemble and validated policy mapping, including the policy digest.
+
+    Raises:
+        ValueError: Policy, source binding, artifact digest or tensor schema
+            differs.
+    """
 
     selected_path = Path(policy_path)
     try:
@@ -5941,7 +6147,20 @@ def load_round74_pretest_policy(
 def load_round74_pretest_scaler(
     policy_path: str | Path,
 ) -> Round74EventFeatureScaler:
-    """Load the exact training-only scaler bound to a cohort pretest policy."""
+    """Load the training-only feature scaler bound to the verified policy.
+
+    Load the exact training-only scaler bound to a cohort pretest policy.
+
+    Args:
+        policy_path: Local content-addressed pretest JSON policy path.
+
+    Returns:
+        Validated feature scaler associated with the cohort policy.
+
+    Raises:
+        ValueError: Policy, scaler identity, availability or serialized artifact
+            differs.
+    """
 
     selected_path = Path(policy_path)
     _model, policy = load_round74_pretest_policy(selected_path)
