@@ -11451,3 +11451,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `7ae9d597c9270b56a310aa8e533a824f5e1bc22422fcc045177c15b61bef88e9` |
 | Source distribution | `8af64ef547da0517ecc6008670aa4849e43bc4a5d96eeaa43689373e04e9ea9d` |
 | Wheel built from source distribution | `37fceb2291ee77e70f7c9a5e9a5d8180f5f0cd3e8a74cfea321b46f165f52bf4` |
+
+## Reuse tape depth replay predictions and stream evaluation fingerprints
+
+Reuse the admitted calibration direction prediction instead of executing it twice; select only the retained row and feature axes, and serialize the replayed signal policy once. Stream contiguous evaluation fingerprint bytes without a full payload copy. The synthetic replay digest f3a159e5a479f9be446516570c9a30ae6d663662518e7c5803494d7d9e007f47 is unchanged. On one million generated rows, exact fingerprint f61c6902cdcfa7ee78f2636defbf7c718092fa87e7212dcd2e3cc2b186e5e4ae retains six interleaved software-only samples: median 42.089 to 41.032 ms, traced peak 8,000,993 to 3,359 bytes. The test verifies one calibration and one evaluation direction inference.
+
+The prior source failed 1 of 4 selected regressions. Source passed
+all 125 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 118 supported cases without failures, skips or errors.
+All 7 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d04298f86a09f9484a7db492ff9e0e1ef555cd515d3e51c9aba7e062c8f48661` |
+| Locked base JUnit | `03d4e2f4bd998a27c5b46ca9f3e2de94317552aacf0c7a41cd96e67d6a6b4eac` |
+| Installed base wheel JUnit | `6acdb1d2df48d17806192fc56bc3b3654699996030c67de58e9700ef997fa637` |
+| Prior-source regression JUnit | `97f0ee83874938edd1fac43c6f05f46889727c40515f3831f253b62b496b9912` |
+| Source distribution | `232502a77d5bc6b4cb837d1d546212d471530c3440963d28609ef748dca04b32` |
+| Wheel built from source distribution | `369e4140cde3003e9061b3efa39c681e39106cfafc16aa4da8a87661dd98a4aa` |
+| Synthetic replay and exact evaluation digest timing | `cfa130d38f5812f068cd45838e0c39d7c112be8f71ae4f540bf29abeb7496f25` |

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
+import hashlib
 import json
 
 import numpy as np
@@ -15,6 +16,7 @@ from simple_ai_trading.tape_depth_features import (
 )
 from simple_ai_trading.tape_depth_model import (
     TapeDepthSignalPolicy,
+    TapeDepthPredictionBatch,
     _selected_feature_names,
     load_tape_depth_model_artifact,
     save_tape_depth_model_artifact,
@@ -61,7 +63,54 @@ def _predictive_dataset(rows: int = 12_000) -> TapeDepthForecastDataset:
     )
 
 
-def test_tape_depth_forecaster_is_predictive_but_never_executable(tmp_path) -> None:
+@pytest.mark.parametrize("rows", [0, 5, 100])
+def test_tape_depth_prediction_fingerprint_preserves_exact_bytes(rows) -> None:
+    times = np.arange(rows * 2, dtype=">i8")[::2]
+    values = np.arange(rows * 2, dtype=">f8")[::2]
+    policy = TapeDepthSignalPolicy(
+        risk_level="regular",
+        magnitude_quantile=0.90,
+        direction_confidence_quantile=0.90,
+        minimum_direction_probability=0.56,
+        interval_width_quantile=0.90,
+        signal_threshold_bps=0.5,
+        maximum_interval_width_bps=2.0,
+        direction_baseline_probability=0.25,
+    )
+    batch = TapeDepthPredictionBatch(
+        times, times, times, values, values, values, values, values, policy
+    )
+    digest = hashlib.sha256()
+    for name, dtype in (
+        ("decision_time_ms", "<i8"),
+        ("target_entry_time_ms", "<i8"),
+        ("target_exit_time_ms", "<i8"),
+        ("actual_gross_return_bps", "<f8"),
+        ("direction_probability", "<f8"),
+        ("mean_prediction_bps", "<f8"),
+        ("lower_prediction_bps", "<f8"),
+        ("upper_prediction_bps", "<f8"),
+    ):
+        canonical = np.ascontiguousarray(np.asarray(getattr(batch, name), dtype=dtype))
+        digest.update(name.encode("ascii") + b"\x00")
+        digest.update(np.asarray(canonical.shape, dtype="<i8").tobytes())
+        digest.update(canonical.tobytes(order="C"))
+    digest.update(
+        b"signal_policy\x00"
+        + json.dumps(
+            asdict(policy),
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
+        ).encode("ascii")
+    )
+    assert batch.fingerprint() == digest.hexdigest()
+
+
+def test_tape_depth_forecaster_is_predictive_but_never_executable(
+    tmp_path, monkeypatch
+) -> None:
     dataset = _predictive_dataset()
     artifact = train_tape_depth_forecaster(
         dataset,
@@ -89,7 +138,26 @@ def test_tape_depth_forecaster_is_predictive_but_never_executable(tmp_path) -> N
     assert artifact.model_feature_names == TAPE_DEPTH_FEATURE_NAMES
     assert len(artifact.dataset_fingerprint) == 64
 
-    replay = score_tape_depth_evaluation(artifact, dataset)
+    direction_calls = []
+    real_booster = tape_model.lgb.Booster
+
+    class CountingBooster:
+        def __init__(self, *, model_str):
+            self.booster = real_booster(model_str=model_str)
+            self.is_direction = model_str == artifact.model_strings["direction"]
+
+        def predict(self, values):
+            if self.is_direction:
+                direction_calls.append(len(values))
+            return self.booster.predict(values)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tape_model.lgb, "Booster", CountingBooster)
+        replay = score_tape_depth_evaluation(artifact, dataset)
+    assert direction_calls == [
+        artifact.split.calibration_rows,
+        artifact.split.evaluation_rows,
+    ]
     assert replay.rows == artifact.evaluation_metrics.rows
     assert replay.metrics() == artifact.evaluation_metrics
     sides = replay.action_sides()

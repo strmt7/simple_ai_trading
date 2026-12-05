@@ -14,6 +14,7 @@ import lightgbm as lgb
 from lightgbm.basic import LightGBMError
 import numpy as np
 
+from .json_contract import canonical_json_text
 from .lightgbm_backend import lightgbm_backend_parameters
 from .microstructure_model import (
     _apply_platt_scaling,
@@ -260,14 +261,9 @@ class TapeDepthPredictionBatch:
             canonical = np.ascontiguousarray(np.asarray(values, dtype=dtype))
             digest.update(name.encode("ascii") + b"\x00")
             digest.update(np.asarray(canonical.shape, dtype="<i8").tobytes())
-            digest.update(canonical.tobytes(order="C"))
-        policy = json.dumps(
-            asdict(self.signal_policy),
-            ensure_ascii=True,
-            separators=(",", ":"),
-            sort_keys=True,
-            allow_nan=False,
-        ).encode("ascii")
+            if canonical.size:
+                digest.update(memoryview(canonical).cast("B"))
+        policy = canonical_json_text(asdict(self.signal_policy)).encode("ascii")
         digest.update(b"signal_policy\x00" + policy)
         return digest.hexdigest()
 
@@ -1052,7 +1048,7 @@ def score_tape_depth_evaluation(
     evaluation = segments["evaluation"]
     feature_indexes = [dataset.feature_names.index(name) for name in expected_model_features]
     calibration_features = np.asarray(
-        dataset.features[segments["calibration"]][:, feature_indexes],
+        dataset.features[np.ix_(segments["calibration"], feature_indexes)],
         dtype=np.float32,
     )
     calibration_labels = (
@@ -1062,12 +1058,11 @@ def score_tape_depth_evaluation(
         )
         > 0.0
     ).astype(np.float64)
+    calibration_direction = np.asarray(
+        models["direction"].predict(calibration_features), dtype=np.float64
+    )
     replayed_probability_calibration = _fit_platt_scaling(
-        np.asarray(
-            models["direction"].predict(calibration_features),
-            dtype=np.float64,
-        ),
-        calibration_labels,
+        calibration_direction, calibration_labels
     )
     if any(
         not math.isclose(expected, actual, rel_tol=1e-12, abs_tol=1e-12)
@@ -1092,18 +1087,16 @@ def score_tape_depth_evaluation(
             dtype=np.float64,
         ),
         direction_probability=_apply_platt_scaling(
-            np.asarray(
-                models["direction"].predict(calibration_features),
-                dtype=np.float64,
-            ),
+            calibration_direction,
             replayed_probability_calibration,
         ),
         mean_prediction=calibration_predictions["mean"],
         lower_prediction=calibration_predictions["lower"],
         upper_prediction=calibration_predictions["upper"],
     )
+    replayed_policy_fields = asdict(replayed_policy)
     for name, expected in asdict(artifact.signal_policy).items():
-        actual = asdict(replayed_policy)[name]
+        actual = replayed_policy_fields[name]
         if isinstance(expected, str):
             matches = expected == actual
         else:
@@ -1116,7 +1109,7 @@ def score_tape_depth_evaluation(
         if not matches:
             raise ValueError(f"tape/depth calibration signal policy differs at {name}")
     features = np.asarray(
-        dataset.features[evaluation][:, feature_indexes],
+        dataset.features[np.ix_(evaluation, feature_indexes)],
         dtype=np.float32,
     )
     probability = _apply_platt_scaling(
