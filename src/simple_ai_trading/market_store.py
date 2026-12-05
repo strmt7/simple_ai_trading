@@ -11,7 +11,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Mapping, NamedTuple, Sequence, cast
+from typing import Mapping, NamedTuple, Sequence, cast
 
 from .intervals import (
     fixed_candle_window_edges,

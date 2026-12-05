@@ -971,3 +971,42 @@ with annotated values lacked return or yield sections.
 | Ordered Python source manifest | `119f1703e7b1563f68efe2f5cdd1c671ed64a3a0a2ed7ed8e3eb8b8006c10509` |
 | Ordered eager local import edges | `6ffb50df33908c99730be6b29951a8e12281fe4f9f5052347356871916690a8b` |
 | Public function and method documentation inventory | `c2962d6666633cb4f407dbb53c5e7cd3a1bc2d6250e134724f70037079795734` |
+
+## CPU and native verification after capture catalog and fixture corrections
+
+Source Python 3.13 at `c2dfd65ca4d1a33bf44f7be410289662bab6a641`
+completed 13,072 cases across 1,013 paths and eight groups.
+It reported 12,984 passes, 80 skips, exactly the eight original-input
+failures and zero errors. The stale reconciliation fixture passed;
+the failure identity digest matched `7e95c98d`. The hosted native
+Windows and locked Python 3.14 wheel jobs both passed, including
+the corrected recovery and profile cases. The Ruff check found one
+unused typing import, corrected in the next archive planning candidate.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211775)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211904)
+
+The earlier hosted Python 3.12 checkpoint at `7a5e04a5`
+reported 12,943 passes, 99 skips, nine failures and zero errors.
+Its only new failure was the corrected reconciliation fixture.
+All 87 changed executable application lines had coverage.
+The `268e62ad` Linux job was superseded while pending; its full
+local CPU result is retained above.
+[Hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/job/145587800552)
+
+Locked Python 3.11.18 compiled 2,223 tracked Python files with
+1,096,124 lines at `c2dfd65c`. Its eager import inventory found 619
+application modules and 2,453 edges with zero unresolved local
+targets or cycles. The public contract inventory counted 5,024
+functions and methods across 612 modules. Of these, 3,092 lacked
+docstrings, 2,771 with inputs lacked argument sections and 4,034
+with annotated results lacked return or yield sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `fe1810e21a8ecb66fd8ea6aea24488a34084353ad4b7155c614badb493db4ad6` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `952a10a856130b5194d054eb3afc18a7b17a88ebae97a9a5f2a38036617f2e7f` |
+| Ordered Python source manifest | `a3742431442191552148aba2d173a356bae198bcfc38efe3ccab43f41301fe24` |
+| Ordered eager local import edges | `d10908301e22dc66696d0d9e77c03f44694fde1753125795aa25ba63adb093ef` |
+| Public function and method documentation inventory | `08c4f1b5a176758002969ff9acf19913e99d46a21811a7c0dd2e020103e0ebb9` |
+| [Earlier hosted coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/artifacts/15922251534) | `e541d29b13b461a056a7cec77f8dfd1a53a90e65fe86ec21ef8474838c3fe3ec` |

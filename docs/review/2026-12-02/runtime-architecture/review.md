@@ -5179,3 +5179,113 @@ on source and locked Python.
 | Locked recovery fixture JUnit | `8ea15a6a5b494c87be56d84c232da31d22590ed7127a89b36c57b6c9f383c1c7` |
 | Source distribution | `50d9fa5836740ef8865e013dfb62aa7a720453731d5702c92db4dbe2dea6a15a` |
 | Wheel built from source distribution | `ac2b9f200bc036fb12c665847af5dd582f8ae8fba26118a843dd37a5131ef0ea` |
+
+## Separate archive metadata from ingestion
+
+The local market-history reader now imports the pure archive
+series and UTC-period contract. Thirteen functions retain their
+exact executable ASTs when moved, and the ingestion module
+continues to export the same public functions. This leaves the
+archive downloader and XML parser outside a local health read.
+The frozen derivatives producer remains unchanged.
+
+Block the ingestion module, Binance transport, Requests and
+XML parser in a fresh interpreter. Read the same retained
+data-health fixture. Verify the archive export identities and
+the original date, series and selection behavior.
+
+Five initial CPU samples per route loaded 220 then 196 modules.
+The initial median CPU times were 97.458 and 137.339 ms.
+A second, balanced twelve-process comparison per route used an
+unused bytecode-cache prefix and alternated route order,
+producing medians of 382.270 and 325.982 ms with the same module
+counts and identical outputs. The import reduction is stable;
+startup timing depends on the cache condition.
+
+[Python import-cache behavior](https://docs.python.org/3/reference/import.html#the-module-cache)
+
+## Isolate and validate public archive synchronization
+
+The installed archive-sync command owns its profile, listing,
+planning, public ranking, ingestion and progress interfaces.
+The ranking selector and transport are loaded only when a
+ranked request needs them; the legacy command delegates through
+its existing adapters. The exact archive source and economic
+selection rules remain unchanged.
+
+The operator byte cap is finite and nonnegative. Explicit zero
+disables it; a positive sub-byte limit retains a one-byte cap.
+Validation occurs before listing or ranking. A progress file
+cannot coincide with the database or its SQLite companions,
+including existing hard links. Ranking closes the owned session
+before archive listing proceeds. A storage failure stops
+remaining ingestion and retains the plan and error report.
+Progress publication and JSON reports use finite serialization.
+
+Exercise invalid budgets, overlapping database paths, ranking
+success and failure, stopped ingestion, progress publication
+failure, and nonfinite generated reports. Block the general
+CLI, numerical modules and market transport and run a synthetic
+explicit archive plan. The plan lists the original selected
+files and byte counts without downloading them.
+
+Five fresh CPU processes per route produced identical rejection
+diagnostics for conflicting checksum options. The before and
+after median CPU times were 1,472.106 and 101.101 ms; the loaded
+module counts were 1,768 and 221. The candidate loaded neither
+the general CLI nor the Requests transport.
+
+## Require complete archive size observations for a bounded download
+
+The installed archive planner uses URL and size metadata from
+one observed listing instead of consulting the compatibility
+cache in a separate step. Reuse that same listing for a symbol
+selected by the ranking stage. A repeated continuation marker
+or truncated listing without a continuation marker fails
+rather than publishing an incomplete plan.
+
+A positive download cap requires a positive exact size for
+every selected ZIP. The plan retains known bytes and counts
+unknown selected sizes separately. Plan-only commands may
+inspect an incomplete size observation; a download requires
+complete size evidence or an explicit zero cap. Invalid sizes
+are not replaced by invented zero-byte archives.
+
+Test missing, zero, negative, fractional, Boolean and
+out-of-range metadata against plan-only, bounded and explicitly
+unlimited requests. Verify the known bytes, unknown count,
+blocked bounded downloads and the explicit override. Keep a
+fresh listing out of the legacy compatibility cache. Exercise
+repeated markers and truncated pages with a local scripted
+listing loader.
+
+## Archive planning candidate verification
+
+Source Python 3.13, locked Python 3.11 and installed Python 3.14
+each passed 212 selected cases with no failures or skips. All
+387 changed executable application lines had coverage,
+including every measured line of the two new modules. The wheel
+built from the exact source distribution matched all 621
+application Python modules. The seven changed modules matched
+the candidate index and actual installed bytes. The installed
+runner bound imports before loading the candidate tests.
+
+The preceding hosted native and locked-wheel jobs at
+`c2dfd65c` passed, including the corrected profile and recovery
+fixtures. The Ruff job identified one stale unused typing
+import after the capture catalog refactor; remove it in this
+candidate and run the full pinned Ruff check before publication.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211775)
+· [Locked wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211904)
+· [Ruff finding](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425640/job/145594211564)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0e3eb019fa0210b4f98b1da617060ac43d3f82ab02bb45eb9b1d024fb8c0df01` |
+| Locked JUnit | `ea9e1e8e77a5e0ac3426f2c1c27d4e4b32fa6ca43dbbb1f39d0bfac3c800622a` |
+| Installed wheel JUnit | `08894bf4e8cc0e7f9260e75a1d2be398407afecb14cc180d5455f474114e0f9e` |
+| Source distribution | `4385b1bb3506438c6c06d444201a47be6e3efe11aba7fcdfe350abb0b9011471` |
+| Wheel built from source distribution | `1404de54f3f4d864c1d890d492672807086f9160349731b347ec7491091133a5` |
+| Initial metadata startup comparison | `43f3495f02a00833e3c089f2c2c4e94bea778bfd3e44c07f51545001494445c2` |
+| Balanced metadata startup comparison | `46d4b27f5d933cee6ecdf71cc5794fa8234570b7176b8a9bfaaa52f00326189f` |
+| Final archive-sync cold comparison | `cdfca12c32c8bcd380948df35b93d09d6834cd68747d7b2ccd360ff38c5fd8c3` |

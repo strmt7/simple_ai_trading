@@ -11,10 +11,10 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `268e62ad` passed 12,946 CPU cases with 80 skips, the same eight original-input failures, one stale integration fixture and zero errors. The next candidate passes the corrected fixture. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-market-observation-storage-contracts) |
-| Hosted Linux | `7e95c98d` passed 12,932 tests with 99 skips, eight matching original-input failures and zero errors. All 52 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621120) |
+| Local Linux | `c2dfd65c` passed 12,984 CPU cases with 80 skips, exactly eight original-input failures and zero errors. The corrected integration fixture passes. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-and-native-verification-after-capture-catalog-and-fixture-corrections) |
+| Hosted Linux | `7a5e04a5` passed 12,943 tests with 99 skips, eight original-input failures and the since-corrected stale fixture. All 87 measured changed executable application lines had coverage. | Restore the exact historical inputs and rerun the next candidate. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47492375494/job/145587800552) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `7e95c98d` passed the hosted native UI and recovery job, including the portable installation lifecycle. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488620838) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47461709351/job/145488621125) |
+| Native Windows | `c2dfd65c` passed the hosted native UI and recovery job, including the portable installation lifecycle and corrected integration fixtures. The locked Python 3.14 wheel smoke also passed. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211775) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47494425547/job/145594211904) |
 | Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
@@ -68,8 +68,8 @@ The later native runs at `7a5e04a5` and `268e62ad` passed the
 native build and portable installation steps, then reported
 the stale installed reconciliation fixture. The second run
 also reported one bounded recovery read error. Both revisions
-passed the locked wheel smoke. Requalify the corrected fixture
-and independent deadline behavior on the next native run.
+passed the locked wheel smoke. The `c2dfd65c` native job passed the corrected fixture and the
+independent deadline tests; physical desktop qualification remains separate.
 [Profile fixture correction](review/2026-12-02/runtime-architecture/review.md#rebind-installed-profile-reconciliation-fixtures)
 · [Recovery fixture timing](review/2026-12-02/runtime-architecture/review.md#separate-functional-recovery-from-hosted-child-startup-timing)
 
@@ -80,8 +80,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
-Locked Python 3.11.18 compiled all 2,223 tracked Python files at `268e62ad`.
-Its top-level application import inventory found 619 modules and 2,455
+Locked Python 3.11.18 compiled all 2,223 tracked Python files at `c2dfd65c`.
+Its top-level application import inventory found 619 modules and 2,453
 dependency edges, with zero unresolved local targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -96,10 +96,10 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `268e62ad` documentation inventory found 5,024 publicly named module
+The `c2dfd65c` documentation inventory found 5,024 publicly named module
 functions and direct methods of public top-level classes across 612
-application modules. Of these, 3,094 had no docstring, 2,771 accepted
-arguments without an `Args` section and 4,037 annotated a value result
+application modules. Of these, 3,092 had no docstring, 2,771 accepted
+arguments without an `Args` section and 4,034 annotated a value result
 without `Returns` or `Yields`. In each remaining review package,
 inspect the actual input units, persistence and error behavior before
 documenting the interface.
@@ -978,6 +978,12 @@ source revisions for each completed check.
    unrepresentable derived second and verify the committed receipt
    remains an error.
    [Capture catalog publication](review/2026-12-02/runtime-architecture/review.md#publish-an-immutable-market-capture-catalog-atomically) · [Catalog inspection](review/2026-12-02/runtime-architecture/review.md#read-market-captures-against-their-original-manifest) · [Archive aggregate validation](review/2026-12-02/runtime-architecture/review.md#reject-an-unrepresentable-aggregate-archive-candle)
+   Exercise the installed archive planner with a fresh listing, missing or
+   invalid sizes, repeated pagination and a positive byte cap. Verify the
+   plan-only inspection remains available and a bounded download stops
+   before ingestion. Test explicit zero cap, path aliases, client teardown,
+   storage failure and local health without archive ingestion imports.
+   [Archive planner](review/2026-12-02/runtime-architecture/review.md#isolate-and-validate-public-archive-synchronization) · [Size observations](review/2026-12-02/runtime-architecture/review.md#require-complete-archive-size-observations-for-a-bounded-download) · [Metadata isolation](review/2026-12-02/runtime-architecture/review.md#separate-archive-metadata-from-ingestion)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original
@@ -1147,8 +1153,9 @@ workstation acceptance only when the intended hardware is available.
 Original retained inputs, secure account authority, native economics and the
 final release decision each have their own independent prerequisites.
 
-For a clean publication, stage only the proved package. Run
-`git diff --cached --check` and
+For a clean publication, stage only the proved package. Run the full
+pinned `uv run --no-sync ruff check .` as well as the changed-range
+format check, `git diff --cached --check`, and
 `uv run --no-sync python tools/check_portable_paths.py --staged`. Verify the
 connector's parent, tree, author and committer before advancing `main` with
 the expected-head lease. Read back the revision, sync the clean local tree,

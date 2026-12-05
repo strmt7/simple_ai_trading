@@ -9,6 +9,17 @@ governs work, blocked gates and handoff. Exact prior details remain in the
 [previous handoff](https://github.com/strmt7/simple_ai_trading/blob/c5ddf5924c0f0d01375dd0445fa8c07ff81e8f1b/docs/CONTINUATION.md)
 and [archive index](archive/agent-history/README.md).
 
+## Current remote development scope
+
+While the workstation is unavailable, use one worker on `main` for
+offline CPU implementation, architecture and documentation, native
+package and operator checks. Defer cybersecurity work and accelerator
+qualification in this session. Keep real account, provider and economic
+population acceptance separate from synthetic software validation.
+The [release checkpoint](RELEASE_IMPLEMENTATION_GUIDE.md#verified-checkpoint)
+and [exact original-input recovery](review/2026-12-02/historical-input-restoration/missing-original-inputs.md)
+identify the completed evidence and remaining independent gates.
+
 ## Select the next decision
 
 1. Choose an eligible economic question by the first unanswered condition that

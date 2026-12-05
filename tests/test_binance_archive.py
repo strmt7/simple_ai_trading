@@ -27,6 +27,99 @@ from simple_ai_trading.market_store import MarketDataStore
 from simple_ai_trading.optimization_evidence import market_data_health_for_symbol
 
 
+def test_archive_metadata_exports_preserve_the_existing_contract() -> None:
+    from simple_ai_trading import binance_archive_metadata as metadata
+
+    for name in (
+        "archive_directory_url",
+        "archive_file_url",
+        "archive_period_bounds_ms",
+        "archive_period_in_range",
+        "archive_url_matches_scope",
+        "archive_url_period",
+        "filter_archive_urls_by_period",
+        "validate_archive_period_window",
+    ):
+        assert getattr(binance_archive, name) is getattr(metadata, name)
+    assert metadata.archive_period_bounds_ms("2024-02") == (
+        1706745600000,
+        1709251199999,
+    )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "diagnostic"),
+    [
+        ({"market_type": "other"}, "market_type must"),
+        ({"data_type": "other"}, "data_type must"),
+        ({"cadence": "weekly"}, "cadence must"),
+    ],
+)
+def test_archive_metadata_rejects_unknown_series_options(
+    overrides: dict[str, str], diagnostic: str
+) -> None:
+    from simple_ai_trading import binance_archive_metadata as metadata
+
+    with pytest.raises(ValueError, match=diagnostic):
+        metadata.archive_directory_url(symbol="BTCUSDT", interval="1m", **overrides)
+
+
+def test_archive_metadata_retains_unbounded_and_invalid_period_contracts() -> None:
+    from simple_ai_trading import binance_archive_metadata as metadata
+
+    assert not metadata.archive_period_in_range("2023-02-29")
+    with pytest.raises(ValueError, match="start_period"):
+        metadata.archive_period_in_range("2024-02", start_period="invalid")
+    with pytest.raises(ValueError, match="end_period"):
+        metadata.archive_period_in_range("2024-02", end_period="invalid")
+    with pytest.raises(ValueError, match="end_period"):
+        metadata.validate_archive_period_window(end_period="invalid")
+    urls = ["one", "two"]
+    result = metadata.filter_archive_urls_by_period(urls)
+    assert result == urls and result is not urls
+
+
+@pytest.mark.parametrize("mode", ["repeated", "missing"])
+def test_archive_listing_rejects_incomplete_pagination(mode: str) -> None:
+    calls = []
+
+    def loader(url):
+        calls.append(url)
+        assert len(calls) <= 2, "listing repeated the same cursor"
+        if mode == "missing":
+            return (
+                "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>"
+            )
+        return "<ListBucketResult><IsTruncated>true</IsTruncated><NextMarker>same</NextMarker></ListBucketResult>"
+
+    with pytest.raises(
+        ValueError, match="truncated archive listing|pagination did not advance"
+    ):
+        list_archive_items(symbol="BTCUSDC", interval="1m", html_loader=loader)
+    assert len(calls) == (1 if mode == "missing" else 2)
+
+
+def test_archive_listing_snapshot_can_avoid_compatibility_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(binance_archive, "_ARCHIVE_LISTING_ITEM_CACHE", {})
+    listing = """<ListBucketResult><IsTruncated>false</IsTruncated><Contents>
+<Key>data/spot/monthly/klines/BTCUSDC/1m/BTCUSDC-1m-2026-01.zip</Key><Size>12</Size>
+</Contents></ListBucketResult>"""
+    items = list_archive_items(
+        symbol="BTCUSDC",
+        interval="1m",
+        html_loader=lambda _: listing,
+        remember_items=False,
+    )
+    assert len(items) == 1 and items[0].size_bytes == 12
+    assert archive_listing_items_by_url([items[0].url]) == {}
+    retained = list_archive_items(
+        symbol="BTCUSDC", interval="1m", html_loader=lambda _: listing
+    )
+    assert archive_listing_items_by_url([items[0].url]) == {items[0].url: retained[0]}
+
+
 def test_archive_download_reports_bounded_progress(monkeypatch) -> None:
     payload = b"verified archive bytes"
 

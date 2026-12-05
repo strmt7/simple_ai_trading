@@ -450,6 +450,152 @@ raise SystemExit(main(sys.argv[3:]))
     assert path.read_bytes() == original
 
 
+def test_archive_sync_installed_ranker_uses_owned_public_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading import api, archive_sync_cli, optimization_evidence
+
+    events = []
+
+    def make_client(*args, **kwargs):
+        assert args == ("", "")
+        assert kwargs["testnet"] is False and kwargs["market_type"] == "spot"
+        events.append("build")
+        return SimpleNamespace(
+            session=SimpleNamespace(close=lambda: events.append("close"))
+        )
+
+    def rank(_client, _strategy, **kwargs):
+        assert kwargs["quote_asset"] == "USDC"
+        events.append("rank")
+        return [SimpleNamespace(symbol="BTCUSDC")]
+
+    def list_urls(**_kwargs):
+        assert events == ["build", "rank", "close"]
+        events.append("list")
+        return [
+            SimpleNamespace(
+                url="https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip",
+                size_bytes=123,
+            )
+        ]
+
+    monkeypatch.setattr(api, "BinanceClient", make_client)
+    monkeypatch.setattr(optimization_evidence, "select_top_liquidity_symbols", rank)
+    monkeypatch.setattr(archive_sync_cli, "list_archive_items", list_urls)
+    status = entrypoint.main(
+        [
+            "archive-sync",
+            "--top-symbols",
+            "1",
+            "--quote-asset",
+            "USDC",
+            "--interval",
+            "1m",
+            "--market",
+            "spot",
+            "--db",
+            str(tmp_path / "market.sqlite"),
+            "--plan-only",
+            "--json",
+        ]
+    )
+    assert status == 0
+    assert json.loads(capsys.readouterr().out)["symbols"] == ["BTCUSDC"]
+    assert events == ["build", "rank", "close", "list"]
+
+
+def test_archive_sync_plan_runs_without_numerical_or_market_transport_imports(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "market.sqlite"
+    result = _run_without_numerical_handlers(
+        """
+import os
+from types import SimpleNamespace
+os.environ["HOME"] = sys.argv[2]
+sys.modules["requests"] = None
+sys.modules["simple_ai_trading.api"] = None
+sys.modules["simple_ai_trading.optimization_evidence"] = None
+from simple_ai_trading import archive_sync_cli
+from simple_ai_trading.entrypoint import main
+url = "https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"
+def list_items(**kwargs):
+    assert kwargs["remember_items"] is False
+    return [SimpleNamespace(url=url, size_bytes=123)]
+archive_sync_cli.list_archive_items = list_items
+def unexpected(*_args, **_kwargs):
+    raise AssertionError("plan opened the ingestion path")
+archive_sync_cli.ingest_archive_urls = unexpected
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "archive-sync",
+            "--symbol",
+            "BTCUSDC",
+            "--interval",
+            "1m",
+            "--market",
+            "spot",
+            "--db",
+            str(path),
+            "--plan-only",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["planned_files"] == 1
+    assert report["planned_bytes"] == 123
+    assert report["files"] == 0
+    assert not path.exists()
+
+
+def test_data_health_reads_archive_metadata_without_ingestion_module(
+    tmp_path: Path,
+) -> None:
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.market_store import MarketDataStore
+
+    path = tmp_path / "market.sqlite"
+    opened = 1_767_225_600_000
+    with MarketDataStore(path) as store:
+        store.upsert_candles(
+            "BTCUSDC",
+            "spot",
+            "1s",
+            [Candle(opened, 100, 101, 99, 100, 1, opened + 999)],
+        )
+    result = _run_without_numerical_handlers(
+        """
+import os
+os.environ["HOME"] = sys.argv[2]
+sys.modules["simple_ai_trading.binance_archive"] = None
+sys.modules["requests"] = None
+sys.modules["simple_ai_trading.api"] = None
+sys.modules["defusedxml"] = None
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "data-health",
+            "--db",
+            str(path),
+            "--symbol",
+            "BTCUSDC",
+            "--market",
+            "spot",
+            "--interval",
+            "1s",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["status"] == "ok"
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_data_health_reports_configuration_failure_without_opening_storage(
     tmp_path: Path,

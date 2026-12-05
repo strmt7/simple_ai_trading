@@ -6,7 +6,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Sequence
 
-from .binance_archive import archive_period_bounds_ms, archive_url_matches_scope
+from .binance_archive_metadata import (
+    archive_period_bounds_ms,
+    archive_url_matches_scope,
+)
 from .market_data import parse_market_amount
 from .market_store import ArchiveFileRecord, CandleCoverageQuality
 

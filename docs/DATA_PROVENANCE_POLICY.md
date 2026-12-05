@@ -326,6 +326,13 @@ produce a finite positive quote notional. CSV and direct writes use the
 same flag and amount readers.
 [Aggregate store verification](review/2026-12-04/market-coverage-evidence/review.md#validate-aggregate-trades-before-storage)
 
+Use a single fresh archive listing for a selected download plan.
+A listing must finish its pagination before supplying a plan.
+Missing or invalid selected ZIP sizes remain explicit unknowns;
+a positive operator byte cap blocks ingestion until the selected
+sizes are complete. Plan-only remains available for inspection.
+[Archive planning evidence](review/2026-12-02/runtime-architecture/review.md#require-complete-archive-size-observations-for-a-bounded-download)
+
 A group of individually finite retained trades can still overflow its
 derived candle or bucket totals. An unrepresentable derived candle
 fails the archive receipt; a bucket reader rejects the invalid selected

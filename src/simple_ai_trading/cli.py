@@ -7383,347 +7383,48 @@ def command_polymarket_paper(args: argparse.Namespace) -> int:
 
 
 def command_archive_sync(args: argparse.Namespace) -> int:
-    verify_checksum = not bool(getattr(args, "no_verify_checksum", False))
-    require_checksum = bool(getattr(args, "require_checksum", False))
-    if require_checksum and not verify_checksum:
-        print(
-            "archive-sync --require-checksum needs checksum verification",
-            file=sys.stderr,
-        )
-        return 2
-    runtime = load_runtime()
-    interval = str(getattr(args, "interval", None) or runtime.interval)
-    market_type = str(getattr(args, "market", "spot") or "spot")
-    cadence = str(getattr(args, "cadence", "monthly") or "monthly")
-    data_type_arg = getattr(args, "data_type", None)
-    data_type = str(
-        data_type_arg
-        or ("aggTrades" if market_type == "futures" and interval == "1s" else "klines")
+    """Run public archive synchronization through the legacy CLI adapters.
+
+    Args:
+        args: Parsed archive series, period, budget and output options.
+
+    Returns:
+        The standalone archive plan or ingestion exit status.
+    """
+    from .archive_sync_cli import (
+        ArchiveListingSnapshot,
+        ArchiveSyncDependencies,
+        command_archive_sync as sync,
     )
-    if data_type == "aggTrades" and interval != "1s":
-        print(
-            "archive-sync aggTrades ingestion emits 1s candles; use --interval 1s",
-            file=sys.stderr,
-        )
-        return 2
-    start_period = str(getattr(args, "start_period", "") or "").strip() or None
-    end_period = str(getattr(args, "end_period", "") or "").strip() or None
-    try:
-        validate_archive_period_window(start_period=start_period, end_period=end_period)
-    except ValueError as exc:
-        print(f"archive-sync invalid period window: {exc}", file=sys.stderr)
-        return 2
-    plan_only = bool(getattr(args, "plan_only", False))
-    store_raw_agg_trades = bool(
-        getattr(args, "store_raw_agg_trades", False)
-    ) and not bool(getattr(args, "aggregate_only", False))
-    database = Path(getattr(args, "db", "data/market_data.sqlite"))
-    progress_path_value = str(getattr(args, "progress_path", None) or "").strip()
-    progress_path = Path(progress_path_value) if progress_path_value else None
-    if progress_path is not None and progress_path.resolve() == database.resolve():
-        print(
-            "archive-sync progress path must not overwrite the database",
-            file=sys.stderr,
-        )
-        return 2
-    quote_asset = str(
-        getattr(args, "quote_asset", None) or runtime.quote_asset or "USDC"
-    ).upper()
-    quote_gate = quote_asset if getattr(args, "quote_asset", None) else None
-    raw_symbols = str(getattr(args, "symbols", "") or "").strip()
-    symbols = [item.strip().upper() for item in raw_symbols.split(",") if item.strip()]
-    requested_top_symbols = 0
-    prelisted_archive_urls: dict[str, list[str]] = {}
-    history_rejections: list[dict[str, str]] = []
-    if not symbols and int(getattr(args, "top_symbols", 0) or 0) > 0:
-        top_symbols = max(1, int(getattr(args, "top_symbols", 0) or 0))
-        requested_top_symbols = top_symbols
-        max_scan = max(top_symbols, int(getattr(args, "max_scan", 250) or 250))
-        try:
-            ranking_client = BinanceClient(
-                "",
-                "",
-                testnet=False,
-                market_type=market_type,
-                max_calls_per_minute=max(1, int(runtime.max_rate_calls_per_minute)),
-            )
-            selection = select_top_liquidity_symbols(
-                ranking_client,
-                load_strategy(),
-                quote_asset=quote_asset,
-                count=max_scan,
-                max_scan=max_scan,
-                strict_only=True,
-            )
-        except (BinanceAPIError, OSError, ValueError) as exc:
-            print(
-                f"archive-sync failed to rank high-liquidity symbols: {exc}",
-                file=sys.stderr,
-            )
-            return 2
-        min_history_months = max(0, int(getattr(args, "min_history_months", 0) or 0))
-        symbols = []
-        history_rejections: list[dict[str, str]] = []
-        for item in selection:
-            if len(symbols) >= top_symbols:
-                break
-            if not is_supported_major_symbol(item.symbol, quote_asset):
-                history_rejections.append(
-                    {"symbol": item.symbol, "error": "unsupported_non_major_asset"}
-                )
-                continue
-            try:
-                urls = list_archive_urls(
-                    symbol=item.symbol,
-                    interval=interval,
-                    market_type=market_type,
-                    cadence=cadence,
-                    data_type=data_type,
-                )
-            except (OSError, ValueError) as exc:
-                history_rejections.append(
-                    {"symbol": item.symbol, "error": f"list_failed:{exc}"}
-                )
-                continue
-            if (
-                cadence == "monthly"
-                and min_history_months > 0
-                and len(urls) < min_history_months
-            ):
-                history_rejections.append(
-                    {
-                        "symbol": item.symbol,
-                        "error": f"history_months_below_min:{len(urls)}/{min_history_months}",
-                    }
-                )
-                continue
-            symbols.append(item.symbol)
-            prelisted_archive_urls[item.symbol] = urls
-        if not symbols:
-            print(
-                f"archive-sync found no eligible high-liquidity {quote_asset} symbols",
-                file=sys.stderr,
-            )
-            for rejection in history_rejections:
-                print(
-                    f"warning: {rejection['symbol']} {rejection['error']}",
-                    file=sys.stderr,
-                )
-            return 2
-    if not symbols:
-        symbols = [str(getattr(args, "symbol", None) or runtime.symbol).upper()]
-    invalid_symbols = [
-        symbol
-        for symbol in symbols
-        if not is_supported_major_symbol(symbol, quote_gate)
-    ]
-    if invalid_symbols:
-        print(
-            "archive-sync supports only BTC, ETH, and SOL symbols quoted in USDC or USDT: "
-            + ",".join(invalid_symbols),
-            file=sys.stderr,
-        )
-        return 2
-    max_files = getattr(args, "max_files", None)
-    max_files_int = None if max_files is None else max(0, int(max_files))
-    all_results = []
-    errors: list[dict[str, str]] = []
-    archive_plans: list[dict[str, object]] = []
-    selected_archive_urls: dict[str, list[str]] = {}
-    for symbol in symbols:
-        try:
-            urls = prelisted_archive_urls.get(symbol)
-            if urls is None:
-                urls = list_archive_urls(
-                    symbol=symbol,
-                    interval=interval,
-                    market_type=market_type,
-                    cadence=cadence,
-                    data_type=data_type,
-                )
-        except (OSError, ValueError) as exc:
-            errors.append({"symbol": symbol, "error": f"list_failed:{exc}"})
-            continue
-        listed_count = len(urls)
-        metadata_by_url = archive_listing_items_by_url(urls)
-        listed_bytes = sum(int(item.size_bytes) for item in metadata_by_url.values())
-        try:
-            urls = filter_archive_urls_by_period(
-                urls, start_period=start_period, end_period=end_period
-            )
-        except ValueError as exc:
-            errors.append({"symbol": symbol, "error": f"period_filter_failed:{exc}"})
-            continue
-        filtered_count = len(urls)
-        filtered_bytes = sum(
-            int(metadata_by_url[url].size_bytes)
-            for url in urls
-            if url in metadata_by_url
-        )
-        if max_files_int is not None:
-            urls = urls[:max_files_int]
-        selected_bytes = sum(
-            int(metadata_by_url[url].size_bytes)
-            for url in urls
-            if url in metadata_by_url
-        )
-        periods = [archive_url_period(url) for url in urls]
-        archive_plans.append(
-            {
-                "symbol": symbol,
-                "listed_files": int(listed_count),
-                "listed_bytes": int(listed_bytes),
-                "filtered_files": int(filtered_count),
-                "filtered_bytes": int(filtered_bytes),
-                "selected_files": int(len(urls)),
-                "selected_bytes": int(selected_bytes),
-                "size_metadata_available": bool(metadata_by_url),
-                "first_period": next((period for period in periods if period), ""),
-                "last_period": next(
-                    (period for period in reversed(periods) if period), ""
-                ),
-                "first_url": urls[0] if urls else "",
-                "last_url": urls[-1] if urls else "",
-            }
-        )
-        if max_files_int == 0 and filtered_count > 0:
-            continue
-        if not urls:
-            window_suffix = "_in_period_window" if start_period or end_period else ""
-            errors.append(
-                {
-                    "symbol": symbol,
-                    "error": f"no_{cadence}_archive_files{window_suffix}",
-                }
-            )
-            continue
-        selected_archive_urls[symbol] = list(urls)
-    shortfall = requested_top_symbols > 0 and len(symbols) < requested_top_symbols
-    planned_files = sum(int(item["selected_files"]) for item in archive_plans)
-    planned_bytes = sum(int(item["selected_bytes"]) for item in archive_plans)
-    max_planned_gb = max(0.0, float(getattr(args, "max_planned_gb", 50.0) or 0.0))
-    max_planned_bytes = int(max_planned_gb * 1_000_000_000)
-    if not plan_only and max_planned_bytes > 0 and planned_bytes > max_planned_bytes:
-        errors.append(
-            {
-                "symbol": "*",
-                "error": f"planned_bytes_exceeds_max:{planned_bytes}/{max_planned_bytes}",
-            }
-        )
-    if not plan_only and not errors and not shortfall:
-        progress_warning_emitted = False
-        completed_files = 0
 
-        def archive_progress(phase: str, item: Mapping[str, object]) -> None:
-            nonlocal completed_files, progress_warning_emitted
-            if phase in {"archive_complete", "archive_error", "archive_skipped"}:
-                completed_files += 1
-            payload = {
-                "schema_version": "archive-sync-progress-v1",
-                "phase": phase,
-                "observed_at_ms": int(time.time() * 1000),
-                "completed_files": completed_files,
-                "planned_files": planned_files,
-                "planned_bytes": planned_bytes,
-                **item,
-            }
-            print(
-                "archive-sync-progress: "
-                f"phase={phase} symbol={payload.get('symbol', '')} "
-                f"period={payload.get('period', '')} "
-                f"file={payload.get('file_index', 0)}/{payload.get('file_count', 0)} "
-                f"overall={completed_files}/{planned_files} "
-                f"bytes={payload.get('bytes_downloaded', 0)} "
-                f"rows={payload.get('rows_inserted', 0)}",
-                file=sys.stderr,
-                flush=True,
-            )
-            if progress_path is None:
-                return
-            try:
-                write_json_atomic(progress_path, payload, indent=2, sort_keys=True)
-            except Exception as exc:
-                if not progress_warning_emitted:
-                    print(
-                        "archive-sync progress sidecar failed: "
-                        f"{exc.__class__.__name__}: {exc}",
-                        file=sys.stderr,
-                    )
-                    progress_warning_emitted = True
+    def listing_snapshot(**options: object) -> ArchiveListingSnapshot:
+        """Combine the legacy URL and metadata adapters for one request.
 
-        for symbol, urls in selected_archive_urls.items():
-            ingest_kwargs = {
-                "db_path": database,
-                "symbol": symbol,
-                "interval": interval,
-                "urls": urls,
-                "market_type": market_type,
-                "data_type": data_type,
-                "timeout": max(1, int(getattr(args, "timeout", 120) or 120)),
-                "force": bool(getattr(args, "force", False)),
-                "verify_checksum": verify_checksum,
-                "require_checksum": require_checksum,
-                "store_raw_agg_trades": store_raw_agg_trades,
-            }
-            if progress_path is not None:
-                ingest_kwargs["progress"] = archive_progress
-            all_results.extend(ingest_archive_urls(**ingest_kwargs))
-    payload = {
-        "status": (
-            "ok"
-            if not errors
-            and not shortfall
-            and all(item.status in {"complete", "skipped"} for item in all_results)
-            else "warn"
+        Args:
+            **options: Native archive series and listing options.
+
+        Returns:
+            Listed URLs and their associated metadata.
+        """
+        urls = list_archive_urls(**options)
+        return ArchiveListingSnapshot(urls, archive_listing_items_by_url(urls))
+
+    return sync(
+        args,
+        dependencies=ArchiveSyncDependencies(
+            runtime_loader=load_runtime,
+            strategy_loader=load_strategy,
+            client_factory=BinanceClient,
+            rank_symbols=select_top_liquidity_symbols,
+            list_snapshot=listing_snapshot,
+            period_validator=validate_archive_period_window,
+            filter_period=filter_archive_urls_by_period,
+            url_period=archive_url_period,
+            ingest=ingest_archive_urls,
+            write_progress=write_json_atomic,
+            clock=time.time,
         ),
-        "symbol": symbols[0] if len(symbols) == 1 else "",
-        "symbols": symbols,
-        "symbol_count": len(symbols),
-        "requested_top_symbols": int(requested_top_symbols),
-        "interval": interval,
-        "data_type": data_type,
-        "market_type": market_type,
-        "cadence": cadence,
-        "plan_only": bool(plan_only),
-        "store_raw_agg_trades": store_raw_agg_trades,
-        "start_period": start_period or "",
-        "end_period": end_period or "",
-        "max_planned_gb": float(max_planned_gb),
-        "max_planned_bytes": int(max_planned_bytes),
-        "files": len(all_results),
-        "planned_files": int(planned_files),
-        "planned_bytes": int(planned_bytes),
-        "rows_read": sum(item.rows_read for item in all_results),
-        "rows_inserted": sum(item.rows_inserted for item in all_results),
-        "bytes_downloaded": sum(item.bytes_downloaded for item in all_results),
-        "archive_plans": archive_plans,
-        "history_rejections": history_rejections,
-        "errors": errors,
-        "results": [item.asdict() for item in all_results],
-    }
-    if getattr(args, "json", False):
-        print(json.dumps(payload, indent=2, sort_keys=True))
-    else:
-        print(
-            "archive-sync: "
-            f"status={payload['status']} symbols={payload['symbol_count']} interval={interval} data_type={data_type} market={market_type} "
-            f"planned_files={payload['planned_files']} planned_bytes={payload['planned_bytes']} files={payload['files']} rows_read={payload['rows_read']} "
-            f"rows_inserted={payload['rows_inserted']} bytes={payload['bytes_downloaded']}"
-        )
-        if plan_only:
-            print("archive-sync plan-only: no files downloaded or ingested")
-        if shortfall:
-            print(
-                f"warning: archive-sync selected {len(symbols)}/{requested_top_symbols} symbols after history-depth gates",
-                file=sys.stderr,
-            )
-        for error in [*history_rejections, *errors]:
-            print(f"warning: {error['symbol']} {error['error']}", file=sys.stderr)
-        for item in all_results:
-            if item.status == "error":
-                print(f"warning: {item.url} {item.error}", file=sys.stderr)
-    return 0 if payload["status"] == "ok" else 2
-
+    )
 
 def command_microstructure_capture(args: argparse.Namespace) -> int:
     raw_symbols = str(getattr(args, "symbols", "") or "")

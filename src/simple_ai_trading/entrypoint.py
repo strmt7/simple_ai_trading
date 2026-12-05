@@ -39,6 +39,7 @@ _AUTONOMOUS_PROFILE_COMMANDS = frozenset(
 )
 _LEGACY_HANDLER_MODULES = {
     "command_api_budget": "api_budget_cli",
+    "command_archive_sync": "archive_sync_cli",
     "command_autonomous": "autonomous_operator_cli",
     "command_compute": "compute_cli",
     "command_data_health": "market_health_cli",

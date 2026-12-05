@@ -2404,6 +2404,490 @@ def test_command_api_budget_auto_refreshes_stale_cache(
     assert "1188" in str(latest)
 
 
+def _supply_archive_sizes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        cli,
+        "archive_listing_items_by_url",
+        lambda urls: {url: SimpleNamespace(size_bytes=1) for url in urls},
+    )
+
+
+@pytest.mark.parametrize("budget", [float("nan"), float("inf"), -1.0, 1e308, True])
+def test_archive_sync_rejects_invalid_budget_before_listing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    budget: object,
+) -> None:
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("invalid budget reached archive listing or ranking")
+
+    monkeypatch.setattr(cli, "list_archive_urls", unexpected)
+    monkeypatch.setattr(cli, "BinanceClient", unexpected)
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                max_planned_gb=budget,
+                plan_only=True,
+            )
+        )
+        == 2
+    )
+    assert "max-planned-gb must be finite and nonnegative" in capsys.readouterr().err
+    assert not (tmp_path / "market.sqlite").exists()
+
+
+@pytest.mark.parametrize("alias", ["database", "hardlink", "-wal", "-shm", "-journal"])
+def test_archive_sync_preserves_database_and_companion_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    alias: str,
+) -> None:
+    db = tmp_path / "market.sqlite"
+    db.write_bytes(b"original database")
+    if alias == "database":
+        progress = db
+    elif alias == "hardlink":
+        progress = tmp_path / "alias.json"
+        try:
+            progress.hardlink_to(db)
+        except OSError as exc:
+            pytest.skip(f"hard links unavailable: {exc}")
+    else:
+        progress = Path(str(db) + alias)
+        progress.write_bytes(b"original companion")
+    original = progress.read_bytes()
+    monkeypatch.setattr(
+        cli,
+        "list_archive_urls",
+        lambda **_kwargs: pytest.fail("overlapping output reached listing"),
+    )
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC",
+                interval="1m",
+                market="spot",
+                db=str(db),
+                progress_path=str(progress),
+                plan_only=True,
+            )
+        )
+        == 2
+    )
+    assert "progress path must not overwrite the database" in capsys.readouterr().err
+    assert db.read_bytes() == b"original database"
+    assert progress.read_bytes() == original
+
+
+def test_archive_sync_positive_subbyte_limit_never_disables_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"
+    monkeypatch.setattr(cli, "list_archive_urls", lambda **_kwargs: [url])
+    monkeypatch.setattr(
+        cli,
+        "archive_listing_items_by_url",
+        lambda _urls: {url: SimpleNamespace(size_bytes=2)},
+    )
+    monkeypatch.setattr(
+        cli,
+        "ingest_archive_urls",
+        lambda **_kwargs: pytest.fail("byte cap reached ingestion"),
+    )
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                max_planned_gb=1e-12,
+                json=True,
+            )
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["max_planned_bytes"] == 1
+    assert result["errors"] == [
+        {"symbol": "*", "error": "planned_bytes_exceeds_max:2/1"}
+    ]
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_archive_sync_closes_public_ranking_client_before_followup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fail: bool,
+) -> None:
+    events = []
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: events.append("close"))
+    )
+    monkeypatch.setattr(cli, "BinanceClient", lambda *_args, **_kwargs: client)
+
+    def rank(*_args, **_kwargs):
+        events.append("rank")
+        if fail:
+            raise OSError("synthetic ranking failure")
+        return [SimpleNamespace(symbol="BTCUSDC")]
+
+    def list_urls(**_kwargs):
+        assert events == ["rank", "close"]
+        events.append("list")
+        return ["https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"]
+
+    monkeypatch.setattr(cli, "select_top_liquidity_symbols", rank)
+    monkeypatch.setattr(cli, "list_archive_urls", list_urls)
+    status = cli.command_archive_sync(
+        argparse.Namespace(
+            top_symbols=1,
+            quote_asset="USDC",
+            interval="1m",
+            market="spot",
+            db=str(tmp_path / "market.sqlite"),
+            plan_only=True,
+            json=True,
+        )
+    )
+    result = capsys.readouterr()
+    assert status == (2 if fail else 0)
+    if fail:
+        assert events == ["rank", "close"]
+        assert "synthetic ranking failure" in result.err
+    else:
+        assert events == ["rank", "close", "list"]
+        assert json.loads(result.out)["symbols"] == ["BTCUSDC"]
+
+
+def test_archive_sync_bounds_configuration_failure_before_listing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def bad_runtime():
+        raise ValueError("synthetic archive profile failure")
+
+    monkeypatch.setattr(cli, "load_runtime", bad_runtime)
+    monkeypatch.setattr(
+        cli,
+        "list_archive_urls",
+        lambda **_kwargs: pytest.fail("bad profile reached listing"),
+    )
+    assert cli.command_archive_sync(argparse.Namespace(symbol="BTCUSDC")) == 2
+    assert "synthetic archive profile failure" in capsys.readouterr().err
+
+
+def test_archive_sync_stops_after_storage_failure_and_reports_partial_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supply_archive_sizes(monkeypatch)
+    import sqlite3
+
+    events = []
+    monkeypatch.setattr(
+        cli,
+        "list_archive_urls",
+        lambda **kwargs: [
+            f"https://data.binance.vision/x/{kwargs['symbol']}-1m-2026-01.zip"
+        ],
+    )
+
+    def ingest(**kwargs):
+        events.append(kwargs["symbol"])
+        raise sqlite3.OperationalError("synthetic database failure")
+
+    monkeypatch.setattr(cli, "ingest_archive_urls", ingest)
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDC,ETHUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                json=True,
+            )
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert events == ["BTCUSDC"]
+    assert result["status"] == "warn"
+    assert result["planned_files"] == 2
+    assert result["errors"] == [
+        {"symbol": "BTCUSDC", "error": "ingest_failed:synthetic database failure"}
+    ]
+
+
+@pytest.mark.parametrize("invalid_size", [None, 0, -1, 0.5, True, 2**63])
+@pytest.mark.parametrize("mode", ["plan", "bounded", "unlimited"])
+def test_archive_sync_qualifies_unknown_listing_sizes_before_download(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    invalid_size: object,
+    mode: str,
+) -> None:
+    from simple_ai_trading.binance_archive import ArchiveIngestResult
+
+    first = "https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"
+    second = first.replace("2026-01", "2026-02")
+    metadata = {first: SimpleNamespace(size_bytes=123)}
+    if invalid_size is not None:
+        metadata[second] = SimpleNamespace(size_bytes=invalid_size)
+    monkeypatch.setattr(cli, "list_archive_urls", lambda **_kwargs: [first, second])
+    monkeypatch.setattr(cli, "archive_listing_items_by_url", lambda _urls: metadata)
+    ingested = []
+
+    def ingest(**kwargs):
+        ingested.extend(kwargs["urls"])
+        return [
+            ArchiveIngestResult(
+                url,
+                "BTCUSDC",
+                "spot",
+                "1m",
+                "klines",
+                "fixture",
+                "complete",
+                1,
+                1,
+                1,
+                "",
+            )
+            for url in kwargs["urls"]
+        ]
+
+    monkeypatch.setattr(cli, "ingest_archive_urls", ingest)
+    status = cli.command_archive_sync(
+        argparse.Namespace(
+            symbol="BTCUSDC",
+            interval="1m",
+            market="spot",
+            db=str(tmp_path / "market.sqlite"),
+            plan_only=mode == "plan",
+            max_planned_gb=0 if mode == "unlimited" else 1,
+            json=True,
+        )
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["planned_files"] == 2
+    assert report["planned_bytes"] == 123
+    assert report["unknown_selected_size_files"] == 1
+    assert report["archive_plans"][0]["size_metadata_complete"] is False
+    if mode == "bounded":
+        assert status == 2 and ingested == []
+        assert report["errors"] == [
+            {"symbol": "*", "error": "planned_bytes_unavailable:1"}
+        ]
+    else:
+        assert status == 0
+        assert ingested == ([first, second] if mode == "unlimited" else [])
+
+
+def test_archive_sync_reports_incompatible_aggregate_interval_before_io(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        cli,
+        "list_archive_urls",
+        lambda **_kwargs: pytest.fail("invalid interval reached listing"),
+    )
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC", interval="1m", market="spot", data_type="aggTrades"
+            )
+        )
+        == 2
+    )
+    assert "aggTrades ingestion emits 1s candles" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("outcome", ["selected", "none", "shortfall"])
+def test_archive_sync_reports_ranked_history_rejections_and_shortfalls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    outcome: str,
+) -> None:
+    def rank(*_args, **_kwargs):
+        symbols = (
+            ["ALTUSDC", "BTCUSDC"]
+            if outcome == "none"
+            else ["ALTUSDC", "BTCUSDC", "ETHUSDC", "SOLUSDC"]
+        )
+        return [SimpleNamespace(symbol=symbol) for symbol in symbols]
+
+    def list_urls(**kwargs):
+        if kwargs["symbol"] == "BTCUSDC":
+            raise OSError("synthetic listing failure")
+        return [f"https://data.binance.vision/x/{kwargs['symbol']}-1m-2026-01.zip"]
+
+    monkeypatch.setattr(cli, "BinanceClient", lambda *_a, **_k: object())
+    monkeypatch.setattr(cli, "select_top_liquidity_symbols", rank)
+    monkeypatch.setattr(cli, "list_archive_urls", list_urls)
+    status = cli.command_archive_sync(
+        argparse.Namespace(
+            top_symbols=3 if outcome == "shortfall" else 1,
+            quote_asset="USDC",
+            interval="1m",
+            market="spot",
+            db=str(tmp_path / "market.sqlite"),
+            plan_only=True,
+        )
+    )
+    output = capsys.readouterr()
+    assert status == (0 if outcome == "selected" else 2)
+    assert "unsupported_non_major_asset" in output.err
+    assert "synthetic listing failure" in output.err
+    if outcome == "none":
+        assert "found no eligible" in output.err
+    else:
+        assert "archive-sync plan-only" in output.out
+        if outcome == "shortfall":
+            assert "selected 2/3 symbols" in output.err
+
+
+def test_archive_sync_preserves_per_symbol_planning_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    eth = "https://data.binance.vision/x/ETHUSDC-1m-2026-01.zip"
+
+    def list_urls(**kwargs):
+        symbol = kwargs["symbol"]
+        if symbol == "BTCUSDC":
+            raise OSError("synthetic list failure")
+        return [eth] if symbol == "ETHUSDC" else []
+
+    def filter_urls(urls, **_kwargs):
+        if urls:
+            raise ValueError("synthetic period failure")
+        return []
+
+    monkeypatch.setattr(cli, "list_archive_urls", list_urls)
+    monkeypatch.setattr(cli, "filter_archive_urls_by_period", filter_urls)
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbols="BTCUSDC,ETHUSDC,SOLUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                start_period="2026-01",
+                plan_only=True,
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr().err
+    assert "list_failed:synthetic list failure" in output
+    assert "period_filter_failed:synthetic period failure" in output
+    assert "no_monthly_archive_files_in_period_window" in output
+
+
+def test_archive_sync_reports_progress_failure_once_and_retains_archive_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supply_archive_sizes(monkeypatch)
+    from simple_ai_trading.binance_archive import ArchiveIngestResult
+
+    url = "https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"
+    second_url = url.replace("2026-01", "2026-02")
+    monkeypatch.setattr(cli, "list_archive_urls", lambda **_kwargs: [url, second_url])
+
+    def ingest(**kwargs):
+        kwargs["progress"]("archive_error", {"symbol": "BTCUSDC"})
+        kwargs["progress"]("archive_skipped", {"symbol": "BTCUSDC"})
+        return [
+            ArchiveIngestResult(
+                url,
+                "BTCUSDC",
+                "spot",
+                "1m",
+                "klines",
+                "2026-01",
+                "error",
+                0,
+                0,
+                0,
+                "",
+                error="synthetic archive error",
+            ),
+            ArchiveIngestResult(
+                second_url,
+                "BTCUSDC",
+                "spot",
+                "1m",
+                "klines",
+                "2026-02",
+                "skipped",
+                0,
+                0,
+                0,
+                "",
+            ),
+        ]
+
+    def bad_write(*_args, **_kwargs):
+        raise OSError("synthetic sidecar failure")
+
+    monkeypatch.setattr(cli, "ingest_archive_urls", ingest)
+    monkeypatch.setattr(cli, "write_json_atomic", bad_write)
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                progress_path=str(tmp_path / "progress.json"),
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr().err
+    assert output.count("progress sidecar failed") == 1
+    assert "overall=1/2" in output and "overall=2/2" in output
+    assert "synthetic archive error" in output
+
+
+def test_archive_sync_rejects_nonfinite_generated_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _supply_archive_sizes(monkeypatch)
+    url = "https://data.binance.vision/x/BTCUSDC-1m-2026-01.zip"
+    monkeypatch.setattr(cli, "list_archive_urls", lambda **_kwargs: [url])
+    result = SimpleNamespace(
+        status="complete",
+        rows_read=1,
+        rows_inserted=1,
+        bytes_downloaded=1,
+        asdict=lambda: {"value": float("inf")},
+    )
+    monkeypatch.setattr(cli, "ingest_archive_urls", lambda **_kwargs: [result])
+    assert (
+        cli.command_archive_sync(
+            argparse.Namespace(
+                symbol="BTCUSDC",
+                interval="1m",
+                market="spot",
+                db=str(tmp_path / "market.sqlite"),
+                json=True,
+            )
+        )
+        == 2
+    )
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "archive-sync failed to render report" in output.err
+
+
 def test_command_archive_sync_rejects_conflicting_checksum_flags_before_listing(
     monkeypatch, capsys
 ) -> None:
@@ -2426,6 +2910,7 @@ def test_command_archive_sync_rejects_conflicting_checksum_flags_before_listing(
 def test_command_archive_sync_delegates_archive_listing_and_ingestion(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1s", market_type="spot"))
     monkeypatch.setattr(
         cli,
@@ -2498,6 +2983,7 @@ def test_archive_sync_raw_trade_storage_requires_explicit_exclusive_opt_in() -> 
 def test_command_archive_sync_writes_atomic_progress_sidecar(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(RuntimeConfig(symbol="BTCUSDT", interval="1s", market_type="futures"))
     monkeypatch.setattr(
         cli,
@@ -2557,6 +3043,7 @@ def test_command_archive_sync_writes_atomic_progress_sidecar(
 def test_command_archive_sync_defaults_futures_one_second_to_agg_trades(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(
         RuntimeConfig(
             symbol="BTCUSDT", interval="1s", market_type="futures", quote_asset="USDT"
@@ -2803,6 +3290,7 @@ def test_command_archive_sync_blocks_oversized_non_plan_backfill(
 def test_command_archive_sync_accepts_explicit_symbol_batch(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1s", market_type="spot"))
     list_calls: list[str] = []
     ingest_calls: list[str] = []
@@ -2907,6 +3395,7 @@ def test_command_archive_sync_rejects_non_major_symbols(
 def test_command_archive_sync_can_auto_rank_high_liquidity_symbols(
     tmp_path, monkeypatch, capsys
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1s", market_type="spot"))
     ranked: dict[str, object] = {}
 
@@ -2985,6 +3474,7 @@ def test_command_archive_sync_filters_auto_ranked_symbols_by_history_depth(
     monkeypatch,
     capsys,
 ) -> None:
+    _supply_archive_sizes(monkeypatch)
     save_runtime(RuntimeConfig(symbol="BTCUSDC", interval="1m", market_type="futures"))
     ingested: list[str] = []
 

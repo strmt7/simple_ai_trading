@@ -88,10 +88,12 @@ does not qualify a matching tag, other model families or every execution caller.
   automatic without relying on stale liquidity assumptions. Large second-level
   backfills should use `--start-period`, `--end-period`, and `--plan-only`
   first; the plan reports listed, filtered, selected, first, and last archive
-  periods plus official S3 byte estimates when available before any ZIP
-  download starts. Non-plan archive downloads are blocked above
-  `--max-planned-gb` (`50` by default) unless the operator deliberately narrows
-  the period window or raises the cap.
+  periods, known official ZIP bytes and the count of selected files with
+  unknown sizes before any download starts. Non-plan downloads with a
+  positive `--max-planned-gb` (`50` by default) require a known positive
+  size for each selected ZIP and must fit the cap. Narrow the period
+  window, obtain complete listing metadata, raise the cap, or explicitly
+  choose zero only when deliberately disabling the byte limit.
 - Archive downloads compute SHA-256 locally and, by default, verify Binance's
   `.CHECKSUM` sidecar when it is available. A checksum mismatch fails before
   any candle rows are written. `--require-checksum` makes missing sidecars a
