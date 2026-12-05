@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 import json
+from pathlib import Path
 import sqlite3
 import sys
 from time import time_ns
@@ -17,12 +18,32 @@ from .config import (
     load_runtime,
     load_strategy,
 )
+from .json_contract import decode_strict_json
 from .types import RuntimeConfig, StrategyConfig
+
+
+_HEARTBEAT_MAX_BYTES = 64 * 1024
+_SHADOW_ASSIST_STATES = (
+    "shadow_idle",
+    "shadow_pending",
+    "shadow_approve",
+    "shadow_veto",
+    "shadow_cooldown",
+    "shadow_failure",
+)
 
 
 def ai_provider_runtime_status(
     runtime: RuntimeConfig,
 ) -> tuple[str, dict[str, object]]:
+    """Describe the selected local model provider's observed runtime state.
+
+    Args:
+        runtime: Selected runtime configuration.
+
+    Returns:
+        Compact display token and the corresponding provider observation.
+    """
     if not runtime.ai_enabled:
         return "disabled", {"status": "disabled"}
     provider = str(runtime.ai_provider or "auto").lower()
@@ -62,7 +83,9 @@ def command_status(args: argparse.Namespace) -> int:
     """
     if getattr(args, "compact", False):
         return command_compact_status(args)
-    return report_configuration(load_runtime, load_strategy)
+    return report_configuration(
+        lambda: load_runtime(strict=True), lambda: load_strategy(strict=True)
+    )
 
 
 def report_configuration(
@@ -82,16 +105,45 @@ def report_configuration(
         runtime, strategy = load_operator_configuration(
             load_runtime_fn, load_strategy_fn
         )
+        document = json.dumps(
+            {"runtime": runtime.public_dict(), "strategy": strategy.asdict()},
+            indent=2,
+            allow_nan=False,
+        )
     except OperatorConfigurationError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    print(
-        json.dumps(
-            {"runtime": runtime.public_dict(), "strategy": strategy.asdict()},
-            indent=2,
-        )
-    )
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        print("Local configuration is unavailable.", file=sys.stderr)
+        return 2
+    print(document)
     return 0
+
+
+def _current_ai_assist_status(path: Path, control_clock_ms: int) -> str:
+    """Read a bounded heartbeat without changing its original evidence."""
+    try:
+        with path.open("rb") as stream:
+            body = stream.read(_HEARTBEAT_MAX_BYTES + 1)
+        if len(body) > _HEARTBEAT_MAX_BYTES:
+            return "gated"
+        payload = decode_strict_json(body.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return "gated"
+    if not isinstance(payload, dict):
+        return "gated"
+    if "updated_at_ms" in payload:
+        clock = payload["updated_at_ms"]
+        if type(clock) is not int or not (
+            control_clock_ms <= clock <= time_ns() // 1_000_000
+        ):
+            return "gated"
+    status = payload.get("ai_assist_status")
+    return (
+        status
+        if isinstance(status, str) and status in _SHADOW_ASSIST_STATES
+        else "gated"
+    )
 
 
 def command_compact_status(args: argparse.Namespace) -> int:
@@ -121,7 +173,9 @@ def command_compact_status(args: argparse.Namespace) -> int:
     data_dir = getattr(args, "data_dir", None)
     try:
         store = autonomous_profile_store(data_dir)
-        runtime, strategy = load_operator_configuration(load_runtime, load_strategy)
+        runtime, strategy = load_operator_configuration(
+            lambda: load_runtime(strict=True), lambda: load_strategy(strict=True)
+        )
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -176,28 +230,9 @@ def command_compact_status(args: argparse.Namespace) -> int:
         STATE_PAUSED,
         STATE_STOPPING,
     }:
-        try:
-            heartbeat_payload = json.loads(
-                (store.root / "heartbeat.json").read_text(encoding="utf-8")
-            )
-        except (OSError, ValueError, RecursionError):
-            heartbeat_payload = {}
-        if isinstance(heartbeat_payload, Mapping):
-            heartbeat_clock_ms = heartbeat_payload.get("updated_at_ms")
-            current_heartbeat = "updated_at_ms" not in heartbeat_payload or (
-                type(heartbeat_clock_ms) is int
-                and control_clock_ms <= heartbeat_clock_ms <= time_ns() // 1_000_000
-            )
-            candidate_ai_status = str(heartbeat_payload.get("ai_assist_status") or "")
-            if current_heartbeat and candidate_ai_status in {
-                "shadow_idle",
-                "shadow_pending",
-                "shadow_approve",
-                "shadow_veto",
-                "shadow_cooldown",
-                "shadow_failure",
-            }:
-                ai_assist = candidate_ai_status
+        ai_assist = _current_ai_assist_status(
+            store.root / "heartbeat.json", control_clock_ms
+        )
     compute = resolve_backend(
         str(runtime.compute_backend or default_compute_backend())
     ).kind

@@ -561,6 +561,14 @@ bounds and commits its complete deletion set or none. This qualification
 does not authorize pruning original evidence.
 [Raw observation verification](review/2026-12-02/runtime-architecture/review.md#retain-exact-raw-observation-clocks-and-atomic-retention-bounds)
 
+Local configuration status rejects an ambiguous persisted settings document
+rather than reporting recovered defaults as an observation. Compact status
+uses a bounded strict JSON heartbeat and retains its original bytes.
+A clocked heartbeat must fall between the selected worker's control clock
+and the observation time; legacy unclocked heartbeats retain their
+established compatibility behavior.
+[Status verification](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

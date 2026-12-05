@@ -51,9 +51,11 @@ def test_compact_status_observes_local_obligations_without_account_access(
     monkeypatch.setattr(
         operator_status_cli,
         "load_runtime",
-        lambda: RuntimeConfig(compute_backend="cpu"),
+        lambda **_kwargs: RuntimeConfig(compute_backend="cpu"),
     )
-    monkeypatch.setattr(operator_status_cli, "load_strategy", StrategyConfig)
+    monkeypatch.setattr(
+        operator_status_cli, "load_strategy", lambda **_kwargs: StrategyConfig()
+    )
     monkeypatch.setattr(
         operator_status_cli,
         "ai_provider_runtime_status",

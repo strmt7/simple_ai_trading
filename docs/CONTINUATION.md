@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Strict local status and terminal presentation](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
+  rejects ambiguous saved configuration and heartbeat evidence, bounds
+  the heartbeat read, and keeps plain output free of styling. Terminal
+  rows now share the same estimated cell width and truncation policy.
 - [Exact raw observation clocks](review/2026-12-02/runtime-architecture/review.md#retain-exact-raw-observation-clocks-and-atomic-retention-bounds)
   preserve integer observation identity, report-clock fallback and raw
   payloads. Explicit retention bounds are atomic and invalid bounds never

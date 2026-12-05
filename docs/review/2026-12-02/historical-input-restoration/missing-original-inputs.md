@@ -1178,3 +1178,19 @@ changed executable application lines had coverage.
 [Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628899010)
 · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/artifacts/15927319970)
 (`1573239fae9ab7d777ab544814bcf55b264769133946cf06264591489b66763b`)
+
+## CPU verification after connection preparation risk and raw telemetry
+
+Source Python 3.13 at
+`17b8d2c680e4a37f7e413a5f2027fcefcb25f7fe`
+completed 13,994 cases across 1,025 test paths and nine groups:
+13,906 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The path set adds exactly the local connection and
+preparation test modules to the preceding checkpoint. All eight
+failed-case identities matched the prior checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `4894d521287889dac0880d342ee191194ac1e6482bec9235f2ac71030b1c60b6` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `e0b229f26977daf5bc8fc337c86272acdbe5e89376c60b142832cbae4d0a1b1b` |

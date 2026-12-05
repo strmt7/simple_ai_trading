@@ -1179,7 +1179,9 @@ def test_cli_targets_the_original_enrolled_profile_from_another_directory(
     monkeypatch.chdir(newer)
     monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
     monkeypatch.setattr(
-        operator_status_cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False)
+        operator_status_cli,
+        "load_runtime",
+        lambda **_kwargs: RuntimeConfig(ai_enabled=False),
     )
     local = AutonomousControl()
     local.write(STATE_RUNNING, execution="paper")
@@ -1309,7 +1311,9 @@ def test_native_profile_reaches_the_original_session_and_rejects_conflicts(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False))
     monkeypatch.setattr(
-        operator_status_cli, "load_runtime", lambda: RuntimeConfig(ai_enabled=False)
+        operator_status_cli,
+        "load_runtime",
+        lambda **_kwargs: RuntimeConfig(ai_enabled=False),
     )
     selected = PositionsStore(tmp_path / "original profile 100%")
     scope = BinanceExecutionScope(BINANCE_FUTURES_TESTNET, "futures", "a" * 64)
@@ -2529,6 +2533,16 @@ def test_command_close_refuses_live_local_ledger_erasure(tmp_path, monkeypatch, 
     [
         (b'{"ai_assist_status":"shadow_idle"}', "shadow_idle"),
         (b'{"ai_assist_status":"\xff"}', "gated"),
+        (
+            b'{"ai_assist_status":"shadow_veto","ai_assist_status":"shadow_idle"}',
+            "gated",
+        ),
+        (b'{"ai_assist_status":"shadow_idle","last_price":NaN}', "gated"),
+        (b'{"ai_assist_status":"shadow_idle","last_price":1e999}', "gated"),
+        (
+            b'{"ai_assist_status":"shadow_idle","padding":"' + b"x" * 65536 + b'"}',
+            "gated",
+        ),
     ],
 )
 def test_installed_compact_status_uses_readable_fields_without_model_imports(
@@ -2560,7 +2574,7 @@ class UnavailableModel(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, UnavailableModel())
 from simple_ai_trading import config, entrypoint
 from simple_ai_trading.types import RuntimeConfig
-config.load_runtime = lambda: RuntimeConfig(ai_enabled=True, ai_model='auto', compute_backend='cpu')
+config.load_runtime = lambda **_kwargs: RuntimeConfig(ai_enabled=True, ai_model='auto', compute_backend='cpu')
 raise SystemExit(entrypoint.main(['status', '--compact']))
 """
     result = run_captured_process(
@@ -2596,9 +2610,11 @@ def test_compact_status_distinguishes_empty_default_from_unreadable_marker(
     monkeypatch.setattr(
         operator_status_cli,
         "load_runtime",
-        lambda: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
+        lambda **_kwargs: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
     )
-    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        operator_status_cli, "load_strategy", lambda **_kwargs: StrategyConfig()
+    )
     marker = tmp_path / "data" / "autonomous" / "state.json"
 
     assert entrypoint.main(["status", "--compact"]) == 0
@@ -2639,9 +2655,13 @@ def test_compact_status_uses_current_ai_heartbeat(
     monkeypatch.setattr(
         operator_status_cli,
         "load_runtime",
-        lambda: RuntimeConfig(ai_enabled=True, ai_model="auto", compute_backend="cpu"),
+        lambda **_kwargs: RuntimeConfig(
+            ai_enabled=True, ai_model="auto", compute_backend="cpu"
+        ),
     )
-    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        operator_status_cli, "load_strategy", lambda **_kwargs: StrategyConfig()
+    )
     control = AutonomousControl()
     control.write(STATE_RUNNING, execution="paper")
     marker_ms = int(control.read()["ts_ms"])
@@ -2700,9 +2720,13 @@ def test_compact_status_uses_current_durable_worker_heartbeat(
     monkeypatch.setattr(
         operator_status_cli,
         "load_runtime",
-        lambda: RuntimeConfig(ai_enabled=True, ai_model="auto", compute_backend="cpu"),
+        lambda **_kwargs: RuntimeConfig(
+            ai_enabled=True, ai_model="auto", compute_backend="cpu"
+        ),
     )
-    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        operator_status_cli, "load_strategy", lambda **_kwargs: StrategyConfig()
+    )
     monkeypatch.setattr(
         operator_status_cli,
         "time_ns",
@@ -2760,9 +2784,11 @@ def test_compact_status_observes_durable_stop_without_an_owner(
     monkeypatch.setattr(
         operator_status_cli,
         "load_runtime",
-        lambda: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
+        lambda **_kwargs: RuntimeConfig(ai_enabled=False, compute_backend="cpu"),
     )
-    monkeypatch.setattr(operator_status_cli, "load_strategy", lambda: StrategyConfig())
+    monkeypatch.setattr(
+        operator_status_cli, "load_strategy", lambda **_kwargs: StrategyConfig()
+    )
 
     assert entrypoint.main(["status", "--compact"]) == 0
     line = capsys.readouterr().out
@@ -2807,7 +2833,7 @@ def test_compact_status_reports_cpu_profile_and_retained_heartbeat(
         ai_model=model,
         compute_backend="cpu",
     )
-    monkeypatch.setattr(operator_status_cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(operator_status_cli, "load_runtime", lambda **_kwargs: runtime)
 
     def unavailable(*_args):
         raise ValueError("synthetic provider failure")

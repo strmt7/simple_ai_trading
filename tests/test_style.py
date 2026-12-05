@@ -1,7 +1,6 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import types
-
 
 
 from simple_ai_trading import style
@@ -102,7 +101,9 @@ def test_supports_color_windows_virtual_terminal(monkeypatch):
     monkeypatch.setattr(style.os, "name", "nt")
     monkeypatch.setattr(style, "_enable_windows_virtual_terminal", lambda _stream: True)
     assert style.supports_color(_FakeStream(tty=True)) is True
-    monkeypatch.setattr(style, "_enable_windows_virtual_terminal", lambda _stream: False)
+    monkeypatch.setattr(
+        style, "_enable_windows_virtual_terminal", lambda _stream: False
+    )
     assert style.supports_color(_FakeStream(tty=True)) is False
 
 
@@ -137,7 +138,9 @@ def test_enable_windows_virtual_terminal_edges(monkeypatch):
             self.value = value
 
     class Kernel32:
-        def __init__(self, *, get_ok: bool = True, set_ok: bool = True, initial_mode: int = 0):
+        def __init__(
+            self, *, get_ok: bool = True, set_ok: bool = True, initial_mode: int = 0
+        ):
             self.get_ok = get_ok
             self.set_ok = set_ok
             self.initial_mode = initial_mode
@@ -274,7 +277,9 @@ def test_frame_disabled_palette_and_empty_lines():
 
 
 def test_frame_ascii_border_fallback():
-    rows = style.frame("Title", ["body"], width=20, enabled=False, unicode_enabled=False)
+    rows = style.frame(
+        "Title", ["body"], width=20, enabled=False, unicode_enabled=False
+    )
     assert rows[0] == "+" + "-" * 18 + "+"
     assert rows[1].startswith("|")
     assert rows[2] == "+" + "-" * 18 + "+"
@@ -300,80 +305,86 @@ def test_frame_truncation_loops_through_multiple_chunks_without_break():
         assert style.visible_len(row) <= 12
 
 
-def test_frame_truncation_natural_loop_exit(monkeypatch):
-    # Force every non-ANSI chunk to be shorter than ``inner`` so the loop
-    # drains naturally and the ``running >= inner`` break never fires: this
-    # covers the 163->176 "for-else fallthrough" transition.
-    real_split = style.re.split
-
-    def fake_split(pattern, text, *a, **kw):
-        # The pattern uses raw-string syntax so the literal sequence "\\x1b"
-        # (four characters) appears in the pattern source.
-        if isinstance(pattern, str) and r"\x1b" in pattern:
-            # all non-ANSI chunks short enough that running never hits inner
-            return ["A", "\x1b[31m", "B", "\x1b[0m"]
-        return real_split(pattern, text, *a, **kw)
-
-    monkeypatch.setattr(style.re, "split", fake_split)
-    # visible_len of raw input is larger than inner so we enter truncation.
-    rows = style.frame("h", ["A" * 100], width=30, enabled=False)  # inner=28
-    for row in rows:
-        assert style.visible_len(row) <= 30
+def test_frame_plain_rows_do_not_emit_sgr_even_when_truncated():
+    rows = style.frame(
+        style.color("title 123456789", "red"),
+        [style.color("body " * 20, "green"), "plain " * 20],
+        width=12,
+        enabled=False,
+    )
+    assert all("\x1b" not in row for row in rows)
+    assert all(style.visible_len(row) == 12 for row in rows)
+    assert rows[1] == "│ title 123│"
+    assert rows[3] == "│body body │"
 
 
-def test_frame_truncation_remaining_zero_break(monkeypatch):
-    # Craft a chunk list that forces ``running`` past ``inner`` without
-    # triggering the break at 174 on that specific iteration -- by returning
-    # a text chunk whose characters are only counted post-slice to exactly
-    # inner via an intermediate empty-string chunk and a subsequent ANSI,
-    # and then a final text chunk meets remaining<=0.
-    #
-    # Approach: return [textA of length inner-1, ANSI, textB of length 1,
-    # ANSI, textC]. textA: running=inner-1 (no break). ANSI: continue. textB
-    # remaining=1, slice[:1], running=inner, break at 174.  Still 174.
-    #
-    # To reach 171 we must bypass 174.  We do that by making `len(chunk[:n])`
-    # report less than n on the iteration where running would hit inner.
-    # Use a custom string subclass that lies about its length.
-    real_split = style.re.split
+def test_frame_enabled_but_unstyled_truncation_needs_no_reset():
+    rows = style.frame("h", ["X" * 100], width=10)
+    assert rows[3] == "│XXXXXXXX│"
 
-    class _LenLiar(str):
-        def __new__(cls, content, reported_len):
-            obj = str.__new__(cls, content)
-            obj._reported = reported_len
-            return obj
 
-        def __len__(self):
-            return self._reported
+def test_frame_truncates_styled_title_and_body_without_partial_sgr():
+    title = "\x1b[31m" + "A" * 100
+    body = "\x1b[32mA\x1b[0m" + "\x1b[34m" + "B" * 100
+    rows = style.frame(title, [body], width=10)
+    assert style.strip_ansi(rows[1]) == "│ AAAAAAA│"
+    assert style.strip_ansi(rows[3]) == "│ABBBBBBB│"
+    assert rows[3].endswith(style.RESET + "│")
+    assert all(style.visible_len(row) == 10 for row in rows)
 
-        def __getitem__(self, key):
-            # return a str so further slicing uses real length semantics
-            return str.__getitem__(self, key)
 
-    def fake_split(pattern, text, *a, **kw):
-        if isinstance(pattern, str) and "\x1b" in pattern:
-            # Pretend "AAAAA" has length 0 so running stays 0 after it.
-            # Then the next text chunk sees remaining=inner (OK), but we want
-            # remaining<=0.  Instead: pretend first chunk has length==inner
-            # but report it as length 0 -> running stays 0, no break.  Then
-            # ANSI, then text "B" that has reported length == inner: running
-            # becomes inner, 174 fires.  Still 174.
-            #
-            # Reaching 171 requires `remaining<=0` BEFORE slicing.  So the
-            # ONLY way is for running to already be >= inner when the text
-            # chunk begins.  That in turn requires a previous iteration to
-            # have set running >= inner without triggering 174, which is
-            # impossible because 174 checks the same condition.
-            # Hence this branch is structurally unreachable via normal means.
-            # We still drive the monkeypatched split through to keep the test
-            # meaningful; coverage of 171 is left to coverage pragma in the
-            # source or accepted as dead defensive code.
-            return ["A", "\x1b[31m", "B", "\x1b[0m", "C"]
-        return real_split(pattern, text, *a, **kw)
+def test_frame_resets_unclosed_style_before_padding_and_border():
+    rows = style.frame("h", ["\x1b[31mred"], width=10)
+    assert rows[3] == "│\x1b[31mred" + style.RESET + "     │"
 
-    monkeypatch.setattr(style.re, "split", fake_split)
-    rows = style.frame("h", ["X" * 100], width=10, enabled=False)
-    assert rows  # smoke
+
+def test_frame_keeps_wide_and_combining_text_within_estimated_cells():
+    rows = style.frame("測試標題", ["AB界界界界", "e\u0301" * 10], width=10)
+    assert style.strip_ansi(rows[1]) == "│ 測試標 │"
+    assert rows[3] == "│AB界界界│"
+    assert rows[4] == "│" + "e\u0301" * 8 + "│"
+    assert all(style.visible_len(row) == 10 for row in rows)
+
+
+def test_frame_pads_when_a_wide_character_cannot_fit():
+    rows = style.frame("t", ["abcdefg界", "界e\u0301"], width=10, enabled=False)
+    assert rows[3] == "│abcdefg │"
+    assert rows[4] == "│界e\u0301     │"
+
+
+def test_visible_width_estimates_wide_combining_and_format_characters():
+    assert style.visible_len("Γειά") == 4
+    assert style.visible_len("界a\u0301") == 3
+    assert style.visible_len("A\u200dB") == 2
+    assert style.visible_len(style.color("界", "red")) == 2
+    assert style.pad_visible("界", 3) == "界 "
+    assert style.hrule(5, "界") == "界界 "
+    assert style.hrule(3, "\u0301") == "───"
+
+
+def test_no_color_any_nonempty_value_has_priority(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", " ")
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert not style.supports_color(_FakeStream())
+
+
+def test_terminal_probe_invalid_isatty_and_windows_handle(monkeypatch):
+    monkeypatch.setattr(style.os, "name", "posix")
+    assert not style.supports_ansi_terminal(types.SimpleNamespace(isatty=1))
+
+    class Stream:
+        def fileno(self):
+            return 1
+
+    def invalid_handle(_fd):
+        raise OSError("invalid descriptor")
+
+    monkeypatch.setitem(
+        style.sys.modules,
+        "msvcrt",
+        types.SimpleNamespace(get_osfhandle=invalid_handle),
+    )
+    assert not style._enable_windows_virtual_terminal(Stream())
 
 
 def test_frame_custom_palette_enabled_contains_color_escape():

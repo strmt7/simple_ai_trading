@@ -12,6 +12,7 @@ import re
 import sys
 from dataclasses import dataclass
 from typing import Iterable
+import unicodedata
 
 RESET = "\x1b[0m"
 BOLD = "\x1b[1m"
@@ -51,14 +52,17 @@ def _enable_windows_virtual_terminal(stream) -> bool:
         return False
     try:
         fd = int(fileno())
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, OverflowError):
         return False
     try:
         import ctypes
         import msvcrt
     except ImportError:
         return False
-    handle = msvcrt.get_osfhandle(fd)
+    try:
+        handle = msvcrt.get_osfhandle(fd)
+    except (OSError, ValueError, OverflowError):
+        return False
     mode = ctypes.c_ulong()
     kernel32 = ctypes.windll.kernel32
     if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
@@ -70,7 +74,15 @@ def _enable_windows_virtual_terminal(stream) -> bool:
 
 
 def supports_unicode(stream=None, sample: str = "▸❯┌─┐│└┘├┤") -> bool:
-    """Return True when ``stream`` can encode the shell's display glyphs."""
+    """Check whether the stream can encode the shell's display glyphs.
+
+    Args:
+        stream: Output stream, or standard output when omitted.
+        sample: Glyphs required by the selected display.
+
+    Returns:
+        True when the encoding supports the sample or no encoding is exposed.
+    """
 
     target = stream if stream is not None else sys.stdout
     encoding = getattr(target, "encoding", None)
@@ -84,7 +96,14 @@ def supports_unicode(stream=None, sample: str = "▸❯┌─┐│└┘├┤"
 
 
 def supports_ansi_terminal(stream=None) -> bool:
-    """Return True when the given stream can run an ANSI/VT terminal UI."""
+    """Check whether a stream supports the ANSI/VT terminal UI.
+
+    Args:
+        stream: Candidate terminal stream, or standard output when omitted.
+
+    Returns:
+        True when the stream is an eligible terminal and VT mode is available.
+    """
 
     target = stream if stream is not None else sys.stdout
     isatty = getattr(target, "isatty", None)
@@ -93,7 +112,7 @@ def supports_ansi_terminal(stream=None) -> bool:
     try:
         if not bool(isatty()):
             return False
-    except (ValueError, OSError):
+    except (ValueError, OSError, TypeError):
         return False
     if os.name == "nt":
         return _enable_windows_virtual_terminal(target)
@@ -103,9 +122,16 @@ def supports_ansi_terminal(stream=None) -> bool:
 
 
 def supports_color(stream=None) -> bool:
-    """Return True when the given stream accepts ANSI color styling."""
+    """Check whether ANSI color styling is enabled for the stream.
 
-    if os.environ.get("NO_COLOR", "").strip():
+    Args:
+        stream: Candidate output stream, or standard output when omitted.
+
+    Returns:
+        False for any nonempty NO_COLOR setting; otherwise FORCE_COLOR takes
+        precedence over automatic terminal support.
+    """
+    if os.environ.get("NO_COLOR", ""):
         return False
     if os.environ.get("FORCE_COLOR", "").strip():
         return True
@@ -131,6 +157,14 @@ def color(text: str, name: str, *, enabled: bool = True) -> str:
     Unknown color names are returned without styling.  When ``enabled`` is
     False the original text is returned untouched, which keeps logs safe for
     non-TTY consumers.
+
+    Args:
+        text: Content to style.
+        name: Palette color name.
+        enabled: Whether styling is permitted.
+
+    Returns:
+        Styled content, or the original string when disabled or unknown.
     """
 
     if not enabled:
@@ -142,47 +176,148 @@ def color(text: str, name: str, *, enabled: bool = True) -> str:
 
 
 def bold(text: str, *, enabled: bool = True) -> str:
+    """Apply ANSI bold styling.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     if not enabled:
         return text
     return f"{BOLD}{text}{RESET}"
 
 
 def dim(text: str, *, enabled: bool = True) -> str:
+    """Apply ANSI dim styling.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     if not enabled:
         return text
     return f"{DIM}{text}{RESET}"
 
 
 def strip_ansi(text: str) -> str:
-    """Remove ANSI escape sequences — useful for width calculations."""
+    """Remove ANSI Select Graphic Rendition (SGR) styling.
 
+    Args:
+        text: Content that may contain color or text attribute sequences.
+
+    Returns:
+        Content without the matching SGR sequences.
+    """
     return _ANSI_RE.sub("", text)
 
 
-def visible_len(text: str) -> int:
-    """Return the visible character width of ``text`` after stripping ANSI."""
+def _cell_width(char: str) -> int:
+    if unicodedata.category(char) in {"Mn", "Me", "Cf"}:
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1
 
-    return len(strip_ansi(text))
+
+def visible_len(text: str) -> int:
+    """Estimate terminal cell width after removing SGR styling.
+
+    Wide and fullwidth code points occupy two cells, combining marks and
+    format characters zero, and other characters one. This estimate does
+    not attempt terminal-specific emoji or grapheme shaping.
+
+    Args:
+        text: Content with optional SGR styling.
+
+    Returns:
+        Estimated terminal cells occupied by the content.
+    """
+    plain = strip_ansi(text)
+    return len(plain) if plain.isascii() else sum(map(_cell_width, plain))
 
 
 def hrule(width: int, char: str = "─") -> str:
-    """Return a horizontal rule of ``width`` cells using ``char``."""
+    """Render a horizontal rule within the estimated cell width.
 
+    Args:
+        width: Requested cells; nonpositive values produce an empty string.
+        char: First character used for the rule; empty or zero-width uses
+            the default line glyph.
+
+    Returns:
+        Repeated glyph with padding if a wide character leaves one cell.
+    """
     if width <= 0:
         return ""
-    if not char:
-        char = "─"
-    single = char[0]
-    return single * width
+    single = char[0] if char else "─"
+    cells = _cell_width(single)
+    if cells == 0:
+        single, cells = "─", 1
+    repetitions, remainder = divmod(width, cells)
+    return single * repetitions + " " * remainder
 
 
 def pad_visible(text: str, width: int) -> str:
-    """Right-pad ``text`` so its visible width reaches ``width`` cells."""
+    """Right-pad a string without truncating or altering its content.
 
-    visible = visible_len(text)
-    if visible >= width:
-        return text
-    return text + " " * (width - visible)
+    Args:
+        text: Content with optional SGR styling.
+        width: Minimum estimated terminal cell width.
+
+    Returns:
+        Original content followed by necessary spaces.
+    """
+    return text + " " * max(0, width - visible_len(text))
+
+
+def _cell_prefix(text: str, budget: int) -> tuple[str, int]:
+    if text.isascii():
+        prefix = text[:budget]
+        return prefix, len(prefix)
+    used = 0
+    for index, char in enumerate(text):
+        cells = _cell_width(char)
+        if used + cells > budget:
+            return text[:index], used
+        used += cells
+    return text, used
+
+
+def _fit_row(text: str, width: int, enabled: bool) -> str:
+    """Fit a row without splitting SGR sequences or styling plain output."""
+    if not enabled:
+        prefix, used = _cell_prefix(strip_ansi(text), width)
+        return prefix + " " * (width - used)
+    if "\x1b[" not in text:
+        prefix, used = _cell_prefix(text, width)
+        return prefix + " " * (width - used)
+
+    parts: list[str] = []
+    start = used = 0
+    styled = False
+    for match in _ANSI_RE.finditer(text):
+        chunk = text[start : match.start()]
+        prefix, cells = _cell_prefix(chunk, width - used)
+        parts.append(prefix)
+        used += cells
+        if len(prefix) != len(chunk):
+            break
+        code = match.group()
+        parts.append(code)
+        styled = code not in {RESET, "\x1b[m"}
+        start = match.end()
+    else:
+        prefix, cells = _cell_prefix(text[start:], width - used)
+        parts.append(prefix)
+        used += cells
+    if styled:
+        parts.append(RESET)
+    parts.append(" " * (width - used))
+    return "".join(parts)
 
 
 def frame(
@@ -194,72 +329,99 @@ def frame(
     palette: Palette | None = None,
     unicode_enabled: bool = True,
 ) -> list[str]:
-    """Render a single-line-border box around ``lines`` with a title header.
+    """Render a single-line-border box with fitted header and content.
 
-    The returned list is suitable for ``"\n".join`` rendering or for the TUI
-    snapshot provider.  ``width`` includes the border cells.
+    Args:
+        title: Header content.
+        lines: Iterable of body rows.
+        width: Total cell estimate including two border cells, minimum ten.
+        enabled: Whether SGR styling is permitted in the result.
+        palette: Optional heading colors.
+        unicode_enabled: Use box-drawing characters instead of ASCII borders.
+
+    Returns:
+        Header, border and content rows in display order.
     """
-
     palette = palette or Palette()
     width = max(10, int(width))
     inner = width - 2
-    header_text = f" {title} "
-    if visible_len(header_text) > inner:
-        header_text = header_text[: max(0, inner)]
-    padded_header = pad_visible(header_text, inner)
-    styled_header = bold(color(padded_header, palette.heading, enabled=enabled), enabled=enabled)
-
-    border = ("┌", "─", "┐", "│", "├", "┤", "└", "┘") if unicode_enabled else ("+", "-", "+", "|", "+", "+", "+", "+")
-    top = border[0] + border[1] * inner + border[2]
-    bot = border[6] + border[1] * inner + border[7]
-    rows: list[str] = [top, f"{border[3]}{styled_header}{border[3]}"]
-    rows.append(border[4] + border[1] * inner + border[5])
-    for raw in lines:
-        text = str(raw)
-        if visible_len(text) > inner:
-            # hard truncate on visible width; drop the last color reset to avoid
-            # leaking half a color escape into the border
-            truncated: list[str] = []
-            running = 0
-            for chunk in re.split(r"(\x1b\[[0-9;]*m)", text):
-                if not chunk:
-                    continue
-                if chunk.startswith("\x1b"):
-                    truncated.append(chunk)
-                    continue
-                # invariant: when we enter this branch, running < inner, so
-                # ``remaining`` is always positive.  That's why there is no
-                # dead ``remaining <= 0`` guard here — the post-append break
-                # below is the only exit from the visible-character budget.
-                remaining = inner - running
-                truncated.append(chunk[:remaining])
-                running += len(chunk[:remaining])
-                if running >= inner:
-                    break
-            text = "".join(truncated) + RESET
-            text = pad_visible(text, inner)
-        else:
-            text = pad_visible(text, inner)
-        rows.append(f"{border[3]}{text}{border[3]}")
-    rows.append(bot)
+    padded_header = _fit_row(f" {title} ", inner, enabled)
+    styled_header = bold(
+        color(padded_header, palette.heading, enabled=enabled), enabled=enabled
+    )
+    border = (
+        ("┌", "─", "┐", "│", "├", "┤", "└", "┘")
+        if unicode_enabled
+        else ("+", "-", "+", "|", "+", "+", "+", "+")
+    )
+    horizontal = border[1] * inner
+    rows = [
+        border[0] + horizontal + border[2],
+        f"{border[3]}{styled_header}{border[3]}",
+        border[4] + horizontal + border[5],
+    ]
+    rows.extend(
+        f"{border[3]}{_fit_row(str(raw), inner, enabled)}{border[3]}" for raw in lines
+    )
+    rows.append(border[6] + horizontal + border[7])
     return rows
 
 
 def ok(text: str, *, enabled: bool = True, palette: Palette | None = None) -> str:
+    """Apply the palette's success color.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+        palette: Optional replacement color palette.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     palette = palette or Palette()
     return color(text, palette.ok, enabled=enabled)
 
 
 def warn(text: str, *, enabled: bool = True, palette: Palette | None = None) -> str:
+    """Apply the palette's warning color.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+        palette: Optional replacement color palette.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     palette = palette or Palette()
     return color(text, palette.warn, enabled=enabled)
 
 
 def bad(text: str, *, enabled: bool = True, palette: Palette | None = None) -> str:
+    """Apply the palette's error color.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+        palette: Optional replacement color palette.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     palette = palette or Palette()
     return color(text, palette.bad, enabled=enabled)
 
 
 def muted(text: str, *, enabled: bool = True, palette: Palette | None = None) -> str:
+    """Apply the palette's secondary color.
+
+    Args:
+        text: Content to style.
+        enabled: Whether styling is permitted.
+        palette: Optional replacement color palette.
+
+    Returns:
+        Styled content or the unchanged input.
+    """
     palette = palette or Palette()
     return color(text, palette.muted, enabled=enabled)

@@ -4316,9 +4316,19 @@ def command_prepare(args: argparse.Namespace) -> int:
 
 
 def command_status(args: argparse.Namespace) -> int:
+    """Render the local configuration or compact operator status.
+
+    Args:
+        args: Parsed status options, including the compact display switch.
+
+    Returns:
+        The status of the selected local report.
+    """
     if getattr(args, "compact", False):
         return command_compact_status(args)
-    return report_configuration(load_runtime, load_strategy)
+    return report_configuration(
+        lambda: load_runtime(strict=True), lambda: load_strategy(strict=True)
+    )
 
 
 def command_compute(args: argparse.Namespace) -> int:

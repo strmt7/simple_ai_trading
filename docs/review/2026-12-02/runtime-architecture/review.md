@@ -6231,3 +6231,98 @@ and no live provider or model was called.
 | Source distribution | `6166919e8fb9855b3bffa1dfc71ae2b0eaf3a8d9df7f3990c66c2bd2b625b857` |
 | Wheel built from source distribution | `2c9836baee6649824274cf2ffbddcf1c632177e76fb9ebfbf8a5d872aaf67656` |
 | Prior-source regression JUnit | `386c406e582498c9f2b029eff80667392a6273cb4f1bd62b57bf7668c03dfb86` |
+
+## Qualify compact status and preserve plain terminal output
+
+Both status entry points now use the strict selected profile loaders.
+Malformed or ambiguous saved settings produce exit status two and no
+success report, without replacing the original documents. The JSON
+configuration report also rejects nonfinite values from an injected
+loader before publishing any output. Valid public fields and credential
+redactions retain their output shape.
+
+Read at most 64 KiB plus one byte from the selected worker heartbeat.
+The shared strict decoder rejects repeated fields, nonfinite numbers
+and invalid JSON; the observation remains unchanged on disk.
+[Python 3.14 JSON behavior](https://docs.python.org/3.14/library/json.html#standard-compliance-and-interoperability)
+and
+[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259.html#section-4)
+describe why a permissive decoder cannot qualify an ambiguous object.
+A clocked heartbeat still needs an exact integer between the selected
+control clock and the observation time. Legacy unclocked heartbeat
+compatibility and the durable Stop and ledger projection remain intact.
+
+Terminal frame headers and body rows now share one fitting routine.
+Plain output strips SGR styling even when an input was already styled;
+there is no gratuitous reset on a plain truncated row. Styled truncation
+preserves complete SGR sequences and resets an unterminated style before
+the padding and border. Wide/fullwidth code points occupy two estimated
+cells; nonspacing marks and format characters occupy zero. Narrow
+characters use one cell. This is a documented code-point estimate, not
+a claim of exact emoji or terminal-specific grapheme layout.
+[Unicode Standard Annex 11](https://www.unicode.org/reports/tr11/)
+explicitly distinguishes East Asian Width from a complete terminal
+layout solution. The [NO_COLOR convention](https://no-color.org/)
+requires any nonempty value to disable automatic styling. Windows
+descriptor lookup failure now declines VT support.
+
+A local synthetic ASCII frame benchmark measured the median of nine
+alternating 5,000-frame batches. Plain rendering changed from 9.296 to
+6.531 microseconds per frame and output from 1,131 to 1,127 bytes.
+Styled rendering changed from 10.506 to 7.205 microseconds with the
+same 1,153 bytes. Both comparisons retained identical unstyled rows.
+These are local CPU observations, not a physical terminal guarantee.
+
+## Combined status and terminal candidate verification
+
+The source Python 3.13, locked Python 3.11 and installed Python 3.14
+scopes each passed 346 cases with one identical Win32-only skip and
+zero failures or errors. All 101 measured changed executable application
+lines had coverage. The exact source distribution and rebuilt wheel
+matched 636 application modules. The test scope included selected
+profile reconciliation, local status, shell and terminal capability
+regressions. The prior status implementation failed 48 of 56 selected
+cases; the prior style implementation failed each of nine new checks.
+No actual account, model server or accelerator was needed.
+All four operator status and 15 terminal styling functions now have
+applicable argument and result sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined source JUnit | `69aa7f588b97ad44f0e6b1158f419f63c6e0ca69cac5b89a879d17122d21efeb` |
+| Combined locked JUnit | `e4667ade2cd84182ccb0ff100bd0a096d9a431cca358d9a4e81b5404806c4a43` |
+| Combined installed wheel JUnit | `742d1470e50e40c8df0ba7c9591476a685e4090b2999690b246ff59d1823fdd6` |
+| Source distribution | `135f0b15f099d5845f629f170555008fc8739237cd6ab0d8862aaf8bf4f27e0b` |
+| Wheel built from source distribution | `c0b4605b532b72ba18a91d3715ef9d3c8cffd2b62fc0015d07c50dccae625a1b` |
+| Prior-source status JUnit | `5f34cd5a96d023b5080b14f799292025bd1a253843f6c250e19f5b19e9b5d891` |
+| Prior-source style JUnit | `12b2680f964d4c66c6a6ff6db0ec73f6168b3634c7495169c01e160932566f0a` |
+| Terminal frame comparison | `ab24cda8c21dc6fe1295b2d63dde2449c3fef2909c409d8b688ade5e1d471ef1` |
+
+Locked Python 3.11.18 compiled all 2,252 tracked Python files at
+`17b8d2c6`, containing 1,106,347 lines. The eager local import inventory
+counted 636 application modules and 2,530 edges, with no unresolved
+target or cycle. The public contract inventory counted 5,074 functions
+and methods across 629 modules: 3,041 missing docstrings, 2,726 missing
+argument sections and 3,972 missing result sections. All 14 telemetry
+contracts have applicable argument and result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `beea163a4217c523a8a33fce93c5582d5ddb749c6f35887a01402f971c4d04cc` |
+| Ordered eager local import edges | `50ad0912c051f15795eb4b08d3bce88ea012ed6552dbaad25df5114b1c9fc9ec` |
+| Public function and method documentation inventory | `09f79c4ddd83c50c97fd9bc45f1699ee5baa98c7db3321e6c3ea41bdf2b7568c` |
+
+Hosted Linux at `79f5dafb` completed with 13,700 passes, 99 skips,
+the identical eight historical-input failures and zero errors.
+The failure identity digest was
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+All 79 measured changed executable application lines had coverage.
+The job remains failed because the original inputs are not restored.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/job/145635770887)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/artifacts/15929357568)
+(`86eea14da6dc5e4de6f625dd52215b3b5f1054ea4745ac8c10875e3bdaa896e1`)
+
+Both hosted native Windows and locked Python 3.14 wheel jobs
+passed at `17b8d2c6`.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/job/145644822618)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/job/145644822754)
