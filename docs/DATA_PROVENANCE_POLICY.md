@@ -854,6 +854,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse exact chronological UTC day partitions.** Ranked event and placebo calculations validate exact ordered decision clocks through the daily direction contract. Placebo partitions use contiguous UTC day slices rather than repeated full-population equality scans. The explicit reference permutation preserves the same seed, order, exclusions, ties and weighted AUC for multiple UTC days with differing class weights.
 
+**Admit actual aligned signal path eligibility.** Reuse one boolean vector contract for explicit row masks and delayed or zero-latency liquidity and validity evidence. Reject non-boolean values, non-array containers and misaligned shapes before conditional selection. Unmasked array subclasses retain identical diagnostic results.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

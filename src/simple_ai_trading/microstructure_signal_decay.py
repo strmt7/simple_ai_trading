@@ -730,20 +730,31 @@ def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
     return values
 
 
-def _signal_row_mask(
-    mask: np.ndarray, supplied: np.ndarray | None, label: str
+def _aligned_boolean_vector(
+    supplied: np.ndarray, shape: tuple[int, ...], label: str
 ) -> np.ndarray:
-    if supplied is None:
-        return mask
     if (
         not isinstance(supplied, np.ndarray)
         or supplied.dtype.kind != "b"
         or _has_masked_cells(supplied)
-        or supplied.shape != mask.shape
+        or supplied.shape != shape
     ):
         raise ValueError(label)
-    mask &= supplied
+    return np.asarray(supplied)
+
+
+def _signal_row_mask(
+    mask: np.ndarray, supplied: np.ndarray | None, label: str
+) -> np.ndarray:
+    if supplied is not None:
+        mask &= _aligned_boolean_vector(supplied, mask.shape, label)
     return mask
+
+
+def _path_eligibility(path: HorizonPath, supplied: np.ndarray) -> np.ndarray:
+    return _aligned_boolean_vector(
+        supplied, (path.rows,), "signal-decay path eligibility is invalid"
+    )
 
 
 def _admit_direction_inputs(
@@ -985,8 +996,8 @@ def routed_cost_metrics(
     mask = _signal_row_mask(mask, row_mask, "cost metric row mask is invalid")
     delayed_liquid = np.where(
         side > 0,
-        path.delayed_long_liquidity_eligible,
-        path.delayed_short_liquidity_eligible,
+        _path_eligibility(path, path.delayed_long_liquidity_eligible),
+        _path_eligibility(path, path.delayed_short_liquidity_eligible),
     )
     eligible = mask & delayed_liquid
     gross_mid = np.where(
@@ -1011,10 +1022,12 @@ def routed_cost_metrics(
     )
     zero_liquid = np.where(
         side > 0,
-        path.zero_latency_long_liquidity_eligible,
-        path.zero_latency_short_liquidity_eligible,
+        _path_eligibility(path, path.zero_latency_long_liquidity_eligible),
+        _path_eligibility(path, path.zero_latency_short_liquidity_eligible),
     )
-    latency = eligible & path.zero_latency_quote_valid & zero_liquid
+    latency = (
+        eligible & _path_eligibility(path, path.zero_latency_quote_valid) & zero_liquid
+    )
 
     def mean(values_: np.ndarray, selected: np.ndarray) -> float | None:
         if not np.any(selected):
@@ -1103,8 +1116,8 @@ def ranked_event_outcomes(
     side[finite] = np.sign(values[finite]).astype(np.int8)
     delayed_liquid = np.where(
         side > 0,
-        path.delayed_long_liquidity_eligible,
-        path.delayed_short_liquidity_eligible,
+        _path_eligibility(path, path.delayed_long_liquidity_eligible),
+        _path_eligibility(path, path.delayed_short_liquidity_eligible),
     )
     eligible_indexes = np.flatnonzero(finite & (side != 0) & delayed_liquid)
     order = np.lexsort(

@@ -627,6 +627,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Reuse exact chronological UTC day partitions.** Ranked event and placebo calculations validate exact ordered decision clocks through the daily direction contract. Placebo partitions use contiguous UTC day slices rather than repeated full-population equality scans. The explicit reference permutation preserves the same seed, order, exclusions, ties and weighted AUC for multiple UTC days with differing class weights.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-exact-chronological-utc-day-partitions)
 
+**Admit actual aligned signal path eligibility.** Reuse one boolean vector contract for explicit row masks and delayed or zero-latency liquidity and validity evidence. Reject non-boolean values, non-array containers and misaligned shapes before conditional selection. Unmasked array subclasses retain identical diagnostic results.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-actual-aligned-signal-path-eligibility)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

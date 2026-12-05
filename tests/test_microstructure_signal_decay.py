@@ -1160,3 +1160,34 @@ def test_placebo_contiguous_day_partitions_preserve_seed_and_exclusions():
         placebo_weighted_auc_distribution(path, signal, replicates=25, seed=47),
         expected,
     )
+
+
+def test_routed_and_ranked_paths_require_actual_aligned_boolean_eligibility():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    for field in (
+        "delayed_long_liquidity_eligible",
+        "delayed_short_liquidity_eligible",
+        "zero_latency_long_liquidity_eligible",
+        "zero_latency_short_liquidity_eligible",
+        "zero_latency_quote_valid",
+    ):
+        original = getattr(path, field)
+        diagnostics = (routed_cost_metrics,)
+        if field.startswith("delayed_"):
+            diagnostics += (
+                lambda p, s: ranked_event_outcomes(p, s, requested_counts=(2,)),
+            )
+        for diagnostic in diagnostics:
+            for invalid in (
+                original.astype(int),
+                original.tolist(),
+                original[:1],
+                original.reshape(-1, 1),
+            ):
+                with pytest.raises(ValueError, match="path eligibility"):
+                    diagnostic(replace(path, **{field: invalid}), signal)
+            unmasked = np.ma.array(original, mask=False)
+            assert diagnostic(replace(path, **{field: unmasked}), signal) == diagnostic(
+                path, signal
+            )

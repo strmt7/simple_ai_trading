@@ -9198,3 +9198,26 @@ All 15 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `3b48a7ff46976bad36c7fe96392eb074df57fb49574ba5a74ee56e7366c19300` |
 | Source distribution | `0de5706bdd9a74604b3fc516d36734855348b9b730f608c4f77216cce95f8cf8` |
 | Wheel built from source distribution | `333def79f0e45a7adfa9c0fb94f86e9964448bca278431db89803eebbe97b40f` |
+
+## Admit actual aligned signal path eligibility
+
+Reuse one boolean vector contract for explicit row masks and delayed or
+zero-latency liquidity and validity evidence. Reject non-boolean values,
+non-array containers and misaligned shapes before conditional selection.
+Unmasked array subclasses retain identical diagnostic results.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 756 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 756 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `4a92e13c4e699cac8dfccee747ac608a70cc97fddd133e020072d3f6dc5b1c9b` |
+| Locked base JUnit | `a8a2cdbdedf0464312737371b4498b4ce708fa686e562bfd7cb3be706292474b` |
+| Installed base wheel JUnit | `c4a9613ec3552e5bcc2659391f902de21086ed3fde1d7f838c315edd9e72676c` |
+| Prior-source regression JUnit | `4f5972d78e9d379f6f941116a088863d6087a16a84c6563d2f3f091dac94709e` |
+| Source distribution | `5f8d72e8cdd4fbcdd0cc9f824578a050d31461c011ac01afd0a476a6118ea46a` |
+| Wheel built from source distribution | `a30f86751e2a781d749b84dd86a1b135ba88229e727971f667565d85a08c48da` |
