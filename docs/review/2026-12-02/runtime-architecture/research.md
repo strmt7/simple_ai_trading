@@ -712,3 +712,39 @@ exponent. Checking that predicate only after float conversion yields
 zero keeps ordinary nonzero quantity validation on its existing
 fast path.
 [Python Decimal construction](https://docs.python.org/3.14/library/decimal.html#decimal.Decimal) · [Python exact zero predicate](https://docs.python.org/3.14/library/decimal.html#decimal.Decimal.is_zero)
+
+## Review the migrated Binance product and stream documentation
+
+On 5 December 2026 the current official USD-M public and market
+stream references described a product field, `st`, for depth, individual
+book ticker and aggregate trade events. Native integer one denotes
+USD-M; two denotes COIN-M. The application admits the selected USD-M
+scope and rejects explicit contradictory or malformed evidence. Older
+captures without that field retain their original provenance and
+independent symbol and route constraints. Do not infer a symbol from
+the underlying pair field.
+[Public schema](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/public)
+· [Market schema](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market)
+
+The connection and local order-book pages were updated on 4 December
+2026. The migration notice identifies the separate public and market
+routes, and the staged capture already subscribes to both. The local
+book guide retains the snapshot bridge and preceding update identity
+requirements. The provider's API documentation, not a live endpoint,
+was consulted.
+[Connection guide](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect)
+· [Migration notice](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Important-WebSocket-Change-Notice)
+· [Local book guide](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly)
+
+Maintained guides now reference the current official USD-M catalog
+for market-data, account and trade endpoints and the official Spot
+documentation repository for market limits and streams. Link
+maintenance does not alter a historical research contract or authorize
+another capture. In particular, a legacy Polymarket research feed
+requires its own prospective transport contract before qualification;
+do not substitute aggregate trade events into the frozen raw-trade
+population.
+[USD-M market data](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)
+· [USD-M account](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account)
+· [USD-M trade](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade)
+· [Spot documentation](https://github.com/binance/binance-spot-api-docs)

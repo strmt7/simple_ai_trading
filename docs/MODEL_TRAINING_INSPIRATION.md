@@ -326,7 +326,7 @@ Sources:
 - <https://arxiv.org/html/2502.06707v2>
 - <https://arxiv.org/abs/2402.18959>
 - <https://arxiv.org/abs/2011.09607>
-- <https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly>
+- <https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly>
 - <https://www.tradingview.com/pine-script-docs/concepts/strategies/>
 - <https://www.bankofengland.co.uk/speech/2026/june/sarah-breeden-panel-at-the-european-central-bank-forum-on-central-banking-2026>
 - <https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions/divisionsmarketregfaq-0>
@@ -571,11 +571,11 @@ Sources:
 
 - <https://arxiv.org/html/2402.17359v1>
 - <https://www.cis.upenn.edu/~mkearns/papers/KearnsNevmyvakaHFTRiskBooks.pdf>
-- <https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints>
+- <https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#market-data-endpoints>
 - <https://binance.github.io/binance-api-swagger/>
 - <https://arxiv.org/abs/1808.03668>
 - <https://arxiv.org/abs/2405.18938>
-- <https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly>
+- <https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly>
 
 ## TradingView-Inspired Feature Ideas
 

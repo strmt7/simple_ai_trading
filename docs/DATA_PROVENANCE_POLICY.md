@@ -622,6 +622,12 @@ chronological split clocks and finite action evidence. The decision
 retains the same admitted evidence used to qualify its action; malformed
 explicit enablement or signal observations cannot authorize entry.
 
+A selected USD-M stream observation must not contradict its native
+product discriminator. Legacy observations without the discriminator
+retain their independent selected symbol and route checks. Capture
+keeps original bytes, counts rejected events and cannot qualify a
+conflicting product for synchronized replay or live aggregation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

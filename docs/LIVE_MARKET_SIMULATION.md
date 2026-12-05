@@ -29,15 +29,15 @@ qualified; `native_cash_qualified` and `profitability_claim` remain false.
 
 Primary references used for the current design:
 
-- Binance Spot testnet and market data docs: https://developers.binance.com/docs/binance-spot-api-docs/testnet and https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints
-- Binance USD-M futures kline docs: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Kline-Candlestick-Data
-- Binance rate-limit guidance for backing off on `429`/`418` and tracking request weight: https://developers.binance.com/docs/binance-spot-api-docs/websocket-api/rate-limits
-- Binance WebSocket stream constraints: https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams
+- Binance Spot testnet and market data docs: https://github.com/binance/binance-spot-api-docs/tree/master/testnet and https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#market-data-endpoints
+- Binance USD-M futures kline docs: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+- Binance rate-limit guidance for backing off on `429`/`418` and tracking request weight: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-api.md#rate-limits
+- Binance WebSocket stream constraints: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
 - Binance USD-M routed WebSocket contract: https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect
 - Binance USD-M public depth/BBO streams: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/public
 - Binance USD-M market aggregate-trade stream: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market
-- Binance USD-M futures leverage endpoints: https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Notional-and-Leverage-Brackets and https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Change-Initial-Leverage
-- Binance account commission endpoints: https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/User-Commission-Rate and https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints#query-commission-rates-user_data
+- Binance USD-M futures leverage endpoints: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account and https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade
+- Binance account commission endpoints: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account and https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#query-commission-rates-user_data
 - Cont, Kukanov, and Stoikov on order-flow imbalance and price impact: https://arxiv.org/abs/1011.6402
 - Almgren and Chriss on participation-aware execution impact: https://doi.org/10.3905/jpm.2001.319476
 - NautilusTrader backtesting concepts: https://nautilustrader.io/docs/latest/concepts/backtesting/
@@ -106,9 +106,13 @@ does not qualify a matching tag, other model families or every execution caller.
   and 20 ms reorder window, requires depth, BBO, and trade evidence per symbol,
   and fails on queue overflow, a stuck receiver, sequence gaps, crossed books,
   invalid messages, or a missing REST-snapshot bridge. Aggregate messages retain
-  their real quantity while `f`/`l` IDs recover the underlying fill count used
+  their real quantity while exact native `f`/`l` IDs recover the underlying fill count used
   by the historical raw-trade feature contract. HftBacktest normalization uses
   a deterministic adapter copy; the immutable raw capture remains unchanged.
+  The current stream schema distinguishes USD-M from COIN-M with `st`.
+  Capture and replay reject an explicit value other than the native integer
+  one; old messages without this field still require independent route and
+  symbol qualification.
   Captures are capped at 23 hours because Binance disconnects every WebSocket at
   24 hours; multi-day evidence must use separately hashed capture segments.
 - `impact-capture` is the stricter prospective Round 73 path for BTCUSDT,

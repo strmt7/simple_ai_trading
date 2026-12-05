@@ -22,6 +22,7 @@ from .microstructure_data import (
     BINANCE_FUTURES_PUBLIC_STREAM_URL,
     MICROSTRUCTURE_SCHEMA_VERSION,
 )
+from .microstructure_validation import require_usdm_event
 from .microstructure_live import (
     LiveMicrostructurePrediction,
     LiveTopOfBook,
@@ -415,6 +416,7 @@ def _event_payload(raw: object) -> Mapping[str, object] | None:
     data = raw.get("data", raw)
     if not isinstance(data, Mapping):
         return None
+    require_usdm_event(data)
     event_type = str(data.get("e") or "")
     if event_type not in {"bookTicker", "trade", "aggTrade"}:
         return None

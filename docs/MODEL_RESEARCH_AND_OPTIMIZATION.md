@@ -1012,18 +1012,18 @@ resolved live runtime backend is DirectML/CUDA/ROCm/MPS.
   <https://learn.microsoft.com/en-us/windows/ai/directml/pytorch-windows>
 - Binance market-data endpoints are used for automatic universe ranking instead
   of static symbol allowlists:
-  <https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints>
+  <https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#market-data-endpoints>
 - Binance spot and USD-M futures kline docs drive the full-history paging
   contract: spot klines are capped at 1000 rows per request, futures klines
   have limit-weight tiers, and the app records recent-limit versus full-history
   scope explicitly instead of treating both as equivalent evidence:
-  <https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints>
+  <https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#market-data-endpoints>
   and
-  <https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Kline-Candlestick-Data>
+  <https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data>
 - Binance rate-limit docs influenced request telemetry and backoff handling:
   the client records used-weight/order-count headers when provided and respects
   `Retry-After` on retryable rate-limit responses:
-  <https://developers.binance.com/docs/binance-spot-api-docs/websocket-api/rate-limits>
+  <https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-api.md#rate-limits>
 
 ## Implemented Candidate Models
 

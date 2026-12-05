@@ -623,3 +623,139 @@ def test_capture_manifest_publication_retains_previous_bytes_on_invalid_json(
         microstructure._write_json(path, {"value": float("nan")})
     assert path.read_bytes() == b'{"original":true}\n'
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("symbol_type", [2, 0, True, 1.0, "1", None, -1])
+@pytest.mark.parametrize("event_name", ["depthUpdate", "aggTrade", "bookTicker"])
+def test_capture_rejects_explicit_non_usdm_product(tmp_path, symbol_type, event_name):
+    event = {
+        "e": event_name,
+        "s": "BTCUSDT",
+        "E": 10,
+        "T": 9,
+        "U": 100,
+        "u": 101,
+        "pu": 99,
+        "b": [],
+        "a": [],
+        "st": symbol_type,
+    }
+    if event_name == "aggTrade":
+        event.update(a=10, f=100, l=102, p="100", q="1", m=False)
+    elif event_name == "bookTicker":
+        event.update(b="100", a="101", B="1", A="2")
+    stats = microstructure._MutableSymbolStats("BTCUSDT")
+    microstructure._observe_event(
+        stats,
+        event,
+        receive_time_ns=20_000_000,
+        clock_offset_ms=0,
+        rng=random.Random(0),
+    )
+    assert stats.invalid_event_count == 1
+    assert stats.previous_depth_update_id is None
+    assert stats.first_exchange_time_ms is None
+    assert (
+        stats.depth_messages == stats.trade_messages == stats.book_ticker_messages == 0
+    )
+    raw = tmp_path / "raw.gz"
+    line = _stream_line(20_000_000, "btcusdt@" + event_name, event)
+    with gzip.open(raw, "wt", encoding="utf-8") as handle:
+        handle.write(line)
+    original = raw.read_bytes()
+    with pytest.raises(ValueError, match="symbol type"):
+        microstructure._synchronize_raw_capture(
+            raw,
+            tmp_path / "synchronized.gz",
+            snapshot_last_update_id=100,
+        )
+    with pytest.raises(ValueError, match="symbol type"):
+        microstructure._prepare_hftbacktest_input(raw, tmp_path / "converted.gz")
+    assert raw.read_bytes() == original
+
+
+@pytest.mark.parametrize("field", ["a", "f", "l", "t"])
+@pytest.mark.parametrize("bad", [True, 100.0, 100.5, "100", 0, -1])
+def test_capture_trade_ids_are_exact_native_integers(field, bad):
+    event = {
+        "e": "trade" if field == "t" else "aggTrade",
+        "E": 10,
+        "a": 100,
+        "f": 100,
+        "l": 102,
+        "t": 100,
+        "p": "100",
+        "q": "1",
+        "m": False,
+        "st": 1,
+    }
+    event[field] = bad
+    stats = microstructure._MutableSymbolStats("BTCUSDT")
+    microstructure._observe_event(
+        stats,
+        event,
+        receive_time_ns=20_000_000,
+        clock_offset_ms=0,
+        rng=random.Random(0),
+    )
+    assert stats.invalid_event_count == 1
+    assert stats.trade_messages == stats.trade_fill_count == 0
+    assert stats.first_exchange_time_ms is None
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_capture_preserves_legacy_and_explicit_usdm_streams(tmp_path, explicit):
+    depth = {
+        "e": "depthUpdate",
+        "E": 10,
+        "U": 100,
+        "u": 101,
+        "pu": 99,
+        "b": [],
+        "a": [],
+    }
+    trade = {
+        "e": "aggTrade",
+        "E": 11,
+        "a": 10,
+        "f": 100,
+        "l": 102,
+        "p": "100",
+        "q": "1",
+        "m": False,
+    }
+    if explicit:
+        depth["st"] = trade["st"] = 1
+    stats = microstructure._MutableSymbolStats("BTCUSDT")
+    raw = tmp_path / "raw.gz"
+    with gzip.open(raw, "wt", encoding="utf-8") as handle:
+        for event in (depth, trade):
+            microstructure._observe_event(
+                stats,
+                event,
+                receive_time_ns=20_000_000,
+                clock_offset_ms=0,
+                rng=random.Random(0),
+            )
+            handle.write(_stream_line(20_000_000, "btcusdt@" + event["e"], event))
+    assert stats.invalid_event_count == 0
+    assert stats.depth_messages == stats.trade_messages == 1
+    assert stats.trade_fill_count == 3
+    synced = tmp_path / "synchronized.gz"
+    assert microstructure._synchronize_raw_capture(
+        raw, synced, snapshot_last_update_id=100
+    ) == (2, 1)
+    converted = tmp_path / "converted.gz"
+    assert microstructure._prepare_hftbacktest_input(synced, converted) == 1
+    with gzip.open(converted, "rt", encoding="utf-8") as handle:
+        assert json.loads(handle.readlines()[1].split(" ", 1)[1])["data"].get("st") == (
+            1 if explicit else None
+        )
+
+
+def test_legacy_converter_rejects_non_object_native_event(tmp_path):
+    source = tmp_path / "raw.gz"
+    with gzip.open(source, "wt", encoding="utf-8") as handle:
+        handle.write('1700000000000000000 {"data": []}\n')
+    with pytest.raises(ValueError, match="invalid synchronized capture event"):
+        microstructure._prepare_hftbacktest_input(source, tmp_path / "prepared.gz")

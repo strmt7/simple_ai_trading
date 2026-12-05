@@ -520,3 +520,27 @@ def test_shadow_evaluation_binds_capture_and_returns_accepted_artifact(
     assert accepted.shadow_validation is not None
     assert accepted.shadow_validation.orders_submitted == 0
     assert len(accepted.shadow_validation.report_sha256) == 64
+
+
+@pytest.mark.parametrize("event_name", ["depthUpdate", "bookTicker", "aggTrade"])
+def test_shadow_does_not_admit_explicit_coin_m_event(tmp_path, event_name):
+    capture_path = tmp_path / "capture.jsonl.gz"
+    with gzip.open(capture_path, "wt", encoding="utf-8") as handle:
+        handle.write(
+            "1700000000000000000 "
+            + json.dumps(
+                {
+                    "e": event_name,
+                    "s": "BTCUSDT",
+                    "st": 2,
+                }
+            )
+            + "\n"
+        )
+    with pytest.raises(ValueError, match="shadow capture line 1 is invalid"):
+        replay_shadow_capture(
+            _AlwaysLongScorer(),
+            capture_path,
+            clock_offset_ms=0.0,
+            entry_cutoff_ms=None,
+        )

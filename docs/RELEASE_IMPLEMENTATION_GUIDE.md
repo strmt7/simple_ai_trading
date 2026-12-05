@@ -234,6 +234,13 @@ boundaries, malformed signals and valid decision parity without
 changing the original training population.
 [Meta-label verification](review/2026-12-02/runtime-architecture/review.md#admit-one-typed-meta-label-policy-and-retain-its-selected-branch)
 
+USD-M capture, normalization and live feed aggregation reject an explicit
+non-USD-M product discriminator before it changes an observation.
+Repeat legacy omission, native integer one, conflicting product values,
+exact native trade IDs and invalidated pending quotes. Qualification of
+actual migrated streams remains independent.
+[Stream product verification](review/2026-12-02/runtime-architecture/review.md#qualify-the-explicit-usd-m-stream-product)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
@@ -553,7 +560,7 @@ source revisions for each completed check.
    and transaction ID uniqueness per user and income type. Use the original
    retained export for older periods.
    [Income window verification](review/2026-12-01/usdm-terminal-cash-evidence/review.md#bind-the-supplied-income-window)
-   [Binance income history](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Get-Income-History)
+   [Binance income history](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/account)
    Binance also documents an authenticated asynchronous transaction export
    with a maximum one-year request span and a seven-day download link.
    For a qualified export, retain the requested interval and original

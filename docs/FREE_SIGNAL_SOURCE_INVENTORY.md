@@ -186,9 +186,9 @@ Remaining backlog:
 
 ## Sources Checked
 
-- Binance Spot API limits: https://developers.binance.com/docs/binance-spot-api-docs/rest-api/limits
-- Binance Spot WebSocket streams: https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams
-- Binance USD-M futures market data: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest
+- Binance Spot API limits: https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#limits
+- Binance Spot WebSocket streams: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
+- Binance USD-M futures market data: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
 - CoinGecko rate limits and endpoint overview: https://docs.coingecko.com/docs/common-errors-rate-limit and https://docs.coingecko.com/reference/endpoint-overview
 - CoinPaprika docs and plans: https://docs.coinpaprika.com/ and https://docs.coinpaprika.com/api-plans
 - DefiLlama API docs: https://api-docs.defillama.com/

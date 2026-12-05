@@ -617,5 +617,5 @@ warmup and proves neither predictive nor financial edge.
 - [Five-minute probability calibration](https://ssrn.com/abstract=6863546)
 - [Fixed-resolution binary labels versus triple barriers](https://ssrn.com/abstract=6519542)
 - [Quarter-hour crypto-futures predictability](https://arxiv.org/abs/2607.09426)
-- [Binance Spot WebSocket streams](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams)
-- [Binance USD-M individual book ticker](https://developers.binance.com/docs/derivatives/usds-margined-futures/websocket-market-streams/Individual-Symbol-Book-Ticker-Streams)
+- [Binance Spot WebSocket streams](https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md)
+- [Binance USD-M individual book ticker](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/public)

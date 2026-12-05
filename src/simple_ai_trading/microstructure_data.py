@@ -26,6 +26,7 @@ from .microstructure_validation import (
     positive_native_integer as _positive_native_integer,
     nonnegative_native_integer,
     normalize_capture_symbols,
+    require_usdm_event,
     validate_capture_window,
     validate_price_levels as _validate_price_levels,
 )
@@ -413,6 +414,7 @@ def _observe_event(
 ) -> None:
     event_type = str(data.get("e", ""))
     try:
+        require_usdm_event(data)
         exchange_time_ms = 0
         if "E" in data or "T" in data:
             exchange_time_ms = _positive_native_integer(
@@ -452,20 +454,16 @@ def _observe_event(
             if not isinstance(maker, bool):
                 raise ValueError("invalid trade maker flag")
             if event_type == "aggTrade":
-                aggregate_id = int(data.get("a", 0) or 0)
-                first_trade_id = int(data.get("f", 0) or 0)
-                last_trade_id = int(data.get("l", 0) or 0)
-                if (
-                    aggregate_id <= 0
-                    or first_trade_id <= 0
-                    or last_trade_id < first_trade_id
-                ):
+                _positive_native_integer(data.get("a"), "aggregate trade ID")
+                first_trade_id = _positive_native_integer(
+                    data.get("f"), "first trade ID"
+                )
+                last_trade_id = _positive_native_integer(data.get("l"), "last trade ID")
+                if last_trade_id < first_trade_id:
                     raise ValueError("invalid aggregate trade identifiers")
                 stats.trade_fill_count += last_trade_id - first_trade_id + 1
             else:
-                trade_id = int(data.get("t", 0) or 0)
-                if trade_id <= 0:
-                    raise ValueError("invalid trade identifier")
+                _positive_native_integer(data.get("t"), "trade ID")
                 stats.trade_fill_count += 1
             stats.trade_messages += 1
         elif event_type == "bookTicker":
@@ -587,6 +585,7 @@ def _synchronize_raw_capture(
                 _received, raw_json = stripped.split(" ", 1)
                 payload = json.loads(raw_json)
                 data = payload.get("data", payload)
+                require_usdm_event(data)
                 event_type = str(data.get("e", ""))
             except (AttributeError, json.JSONDecodeError, ValueError) as exc:
                 raise ValueError(f"invalid raw capture line: {exc}") from exc
@@ -654,7 +653,10 @@ def _prepare_hftbacktest_input(source_path: Path, output_path: Path) -> int:
                 data = payload.get("data", payload)
             except (AttributeError, json.JSONDecodeError, ValueError) as exc:
                 raise ValueError(f"invalid synchronized capture line: {exc}") from exc
-            if isinstance(data, Mapping) and str(data.get("e", "")) == "aggTrade":
+            if not isinstance(data, Mapping):
+                raise ValueError("invalid synchronized capture event")
+            require_usdm_event(data)
+            if data.get("e") == "aggTrade":
                 normalized_data = dict(data)
                 normalized_data["e"] = "trade"
                 normalized_data["t"] = nonnegative_native_integer(

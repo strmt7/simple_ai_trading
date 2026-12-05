@@ -18,6 +18,7 @@ from .microstructure_validation import (
     depth_update_ids,
     nonnegative_native_integer,
     positive_native_integer,
+    require_usdm_event,
     validate_price_levels,
 )
 
@@ -66,7 +67,23 @@ def prepare_timed_input(
     snapshot_received_at_ns: int,
     clock_offset_ms: float,
 ) -> TimedNormalization:
-    """Seed the stream at receipt, then release buffered deltas in source order."""
+    """Seed the stream at receipt, then release buffered deltas in source order.
+
+    Args:
+        source_path: Gzip-compressed synchronized native event stream.
+        output_path: New gzip-compressed HftBacktest input.
+        snapshot: Native REST depth snapshot.
+        symbol: Exact selected USD-M symbol.
+        snapshot_received_at_ns: Physical snapshot receipt in nanoseconds.
+        clock_offset_ms: Declared exchange clock estimate in milliseconds.
+
+    Returns:
+        Timed normalization receipt with source and event row counts.
+
+    Raises:
+        ValueError: The snapshot, stream product, sequence, clocks or events
+            cannot qualify the normalized input.
+    """
     snapshot_t = positive_native_integer(snapshot.get("T"), "snapshot.T")
     snapshot_id = positive_native_integer(snapshot.get("lastUpdateId"), "lastUpdateId")
     received = positive_native_integer(snapshot_received_at_ns, "snapshot receipt")
@@ -113,6 +130,7 @@ def prepare_timed_input(
             data = envelope.get("data", envelope)
             if not isinstance(data, dict) or data.get("s") != symbol:
                 raise ValueError("synchronized message symbol differs")
+            require_usdm_event(data)
             stream = envelope.get("stream")
             if stream is not None and not str(stream).startswith(symbol.lower() + "@"):
                 raise ValueError("stream envelope symbol differs")

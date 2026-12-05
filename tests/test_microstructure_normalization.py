@@ -338,3 +338,46 @@ def test_invalid_snapshot_receipt_fails_before_source_access(tmp_path, receipt):
             clock_offset_ms=0.0,
         )
     assert not (tmp_path / "prepared.gz").exists()
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+@pytest.mark.parametrize("symbol_type", [2, True, 1.0, "1", None])
+def test_timed_input_rejects_explicit_non_usdm_product(tmp_path, index, symbol_type):
+    rows = source_rows()
+    rows[index][1]["st"] = symbol_type
+    source = tmp_path / "raw.gz"
+    write_source(source, rows)
+    original = source.read_bytes()
+    with pytest.raises(ValueError, match="symbol type"):
+        prepare_timed_input(
+            source,
+            tmp_path / "prepared.gz",
+            snapshot(),
+            symbol="BTCUSDT",
+            snapshot_received_at_ns=RECEIVED,
+            clock_offset_ms=0.0,
+        )
+    assert source.read_bytes() == original
+
+
+def test_timed_input_preserves_explicit_usdm_product(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "simple_ai_trading.microstructure_normalization.version", lambda _: "fixture"
+    )
+    rows = source_rows()
+    for _, event in rows:
+        event["st"] = 1
+    source, output = tmp_path / "raw.gz", tmp_path / "prepared.gz"
+    write_source(source, rows)
+    report = prepare_timed_input(
+        source,
+        output,
+        snapshot(),
+        symbol="BTCUSDT",
+        snapshot_received_at_ns=RECEIVED,
+        clock_offset_ms=0.0,
+    )
+    assert report.source_messages == len(rows)
+    with gzip.open(output, "rt", encoding="utf-8") as handle:
+        events = [json.loads(line.split(" ", 1)[1]) for line in handle]
+    assert all(event["data"]["st"] == 1 for event in events[1:])

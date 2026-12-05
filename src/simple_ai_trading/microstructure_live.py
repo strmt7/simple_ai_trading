@@ -11,6 +11,7 @@ from typing import Callable, Mapping, Protocol, Sequence
 import numpy as np
 
 from .assets import normalize_symbol
+from .microstructure_validation import require_usdm_event
 from .microstructure_model import MicrostructureActionPrediction
 from .microstructure_runtime import (
     MicrostructureSecond,
@@ -270,6 +271,7 @@ class LiveMicrostructureSecondAggregator:
             return self._latest_quote
 
     def _event_second(self, payload: Mapping[str, object]) -> int:
+        require_usdm_event(payload)
         symbol = normalize_symbol(str(payload.get("s", "")))
         if symbol != self.symbol:
             raise MicrostructureFeedIntegrityError(
@@ -281,6 +283,15 @@ class LiveMicrostructureSecondAggregator:
         return (event_time // 1_000) * 1_000
 
     def ingest(self, payload: Mapping[str, object]) -> None:
+        """Admit a selected USD-M event or invalidate pending feed state.
+
+        Args:
+            payload: Original native quote or trade event.
+
+        Raises:
+            MicrostructureFeedIntegrityError: Product, sequence, timing or
+                event evidence is invalid; pending history has been reset.
+        """
         event_type = str(payload.get("e", ""))
         with self._lock:
             try:

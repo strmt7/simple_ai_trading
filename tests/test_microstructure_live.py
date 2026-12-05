@@ -330,3 +330,27 @@ def test_streaming_coordinator_rejects_invalid_availability_before_ingestion(
 ) -> None:
     with pytest.raises(ValueError, match="availability boundary"):
         StreamingMicrostructureCoordinator(_Scorer(), decision_not_before_ms=boundary)
+
+
+@pytest.mark.parametrize("make_event", [_quote, _trade, _agg_trade])
+@pytest.mark.parametrize("symbol_type", [2, True, 1.0, "1", None])
+def test_live_product_conflict_invalidates_pending_quotes(make_event, symbol_type):
+    aggregator = LiveMicrostructureSecondAggregator("BTCUSDT")
+    second_ms = 1_700_000_000_000
+    aggregator.ingest({**_quote(second_ms, 1), "st": 1})
+    assert aggregator.current_quote() is not None
+    with pytest.raises(MicrostructureFeedIntegrityError):
+        aggregator.ingest({**make_event(second_ms, 2), "st": symbol_type})
+    assert aggregator.invalid_event_count == aggregator.integrity_reset_count == 1
+    assert aggregator.current_quote() is None
+    assert aggregator.drain(second_ms + 1_100) == []
+
+
+def test_live_explicit_usdm_and_legacy_events_are_equivalent():
+    second_ms = 1_700_000_000_000
+    legacy = LiveMicrostructureSecondAggregator("BTCUSDT")
+    explicit = LiveMicrostructureSecondAggregator("BTCUSDT")
+    for event in (_quote(second_ms, 1), _agg_trade(second_ms, 1)):
+        legacy.ingest(event)
+        explicit.ingest({**event, "st": 1})
+    assert legacy.drain(second_ms + 1_100) == explicit.drain(second_ms + 1_100)

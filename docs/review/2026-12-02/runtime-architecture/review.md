@@ -6839,3 +6839,40 @@ wheel jobs passed. The Linux suite was not yet complete at this
 documentation repair.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/job/145666159126)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/job/145666159187)
+
+## Qualify the explicit USD-M stream product
+
+The current Binance USD-M documentation distinguishes the
+selected product on public depth, book ticker and market aggregate
+trade events. Admit a present `st` field only when it is the native
+integer one. Reject contradictory values, null, text and boolean
+representations before advancing capture counters, clocks, synchronized
+sequence or live quote state. Legacy omission preserves the existing
+selected product and symbol contract. Capture retains the original raw
+bytes; timed and legacy normalization reject contradictory product
+evidence, and the live aggregator resets pending observations.
+
+Native raw and aggregate trade identities in capture statistics require
+exact positive integer fields. Neither a fractional identifier nor a
+numeric string can establish a fill count. Preserve the existing
+non-market trade handling and the valid aggregate count formula. The
+[updated provider source review](research.md#review-the-migrated-binance-product-and-stream-documentation)
+records the current primary references without changing frozen
+research sources or accessing the venue.
+
+The prior source failed 70 of 83 selected regression cases. The
+candidate source suite passed all 286 cases; locked Python 3.11 and
+the installed Python 3.14 wheel each passed 272 with 14 optional
+skips and zero failures or errors. All 19 measured changed executable
+application lines had coverage. The wheel was built from the source
+distribution and all 636 application modules matched. No original
+market capture, real transport, account or device was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d7112008d7a4928e57782490a82fb4fef8923db9806013dbd99c23bc54e26d50` |
+| Locked JUnit | `8af649e6fa31d12d8e69ec0e8cba903d67432993db5554ca0f762bd88bc4d2e9` |
+| Installed wheel JUnit | `8ce467665f120157688d28c88ee99368f3ca4d2e7bb9f16fa7dcf026cdc75ca3` |
+| Source distribution | `6e7533ad77b53e6206168a24bfffebbf0cd03b0a62ab5bb75a2cadb2ce31c7d1` |
+| Wheel built from source distribution | `d084a9b9ad635d6c659f77cc5c29160b628f8b950bd94ac2bbc38d9d1104b81f` |
+| Prior-source regression JUnit | `cffd74e81a3f156b24d605e77203c58b4bfd57463d89c8dd1b4c7fe96030b5f8` |

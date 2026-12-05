@@ -48,6 +48,22 @@ def nonnegative_native_integer(value: object, field: str) -> int:
     return value
 
 
+def require_usdm_event(data: Mapping[str, object]) -> None:
+    """Qualify an explicit USD-M product discriminator.
+
+    Args:
+        data: Native futures stream event, not its combined envelope.
+
+    Raises:
+        ValueError: A present symbol type is not the native integer one.
+
+    Older captures may omit the field; their selected symbol and stream
+    scope remain independently required by the caller.
+    """
+    if "st" in data and (type(data["st"]) is not int or data["st"] != 1):
+        raise ValueError("stream symbol type must identify USD-M futures")
+
+
 def depth_update_ids(data: Mapping[str, object]) -> tuple[int, int, int]:
     """Read ordered native identifiers from a USD-M depth update.
 
