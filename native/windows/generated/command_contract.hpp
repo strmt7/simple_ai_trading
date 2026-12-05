@@ -2,7 +2,7 @@
 
 namespace simple_ai_trading::native_contract {
 
-inline constexpr const wchar_t* kCommandContractSha256 = L"5e596447c44ad61eb955f1064f0876f58b9c848df2e9f17adb1d3259cbfd8c30";
+inline constexpr const wchar_t* kCommandContractSha256 = L"fdb80c408ebdbc666c40584d4aa3b334cd3e8589fbba3a16c143beb42b13eaae";
 
 struct CommandOptionSpec {
     const wchar_t* flags;
@@ -1129,7 +1129,7 @@ inline constexpr CommandOptionSpec kOptions_signals[] = {
 inline constexpr CommandOptionSpec kOptions_signals_benchmark[] = {
     {L"--provider-limit", L"provider_limit", L"", L"", L"", L"1", false, true, true},
     {L"--parallelism", L"parallelism", L"", L"", L"", L"1", false, true, true},
-    {L"--iterations", L"iterations", L"", L"1", L"", L"1", false, true, false},
+    {L"--iterations", L"iterations", L"", L"1", L"trials per combination; at most 256 total trials", L"1", false, true, false},
     {L"--timeout", L"timeout", L"", L"3.0", L"", L"1", false, true, false},
     {L"--provider-jitter", L"provider_jitter", L"", L"0.0", L"", L"1", false, true, false},
     {L"--ollama-news", L"ollama_news", L"", L"", L"", L"0", false, false, false},

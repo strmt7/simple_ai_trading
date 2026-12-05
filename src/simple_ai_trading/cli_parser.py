@@ -15,6 +15,7 @@ from .compute import SUPPORTED_COMPUTE_BACKENDS
 from .runtime_defaults import (
     IMPACT_CAPTURE_DEFAULT_DATABASE_SIZE_CAP_BYTES,
     IMPACT_CAPTURE_DEFAULT_PAYLOAD_CAP_BYTES,
+    MAX_SIGNAL_BENCHMARK_TRIALS,
     MICROSTRUCTURE_STREAM_WARMUP_SECONDS,
     ROUND73_MODEL_SLICE_DEFAULT_MEMORY_BUDGET_BYTES,
 )
@@ -2211,7 +2212,12 @@ def build_legacy_parser(
     parser_signals_benchmark.add_argument(
         "--parallelism", action="append", type=int, default=None
     )
-    parser_signals_benchmark.add_argument("--iterations", type=int, default=1)
+    parser_signals_benchmark.add_argument(
+        "--iterations",
+        type=int,
+        default=1,
+        help=f"trials per combination; at most {MAX_SIGNAL_BENCHMARK_TRIALS} total trials",
+    )
     parser_signals_benchmark.add_argument("--timeout", type=float, default=3.0)
     parser_signals_benchmark.add_argument("--provider-jitter", type=float, default=0.0)
     parser_signals_benchmark.add_argument(

@@ -532,6 +532,13 @@ score policy before returning a current cached decision; do not rewrite
 the original receipt or treat an unavailable collection as success.
 [Persisted JSON and cache verification](review/2026-12-02/runtime-architecture/review.md#qualify-current-signal-decisions-from-the-original-cache-receipt)
 
+Signal benchmark provider and fresh-count averages use only available,
+typed forced-collection receipts. Failed transport attempts retain their
+attempt duration and status, but do not substitute the requested provider
+limit as an observed provider count. Report the observed and unavailable
+iteration counts; emit null when no observation qualified.
+[Benchmark verification](review/2026-12-02/runtime-architecture/review.md#keep-signal-benchmark-attempts-separate-from-observed-provider-counts)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

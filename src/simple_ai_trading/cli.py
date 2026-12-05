@@ -10789,112 +10789,24 @@ def command_source_grades(args: argparse.Namespace) -> int:
     )
 
 
-def command_signals_benchmark(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
-    runtime = load_runtime()
-    cfg = load_strategy()
-    provider_limits = [
-        max(0, int(value))
-        for value in (getattr(args, "provider_limit", None) or [30, 60])
-    ]
-    parallelism_values = [
-        max(1, int(value)) for value in (getattr(args, "parallelism", None) or [8, 16])
-    ]
-    iterations = max(1, int(getattr(args, "iterations", 1) or 1))
-    rows: list[dict[str, object]] = []
-    worst_code = 0
-    for provider_limit in provider_limits:
-        for parallelism in parallelism_values:
-            durations: list[float] = []
-            fresh_counts: list[int] = []
-            provider_counts: list[int] = []
-            statuses: list[str] = []
-            for _iteration in range(iterations):
-                started = time.perf_counter()
-                try:
-                    report = collect_external_signals(
-                        symbol=runtime.symbol,
-                        cache_path=getattr(
-                            args,
-                            "cache",
-                            "data/signals/benchmark_external_signals.json",
-                        ),
-                        ttl_seconds=0,
-                        timeout_seconds=_clamp(
-                            float(getattr(args, "timeout", 3.0)), 0.1, 30.0
-                        ),
-                        max_adjustment=cfg.external_signal_max_adjustment,
-                        min_providers=cfg.external_signal_min_providers,
-                        force_refresh=True,
-                        compute_backend=runtime.compute_backend,
-                        news_provider_limit=provider_limit,
-                        news_provider_parallelism=parallelism,
-                        news_provider_jitter_seconds=max(
-                            0.0, float(getattr(args, "provider_jitter", 0.0) or 0.0)
-                        ),
-                        ollama_news_enabled=(
-                            bool(getattr(args, "ollama_news", None))
-                            if getattr(args, "ollama_news", None) is not None
-                            else cfg.external_news_ai_enabled
-                        ),
-                        ollama_model=str(
-                            getattr(args, "ollama_model", None)
-                            or cfg.external_news_ai_model
-                        ),
-                        ollama_url=str(
-                            getattr(args, "ollama_url", None)
-                            or cfg.external_news_ai_url
-                        ),
-                        ollama_timeout_seconds=_clamp(
-                            float(
-                                getattr(args, "ollama_timeout", None)
-                                or cfg.external_news_ai_timeout_seconds
-                            ),
-                            0.1,
-                            30.0,
-                        ),
-                        telemetry_path=None
-                        if getattr(args, "no_telemetry", False)
-                        or not cfg.telemetry_enabled
-                        else cfg.telemetry_db_path,
-                        source_grade_max_age_hours=cfg.source_grade_max_age_hours,
-                    )
-                    status = report.status
-                    fresh_counts.append(report.fresh_count)
-                    provider_counts.append(report.provider_count)
-                    if status == "fail":
-                        worst_code = 2
-                except Exception as exc:
-                    status = "error"
-                    worst_code = 2
-                    fresh_counts.append(0)
-                    provider_counts.append(provider_limit)
-                    print(f"benchmark trial failed: {exc}", file=sys.stderr)
-                durations.append((time.perf_counter() - started) * 1000.0)
-                statuses.append(status)
-            average_ms = sum(durations) / len(durations)
-            row = {
-                "provider_limit": provider_limit,
-                "parallelism": parallelism,
-                "iterations": iterations,
-                "avg_ms": round(average_ms, 2),
-                "max_ms": round(max(durations), 2),
-                "avg_fresh": round(sum(fresh_counts) / len(fresh_counts), 2),
-                "avg_providers": round(sum(provider_counts) / len(provider_counts), 2),
-                "statuses": statuses,
-            }
-            rows.append(row)
-    payload = {"command": "signals-benchmark", "trials": rows}
-    if getattr(args, "json", False):
-        print(json.dumps(payload, indent=2, sort_keys=True))
-    else:
-        print("Signal benchmark")
-        for row in rows:
-            print(
-                f"- providers={row['provider_limit']} parallelism={row['parallelism']} "
-                f"avg_ms={row['avg_ms']} max_ms={row['max_ms']} "
-                f"fresh={row['avg_fresh']}/{row['avg_providers']} statuses={','.join(row['statuses'])}"
-            )
-    return worst_code
+def command_signals_benchmark(args: argparse.Namespace) -> int:
+    """Run the standalone provider benchmark with the legacy adapters.
+
+    Args:
+        args: Provider grids, iteration bounds and benchmark output options.
+
+    Returns:
+        The benchmark command exit status.
+    """
+    from .signals_cli import command_signals_benchmark as run
+
+    return run(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        collector=collect_external_signals,
+        clock=time.perf_counter,
+    )
 
 
 def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000

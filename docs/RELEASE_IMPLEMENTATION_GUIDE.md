@@ -145,6 +145,13 @@ on the intended installed host with fake adapters before any provider
 acceptance.
 [JSON and cache verification](review/2026-12-02/runtime-architecture/review.md#strict-persisted-json-and-signal-cache-candidate-verification)
 
+The external signal benchmark admits a maximum of 256 forced collection
+attempts per invocation and records unavailable provider counts explicitly.
+Keep production provider acceptance separate from the offline benchmark
+contract. Split larger planned grids into explicitly approved batches,
+preserving their exact request options and individual observation receipts.
+[Benchmark candidate verification](review/2026-12-02/runtime-architecture/review.md#bounded-signal-benchmark-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

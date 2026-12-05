@@ -5975,3 +5975,53 @@ Windows and locked wheel jobs passed. Both corresponding jobs at
 `998d37f5` passed.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628899132)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628898857)
+
+## Keep signal benchmark attempts separate from observed provider counts
+
+The benchmark command shares the standalone signal admission boundary.
+Resolve the full grid, exact counts, finite timeouts and provider jitter
+before importing optional provider handlers. Preserve valid finite clamps
+and the ordered provider/parallelism combinations. Bind the selected
+strategy once. The shared runtime constant caps each invocation at 256
+forced collection attempts; the parser and generated Windows metadata
+display the same cap. A larger grid must be split deliberately rather
+than implicitly issuing an unbounded number of requests.
+
+Measure attempt durations with the monotonic clock and reject unusable
+clock results. Qualify each forced-collection receipt's exact provider
+and fresh counts, including fresh no greater than providers. A cache-hit
+status is not a forced collection receipt. Keep the attempted status
+and duration when observations are unavailable, and average provider
+counts only across qualified receipts. Output null when no receipt
+qualifies, together with the observed and unavailable iteration counts.
+The command returns a nonzero status for any failed or unavailable trial.
+
+Through fake transport adapters, the original benchmark reported an
+average of 32.5 providers for one receipt of five providers and one
+unavailable attempt under requested limit 60. It also diluted the
+observed fresh count of two to one. The candidate reported five and
+two, with one observed and one unavailable attempt. No real provider
+or model endpoint was accessed.
+
+## Bounded signal benchmark candidate verification
+
+All 230 selected cases passed in source Python 3.13, locked
+Python 3.11 and the installed Python 3.14 wheel. All 79 measured
+changed executable application lines had coverage. The source
+distribution and rebuilt wheel matched all 634 application
+modules and actual installed bytes for the five changed modules.
+The three independent native contract regression tests also passed
+with the regenerated header. The existing benchmark fixture now
+provides a physically valid observed fresh count and verifies the
+actual provider count separately from the requested RSS limit.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `516855547a63e73ed4dfad023b96bf381a1f30e5eb3ceadb08bf8210a956e5cc` |
+| Locked JUnit | `221d1710a778ec940327e5c3cde5c55b86125b138452b474a0b66610323b958c` |
+| Installed wheel JUnit | `b7c5841fcfd9f4ea06a179a84f327a7611ffc0f086ce4f0be71a4f9e9c8369df` |
+| Source distribution | `3213acccdc7d5335715944eafbf001b79a3c17756cb0a3c75f25ec43edb5b34b` |
+| Wheel built from source distribution | `76b7b40817e200e6cc399f273dee05ba00962763d23c8c816f026006580a00a3` |
+| Native metadata regression JUnit | `5763de6bbbca116dc31586a655cb2b2f332b36381d3834e73858bcbb2ac9f9f6` |
+| Prior and candidate attempt comparison | `7f59e9d81c0cad084ad6059f346c5fc482b775587bbe2b991efe7e4d1135d44e` |
+| Generated native command contract | `fdb80c408ebdbc666c40584d4aa3b334cd3e8589fbba3a16c143beb42b13eaae` |

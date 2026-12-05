@@ -14,7 +14,8 @@ from threading import TIMEOUT_MAX
 from typing import TYPE_CHECKING
 
 from .config import load_runtime, load_strategy
-from .market_data import parse_market_amount
+from .market_data import parse_market_amount, parse_market_integer
+from .runtime_defaults import MAX_SIGNAL_BENCHMARK_TRIALS
 from .types import RuntimeConfig, StrategyConfig, parse_configuration_integer
 
 if TYPE_CHECKING:
@@ -66,6 +67,13 @@ def _amount(
     return max(lower, value if upper is None else min(upper, value))
 
 
+def _provider_delay(args: argparse.Namespace, default: float) -> float:
+    jitter = _amount(args, "provider_jitter", default, 0.0)
+    if jitter > TIMEOUT_MAX:
+        raise ValueError("--provider-jitter exceeds the supported timer range")
+    return jitter
+
+
 def signal_collection_options(
     args: argparse.Namespace, runtime: RuntimeConfig, cfg: StrategyConfig
 ) -> dict[str, object]:
@@ -81,11 +89,7 @@ def signal_collection_options(
         when the field's established lower bound permits it.
     """
     model_path = Path(getattr(args, "model", "data/model.json"))
-    provider_jitter = _amount(
-        args, "provider_jitter", cfg.external_signal_provider_jitter_seconds, 0.0
-    )
-    if provider_jitter > TIMEOUT_MAX:
-        raise ValueError("--provider-jitter exceeds the supported timer range")
+    provider_jitter = _provider_delay(args, cfg.external_signal_provider_jitter_seconds)
     return {
         "symbol": runtime.symbol,
         "cache_path": Path(
@@ -242,3 +246,201 @@ def command_signals(
         print(f"Signal polling failed: {exc}", file=sys.stderr)
         return 2
     return code
+
+
+def _benchmark_grid(
+    args: argparse.Namespace,
+) -> tuple[tuple[int, ...], tuple[int, ...], int]:
+    limits = tuple(
+        max(0, parse_configuration_integer(value))
+        for value in (getattr(args, "provider_limit", None) or [30, 60])
+    )
+    parallelism = tuple(
+        max(1, parse_configuration_integer(value))
+        for value in (getattr(args, "parallelism", None) or [8, 16])
+    )
+    iterations = _count(args, "iterations", 1, 1)
+    if len(limits) * len(parallelism) * iterations > MAX_SIGNAL_BENCHMARK_TRIALS:
+        raise ValueError(
+            f"Signal benchmark exceeds {MAX_SIGNAL_BENCHMARK_TRIALS} trials"
+        )
+    return limits, parallelism, iterations
+
+
+def _benchmark_options(
+    args: argparse.Namespace, runtime: RuntimeConfig, cfg: StrategyConfig
+) -> dict[str, object]:
+    provider_jitter = _provider_delay(args, 0.0)
+    return {
+        "symbol": runtime.symbol,
+        "cache_path": getattr(args, "cache", None)
+        or "data/signals/benchmark_external_signals.json",
+        "ttl_seconds": 0,
+        "timeout_seconds": _amount(args, "timeout", 3.0, 0.1, 30.0),
+        "max_adjustment": cfg.external_signal_max_adjustment,
+        "min_providers": cfg.external_signal_min_providers,
+        "force_refresh": True,
+        "compute_backend": runtime.compute_backend,
+        "news_provider_jitter_seconds": provider_jitter,
+        "ollama_news_enabled": bool(
+            _selected(args, "ollama_news", cfg.external_news_ai_enabled)
+        ),
+        "ollama_model": str(
+            getattr(args, "ollama_model", None) or cfg.external_news_ai_model
+        ),
+        "ollama_url": str(
+            getattr(args, "ollama_url", None) or cfg.external_news_ai_url
+        ),
+        "ollama_timeout_seconds": _amount(
+            args, "ollama_timeout", cfg.external_news_ai_timeout_seconds, 0.1, 30.0
+        ),
+        "telemetry_path": None
+        if getattr(args, "no_telemetry", False) or not cfg.telemetry_enabled
+        else cfg.telemetry_db_path,
+        "source_grade_max_age_hours": cfg.source_grade_max_age_hours,
+    }
+
+
+def _benchmark_trial(
+    collector: Callable[..., ExternalSignalReport],
+    options: dict[str, object],
+    *,
+    provider_limit: int,
+    parallelism: int,
+    iterations: int,
+    clock: Callable[[], float],
+) -> tuple[dict[str, object], int]:
+    durations: list[float] = []
+    counts: list[tuple[int, int]] = []
+    statuses: list[str] = []
+    worst_code = 0
+    for _ in range(iterations):
+        started = parse_market_amount(clock())
+        try:
+            report = collector(
+                **options,
+                news_provider_limit=provider_limit,
+                news_provider_parallelism=parallelism,
+            )
+            status = report.status
+            provider_count = parse_market_integer(
+                report.provider_count, field="observed provider count"
+            )
+            fresh_count = parse_market_integer(
+                report.fresh_count, field="observed fresh count"
+            )
+            if not 0 <= fresh_count <= provider_count or status not in {
+                "ok",
+                "warn",
+                "fail",
+            }:
+                raise ValueError("invalid forced-collection receipt")
+            counts.append((fresh_count, provider_count))
+            if status == "fail":
+                worst_code = 2
+        except Exception as exc:
+            status = "error"
+            worst_code = 2
+            print(f"benchmark trial failed: {exc}", file=sys.stderr)
+        elapsed = (parse_market_amount(clock()) - started) * 1000.0
+        if not math.isfinite(elapsed) or elapsed < 0.0:
+            raise ValueError(
+                "benchmark clock did not produce a finite nonnegative duration"
+            )
+        durations.append(elapsed)
+        statuses.append(status)
+    observed = len(counts)
+    row = {
+        "provider_limit": provider_limit,
+        "parallelism": parallelism,
+        "iterations": iterations,
+        "avg_ms": round(math.fsum(durations) / iterations, 2),
+        "max_ms": round(max(durations), 2),
+        "avg_fresh": round(sum(count[0] for count in counts) / observed, 2)
+        if observed
+        else None,
+        "avg_providers": round(sum(count[1] for count in counts) / observed, 2)
+        if observed
+        else None,
+        "observed_iterations": observed,
+        "unavailable_iterations": iterations - observed,
+        "statuses": statuses,
+    }
+    return row, worst_code
+
+
+def command_signals_benchmark(
+    args: argparse.Namespace,
+    *,
+    runtime_loader: Callable[[], RuntimeConfig] | None = None,
+    strategy_loader: Callable[[], StrategyConfig] | None = None,
+    collector: Callable[..., ExternalSignalReport] | None = None,
+    clock: Callable[[], float] = time.perf_counter,
+) -> int:
+    """Run an explicitly bounded signal-collection benchmark.
+
+    Args:
+        args: Provider grids, iterations, limits and output settings.
+        runtime_loader: Optional selected runtime adapter.
+        strategy_loader: Optional selected strategy adapter.
+        collector: Optional forced-collection adapter.
+        clock: Monotonic seconds adapter used for attempt durations.
+
+    Returns:
+        Zero when all trials have available nonfailed receipts; otherwise two.
+    """
+    try:
+        runtime = (
+            load_runtime(strict=True) if runtime_loader is None else runtime_loader()
+        )
+        cfg = (
+            load_strategy(strict=True) if strategy_loader is None else strategy_loader()
+        )
+        limits, parallelism_values, iterations = _benchmark_grid(args)
+        options = _benchmark_options(args, runtime, cfg)
+        if collector is None:
+            from .external_signals import collect_external_signals
+
+            collector = collect_external_signals
+        rows = []
+        worst_code = 0
+        for provider_limit in limits:
+            for parallelism in parallelism_values:
+                row, code = _benchmark_trial(
+                    collector,
+                    options,
+                    provider_limit=provider_limit,
+                    parallelism=parallelism,
+                    iterations=iterations,
+                    clock=clock,
+                )
+                rows.append(row)
+                worst_code = max(worst_code, code)
+        payload = {"command": "signals-benchmark", "trials": rows}
+        if getattr(args, "json", False):
+            print(json.dumps(payload, indent=2, sort_keys=True, allow_nan=False))
+        else:
+            print("Signal benchmark")
+            for row in rows:
+                fresh = (
+                    "unavailable"
+                    if row["avg_fresh"] is None
+                    else f"{row['avg_fresh']}/{row['avg_providers']}"
+                )
+                print(
+                    f"- providers={row['provider_limit']} parallelism={row['parallelism']} "
+                    f"avg_ms={row['avg_ms']} max_ms={row['max_ms']} "
+                    f"fresh={fresh} observed={row['observed_iterations']}/{iterations} "
+                    f"statuses={','.join(row['statuses'])}"
+                )
+        return worst_code
+    except (
+        ImportError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        OverflowError,
+    ) as exc:
+        print(f"Signal benchmark failed: {exc}", file=sys.stderr)
+        return 2

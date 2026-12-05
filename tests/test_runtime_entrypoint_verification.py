@@ -2664,3 +2664,26 @@ raise SystemExit(status)
     assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert "Local configuration is unavailable" in result.stderr
+
+
+def test_signal_benchmark_rejects_excess_trials_without_provider_handlers(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+for name in ("requests", "simple_ai_trading.external_signals", "simple_ai_trading.api"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+os.chdir(sys.argv[2])
+status = main(["signals-benchmark", "--iterations", "1000"])
+assert not Path("data").exists()
+raise SystemExit(status)
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "exceeds 256 trials" in result.stderr

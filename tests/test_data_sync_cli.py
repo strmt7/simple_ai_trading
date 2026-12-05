@@ -1047,11 +1047,15 @@ def test_source_grades_and_signal_benchmark_commands(tmp_path, monkeypatch, caps
         no_telemetry=True,
         json=True,
     )
-    monkeypatch.setattr(cli, "collect_external_signals", lambda **_kwargs: _report("ok", fresh=30))
+    monkeypatch.setattr(
+        cli, "collect_external_signals", lambda **_kwargs: _report("ok", fresh=2)
+    )
     assert cli.command_signals_benchmark(args) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["trials"][0]["provider_limit"] == 30
     assert payload["trials"][0]["parallelism"] == 4
+    assert payload["trials"][0]["avg_providers"] == 2
+    assert payload["trials"][0]["observed_iterations"] == 2
 
     args.json = False
     monkeypatch.setattr(cli, "collect_external_signals", lambda **_kwargs: _report("fail", fresh=0))
