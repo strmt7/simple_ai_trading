@@ -112,7 +112,9 @@ does not qualify a matching tag, other model families or every execution caller.
   The current stream schema distinguishes USD-M from COIN-M with `st`.
   Capture and replay reject an explicit value other than the native integer
   one; old messages without this field still require independent route and
-  symbol qualification.
+  symbol qualification. A mismatched physical route or combined stream
+  records an invalid event; the original selected-symbol bytes remain
+  available, but the synchronized derivative is withheld.
   Captures are capped at 23 hours because Binance disconnects every WebSocket at
   24 hours; multi-day evidence must use separately hashed capture segments.
 - `impact-capture` is the stricter prospective Round 73 path for BTCUSDT,

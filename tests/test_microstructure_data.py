@@ -799,3 +799,185 @@ def test_native_identity_cap_matches_signed_int64():
     assert nonnegative_native_integer(0, "id") == 0
     with pytest.raises(ValueError, match="int64"):
         nonnegative_native_integer(max_id + 1, "id")
+
+
+@pytest.mark.parametrize(
+    "route,event,stream,expected",
+    [
+        ("public", "depthUpdate", "btcusdt@depth@100ms", True),
+        ("public", "bookTicker", "btcusdt@bookTicker", True),
+        ("market", "aggTrade", "btcusdt@aggTrade", True),
+        ("public", "aggTrade", "btcusdt@aggTrade", False),
+        ("market", "bookTicker", "btcusdt@bookTicker", False),
+        ("public", "depthUpdate", "ethusdt@depth@100ms", False),
+        ("public", "bookTicker", "btcusdt@depth@100ms", False),
+        ("market", "trade", "btcusdt@trade", False),
+        ("market", [], None, False),
+    ],
+)
+def test_capture_qualifies_physical_route_and_combined_stream(
+    route, event, stream, expected
+):
+    data = {"s": "BTCUSDT", "e": event}
+    payload = {"stream": stream, "data": data}
+    assert (
+        microstructure._capture_route_matches(payload, data, route, "BTCUSDT")
+        is expected
+    )
+
+
+def test_capture_can_qualify_direct_event_from_its_owned_route():
+    event = {"s": "BTCUSDT", "e": "aggTrade"}
+    assert microstructure._capture_route_matches(event, event, "market", "BTCUSDT")
+    assert not microstructure._capture_route_matches(event, event, "public", "BTCUSDT")
+
+
+@pytest.mark.parametrize(
+    "kind", ["valid", "wrong_route", "wrong_stream", "wrong_symbol"]
+)
+def test_capture_retains_only_qualified_routed_observations(
+    tmp_path, monkeypatch, kind
+):
+    from types import SimpleNamespace
+
+    base = 1_700_000_000_000_000_000
+    depth = {
+        "e": "depthUpdate",
+        "s": "BTCUSDT",
+        "st": 1,
+        "E": 10,
+        "U": 100,
+        "u": 101,
+        "pu": 99,
+        "b": [["100", "1"]],
+        "a": [],
+    }
+    book = {
+        "e": "bookTicker",
+        "s": "BTCUSDT",
+        "st": 1,
+        "E": 11,
+        "b": "100",
+        "a": "101",
+        "B": "1",
+        "A": "2",
+    }
+    trade = {
+        "e": "aggTrade",
+        "s": "BTCUSDT",
+        "st": 1,
+        "E": 12,
+        "a": 10,
+        "f": 100,
+        "l": 102,
+        "p": "100",
+        "q": "1",
+        "m": False,
+    }
+    events = {
+        "public": [
+            (base, "btcusdt@depth@100ms", depth),
+            (base + 1, "btcusdt@bookTicker", book),
+        ],
+        "market": [(base + 2, "btcusdt@aggTrade", trade)],
+    }
+    if kind == "wrong_route":
+        events["public"].append((base + 3, "btcusdt@aggTrade", trade))
+    elif kind == "wrong_stream":
+        events["market"].append((base + 3, "ethusdt@aggTrade", trade))
+    elif kind == "wrong_symbol":
+        events["market"].append(
+            (base + 3, "btcusdt@aggTrade", {**trade, "s": "btcusdt"})
+        )
+
+    class Thread:
+        def __init__(self, *, target, kwargs, name, daemon):
+            self.kwargs = kwargs
+            self.name = name
+
+        def start(self):
+            route = self.kwargs["route"]
+            for received, stream, event in events[route]:
+                raw = json.dumps(
+                    {"stream": stream, "data": event}, separators=(",", ":")
+                )
+                self.kwargs["output"].put(
+                    microstructure._StreamEnvelope(route, received, raw)
+                )
+            self.kwargs["ready"].set()
+            if route == "market":
+                self.kwargs["stop"].set()
+
+        def join(self, timeout):
+            pass
+
+        def is_alive(self):
+            return False
+
+    monkeypatch.setattr(
+        microstructure.requests, "Session", lambda: SimpleNamespace(close=lambda: None)
+    )
+    monkeypatch.setattr(
+        microstructure,
+        "probe_binance_futures_clock",
+        lambda **_: microstructure.ClockSyncEvidence(0, 1, 1, 5, 1),
+    )
+    monkeypatch.setattr(
+        microstructure,
+        "_fetch_exchange_filters",
+        lambda *_, **__: {"BTCUSDT": (0.1, 0.001)},
+    )
+    monkeypatch.setattr(
+        microstructure,
+        "_fetch_depth_snapshot",
+        lambda *_, **__: {
+            "lastUpdateId": 100,
+            "bids": [["100", "1"]],
+            "asks": [["101", "1"]],
+        },
+    )
+    monkeypatch.setattr(microstructure.threading, "Thread", Thread)
+    result = microstructure.capture_binance_futures_microstructure(
+        ("BTCUSDT",),
+        duration_seconds=1,
+        output_root=tmp_path,
+        convert=False,
+        capture_id="synthetic",
+    )
+    item = result.evidence[0]
+    assert item.depth_messages == item.book_ticker_messages == item.trade_messages == 1
+    assert item.trade_fill_count == 3
+    with gzip.open(item.raw_path, "rt", encoding="utf-8") as handle:
+        raw_lines = handle.readlines()
+    if kind == "valid":
+        assert result.status == "pass"
+        assert item.raw_messages == item.synchronized_messages == len(raw_lines) == 3
+    elif kind == "wrong_symbol":
+        assert result.status == "fail"
+        assert result.errors == ("market:unexpected_stream_symbol",)
+        assert item.raw_messages == len(raw_lines) == 3
+    else:
+        assert result.status == "fail"
+        assert item.raw_messages == len(raw_lines) == 4
+        assert item.invalid_event_count == 1
+        assert item.synchronized_messages == 0
+        assert not Path(item.synchronized_raw_path).exists()
+
+
+def test_synchronization_rejects_different_selected_symbol(tmp_path):
+    raw = tmp_path / "raw.gz"
+    event = {
+        "e": "depthUpdate",
+        "s": "ETHUSDT",
+        "U": 100,
+        "u": 101,
+        "pu": 99,
+        "b": [],
+        "a": [],
+    }
+    with gzip.open(raw, "wt", encoding="utf-8") as handle:
+        handle.write(_stream_line(1, "ethusdt@depth", event))
+    with pytest.raises(ValueError, match="capture symbol differs"):
+        microstructure._synchronize_raw_capture(
+            raw, tmp_path / "synced.gz", snapshot_last_update_id=100, symbol="BTCUSDT"
+        )

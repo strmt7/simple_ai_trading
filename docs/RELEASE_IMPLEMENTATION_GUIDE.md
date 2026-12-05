@@ -259,6 +259,12 @@ sub-millisecond rounding, invalid bounds and exact replay parity with
 a fixed synthetic clock before independent native capture acceptance.
 [Shadow receipt verification](review/2026-12-02/runtime-architecture/review.md#preserve-exact-physical-receipt-clocks-in-shadow-replay)
 
+Public capture requires the selected native symbol and physical receiving
+route to agree with the subscribed depth, best-book or aggregate trade
+event. Repeat fake full-capture lifecycle cases, and preserve raw
+contradictory observations without publishing synchronized derivatives.
+[Capture route verification](review/2026-12-02/runtime-architecture/review.md#bind-public-capture-observations-to-their-physical-receiving-route)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

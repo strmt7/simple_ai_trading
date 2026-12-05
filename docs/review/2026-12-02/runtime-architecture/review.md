@@ -6994,3 +6994,37 @@ independent provider clock accuracy or economic performance.
 | Wheel built from source distribution | `18f7f75710f42cf7312af90b817a5f9762aefe9552d3548b5e56f6664d16d980` |
 | Prior-source regression JUnit | `befa1fa66045de0c21e9f12618735e9df9a56543920399796a1b6852b450eab6` |
 | Exact fixed-clock synthetic replay parity receipt | `1946f3d98242e72f374a644c1e36629303e7531ee22216b2214c8e75df5b62f2` |
+
+## Bind public capture observations to their physical receiving route
+
+The selected native symbol must exactly match a capture member. A
+public depth or best-book event must arrive on the public route;
+aggregate trades must arrive on the market route. If a combined
+envelope names a stream, that name must match the selected native
+symbol and subscription, not another product or event. Direct native
+messages can still use their known receiving route. Do not reinterpret
+a raw trade as the aggregate trade feed.
+
+Retain raw bytes for a selected symbol with contradictory route
+evidence, count the invalid event and leave the synchronized derivative
+unavailable. Do not assign an unknown or nonnative symbol to a
+selected receipt. The production synchronization call independently
+checks the selected symbol and uses the exact original snapshot ID.
+
+Four synthetic full-capture lifecycle cases compare valid, wrong-route,
+wrong-stream and wrong-symbol observations using fake threads and
+transport; no real provider is contacted. The prior source failed 14
+of 15 selected regression cases. The candidate source passed all
+439 cases; locked Python 3.11 and installed Python 3.14 each passed
+425 with 14 optional skips and zero failures or errors. All 21
+measured changed executable application lines had coverage. All 636
+source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `7b1c02950778980807e00e0edc00521fd56d748974d02a3ae147e116ef6e2ae9` |
+| Locked JUnit | `9ae2a80330b8ac0a043870dfd6862c6e4cda6e68baae1aa61bbf2d9f7e6d1b0c` |
+| Installed wheel JUnit | `b040767681ad9afbf726d0cbf2a51f82ca8cb40b8b770b795e4734c124ab3c59` |
+| Source distribution | `34ce50a3da80a38c6ec2d9b1fbfeffdc49aea3e78b351c0c5ee52aa3eb9af475` |
+| Wheel built from source distribution | `1785ff5d80d25bd0491924146516a7d03f8f244e37bc9579ab694a0724fda1b0` |
+| Prior-source regression JUnit | `9b7c24b012d78a59ad632d46dbb918e92746b710b70b49a285cd88e87e1627ef` |

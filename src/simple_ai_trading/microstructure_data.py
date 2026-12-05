@@ -404,6 +404,28 @@ def _fetch_depth_snapshot(
     return payload
 
 
+_CAPTURE_ROUTE_BY_EVENT = {
+    "depthUpdate": ("public", "depth@100ms"),
+    "bookTicker": ("public", "bookTicker"),
+    "aggTrade": ("market", "aggTrade"),
+}
+
+
+def _capture_route_matches(
+    envelope: Mapping[str, object], data: Mapping[str, object], route: str, symbol: str
+) -> bool:
+    event_name = data.get("e")
+    expected = (
+        _CAPTURE_ROUTE_BY_EVENT.get(event_name) if isinstance(event_name, str) else None
+    )
+    if expected is None or expected[0] != route:
+        return False
+    if "stream" not in envelope:
+        # The physical receiving route still owns a direct native message.
+        return True
+    return envelope["stream"] == f"{symbol.lower()}@{expected[1]}"
+
+
 def _observe_event(
     stats: _MutableSymbolStats,
     data: Mapping[str, object],
@@ -561,8 +583,22 @@ def _synchronize_raw_capture(
     output_path: Path,
     *,
     snapshot_last_update_id: int,
+    symbol: str | None = None,
 ) -> tuple[int, int]:
-    """Drop pre-snapshot events and require the first depth update to bridge the snapshot."""
+    """Drop pre-snapshot events and require the first depth update to bridge the snapshot.
+
+    Args:
+        raw_path: Immutable compressed native capture.
+        output_path: Compressed synchronized derivative.
+        snapshot_last_update_id: Exact native snapshot update identity.
+        symbol: Optional selected native symbol for production captures.
+
+    Returns:
+        Retained message count and estimated converter row count.
+
+    Raises:
+        ValueError: An event contradicts scope or the depth sequence cannot bridge.
+    """
 
     snapshot_update = _positive_native_integer(snapshot_last_update_id, "lastUpdateId")
     synchronized = False
@@ -586,6 +622,8 @@ def _synchronize_raw_capture(
                 payload = json.loads(raw_json)
                 data = payload.get("data", payload)
                 require_usdm_event(data)
+                if symbol is not None and data.get("s") != symbol:
+                    raise ValueError("capture symbol differs from selection")
                 event_type = str(data.get("e", ""))
             except (AttributeError, json.JSONDecodeError, ValueError) as exc:
                 raise ValueError(f"invalid raw capture line: {exc}") from exc
@@ -841,23 +879,25 @@ def capture_binance_futures_microstructure(
         try:
             payload = json.loads(envelope.raw_text)
             data = payload.get("data", payload)
-            symbol = str(data.get("s", "")).upper()
+            symbol = data.get("s")
         except (AttributeError, json.JSONDecodeError):
             errors.append(f"{envelope.route}:invalid_websocket_json")
             return
-        if symbol not in stats:
-            errors.append(
-                f"{envelope.route}:unexpected_stream_symbol:{symbol or 'missing'}"
-            )
+        if not isinstance(symbol, str) or symbol not in stats:
+            errors.append(f"{envelope.route}:unexpected_stream_symbol")
             return
-        stats[symbol].raw_messages += 1
-        _observe_event(
-            stats[symbol],
-            data,
-            receive_time_ns=envelope.received_at_ns,
-            clock_offset_ms=clock_sync.offset_ms if clock_sync is not None else 0.0,
-            rng=rng,
-        )
+        symbol_stats = stats[symbol]
+        symbol_stats.raw_messages += 1
+        if _capture_route_matches(payload, data, envelope.route, symbol):
+            _observe_event(
+                symbol_stats,
+                data,
+                receive_time_ns=envelope.received_at_ns,
+                clock_offset_ms=clock_sync.offset_ms if clock_sync is not None else 0.0,
+                rng=rng,
+            )
+        else:
+            symbol_stats.invalid_event_count += 1
         writer = writers[symbol]
         writer.write(  # type: ignore[attr-defined]
             f"{envelope.received_at_ns} {envelope.raw_text}\n"
@@ -1019,12 +1059,17 @@ def capture_binance_futures_microstructure(
             item_errors.append(f"crossed_books:{stats[symbol].crossed_book_count}")
         if stats[symbol].invalid_event_count > 0:
             item_errors.append(f"invalid_events:{stats[symbol].invalid_event_count}")
-        if snapshot is not None and stats[symbol].raw_messages > 0:
+        if (
+            snapshot is not None
+            and stats[symbol].raw_messages > 0
+            and stats[symbol].invalid_event_count == 0
+        ):
             try:
                 synchronized_messages, _ = _synchronize_raw_capture(
                     raw_paths[symbol],
                     synchronized_paths[symbol],
-                    snapshot_last_update_id=int(snapshot["lastUpdateId"]),
+                    snapshot_last_update_id=snapshot["lastUpdateId"],
+                    symbol=symbol,
                 )
                 if convert:
                     normalization = _convert_to_hftbacktest(

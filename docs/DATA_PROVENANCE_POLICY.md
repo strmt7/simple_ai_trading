@@ -643,6 +643,11 @@ all native stream records, including depth messages it does not score.
 The corrected observation uses the declared offset with exact whole-
 millisecond floor semantics and does not claim independent clock accuracy.
 
+Prospective public capture binds native symbol and stream identity
+to its physical receiving route. The raw receipt retains contradictory
+selected-symbol events, while invalid-event counts prevent synchronized
+derivatives from being emitted for that symbol.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
