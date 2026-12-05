@@ -33,6 +33,11 @@ class StopTimeSpecification:
     round_trip_execution_charge_bps: float
 
     def validate(self) -> None:
+        """Validate the frozen stop-or-timeout specification.
+
+        Raises:
+            ValueError: Horizon, volatility, cost or stop-width bounds are invalid.
+        """
         numeric = np.asarray(
             [
                 self.stop_volatility_multiple,
@@ -53,6 +58,11 @@ class StopTimeSpecification:
             raise ValueError("stop-time specification is invalid")
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the stop-time specification.
+
+        Returns:
+            Native mapping of horizon, volatility multiple, stop bounds and cost.
+        """
         return asdict(self)
 
 
@@ -83,10 +93,20 @@ class StopTimePayoffDataset:
 
     @property
     def timestamps(self) -> int:
+        """Count retained decision timestamps.
+
+        Returns:
+            Number of timestamps in the source grid.
+        """
         return int(np.asarray(self.timestamps_ms).size)
 
     @property
     def rows(self) -> int:
+        """Count retained time-symbol observations.
+
+        Returns:
+            Timestamp count multiplied by the frozen symbol count.
+        """
         return self.timestamps * len(SYMBOLS)
 
 
@@ -213,7 +233,27 @@ def build_stop_time_payoff_dataset(
     specification: StopTimeSpecification,
     funding_cash: Mapping[str, FundingCashLabelSeries] | None = None,
 ) -> StopTimePayoffDataset:
-    """Build side-specific payoffs with optional supplied funding cash bounds."""
+    """Build side-specific stop-or-timeout payoffs from verified minute observations.
+
+    Args:
+        panel: Verified one-minute price observations keyed by frozen symbol.
+        funding: Matching funding-rate states by symbol.
+        decision_timestamps_ms: Ordered decision timestamps in Unix milliseconds.
+        one_minute_volatility_bps: Time-by-symbol causal volatility observations in
+            basis points.
+        source_dataset_sha256: Retained source dataset identity.
+        specification: Frozen horizon, stop-width and cost settings.
+        funding_cash: Optional complete certified funding cash series matched to the
+            rate states.
+
+    Returns:
+        Aligned long and short event, exit, net payoff and optional funding-bound
+        arrays with source identity.
+
+    Raises:
+        ValueError: Source grid, symbols, funding coverage, specification or derived
+            values are invalid.
+    """
 
     specification.validate()
     timestamps_ms = np.asarray(decision_timestamps_ms, dtype=np.int64)

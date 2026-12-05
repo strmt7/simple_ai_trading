@@ -48,6 +48,10 @@ _PUBLIC_MODULES = (
     "barrier_competing_risk_analysis",
     "json_contract",
     "array_contract",
+    "barrier_payoff_data",
+    "stop_time_payoff_data",
+    "derivatives_hurdle_data",
+    "funding_cash_labels",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

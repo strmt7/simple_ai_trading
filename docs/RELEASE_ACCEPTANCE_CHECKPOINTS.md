@@ -643,3 +643,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share canonical JSON across operator and paper evidence modules.** Eight runtime control, paper execution and Polymarket evidence modules reuse the common canonical JSON text and digest rather than retaining duplicate encoders. Preserve exact canonical text and digest semantics across the synthetic operator and ledger tests. The first partial scratch overlay lacked the full manifest source set; qualify the complete exact package source overlay before preparing release evidence. All operations in these tests are local synthetic fixtures, not account or venue execution.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-canonical-json-across-operator-and-paper-evidence-modules)
+
+**Document the payoff and funding source data interfaces.** Document 25 additional payoff, derivatives and funding data interfaces with named inputs, clock units, coverage, outputs and applicable errors, preserving all executable ASTs. The maintained contract covers 318 named interfaces in 41 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-payoff-and-funding-source-data-interfaces)

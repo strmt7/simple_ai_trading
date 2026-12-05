@@ -43,6 +43,11 @@ class BarrierSpecification:
     round_trip_execution_charge_bps: float
 
     def validate(self) -> None:
+        """Validate the frozen barrier specification.
+
+        Raises:
+            ValueError: Horizon, volatility, cost or stop/take bounds are invalid.
+        """
         values = np.asarray(
             [
                 self.stop_volatility_multiple,
@@ -69,6 +74,11 @@ class BarrierSpecification:
             raise ValueError("round-trip execution charge must be nonnegative")
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the barrier specification.
+
+        Returns:
+            Native mapping of the horizon, volatility multiple, widths and costs.
+        """
         return asdict(self)
 
 
@@ -93,10 +103,20 @@ class BarrierPayoffDataset:
 
     @property
     def timestamps(self) -> int:
+        """Count retained decision timestamps.
+
+        Returns:
+            Number of timestamps in the source grid.
+        """
         return int(self.timestamps_ms.size)
 
     @property
     def rows(self) -> int:
+        """Count retained time-symbol observations.
+
+        Returns:
+            Timestamp count multiplied by the frozen symbol count.
+        """
         return self.timestamps * len(SYMBOLS)
 
 
@@ -263,7 +283,27 @@ def build_barrier_payoff_dataset(
     *,
     funding_cash: Mapping[str, FundingCashLabelSeries] | None = None,
 ) -> BarrierPayoffDataset:
-    """Build stop/take/timeout targets with optional supplied funding bounds."""
+    """Build stop, take-profit and timeout outcomes with explicit funding semantics.
+
+    Args:
+        panel: Verified one-minute price observations keyed by frozen symbol.
+        funding: Matching funding-rate states by symbol.
+        source: Verified derivatives hurdle source and horizon role masks.
+        temporal: Aligned temporal feature and timestamp grid containing causal
+            volatility.
+        specification: Validated horizon, barrier width, reward-risk and execution
+            cost settings.
+        funding_cash: Optional complete certified funding cash series matched to the
+            rate states.
+
+    Returns:
+        Source-bound barrier outcomes, event minutes, payoffs, role masks and
+        optional funding uncertainty bounds.
+
+    Raises:
+        ValueError: Source alignment, specification, funding coverage or derived
+            values are invalid.
+    """
 
     specification.validate()
     if set(panel) != set(SYMBOLS) or set(funding) != set(SYMBOLS):

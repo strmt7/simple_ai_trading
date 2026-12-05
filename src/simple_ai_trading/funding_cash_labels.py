@@ -43,7 +43,18 @@ def _prefix_enclosure(values: tuple[Fraction, ...]) -> tuple[np.ndarray, np.ndar
 
 
 def outward_float32(values: np.ndarray, *, lower: bool) -> np.ndarray:
-    """Keep a label bound outward when storing it in the existing float32 format."""
+    """Store a bound in float32 without rounding it inward.
+
+    Args:
+        values: Finite original bounds in their source numeric units.
+        lower: True for a lower bound; false for an upper bound.
+
+    Returns:
+        Finite float32 bounds rounded outward when necessary.
+
+    Raises:
+        ValueError: A source or stored bound is nonfinite or unrepresentable.
+    """
     original = np.asarray(values, dtype=np.float64)
     with np.errstate(over="ignore", invalid="ignore"):
         stored = original.astype(np.float32)
@@ -100,7 +111,12 @@ class FundingCashLabelSeries:
             raise ValueError("funding cash event is outside its certified scope")
 
     def provenance(self) -> dict[str, object]:
-        """Bind exact supplied values, certificates and the declared label law."""
+        """Bind exact supplied funding evidence and the declared label law.
+
+        Returns:
+            Native source scope, events, normalization and uncertainty semantics
+            with a canonical digest.
+        """
         value: dict[str, object] = {
             "schema": "supplied-linear-funding-label-bounds-v1",
             "symbol": self.symbol,
@@ -131,7 +147,16 @@ class FundingCashLabelSeries:
         return value
 
     def validate_rate_state(self, state: FundingState) -> None:
-        """Reject a cash source that differs from the consumer's rate population."""
+        """Reject a cash source that differs from the consumer rate population.
+
+        Args:
+            state: Consumer funding-rate state containing ordered event clocks and
+                rates.
+
+        Raises:
+            ValueError: Consumer clocks, rates or the certified event population
+                differ.
+        """
         times = np.asarray(state.event_time_ms)
         rates = np.asarray(state.event_rate)
         if (
@@ -167,11 +192,29 @@ class FundingCashLabelSeries:
         *,
         side: int,
     ) -> FundingLabelBounds:
-        """Enclose fixed-base payments for a supplied holding/exit clock model.
+        """Enclose fixed-base payments for a supplied holding and exit clock model.
 
-        Interior events before the earliest exit are modeled HELD. Entry and
-        the inclusive exit interval are UNKNOWN. This is not a fill receipt or
-        a bound on exchange settlement delays, fees, margin or total P&L.
+        Interior events before the earliest exit are modeled HELD. Entry and the
+        inclusive exit interval are UNKNOWN. This is not a fill receipt or a bound
+        on exchange settlement delays, fees, margin or total P&L.
+
+        Args:
+            entry_time_ms: Aligned entry clocks in Unix milliseconds.
+            earliest_exit_time_ms: Aligned earliest possible exit clocks in Unix
+                milliseconds.
+            latest_exit_time_ms: Aligned latest possible exit clocks in Unix
+                milliseconds.
+            entry_price: Aligned positive entry price used for fixed-base
+                normalization.
+            side: Signed position side, short or long.
+
+        Returns:
+            Lower and upper funding payment bounds in basis points and uncertain-
+            event counts.
+
+        Raises:
+            ValueError: Holding clocks, side, price, certified coverage or numeric
+                bounds are invalid.
         """
         clocks = tuple(
             np.asarray(value)
@@ -271,7 +314,18 @@ def bind_funding_cash_panel(
     funding_cash: Mapping[str, FundingCashLabelSeries] | None,
     funding: Mapping[str, FundingState],
 ) -> dict[str, object] | None:
-    """Require complete matching cash/rate symbols without a proxy fallback."""
+    """Require complete matching cash and rate symbols without a proxy fallback.
+
+    Args:
+        funding_cash: Optional complete certified cash label sources by symbol.
+        funding: Consumer funding-rate states by symbol.
+
+    Returns:
+        Bound per-symbol funding cash provenance, or None when not supplied.
+
+    Raises:
+        ValueError: Cash symbols, rates or certified populations do not agree.
+    """
     if funding_cash is None:
         return None
     if set(funding_cash) != set(funding):

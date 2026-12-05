@@ -10210,3 +10210,23 @@ All 15 changed executable application lines had coverage, and all
 | Source distribution | `3396650f393b17eff2cc099e0d8f076b75771d77100ae6cea8cc5e8e06dc7a35` |
 | Wheel built from source distribution | `5d01b70aef72f1b9ef48ff6051c5dbeee5ed46a5ecfac95316379a16891d8877` |
 | Initial incomplete scratch overlay JUnit | `e2c10045a586c1a059d237f62bc20f23828bf58f3769998a00d40ef6700b4fd5` |
+
+## Document the payoff and funding source data interfaces
+
+Document 25 additional payoff, derivatives and funding data interfaces with named inputs, clock units, coverage, outputs and applicable errors, preserving all executable ASTs. The maintained contract covers 318 named interfaces in 41 modules.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 107 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 107 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+638 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `57bbd8ae1be54b021a82c2e264152572c9fd4a0d51a48fa7a7c97cee6aee47a9` |
+| Locked base JUnit | `f4cc29b9befd89c71689039782e24348446a4b6b22d9c4fc9a53f7bce24d05b9` |
+| Installed base wheel JUnit | `f9ac71364fed4c37095207949057a2a97175f793a245e125cc9aea533a7857c8` |
+| Prior-source regression JUnit | `9bee5ca452d148daf49b94e62be08c61678417ca29da52d175f699128b040609` |
+| Source distribution | `5c62d94362bd8363fe4ea97c25120681e6265b52bd5b7e694434848974e7b06e` |
+| Wheel built from source distribution | `b192d8026cbcce8ab9cab7a13bc31522b691d3934ab1bf085f412a3c5d137f0b` |

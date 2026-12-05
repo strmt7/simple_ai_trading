@@ -59,6 +59,11 @@ class DerivativesSeriesEvidence:
     funding_stream_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize per-symbol derivatives source evidence.
+
+        Returns:
+            Native mapping of premium and funding coverage, gaps and stream digests.
+        """
         return asdict(self)
 
 
@@ -73,6 +78,12 @@ class DerivativesSourceEvidence:
     funding_cash_provenance: Mapping[str, object] | None = None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the certified derivatives source identity.
+
+        Returns:
+            Native certificate, price-flow, derivatives stream and optional funding-
+            bound evidence.
+        """
         return {
             "source_certificate_path": self.source_certificate_path,
             "source_certificate_sha256": self.source_certificate_sha256,
@@ -101,6 +112,11 @@ class FundingSeriesEvidence:
     stream_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize a certified funding series description.
+
+        Returns:
+            Native row counts, timestamp interval diagnostics and stream digest.
+        """
         return asdict(self)
 
 
@@ -114,6 +130,12 @@ class FundingSourceEvidence:
     selection_confirmation_or_terminal_rows_read: bool
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the certified funding-only source identity.
+
+        Returns:
+            Native certificate, price-flow, funding series and panel digest
+            evidence.
+        """
         return {
             "source_certificate_path": self.source_certificate_path,
             "source_certificate_sha256": self.source_certificate_sha256,
@@ -173,9 +195,26 @@ class DerivativesHurdleDataset:
 
     @property
     def rows(self) -> int:
+        """Count observations in the retained feature matrix.
+
+        Returns:
+            Number of symbol-major source rows.
+        """
         return int(self.features.shape[0])
 
     def feature_count(self, feature_set: str) -> int:
+        """Resolve the frozen feature-set width.
+
+        Args:
+            feature_set: Price-flow-only or price-flow-plus-premium-and-funding
+                selector.
+
+        Returns:
+            Number of columns in the requested feature set.
+
+        Raises:
+            KeyError: The feature-set selector is unsupported.
+        """
         if feature_set == "price_flow_only":
             return self.price_flow_feature_count
         if feature_set == "price_flow_plus_premium_and_funding":
@@ -183,6 +222,17 @@ class DerivativesHurdleDataset:
         raise KeyError(feature_set)
 
     def feature_view(self, feature_set: str) -> np.ndarray:
+        """Return the leading feature columns for the requested set.
+
+        Args:
+            feature_set: Frozen feature-set selector.
+
+        Returns:
+            A view of the source feature matrix with the requested column width.
+
+        Raises:
+            KeyError: The feature-set selector is unsupported.
+        """
         return self.features[:, : self.feature_count(feature_set)]
 
 
@@ -477,7 +527,22 @@ def load_derivatives_state(
     dict[str, FundingState],
     DerivativesSourceEvidence,
 ]:
-    """Load and certify only warmup-through-viability derivatives state."""
+    """Load and certify the frozen warmup-through-viability derivatives state.
+
+    Args:
+        database_path: Local read-only SQLite research source.
+        panel: Verified aligned minute series keyed by frozen symbol.
+        price_source_evidence: Source certificate evidence for the price-flow panel.
+        source_certificate_path: Local retained derivatives source certificate path.
+        progress: Optional callback receiving named progress events and evidence.
+
+    Returns:
+        Premium states, funding states and bound source evidence for the admitted
+        prefix.
+
+    Raises:
+        ValueError: Source certificate, population or causal coverage is invalid.
+    """
 
     certificate_path = Path(source_certificate_path).resolve()
     _certificate, certificate_sha = _load_source_certificate(certificate_path)
@@ -555,7 +620,23 @@ def load_verified_funding_states(
     source_certificate_path: str | Path,
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, FundingState], FundingSourceEvidence]:
-    """Load a certified funding prefix without materializing premium-index state."""
+    """Load a certified funding prefix without materializing premium-index state.
+
+    Args:
+        database_path: Local read-only SQLite research source.
+        panel: Verified aligned minute series keyed by frozen symbol.
+        price_source_evidence: Source certificate evidence for the price-flow panel.
+        source_certificate_path: Local retained source certificate path.
+        progress: Optional callback receiving named progress events and evidence.
+
+    Returns:
+        Funding states and exact funding-only source evidence for the admitted
+        prefix.
+
+    Raises:
+        ValueError: Source grid, certificate, funding identity or coverage is
+            invalid.
+    """
 
     if set(panel) != set(SYMBOLS):
         raise ValueError("funding prefix panel symbols are incomplete")
@@ -747,7 +828,24 @@ def build_derivatives_hurdle_dataset(
     progress: ProgressCallback | None = None,
     funding_cash: Mapping[str, FundingCashLabelSeries] | None = None,
 ) -> DerivativesHurdleDataset:
-    """Build matched price-only and derivatives-augmented action labels."""
+    """Build matched price-only and derivatives-augmented action outcomes.
+
+    Args:
+        panel: Verified one-minute price and flow observations by frozen symbol.
+        premium: Aligned causal premium-index states.
+        funding: Aligned funding-rate states.
+        source_evidence: Certified source population and stream identity.
+        progress: Optional callback receiving named progress events and evidence.
+        funding_cash: Optional complete matching certified funding cash series.
+
+    Returns:
+        Symbol-major features, aligned side-specific payoff and chronology evidence
+        with dataset identity.
+
+    Raises:
+        ValueError: Source, coverage, feature alignment or derived outcome contract
+            is invalid.
+    """
 
     reference = panel[SYMBOLS[0]]
     cash_provenance = bind_funding_cash_panel(funding_cash, funding)
