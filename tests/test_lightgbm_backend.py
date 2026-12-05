@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -276,3 +277,70 @@ def test_lightgbm_opencl_rejects_ambiguous_overrides(
             3,
             resolved_backend=_backend("directml", "directml"),
         )
+
+
+@pytest.mark.parametrize(
+    ("backend", "seed"),
+    [
+        (None, 3),
+        ("", 3),
+        ("  ", 3),
+        (True, 3),
+        ("cpu", True),
+        ("cpu", 3.5),
+        ("cpu", "3"),
+        ("cpu", 2**31 - 3),
+        ("cpu", -(2**31) - 1),
+    ],
+)
+def test_lightgbm_backend_rejects_coerced_requests_before_runtime_discovery(
+    monkeypatch, backend, seed
+):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid request reached runtime discovery")
+
+    monkeypatch.setattr(lightgbm_backend, "resolve_backend", unexpected)
+    with pytest.raises(ValueError, match="LightGBM (compute backend|seed)"):
+        lightgbm_backend.lightgbm_backend_parameters(backend, seed)
+
+
+def test_lightgbm_backend_binds_supplied_resolution_to_requested_identity(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("mismatched resolution reached a runtime probe")
+
+    monkeypatch.setattr(lightgbm_backend, "_probe_lightgbm_target", unexpected)
+    for resolved in (
+        _backend("auto", "cpu"),
+        object(),
+        replace(_backend("cuda", "cuda"), device=""),
+    ):
+        with pytest.raises(ValueError, match="resolved backend identity"):
+            lightgbm_backend.lightgbm_backend_parameters(
+                "cuda", 3, resolved_backend=resolved
+            )
+    parameters, kind, device = lightgbm_backend.lightgbm_backend_parameters(
+        " CPU ", 2**31 - 4, resolved_backend=_backend("cpu", "cpu")
+    )
+    assert (kind, device) == ("cpu", "cpu")
+    assert parameters["data_random_seed"] == 2**31 - 1
+
+
+@pytest.mark.parametrize(
+    ("platform", "device"), [(True, 0), (0, 1.5), (-1, 0), (0, 2**31)]
+)
+def test_lightgbm_selected_opencl_identity_validates_before_enumeration(
+    monkeypatch, platform, device
+):
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid identity reached GPU enumeration")
+
+    monkeypatch.setattr(lightgbm_backend, "discover_opencl_gpu_devices", unexpected)
+    with pytest.raises(ValueError, match="OpenCL platform and device ids"):
+        lightgbm_backend.selected_opencl_gpu_device(platform, device)
+
+
+def test_lightgbm_opencl_environment_identity_rejects_unrepresentable_ids(monkeypatch):
+    monkeypatch.setenv(lightgbm_backend.OPENCL_PLATFORM_ENV, str(2**31))
+    monkeypatch.setenv(lightgbm_backend.OPENCL_DEVICE_ENV, "0")
+    with pytest.raises(ValueError, match="non-negative signed 32-bit"):
+        lightgbm_backend._opencl_device_override()

@@ -7,6 +7,7 @@ import ctypes.util
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from functools import lru_cache
+from numbers import Integral
 import os
 import platform
 
@@ -22,6 +23,8 @@ from .compute import (
 OPENCL_PLATFORM_ENV = "SIMPLE_AI_TRADING_OPENCL_PLATFORM_ID"
 OPENCL_DEVICE_ENV = "SIMPLE_AI_TRADING_OPENCL_DEVICE_ID"
 SUPPORTED_LIGHTGBM_BACKEND_KINDS = frozenset({"cpu", "opencl", "cuda"})
+_MINIMUM_LIGHTGBM_INT = -(1 << 31)
+_MAXIMUM_LIGHTGBM_INT = (1 << 31) - 1
 
 _CL_DEVICE_TYPE_GPU = 1 << 2
 _CL_PLATFORM_VERSION = 0x0901
@@ -303,8 +306,18 @@ def selected_opencl_gpu_device(
         The unique matching device identity.
 
     Raises:
+        ValueError: Platform or device identity is invalid.
         RuntimeError: No unique matching GPU is available.
     """
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, Integral)
+        or not 0 <= value <= _MAXIMUM_LIGHTGBM_INT
+        for value in (platform_id, device_id)
+    ):
+        raise ValueError(
+            "OpenCL platform and device ids must be non-negative signed 32-bit integers"
+        )
     matching = [
         device
         for device in discover_opencl_gpu_devices()
@@ -331,8 +344,13 @@ def _opencl_device_override() -> tuple[int | None, int | None, str]:
         device_id = int(device_raw)
     except ValueError as exc:
         raise ValueError("invalid OpenCL platform or device id") from exc
-    if platform_id < 0 or device_id < 0:
-        raise ValueError("OpenCL platform and device ids must be non-negative")
+    if (
+        not 0 <= platform_id <= _MAXIMUM_LIGHTGBM_INT
+        or not 0 <= device_id <= _MAXIMUM_LIGHTGBM_INT
+    ):
+        raise ValueError(
+            "OpenCL platform and device ids must be non-negative signed 32-bit integers"
+        )
     return platform_id, device_id, f"opencl:{platform_id}:{device_id}"
 
 
@@ -415,8 +433,8 @@ def lightgbm_backend_parameters(
 
     Args:
         compute_backend: Requested compute backend; auto may fall back to CPU.
-        seed: Base tree, feature, bagging and data-random reproducibility seed.
-        resolved_backend: Optional already resolved tensor runtime identity.
+        seed: Exact base seed; it and the three derived seeds fit signed 32-bit integers.
+        resolved_backend: Optional resolved tensor runtime identity for the same request.
         reproducible: Request deterministic CPU parameters or OpenCL FP64.
         pin_opencl_device: Require a concrete enumerated GPU for OpenCL.
 
@@ -432,9 +450,28 @@ def lightgbm_backend_parameters(
         raise ValueError("reproducible must be a boolean")
     if not isinstance(pin_opencl_device, bool):
         raise ValueError("pin_opencl_device must be a boolean")
-    requested = str(compute_backend or "auto").strip().lower()
+    if not isinstance(compute_backend, str) or not compute_backend.strip():
+        raise ValueError("LightGBM compute backend must be a nonempty string")
+    requested = compute_backend.strip().lower()
     if requested not in SUPPORTED_COMPUTE_BACKENDS:
         raise ValueError(f"unsupported LightGBM compute backend: {compute_backend!r}")
+    if (
+        isinstance(seed, bool)
+        or not isinstance(seed, Integral)
+        or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
+    ):
+        raise ValueError(
+            "LightGBM seed and derived seeds must be signed 32-bit integers"
+        )
+    if resolved_backend is not None and (
+        not isinstance(resolved_backend, BackendInfo)
+        or resolved_backend.requested != requested
+        or resolved_backend.kind not in SUPPORTED_COMPUTE_BACKENDS
+        or resolved_backend.kind == "auto"
+        or not isinstance(resolved_backend.device, str)
+        or not resolved_backend.device.strip()
+    ):
+        raise ValueError("LightGBM resolved backend identity differs from the request")
 
     resolved = resolved_backend or resolve_backend(requested)
     if requested != "auto":

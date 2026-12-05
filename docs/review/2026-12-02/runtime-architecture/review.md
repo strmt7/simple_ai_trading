@@ -9814,3 +9814,23 @@ All 12 changed executable application lines had coverage, and all
 | Source distribution | `049f6051fbc0d61c56efdea2af8729db8c6a2d605ffc74c3074ae54fbc3c4503` |
 | Wheel built from source distribution | `6078b28f4268d40f7988a9e3cb3fbb5360fd1ce863e9e621210975c002295291` |
 | Exact result and local cost comparison | `f3927bda09273e1b601354497c6b31f920c2ab271253a8a1f325709f18b001b6` |
+
+## Bind exact model backend request and device identity
+
+Require a normalized actual backend request, integral seed and representable signed 32-bit derived seeds, and exact agreement between the requested backend and supplied backend evidence. Validate actual supported backend kind and device identity before parameter construction. OpenCL IDs must be exact nonnegative signed 32-bit integers before enumeration or explicit override. GPU discovery is mocked; native CPU tests are included.
+
+The prior source failed 13 of 15 selected regressions. Source passed
+all 408 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 344 supported cases without failures, skips or errors.
+All 14 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `02bc536dd797b8f81714b7bd230108dccadd9e457c627e7269d8a885e80e9696` |
+| Locked base JUnit | `484f2ebc5a89b935c8c62a35f60b4ce3ed7994a215231b0432059597dfe46b74` |
+| Installed base wheel JUnit | `34b27a4fd282f9207b037beef2376fedc45cf0b437d0ec801b0da1c2e80ffe7a` |
+| Prior-source regression JUnit | `e4885e38173fc39c73b837a20b6ba2a8d818a957708ba22ca9bfb8e91e12d06f` |
+| Source distribution | `79d1695a81d76d1b7cf20e3c6c2917873c9afc8837809283e8fc9f93549709b2` |
+| Wheel built from source distribution | `4443c3db1c881cb71353933d0d682f131ea0b7cd191b70f0be908cd7075a7a9c` |

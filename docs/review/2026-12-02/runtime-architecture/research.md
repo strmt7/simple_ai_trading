@@ -882,3 +882,14 @@ count, separately from model schema and digest validation.
 
 [Python JSON decoder](https://docs.python.org/3.14/library/json.html)
 · [Python file descriptor metadata](https://docs.python.org/3.14/library/os.html#os.fstat)
+
+## LightGBM backend parameter evidence, reviewed 2026-12-05
+
+The current LightGBM parameter reference distinguishes CPU, OpenCL GPU
+and CUDA devices, the main seed and explicit subordinate integer seeds,
+and CPU-only deterministic settings. Keep the selected backend identity
+consistent with the requested backend; the signed 32-bit seed admission
+bound is a project contract for the three derived native seed values.
+Mocked device discovery is not hardware qualification.
+
+[LightGBM parameters](https://lightgbm.readthedocs.io/en/latest/Parameters.html)
