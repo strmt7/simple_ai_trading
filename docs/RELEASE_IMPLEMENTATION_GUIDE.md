@@ -342,6 +342,13 @@ evidence, shadow binding and estimator construction. Verify read count,
 original bytes and rejection of inconsistent JSON.
 [Artifact snapshot verification](review/2026-12-02/runtime-architecture/review.md#qualify-one-exact-model-artifact-snapshot)
 
+The adaptive, shared and selective action policy interfaces now have
+complete named public input and result documentation. The maintained
+contract check covers 14 modules. Compare the stripped ASTs, repeat
+the research-only policy tests and qualify optional safetensors
+research tests in the selected environment.
+[Action policy contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-public-adaptive-action-policy-function-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

@@ -83,6 +83,11 @@ class ActionScoreBatch:
 
     @property
     def rows(self) -> int:
+        """Count the original decision endpoints.
+
+        Returns:
+            Number of rows in the score batch.
+        """
         return int(len(self.endpoint_indexes))
 
 
@@ -102,6 +107,11 @@ class BarrierActionTrace:
     leverage_applied: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the retained scenario trace as a structured mapping.
+
+        Returns:
+            Metrics, source position identities, outcomes and research-only flags.
+        """
         return asdict(self)
 
 
@@ -121,6 +131,11 @@ class BarrierThresholdSelection:
     leverage_applied: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the threshold-search evidence without changing its authority.
+
+        Returns:
+            Acceptance, threshold, base and stress traces, candidates and reasons.
+        """
         return {
             "accepted": self.accepted,
             "threshold_bps": self.threshold_bps,
@@ -177,7 +192,18 @@ def derive_action_scores(
     ensemble: ActionValueEnsembleBatch,
     spec: ActionPolicySpec,
 ) -> ActionScoreBatch:
-    """Select a side only when mean, class, tail and ensemble gates agree."""
+    """Select a side only when mean, class, tail and ensemble gates agree.
+
+    Args:
+        ensemble: Aligned action-value ensemble over selected source endpoints.
+        spec: Frozen research policy specifying uncertainty and agreement limits.
+
+    Returns:
+        Endpoint-aligned signed sides, strengths, eligibility and profile.
+
+    Raises:
+        ValueError: The input ensemble contract is inconsistent.
+    """
 
     (
         endpoints,
@@ -270,7 +296,21 @@ def simulate_barrier_action_trace(
     scenario: str,
     strength_threshold_bps: float,
 ) -> BarrierActionTrace:
-    """Replay one position at a time against exact scenario-specific exits."""
+    """Replay one position at a time against exact scenario-specific exits.
+
+    Args:
+        dataset: Source causal features, decision clocks and liquidity flags.
+        targets: Adaptive barrier outcomes and exit clocks aligned to source rows.
+        score: Research-only endpoint decisions and strengths.
+        scenario: Either base or stress outcome population.
+        strength_threshold_bps: Nonnegative minimum selected strength in bps.
+
+    Returns:
+        Counterfactual outcome trace with exact source rows and exit timestamps.
+
+    Raises:
+        ValueError: Input contracts, scenario or threshold are invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, targets)
@@ -385,6 +425,19 @@ def barrier_trace_gate_reasons(
     expected_days: Sequence[int],
     gates: Mapping[str, object],
 ) -> list[str]:
+    """Evaluate the complete precommitted trace-level risk limits.
+
+    Args:
+        trace: Retained hypothetical scenario outcomes and aggregate metrics.
+        expected_days: UTC epoch days in the full evaluation population.
+        gates: Complete mapping of the six required risk threshold fields.
+
+    Returns:
+        Ordered reasons for failed gates; empty when none fail.
+
+    Raises:
+        ValueError: The risk gate mapping is incomplete or invalid.
+    """
     if set(gates) != _GATE_FIELDS:
         raise ValueError("adaptive action risk controls are incomplete")
     values = tuple(float(gates[name]) for name in _GATE_FIELDS)
@@ -431,7 +484,23 @@ def select_barrier_threshold(
     gates: Mapping[str, object],
     drawdown_penalty: float,
 ) -> BarrierThresholdSelection:
-    """Choose one threshold on prior adverse-stress outcomes or abstain."""
+    """Choose one threshold on prior adverse-stress outcomes or abstain.
+
+    Args:
+        dataset: Source causal features, clocks and liquidity eligibility.
+        targets: Aligned adaptive base and stress outcomes.
+        score: Prior population's research-only endpoint scores.
+        quantiles: Distinct candidate strength quantiles between zero and one.
+        expected_days: UTC epoch days covering the prior selection population.
+        gates: Precommitted trace-level risk limit mapping.
+        drawdown_penalty: Nonnegative adverse drawdown utility penalty.
+
+    Returns:
+        Selected threshold and both scenario traces, or an explicit abstention.
+
+    Raises:
+        ValueError: Threshold, score, trace or risk contracts are invalid.
+    """
 
     requested = tuple(float(value) for value in quantiles)
     penalty = float(drawdown_penalty)

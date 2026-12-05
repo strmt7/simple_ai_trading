@@ -19,7 +19,18 @@ def derive_shared_action_scores(
     ensemble: SharedActionEnsembleBatch,
     spec: ActionPolicySpec,
 ) -> ActionScoreBatch:
-    """Require action-value and antisymmetric advantage heads to agree."""
+    """Require action-value and antisymmetric advantage heads to agree.
+
+    Args:
+        ensemble: Aligned action values and signed advantage consensus estimates.
+        spec: Frozen research policy with uncertainty and member agreement limits.
+
+    Returns:
+        Original endpoint identities and scores filtered by advantage consensus.
+
+    Raises:
+        ValueError: Action or advantage output shape is inconsistent.
+    """
 
     base = derive_action_scores(ensemble.action_values, spec)
     side = np.asarray(base.side, dtype=np.int8)

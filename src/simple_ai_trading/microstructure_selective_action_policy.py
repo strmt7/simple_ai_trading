@@ -28,6 +28,11 @@ class SelectiveActionPolicySpec:
 
     @property
     def profile(self) -> str:
+        """Expose the frozen underlying policy profile.
+
+        Returns:
+            Risk profile of the underlying action policy.
+        """
         return self.action_policy.profile
 
 
@@ -96,7 +101,18 @@ def derive_selective_action_scores(
     ensemble: SelectiveActionEnsembleBatch,
     spec: SelectiveActionPolicySpec,
 ) -> ActionScoreBatch:
-    """Select long or short only when every precommitted gate agrees."""
+    """Select a side only when the precommitted ensemble gates agree.
+
+    Args:
+        ensemble: Factorized action, opportunity and conditional-direction outputs.
+        spec: Frozen research policy and conditional-direction confidence floor.
+
+    Returns:
+        Endpoint-aligned research scores, with ineligible endpoints flat.
+
+    Raises:
+        ValueError: The factorized ensemble contract is inconsistent.
+    """
 
     (
         endpoints,

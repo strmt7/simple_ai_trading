@@ -7486,3 +7486,34 @@ formatted package and selected test paths were requalified.
 | Source distribution | `6177593cea2ca7c3e1c6bce0a5e8e35b138ea3ba27a08de7404fad6ba4b039a0` |
 | Wheel built from source distribution | `3f8281cdf28c706c8f309dc88af3715026aedabd20ee7718a5f2063af10e0335` |
 | Prior-source regression JUnit | `a29c7ed458c39aad6e6633ca65a47163889da909b631939f92da03f9b54b70b6` |
+
+## Complete the public adaptive action policy function contracts
+
+Ten public functions and methods across the action-value, factorized
+selective-action and shared advantage policy modules now document
+their named inputs, results and failure conditions. The descriptions
+retain the research-only scope, exact source endpoints, adverse
+scenario evidence and complete precommitted risk limits.
+
+The maintained contract check covers 14 modules and 90 named public
+functions and methods. The preceding source failed all three newly
+included module checks. Source passed 54 selected cases, and locked
+Python 3.11 and installed Python 3.14 base each passed all 24 supported
+cases without failures, skips or errors. Two optional research test
+modules require safetensors, which is not installed in the base lock;
+the original collection errors are retained and the 30 additional
+cases passed in the source environment.
+
+The three non-docstring ASTs are identical before and after; all 636
+application modules match between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `eb86afc3ae008acfd02dfceca00566dfa758a2a6c12eb5ad888fca7c91090d9f` |
+| Locked base JUnit | `2b75166293d75fb1a83026fa7d92884dc30fde812428c7e4ec92c4e449c4dc23` |
+| Installed base wheel JUnit | `a5a692600c3a658d941617559b09dfd11c1bcd726a46c2d40b163b77f66b7f24` |
+| Prior-source regression JUnit | `9a2ab8d49b90182ec305fd58b1dc4df1cac22a3b98442b8b612dd5366f6544ac` |
+| Initial optional dependency collection receipt | `a55cce413c41af433d8bffd038c39af5bbfacdfb8b8367a7295efecf0ca3dcaf` |
+| Non-docstring AST equivalence | `e7be38c980339452da048870a30e25b6799ad719d8f357ec8856448e019982c2` |
+| Source distribution | `d14389aab1345e1c7d01af1be887859ac38250fbbc29d61607aa70f39f35dde4` |
+| Wheel built from source distribution | `9d1d18a05c673bfb82c12b9324c473a3f409f52be594e72246a773e4bcfd7fae` |
