@@ -1027,6 +1027,8 @@ def test_source_grading_rejects_invalid_clock_and_bounds_early_epoch(tmp_path) -
         ("sample_count", -1),
         ("window_start_ms", NOW_MS + 2),
         ("evidence_json", '{"value":NaN}'),
+        ("evidence_json", '{"value":1e999}'),
+        ("evidence_json", '{"value":-Infinity}'),
         ("evidence_json", "[]"),
         ("evidence_json", "{"),
         ("evidence_json", '{"value":1,"value":2}'),

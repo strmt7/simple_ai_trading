@@ -1132,3 +1132,26 @@ measured changed executable application lines had coverage.
 [Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/job/145613767166)
 · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/artifacts/15925668159)
 (`76e109f0c9f5d312fae6beed772885342539e9835816671449deea3b1f0d44d9`)
+
+## CPU verification after telemetry strategy and signal operators
+
+Source Python 3.13 at
+`998d37f51c7d6af8a22aba42a310c9c71b7812e7`
+completed 13,644 cases across 1,020 test paths and nine groups:
+13,556 passed, 80 skipped, exactly the eight original-input
+failures and zero errors. The path population adds only the
+source-grades, strategy and signal command test modules.
+The eight failed-case identities are identical to the prior run.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `eb205f3ec336743a1c2eeee8500ff24474b7c1e4b6288723d5bf5b1368175da7` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `7064b976b78ba7f6454814847ef302d76abb891362c87a8fdd14f06884f8a64c` |
+
+Hosted Linux at `5523acf4` passed 13,280 cases with 99 skips,
+exactly the eight original-input failures and zero errors. All
+225 measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619988999)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/artifacts/15926294227)
+(`ec43084f9b9c8e02c16fc8eb727a652c6d84c9febf90013afd3b189e1ad78a41`)

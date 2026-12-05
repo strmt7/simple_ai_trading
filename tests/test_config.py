@@ -587,3 +587,60 @@ def test_strict_strategy_read_preserves_invalid_saved_object(
     ):
         load_strategy(strict=True)
     assert path.read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize(
+    "name,loader", [("runtime", load_runtime), ("strategy", load_strategy)]
+)
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"symbol":"BTCUSDC","symbol":"ETHUSDC"}',
+        '{"nested":{"a":1,"a":2}}',
+        '{"unknown":NaN}',
+        '{"unknown":Infinity}',
+        '{"unknown":-Infinity}',
+        '{"unknown":1e999}',
+    ],
+)
+def test_strict_profile_rejects_ambiguous_or_nonfinite_json(
+    tmp_path, monkeypatch, name, loader, content
+):
+    from simple_ai_trading.config import OperatorConfigurationError
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    path = config_paths()[name]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    # The legacy compatibility reader keeps its original permissive behavior.
+    assert loader() is not None
+    with pytest.raises(
+        OperatorConfigurationError, match="Local configuration is unavailable"
+    ):
+        loader(strict=True)
+    assert path.read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize(
+    "name,config,saver,field",
+    [
+        ("runtime", RuntimeConfig(), save_runtime, "managed_usdc"),
+        ("strategy", StrategyConfig(), save_strategy, "risk_per_trade"),
+    ],
+)
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_mutated_nonfinite_profile_cannot_replace_original(
+    tmp_path, monkeypatch, name, config, saver, field, value
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    import copy
+
+    config = copy.deepcopy(config)
+    saver(config)
+    path = config_paths()[name]
+    original = path.read_bytes()
+    setattr(config, field, value)
+    with pytest.raises(ValueError):
+        saver(config)
+    assert path.read_bytes() == original
+    assert not list(path.parent.glob(f".{path.name}.*.tmp"))

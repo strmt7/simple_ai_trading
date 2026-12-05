@@ -30,6 +30,8 @@ from .compute import (
     resolve_backend,
     torch_device_for_backend,
 )
+from .json_contract import decode_strict_json
+from .market_data import parse_market_amount, parse_market_integer
 from .model import effective_training_backend_name
 from .storage import write_json_atomic
 
@@ -348,6 +350,8 @@ _SHORT_TERM_TERMS = (
 
 @dataclass(frozen=True)
 class ExternalSignalComponent:
+    """One retained provider observation with its original UTC timestamp."""
+
     provider: str
     status: str
     score: float
@@ -365,11 +369,18 @@ class ExternalSignalComponent:
     source_grade_weight_multiplier: float = 1.0
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this immutable result without changing its evidence.
+
+        Returns:
+            JSON-compatible mapping of the retained fields.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ExternalSignalReport:
+    """Combined provider observations and the report evaluation metadata."""
+
     status: str
     score_adjustment: float
     raw_score: float
@@ -397,9 +408,12 @@ class ExternalSignalReport:
     news_ai_reason: str = ""
 
     def asdict(self) -> dict[str, object]:
-        payload = asdict(self)
-        payload["components"] = [component.asdict() for component in self.components]
-        return payload
+        """Serialize this immutable result without changing its evidence.
+
+        Returns:
+            JSON-compatible mapping of the retained fields.
+        """
+        return asdict(self)
 
 
 def _now_ms() -> int:
@@ -457,7 +471,7 @@ def _component_cache_timestamp_is_fresh(
         return False
     if known_at > int(report_known_at_ms) + _MAX_FUTURE_TIMESTAMP_SKEW_MS:
         return False
-    return int(report_known_at_ms) - known_at <= _cache_component_max_age_ms(component.horizon)
+    return int(now_ms) - known_at <= _cache_component_max_age_ms(component.horizon)
 
 
 @lru_cache(maxsize=256)
@@ -1877,33 +1891,92 @@ def _evaluate_news_with_ollama(
     )
 
 
-def _component_from_payload(payload: Mapping[str, object]) -> ExternalSignalComponent | None:
+@dataclass(frozen=True)
+class _SignalPayloadReader:
+    payload: Mapping[str, object]
+    strict: bool
+
+    def amount(self, field: str, default: float) -> float:
+        if self.strict and field in self.payload:
+            return parse_market_amount(self.payload[field])
+        return _safe_float(self.payload.get(field), default)
+
+    def count(self, field: str, default: int) -> int:
+        if not self.strict:
+            return int(_safe_float(self.payload.get(field), default))
+        count = parse_market_integer(self.payload.get(field, default), field=field)
+        if count < 0:
+            raise ValueError(f"{field} must be nonnegative")
+        return count
+
+    def flag(self, field: str, default: bool = False) -> bool:
+        value = self.payload.get(field, default)
+        if self.strict and type(value) is not bool:
+            raise ValueError(f"{field} must be boolean")
+        return bool(value)
+
+    def text(self, field: str, default: str = "") -> str:
+        value = self.payload.get(field, default)
+        if self.strict:
+            if not isinstance(value, str):
+                raise ValueError(f"{field} must be text")
+            return value
+        return str(value or default)
+
+
+def _component_from_payload(
+    payload: Mapping[str, object], *, strict: bool = False
+) -> ExternalSignalComponent | None:
     try:
-        provider = str(payload.get("provider") or "")
+        reader = _SignalPayloadReader(payload, strict)
+        provider = reader.text("provider")
         if not provider:
+            return None
+        status = reader.text("status", "ok")
+        score = reader.amount("score", 0.0)
+        weight = reader.amount("weight", 0.0)
+        horizon = reader.text("horizon", "medium")
+        urgency = reader.amount("urgency", 0.0)
+        multiplier = reader.amount("source_grade_weight_multiplier", 1.0)
+        grade = None
+        if payload.get("source_grade") is not None:
+            grade = (
+                reader.count("source_grade", 0)
+                if strict
+                else int(
+                    _clamp(_safe_float(payload.get("source_grade"), 0.0), 0.0, 10.0)
+                )
+            )
+        if strict and (
+            not provider.strip()
+            or status not in {"ok", "error"}
+            or horizon not in {"short", "medium", "long"}
+            or not -1.0 <= score <= 1.0
+            or weight < 0.0
+            or not 0.0 <= urgency <= 1.0
+            or multiplier <= 0.0
+            or not math.isfinite(weight / multiplier)
+            or (grade is not None and grade > 10)
+        ):
             return None
         return ExternalSignalComponent(
             provider=provider,
-            status=str(payload.get("status") or "ok"),
-            score=_safe_float(payload.get("score"), 0.0),
-            weight=_safe_float(payload.get("weight"), 0.0),
-            value=None if payload.get("value") is None else _safe_float(payload.get("value"), 0.0),
-            detail=str(payload.get("detail") or ""),
-            known_at_ms=int(_safe_float(payload.get("known_at_ms"), 0.0)),
-            source_symbol=str(payload.get("source_symbol") or ""),
-            error=str(payload.get("error") or ""),
-            cached=bool(payload.get("cached", False)),
-            horizon=str(payload.get("horizon") or "medium"),
-            urgency=_safe_float(payload.get("urgency"), 0.0),
-            source_grade=(
-                None
-                if payload.get("source_grade") is None
-                else int(_clamp(_safe_float(payload.get("source_grade"), 0.0), 0.0, 10.0))
-            ),
-            source_grade_model=str(payload.get("source_grade_model") or ""),
-            source_grade_weight_multiplier=_safe_float(payload.get("source_grade_weight_multiplier"), 1.0),
+            status=status,
+            score=score,
+            weight=weight,
+            value=None if payload.get("value") is None else reader.amount("value", 0.0),
+            detail=reader.text("detail"),
+            known_at_ms=reader.count("known_at_ms", 0),
+            source_symbol=reader.text("source_symbol"),
+            error=reader.text("error"),
+            cached=reader.flag("cached"),
+            horizon=horizon,
+            urgency=urgency,
+            source_grade=grade,
+            source_grade_model=reader.text("source_grade_model"),
+            source_grade_weight_multiplier=multiplier,
         )
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -1973,74 +2046,117 @@ def _apply_source_grade_weights(
             grade_note = f"{grade_note} grade_model={model}"
         if not has_outcome_evidence:
             grade_note = f"{grade_note} telemetry_only_bounded_no_outcomes"
-        payload = component.asdict()
-        payload.update(
-            {
-                "weight": component.weight * multiplier,
-                "detail": f"{component.detail} {grade_note}".strip(),
-                "source_grade": grade_value,
-                "source_grade_model": model,
-                "source_grade_weight_multiplier": multiplier,
-            }
+        adjusted.append(
+            replace(
+                component,
+                weight=component.weight * multiplier,
+                detail=f"{component.detail} {grade_note}".strip(),
+                source_grade=grade_value,
+                source_grade_model=model,
+                source_grade_weight_multiplier=multiplier,
+            )
         )
-        adjusted.append(ExternalSignalComponent(**payload))
     return adjusted
 
 
 def _base_component_for_regrading(component: ExternalSignalComponent) -> ExternalSignalComponent:
     previous_multiplier = _safe_float(component.source_grade_weight_multiplier, 1.0)
-    payload = component.asdict()
-    if previous_multiplier > 0.0:
-        payload["weight"] = component.weight / previous_multiplier
-    payload["source_grade"] = None
-    payload["source_grade_model"] = ""
-    payload["source_grade_weight_multiplier"] = 1.0
+    weight = (
+        component.weight / previous_multiplier
+        if previous_multiplier > 0.0
+        else component.weight
+    )
     detail = str(component.detail or "")
     marker = " source_grade="
-    payload["detail"] = detail.split(marker, 1)[0] if marker in detail else detail
-    return ExternalSignalComponent(**payload)
+    return replace(
+        component,
+        weight=weight,
+        detail=detail.split(marker, 1)[0] if marker in detail else detail,
+        source_grade=None,
+        source_grade_model="",
+        source_grade_weight_multiplier=1.0,
+    )
 
 
-def report_from_payload(payload: Mapping[str, object]) -> ExternalSignalReport | None:
+def report_from_payload(
+    payload: Mapping[str, object], *, strict: bool = False
+) -> ExternalSignalReport | None:
+    """Decode a source report using the requested compatibility policy.
+
+    Args:
+        payload: Report object containing the original component population.
+        strict: Reject malformed present fields and incomplete component parsing.
+
+    Returns:
+        The decoded immutable report, or None for an unusable payload.
+        Compatibility mode retains the established permissive normalization.
+    """
     components_raw = payload.get("components")
     if not isinstance(components_raw, list):
         return None
-    components = [
-        component
-        for item in components_raw
-        if isinstance(item, Mapping)
-        for component in [_component_from_payload(item)]
-        if component is not None
-    ]
+    components: list[ExternalSignalComponent] = []
+    for item in components_raw:
+        component = (
+            _component_from_payload(item, strict=strict)
+            if isinstance(item, Mapping)
+            else None
+        )
+        if component is None:
+            if strict:
+                return None
+        else:
+            components.append(component)
+    if strict and len(
+        {(component.provider, component.horizon) for component in components}
+    ) != len(components):
+        return None
     warning_values = payload.get("warnings", [])
+    if strict and (
+        not isinstance(warning_values, list)
+        or any(not isinstance(value, str) for value in warning_values)
+    ):
+        return None
     warnings = [str(value) for value in warning_values if isinstance(value, str)] if isinstance(warning_values, list) else []
-    return ExternalSignalReport(
-        status=str(payload.get("status") or "warn"),
-        score_adjustment=_safe_float(payload.get("score_adjustment"), 0.0),
-        raw_score=_safe_float(payload.get("raw_score"), 0.0),
-        risk_multiplier=_safe_float(payload.get("risk_multiplier"), 1.0),
-        provider_count=int(_safe_float(payload.get("provider_count"), len(components))),
-        fresh_count=int(_safe_float(payload.get("fresh_count"), 0.0)),
-        stale_count=int(_safe_float(payload.get("stale_count"), 0.0)),
-        known_at_ms=int(_safe_float(payload.get("known_at_ms"), 0.0)),
-        cache_path=str(payload.get("cache_path") or ""),
-        warnings=warnings,
-        components=components,
-        short_term_score=_safe_float(payload.get("short_term_score"), 0.0),
-        medium_term_score=_safe_float(payload.get("medium_term_score"), 0.0),
-        long_term_score=_safe_float(payload.get("long_term_score"), 0.0),
-        reaction_required=bool(payload.get("reaction_required", False)),
-        reaction_reason=str(payload.get("reaction_reason") or ""),
-        news_backend_requested=str(payload.get("news_backend_requested") or "cpu"),
-        news_backend_kind=str(payload.get("news_backend_kind") or "cpu"),
-        news_backend_device=str(payload.get("news_backend_device") or "cpu"),
-        news_backend_reason=str(payload.get("news_backend_reason") or ""),
-        news_ai_enabled=bool(payload.get("news_ai_enabled", False)),
-        news_ai_status=str(payload.get("news_ai_status") or "disabled"),
-        news_ai_model=str(payload.get("news_ai_model") or DEFAULT_OLLAMA_NEWS_MODEL),
-        news_ai_latency_ms=int(_safe_float(payload.get("news_ai_latency_ms"), 0.0)),
-        news_ai_reason=str(payload.get("news_ai_reason") or ""),
-    )
+    reader = _SignalPayloadReader(payload, strict)
+    try:
+        status = reader.text("status", "warn")
+        if strict and status not in {"ok", "warn", "fail", "cached"}:
+            return None
+        report = ExternalSignalReport(
+            status=status,
+            score_adjustment=reader.amount("score_adjustment", 0.0),
+            raw_score=reader.amount("raw_score", 0.0),
+            risk_multiplier=reader.amount("risk_multiplier", 1.0),
+            provider_count=reader.count("provider_count", len(components)),
+            fresh_count=reader.count("fresh_count", 0),
+            stale_count=reader.count("stale_count", 0),
+            known_at_ms=reader.count("known_at_ms", 0),
+            cache_path=reader.text("cache_path"),
+            warnings=warnings,
+            components=components,
+            short_term_score=reader.amount("short_term_score", 0.0),
+            medium_term_score=reader.amount("medium_term_score", 0.0),
+            long_term_score=reader.amount("long_term_score", 0.0),
+            reaction_required=reader.flag("reaction_required"),
+            reaction_reason=reader.text("reaction_reason"),
+            news_backend_requested=reader.text("news_backend_requested", "cpu"),
+            news_backend_kind=reader.text("news_backend_kind", "cpu"),
+            news_backend_device=reader.text("news_backend_device", "cpu"),
+            news_backend_reason=reader.text("news_backend_reason"),
+            news_ai_enabled=reader.flag("news_ai_enabled"),
+            news_ai_status=reader.text("news_ai_status", "disabled"),
+            news_ai_model=reader.text("news_ai_model", DEFAULT_OLLAMA_NEWS_MODEL),
+            news_ai_latency_ms=reader.count("news_ai_latency_ms", 0),
+            news_ai_reason=reader.text("news_ai_reason"),
+        )
+        if strict and (
+            abs(report.score_adjustment) > 0.20
+            or not 0.50 <= report.risk_multiplier <= 1.0
+        ):
+            return None
+        return report
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def load_external_signal_cache(
@@ -2050,21 +2166,40 @@ def load_external_signal_cache(
     ttl_seconds: int,
     short_reaction_refresh_seconds: int = 30,
 ) -> ExternalSignalReport | None:
+    """Read the retained report and qualify its original observation population.
+
+    Args:
+        path: Selected local cache containing an earlier provider report.
+        now_ms: Current UTC milliseconds.
+        ttl_seconds: Maximum report age in seconds.
+        short_reaction_refresh_seconds: Maximum age for an urgent report.
+
+    Returns:
+        The original receipt with current availability counters, or None.
+        Current decision scores must be recomputed with the selected policy.
+    """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        now_ms = parse_market_integer(now_ms, field="current cache clock")
+        ttl = parse_market_integer(ttl_seconds, field="cache TTL")
+        refresh = parse_market_integer(
+            short_reaction_refresh_seconds, field="reaction refresh"
+        )
+        if now_ms < 0 or ttl < 0:
+            return None
+        payload = decode_strict_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(payload, Mapping):
         return None
-    report = report_from_payload(payload)
+    report = report_from_payload(payload, strict=True)
     if report is None:
         return None
     if report.known_at_ms <= 0 or report.known_at_ms > now_ms:
         return None
-    age_seconds = (now_ms - report.known_at_ms) / 1000.0
-    if age_seconds > max(0, int(ttl_seconds)):
+    age_ms = now_ms - report.known_at_ms
+    if age_ms > ttl * 1000:
         return None
-    if report.reaction_required and age_seconds > max(1, int(short_reaction_refresh_seconds)):
+    if report.reaction_required and age_ms > max(1, refresh) * 1000:
         return None
     usable_components = [
         component
@@ -2072,6 +2207,15 @@ def load_external_signal_cache(
         if component.status == "ok" and component.weight > 0.0
     ]
     if any(component.known_at_ms > now_ms for component in usable_components):
+        return None
+    if not math.isfinite(
+        sum(component.weight for component in usable_components)
+    ) or not math.isfinite(
+        sum(
+            component.weight / component.source_grade_weight_multiplier * 1.25
+            for component in usable_components
+        )
+    ):
         return None
     fresh_components = [
         component
@@ -2085,18 +2229,36 @@ def load_external_signal_cache(
     stale_count = len(usable_components) - len(fresh_components)
     if usable_components and not fresh_components:
         return None
-    return ExternalSignalReport(
-        **{
-            **report.asdict(),
-            "status": "cached",
-            "fresh_count": len(fresh_components),
-            "stale_count": max(0, int(report.stale_count)) + stale_count,
-            "components": [
-                ExternalSignalComponent(**{**component.asdict(), "cached": True})
-                for component in report.components
-            ],
-        }
+    return replace(
+        report,
+        status="cached" if fresh_components else "fail",
+        provider_count=len(report.components),
+        fresh_count=len(fresh_components),
+        stale_count=stale_count,
+        components=[replace(component, cached=True) for component in report.components],
     )
+
+
+_MIN_PROVIDER_WARNING = (
+    "minimum external signal provider count not met; positive boost disabled"
+)
+
+
+def _independent_cache_warnings(report: ExternalSignalReport) -> list[str]:
+    provider_errors = {
+        f"{component.provider}: {component.error}"
+        for component in report.components
+        if component.status == "error" and component.error
+    }
+    return [
+        warning
+        for warning in report.warnings
+        if warning not in provider_errors
+        and warning != _MIN_PROVIDER_WARNING
+        and not re.fullmatch(
+            r"\d+ stale external signal component\(s\) ignored", warning
+        )
+    ]
 
 
 def _combine_components(
@@ -2113,12 +2275,19 @@ def _combine_components(
     news_ai_latency_ms: int = 0,
     news_ai_reason: str = "",
     extra_warnings: list[str] | None = None,
+    original_report_ms: int | None = None,
 ) -> ExternalSignalReport:
     ok_components = [component for component in components if component.status == "ok" and component.weight > 0.0]
     usable = [
         component
         for component in ok_components
-        if _component_cache_timestamp_is_fresh(component, now_ms=now_ms, report_known_at_ms=now_ms)
+        if _component_cache_timestamp_is_fresh(
+            component,
+            now_ms=now_ms,
+            report_known_at_ms=now_ms
+            if original_report_ms is None
+            else original_report_ms,
+        )
     ]
     stale_count = len(ok_components) - len(usable)
     warnings = [
@@ -2150,7 +2319,7 @@ def _combine_components(
         blended_score = raw_score
     score_adjustment = _clamp(blended_score * max_adjustment, -max_adjustment, max_adjustment)
     if len(usable) < max(0, int(min_providers)):
-        warnings.append("minimum external signal provider count not met; positive boost disabled")
+        warnings.append(_MIN_PROVIDER_WARNING)
         score_adjustment = min(0.0, score_adjustment)
     reaction_component = max(usable, key=lambda component: component.urgency, default=None)
     reaction_required = bool(
@@ -2222,7 +2391,42 @@ def collect_external_signals(
     source_grade_max_age_hours: float = 168.0,
     now_ms: int | None = None,
 ) -> ExternalSignalReport:
-    now = _now_ms() if now_ms is None else int(now_ms)
+    """Collect or qualify cached provider observations under the selected policy.
+
+    Args:
+        symbol: Market symbol used by symbol-specific providers.
+        cache_path: Local path for the retained collection receipt.
+        ttl_seconds: Maximum cache receipt age in seconds.
+        timeout_seconds: Per-provider transport timeout in seconds.
+        max_adjustment: Maximum absolute model-score adjustment.
+        min_providers: Minimum fresh providers for a positive adjustment.
+        force_refresh: Bypass the retained cache.
+        compute_backend: Existing news-scoring backend preference.
+        short_reaction_refresh_seconds: Maximum cache age for an urgent report.
+        fetch_json: Adapter for public JSON observations.
+        fetch_text: Optional adapter for text and feed observations.
+        news_provider_limit: Maximum number of RSS news providers.
+        news_items_per_provider: Maximum items scored per news provider.
+        news_provider_parallelism: Maximum simultaneous news requests.
+        news_provider_jitter_seconds: Nonnegative per-provider delay ceiling.
+        ollama_news_enabled: Whether optional headline evaluation is selected.
+        ollama_model: Configured headline evaluation model name.
+        ollama_url: Configured headline evaluation endpoint.
+        ollama_timeout_seconds: Headline evaluation transport timeout.
+        post_json: Adapter for optional model requests.
+        telemetry_path: Optional local telemetry store and grade evidence path.
+        source_grade_max_age_hours: Grade age cap; zero disables the cap.
+        now_ms: Optional exact UTC evaluation clock; defaults to current time.
+
+    Returns:
+        The current combined report with original component timestamps and
+        explicit availability counts. A cached failure remains a failure.
+    """
+    now = parse_market_integer(
+        _now_ms() if now_ms is None else now_ms, field="signal collection clock"
+    )
+    if now < 0:
+        raise ValueError("signal collection clock must be nonnegative")
     cache = Path(cache_path)
     source_grade_warnings: list[str] = []
 
@@ -2262,9 +2466,16 @@ def collect_external_signals(
             short_reaction_refresh_seconds=short_reaction_refresh_seconds,
         )
         if cached is not None:
-            if telemetry_path is None:
-                return cached
-            graded_components = apply_source_grades([_base_component_for_regrading(component) for component in cached.components])
+            graded_components = (
+                cached.components
+                if telemetry_path is None
+                else apply_source_grades(
+                    [
+                        _base_component_for_regrading(component)
+                        for component in cached.components
+                    ]
+                )
+            )
             cached_report = _combine_components(
                 graded_components,
                 max_adjustment=max_adjustment,
@@ -2283,9 +2494,17 @@ def collect_external_signals(
                 news_ai_model=cached.news_ai_model,
                 news_ai_latency_ms=cached.news_ai_latency_ms,
                 news_ai_reason=cached.news_ai_reason,
-                extra_warnings=[*cached.warnings, *source_grade_warnings],
+                extra_warnings=[
+                    *_independent_cache_warnings(cached),
+                    *source_grade_warnings,
+                ],
+                original_report_ms=cached.known_at_ms,
             )
-            cached_report = replace(cached_report, status="cached")
+            cached_report = replace(
+                cached_report, status="cached" if cached_report.fresh_count else "fail"
+            )
+            if telemetry_path is None:
+                return replace(cached_report, known_at_ms=cached.known_at_ms)
             record_report_telemetry(cached_report, [{"provider": "external_signal_cache", "known_at_ms": now, "payload": cached.asdict()}])
             return cached_report
 
@@ -2454,7 +2673,9 @@ def collect_external_signals(
     )
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(cache, report.asdict(), indent=2, sort_keys=True)
+        write_json_atomic(
+            cache, report.asdict(), indent=2, sort_keys=True, allow_nan=False
+        )
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         warning = f"external signal cache write unavailable: {exc.__class__.__name__}"
         _LOGGER.debug("%s", warning)
@@ -2468,6 +2689,14 @@ def collect_external_signals(
 
 
 def render_external_signal_report(report: ExternalSignalReport) -> str:
+    """Render a retained or current signal report for the operator.
+
+    Args:
+        report: Selected result containing availability and source evidence.
+
+    Returns:
+        Multiline human-readable signal diagnostics.
+    """
     lines = [
         "External signal report",
         (

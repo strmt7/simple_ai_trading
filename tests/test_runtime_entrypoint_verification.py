@@ -2634,3 +2634,33 @@ raise SystemExit(main(["signals", "--loop", "--iterations", "-1"]))
     assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert "--iterations must be a nonnegative integer" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["report", "strategy", "signals", "source-grades"])
+def test_local_commands_reject_ambiguous_selected_profile_without_provider_handlers(
+    tmp_path: Path, command: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+for name in ("requests", "simple_ai_trading.external_signals", "simple_ai_trading.api"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+from simple_ai_trading.types import config_paths
+os.environ["HOME"] = sys.argv[2]
+os.chdir(sys.argv[2])
+path = config_paths()["strategy"]
+path.parent.mkdir(parents=True, exist_ok=True)
+document = '{"risk_per_trade":0.003,"risk_per_trade":0.009}'
+path.write_text(document, encoding="utf-8")
+status = main([sys.argv[3]])
+assert path.read_text(encoding="utf-8") == document
+assert not Path("data").exists()
+raise SystemExit(status)
+""",
+        (str(tmp_path), command),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "Local configuration is unavailable" in result.stderr

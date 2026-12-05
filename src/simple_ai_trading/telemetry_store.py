@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping, Sequence, cast
 
+from .json_contract import decode_strict_json, unique_json_object
 from .market_data import parse_market_amount, parse_market_integer
 
 _UNATTRIBUTED_RAW_SOURCE = "unattributed_raw_payload"
@@ -67,24 +68,6 @@ class SourceGradeDraft:
     evidence: Mapping[str, object]
 
 
-def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Decode a retained JSON object without discarding duplicate fields.
-
-    Args:
-        pairs: Original decoded field names and values in source order.
-
-    Returns:
-        Unique field mapping.
-
-    Raises:
-        ValueError: A field occurs more than once.
-    """
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("retained telemetry JSON contains duplicate fields")
-    return fields
-
-
 def _source_grade_from_row(row: sqlite3.Row) -> SourceGrade:
     """Decode the exact retained grade receipt without coercing invalid values.
 
@@ -114,12 +97,9 @@ def _source_grade_from_row(row: sqlite3.Row) -> SourceGrade:
             "persisted source grade has invalid identity, window, grade or count"
         )
     try:
-        evidence = json.loads(
-            str(row["evidence_json"]), object_pairs_hook=_unique_json_object
-        )
+        evidence = decode_strict_json(str(row["evidence_json"]))
         if not isinstance(evidence, dict):
             raise ValueError("grade evidence must be an object")
-        json.dumps(evidence, allow_nan=False)
     except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError("persisted source grade evidence is invalid") from exc
     return SourceGrade(
@@ -617,7 +597,7 @@ class TradingTelemetryStore:
             payload: object
             try:
                 payload = json.loads(
-                    str(row["payload_json"]), object_pairs_hook=_unique_json_object
+                    str(row["payload_json"]), object_pairs_hook=unique_json_object
                 )
             except (ValueError, RecursionError):
                 payload = {}

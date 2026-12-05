@@ -522,6 +522,16 @@ receipt per source and horizon. A malformed selected receipt is unavailable,
 not permission to substitute an older grade.
 [Telemetry verification](review/2026-12-02/runtime-architecture/review.md#commit-source-grades-as-one-qualified-telemetry-window)
 
+Strict local profile and retained grade decoding rejects duplicate
+JSON keys, nonstandard numeric constants and overflowing float values.
+The legacy compatibility loader still normalizes explicitly selected
+legacy inputs; strict operator commands preserve malformed profile bytes.
+A cached signal receipt retains the original collection and component
+timestamps. Apply current freshness, provider counts and the selected
+score policy before returning a current cached decision; do not rewrite
+the original receipt or treat an unavailable collection as success.
+[Persisted JSON and cache verification](review/2026-12-02/runtime-architecture/review.md#qualify-current-signal-decisions-from-the-original-cache-receipt)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

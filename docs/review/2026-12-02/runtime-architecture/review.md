@@ -5853,3 +5853,125 @@ telemetry contract tests and the existing external signal adapters.
 | Source distribution | `e81e4bef4c5e7494bdaafe8de8253fb9cd5195ca44262168b2b3765faec72060` |
 | Wheel built from source distribution | `09b962cc80a3ccf20741528d6cc981c26fcd42c5ffe1da278413d8a54c759fed` |
 | Prior and candidate collection comparison | `334d37a488bcac3c82be78d27b004540988e314e13c4b5aabfd663bad036864d` |
+
+## Reject ambiguous persisted JSON without replacing the original profile
+
+Strict operator settings reads now share a JSON decoder that retains
+exact integer values, rejects duplicate object keys and rejects nonfinite
+numbers during decoding. The
+[IETF JSON standard, RFC 8259 sections 4 and 6](https://www.rfc-editor.org/rfc/rfc8259.html#section-4)
+recommends unique member names, excludes NaN and Infinity from its
+numeric grammar and identifies exponent overflow as an interoperability
+problem. In strict mode reject such documents even if the damaged
+field is not a recognized configuration option. Missing configuration
+still selects defaults. The explicit legacy compatibility mode retains
+its existing permissive normalization of old files and fields.
+
+Write runtime and strategy profiles with strict finite JSON through the
+existing atomic writer. A mutated nonfinite setting must not replace the
+original file or leave a temporary file. Use the same strict decoder for
+selected telemetry grade evidence instead of decoding and serializing
+the entire evidence object again. The legacy raw outcome parser keeps
+its original field-level qualification and now shares the unique-key
+decoder.
+
+All 18 prior-source configuration regressions failed; the candidate
+passed those cases. Installed-style report, strategy, signals and
+source-grades commands also reject the selected duplicate-key profile
+without importing providers or altering its bytes.
+
+## Qualify current signal decisions from the original cache receipt
+
+Retain the existing permissive report adapter for compatibility, but
+admit persisted cache documents through the strict decoder. Check all
+present numeric values, exact nonnegative native clocks and counts,
+boolean flags, recognized component status and horizon, finite weights
+and grade multipliers, and distinct provider/horizon identities.
+Invalid component records invalidate the cache rather than silently
+discarding part of a receipt. Validate aggregate weight representability
+before regrading. Preserve the original cache bytes and compare age
+using integer milliseconds.
+
+A component's freshness must satisfy the original report-time upper
+bound and its age at the current evaluation clock. Do not re-admit a
+component that was beyond the original report's clock tolerance.
+Count each stale component once, and recompute the current aggregate
+using the selected adjustment and minimum-provider policy even when
+telemetry is disabled. Preserve the original receipt clock on the
+non-telemetry cache path. Regrading retains original component clocks
+and raw source receipts. An unavailable cached collection returns fail
+without fabricating successful observations or starting a second request.
+Rebuild structural warnings from current counts and retain independent
+warnings separately.
+
+Remove duplicate recursive serialization of component lists and use
+immutable dataclass replacement for cache and grade projections.
+Five fresh CPU processes per revision rendered identical JSON for
+200 serializations of a report containing 100 synthetic components.
+Median CPU time declined from 110.705 to 55.887 ms, and median
+traced peak allocation for one serialization from 90,744 to 43,704
+bytes. No provider, account or model endpoint was accessed.
+
+## Strict persisted JSON and signal cache candidate verification
+
+The strict profile candidate passed 559 selected cases in source
+Python 3.13, locked Python 3.11 and the installed Python 3.14 wheel.
+All 23 measured changed executable application lines had coverage.
+The same three interpreters each passed 316 cases in the combined
+cache candidate with no skips. Its 99 measured changed executable
+cache lines had coverage. The previous source failed 44 of 49
+synthetic cache regressions. Both source-distribution wheel builds
+matched 634 application modules; the combined package verified the
+actual installed bytes of external signals, configuration, shared
+JSON and telemetry storage.
+
+The initial combined wheel rebuild exceeded the temporary filesystem's
+capacity. The retry rebuilt from the same retained source distribution,
+using 535 genuinely byte-identical linked installed modules and
+extracting 110 other files. The resulting wheel and source
+distribution were compared across their entire module population.
+
+| Strict JSON verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ca947413f05d1e2e96c2b587e6e649a595da89bdbc58e7f87bbfb542bd4704a2` |
+| Locked JUnit | `cad1569ac3b1dd615518fca9437d7b61681b41faae04616e91c82b38396addde` |
+| Installed wheel JUnit | `3221f2f2deb6959ecea14422cc7543628d6cc074fb623e7bd4df037fd26871c9` |
+| Source distribution | `3f23ccdb0cbe233f8b7f40d037535ee1fe0a5b30c29d1a7f79c7610126827219` |
+| Wheel built from source distribution | `bf6ffee8727fddaa428b68eb97025fa61facffd873d581e1eb2daad954301462` |
+| Prior-source regression JUnit | `254db0c2ec4751eee40446f70cfbd7541cd37440c32221e6c99b61c28fab3020` |
+
+| Combined cache verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cef4bfd954673d047e65eb409ca6618ad4c4e0597046d988b7e79c70c9ff25de` |
+| Locked JUnit | `87ce4b0a54839296ea629b326faa6baf9deb446ba833fc5218e2c224333b3125` |
+| Installed wheel JUnit | `57ecd6b1b607237c2340c8cd07b786ce9c9b7116f1c40808f61e2ebfc0fd25af` |
+| Source distribution | `526b09230644ad6db21ba4f86a1682554983f00ef02fd181b02956369e1b91ce` |
+| Wheel built from source distribution | `523338d275be0da5635aa15c29004be7d53efb9c46f9ca35aa3d530aef99c56c` |
+| Prior-source regression JUnit | `04175526426edcb2817a1e84e2bb704965a48fe951ce52f097dbacf5903b7f3a` |
+| Synthetic serialization comparison | `8cff19178487cef2329edc64d80acef4417103789505cfcc19e9f8702a4bff31` |
+
+Locked Python 3.11.18 compiled 2,244 tracked Python files and
+1,103,581 lines at `998d37f5`. Its 633 eager local modules and
+2,515 edges had zero unresolved targets or cycles. The public
+contract inventory counted 5,058 functions and methods across 626
+modules, with 3,067 missing docstrings, 2,746 missing argument
+sections and 4,003 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `6aea18a5750d2dcc0f1ff72881977154334d2e0bdfcaa012cc09a74a940e8203` |
+| Ordered eager local import edges | `c5644955ea9732e31ec332041e78e104dca0e04d0ae7549c0b63ccb70283e285` |
+| Public function and method documentation inventory | `e2a33fb77579263121d6841e3c5e70dacc9891e9a4eeeb86510db99096fbff38` |
+
+Hosted Linux at `5523acf4` passed 13,280 cases with 99 skips,
+the exact eight original-input failures and zero errors.
+All 225 measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619988999)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/artifacts/15926294227)
+(`ec43084f9b9c8e02c16fc8eb727a652c6d84c9febf90013afd3b189e1ad78a41`)
+
+The hosted Linux job at `3ae85b4d` was superseded; both its native
+Windows and locked wheel jobs passed. Both corresponding jobs at
+`998d37f5` passed.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628899132)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628898857)

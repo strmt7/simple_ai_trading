@@ -16,6 +16,7 @@ from .assets import (
     normalize_symbols,
 )
 from .feature_contract import normalize_enabled_features
+from .json_contract import decode_strict_json
 from .storage import write_json_atomic
 from .types import (
     RuntimeConfig,
@@ -31,7 +32,8 @@ _STRATEGY_FIELD_NAMES = frozenset(field.name for field in fields(StrategyConfig)
 
 def _read_config_json(path: Path, *, strict: bool = False) -> dict[str, Any]:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        document = path.read_text(encoding="utf-8-sig")
+        payload = decode_strict_json(document) if strict else json.loads(document)
         if not isinstance(payload, dict):
             raise ValueError("configuration must be a JSON object")
     except (OSError, ValueError, RecursionError, TypeError) as exc:
@@ -44,7 +46,9 @@ def _read_config_json(path: Path, *, strict: bool = False) -> dict[str, Any]:
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    write_json_atomic(path, payload, indent=2, sort_keys=True, mode=0o600)
+    write_json_atomic(
+        path, payload, indent=2, sort_keys=True, mode=0o600, allow_nan=False
+    )
 
 
 def _known_payload(payload: dict[str, Any], allowed_fields: frozenset[str]) -> dict[str, Any]:
@@ -58,7 +62,7 @@ def load_runtime(
 
     Args:
         overrides: Recognized fields to apply over the saved values.
-        strict: Raise on an unreadable or malformed saved profile.
+        strict: Reject unreadable, malformed, duplicate-key or nonfinite saved JSON.
 
     Returns:
         The runtime configuration after applying field defaults and overrides.
@@ -84,6 +88,7 @@ def save_runtime(cfg: RuntimeConfig) -> RuntimeConfig:
 
     Raises:
         OSError: The profile directory or file could not be written.
+        ValueError: A mutated configuration contains a nonfinite numeric value.
     """
     _write_json(config_paths()["runtime"], cfg.asdict())
     return cfg
@@ -93,10 +98,11 @@ def load_strategy(*, strict: bool = False) -> StrategyConfig:
     """Load strategy settings and recover invalid saved fields.
 
     Args:
-        strict: Reject an unreadable or malformed saved strategy object.
+        strict: Reject unreadable, malformed, duplicate-key or nonfinite saved JSON.
 
     Returns:
-        The normalized strategy. Missing or unreadable files use defaults.
+        The normalized strategy. Missing files use defaults; unreadable files
+        use defaults only in non-strict mode.
         Invalid feature selections or window pairs use their respective defaults.
 
     Raises:
@@ -135,6 +141,7 @@ def save_strategy(cfg: StrategyConfig) -> StrategyConfig:
 
     Raises:
         OSError: The profile directory or file could not be written.
+        ValueError: A mutated configuration contains a nonfinite numeric value.
     """
     _write_json(config_paths()["strategy"], cfg.asdict())
     return cfg
