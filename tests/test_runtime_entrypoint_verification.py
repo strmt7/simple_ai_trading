@@ -2687,3 +2687,53 @@ raise SystemExit(status)
     assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert "exceeds 256 trials" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["connect", "configure"])
+def test_local_connection_commands_without_numerical_or_transport_handlers(
+    tmp_path: Path, command: str
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import builtins
+import getpass
+import os
+for name in ("requests", "simple_ai_trading.api", "simple_ai_trading.external_signals"):
+    sys.modules[name] = None
+builtins.input = lambda prompt: ""
+getpass.getpass = lambda prompt: ""
+os.environ["HOME"] = sys.argv[2]
+from simple_ai_trading.entrypoint import main
+raise SystemExit(main([sys.argv[3]]))
+""",
+        (str(tmp_path), command),
+    )
+    assert result.returncode == (0 if command == "configure" else 2), result.stderr
+    if command == "configure":
+        assert "Runtime config saved to" in result.stdout
+        assert result.stderr == ""
+    else:
+        assert "Connect requires Binance API key" in result.stderr
+
+
+def test_prepare_rejects_nonfinite_input_without_loading_stage_handlers(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+from pathlib import Path
+for name in ("requests", "simple_ai_trading.api", "simple_ai_trading.data_workflows"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+os.chdir(sys.argv[2])
+status = main(["prepare", "--learning-rate", "nan"])
+assert not Path("data").exists()
+raise SystemExit(status)
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert "Prepare settings invalid" in result.stderr

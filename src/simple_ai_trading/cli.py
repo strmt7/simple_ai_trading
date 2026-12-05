@@ -125,6 +125,13 @@ from .config import (
     save_runtime,
     save_strategy,
 )
+from .connection_cli import (
+    allows_signed_execution as _allows_signed_execution,
+    credential_failure_message as _credential_failure_message,
+    runtime_environment as _runtime_environment,
+    validate_runtime_connection as _validate_runtime_connection,
+    validated_account as _validated_account,
+)
 from .dashboard import (
     DashboardSnapshot,
     load_artifact_preview,
@@ -375,16 +382,6 @@ def _connection_client(runtime: RuntimeConfig) -> Iterator[BinanceClient]:
         yield client
 
 
-def _runtime_environment(runtime) -> str:
-    if getattr(runtime, "demo", False):
-        return "demo"
-    return "testnet" if runtime.testnet else "mainnet"
-
-
-def _allows_signed_execution(runtime) -> bool:
-    return bool(runtime.testnet or getattr(runtime, "demo", False))
-
-
 def _model_taker_fee_compatibility_error(
     model: TrainedModel | None,
     required_taker_fee_bps: float,
@@ -407,10 +404,6 @@ def _model_taker_fee_compatibility_error(
     return None
 
 
-def _credential_failure_message(action: str, exc: Exception) -> str:
-    return f"{action} requires valid Binance API credentials: {exc}"
-
-
 def _credential_fingerprint(runtime) -> str:
     if not _has_api_credentials(runtime):
         return "missing"
@@ -421,28 +414,6 @@ def _credential_fingerprint(runtime) -> str:
     )
     scope = [runtime.market_type, _runtime_environment(runtime), origin, key, secret]
     return hashlib.sha256(json.dumps(scope).encode("utf-8")).hexdigest()
-
-
-def _ensure_runtime_symbol(runtime, client) -> None:
-    ensure_symbol = getattr(client, "ensure_symbol", None)
-    if callable(ensure_symbol):
-        ensure_symbol(runtime.symbol)
-    else:
-        client.ensure_btcusdc()
-
-
-def _validated_account(client: BinanceClient) -> dict:
-    account = client.get_account()
-    if not isinstance(account, dict):
-        raise BinanceAPIError("The exchange returned an invalid account response.")
-    return account
-
-
-def _validate_runtime_connection(runtime, client) -> None:
-    client.ping()
-    _ensure_runtime_symbol(runtime, client)
-    if _has_api_credentials(runtime):
-        _validated_account(client)
 
 
 def _validate_configured_connection(runtime: RuntimeConfig) -> None:
@@ -525,11 +496,9 @@ def _parse_optional_form_bool(raw: str) -> bool | None:
 
 
 def _parse_training_preset(raw: str) -> str:
-    preset = raw.strip().lower() or "custom"
-    if preset not in _TRAINING_PRESETS:
-        choices = "/".join(sorted(_TRAINING_PRESETS))
-        raise ValueError(f"Preset must be one of: {choices}.")
-    return preset
+    from .prepare_cli import parse_training_preset
+
+    return parse_training_preset(raw)
 
 
 def _parse_strategy_profile(raw: str) -> str:
@@ -4134,83 +4103,49 @@ def command_spot_roundtrip(args: argparse.Namespace) -> int:
     return roundtrip(args, load_runtime_fn=load_runtime, client_factory=_build_client)
 
 
-def command_configure(_: argparse.Namespace) -> int:
-    current = load_runtime()
-    next_runtime = prompt_runtime(current)
-    save_runtime(next_runtime)
+def command_configure(args: argparse.Namespace) -> int:
+    """Save runtime settings through the standalone configuration command.
 
-    if next_runtime.validate_account and _has_api_credentials(next_runtime):
-        try:
-            _validate_configured_connection(next_runtime)
-        except BinanceAPIError as exc:
-            print(f"Configuration saved, but validation failed: {exc}", file=sys.stderr)
-            return 2
+    Args:
+        args: Parsed configuration command namespace.
 
-    print("Runtime config saved to", config_paths()["runtime"])
-    print(
-        f"market={next_runtime.market_type} environment={_runtime_environment(next_runtime)} "
-        f"testnet={next_runtime.testnet} demo={getattr(next_runtime, 'demo', False)} paper={next_runtime.dry_run}"
+    Returns:
+        Configuration and optional validation status.
+    """
+    from .connection_cli import command_configure as run
+
+    return run(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        prompt=prompt_runtime,
+        saver=save_runtime,
+        validator=_validate_configured_connection,
     )
-    if next_runtime.market_type == "futures":
-        print("futures-mode enabled; leverage can be set via strategy.leverage")
-    return 0
 
 
-def command_connect(_: argparse.Namespace) -> int:
-    return _connect_runtime(load_runtime())
+def command_connect(args: argparse.Namespace) -> int:
+    """Qualify the selected runtime through the standalone connection command.
+
+    Args:
+        args: Parsed connection command namespace.
+
+    Returns:
+        Connection observation status.
+    """
+    from .connection_cli import command_connect as run
+
+    return run(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        client_factory=_build_client,
+    )
 
 
 def _connect_runtime(runtime: RuntimeConfig) -> int:
-    if not _has_api_credentials(runtime):
-        print(_credential_required_message("Connect"), file=sys.stderr)
-        return 2
-    if not _allows_signed_execution(runtime):
-        print(
-            "Connect validates signed credentials only on Binance testnet or demo. "
-            "Enable testnet=true or demo=true before authenticating.",
-            file=sys.stderr,
-        )
-        return 2
-    try:
-        with _connection_client(runtime) as client:
-            server_time = client.get_exchange_time()
-            _ensure_runtime_symbol(runtime, client)
-            try:
-                account = _validated_account(client)
-            except BinanceAPIError as exc:
-                print(_credential_failure_message("Connect", exc), file=sys.stderr)
-                return 2
-            if runtime.market_type == "futures":
-                try:
-                    max_leverage = client.get_max_leverage(runtime.symbol)
-                except BinanceAPIError as exc:
-                    print(f"unable to fetch leverage bracket: {exc}", file=sys.stderr)
-                else:
-                    print(f"max leverage on {runtime.symbol}: {max_leverage}x")
-            endpoint = client.base_url
-    except BinanceAPIError as exc:
-        print(f"Connection failed: {exc}", file=sys.stderr)
-        return 2
-    account = {
-        "updateTime": account.get("updateTime"),
-        "canTrade": account.get("canTrade"),
-        "accountType": account.get("accountType"),
-        "positions": account.get("positions"),
-        "assets": account.get("assets"),
-    }
+    """Connect a previously selected UI profile through the owned adapter."""
+    from .connection_cli import connect_runtime
 
-    print("exchange: connected")
-    print("market:", runtime.market_type)
-    print("environment:", _runtime_environment(runtime))
-    print("testnet:", runtime.testnet)
-    print("demo:", getattr(runtime, "demo", False))
-    print("endpoint:", endpoint)
-    print(
-        "server_time:",
-        server_time.get("serverTime") if isinstance(server_time, dict) else server_time,
-    )
-    print("account:", json.dumps(account, indent=2))
-    return 0
+    return connect_runtime(runtime, client_factory=_build_client)
 
 
 def command_doctor(args: argparse.Namespace) -> int:
@@ -4361,151 +4296,23 @@ def command_coordinator(args: argparse.Namespace) -> int:
     return run_coordinator(args)
 
 
-def command_prepare(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
-    try:
-        runtime = load_runtime()
-        max_batch_size = 1500 if runtime.market_type == "futures" else 1000
-        preset = _parse_training_preset(str(args.preset))
-        limit = int(args.limit)
-        batch_size = int(getattr(args, "batch_size", 1000))
-        seed = int(args.seed)
-        learning_rate = float(getattr(args, "learning_rate", 0.05))
-        l2_penalty = float(getattr(args, "l2_penalty", 1e-4))
-        start_cash = float(args.start_cash)
-        preset_args = _apply_training_preset(
-            argparse.Namespace(
-                preset=preset,
-                epochs=250,
-                walk_forward=False,
-                walk_forward_train=300,
-                walk_forward_test=60,
-                walk_forward_step=30,
-                calibrate_threshold=False,
-            )
-        )
-        epochs = int(
-            args.epochs
-            if getattr(args, "epochs", None) is not None
-            else preset_args.epochs
-        )
-        walk_forward = (
-            bool(args.walk_forward)
-            if getattr(args, "walk_forward", None) is not None
-            else bool(preset_args.walk_forward)
-        )
-        walk_forward_train = int(
-            args.walk_forward_train
-            if getattr(args, "walk_forward_train", None) is not None
-            else preset_args.walk_forward_train
-        )
-        walk_forward_test = int(
-            args.walk_forward_test
-            if getattr(args, "walk_forward_test", None) is not None
-            else preset_args.walk_forward_test
-        )
-        walk_forward_step = int(
-            args.walk_forward_step
-            if getattr(args, "walk_forward_step", None) is not None
-            else preset_args.walk_forward_step
-        )
-        should_calibrate_threshold = (
-            bool(args.calibrate_threshold)
-            if getattr(args, "calibrate_threshold", None) is not None
-            else bool(preset_args.calibrate_threshold)
-        )
-        if limit < 1:
-            raise ValueError("Fetch limit must be >= 1.")
-        if batch_size < 1:
-            raise ValueError("Fetch batch size must be >= 1.")
-        batch_size = min(batch_size, max_batch_size)
-        if epochs < 1:
-            raise ValueError("Training epochs must be >= 1.")
-        if seed < 0:
-            raise ValueError("Training seed must be >= 0.")
-        if learning_rate <= 0.0:
-            raise ValueError("Learning rate must be > 0.")
-        if l2_penalty < 0.0:
-            raise ValueError("L2 penalty must be >= 0.")
-        if start_cash < 1:
-            raise ValueError("Backtest starting cash must be >= 1.")
-        if walk_forward_train < 2:
-            raise ValueError("Walk-forward train window must be >= 2.")
-        if walk_forward_test < 1:
-            raise ValueError("Walk-forward test window must be >= 1.")
-        if walk_forward_step < 1:
-            raise ValueError("Walk-forward step must be >= 1.")
-    except (TypeError, ValueError) as exc:
-        print(f"Prepare settings invalid: {exc}", file=sys.stderr)
-        return 2
+def command_prepare(args: argparse.Namespace) -> int:
+    """Run a fully validated preparation plan through existing stage adapters.
 
-    historical = str(args.historical)
-    model = str(args.model)
-    sequence = [
-        (
-            "Download market data",
-            command_fetch,
-            argparse.Namespace(
-                symbol=runtime.symbol,
-                interval=runtime.interval,
-                limit=limit,
-                batch_size=batch_size,
-                output=historical,
-            ),
-        ),
-        (
-            "Train AI model",
-            command_train,
-            argparse.Namespace(
-                input=historical,
-                output=model,
-                preset="custom",
-                requested_preset=preset,
-                epochs=epochs,
-                learning_rate=learning_rate,
-                l2_penalty=l2_penalty,
-                seed=seed,
-                walk_forward=walk_forward,
-                walk_forward_train=walk_forward_train,
-                walk_forward_test=walk_forward_test,
-                walk_forward_step=walk_forward_step,
-                calibrate_threshold=should_calibrate_threshold,
-            ),
-        ),
-        (
-            "Evaluate model",
-            command_evaluate,
-            argparse.Namespace(
-                input=historical,
-                model=model,
-                threshold=None,
-                calibrate_threshold=should_calibrate_threshold,
-            ),
-        ),
-        (
-            "Backtest strategy",
-            command_backtest,
-            argparse.Namespace(input=historical, model=model, start_cash=start_cash),
-        ),
-        (
-            "Data/model audit",
-            command_audit,
-            argparse.Namespace(input=historical, model=model),
-        ),
-        (
-            "Readiness check",
-            command_doctor,
-            argparse.Namespace(
-                input=historical, model=model, online=bool(args.online_doctor)
-            ),
-        ),
-    ]
-    for label, fn, step_args in sequence:
-        print(f"== {label} ==")
-        result = fn(step_args)
-        if result != 0:
-            print(f"Prepare stopped at {label}.", file=sys.stderr)
-            return result
-    return 0
+    Args:
+        args: Preparation settings and explicit overrides.
+
+    Returns:
+        The preparation workflow exit status.
+    """
+    from .prepare_cli import command_prepare as run
+
+    return run(
+        args,
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_loader=lambda: load_strategy(strict=True),
+        handler_resolver=globals().__getitem__,
+    )
 
 
 def command_status(args: argparse.Namespace) -> int:

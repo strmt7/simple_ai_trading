@@ -539,6 +539,14 @@ limit as an observed provider count. Report the observed and unavailable
 iteration counts; emit null when no observation qualified.
 [Benchmark verification](review/2026-12-02/runtime-architecture/review.md#keep-signal-benchmark-attempts-separate-from-observed-provider-counts)
 
+Preparation requires distinct historical candle and model output file
+identities. Resolve the complete selected plan before any data
+acquisition. Connection diagnostics retain the native integer exchange
+clock and reject malformed selected account JSON before reporting
+success. Configuration publication and later connection validation are
+separate outcomes.
+[Connection and preparation verification](review/2026-12-02/runtime-architecture/review.md#qualify-local-configuration-and-connection-observations-before-success)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

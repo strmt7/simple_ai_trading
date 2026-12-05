@@ -515,7 +515,7 @@ def test_connection_validation_closes_its_session_on_failure(
         get_exchange_time=fail,
         session=SimpleNamespace(close=lambda: closed.append(True)),
     )
-    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "load_runtime", lambda **_kwargs: runtime)
     monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
     monkeypatch.setattr(cli, "prompt_runtime", lambda _runtime: runtime)
     monkeypatch.setattr(cli, "save_runtime", lambda _runtime: None)

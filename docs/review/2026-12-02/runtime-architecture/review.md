@@ -6025,3 +6025,120 @@ actual provider count separately from the requested RSS limit.
 | Native metadata regression JUnit | `5763de6bbbca116dc31586a655cb2b2f332b36381d3834e73858bcbb2ac9f9f6` |
 | Prior and candidate attempt comparison | `7f59e9d81c0cad084ad6059f346c5fc482b775587bbe2b991efe7e4d1135d44e` |
 | Generated native command contract | `fdb80c408ebdbc666c40584d4aa3b334cd3e8589fbba3a16c143beb42b13eaae` |
+
+## Qualify local configuration and connection observations before success
+
+Configure and connect now dispatch independently of numerical command
+handlers. Read the selected runtime profile in strict mode. Cancellation
+or an unavailable prompt or atomic save stops before validation;
+successful local publication remains on disk if subsequent validation
+fails. Preserve the existing Connect testnet/demo validation scope on
+the configure route as well. Local settings can be saved without
+a provider or credential adapter. Do not treat that local save as a
+qualified account observation.
+
+The configuration prompt uses
+[dataclasses.replace](https://docs.python.org/3.11/library/dataclasses.html#dataclasses.replace)
+to retain every unprompted field while running the established
+configuration normalization. The replacement constructor invokes the
+dataclass initialization and post-initialization hooks. Preserve
+the original runtime object and selected symbol universe.
+
+The official
+[Binance Spot REST time endpoint](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#check-server-time)
+returns the current serverTime integer. The
+[USD-M time endpoint](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Check-Server-Time)
+declares serverTime as int64. Qualify this exact positive clock before
+the account observation. Require a valid selected account object and
+strict finite JSON before reporting a connected state. An unavailable
+optional futures leverage bracket is reported separately; close the
+owned session on every result. The previous synthetic route accepted a
+boolean clock, requested the fake account and printed nonfinite account
+JSON. The candidate closed the fake client without requesting the account
+or printing success.
+
+Five fresh local processes per revision returned the same
+missing-credentials diagnostic. Median CPU time declined from
+1,434.205 to 60.648 ms and loaded modules from 1,772 to 190.
+No provider, signed account or model endpoint was accessed.
+
+## Admit the complete preparation plan before resolving stages
+
+Validate the selected runtime and strategy objects, market, preset,
+exact counts, finite learning and evaluation amounts, boolean
+overrides and distinct output file identities before resolving any
+stage. Reject both the same path and two names for the same existing
+file; do not overwrite the candle population with its model artifact.
+Retain the existing finite batch limits, presets and explicit
+overrides.
+
+Resolve each stage only when reached. Preserve the established six
+stage order and the exact valid argument namespaces. Return the first
+nonzero stage result and stop before resolving later handlers. A
+malformed stage result or unavailable handler returns a bounded
+operator diagnostic. No training implementation or accelerator
+qualification was changed. Tests use fake acquisition, training,
+evaluation and backtest adapters.
+
+The prior fake workflow admitted NaN learning rate and aliased output
+paths, running all six fake stages for each. The candidate rejected
+both with no stage calls. Five cold local processes per revision
+returned the same invalid-limit diagnostic; median CPU time declined
+from 1,266.391 to 64.069 ms and loaded modules from 1,772 to 188.
+
+## Combined local connection and preparation candidate verification
+
+The connection checkpoint passed 204 selected cases on source Python
+3.13, locked Python 3.11 and the installed Python 3.14 wheel.
+The preparation checkpoint passed 290 selected cases on each.
+The final combined source tree and actual installed wheel each passed
+the union of 401 selected cases, as did locked Python 3.11.
+All 247 measured changed executable application lines had coverage
+on the combined exact source tree. The combined source distribution
+and rebuilt wheel matched 636 application modules; all five changed
+application modules matched the actual installed bytes.
+
+| Connection checkpoint artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cbb8346701f0e34eaad9d877d6550456ca49243b359d62f9df759f6a67a93f4c` |
+| Locked JUnit | `27246a9fea6126425c95ef1d67c128e3ef2454f832c2e63891975a5c99762d45` |
+| Installed wheel JUnit | `40cf1dfa955dcd1040697783c70dc12ad1eab201569abfe6f1ef00c7fdb89030` |
+| Source distribution | `5e21f36d98b200d31ddbe61b6c8aeeb4e3afc9ceb74be50204951343ea0f5442` |
+| Wheel built from source distribution | `bd1cda3888578631e730ac10e1bc72ba21c1f55914f076b0d094b87e37090a3f` |
+| Prior and candidate fake connection comparison | `2f951d766328734d4826e7a2286a353b76270678bcbd3c5895fb532f24cfa1f6` |
+| Cold missing-credentials comparison | `e88f4e854f0664881db0e327d1e72a29711370ec0d652df8cd6c0277afbfc906` |
+
+| Combined preparation artifact | SHA-256 |
+| --- | --- |
+| Combined source JUnit | `e0952d190e27c4115a4f47aee69522ec7a69bf971987c4be4c4d9ada23b1ae89` |
+| Combined locked JUnit | `68bf2a06dec713bd70013247376d0c7f11050335e2746bd11e45c7bc3848e001` |
+| Combined installed wheel JUnit | `d9fd24c3efc65558833d7e94f15198c3b98ac3bf9de4ca3b26cbc0c807b7f19b` |
+| Source distribution | `f39bae620cd125c3979686ecaa5f40a86ab7a177b872910cb7ba8950527e8678` |
+| Wheel built from source distribution | `ec6a83431322957ff4a79e612874e03deec4d9fdf668416c5a355332330d187b` |
+| Prior and candidate fake stage comparison | `d8bbda6d6c7d7c1b599307f4c0b5e9dd453c8583975e9b1a67c7481157c7be70` |
+| Cold invalid-plan comparison | `21f143891f75dc4794fd26968a0d9da4a7a882a1c9e591fe37b747e23677545c` |
+
+Locked Python 3.11.18 compiled 2,248 tracked Python files at
+`79f5dafb`, containing 1,104,618 lines. The 634 application
+modules and 2,520 eager local edges had zero unresolved targets
+or cycles. The public contract inventory counted 5,061 functions
+and methods across 627 modules: 3,060 missing docstrings, 2,741
+missing argument sections and 3,996 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `fd06144b60ae610d5872bae609df8ea91a9a0e3295d73c8f58dad58dda64b6b8` |
+| Ordered eager local import edges | `8eb7059ca4cf4c0f66a38bcd769000e318e3411138919d48ab831f23a4df3f6b` |
+| Public function and method documentation inventory | `4180eb7c8e325304584f8ba4636382087a7b449ed1f7d2d5d110e93e9f6e0ae8` |
+
+Hosted Linux at `998d37f5` passed 13,589 tests with 99 skips,
+the exact eight original-input failures and zero errors. All 97
+measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628899010)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/artifacts/15927319970)
+(`1573239fae9ab7d777ab544814bcf55b264769133946cf06264591489b66763b`)
+
+Both hosted native Windows and locked Python 3.14 wheel jobs
+passed at `79f5dafb`.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/job/145635770600)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47507740575/job/145635770855)

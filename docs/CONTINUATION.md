@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Local connection and preparation plan](review/2026-12-02/runtime-architecture/review.md#qualify-local-configuration-and-connection-observations-before-success)
+  isolates local configuration, validates exact connection clocks, and
+  rejects an invalid preparation plan or aliased outputs before loading
+  data or numerical stage handlers.
 - [Bounded signal benchmark](review/2026-12-02/runtime-architecture/review.md#keep-signal-benchmark-attempts-separate-from-observed-provider-counts)
   validates the complete trial grid before provider imports, caps it at 256
   attempts and distinguishes unavailable observations from measured counts.

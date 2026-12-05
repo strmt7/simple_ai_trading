@@ -644,3 +644,49 @@ def test_mutated_nonfinite_profile_cannot_replace_original(
         saver(config)
     assert path.read_bytes() == original
     assert not list(path.parent.glob(f".{path.name}.*.tmp"))
+
+
+def test_runtime_prompt_replaces_only_explicitly_prompted_fields():
+    from dataclasses import fields
+
+    current = RuntimeConfig(
+        symbol="BTCUSDC",
+        symbols=("BTCUSDC", "SOLUSDC"),
+        max_rate_calls_per_minute=723,
+        recv_window_ms=4321,
+        ai_provider="fixture",
+        ai_model="fixture-model",
+        managed_usdc=123.45,
+        managed_btc=0.002,
+    )
+    before = current.asdict()
+    answers = iter(["futures", "ETHUSDC", "1h", "n", "y", "n", "n"])
+    secrets = iter(["fixture-key", "fixture-secret"])
+    result = prompt_runtime(
+        current,
+        key_getter=lambda _: next(answers),
+        secret_getter=lambda _: next(secrets),
+    )
+    prompted = {
+        "symbol",
+        "symbols",
+        "interval",
+        "market_type",
+        "testnet",
+        "demo",
+        "api_key",
+        "api_secret",
+        "dry_run",
+        "validate_account",
+    }
+    assert result is not current
+    assert current.asdict() == before
+    assert result.symbol == "ETHUSDC"
+    assert result.market_type == "futures"
+    assert result.demo is True
+    assert result.api_key == "fixture-key"
+    assert all(
+        getattr(result, field.name) == getattr(current, field.name)
+        for field in fields(RuntimeConfig)
+        if field.name not in prompted
+    )

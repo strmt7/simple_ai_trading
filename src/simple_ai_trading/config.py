@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import fields
+from dataclasses import fields, replace
 from getpass import getpass
 from pathlib import Path
 from typing import Any, Callable
@@ -229,10 +229,10 @@ def prompt_runtime(
     if symbol not in symbols:
         symbols = (symbol, *symbols)
 
-    return RuntimeConfig(
+    return replace(
+        current,
         symbol=symbol,
         symbols=symbols,
-        quote_asset=current.quote_asset,
         interval=_coalesce_prompt(
             key_getter(f"Kline interval [{current.interval}]: "),
             current.interval,
@@ -262,17 +262,4 @@ def prompt_runtime(
             key_getter(f"Validate API credentials at startup? (y/n) [{'y' if current.validate_account else 'n'}]: "),
             current.validate_account,
         ),
-        max_rate_calls_per_minute=current.max_rate_calls_per_minute,
-        recv_window_ms=current.recv_window_ms,
-        compute_backend=current.compute_backend,
-        ai_enabled=current.ai_enabled,
-        ai_provider=current.ai_provider,
-        ai_model=current.ai_model,
-        ai_require_gpu=current.ai_require_gpu,
-        ai_min_free_vram_gb=current.ai_min_free_vram_gb,
-        ai_min_free_ram_gb=current.ai_min_free_ram_gb,
-        ai_min_model_parameters_b=current.ai_min_model_parameters_b,
-        ai_allow_paper_fallback=current.ai_allow_paper_fallback,
-        managed_usdc=current.managed_usdc,
-        managed_btc=current.managed_btc,
     )

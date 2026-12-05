@@ -1155,3 +1155,26 @@ exactly the eight original-input failures and zero errors. All
 [Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619988999)
 · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/artifacts/15926294227)
 (`ec43084f9b9c8e02c16fc8eb727a652c6d84c9febf90013afd3b189e1ad78a41`)
+
+## CPU verification after strict JSON cache and bounded benchmark
+
+Source Python 3.13 at
+`79f5dafbb6272c02cafac3bd976034bb42e9dd8a`
+completed 13,755 cases across 1,023 test paths and nine groups:
+13,667 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The path population adds only the strict JSON,
+external signal cache and signal benchmark test modules. All eight
+failed-case identities match the preceding checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `ba81293d99883b2f480b9c72704e33fae62a716d062513a5d5be36f6449b74fa` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `98299559fb87083360a2a0803aa8cb311632f9c73513b9cde67c54c852ee334a` |
+
+Hosted Linux at `998d37f5` passed 13,589 tests with 99 skips,
+the same eight failed identities and zero errors. All 97 measured
+changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/job/145628899010)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47505554977/artifacts/15927319970)
+(`1573239fae9ab7d777ab544814bcf55b264769133946cf06264591489b66763b`)
