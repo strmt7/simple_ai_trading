@@ -398,6 +398,10 @@ sample is unavailable and remains in the store for diagnosis. A rejected
 new sample leaves an unopened database untouched.
 [Finite budget verification](review/2026-12-02/runtime-architecture/review.md#require-finite-numbers-in-saved-api-budget-samples)
 
+Each object in a saved budget also needs unique field names. A duplicate
+clock or counter leaves the retained sample unavailable for display.
+[Duplicate-field verification](review/2026-12-02/runtime-architecture/review.md#reject-duplicate-fields-in-cached-api-budgets)
+
 Usage and limit counters keep their exact nonnegative integers. Each
 counter window has a positive interval. Compact output selects the
 tightest measured window by its exact remaining fraction. Unavailable

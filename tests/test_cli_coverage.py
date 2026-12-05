@@ -2244,6 +2244,10 @@ def test_api_budget_refresh_survives_an_unreadable_cache(
         pytest.param('{"retry_after_seconds":NaN}', id="nan"),
         pytest.param('{"lines":[{"remaining":-Infinity}]}', id="infinity"),
         pytest.param('{"retry_after_seconds":1e400}', id="overflow"),
+        pytest.param('{"generated_at_ms":2,"generated_at_ms":1}', id="duplicate-clock"),
+        pytest.param(
+            '{"lines":[{"remaining":1,"remaining":1200}]}', id="duplicate-counter"
+        ),
     ],
 )
 def test_api_budget_cached_only_skips_the_unusable_latest_snapshot(

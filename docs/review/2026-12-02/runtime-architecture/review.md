@@ -4400,3 +4400,86 @@ distribution agreed on 618 application modules.
 | `src/simple_ai_trading/entrypoint.py` 37–49 | `c1c1db493e2feabe1e309ed121c121eebe014988` | Installed blueprint dispatch resolves the local metadata handler. |
 | `src/simple_ai_trading/cli.py` 13845–13856 | `7002a8eb864ab7a14310e5ce1da1f33435f9740b` | Legacy callers retain their wrapper and receive the same command exit status. |
 | `src/simple_ai_trading/model_blueprint.py` 982–1115, 1194–1218 | `cc39bf2249abdf3f2d8b76e0382e58a4a92bcbbc` | The selected text and JSON follow the same metadata contract with exact output parity. |
+
+## Reject duplicate fields in cached API budgets
+
+The saved budget reader requires unique field names in each JSON object.
+A repeated observation clock or a repeated nested counter makes the
+newest sample unavailable. Cached-only output remains empty, and the
+database retains both the good prior sample and the damaged latest row.
+[Python JSON object-name handling](https://docs.python.org/3.14/library/json.html#repeated-names-within-an-object)
+
+Store a valid prior budget and replace the newest row with a document
+containing two observation clocks. Repeat with two remaining counters
+in one line. The previous decoder used the last value in each case.
+The current command reports no cached sample and preserves both
+retained SQLite payloads.
+[Finite budget admission](#require-finite-numbers-in-saved-api-budget-samples)
+
+## Accept the UTF-8 signature on saved model files
+
+The saved-model loader accepts UTF-8 with an optional leading byte
+order mark. It applies the existing version, dimension and signature
+checks to the decoded payload. The original artifact and its bytes
+stay intact.
+[Python UTF-8 signature evidence](research.md#read-utf-8-signatures-on-local-json-imports)
+
+Open the same legacy model with ordinary UTF-8 and a UTF-8 signature.
+Confirm both paths retain the exact legacy defaults. Repeat with an
+invalid UTF-8 file and invalid JSON syntax to check their distinct
+exceptions. The previous decoder rejected a valid marked model.
+
+## Inventory public function contracts by tracked path
+
+The review inventory can count publicly named application functions and
+direct methods of public top-level classes. It reports missing docstrings,
+argument sections and annotated return or yield sections by module.
+The opt-in TSV fields share the original parsed syntax tree and recorded
+source identities. On `bef3e110`, all 611 per-module records matched the
+previous release inventory. The default inventory continues to emit its
+established fields.
+[Function contract example](../../../../CONTRIBUTING.md#function-contract-example)
+
+Produce a separate inventory for each reviewed revision. Compare its
+path counts, then inspect the affected callers, argument units,
+persistence, errors and results. Record the verified contracts and
+their source ranges in the review.
+
+## Retry a review inventory after an incomplete write
+
+The inventory encodes the TSV and JSON summary before writing either
+artifact. If creating or writing the second file fails, it removes the
+files created by that attempt. An error during removal is included with
+the original failure. Exclusive file creation preserves existing
+evidence files.
+
+Inject an output error while creating the summary. Confirm the partial
+TSV is removed, then repeat the same command with writable storage.
+Inject a cleanup error during a separate run and verify the error
+retains both the original failure and the cleanup detail. The previous
+command left the partial TSV in place after the write failure.
+
+The combined scope passed 97 cases each on source Python 3.13 and locked
+Python 3.11, and 88 application cases on installed Python 3.14. All 55
+changed executable application and tool lines had coverage. The source
+distribution and wheel agreed on 618 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a0d64364c8bd7f656e2e9f92291a4ff2b62f32d383b504c4ae51495657486ebb` |
+| Locked JUnit | `7d3867b602c3625d379ac071c05f2996b675036f6c42d9882f69753ad417244e` |
+| Installed JUnit | `d7835c6537d30dbe2a33cdefede2821f16fac2853542484848df03c6f7488561` |
+| Per-module inventory parity | `bcfcee07c8bb1d41cb86c989d243d2a4344c87b21a4b2a3dfbba5b3344893928` |
+| Previous receipt failure JUnit | `cdf8a8fa3247fc6ebe35233952a4ec8032e7a4bc79005e42552bf4a3f4092d06` |
+| Previous duplicate budget fields JUnit | `50349a6b493339c9adb722803d4bb3ea739c93dd6312387454f706d741bd4a02` |
+| Previous UTF-8 model signature JUnit | `c32de03dfe2d09ffc25599c1bbc453c4a8aa554b1cff38d744a63ab1701d94cc` |
+| Wheel | `c4baae4b13134e6909dc27963efed29082a59c6a02042ba497764033c802cfb8` |
+| Source distribution | `185a1bf70d34cf76c811cbd2f41c71990cf4aeddb5e4da8278a9bd18ac339894` |
+
+## Saved JSON and source inventory ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/market_store.py` 423–483, 2185–2211 | `a4a91671fa7b157b239cc01b04674efa48ee7fe6` | Cached budgets require a finite object with unique field names. The original stored responses remain available. |
+| `src/simple_ai_trading/model.py` 3942–3974 | `74f78a2172924756b26d41e28aeccb1597d2e19d` | UTF-8 model admission allows a leading byte order mark and preserves model checks. |
+| `tools/inventory_review_surface.py` 27–267 | `36afb10ced7a1bb25fbdd8872532420ab2b0b484` | Optional function counts follow the previous scope. The writer preserves complete receipts and cleans up files created by a failed attempt. |

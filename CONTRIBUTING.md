@@ -154,6 +154,19 @@ Record whether an interface reads a single snapshot, may replay a committed
 write or constructs an external client. Verify examples through the public
 entry point and update its operator guide together with behavior changes.
 
+Use the optional function-contract inventory to locate missing sections
+in application modules. Run it on the clean revision under review and
+select a fresh output directory.
+
+```sh
+python tools/inventory_review_surface.py --function-contracts --output-dir docs/review/contract-checkpoint
+```
+
+The TSV records counts by path alongside the index blob and worktree
+digest. Use those paths to review the behavior and callers. Record each
+reviewed range and its verification in the release evidence.
+[Function inventory verification](docs/review/2026-12-02/runtime-architecture/review.md#inventory-public-function-contracts-by-tracked-path)
+
 Migrate in reviewable units. Check new modules in full and changed ranges in
 legacy modules while their remaining review is pending, following current CI
 policy. Do not mass-format retained third-party data, generated artifacts or

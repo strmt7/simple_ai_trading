@@ -405,7 +405,8 @@ def test_load_model_reports_decoder_recursion(tmp_path: Path, monkeypatch) -> No
     assert path.read_text(encoding="utf-8") == "{}"
 
 
-def test_load_model_backwards_compatibility(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_load_model_backwards_compatibility(tmp_path: Path, encoding: str) -> None:
     model_path = tmp_path / "legacy_model.json"
     model_path.write_text(
         """
@@ -419,8 +420,9 @@ def test_load_model_backwards_compatibility(tmp_path: Path) -> None:
           "feature_stds": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
         }
         """.strip(),
-        encoding="utf-8",
+        encoding=encoding,
     )
+    retained = model_path.read_bytes()
     model = load_model(model_path)
     assert isinstance(model, TrainedModel)
     assert model.learning_rate == 0.05
@@ -432,6 +434,7 @@ def test_load_model_backwards_compatibility(tmp_path: Path) -> None:
     assert model.calibration_size == 0
     assert model.validation_size == 0
     assert model.strategy_overrides == {}
+    assert model_path.read_bytes() == retained
 
 
 def test_load_model_rejects_mismatched_version(tmp_path: Path) -> None:

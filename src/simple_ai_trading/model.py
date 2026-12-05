@@ -3949,7 +3949,7 @@ def load_model(
     """Load a persisted model and check its feature contract.
 
     Args:
-        path: File containing the serialized model JSON.
+        path: UTF-8 model JSON with an optional leading byte order mark.
         expected_feature_version: Required feature version, or None for any version.
         expected_feature_dim: Required feature vector size, if specified.
         expected_feature_signature: Required feature signature, if specified.
@@ -3964,7 +3964,7 @@ def load_model(
             nesting limit, or fails its model or feature checks.
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except UnicodeDecodeError as exc:
         raise ModelLoadError("Model file must contain UTF-8 JSON") from exc
     except RecursionError as exc:

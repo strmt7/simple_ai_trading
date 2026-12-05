@@ -438,14 +438,32 @@ def _finite_snapshot_number(text: str) -> float:
     return value
 
 
+def _unique_budget_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Decode a budget object with unique field names.
+
+    Args:
+        pairs: The original JSON field names and decoded values.
+
+    Returns:
+        The object fields in their original order.
+
+    Raises:
+        ValueError: A field name appears more than once.
+    """
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("API budget snapshot field names must be unique")
+    return fields
+
+
 def _decode_snapshot_payload(
-    row: sqlite3.Row | None, *, finite_numbers: bool = False
+    row: sqlite3.Row | None, *, strict_budget_json: bool = False
 ) -> object:
     """Decode the latest retained JSON observation.
 
     Args:
         row: Selected SQLite row with a payload_json value, or None.
-        finite_numbers: Reject nonfinite values and overflowing decimal numbers.
+        strict_budget_json: Require finite numbers and unique object field names.
 
     Returns:
         The decoded value or None when the observation is missing or undecodable.
@@ -457,8 +475,9 @@ def _decode_snapshot_payload(
             {
                 "parse_float": _finite_snapshot_number,
                 "parse_constant": _finite_snapshot_number,
+                "object_pairs_hook": _unique_budget_json_object,
             }
-            if finite_numbers
+            if strict_budget_json
             else {}
         )
         return json.loads(str(row["payload_json"]), **options)
@@ -2176,7 +2195,7 @@ class MarketDataStore:
 
         Returns:
             The retained limit fields, or None when the latest observation
-            is missing or its payload cannot be decoded as a finite JSON object.
+            is missing or cannot be decoded as an object with finite values and unique fields.
         """
         row = self.connect().execute(
             """
@@ -2188,7 +2207,7 @@ class MarketDataStore:
             """,
             (provider, market_type),
         ).fetchone()
-        payload = _decode_snapshot_payload(row, finite_numbers=True)
+        payload = _decode_snapshot_payload(row, strict_budget_json=True)
         return payload if isinstance(payload, dict) else None
 
     def begin_archive_file(
