@@ -458,6 +458,18 @@ def test_additional_grid_and_numeric_contracts(failure) -> None:
         {"mode": "invalid"},
         {"forecasts": np.empty((0, 3))},
         {"forecasts": np.array([[np.inf]])},
+        {"forecasts": [[0.0, 1.0]]},
+        {"forecasts": np.ma.array([[1.0]], mask=True)},
+        {"forecasts": np.array([[True]])},
+        {"forecasts": np.array([[1j]])},
+        {"forecasts": np.array([[2**60 + 1]], dtype=np.int64)},
+        {"cost_bps": True},
+        {"cost_bps": 10**400},
+        {"cost_bps": "6"},
+        {"cost_filter_multiplier": True},
+        {"cost_filter_multiplier": 1e308, "cost_bps": 1e308},
+        {"cost_filter_multiplier": 1e-300, "cost_bps": 1e-300},
+        {"mode": np.array(["long_only"])},
     ],
 )
 def test_shared_policy_contract_rejects_invalid_inputs(change) -> None:
@@ -524,3 +536,17 @@ def test_inventory_boundary_prices_rejects_hidden_masks_and_narrowing():
             _boundary_prices(replace(series, **changes), requested)
     with pytest.raises(ValueError, match="price clock"):
         _boundary_prices(series, requested.tolist())
+
+
+def test_shared_policy_accepts_exact_noncontiguous_forecasts():
+    values = np.array([[13.0, -25.0, 6.0], [-25.0, 13.0, -13.0]], dtype=np.float32).T
+    kwargs = dict(
+        mode="long_short", cost_bps=6, maximum_holding_hours=2, cost_filter_multiplier=2
+    )
+    baseline = stateful_position_schedule(values.astype(np.float64), **kwargs)
+    candidate = stateful_position_schedule(values, **kwargs)
+    for field in ("positions", "ages", "transitions", "reasons", "final_transition"):
+        np.testing.assert_array_equal(
+            getattr(candidate, field), getattr(baseline, field)
+        )
+    assert candidate.holding_durations == baseline.holding_durations

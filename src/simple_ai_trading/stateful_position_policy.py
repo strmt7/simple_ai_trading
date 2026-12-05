@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
+import sys
 
 import numpy as np
+
+from .array_contract import _exact_float64_vector, _real_numeric_array
 
 
 @dataclass(frozen=True)
@@ -29,9 +31,10 @@ def stateful_position_schedule(
     """Apply the existing forecast/turnover policy without reading label outcomes.
 
     Args:
-        forecasts: Finite hour-by-symbol forecast array in basis points.
+        forecasts: Actual finite hour-by-symbol forecast array, exactly representable
+            in float64 basis points.
         mode: Long-only or long-short policy identifier.
-        cost_bps: Positive one-way cost in basis points.
+        cost_bps: Positive finite native one-way cost in basis points.
         maximum_holding_hours: Positive native integer holding limit below
             32767.
         cost_filter_multiplier: Positive multiplier for the transition cost
@@ -45,19 +48,26 @@ def stateful_position_schedule(
         ValueError: The forecast shape, values, mode or policy parameters are
             invalid.
     """
+    message = "stateful position policy contract is invalid"
+    forecasts = _real_numeric_array(forecasts, 2, message)
     if (
-        forecasts.ndim != 2
-        or min(forecasts.shape) <= 0
-        or not np.isfinite(forecasts).all()
+        min(forecasts.shape) <= 0
+        or type(mode) is not str
         or mode not in ("long_only", "long_short")
-        or not math.isfinite(cost_bps)
-        or cost_bps <= 0
+        or type(cost_bps) not in (int, float)
+        or not 0 < cost_bps <= sys.float_info.max
         or type(maximum_holding_hours) is not int
         or not 0 < maximum_holding_hours < 32_767
-        or not math.isfinite(cost_filter_multiplier)
-        or cost_filter_multiplier <= 0
+        or type(cost_filter_multiplier) not in (int, float)
+        or not 0 < cost_filter_multiplier <= sys.float_info.max
+        or not 0
+        < cost_filter_multiplier * cost_bps * (2 if mode == "long_short" else 1)
+        <= sys.float_info.max
     ):
-        raise ValueError("stateful position policy contract is invalid")
+        raise ValueError(message)
+    forecasts = _exact_float64_vector(forecasts.ravel(), message).reshape(
+        forecasts.shape
+    )
     hours, symbols = forecasts.shape
     positions = np.zeros((hours, symbols), dtype=np.int8)
     ages = np.zeros((hours, symbols), dtype=np.int16)

@@ -10599,3 +10599,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `7320d397d75c9df23c6a44516abe06057bffef174e40e59ae768f2a342be0fb7` |
 | Source distribution | `b3f3c8b5a9b20069e84da40c9f7874f359933e91a0384e5c80723e13a9d979fd` |
 | Wheel built from source distribution | `f7079ef4bdc3b1a9b7c36a097cba53b8688e2da44c09b737c64854444bf7772c` |
+
+## Require exact native stateful position policy inputs
+
+Admit actual unmasked real forecast grids with exactly representable float64 values and finite native costs, modes and holding parameters. Reject nonpositive underflowed or overflowing transition hurdles before decisions. Twelve ordinary synthetic policy populations preserve exact schedule arrays, reasons and durations with digest 9828312b98015f695bdf5b1fef860d83b0fb654198681e1ecf4965a621e5536d.
+
+The prior source failed 11 of 19 selected regressions. Source passed
+all 194 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 194 supported cases without failures, skips or errors.
+All 6 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a57dbf94c8c118ebd0d929ab33d274d540c5b7b23cfc42b6f8db7755030f12eb` |
+| Locked base JUnit | `a85e24440c520125b0823e9dae8a1e72dfd8c8324749698e45ccb9ee95356ece` |
+| Installed base wheel JUnit | `44d1cc0664b7bd8224dd9828b9dfe210261eb8364bc5167b4b8525a961f4b82a` |
+| Prior-source regression JUnit | `c47612963ba06b9aee6807534d0f8a24dfe3cd35b5fad7c97b21037b1bdaa00e` |
+| Source distribution | `2f7d897854dc65e672b2eddea346d045623da76c5f3a11f11427bce2387eea8f` |
+| Wheel built from source distribution | `741c8f871d46b87005e54f7980c639537aed861c0d47f3ceaf12c430369fda00` |
+| Exact ordinary synthetic schedule parity | `b3ee9ba97628eac8795649fa6fae3811cf8d603553f763af3b32a952e2c28f51` |

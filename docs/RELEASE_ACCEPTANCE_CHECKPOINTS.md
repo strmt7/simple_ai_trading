@@ -697,3 +697,6 @@ each candidate publication.
 
 **Document distributional forecasting and model interfaces.** Document 28 named public distributional model, chronological dataset, scaler, training, optimizer, diagnostic and fixed-ledger interfaces without changing executable ASTs. The maintained contract covers 375 interfaces across 49 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-distributional-forecasting-and-model-interfaces)
+
+**Require exact native stateful position policy inputs.** Admit actual unmasked real forecast grids with exactly representable float64 values and finite native costs, modes and holding parameters. Reject nonpositive underflowed or overflowing transition hurdles before decisions. Twelve ordinary synthetic policy populations preserve exact schedule arrays, reasons and durations with digest 9828312b98015f695bdf5b1fef860d83b0fb654198681e1ecf4965a621e5536d.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-native-stateful-position-policy-inputs)

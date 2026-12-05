@@ -938,6 +938,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share bounded identity streaming for numerical array collections.** Retain the original names-NUL, dtype, shape and exact C-order payload identity across the stateful and distributional model families. A synthetic array collection matched digest 13a79ebc1a3cb9d1558cb8d3cde5b070ea0cbd931a34a670db8dcc39a98bccb4; traced peak allocation fell from 55,836,931 to 8,390,252 bytes and interleaved median runtime from 41.346 to 20.804 ms.
 
+**Require exact native stateful position policy inputs.** Admit actual unmasked real forecast grids with exactly representable float64 values and finite native costs, modes and holding parameters. Reject nonpositive underflowed or overflowing transition hurdles before decisions. Twelve ordinary synthetic policy populations preserve exact schedule arrays, reasons and durations with digest 9828312b98015f695bdf5b1fef860d83b0fb654198681e1ecf4965a621e5536d.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
