@@ -683,6 +683,12 @@ ordered archive-type scope. Derive UTC date identities from integers,
 cap an inclusive request at 36,600 days and reject ambiguous archive
 period labels before reading source evidence.
 
+Inference admission requires exact native clocks, finite real
+features, finite positive quote values and representable participation.
+Each raw estimator output is exactly one real finite value; a
+probability outside the unit interval cannot be calibrated into an
+accepted value.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

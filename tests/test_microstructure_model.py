@@ -1181,3 +1181,134 @@ def test_terminal_validated_artifact_requires_a_source_bound_expiring_deployment
         reloaded.deployment_refit.deployment_model_sha256
         == shadow_candidate.deployment_refit.deployment_model_sha256
     )
+
+
+@pytest.fixture
+def _numeric_scorer(tmp_path, monkeypatch):
+    class Booster:
+        def __init__(self, *, model_str):
+            self.output = np.asarray([float(model_str)])
+
+        def predict(self, _batch):
+            return self.output
+
+    monkeypatch.setattr("simple_ai_trading.microstructure_model.lgb.Booster", Booster)
+    path = tmp_path / "numeric-contract.json"
+    path.write_text(json.dumps(_runtime_artifact_payload()), encoding="utf-8")
+    return load_microstructure_action_scorer(path)
+
+
+def _numeric_score_inputs():
+    return {
+        "features": np.zeros(len(MICROSTRUCTURE_FEATURE_NAMES), dtype=np.float32),
+        "decision_time_ms": 10_000,
+        "order_notional_quote": 1_000.0,
+        "close_bid": 50_000.0,
+        "close_ask": 50_001.0,
+        "close_bid_qty": 1.0,
+        "close_ask_qty": 1.0,
+        "quote_time_ms": 9_900,
+        "observation_time_ms": 10_100,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("decision_time_ms", 10000.9),
+        ("decision_time_ms", True),
+        ("decision_time_ms", "10000"),
+        ("decision_time_ms", 2**63),
+        ("decision_time_ms", -1),
+        ("quote_time_ms", 9900.9),
+        ("quote_time_ms", "9900"),
+        ("quote_time_ms", True),
+        ("quote_time_ms", 0),
+        ("quote_time_ms", 10101),
+        ("observation_time_ms", 10100.9),
+        ("observation_time_ms", 9999),
+        ("observation_time_ms", np.int64(10100)),
+        ("order_notional_quote", "1000"),
+        ("order_notional_quote", True),
+        ("order_notional_quote", np.bool_(True)),
+        ("close_bid", float("nan")),
+        ("close_bid", 0),
+        ("close_bid", 10**400),
+        ("close_ask", 49999.0),
+        ("close_ask_qty", 1e-320),
+        ("order_notional_quote", 5e-324),
+        ("features", np.zeros(len(MICROSTRUCTURE_FEATURE_NAMES), dtype=bool)),
+        ("features", np.zeros(len(MICROSTRUCTURE_FEATURE_NAMES), dtype=complex)),
+        ("features", np.zeros(len(MICROSTRUCTURE_FEATURE_NAMES), dtype=object)),
+        ("features", [True] + [0.0] * (len(MICROSTRUCTURE_FEATURE_NAMES) - 1)),
+        ("features", ["0.0"] * len(MICROSTRUCTURE_FEATURE_NAMES)),
+        ("features", [10**400] * len(MICROSTRUCTURE_FEATURE_NAMES)),
+        ("features", np.full(len(MICROSTRUCTURE_FEATURE_NAMES), 1e100)),
+        ("features", np.zeros((1, len(MICROSTRUCTURE_FEATURE_NAMES)))),
+        ("features", np.full(len(MICROSTRUCTURE_FEATURE_NAMES), np.nan)),
+        ("features", None),
+    ],
+)
+def test_inference_rejects_coerced_inputs_before_prediction(
+    _numeric_scorer, monkeypatch, field, replacement
+):
+    def unexpected_prediction(_batch):
+        pytest.fail("Invalid evidence reached predictor")
+
+    for model in _numeric_scorer.models.values():
+        monkeypatch.setattr(model, "predict", unexpected_prediction)
+    with pytest.raises(ValueError):
+        _numeric_scorer.score(**(_numeric_score_inputs() | {field: replacement}))
+
+
+@pytest.mark.parametrize(
+    ("estimator", "output"),
+    [
+        ("long_probability", np.array([np.nan])),
+        ("long_probability", np.array([np.inf])),
+        ("long_probability", np.array([-np.inf])),
+        ("long_probability", np.array([1.1])),
+        ("short_probability", np.array([-0.1])),
+        ("long_probability", np.array([True])),
+        ("long_probability", np.array(["0.8"])),
+        ("long_probability", np.array([0.8 + 0j])),
+        ("long_probability", np.array([[0.8]])),
+        ("long_probability", np.array([0.8, 0.8])),
+        ("long_probability", np.array(0.8)),
+        ("long_probability", np.array([])),
+        ("long_win_magnitude", np.array([np.nan])),
+        ("long_loss_magnitude", np.array([-np.inf])),
+        ("short_win_magnitude", np.array([np.inf])),
+        ("short_loss_magnitude", np.array([False])),
+    ],
+)
+def test_inference_rejects_malformed_estimator_results(
+    _numeric_scorer, estimator, output
+):
+    _numeric_scorer.models[estimator].output = output
+    with pytest.raises(ValueError, match="microstructure model emitted"):
+        _numeric_scorer.score(**_numeric_score_inputs())
+
+
+def test_inference_preserves_valid_numeric_inputs_and_negative_magnitude_clip(
+    _numeric_scorer,
+):
+    inputs = _numeric_score_inputs()
+    expected = _numeric_scorer.score(**inputs)
+    assert (
+        _numeric_scorer.score(
+            **(
+                inputs
+                | {
+                    "features": [np.float64(0)] * len(MICROSTRUCTURE_FEATURE_NAMES),
+                    "close_bid": np.int64(50000),
+                    "close_ask": np.float32(50001),
+                }
+            )
+        )
+        == expected
+    )
+    _numeric_scorer.models["long_win_magnitude"].output = np.array([-2.0])
+    negative = _numeric_scorer.score(**inputs)
+    _numeric_scorer.models["long_win_magnitude"].output = np.array([0.0])
+    assert _numeric_scorer.score(**inputs) == negative

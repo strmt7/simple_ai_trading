@@ -325,6 +325,12 @@ and relevant failures. The maintained contract check covers eleven
 modules; verify normalized AST parity for documentation-only changes.
 [Model contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-public-model-function-contracts)
 
+Model inference admits exact clocks, finite real features and positive
+representable liquidity before evaluating estimators. Repeat invalid
+types, overflow, underflow, malformed scalar estimator results and
+out-of-range probabilities. Compare valid prediction receipts.
+[Numerical inference verification](review/2026-12-02/runtime-architecture/review.md#reject-unrepresentable-numerical-inference-evidence-before-scoring)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

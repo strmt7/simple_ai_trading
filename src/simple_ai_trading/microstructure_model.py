@@ -22,6 +22,10 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
 )
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .microstructure_warehouse import (
     BOOK_TICKER_FEATURE_BUILD_VERSION,
     TICK_WAREHOUSE_SCHEMA_VERSION,
@@ -441,7 +445,24 @@ class MicrostructureActionScorer:
 
         A model prediction does not authorize order submission.
         """
-        matrix = np.asarray(features, dtype=np.float32)
+        if isinstance(features, np.ndarray):
+            if features.dtype.kind not in "fiu":
+                raise ValueError(
+                    "microstructure inference features must be real numeric values"
+                )
+        elif not isinstance(features, Sequence) or not all(
+            _is_real_numeric(value) for value in features
+        ):
+            raise ValueError(
+                "microstructure inference features must be real numeric values"
+            )
+        with np.errstate(over="ignore", invalid="ignore"):
+            try:
+                matrix = np.asarray(features, dtype=np.float32)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(
+                    "microstructure inference features cannot be represented"
+                ) from exc
         if matrix.shape != (len(MICROSTRUCTURE_FEATURE_NAMES),):
             raise ValueError(
                 "microstructure inference feature shape mismatch: "
@@ -449,10 +470,9 @@ class MicrostructureActionScorer:
             )
         if not np.all(np.isfinite(matrix)):
             raise ValueError("microstructure inference features contain non-finite values")
-        decision_time = int(decision_time_ms)
+        decision_time = nonnegative_native_integer(decision_time_ms, "decision_time_ms")
         if (
-            decision_time < 0
-            or decision_time % 1_000 != 0
+            decision_time % 1_000 != 0
             or (decision_time // 1_000) % self.decision_cadence_seconds != 0
         ):
             raise ValueError("microstructure inference timestamp violates decision cadence")
@@ -465,29 +485,34 @@ class MicrostructureActionScorer:
                 "microstructure deployment model expired at "
                 f"{self.expires_at_ms}; decision={decision_time}"
             )
-        liquidity_values = np.asarray(
-            [order_notional_quote, close_bid, close_ask, close_bid_qty, close_ask_qty],
-            dtype=np.float64,
+        notional, bid, ask, bid_qty, ask_qty = (
+            _positive_inference_amount(value)
+            for value in (
+                order_notional_quote,
+                close_bid,
+                close_ask,
+                close_bid_qty,
+                close_ask_qty,
+            )
         )
-        if not np.all(np.isfinite(liquidity_values)) or np.any(liquidity_values <= 0.0):
-            raise ValueError("microstructure inference liquidity inputs must be finite and positive")
-        if close_bid >= close_ask:
+        if bid >= ask:
             raise ValueError("microstructure inference quote is crossed")
-        quote_time = int(quote_time_ms)
-        observation_time = int(observation_time_ms)
+        quote_time = positive_native_integer(quote_time_ms, "quote_time_ms")
+        observation_time = nonnegative_native_integer(
+            observation_time_ms, "observation_time_ms"
+        )
         quote_age_ms = observation_time - quote_time
-        if (
-            quote_time <= 0
-            or observation_time < decision_time
-            or quote_age_ms < 0
-        ):
+        if observation_time < decision_time or quote_age_ms < 0:
             raise ValueError("microstructure inference quote timing is invalid")
-        long_participation = float(
-            (float(order_notional_quote) / float(close_ask)) / float(close_ask_qty)
-        )
-        short_participation = float(
-            (float(order_notional_quote) / float(close_bid)) / float(close_bid_qty)
-        )
+        long_participation = (notional / ask) / ask_qty
+        short_participation = (notional / bid) / bid_qty
+        if not all(
+            math.isfinite(value) and value > 0.0
+            for value in (long_participation, short_participation)
+        ):
+            raise ValueError(
+                "microstructure inference participation must be finite and positive"
+            )
         if quote_age_ms > self.max_quote_age_ms:
             return MicrostructureActionPrediction(
                 side="FLAT",
@@ -501,21 +526,37 @@ class MicrostructureActionScorer:
                 short_l1_participation=short_participation,
                 reason="quote_age_exceeds_validated_limit",
             )
-        within_validated_notional = (
-            float(order_notional_quote) <= self.reference_order_notional_quote
-        )
+        within_validated_notional = notional <= self.reference_order_notional_quote
         batch = matrix.reshape(1, -1)
         values: dict[str, tuple[float, float]] = {}
         for side in ("long", "short"):
-            raw_probability = float(self.models[f"{side}_probability"].predict(batch)[0])
+            raw_probability = _one_inference_value(
+                self.models[f"{side}_probability"], batch, f"{side} probability"
+            )
+            if not 0.0 <= raw_probability <= 1.0:
+                raise ValueError(
+                    f"{side} microstructure model emitted invalid probability"
+                )
             probability = float(
                 _apply_platt_scaling(
                     np.asarray([raw_probability], dtype=np.float64),
                     self.probability_calibration[side],
                 )[0]
             )
-            win = max(0.0, float(self.models[f"{side}_win_magnitude"].predict(batch)[0]))
-            loss = max(0.0, float(self.models[f"{side}_loss_magnitude"].predict(batch)[0]))
+            win = max(
+                0.0,
+                _one_inference_value(
+                    self.models[f"{side}_win_magnitude"], batch, f"{side} win magnitude"
+                ),
+            )
+            loss = max(
+                0.0,
+                _one_inference_value(
+                    self.models[f"{side}_loss_magnitude"],
+                    batch,
+                    f"{side} loss magnitude",
+                ),
+            )
             expected_net = probability * win - (1.0 - probability) * loss
             if not all(math.isfinite(value) for value in (probability, win, loss, expected_net)):
                 raise ValueError(f"{side} microstructure model emitted non-finite inference")
@@ -560,6 +601,42 @@ class MicrostructureActionScorer:
             short_l1_participation=short_participation,
             reason=reason,
         )
+
+
+def _is_real_numeric(value: object) -> bool:
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+        value, (bool, np.bool_)
+    )
+
+
+def _positive_inference_amount(value: object) -> float:
+    if not _is_real_numeric(value):
+        raise ValueError(
+            "microstructure inference liquidity inputs must be real numeric values"
+        )
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(
+            "microstructure inference liquidity inputs cannot be represented"
+        ) from exc
+    if not math.isfinite(amount) or amount <= 0.0:
+        raise ValueError(
+            "microstructure inference liquidity inputs must be finite and positive"
+        )
+    return amount
+
+
+def _one_inference_value(model: lgb.Booster, batch: np.ndarray, label: str) -> float:
+    output = np.asarray(model.predict(batch))
+    if output.shape != (1,) or output.dtype.kind not in "fiu":
+        raise ValueError(
+            f"{label} microstructure model emitted invalid inference shape or type"
+        )
+    value = float(output[0])
+    if not math.isfinite(value):
+        raise ValueError(f"{label} microstructure model emitted non-finite inference")
+    return value
 
 
 def _artifact_float(value: object, label: str) -> float:

@@ -7389,3 +7389,42 @@ matched between the source distribution and wheel.
 | Source distribution | `57d127d8e5ea0735750096506dd8bea27e37aa5269c2df21282d3c4f195ffd29` |
 | Wheel built from source distribution | `93473c28562d6870c18df92dc32f9a553544bb9b4a9d6b33c11c8d2d620febc3` |
 | Non-docstring AST equivalence | `7b43835501b74d89905b56cc094cf681691ae02b5d64a3eff099b3e89261268b` |
+
+## Reject unrepresentable numerical inference evidence before scoring
+
+A causal inference observation now requires actual numeric feature
+values, exact native millisecond clocks, finite positive prices, size
+and available liquidity, and finite positive computed participation.
+The validated bid and ask are compared without implicit string or
+boolean conversion. Malformed inputs cannot reach the estimators.
+
+Each estimator must return exactly one real finite scalar. A probability
+must be in the unit interval before applying calibration. Non-finite
+win or loss magnitudes are rejected before clipping; the existing clip
+of a valid negative finite regression value is unchanged.
+
+The prior source failed 33 of 49 selected regression cases. Source,
+locked Python 3.11 and installed Python 3.14 each passed all 313 cases
+with zero skips, failures or errors. All 48 changed executable
+application lines had coverage, and all 636 application modules matched
+between source and wheel.
+
+Five valid disposable prediction scenarios produced exactly equal
+structured results. Across seven groups of 2,000 calls using synthetic
+constant-output estimators, local median cost fell from 32.179 to
+29.711 microseconds per call. This measures numerical admission and
+application policy only; it is neither a GPU, provider nor economic
+performance claim.
+
+The final changed-range formatting was AST-equivalent and the exact
+formatted package and selected test paths were requalified.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `970baa2ab49655e6d2efafdcb23d506393956e0742e2f8140195c888a8c4dc4e` |
+| Locked JUnit | `90ed5a2c5501c0d63501ee852ef06d02c961547b877d1ffb96c660398c3315c3` |
+| Installed wheel JUnit | `d54ecc91a3f6cbcd7a9d6ab52a9e7a7f919708256befb68b6b1f74cc1684d087` |
+| Source distribution | `12bb05827fbb81cdc0f8dbedc3ecf965ec4ac33655c8607166effa198e2d7237` |
+| Wheel built from source distribution | `ea53adf1f248bdd9f4f1d9f4d94c096140e445a87b6beb4634b6aa4fbc5bb6c0` |
+| Prior-source regression JUnit | `51413e8c618694462585fc8a4ea06889a96ebac347a80b2a52bbd9afdb54f9ec` |
+| Synthetic prediction and timing comparison | `6e11355a3c4ac2bb74c429276300b216c64e5953c2d02d8e4eef02e5d936bc53` |
