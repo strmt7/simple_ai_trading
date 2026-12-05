@@ -8251,3 +8251,28 @@ All 41 changed executable application lines had coverage, and all
 | Source distribution | `f87b31a09810da3dfcfc4e95d431aa0fad2a6452b53415145aec980f3db31730` |
 | Wheel built from source distribution | `b5ce95cd8c9623456590b270b44e19f6712ab8e0d3d95bac069f00b275bf756a` |
 | Exact trace and local cost comparison | `0b15e8f8e35f6cbb58b184ca9971ab85337147c069b33ab292f2f64b661ecbe9` |
+
+## Qualify exact prequential report generation clocks
+
+Report creation uses the integer nanosecond wall clock reduced to
+milliseconds. Retained generation identities are positive native
+integers. Training timestamps require an explicit UTC offset and a
+post-epoch instant; integer timedelta arithmetic preserves millisecond
+boundaries and the existing five-minute future tolerance. Exact UTC
+display also avoids floating-point epoch conversion, including at
+the end of the representable calendar.
+
+The prior source failed 13 of 13 selected regressions. Source passed
+all 443 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 443 supported cases without failures, skips or errors.
+All 23 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `15efef1bdc23656211872ee316f824fa4e25d78b4c558ce9facbd5831cb0e591` |
+| Locked base JUnit | `568f304eea7bec9241b0e2bcf096d74eb9b1a374a6e74c8b6182f0c2f38f7f22` |
+| Installed base wheel JUnit | `fa6d8d120be0e32e1d1b1be6c2b1e109dc6601bae2a11858b5cb7c5073a290fe` |
+| Prior-source regression JUnit | `4ca9c5b7345c18400a637479ca0f666f935590d8e833660764398778353e88b9` |
+| Source distribution | `393ccc7b273f586f56c285b65823e6ee8b240d79e7fd499372a06030ef320826` |
+| Wheel built from source distribution | `51519440f38bc3e57bea5382f000b7ed6b4ab516c02d5463f08045176465e3a6` |

@@ -529,7 +529,24 @@ def test_prequential_evaluation_persists_truthful_no_order_evidence(
         report_path.read_bytes()
     ).hexdigest()
 
-    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    original_report = report_path.read_bytes()
+    payload = json.loads(original_report)
+    for invalid in (True, str(report.generated_at_ms), report.generated_at_ms + 0.5):
+        payload["generated_at_ms"] = invalid
+        report_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        with pytest.raises(ValueError, match="prequential report generation time"):
+            attach_verified_prequential_evidence(
+                artifact,
+                dataset,
+                report_path=report_path,
+                predictions_path=predictions,
+                chart_path=chart,
+            )
+    payload = json.loads(original_report)
     payload["coverage"]["evaluated_rows"] -= 1
     report_path.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",
@@ -709,3 +726,46 @@ def test_prequential_plan_rejects_empty_source_without_clock_reduction():
     )
     with pytest.raises(ValueError, match="prequential dataset is empty"):
         plan_prequential_folds(artifact, empty, _config())
+
+
+@pytest.mark.parametrize(
+    "generated", [True, 1_800_000_000_000.0, "1800000000000", None, 0, -1, 2**63]
+)
+def test_retained_generation_time_requires_native_positive_milliseconds(generated):
+    with pytest.raises(ValueError, match="prequential report generation time"):
+        prequential._prequential_generation_time_ms(
+            generated, "2026-07-10T00:00:00Z", 1_800_000_000_000
+        )
+
+
+@pytest.mark.parametrize(
+    "trained_at", [None, "invalid", "2026-07-10T00:00:00", "1969-12-31T23:59:59Z"]
+)
+def test_retained_training_time_requires_explicit_post_epoch_instant(trained_at):
+    with pytest.raises(ValueError, match="candidate training time"):
+        prequential._prequential_generation_time_ms(
+            1_800_000_000_000, trained_at, 1_800_000_000_000
+        )
+
+
+def test_retained_generation_time_exact_millisecond_boundaries_and_display():
+    trained = "2026-07-10T02:00:00.001999+02:00"
+    trained_ms = 1_783_641_600_001
+    assert (
+        prequential._prequential_generation_time_ms(trained_ms, trained, trained_ms)
+        == trained_ms
+    )
+    with pytest.raises(ValueError, match="prequential report generation time"):
+        prequential._prequential_generation_time_ms(trained_ms - 1, trained, trained_ms)
+    assert (
+        prequential._prequential_generation_time_ms(
+            trained_ms + 300_000, trained, trained_ms
+        )
+        == trained_ms + 300_000
+    )
+    with pytest.raises(ValueError, match="prequential report generation time"):
+        prequential._prequential_generation_time_ms(
+            trained_ms + 300_001, trained, trained_ms
+        )
+    assert prequential._iso_utc(trained_ms) == "2026-07-10T00:00:00.001000Z"
+    assert prequential._iso_utc(253_402_300_799_999) == "9999-12-31T23:59:59.999000Z"

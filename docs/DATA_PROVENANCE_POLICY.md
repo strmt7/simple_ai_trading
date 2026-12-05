@@ -771,6 +771,10 @@ Walk-forward trace and calibration share exact diagnostic score
 admission, including method units, source labels and actual finite
 policy values. Repeat inactive-score validation before abstention.
 
+Prequential report generation and training binding require exact
+millisecond clocks and explicit timezone offsets. Repeat native type,
+future tolerance, training boundary and calendar formatting cases.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

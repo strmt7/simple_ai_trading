@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import gc
 import hashlib
 import json
@@ -22,7 +22,10 @@ from .microstructure_features import (
     MicrostructureDataset,
     validate_microstructure_dataset,
 )
-from .microstructure_validation import nonnegative_native_integer
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .microstructure_model import (
     MICROSTRUCTURE_PREQUENTIAL_EVIDENCE_VERSION,
     MicrostructureModelArtifact,
@@ -52,6 +55,8 @@ from .storage import write_json_atomic
 
 PREQUENTIAL_EVIDENCE_VERSION = MICROSTRUCTURE_PREQUENTIAL_EVIDENCE_VERSION
 _DAY_MS = 86_400_000
+_UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_MILLISECOND = timedelta(milliseconds=1)
 _MAX_PREQUENTIAL_DAYS = 36_600
 _SIDES = ("long", "short")
 PrequentialProgressCallback = Callable[[str, int, int], None]
@@ -250,9 +255,30 @@ class _VariablePolicyTrace:
 
 
 def _iso_utc(timestamp_ms: int) -> str:
-    return datetime.fromtimestamp(timestamp_ms / 1_000.0, tz=UTC).isoformat().replace(
-        "+00:00", "Z"
+    return (
+        (_UNIX_EPOCH + timestamp_ms * _MILLISECOND).isoformat().replace("+00:00", "Z")
     )
+
+
+def _prequential_generation_time_ms(
+    generated: object, trained_at: object, now_ms: int
+) -> int:
+    label = "prequential report generation time is invalid"
+    generated_ms = positive_native_integer(generated, label)
+    if not isinstance(trained_at, str):
+        raise ValueError("candidate training time is invalid")
+    try:
+        trained = datetime.fromisoformat(trained_at.replace("Z", "+00:00"))
+        if trained.utcoffset() is None:
+            raise ValueError("candidate training time requires an explicit UTC offset")
+        trained_ms = (trained - _UNIX_EPOCH) // _MILLISECOND
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("candidate training time is invalid") from exc
+    if trained_ms < 0:
+        raise ValueError("candidate training time is invalid")
+    if generated_ms < trained_ms or generated_ms > now_ms + 300_000:
+        raise ValueError(label)
+    return generated_ms
 
 
 def _sha256(path: Path) -> str:
@@ -1615,7 +1641,7 @@ def evaluate_prequential_microstructure_model(
     }
     report = PrequentialEvaluationReport(
         version=PREQUENTIAL_EVIDENCE_VERSION,
-        generated_at_ms=int(time.time() * 1_000),
+        generated_at_ms=time.time_ns() // 1_000_000,
         status="passed" if not reasons else "rejected",
         trading_authority=False,
         reasons=tuple(reasons),
@@ -1815,19 +1841,9 @@ def attach_verified_prequential_evidence(
         raise ValueError("prequential report belongs to a different candidate")
     if payload.get("symbol") != artifact.symbol or payload.get("risk_level") != artifact.risk_level:
         raise ValueError("prequential report symbol or risk profile drifted")
-    generated_at_ms = int(payload.get("generated_at_ms") or 0)
-    try:
-        trained_at_ms = int(
-            datetime.fromisoformat(artifact.trained_at.replace("Z", "+00:00")).timestamp()
-            * 1_000
-        )
-    except ValueError as exc:
-        raise ValueError("candidate training time is invalid") from exc
-    if (
-        generated_at_ms < trained_at_ms
-        or generated_at_ms > int(time.time() * 1_000) + 300_000
-    ):
-        raise ValueError("prequential report generation time is invalid")
+    generated_at_ms = _prequential_generation_time_ms(
+        payload.get("generated_at_ms"), artifact.trained_at, time.time_ns() // 1_000_000
+    )
     config_payload = payload.get("config")
     locked_config = PROMOTION_PREQUENTIAL_CONFIG.validated()
     if config_payload != locked_config.asdict():

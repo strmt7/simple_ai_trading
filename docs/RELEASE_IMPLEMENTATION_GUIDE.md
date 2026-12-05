@@ -475,6 +475,11 @@ Repeat exact individual trace, source identity, empty trace and
 calibration result parity; preserve local cost measurements.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-prepared-walk-forward-action-traces-across-calibration-quantiles)
 
+Prequential report generation and training binding require exact
+millisecond clocks and explicit timezone offsets. Repeat native type,
+future tolerance, training boundary and calendar formatting cases.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-exact-prequential-report-generation-clocks)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

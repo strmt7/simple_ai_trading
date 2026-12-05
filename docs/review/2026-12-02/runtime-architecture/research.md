@@ -806,3 +806,16 @@ extreme reductions only when the original intermediate arithmetic
 cannot be represented.
 [NumPy logarithm](https://numpy.org/doc/stable/reference/generated/numpy.log.html)
 · [Reduction precision](https://numpy.org/doc/stable/reference/generated/numpy.mean.html)
+
+## Exact retained UTC clocks, reviewed 2026-12-05
+
+The contemporary Python 3.14 datetime reference distinguishes aware
+timestamps from naive local-time interpretations and identifies the
+floating-point result of timestamp conversion. Use an explicit
+offset and integer timedelta division to preserve exact millisecond
+identities. Python 3.11 and 3.14 time versions recommend the integer
+nanosecond wall clock to avoid float precision loss. The report
+retains the original millisecond precision and clock tolerance.
+[Datetime reference](https://docs.python.org/3.14/library/datetime.html#datetime.datetime.timestamp)
+· [Python 3.11 clock reference](https://docs.python.org/3.11/library/time.html#time.time_ns)
+· [Python 3.14 clock reference](https://docs.python.org/3.14/library/time.html#time.time_ns)
