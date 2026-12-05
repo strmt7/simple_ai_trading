@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 import hashlib
 import json
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import lightgbm as lgb
 import numpy as np
@@ -237,13 +237,20 @@ def _model_sha256(model: TrainedDirectionScreenModel) -> str:
 
 
 def _selected_feature_indexes(names: Sequence[str]) -> np.ndarray:
-    selected = tuple(str(value) for value in names)
+    label = "direction-screen selected feature contract is invalid"
+    if (
+        isinstance(names, (str, bytes))
+        or not isinstance(names, Sequence)
+        or any(not isinstance(value, str) for value in names)
+    ):
+        raise ValueError(label)
+    selected = tuple(names)
     if (
         not selected
         or len(selected) != len(set(selected))
         or not set(selected) <= set(MICROSTRUCTURE_FEATURE_NAMES)
     ):
-        raise ValueError("direction-screen selected feature contract is invalid")
+        raise ValueError(label)
     return np.asarray(
         [MICROSTRUCTURE_FEATURE_NAMES.index(name) for name in selected],
         dtype=np.int64,
@@ -303,16 +310,89 @@ def utility_margin_multiplier(
     return np.clip(multiplier, _MINIMUM_MARGIN_MULTIPLIER, _MAXIMUM_MARGIN_MULTIPLIER)
 
 
+def _validate_direction_model_fields(payload: Mapping[str, object], label: str) -> None:
+    if (
+        set(payload) != {field.name for field in fields(TrainedDirectionScreenModel)}
+        or any(
+            not isinstance(payload[name], str)
+            for name in (
+                "schema_version",
+                "model_family",
+                "variant",
+                "feature_set",
+                "weighting",
+                "source_feature_version",
+                "backend_requested",
+                "backend_kind",
+                "backend_device",
+                "lightgbm_version",
+                "model_string",
+                "model_sha256",
+            )
+        )
+        or any(
+            type(payload[name]) is not int
+            for name in (
+                "seed",
+                "train_role_rows",
+                "train_opportunity_rows",
+                "early_stop_role_rows",
+                "early_stop_opportunity_rows",
+                "train_long_superior_rows",
+                "train_short_superior_rows",
+                "early_stop_long_superior_rows",
+                "early_stop_short_superior_rows",
+                "best_iteration",
+            )
+        )
+        or any(
+            not _finite_spec_number(payload[name])
+            for name in (
+                "utility_margin_scale_bps",
+                "train_weight_multiplier_mean",
+                "early_stop_weight_multiplier_mean",
+            )
+        )
+        or any(
+            not isinstance(payload[name], (tuple, list))
+            or any(not isinstance(value, str) for value in payload[name])
+            for name in ("source_feature_names", "selected_feature_names")
+        )
+        or any(
+            type(payload[name]) is not bool
+            for name in (
+                "promotion_permitted",
+                "trading_authority",
+                "execution_claim",
+                "profitability_claim",
+                "portfolio_claim",
+                "leverage_applied",
+            )
+        )
+    ):
+        raise ValueError(label)
+    if any(
+        payload[name]
+        for name in (
+            "promotion_permitted",
+            "trading_authority",
+            "execution_claim",
+            "profitability_claim",
+            "portfolio_claim",
+            "leverage_applied",
+        )
+    ):
+        raise ValueError("direction-screen model contract is invalid")
+
+
 def _validate_model(model: TrainedDirectionScreenModel, *, reload: bool) -> None:
+    label = "direction-screen model contract is invalid"
+    if not isinstance(model, TrainedDirectionScreenModel) or not isinstance(
+        model.spec, DirectionScreenSpec
+    ):
+        raise ValueError(label)
+    _validate_direction_model_fields(vars(model), label)
     _selected_feature_indexes(model.selected_feature_names)
-    claims = (
-        model.promotion_permitted,
-        model.trading_authority,
-        model.execution_claim,
-        model.profitability_claim,
-        model.portfolio_claim,
-        model.leverage_applied,
-    )
     if (
         model.schema_version != DIRECTION_SCREEN_MODEL_SCHEMA_VERSION
         or model.model_family != DIRECTION_SCREEN_MODEL_FAMILY
@@ -321,8 +401,6 @@ def _validate_model(model: TrainedDirectionScreenModel, *, reload: bool) -> None
         or model.weighting not in _WEIGHTING_METHODS
         or model.source_feature_version != MICROSTRUCTURE_FEATURE_VERSION
         or model.source_feature_names != MICROSTRUCTURE_FEATURE_NAMES
-        or isinstance(model.seed, bool)
-        or not isinstance(model.seed, int)
         or model.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
         or not model.backend_requested.strip()
         or not model.backend_device.strip()
@@ -343,8 +421,18 @@ def _validate_model(model: TrainedDirectionScreenModel, *, reload: bool) -> None
         != model.train_opportunity_rows
         or model.early_stop_long_superior_rows + model.early_stop_short_superior_rows
         != model.early_stop_opportunity_rows
+        or model.train_role_rows < 1_024
+        or model.early_stop_role_rows < 512
+        or model.train_opportunity_rows > model.train_role_rows
+        or model.early_stop_opportunity_rows > model.early_stop_role_rows
+        or min(
+            model.train_long_superior_rows,
+            model.train_short_superior_rows,
+            model.early_stop_long_superior_rows,
+            model.early_stop_short_superior_rows,
+        )
+        < _MINIMUM_ROLE_CLASS_ROWS
         or model.best_iteration > model.spec.num_boost_round
-        or not np.isfinite(model.utility_margin_scale_bps)
         or model.utility_margin_scale_bps <= 0.0
         or not _MINIMUM_MARGIN_MULTIPLIER
         <= model.train_weight_multiplier_mean
@@ -355,9 +443,8 @@ def _validate_model(model: TrainedDirectionScreenModel, *, reload: bool) -> None
         or not model.model_string.strip()
         or len(model.model_string.encode("utf-8")) > _MAXIMUM_ARTIFACT_BYTES
         or _model_sha256(model) != model.model_sha256
-        or any(claims)
     ):
-        raise ValueError("direction-screen model contract is invalid")
+        raise ValueError(label)
     if reload:
         try:
             booster = lgb.Booster(model_str=model.model_string)
@@ -424,8 +511,8 @@ def train_direction_screen_model(
         or not isinstance(seed, (int, np.integer))
     ):
         raise ValueError("direction-screen training contract is invalid")
-    feature_names = tuple(str(value) for value in selected_feature_names)
-    feature_indexes = _selected_feature_indexes(feature_names)
+    feature_indexes = _selected_feature_indexes(selected_feature_names)
+    feature_names = tuple(selected_feature_names)
     train = _validate_indexes(
         train_endpoints,
         rows=dataset.rows,
@@ -710,49 +797,21 @@ def load_direction_screen_model(path: str | Path) -> TrainedDirectionScreenModel
     """
 
     payload = _read_model_artifact(path, _MAXIMUM_ARTIFACT_BYTES, "direction-screen")
+    label = "direction-screen artifact fields are invalid"
+    _validate_direction_model_fields(payload, label)
     try:
+        if not isinstance(payload["spec"], dict):
+            raise ValueError(label)
         model = TrainedDirectionScreenModel(
-            schema_version=str(payload["schema_version"]),
-            model_family=str(payload["model_family"]),
-            variant=str(payload["variant"]),
-            feature_set=str(payload["feature_set"]),
-            weighting=str(payload["weighting"]),
-            spec=DirectionScreenSpec(**dict(payload["spec"])),
-            source_feature_version=str(payload["source_feature_version"]),
-            source_feature_names=tuple(payload["source_feature_names"]),
-            selected_feature_names=tuple(payload["selected_feature_names"]),
-            seed=int(payload["seed"]),
-            backend_requested=str(payload["backend_requested"]),
-            backend_kind=str(payload["backend_kind"]),
-            backend_device=str(payload["backend_device"]),
-            lightgbm_version=str(payload["lightgbm_version"]),
-            train_role_rows=int(payload["train_role_rows"]),
-            train_opportunity_rows=int(payload["train_opportunity_rows"]),
-            early_stop_role_rows=int(payload["early_stop_role_rows"]),
-            early_stop_opportunity_rows=int(payload["early_stop_opportunity_rows"]),
-            train_long_superior_rows=int(payload["train_long_superior_rows"]),
-            train_short_superior_rows=int(payload["train_short_superior_rows"]),
-            early_stop_long_superior_rows=int(payload["early_stop_long_superior_rows"]),
-            early_stop_short_superior_rows=int(
-                payload["early_stop_short_superior_rows"]
-            ),
-            utility_margin_scale_bps=float(payload["utility_margin_scale_bps"]),
-            train_weight_multiplier_mean=float(payload["train_weight_multiplier_mean"]),
-            early_stop_weight_multiplier_mean=float(
-                payload["early_stop_weight_multiplier_mean"]
-            ),
-            best_iteration=int(payload["best_iteration"]),
-            model_string=str(payload["model_string"]),
-            model_sha256=str(payload["model_sha256"]),
-            promotion_permitted=bool(payload.get("promotion_permitted", False)),
-            trading_authority=bool(payload.get("trading_authority", False)),
-            execution_claim=bool(payload.get("execution_claim", False)),
-            profitability_claim=bool(payload.get("profitability_claim", False)),
-            portfolio_claim=bool(payload.get("portfolio_claim", False)),
-            leverage_applied=bool(payload.get("leverage_applied", False)),
+            **{
+                **payload,
+                "spec": DirectionScreenSpec(**payload["spec"]),
+                "source_feature_names": tuple(payload["source_feature_names"]),
+                "selected_feature_names": tuple(payload["selected_feature_names"]),
+            }
         )
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("direction-screen artifact fields are invalid") from exc
+    except (TypeError, ValueError) as exc:
+        raise ValueError(label) from exc
     _validate_model(model, reload=True)
     return model
 

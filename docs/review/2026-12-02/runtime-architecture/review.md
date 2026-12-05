@@ -9587,3 +9587,27 @@ All 34 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `46dcfb48fde8b0ab9c45aa94a23ba16adcf87bb7f2c000d3ef0ec1a6162573ed` |
 | Source distribution | `3d5ff0ff9afe3b047a847abc0b1f0b7a5a966c36921a23aafff930a7cd27a824` |
 | Wheel built from source distribution | `c131bb2252df68deb24242b866f52e376b86953a0d1f15c15a01cd5d3a89d990` |
+
+## Bind exact native direction model metadata
+
+Direction-screen model admission binds the complete native field set,
+exact scalar types, explicit false authority, canonical feature identities
+and consistent original role and class support. The loader preserves typed
+metadata rather than coercing it before recomputing its digest. The source
+fixture verifies valid model round trips and rejected malformed metadata.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 300 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 291 supported cases without failures, skips or errors.
+All 25 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `fe52ec517b244255071ead9fd1b594702971b9dc857943f15ad9b01596cd8c70` |
+| Locked base JUnit | `806783670fdf1a3ce31ac956cfbb15a66b9d75381beb9c880e8942fc06c5d1f2` |
+| Installed base wheel JUnit | `78333ab1ab5c277bee66decba104981ccf40bfe4c6145b3318c12b15c0cde07f` |
+| Prior-source regression JUnit | `9e9e95abc4ce7dfd25118b14ecc5598ccb14c734157055d15825af0c0de5a9dd` |
+| Source distribution | `9d43e6cbada86a219c0786ec8ad1192a77a147b6091ea0c29de9a0db4272b899` |
+| Wheel built from source distribution | `d7bdd5efe340e1e3e67fa8ad04fa9942a286fa40a6c426272c6355abc34c323a` |

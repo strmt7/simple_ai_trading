@@ -885,3 +885,22 @@ def test_lightgbm_model_artifact_reader_rejects_unstable_or_unreadable_local_fil
         patch.setattr(Path, "open", unreadable)
         with pytest.raises(ValueError, match="unreadable"):
             model._read_model_artifact(path, 100, "model")
+
+
+def test_direction_screen_feature_identity_does_not_coerce_names():
+    from simple_ai_trading.microstructure_direction_screen import (
+        _selected_feature_indexes,
+    )
+    from simple_ai_trading.microstructure_features import MICROSTRUCTURE_FEATURE_NAMES
+
+    names = MICROSTRUCTURE_FEATURE_NAMES[:2]
+    np.testing.assert_array_equal(_selected_feature_indexes(names), [0, 1])
+    for invalid in (
+        names[0],
+        iter(names),
+        [1, *names],
+        np.array(names),
+        [names[0], names[0]],
+    ):
+        with pytest.raises(ValueError, match="selected feature contract"):
+            _selected_feature_indexes(invalid)

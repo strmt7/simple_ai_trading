@@ -218,3 +218,32 @@ def test_direction_screen_artifact_rejects_duplicate_retained_metadata(
     path.write_text(duplicate, encoding="utf-8")
     with pytest.raises(ValueError, match="artifact"):
         load_direction_screen_model(path)
+
+
+def test_direction_screen_artifact_requires_exact_native_fields_and_role_evidence(
+    direction_screen_bundle, tmp_path
+):
+    from simple_ai_trading.microstructure_direction_screen import _model_sha256
+
+    _, _, model = direction_screen_bundle
+    path = tmp_path / "model.json"
+    save_direction_screen_model(path, model)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    for changed in (
+        {**payload, "seed": str(payload["seed"])},
+        {**payload, "promotion_permitted": 0},
+        {k: v for k, v in payload.items() if k != "trading_authority"},
+        {**payload, "unexpected": None},
+        {**payload, "spec": None},
+    ):
+        path.write_text(json.dumps(changed), encoding="utf-8")
+        with pytest.raises(ValueError, match="artifact fields"):
+            load_direction_screen_model(path)
+    with pytest.raises(ValueError, match="model contract"):
+        save_direction_screen_model(path, object())
+    inconsistent = replace(
+        model, train_role_rows=model.train_opportunity_rows - 1, model_sha256=""
+    )
+    inconsistent = replace(inconsistent, model_sha256=_model_sha256(inconsistent))
+    with pytest.raises(ValueError, match="model contract"):
+        save_direction_screen_model(path, inconsistent)

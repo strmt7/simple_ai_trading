@@ -882,6 +882,8 @@ non-finite selected labels and empty eligible populations.
 
 **Use bounded strict local model artifact decoding.** Five LightGBM families share the bounded local JSON reader. Qualify regular file identity and size on the opened descriptor before reading, verify the retained byte count, and use the existing strict JSON decoder for unique fields and finite numeric values. Canonical source artifacts retain exact round trips. Source tests include a retained synthetic model artifact.
 
+**Bind exact native direction model metadata.** Direction-screen model admission binds the complete native field set, exact scalar types, explicit false authority, canonical feature identities and consistent original role and class support. The loader preserves typed metadata rather than coercing it before recomputing its digest. The source fixture verifies valid model round trips and rejected malformed metadata.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
