@@ -10480,3 +10480,24 @@ All 21 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `128d4da5134dce689aa8d32e6ff0b29ccb3ca7f76920a4eb7b23f9f223b207aa` |
 | Source distribution | `26c301ccb3ae0989bb69cc2cfb1d411d565c441cb985b65db861379355cdc46d` |
 | Wheel built from source distribution | `b8d6ddfaf36f90e20f00111c1c7f110602f9f9e59e3e6d90f565402d28a786aa` |
+
+## Share bounded identity streaming for numerical array collections
+
+Retain the original names-NUL, dtype, shape and exact C-order payload identity across the stateful and distributional model families. A synthetic array collection matched digest 13a79ebc1a3cb9d1558cb8d3cde5b070ea0cbd931a34a670db8dcc39a98bccb4; traced peak allocation fell from 55,836,931 to 8,390,252 bytes and interleaved median runtime from 41.346 to 20.804 ms.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 144 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 132 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2f3de63d19263ef1382640b58fbc0384d3592fa41cc0e0c35fc5c7b7e32eddbf` |
+| Locked base JUnit | `f87be512233a35c7751bc51d1fe06f712a6f254e6a34f392e345620601993d53` |
+| Installed base wheel JUnit | `e8cd6e9b35744c2997198def4c29e562b486b798b44fae921e933f52b0154381` |
+| Prior-source regression JUnit | `1a42c733a6a75256f21800f9cd3b6797a50aa4e6916cb56b5b16720122b34449` |
+| Source distribution | `4954c135057669465c74ff0fced9d94b0870149cbf39c17c1af0375bb1780eb5` |
+| Wheel built from source distribution | `82d3b107bf59b4a989cd88968e7b04830edfe02f57e18641078401237016cd4d` |
+| Exact digest and local cost comparison | `f596488e0cb98ebda17592519d0c09a9a8fa0b355a57d267bc19526191f378af` |

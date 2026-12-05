@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Protocol, Sequence
 
 import numpy as np
 
@@ -35,11 +36,7 @@ def stream_array_sha256(
         ValueError: Array, label, separator or chunk size is invalid.
     """
     if (
-        not isinstance(values, np.ndarray)
-        or values.ndim == 0
-        or values.dtype.kind not in "biufc"
-        or np.ma.is_masked(values)
-        or type(label) is not str
+        type(label) is not str
         or not label.isascii()
         or type(label_separator) is not bytes
         or label_separator not in (b"", b"\0")
@@ -47,13 +44,35 @@ def stream_array_sha256(
         or not 0 < chunk_bytes <= _MAX_STREAM_CHUNK_BYTES
     ):
         raise ValueError("Array stream identity inputs are invalid")
-    array = np.asarray(values)
+    array = _admitted_stream_array(values)
     digest = hashlib.sha256(label.encode("ascii"))
     digest.update(label_separator)
+    _write_array_stream(digest, array, chunk_bytes)
+    return digest.hexdigest()
+
+
+class _DigestWriter(Protocol):
+    def update(self, value: bytes | memoryview) -> None: ...
+
+
+def _admitted_stream_array(values: np.ndarray) -> np.ndarray:
+    if (
+        not isinstance(values, np.ndarray)
+        or values.ndim == 0
+        or values.dtype.kind not in "biufc"
+        or np.ma.is_masked(values)
+    ):
+        raise ValueError("Array stream identity inputs are invalid")
+    return np.asarray(values)
+
+
+def _write_array_stream(
+    digest: _DigestWriter, array: np.ndarray, chunk_bytes: int
+) -> None:
     digest.update(str(array.dtype).encode("ascii"))
     digest.update(np.asarray(array.shape, dtype=np.int64).tobytes())
     if array.size == 0:
-        return digest.hexdigest()
+        return
     if array.flags.c_contiguous:
         view = memoryview(array).cast("B")
         for offset in range(0, view.nbytes, chunk_bytes):
@@ -67,6 +86,24 @@ def stream_array_sha256(
         ):
             contiguous = np.ascontiguousarray(chunk)
             digest.update(memoryview(contiguous).cast("B"))
+
+
+def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
+    """Preserve the original ordered NUL-terminated names and array headers."""
+    if (
+        not isinstance(names, Sequence)
+        or isinstance(names, (str, bytes))
+        or any(type(name) is not str or not name.isascii() for name in names)
+    ):
+        raise ValueError("Array collection names are invalid")
+    digest = hashlib.sha256()
+    for name in names:
+        digest.update(name.encode("ascii"))
+        digest.update(b"\0")
+    for values in arrays:
+        _write_array_stream(
+            digest, _admitted_stream_array(values), _MAX_STREAM_CHUNK_BYTES
+        )
     return digest.hexdigest()
 
 

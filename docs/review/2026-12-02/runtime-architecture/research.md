@@ -950,3 +950,13 @@ series, not in a global cache. Measure retained memory and both cold
 and warm execution separately; this is a synthetic software benchmark.
 
 [Python cached property](https://docs.python.org/3.14/library/functools.html#functools.cached_property)
+
+## Exact iterative collection hashing, reviewed 2026-12-05
+
+Python 3.14 hashlib specifies the digest over the concatenated supplied
+bytes. Preserve the original array-name separators and per-array
+headers as well as each C-order payload when changing the update
+boundaries. The isolated synthetic benchmark verifies equal SHA-256
+identities and reduces temporary allocation, not model qualification.
+
+[Python hash update](https://docs.python.org/3.14/library/hashlib.html#hashlib.hash.update)

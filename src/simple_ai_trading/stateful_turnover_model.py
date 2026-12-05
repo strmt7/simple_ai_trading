@@ -12,6 +12,7 @@ from typing import Callable, Mapping
 import lightgbm as lgb
 import numpy as np
 
+from .array_contract import _array_collection_sha256 as _array_identity
 from .cross_asset_cost_data import (
     MINUTE_MS,
     SYMBOLS,
@@ -245,19 +246,6 @@ def _date_ms(value: str) -> int:
 
 def _end_exclusive_ms(value: str) -> int:
     return _date_ms(value) + 86_400_000
-
-
-def _array_identity(*arrays: np.ndarray, names: tuple[str, ...]) -> str:
-    digest = hashlib.sha256()
-    for name in names:
-        digest.update(name.encode("ascii"))
-        digest.update(b"\0")
-    for array in arrays:
-        contiguous = np.ascontiguousarray(array)
-        digest.update(str(contiguous.dtype).encode("ascii"))
-        digest.update(np.asarray(contiguous.shape, dtype=np.int64).tobytes())
-        digest.update(contiguous.tobytes())
-    return digest.hexdigest()
 
 
 def _safe_divide(

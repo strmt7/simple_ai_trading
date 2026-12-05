@@ -679,3 +679,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Require exact stateful inventory replay source evidence.** Validate actual clocks and symbols and exactly float64-representable selected forecast and boundary prices before replay. Preserve the frozen decision and cash laws and use canonical JSON identities. Document one additional named public interface, bringing the maintained contract to 330 interfaces across 45 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-stateful-inventory-replay-source-evidence)
+
+**Share bounded identity streaming for numerical array collections.** Retain the original names-NUL, dtype, shape and exact C-order payload identity across the stateful and distributional model families. A synthetic array collection matched digest 13a79ebc1a3cb9d1558cb8d3cde5b070ea0cbd931a34a670db8dcc39a98bccb4; traced peak allocation fell from 55,836,931 to 8,390,252 bytes and interleaved median runtime from 41.346 to 20.804 ms.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-bounded-identity-streaming-for-numerical-array-collections)

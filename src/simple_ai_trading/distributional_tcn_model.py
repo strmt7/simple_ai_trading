@@ -16,6 +16,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .array_contract import _array_collection_sha256 as _array_identity
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from .stateful_turnover_model import StatefulHourlyDataset
@@ -196,19 +197,6 @@ def _file_sha256(path: Path) -> str:
     with path.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
             digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _array_identity(*arrays: np.ndarray, names: Sequence[str]) -> str:
-    digest = hashlib.sha256()
-    for name in names:
-        digest.update(str(name).encode("ascii"))
-        digest.update(b"\0")
-    for values in arrays:
-        contiguous = np.ascontiguousarray(values)
-        digest.update(str(contiguous.dtype).encode("ascii"))
-        digest.update(np.asarray(contiguous.shape, dtype=np.int64).tobytes())
-        digest.update(contiguous.tobytes())
     return digest.hexdigest()
 
 

@@ -90,3 +90,28 @@ def test_ordered_millisecond_clock_rejects_empty_duplicate_and_reversed() -> Non
         _ordered_millisecond_clock(expected.astype(np.uint64), "source"),
         expected,
     )
+
+
+def test_multiple_array_identity_preserves_frozen_headers_and_order() -> None:
+    from simple_ai_trading.array_contract import _array_collection_sha256
+    from simple_ai_trading.stateful_turnover_model import _array_identity
+
+    arrays = (
+        np.arange(24, dtype=np.float64).reshape(4, 6).T,
+        np.arange(8, dtype=">i2")[::-1],
+        np.array([True, False]),
+        np.empty((0, 3), dtype=np.float32),
+    )
+    names = ("feature_a", "feature_b")
+    expected = hashlib.sha256()
+    for name in names:
+        expected.update(name.encode("ascii") + b"\0")
+    for values in arrays:
+        expected.update(str(values.dtype).encode("ascii"))
+        expected.update(np.asarray(values.shape, dtype=np.int64).tobytes())
+        expected.update(values.tobytes(order="C"))
+    assert _array_collection_sha256(*arrays, names=names) == expected.hexdigest()
+    assert _array_identity is _array_collection_sha256
+    for bad in ("single", {1, 2}, [1], ["é"]):
+        with pytest.raises(ValueError, match="collection names"):
+            _array_collection_sha256(*arrays, names=bad)
