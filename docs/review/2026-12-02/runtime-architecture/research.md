@@ -769,3 +769,19 @@ A contiguous typed buffer therefore need not be copied to a temporary
 byte string before digest updates. The application retained its exact
 fingerprints across the change.
 [Hash update contract](https://docs.python.org/3.14/library/hashlib.html#hash.update)
+
+## Model admission and immutable snapshot, reviewed 2026-12-05
+
+LightGBM documents the estimator result contract as an array of
+predictions for standard inference. The application uses one row and
+one scalar for each of its six binary or regression estimators. Check
+the result type, shape and numerical domain before calibration or
+magnitude clipping; preserve the existing formula for admitted values.
+[LightGBM Booster prediction](https://lightgbm.readthedocs.io/en/latest/pythonapi/lightgbm.Booster.html#lightgbm.Booster.predict)
+
+Python's standard JSON decoder normally accepts repeated object names
+and special non-finite constants. The documented hooks can enforce a
+unique set of members and finite numerical values instead. The current
+artifact writer already disallows non-finite numbers; load uses the
+same numeric intent and one byte read for digest and qualification.
+[Python JSON interoperability](https://docs.python.org/3.14/library/json.html#standard-compliance-and-interoperability)

@@ -694,6 +694,11 @@ exact nonnegative signed 64-bit identities and finite real values.
 Boolean or string coercion does not qualify numerical evidence; caller
 flags and optional as-of clocks are admitted before artifact reads.
 
+Both artifact loaders require finite JSON numbers and unique object
+members. Runtime qualification, estimator construction and artifact
+digest refer to a single retained byte snapshot rather than separate
+file reads.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

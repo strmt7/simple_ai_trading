@@ -1375,3 +1375,71 @@ def test_runtime_artifact_rejects_invalid_loader_arguments_before_read(
     absent = tmp_path / "not-present.json"
     with pytest.raises(ValueError, match=field):
         load_microstructure_action_scorer(absent, **{field: replacement})
+
+
+@pytest.mark.parametrize(
+    "loader", [load_microstructure_model_artifact, load_microstructure_action_scorer]
+)
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"schema_version":"first","schema_version":"second"}',
+        b'{"outer":{"name":1,"name":2}}',
+        b'{"unused":NaN}',
+        b'{"unused":Infinity}',
+        b'{"unused":-Infinity}',
+        b'{"unused":1e1000}',
+        b'{"missing":}',
+        b"\xff",
+        b"[]",
+    ],
+)
+def test_model_artifact_requires_unambiguous_finite_json(tmp_path, loader, raw):
+    path = tmp_path / "artifact.json"
+    path.write_bytes(raw)
+    with pytest.raises(ValueError, match="microstructure model artifact"):
+        loader(path)
+    assert path.read_bytes() == raw
+
+
+def test_runtime_scorer_uses_one_exact_snapshot_for_all_evidence(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    class Booster:
+        def __init__(self, *, model_str):
+            self.value = float(model_str)
+
+        def predict(self, rows):
+            return np.full(len(rows), self.value, dtype=np.float64)
+
+    monkeypatch.setattr("simple_ai_trading.microstructure_model.lgb.Booster", Booster)
+    path = tmp_path / "exact-snapshot.json"
+    original = json.dumps(_runtime_artifact_payload()).encode("utf-8")
+    path.write_bytes(original)
+    from_file = load_microstructure_model_artifact(path)
+    assert from_file.status == "accepted"
+    calls = []
+    read_bytes = Path.read_bytes
+    read_text = Path.read_text
+
+    def tracked_bytes(self):
+        if self == path:
+            calls.append("bytes")
+        return read_bytes(self)
+
+    def tracked_text(self, *args, **kwargs):
+        if self == path:
+            calls.append("text")
+        return read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_bytes", tracked_bytes)
+    monkeypatch.setattr(Path, "read_text", tracked_text)
+    scorer = load_microstructure_action_scorer(path)
+    assert calls == ["bytes"]
+    assert scorer.artifact_sha256 == hashlib.sha256(original).hexdigest()
+    assert scorer.score(**_numeric_score_inputs()).side == "LONG"
+
+
+def test_research_artifact_missing_file_has_bounded_diagnostic(tmp_path):
+    with pytest.raises(ValueError, match="artifact is not valid UTF-8 JSON"):
+        load_microstructure_model_artifact(tmp_path / "absent.json")

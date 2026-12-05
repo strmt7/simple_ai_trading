@@ -7454,3 +7454,35 @@ formatted package and selected test paths were requalified.
 | Source distribution | `fac6cd7e94ece68b593b1badf3a4d6732a2a0bd433263187ab8b0f87a56e071f` |
 | Wheel built from source distribution | `8b7179195bf0add01b852b81b4692d312eec5008f0664e35a110993b2d647bcc` |
 | Prior-source regression JUnit | `47defe506eb195df562d0a7081e83112a92861be407efda155148d7097216bb9` |
+
+## Qualify one exact model artifact snapshot
+
+Research and runtime artifact loaders now share one JSON decoder,
+requiring unique object names and finite numerical values, including
+floating point exponent overflow. A runtime scorer reads its selected
+artifact once and validates terminal and shadow evidence against the
+same parsed object used for the model strings and original byte digest.
+The research reader retains its bounded unreadable-file diagnostic.
+
+A disposable accepted artifact retains its exact digest and subsequent
+prediction. The instrumented runtime load reads the selected file once
+rather than reading it three times. The original bytes are unchanged
+in all malformed JSON cases.
+
+The prior source failed 13 of 20 selected regression cases. Source,
+locked Python 3.11 and installed Python 3.14 each passed all 357 cases
+with no skips, failures or errors. All 29 changed executable application
+lines had coverage, and all 636 modules matched between source
+distribution and wheel.
+
+The final changed-range formatting was AST-equivalent and the exact
+formatted package and selected test paths were requalified.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `16ad47aa121808c9b6dc0b77f073f87356820b5316d69f38fe545375a3fbf822` |
+| Locked JUnit | `fbf956fdce50c79227d7b6b0ee7060f4ed273146de22b916fcfb301f5a0516ea` |
+| Installed wheel JUnit | `d217c2be22573b82ca282f859b2d76d73798971556c78ebafd8bb49011b087fb` |
+| Source distribution | `6177593cea2ca7c3e1c6bce0a5e8e35b138ea3ba27a08de7404fad6ba4b039a0` |
+| Wheel built from source distribution | `3f8281cdf28c706c8f309dc88af3715026aedabd20ee7718a5f2063af10e0335` |
+| Prior-source regression JUnit | `a29c7ed458c39aad6e6633ca65a47163889da909b631939f92da03f9b54b70b6` |

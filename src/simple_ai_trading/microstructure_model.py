@@ -799,6 +799,43 @@ def _record_from_mapping(record_type, value: object, label: str):
         raise ValueError(f"microstructure model {label} is invalid") from exc
 
 
+def _unique_artifact_members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(
+                f"microstructure model artifact repeats JSON member {name!r}"
+            )
+        result[name] = value
+    return result
+
+
+def _finite_artifact_json_number(text: str) -> float:
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError(
+            "microstructure model artifact contains a non-finite JSON number"
+        )
+    return number
+
+
+def _decode_artifact_payload(encoded: bytes) -> Mapping[str, object]:
+    try:
+        payload = json.loads(
+            encoded.decode("utf-8"),
+            object_pairs_hook=_unique_artifact_members,
+            parse_constant=_finite_artifact_json_number,
+            parse_float=_finite_artifact_json_number,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            "microstructure model artifact is not valid UTF-8 JSON"
+        ) from exc
+    if not isinstance(payload, Mapping):
+        raise ValueError("microstructure model artifact must be a JSON object")
+    return payload
+
+
 def load_microstructure_model_artifact(path: str | Path) -> MicrostructureModelArtifact:
     """Load a research artifact for deterministic terminal/refit recovery workflows.
 
@@ -813,13 +850,16 @@ def load_microstructure_model_artifact(path: str | Path) -> MicrostructureModelA
             persisted evidence cannot qualify the research contract.
     """
 
-    target = Path(path)
     try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        encoded = Path(path).read_bytes()
+    except OSError as exc:
         raise ValueError("microstructure model artifact is not valid UTF-8 JSON") from exc
-    if not isinstance(payload, Mapping):
-        raise ValueError("microstructure model artifact must be a JSON object")
+    return _research_artifact_from_payload(_decode_artifact_payload(encoded))
+
+
+def _research_artifact_from_payload(
+    payload: Mapping[str, object],
+) -> MicrostructureModelArtifact:
     if payload.get("schema_version") != MICROSTRUCTURE_MODEL_SCHEMA_VERSION:
         raise ValueError("microstructure model schema is not supported")
     status = str(payload.get("status") or "")
@@ -1038,14 +1078,8 @@ def load_microstructure_action_scorer(
         raise ValueError("require_accepted must be a boolean")
     if as_of_ms is not None:
         as_of_ms = nonnegative_native_integer(as_of_ms, "as_of_ms")
-    target = Path(path)
-    encoded = target.read_bytes()
-    try:
-        payload = json.loads(encoded.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("microstructure model artifact is not valid UTF-8 JSON") from exc
-    if not isinstance(payload, Mapping):
-        raise ValueError("microstructure model artifact must be a JSON object")
+    encoded = Path(path).read_bytes()
+    payload = _decode_artifact_payload(encoded)
     if payload.get("schema_version") != MICROSTRUCTURE_MODEL_SCHEMA_VERSION:
         raise ValueError("microstructure model schema is not supported")
     status = str(payload.get("status") or "")
@@ -1329,15 +1363,14 @@ def load_microstructure_action_scorer(
         active_models = deployment_models
         calibration = deployment_calibration
         enforce_model_freshness = True
-        terminal_evidence = _validated_terminal_prequential_binding(
-            load_microstructure_model_artifact(target)
-        )
+        retained_artifact = _research_artifact_from_payload(payload)
+        terminal_evidence = _validated_terminal_prequential_binding(retained_artifact)
         edge_threshold = terminal_evidence.latest_policy.minimum_predicted_edge_bps
         probability_threshold = (
             terminal_evidence.latest_policy.minimum_profitable_probability
         )
         if status == "accepted":
-            _validated_shadow_binding(load_microstructure_model_artifact(target))
+            _validated_shadow_binding(retained_artifact)
     models: dict[str, lgb.Booster] = {}
     try:
         for name in _RUNTIME_MODEL_NAMES:

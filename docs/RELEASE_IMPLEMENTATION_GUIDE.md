@@ -336,6 +336,12 @@ typed values. Repeat malformed numeric evidence and invalid loader
 flags against disposable artifact files, before loading estimators.
 [Native artifact verification](review/2026-12-02/runtime-architecture/review.md#require-native-numerical-model-artifact-evidence)
 
+Research and runtime model loaders accept unambiguous finite JSON;
+runtime qualification uses the same read for identity, terminal
+evidence, shadow binding and estimator construction. Verify read count,
+original bytes and rejection of inconsistent JSON.
+[Artifact snapshot verification](review/2026-12-02/runtime-architecture/review.md#qualify-one-exact-model-artifact-snapshot)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
