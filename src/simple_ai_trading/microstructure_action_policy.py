@@ -15,7 +15,6 @@ from .microstructure_barriers import (
 )
 from .microstructure_features import (
     MicrostructureDataset,
-    validate_microstructure_dataset,
 )
 from .microstructure_model import (
     TradingMetrics,
@@ -355,6 +354,145 @@ def _scenario_arrays(
     raise ValueError("adaptive action target scenario is unsupported")
 
 
+@dataclass(frozen=True)
+class _PreparedBarrierInputs:
+    endpoints: np.ndarray
+    positions: np.ndarray
+    timestamps: np.ndarray
+    decision_days: np.ndarray
+    strength: np.ndarray
+    eligible: np.ndarray
+    long_edge: np.ndarray
+    short_edge: np.ndarray
+    long_liquid: np.ndarray
+    short_liquid: np.ndarray
+    unit_probability: np.ndarray
+
+
+@dataclass(frozen=True)
+class _PreparedBarrierScenario:
+    scenario: str
+    long_values: np.ndarray
+    short_values: np.ndarray
+    long_exits: np.ndarray
+    short_exits: np.ndarray
+    long_eligible: np.ndarray
+    short_eligible: np.ndarray
+
+
+def _prepare_barrier_inputs(
+    dataset: MicrostructureDataset,
+    targets: AdaptiveBarrierTargets,
+    score: ActionScoreBatch,
+) -> _PreparedBarrierInputs:
+    # The target validator also validates the entire source dataset.
+    validate_adaptive_barrier_targets(dataset, targets)
+    endpoints = _ordered_policy_endpoints(score.endpoint_indexes, "score")
+    side = score.side
+    strength = _finite_policy_array(score.strength_bps, "score")
+    eligible = score.eligible
+    if (
+        endpoints[-1] >= dataset.rows
+        or not isinstance(side, np.ndarray)
+        or side.dtype.kind not in "iu"
+        or side.shape != endpoints.shape
+        or strength.shape != endpoints.shape
+        or not isinstance(eligible, np.ndarray)
+        or eligible.dtype.kind != "b"
+        or eligible.shape != endpoints.shape
+        or np.any(~np.isin(side, (-1, 0, 1)))
+        or np.any(strength < 0.0)
+        or np.any(eligible != (side != 0))
+        or np.any((side == 0) != (strength == 0.0))
+        or score.profile not in _PROFILES
+        or not _only_research_claims(score)
+    ):
+        raise ValueError("adaptive action score contract is invalid")
+    positions = _target_positions(targets, endpoints)
+    timestamps = dataset.decision_time_ms[endpoints]
+    long_side = side == 1
+    short_side = side == -1
+    return _PreparedBarrierInputs(
+        endpoints=endpoints,
+        positions=positions,
+        timestamps=timestamps,
+        decision_days=timestamps // _DAY_MS,
+        strength=strength,
+        eligible=eligible,
+        long_edge=np.where(long_side, strength, -1.0),
+        short_edge=np.where(short_side, strength, -1.0),
+        long_liquid=long_side & eligible & dataset.long_liquidity_eligible[endpoints],
+        short_liquid=short_side
+        & eligible
+        & dataset.short_liquidity_eligible[endpoints],
+        unit_probability=np.ones(len(endpoints), dtype=np.float64),
+    )
+
+
+def _prepare_barrier_scenario(
+    inputs: _PreparedBarrierInputs,
+    targets: AdaptiveBarrierTargets,
+    scenario: str,
+) -> _PreparedBarrierScenario:
+    long_target, short_target, long_exit, short_exit = _scenario_arrays(
+        targets, scenario
+    )
+    positions = inputs.positions
+    long_exits = np.asarray(long_exit[positions], dtype=np.int64)
+    short_exits = np.asarray(short_exit[positions], dtype=np.int64)
+    return _PreparedBarrierScenario(
+        scenario=scenario,
+        long_values=np.asarray(long_target[positions], dtype=np.float64),
+        short_values=np.asarray(short_target[positions], dtype=np.float64),
+        long_exits=long_exits,
+        short_exits=short_exits,
+        long_eligible=inputs.long_liquid
+        & (long_exits // _DAY_MS == inputs.decision_days),
+        short_eligible=inputs.short_liquid
+        & (short_exits // _DAY_MS == inputs.decision_days),
+    )
+
+
+def _simulate_prepared_barrier_trace(
+    inputs: _PreparedBarrierInputs,
+    scenario: _PreparedBarrierScenario,
+    threshold: float,
+) -> BarrierActionTrace:
+    trace = _simulate_non_overlapping_trace(
+        timestamps=inputs.timestamps,
+        long_exit_times=scenario.long_exits,
+        short_exit_times=scenario.short_exits,
+        long_targets=scenario.long_values,
+        short_targets=scenario.short_values,
+        long_edge=inputs.long_edge,
+        short_edge=inputs.short_edge,
+        long_probability=inputs.unit_probability,
+        short_probability=inputs.unit_probability,
+        edge_threshold=threshold,
+        probability_threshold=1.0,
+        long_eligible=scenario.long_eligible,
+        short_eligible=scenario.short_eligible,
+    )
+    positions = np.searchsorted(inputs.timestamps, trace.timestamps)
+    exit_times = tuple(
+        int(
+            scenario.long_exits[position]
+            if side == 1
+            else scenario.short_exits[position]
+        )
+        for position, side in zip(positions, trace.sides, strict=True)
+    )
+    return BarrierActionTrace(
+        scenario=scenario.scenario,
+        metrics=trace.metrics,
+        net_bps=trace.pnls,
+        sides=trace.sides,
+        timestamps_ms=trace.timestamps,
+        exit_times_ms=exit_times,
+        source_endpoint_indexes=tuple(map(int, inputs.endpoints[positions])),
+    )
+
+
 def simulate_barrier_action_trace(
     dataset: MicrostructureDataset,
     targets: AdaptiveBarrierTargets,
@@ -379,89 +517,12 @@ def simulate_barrier_action_trace(
         ValueError: Input contracts, scenario or threshold are invalid.
     """
 
-    validate_microstructure_dataset(dataset)
-    validate_adaptive_barrier_targets(dataset, targets)
+    inputs = _prepare_barrier_inputs(dataset, targets, score)
     threshold = _finite_policy_scalar(strength_threshold_bps, "score threshold")
-    endpoints = _ordered_policy_endpoints(score.endpoint_indexes, "score")
-    side = score.side
-    strength = _finite_policy_array(score.strength_bps, "score")
-    eligible = score.eligible
-    if (
-        endpoints[-1] >= dataset.rows
-        or not isinstance(side, np.ndarray)
-        or side.dtype.kind not in "iu"
-        or side.shape != endpoints.shape
-        or strength.shape != endpoints.shape
-        or not isinstance(eligible, np.ndarray)
-        or eligible.dtype.kind != "b"
-        or eligible.shape != endpoints.shape
-        or np.any(~np.isin(side, (-1, 0, 1)))
-        or np.any(strength < 0.0)
-        or np.any(eligible != (side != 0))
-        or np.any((side == 0) != (strength == 0.0))
-        or score.profile not in _PROFILES
-        or not _only_research_claims(score)
-        or threshold < 0.0
-    ):
+    if threshold < 0.0:
         raise ValueError("adaptive action score contract is invalid")
-    positions = _target_positions(targets, endpoints)
-    long_target, short_target, long_exit, short_exit = _scenario_arrays(
-        targets, scenario
-    )
-    long_values = np.asarray(long_target[positions], dtype=np.float64)
-    short_values = np.asarray(short_target[positions], dtype=np.float64)
-    long_exits = np.asarray(long_exit[positions], dtype=np.int64)
-    short_exits = np.asarray(short_exit[positions], dtype=np.int64)
-    timestamps = dataset.decision_time_ms[endpoints]
-    decision_days = timestamps // _DAY_MS
-    long_eligible = (
-        (side == 1)
-        & eligible
-        & dataset.long_liquidity_eligible[endpoints]
-        & (long_exits // _DAY_MS == decision_days)
-    )
-    short_eligible = (
-        (side == -1)
-        & eligible
-        & dataset.short_liquidity_eligible[endpoints]
-        & (short_exits // _DAY_MS == decision_days)
-    )
-    negative = np.full(len(endpoints), -1.0, dtype=np.float64)
-    trace = _simulate_non_overlapping_trace(
-        timestamps=timestamps,
-        long_exit_times=long_exits,
-        short_exit_times=short_exits,
-        long_targets=long_values,
-        short_targets=short_values,
-        long_edge=np.where(side == 1, strength, negative),
-        short_edge=np.where(side == -1, strength, negative),
-        long_probability=np.ones(len(endpoints), dtype=np.float64),
-        short_probability=np.ones(len(endpoints), dtype=np.float64),
-        edge_threshold=threshold,
-        probability_threshold=1.0,
-        long_eligible=long_eligible,
-        short_eligible=short_eligible,
-    )
-    timestamp_to_position = {
-        int(timestamp): index for index, timestamp in enumerate(timestamps)
-    }
-    source_indexes: list[int] = []
-    exit_times: list[int] = []
-    for timestamp, executed_side in zip(trace.timestamps, trace.sides, strict=True):
-        position = timestamp_to_position[int(timestamp)]
-        source_indexes.append(int(endpoints[position]))
-        exit_times.append(
-            int(long_exits[position] if executed_side == 1 else short_exits[position])
-        )
-    return BarrierActionTrace(
-        scenario=scenario,
-        metrics=trace.metrics,
-        net_bps=trace.pnls,
-        sides=trace.sides,
-        timestamps_ms=trace.timestamps,
-        exit_times_ms=tuple(exit_times),
-        source_endpoint_indexes=tuple(source_indexes),
-    )
+    prepared = _prepare_barrier_scenario(inputs, targets, scenario)
+    return _simulate_prepared_barrier_trace(inputs, prepared, threshold)
 
 
 def _positive_day_ratio(
@@ -596,29 +657,18 @@ def select_barrier_threshold(
         or penalty < 0.0
     ):
         raise ValueError("adaptive action threshold policy is invalid")
-    empty_base = simulate_barrier_action_trace(
-        dataset,
-        targets,
-        score,
-        scenario="base",
-        strength_threshold_bps=_NO_TRADE_THRESHOLD,
-    )
-    empty_stress = simulate_barrier_action_trace(
-        dataset,
-        targets,
-        score,
-        scenario="stress",
-        strength_threshold_bps=_NO_TRADE_THRESHOLD,
-    )
+    inputs = _prepare_barrier_inputs(dataset, targets, score)
+    base = _prepare_barrier_scenario(inputs, targets, "base")
+    stress = _prepare_barrier_scenario(inputs, targets, "stress")
+    empty_base = _simulate_prepared_barrier_trace(inputs, base, _NO_TRADE_THRESHOLD)
+    empty_stress = _simulate_prepared_barrier_trace(inputs, stress, _NO_TRADE_THRESHOLD)
     barrier_trace_gate_reasons(
         empty_stress,
         expected_days=expected_days,
         gates=gates,
     )
-    active = np.asarray(score.eligible, dtype=bool) & (
-        np.asarray(score.strength_bps, dtype=np.float64) > 0.0
-    )
-    if not np.any(active):
+    active_strengths = inputs.strength[inputs.eligible]
+    if not active_strengths.size:
         return BarrierThresholdSelection(
             accepted=False,
             threshold_bps=None,
@@ -638,23 +688,10 @@ def select_barrier_threshold(
             BarrierActionTrace,
         ]
     ] = []
-    strengths = np.asarray(score.strength_bps, dtype=np.float64)
     for quantile in requested:
-        threshold = float(np.quantile(strengths[active], quantile))
-        base_trace = simulate_barrier_action_trace(
-            dataset,
-            targets,
-            score,
-            scenario="base",
-            strength_threshold_bps=threshold,
-        )
-        stress_trace = simulate_barrier_action_trace(
-            dataset,
-            targets,
-            score,
-            scenario="stress",
-            strength_threshold_bps=threshold,
-        )
+        threshold = float(np.quantile(active_strengths, quantile))
+        base_trace = _simulate_prepared_barrier_trace(inputs, base, threshold)
+        stress_trace = _simulate_prepared_barrier_trace(inputs, stress, threshold)
         reasons = barrier_trace_gate_reasons(
             stress_trace,
             expected_days=expected_days,

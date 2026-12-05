@@ -7591,3 +7591,42 @@ All 40 changed executable application lines had coverage and all
 | Prior-source regression JUnit | `266e5df4b365e3de4e3dcd6cebc61f7a0cfee60fdbc2ea985433476e847cd625` |
 | Source distribution | `43561529d7ebcbbf80072afa5420f4f65d98be53386f82dae8a7a3716acb656c` |
 | Wheel built from source distribution | `68c431c713ae31bd3983e168733356c40e8afcfefe61de4d0e499770d5f1d83e` |
+
+## Reuse prepared synthetic barrier traces across threshold selection
+
+Threshold selection validates the source dataset and adaptive
+targets once and prepares aligned common inputs and the two
+scenario-specific arrays once. Individual candidates reuse those
+arrays, unchanged simulation semantics and exact selected source
+identity. Ordered timestamp search replaces an entire population
+dictionary, and active strengths are selected once.
+
+The prior four-quantile instrumented case repeated validation and
+scenario construction ten times; the candidate records precisely
+one validation and two scenario preparations. Sparse mixed-side
+simulation retains exact ordered source identities, side-specific
+exit clocks and empty traces.
+
+The full structured output digest is identical for a disposable
+2,500-row, nine-quantile selection. Across seven local repetitions,
+median time fell from 54.231 to 36.773 ms and Python-traced peak
+allocation from 1,451,122 to 1,383,874 bytes. This is a local
+synthetic implementation measurement, not an economic result.
+
+The preceding source failed 1 of 2 selected regression cases.
+Source passed 177 of 177 selected cases without skips. Locked Python 3.11 and installed
+Python 3.14 base each passed all 120 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 50 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `37a5ed549087246853da3ffcf7f4403c1957842b88f525e055bbc8639050b8aa` |
+| Locked base JUnit | `188b991c734497869137fc981dd36f37f058feb96391c48fa67c474a81a24b07` |
+| Installed base wheel JUnit | `fbb9f1b054f594ca685b1ed04da039734a9c067d03e71f6e785f50e61b956eee` |
+| Prior-source regression JUnit | `ff74fbd93726c0c8ec6780fd50c0dc93ce626c2c8edf07f787ba8b9a50fdb274` |
+| Source distribution | `2935d225f068b4face1d75e4ca527f5aa97c374c1ce55ecdef8bc93e1cdfc47a` |
+| Wheel built from source distribution | `5b328f457ad56c74171e9236798772b5cced03ef9b03df37f99a74bf6cee44f9` |
+| Exact synthetic selection and timing comparison | `47185029b4996d276d0f13def931bc3cc59a3d3f728b0b5650d352fbb1a39b98` |

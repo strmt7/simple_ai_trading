@@ -685,3 +685,77 @@ def test_action_policy_preserves_valid_numeric_scalar_types():
         ),
     )
     assert alternative == expected
+
+
+def test_threshold_selection_reuses_one_validated_dataset_and_two_scenarios(
+    monkeypatch,
+):
+    dataset = _dataset()
+    targets = _targets(dataset)
+    score = _score(dataset)
+    requested = (0.2, 0.4, 0.6, 0.8)
+    expected = select_barrier_threshold(
+        dataset,
+        targets,
+        score,
+        quantiles=requested,
+        expected_days=(0,),
+        gates=_gates(),
+        drawdown_penalty=0.5,
+    )
+    calls = []
+    validate = policy.validate_adaptive_barrier_targets
+    scenario_arrays = policy._scenario_arrays
+
+    def counted_validation(*args):
+        calls.append("validate")
+        return validate(*args)
+
+    def counted_scenario(targets, scenario):
+        calls.append(scenario)
+        return scenario_arrays(targets, scenario)
+
+    monkeypatch.setattr(policy, "validate_adaptive_barrier_targets", counted_validation)
+    monkeypatch.setattr(policy, "_scenario_arrays", counted_scenario)
+    result = select_barrier_threshold(
+        dataset,
+        targets,
+        score,
+        quantiles=requested,
+        expected_days=(0,),
+        gates=_gates(),
+        drawdown_penalty=0.5,
+    )
+    assert result == expected
+    assert calls == ["validate", "base", "stress"]
+
+
+def test_prepared_selection_retains_exact_sparse_mixed_side_trace():
+    dataset = _dataset()
+    targets = _targets(dataset)
+    endpoints = np.array([0, 2, 3, 6, 9, 13, 18], dtype=np.int64)
+    score = ActionScoreBatch(
+        endpoint_indexes=endpoints,
+        side=np.array([1, -1, 0, 1, -1, 1, -1], dtype=np.int8),
+        strength_bps=np.array([1.0, 2.0, 0.0, 3.0, 4.0, 5.0, 6.0]),
+        eligible=np.array([True, True, False, True, True, True, True]),
+        profile="regular",
+    )
+    base = simulate_barrier_action_trace(
+        dataset, targets, score, scenario="base", strength_threshold_bps=2.0
+    )
+    assert base.source_endpoint_indexes == (2, 6, 9, 13, 18)
+    assert base.sides == (-1, 1, -1, 1, -1)
+    np.testing.assert_array_equal(
+        base.timestamps_ms, dataset.decision_time_ms[list(base.source_endpoint_indexes)]
+    )
+    stress = simulate_barrier_action_trace(
+        dataset, targets, score, scenario="stress", strength_threshold_bps=2.0
+    )
+    assert stress.source_endpoint_indexes == base.source_endpoint_indexes
+    assert stress.exit_times_ms == base.exit_times_ms
+    assert stress.net_bps != base.net_bps
+    rejected = simulate_barrier_action_trace(
+        dataset, targets, score, scenario="base", strength_threshold_bps=10.0
+    )
+    assert rejected.source_endpoint_indexes == rejected.exit_times_ms == ()

@@ -360,6 +360,11 @@ numeric values and exact nonnegative day and trade-count identities.
 Repeat integer widths, ambiguous strings, booleans and overflow.
 [Policy scalar verification](review/2026-12-02/runtime-architecture/review.md#require-typed-action-policy-scalar-and-risk-controls)
 
+Threshold selection prepares the common source and scenario arrays once.
+Repeat the instrumented validation count, exact sparse source and exit
+identity, selected result digest and disposable runtime measurements.
+[Prepared trace verification](review/2026-12-02/runtime-architecture/review.md#reuse-prepared-synthetic-barrier-traces-across-threshold-selection)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
