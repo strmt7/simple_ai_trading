@@ -80,6 +80,12 @@ class BarrierTargetBaselines:
     pooled_direct_mean_risk_units: np.ndarray
 
     def asdict(self) -> dict[str, object]:
+        """Serialize fitted training-only barrier baseline evidence.
+
+        Returns:
+            Native lists for per-symbol and pooled risk-unit and probability
+            statistics.
+        """
         return {
             field: np.asarray(value).tolist() for field, value in asdict(self).items()
         }
@@ -131,6 +137,12 @@ class BarrierCompetingRiskArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize retained fitted member and forecast evidence.
+
+        Returns:
+            Native field mapping of the training, backend and retained artifact
+            metadata.
+        """
         return asdict(self)
 
 
@@ -162,6 +174,17 @@ def _file_sha256(path: Path) -> str:
 
 
 def barrier_event_classes(dataset: BarrierPayoffDataset) -> np.ndarray:
+    """Encode exact stop, take-profit and timeout event-time classes.
+
+    Args:
+        dataset: Barrier payoff grid containing event codes and event minutes.
+
+    Returns:
+        Int64 class labels aligned to the time-by-symbol-by-side event grid.
+
+    Raises:
+        ValueError: Event shapes, codes, horizon or timeout minute are invalid.
+    """
     events = dataset.event_code
     minutes = dataset.event_minute.astype(np.int64, copy=False)
     if events.shape != minutes.shape or events.ndim != 3:
@@ -182,6 +205,18 @@ def barrier_event_classes(dataset: BarrierPayoffDataset) -> np.ndarray:
 
 
 def barrier_risk_targets(dataset: BarrierPayoffDataset) -> np.ndarray:
+    """Convert net barrier payoff to normalized stop-risk units.
+
+    Args:
+        dataset: Barrier payoff grid with net basis-point outcomes and stop
+            distances.
+
+    Returns:
+        Float32 net outcomes divided by each observation stop distance.
+
+    Raises:
+        ValueError: Derived risk-unit targets are nonfinite.
+    """
     stop = dataset.stop_bps[..., None].astype(np.float64, copy=False)
     targets = dataset.net_payoff_bps.astype(np.float64, copy=False) / stop
     if not np.isfinite(targets).all():
@@ -193,6 +228,18 @@ def fit_barrier_feature_scaler(
     temporal: MinuteTemporalDataset,
     barrier: BarrierPayoffDataset,
 ) -> RobustFeatureScaler:
+    """Fit feature normalization using the barrier training role only.
+
+    Args:
+        temporal: Aligned temporal price-flow feature observations.
+        barrier: Barrier grid providing the chronological training mask.
+
+    Returns:
+        Feature medians and scaled interquartile ranges with the frozen floor.
+
+    Raises:
+        ValueError: Fitted feature evidence is nonfinite.
+    """
     selected = temporal.features[barrier.role_masks["training"]].reshape(
         -1, temporal.features.shape[-1]
     )
@@ -209,6 +256,20 @@ def fit_barrier_target_baselines(
     event_classes: np.ndarray,
     risk_targets: np.ndarray,
 ) -> BarrierTargetBaselines:
+    """Fit barrier baseline probabilities and risk-unit outcomes on training rows.
+
+    Args:
+        dataset: Barrier payoff grid and training-role evidence.
+        event_classes: Aligned exact event-time class labels.
+        risk_targets: Aligned net payoff outcomes in stop-risk units.
+
+    Returns:
+        Per-symbol and pooled event class, timeout and payoff baseline statistics.
+
+    Raises:
+        ValueError: Required training event support or fitted statistics are
+            invalid.
+    """
     training = dataset.role_masks["training"]
     direct_mean = np.mean(risk_targets[training], axis=0, dtype=np.float64)
     stop_residual = np.empty((len(SYMBOLS), len(SIDES)), dtype=np.float64)
@@ -304,6 +365,17 @@ class BarrierEncoder(nn.Module):
         self.final_normalization = PerTimestampLayerNorm(HIDDEN_CHANNELS)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Encode causal features independently for each input sequence.
+
+        Args:
+            values: Batch-by-input-channel-by-time feature tensor.
+
+        Returns:
+            Normalized batch-by-hidden-channel-by-time representation.
+
+        Raises:
+            ValueError: Input tensor rank or channel count is invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 50 model input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -387,6 +459,18 @@ class DirectBarrierMeanTCN(_BarrierSharedTCN):
     def forward(
         self, values: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Predict event logits, timeout outputs and a direct risk-unit mean.
+
+        Args:
+            values: Batch-by-input-channel-by-time feature tensor.
+
+        Returns:
+            Event logits, timeout profit logits, timeout mean and bounded direct
+            mean tensors.
+
+        Raises:
+            ValueError: Encoder input dimensions are invalid.
+        """
         encoded, event, timeout_profit, timeout_mean = self.shared_outputs(values)
         raw_direct = self.direct_mean_head(encoded)
         direct = RISK_UNIT_OUTPUT_LIMIT * torch.tanh(
@@ -401,6 +485,17 @@ class CompetingRiskBarrierTCN(_BarrierSharedTCN):
     def forward(
         self, values: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Predict event and conditional timeout evidence.
+
+        Args:
+            values: Batch-by-input-channel-by-time feature tensor.
+
+        Returns:
+            Event logits, timeout profit logits and bounded timeout mean tensors.
+
+        Raises:
+            ValueError: Encoder input dimensions are invalid.
+        """
         _, event, timeout_profit, timeout_mean = self.shared_outputs(values)
         return event, timeout_profit, timeout_mean
 
@@ -491,6 +586,27 @@ def candidate_objective(
     execution_charge_bps: float,
     reward_risk: float,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Calculate the frozen barrier candidate training loss.
+
+    Args:
+        candidate_id: Direct or competing-risk candidate identity.
+        output: Candidate event logits, timeout outputs and optional direct payoff
+            head.
+        event_labels: Aligned exact event-time class labels.
+        risk_targets: Aligned realized net payoffs in stop-risk units.
+        stop_bps: Stop distance in basis points for each observation.
+        symbol_indices: Symbol identity for each batch sequence.
+        baselines: Training-only residual and class baseline statistics.
+        execution_charge_bps: Frozen simulated execution charge in basis points.
+        reward_risk: Frozen take-profit to stop-distance ratio.
+
+    Returns:
+        Composite scalar loss and named event, timeout and payoff loss tensors.
+
+    Raises:
+        ValueError: Candidate outputs or aligned objective dimensions are invalid.
+        KeyError: Candidate identity is unsupported.
+    """
     event_logits, timeout_profit_logits, timeout_mean = output[:3]
     timeout_mask = event_labels == TIMEOUT_CLASS
     event_loss = _event_log_loss(event_logits, event_labels)
@@ -699,6 +815,17 @@ def _preflight(
 def barrier_competing_risk_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
+    """Resolve the backend and qualify synthetic barrier model operations.
+
+    Args:
+        compute_backend: Requested compute backend identifier, or auto resolution.
+
+    Returns:
+        Resolved Torch device and synthetic operation preflight evidence.
+
+    Raises:
+        RuntimeError: Backend qualification or operation preflight fails.
+    """
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
     return device, _preflight(
@@ -707,10 +834,26 @@ def barrier_competing_risk_preflight(
 
 
 def directml_barrier_competing_risk_preflight() -> tuple[object, dict[str, object]]:
+    """Run the barrier model preflight explicitly on DirectML.
+
+    Returns:
+        Resolved DirectML device and operation evidence.
+
+    Raises:
+        RuntimeError: Requested hardware is unavailable or qualification fails.
+    """
     return barrier_competing_risk_preflight("directml")
 
 
 def cpu_barrier_competing_risk_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic barrier operation preflight explicitly on CPU.
+
+    Returns:
+        Resolved CPU device and operation evidence.
+
+    Raises:
+        RuntimeError: Backend or operation preflight fails.
+    """
     return barrier_competing_risk_preflight("cpu")
 
 
@@ -988,6 +1131,20 @@ def _event_log_loss_numpy(
 def fit_event_temperature(
     logits: np.ndarray, labels: np.ndarray
 ) -> EventTemperatureCalibration:
+    """Fit a scalar event-logit calibration temperature.
+
+    Args:
+        logits: Calibration logits with the exact event class axis last.
+        labels: Aligned observed exact event-time class indexes.
+
+    Returns:
+        Bounded fitted temperature and before/after multinomial log loss; revert any
+        worsening.
+
+    Raises:
+        ValueError: Calibration dimensions or values are invalid.
+        RuntimeError: Temperature optimization fails.
+    """
     if logits.ndim != labels.ndim + 1 or logits.shape[:-1] != labels.shape:
         raise ValueError("Round 50 event calibration shapes are invalid")
     if not np.isfinite(logits).all() or np.any(
@@ -1530,6 +1687,23 @@ def train_barrier_competing_risk_candidates(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, BarrierCompetingRiskForecastBundle], dict[str, object]]:
+    """Train both frozen barrier model candidates on the supplied research grid.
+
+    Args:
+        temporal: Aligned temporal feature observations.
+        barrier: Barrier outcome, stop-distance and chronological role evidence.
+        model_dir: Local destination for fitted member artifacts.
+        prediction_dir: Local destination for retained forecast artifacts.
+        compute_backend: Requested compute backend identifier, or auto resolution.
+        progress: Optional callback receiving named progress events and evidence.
+
+    Returns:
+        Candidate forecast bundles keyed by identity and backend preflight evidence.
+
+    Raises:
+        RuntimeError: Backend, model training or retained artifact verification
+            fails.
+    """
     device, preflight = barrier_competing_risk_preflight(compute_backend)
     if progress is not None:
         progress("round50_preflight", {"status": "complete", **preflight})

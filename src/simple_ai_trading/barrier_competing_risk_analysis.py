@@ -116,6 +116,21 @@ def candidate_diagnostics(
     barrier: BarrierPayoffDataset,
     event_classes: np.ndarray,
 ) -> dict[str, object]:
+    """Measure retained barrier predictions against exact viability outcomes.
+
+    Args:
+        bundle: Candidate member forecasts and training baseline evidence.
+        temporal: Aligned source timestamp grid.
+        barrier: Exact barrier outcomes and viability role masks.
+        event_classes: Aligned exact event-time class labels.
+
+    Returns:
+        Per-side, monthly, symbol and member stability metrics with quality-gate
+        status.
+
+    Raises:
+        ValueError: Evaluation support is empty.
+    """
     indices = bundle.global_indices
     evaluation_local = barrier.role_masks["viability"][indices]
     if not np.any(evaluation_local):
@@ -302,6 +317,14 @@ def candidate_diagnostics(
 def mechanism_ablation_gate(
     diagnostics: Mapping[str, Mapping[str, object]],
 ) -> dict[str, object]:
+    """Compare the competing-risk mechanism with the direct control.
+
+    Args:
+        diagnostics: Both candidates with side metrics and quality-gate evidence.
+
+    Returns:
+        Frozen mechanism gate status, reasons and comparative payoff metrics.
+    """
     control = diagnostics["direct_barrier_mean_tcn"]
     treatment = diagnostics["competing_risk_barrier_tcn"]
     control_sides = {row["side"]: row for row in control["sides"]}  # type: ignore[index]
@@ -346,6 +369,18 @@ def select_fixed_policy_trades(
     temporal: MinuteTemporalDataset,
     barrier: BarrierPayoffDataset,
 ) -> list[dict[str, object]]:
+    """Select frozen nonoverlapping hypothetical barrier events.
+
+    Args:
+        bundle: Candidate member forecasts and source indexes.
+        temporal: Aligned source timestamp grid.
+        barrier: Barrier outcomes, event times, role masks and frozen cost
+            specification.
+
+    Returns:
+        Selected event mappings with exact source outcome, entry/exit and
+        base/stress payoff fields.
+    """
     indices = bundle.global_indices
     evaluation_local = np.flatnonzero(barrier.role_masks["viability"][indices])
     trades: list[dict[str, object]] = []
@@ -462,6 +497,18 @@ def replay_fixed_trades(
     *,
     candidate_index: int,
 ) -> dict[str, object]:
+    """Replay the fixed hypothetical event set at base and stress costs.
+
+    Args:
+        trades: Selected event mappings with simulated payoff and exit evidence.
+        temporal: Source timestamp grid.
+        barrier: Source barrier viability role and frozen cost specification.
+        candidate_index: Stable candidate ordinal for the bootstrap seed.
+
+    Returns:
+        Research-only event ledger, daily results and scenario metrics, without
+        placing orders.
+    """
     evaluation_indices = np.flatnonzero(barrier.role_masks["viability"])
     dates = _date_grid(
         int(temporal.timestamps_ms[evaluation_indices[0]]),
@@ -549,6 +596,19 @@ def economic_gate(
     mechanism_gate_passed: bool,
     candidate_id: str,
 ) -> dict[str, object]:
+    """Apply the frozen unlevered research acceptance gate.
+
+    Args:
+        replay: Base and stress hypothetical replay metrics.
+        quality_gate_passed: Whether the candidate quality gate passed.
+        mechanism_gate_passed: Whether the competing-risk ablation gate passed.
+        candidate_id: Candidate identity determining applicable mechanism
+            requirements.
+
+    Returns:
+        Pass status and explicit failed gate reasons; no trading authority is
+        granted.
+    """
     reasons: list[str] = []
     if not quality_gate_passed:
         reasons.append("quality_gate_failed")
@@ -580,6 +640,17 @@ def economic_gate(
 def leverage_sensitivity(
     replay: Mapping[str, object], economic_gate_result: Mapping[str, object]
 ) -> dict[str, object]:
+    """Report conditional research sensitivity without a liquidation model.
+
+    Args:
+        replay: Unlevered hypothetical scenario replay containing base daily
+            returns.
+        economic_gate_result: Prior mandatory unlevered gate result.
+
+    Returns:
+        Skipped or hypothetical sensitivity results, explicitly not eligible for
+        trading authority.
+    """
     if economic_gate_result.get("passed") is not True:
         return {
             "run": False,

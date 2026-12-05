@@ -619,3 +619,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share exact fixed temporal replay source admission.** Extract one typed source admission boundary shared by the fixed action hurdle and minute mixture replays. Preserve each family horizon mapping and research calculation; validate candidates, scenarios, exact ordered event identities and finite source outcomes before timeline booking. Both families check exact booking-grid alignment. All twelve synthetic base and stress result records matched byte for byte with digest efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-fixed-temporal-replay-source-admission)
+
+**Document the barrier competing risk model and analysis interfaces.** Document 21 additional model and analysis interfaces with named arguments, tensor axes, source units, return values and applicable errors. Both modules preserve the executable AST. The maintained contract now covers 288 interfaces in 35 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-barrier-competing-risk-model-and-analysis-interfaces)

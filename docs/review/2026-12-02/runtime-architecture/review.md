@@ -10021,3 +10021,23 @@ All 66 changed executable application lines had coverage, and all
 | Source distribution | `b507abbbd92423d851942e31e682f512df8abcb0e4702cd1b9f94c478ef48be2` |
 | Wheel built from source distribution | `35fa72f106aff23a46ad2153becebf22876f91115d268263de5729adeaa02a4e` |
 | Exact synthetic replay result parity | `efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63` |
+
+## Document the barrier competing risk model and analysis interfaces
+
+Document 21 additional model and analysis interfaces with named arguments, tensor axes, source units, return values and applicable errors. Both modules preserve the executable AST. The maintained contract now covers 288 interfaces in 35 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 39 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 35 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c163c040034c698cbcddd97d53046d3ad2ac00e28069a22690105f966757f271` |
+| Locked base JUnit | `3e726d1f61955795b5ba2dcf9266e742e5d5014dfdebe12d60a42353e9357943` |
+| Installed base wheel JUnit | `ecf95423fa67ba964c213020bd28f144a29135a1ddc4ddd0efb0f1fea9822843` |
+| Prior-source regression JUnit | `f5300033a9ae7ab26d14eaecd269815eb3ca4a57c06b67f073c6405736771090` |
+| Source distribution | `aa331175cd6b5dcd9878d9acfbf5d0180c7bdde68d2a7a18158e74f90d26211c` |
+| Wheel built from source distribution | `89712957e5e4194772b5585e9e5b9a30e92e9bf8d00bab93fdb2158021ab4474` |

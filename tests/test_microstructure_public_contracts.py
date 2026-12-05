@@ -44,6 +44,8 @@ _PUBLIC_MODULES = (
     "action_hurdle_tcn_model",
     "minute_logistic_mixture_tcn_model",
     "minute_logistic_mixture_analysis",
+    "barrier_competing_risk_tcn_model",
+    "barrier_competing_risk_analysis",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 
