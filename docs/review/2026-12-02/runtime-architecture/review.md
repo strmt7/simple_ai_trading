@@ -8650,3 +8650,33 @@ All 27 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `9a7a0b48ee2a9640b5ff3ef81349deb3e93ab49d90bf5f1fbe0d56572b3c6ce4` |
 | Source distribution | `4eb65499692db7f4e34a952e5e59da54a3018dd58c15f240d0cc9a439b0575d4` |
 | Wheel built from source distribution | `e86757b158d37b42236c6a58332903334cca2916b4b9d26ad653b914ed333105` |
+
+## Reuse contiguous day partitions for signal direction metrics
+
+Directional diagnostics qualify aligned source arrays once and
+partition exact ordered decision clocks into represented UTC days.
+Each day computes the same directional statistics over its
+contiguous source slice rather than scanning the full population.
+
+Across seven repetitions with 64,000 synthetic source rows, 63,900
+retained rows and 100 UTC days, complete result digests matched.
+Median time fell from 43.447 to 29.913 ms and Python-traced
+temporary peak from 1,150,927 to 576,563 bytes. These are
+computation measurements, not investment performance.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 158 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 158 supported cases without failures, skips or errors.
+All 29 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b8bf8a867599a4e832ea582398e10a3161eea19f2811e9947d020b31284fb6ee` |
+| Locked base JUnit | `c679b9cf24c62323747e4979c030e664aa18d6a728c5441827a42217a5a9b7fc` |
+| Installed base wheel JUnit | `eb4a6d611519dde4eee0678d8aade91eb90b04a419db51c09acb7371768f1daf` |
+| Prior-source regression JUnit | `1cdc7994f8e70cf09c4654db034e13141bcc8ee1f9b04d9ec36602eb26fbb261` |
+| Source distribution | `cf2bf9d06a9119415e07e00aba58b24a3586a7a06ad780c197222dba2f554100` |
+| Wheel built from source distribution | `3139e0ad76ad4ee359b1a14bfc97de3f7a509685f2c350d252f3f29d96669156` |
+| Exact result and local cost comparison | `15c7888bcfae71aaaaa7974429edc31081c94d884353d5bd4dc5e59ff554d89a` |

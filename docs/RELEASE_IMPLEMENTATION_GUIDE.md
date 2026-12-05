@@ -551,6 +551,11 @@ Repeat equivalent normal and extreme class weights, deterministic
 permutations and the actual AUC domain.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-stable-weighted-auc-arithmetic-for-placebo-diagnostics)
 
+Use contiguous exact day partitions in direction diagnostics.
+Repeat sparse represented days, masked comparison parity, source
+clock order and empty support; retain local cost evidence.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-contiguous-day-partitions-for-signal-direction-metrics)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

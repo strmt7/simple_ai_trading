@@ -803,3 +803,43 @@ def test_placebo_auc_preserves_exact_bounded_results_for_extreme_weights(scale):
 def test_placebo_summary_requires_actual_auc_domain(observed, samples):
     with pytest.raises(ValueError, match="placebo"):
         placebo_summary(observed, samples)
+
+
+def test_daily_direction_metrics_use_exact_chronological_partitions():
+    dataset = _dataset(rows=24)
+    time = dataset.decision_time_ms + np.repeat([0, _DAY_MS, 3 * _DAY_MS], 8)
+    dataset = replace(
+        dataset,
+        decision_time_ms=time,
+        long_exit_time_ms=time + 300750,
+        short_exit_time_ms=time + 300750,
+    )
+    path = build_horizon_path(
+        dataset, np.arange(23), _zero_latency_quotes(dataset), horizon_seconds=5
+    )
+    signal = np.sign(path.delayed_midquote_return_bps)
+    signal[::4] = 0
+    signal[1] = np.nan
+    days = path.decision_time_ms // _DAY_MS
+    expected = [
+        {"utc_day": int(day), **direction_metrics(path, signal, row_mask=days == day)}
+        for day in np.unique(days)
+    ]
+    assert daily_direction_metrics(path, signal) == expected
+    assert [record["utc_day"] for record in expected] == [0, 1, 3]
+    with pytest.raises(ValueError, match="decision clocks"):
+        daily_direction_metrics(
+            replace(path, decision_time_ms=path.decision_time_ms[::-1]), signal
+        )
+    with pytest.raises(ValueError, match="direction metric evidence"):
+        daily_direction_metrics(
+            replace(path, uniqueness_weight=path.uniqueness_weight[:-1]), signal
+        )
+    empty = replace(
+        path,
+        source_indexes=path.source_indexes[:0],
+        decision_time_ms=path.decision_time_ms[:0],
+        delayed_midquote_return_bps=path.delayed_midquote_return_bps[:0],
+        uniqueness_weight=path.uniqueness_weight[:0],
+    )
+    assert daily_direction_metrics(empty, np.array([])) == []

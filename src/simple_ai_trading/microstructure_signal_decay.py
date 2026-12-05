@@ -741,35 +741,35 @@ def _signal_row_mask(
     return mask
 
 
-def direction_metrics(
-    path: HorizonPath,
-    signal: np.ndarray,
-    *,
+def _admit_direction_inputs(
+    path: HorizonPath, signal: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    values = _signal_vector(path, signal)
+    outcomes = path.delayed_midquote_return_bps
+    weights = path.uniqueness_weight
+    if any(
+        not isinstance(vector, np.ndarray)
+        or vector.shape != values.shape
+        or vector.dtype.kind not in "fiu"
+        for vector in (outcomes, weights)
+    ):
+        raise ValueError("direction metric evidence is not aligned")
+    return values, outcomes, weights
+
+
+def _direction_metrics_for_vectors(
+    values: np.ndarray,
+    outcome: np.ndarray,
+    weight: np.ndarray,
     row_mask: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Measure prespecified signal orientation against delayed midquote direction.
-
-    Args:
-        path: Exact horizon outcomes and uniqueness weight per row.
-        signal: Aligned signed signal; non-finite entries are excluded.
-        row_mask: Optional mask restricting the diagnostic population.
-
-    Returns:
-        Direction support counts, weighted and unweighted AUC and accuracy,
-        and Spearman correlation without execution claims.
-
-    Raises:
-        ValueError: Signal or selected mask does not align to the path.
-    """
-
-    values = _signal_vector(path, signal)
-    mask = np.isfinite(values) & np.isfinite(path.delayed_midquote_return_bps)
-    mask &= path.delayed_midquote_return_bps != 0.0
+    mask = np.isfinite(values) & np.isfinite(outcome)
+    mask &= outcome != 0.0
     mask = _signal_row_mask(mask, row_mask, "direction metric row mask is invalid")
     selected_signal = values[mask]
-    outcomes = path.delayed_midquote_return_bps[mask]
+    outcomes = outcome[mask]
     labels = np.asarray(outcomes > 0.0, dtype=np.int8)
-    weights = path.uniqueness_weight[mask]
+    weights = weight[mask]
     weighted_auc = weighted_roc_auc(labels, selected_signal, weights)
     unweighted_auc = weighted_roc_auc(
         labels,
@@ -802,6 +802,50 @@ def direction_metrics(
     }
 
 
+def direction_metrics(
+    path: HorizonPath,
+    signal: np.ndarray,
+    *,
+    row_mask: np.ndarray | None = None,
+) -> dict[str, object]:
+    """Measure prespecified signal orientation against delayed midquote direction.
+
+    Args:
+        path: Exact horizon outcomes and uniqueness weight per row.
+        signal: Aligned signed signal; non-finite entries are excluded.
+        row_mask: Optional mask restricting the diagnostic population.
+
+    Returns:
+        Direction support counts, weighted and unweighted AUC and accuracy,
+        and Spearman correlation without execution claims.
+
+    Raises:
+        ValueError: Signal or selected mask does not align to the path.
+    """
+
+    return _direction_metrics_for_vectors(
+        *_admit_direction_inputs(path, signal), row_mask
+    )
+
+
+def _ordered_path_day_slices(
+    path: HorizonPath,
+) -> tuple[np.ndarray, tuple[tuple[int, int], ...]]:
+    label = "signal-decay path decision clocks are invalid"
+    times = _exact_index_clock_vector(path.decision_time_ms, label)
+    if len(times) != path.rows or np.any(times[1:] <= times[:-1]):
+        raise ValueError(label)
+    if not times.size:
+        return times, ()
+    days = times // _DAY_MS
+    boundaries = np.flatnonzero(days[1:] != days[:-1]) + 1
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(times)]))
+    return times, tuple(
+        (int(first), int(end)) for first, end in zip(starts, ends, strict=True)
+    )
+
+
 def daily_direction_metrics(
     path: HorizonPath,
     signal: np.ndarray,
@@ -816,12 +860,17 @@ def daily_direction_metrics(
         Chronologically ordered daily direction records with integer UTC days.
     """
 
-    days = path.decision_time_ms // _DAY_MS
-    records: list[dict[str, object]] = []
-    for day in np.unique(days):
-        metrics = direction_metrics(path, signal, row_mask=days == day)
-        records.append({"utc_day": int(day), **metrics})
-    return records
+    values, outcomes, weights = _admit_direction_inputs(path, signal)
+    times, slices = _ordered_path_day_slices(path)
+    return [
+        {
+            "utc_day": int(times[first] // _DAY_MS),
+            **_direction_metrics_for_vectors(
+                values[first:end], outcomes[first:end], weights[first:end]
+            ),
+        }
+        for first, end in slices
+    ]
 
 
 def chronological_nonoverlapping_mask(path: HorizonPath) -> np.ndarray:
