@@ -8299,3 +8299,27 @@ All 22 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `75b3784ac0bce2b56ced5768f0fb353eddf7f338b0de89e966ea54c349dbb800` |
 | Source distribution | `86f17485319e96331766bb82564be44f8f568faa72370bf4b7d81b633ebce467` |
 | Wheel built from source distribution | `a2dbf6e9e140834c5ccb9008601f425315649bca70e9f4bee98fa88d4512ca8d` |
+
+## Share the exact prequential data contract across report and attachment
+
+The report producer and attachment verifier use one source data
+contract, including feature names, exact source identity, economic
+settings, selection clocks and the sealed terminal reservation.
+Real economics use exact numeric equality; native integer clocks,
+boolean no-order flags and source identity cannot qualify through
+coercion. The ordinary report fields remain unchanged.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 457 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 457 supported cases without failures, skips or errors.
+All 3 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `437a6da9c720389787d08650a5dc9e5f023de84703b1ea9de1ed4f88ae55a5f0` |
+| Locked base JUnit | `737230c1f904d17423fc82d0dc774bfc72776eababe5a55689a05d233f99476e` |
+| Installed base wheel JUnit | `1bdc3af806f85580c03b792b3fd39a80afd89b33c90effa9db1ade5a06a7fc97` |
+| Prior-source regression JUnit | `1ec5e8e31932e5fd17efc0c3250413e7f56e8aed31f0d0d33032d5a708a6765a` |
+| Source distribution | `7daa7a6a8d72cd6538aef4dffda4953368a4a365dc06eac8307799cfab5b7bf6` |
+| Wheel built from source distribution | `ad1cc3a1976953d705b586f9cd303944b1e4ec2895309218b5e67515041f3669` |

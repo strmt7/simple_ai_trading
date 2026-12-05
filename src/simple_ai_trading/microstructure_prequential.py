@@ -414,6 +414,35 @@ def _validate_candidate_contract(
     return source
 
 
+def _prequential_data_contract(
+    artifact: MicrostructureModelArtifact,
+    dataset: MicrostructureDataset,
+    source: Mapping[str, object],
+    protocol_sha: str,
+) -> dict[str, object]:
+    return {
+        "source_feature_build_id": source["build_id"],
+        "source_manifest_fingerprint": source["manifest_fingerprint"],
+        "feature_version": dataset.feature_version,
+        "feature_names": list(dataset.feature_names),
+        "target_mode": dataset.target_mode,
+        "taker_fee_bps": float(dataset.taker_fee_bps),
+        "additional_slippage_bps_per_side": (
+            float(dataset.additional_slippage_bps_per_side)
+        ),
+        "trigger_execution_slippage_bps": (
+            float(dataset.trigger_execution_slippage_bps)
+        ),
+        "selection_start_ms": artifact.split.selection_start_ms,
+        "terminal_start_ms": artifact.split.terminal_start_ms,
+        "terminal_holdout": "not accessed",
+        "refit_mode": "rolling_full_retrain_fixed_hyperparameters",
+        "lightgbm_leaf_only_refit_used": False,
+        "orders_allowed": False,
+        "protocol_sha256": protocol_sha,
+    }
+
+
 def _prequential_role_indexes(
     times: np.ndarray,
     available_ms: np.ndarray,
@@ -1649,27 +1678,9 @@ def evaluate_prequential_microstructure_model(
         symbol=artifact.symbol,
         risk_level=artifact.risk_level,
         config=cfg.asdict(),
-        data_contract={
-            "source_feature_build_id": source["build_id"],
-            "source_manifest_fingerprint": source["manifest_fingerprint"],
-            "feature_version": dataset.feature_version,
-            "feature_names": list(dataset.feature_names),
-            "target_mode": dataset.target_mode,
-            "taker_fee_bps": dataset.taker_fee_bps,
-            "additional_slippage_bps_per_side": (
-                dataset.additional_slippage_bps_per_side
-            ),
-            "trigger_execution_slippage_bps": (
-                dataset.trigger_execution_slippage_bps
-            ),
-            "selection_start_ms": artifact.split.selection_start_ms,
-            "terminal_start_ms": artifact.split.terminal_start_ms,
-            "terminal_holdout": "not accessed",
-            "refit_mode": "rolling_full_retrain_fixed_hyperparameters",
-            "lightgbm_leaf_only_refit_used": False,
-            "orders_allowed": False,
-            "protocol_sha256": protocol_sha,
-        },
+        data_contract=_prequential_data_contract(
+            artifact, dataset, source, protocol_sha
+        ),
         coverage={
             "planned_folds": len(all_planned),
             "executed_folds": len(plans),
@@ -1738,6 +1749,8 @@ def _assert_record_matches(
     expected: Mapping[str, object],
     *,
     label: str,
+    rel_tol: float = 1e-12,
+    abs_tol: float = 1e-9,
 ) -> None:
     if not isinstance(actual, Mapping):
         raise ValueError(f"prequential report is missing {label}")
@@ -1761,8 +1774,8 @@ def _assert_record_matches(
             if not math.isclose(
                 observed,
                 expected_value,
-                rel_tol=1e-12,
-                abs_tol=1e-9,
+                rel_tol=rel_tol,
+                abs_tol=abs_tol,
             ):
                 raise ValueError(f"prequential report {label}.{key} drifted")
         elif expected_value is None:
@@ -1868,31 +1881,13 @@ def attach_verified_prequential_evidence(
         config_payload, expected_config, label="locked promotion protocol"
     )
     protocol_sha = prequential_protocol_sha256(locked_config)
-    data_contract = payload.get("data_contract")
-    if not isinstance(data_contract, Mapping):
-        raise ValueError("prequential report is missing its data contract")
-    if (
-        data_contract.get("source_feature_build_id") != source["build_id"]
-        or data_contract.get("source_manifest_fingerprint")
-        != source["manifest_fingerprint"]
-        or data_contract.get("feature_version") != dataset.feature_version
-        or tuple(data_contract.get("feature_names") or ()) != dataset.feature_names
-        or data_contract.get("target_mode") != dataset.target_mode
-        or data_contract.get("taker_fee_bps") != dataset.taker_fee_bps
-        or data_contract.get("additional_slippage_bps_per_side")
-        != dataset.additional_slippage_bps_per_side
-        or data_contract.get("trigger_execution_slippage_bps")
-        != dataset.trigger_execution_slippage_bps
-        or data_contract.get("selection_start_ms") != artifact.split.selection_start_ms
-        or data_contract.get("terminal_start_ms") != artifact.split.terminal_start_ms
-        or data_contract.get("terminal_holdout") != "not accessed"
-        or data_contract.get("refit_mode")
-        != "rolling_full_retrain_fixed_hyperparameters"
-        or data_contract.get("lightgbm_leaf_only_refit_used") is not False
-        or data_contract.get("orders_allowed") is not False
-        or data_contract.get("protocol_sha256") != protocol_sha
-    ):
-        raise ValueError("prequential report data contract drifted from the candidate")
+    _assert_record_matches(
+        payload.get("data_contract"),
+        _prequential_data_contract(artifact, dataset, source, protocol_sha),
+        label="data contract",
+        rel_tol=0.0,
+        abs_tol=0.0,
+    )
 
     available_ms = np.maximum(dataset.long_exit_time_ms, dataset.short_exit_time_ms) + int(
         dataset.trade_feature_embargo_ms

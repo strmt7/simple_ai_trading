@@ -779,6 +779,10 @@ Retained prequential configuration, complete coverage and fold
 identities require native typed scalar comparisons. Repeat exact
 record, missing key and finite real metric admission.
 
+Use the same prequential source-data contract in report creation
+and verification. Repeat typed split clocks, exact real economics,
+feature identities and no-order flags.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

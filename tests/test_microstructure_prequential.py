@@ -547,6 +547,21 @@ def test_prequential_evaluation_persists_truthful_no_order_evidence(
                 chart_path=chart,
             )
     for section, key, edit, label in (
+        ("data_contract", "selection_start_ms", float, "data contract"),
+        ("data_contract", "terminal_start_ms", float, "data contract"),
+        (
+            "data_contract",
+            "taker_fee_bps",
+            lambda value: np.nextafter(value, np.inf),
+            "data contract",
+        ),
+        ("data_contract", "orders_allowed", lambda _: 0, "data contract"),
+        (
+            "data_contract",
+            "feature_names",
+            lambda value: ",".join(value),
+            "data contract",
+        ),
         ("config", "training_window_days", float, "locked promotion protocol"),
         ("config", "max_folds", lambda _: False, "locked promotion protocol"),
         ("coverage", "evaluated_rows", float, "coverage"),
