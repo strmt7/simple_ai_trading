@@ -9323,3 +9323,27 @@ All 9 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `9d48023b761265cbf6d633dd0193749b4fe18ec445707a017344a5c1905585e7` |
 | Source distribution | `7fcf5ef23bea533c99db6e7ffb6d70bd1060c4b782a3b348fc459be52284fb49` |
 | Wheel built from source distribution | `85c5e90adbc0672e2e148d97f021443acf1bf1c1aa6eefde852267dc992a1d4d` |
+
+## Admit exact LightGBM role endpoints and sample weights
+
+The shared LightGBM role boundary requires actual ordered unmasked integer indexes
+in range and at least the declared support. Weights are aligned actual real unmasked
+arrays and remain strictly positive and finite in float32. Omitted weights retain unit
+values. The same contract serves the outcome, shared-action, selective-action,
+three-action and direction-screen model entry points.
+
+The prior source failed 14 of 26 selected regressions. Source passed
+all 165 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 116 supported cases without failures, skips or errors.
+All 12 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ec75f7ff1a9235b17aa1523ef06a34f2fdbe52ed57776990d5d3753f81c44f48` |
+| Locked base JUnit | `8a0e17a29cbabaf0703e2b3326f61620aa541844015be6b788d0a1fdf46b8588` |
+| Installed base wheel JUnit | `631bccfb79b141d9a80b031cde7fadc6dce4b1eef4189921676de0b4ed184a8d` |
+| Prior-source regression JUnit | `a449c35f198f0dc42e8020a7a3c1845d611f88290dd38c3ab2f5bdd6d87079b4` |
+| Source distribution | `b3f3e4f0dd2ae528e6a173ca235c24a1601562ae89336de0cf18ff6ab08229e5` |
+| Wheel built from source distribution | `b5649e4f5177bf8a98da29361765034141f5c131b78f7acddbc9f937afcbb986` |

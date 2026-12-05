@@ -6,6 +6,10 @@ import numpy as np
 import pytest
 
 from simple_ai_trading.microstructure_direction_screen import DirectionScreenPrediction
+from simple_ai_trading.microstructure_outcome_lightgbm import (
+    _validate_indexes,
+    _validate_weights,
+)
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
     SharedActionPredictionBatch,
     ensemble_shared_action_predictions,
@@ -315,3 +319,71 @@ def test_direction_prediction_preserves_exact_probability_relations_and_rejects_
                 long_superiority_probability=np.zeros(3),
                 short_superiority_probability=np.zeros(3),
             )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [0, 2],
+        np.array([0.0, 2.0]),
+        np.array([False, True]),
+        np.array(["0", "2"]),
+        np.array([0, 2], dtype=object),
+        np.array([0, 2**63], dtype=np.uint64),
+        np.array([-1, 2]),
+        np.array([2, 2]),
+        np.array([2, 1]),
+        np.array([0, 5]),
+        np.array([0]),
+        np.array([]),
+        np.array([[0, 2]]),
+        np.ma.array([0, 2], mask=[True, False]),
+    ],
+)
+def test_lightgbm_shared_role_endpoints_require_exact_integer_evidence(value):
+    with pytest.raises(ValueError, match="role endpoints"):
+        _validate_indexes(value, rows=5, label="role", minimum_rows=2)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [1.0, 2.0],
+        np.array([True, True]),
+        np.array(["1", "2"]),
+        np.array([1.0, 2.0], dtype=object),
+        np.array([1.0]),
+        np.array([[1.0, 2.0]]),
+        np.array([1.0, np.inf]),
+        np.array([1.0, -1.0]),
+        np.array([1.0, 1e100]),
+        np.array([1.0, 1e-100]),
+        np.ma.array([1.0, 2.0], mask=[False, True]),
+    ],
+)
+def test_lightgbm_shared_role_weights_require_positive_representable_real_evidence(
+    value,
+):
+    with np.errstate(all="raise"):
+        with pytest.raises(ValueError, match="role sample weights"):
+            _validate_weights(value, rows=2, label="role")
+
+
+def test_lightgbm_shared_role_vectors_preserve_exact_supported_inputs():
+    indexes = np.array([0, 2, 4], dtype=np.uint32)
+    np.testing.assert_array_equal(
+        _validate_indexes(indexes, rows=5, label="role", minimum_rows=2), indexes
+    )
+    weights = np.array([1.0, 2.0, 0.5], dtype=np.float32)
+    assert _validate_weights(weights, rows=3, label="role") is weights
+    np.testing.assert_array_equal(
+        _validate_weights(np.ma.array(weights, mask=False), rows=3, label="role"),
+        weights,
+    )
+    np.testing.assert_array_equal(
+        _validate_weights(None, rows=3, label="role"), np.ones(3, dtype=np.float32)
+    )
+    with pytest.raises(ValueError, match="role endpoints"):
+        _validate_indexes(
+            np.array([], dtype=np.int64), rows=5, label="role", minimum_rows=0
+        )

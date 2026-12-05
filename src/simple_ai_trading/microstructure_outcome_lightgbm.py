@@ -17,6 +17,7 @@ from .lightgbm_backend import (
     lightgbm_backend_parameters,
 )
 from .microstructure_action_architecture import ActionValuePredictionBatch
+from .microstructure_architecture import _exact_index_clock_vector
 from .microstructure_barriers import (
     ADAPTIVE_BARRIER_TARGET_MODE,
     AdaptiveBarrierSpec,
@@ -25,6 +26,7 @@ from .microstructure_barriers import (
 )
 from .microstructure_features import (
     MicrostructureDataset,
+    _has_masked_cells,
     microstructure_feature_names,
     validate_microstructure_dataset,
 )
@@ -198,15 +200,15 @@ def _validate_indexes(
     label: str,
     minimum_rows: int,
 ) -> np.ndarray:
-    values = np.asarray(indexes, dtype=np.int64)
+    message = f"LightGBM hurdle {label} endpoints are invalid"
+    values = _exact_index_clock_vector(indexes, message)
     if (
-        values.ndim != 1
-        or len(values) < minimum_rows
-        or values[0] < 0
+        len(values) < minimum_rows
+        or not values.size
         or values[-1] >= rows
-        or np.any(np.diff(values) <= 0)
+        or np.any(values[1:] <= values[:-1])
     ):
-        raise ValueError(f"LightGBM hurdle {label} endpoints are invalid")
+        raise ValueError(message)
     return values
 
 
@@ -216,17 +218,20 @@ def _validate_weights(
     rows: int,
     label: str,
 ) -> np.ndarray:
-    values = (
-        np.ones(rows, dtype=np.float32)
-        if weights is None
-        else np.asarray(weights, dtype=np.float32)
-    )
+    if weights is None:
+        return np.ones(rows, dtype=np.float32)
+    message = f"LightGBM hurdle {label} sample weights are invalid"
     if (
-        values.shape != (rows,)
-        or not np.all(np.isfinite(values))
-        or np.any(values <= 0.0)
+        not isinstance(weights, np.ndarray)
+        or weights.shape != (rows,)
+        or weights.dtype.kind not in "fiu"
+        or _has_masked_cells(weights)
     ):
-        raise ValueError(f"LightGBM hurdle {label} sample weights are invalid")
+        raise ValueError(message)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        values = np.asarray(weights, dtype=np.float32)
+    if not np.all(np.isfinite(values)) or np.any(values <= 0.0):
+        raise ValueError(message)
     return values
 
 

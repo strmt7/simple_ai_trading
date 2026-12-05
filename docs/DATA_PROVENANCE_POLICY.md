@@ -860,6 +860,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind exact direction screen prediction evidence.** Direction-screen predictions require nonempty ordered exact endpoint identities, actual finite real unmasked vectors and integer side evidence. The conditional probability, signed score and selected side must match the two raw probabilities. Authority and claim flags must be explicitly false. Aligned CPU predictions retain the original probability calculation and mirrored orientation.
 
+**Admit exact LightGBM role endpoints and sample weights.** The shared LightGBM role boundary requires actual ordered unmasked integer indexes in range and at least the declared support. Weights are aligned actual real unmasked arrays and remain strictly positive and finite in float32. Omitted weights retain unit values. The same contract serves the outcome, shared-action, selective-action, three-action and direction-screen model entry points.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -532,3 +532,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind exact direction screen prediction evidence.** Direction-screen predictions require nonempty ordered exact endpoint identities, actual finite real unmasked vectors and integer side evidence. The conditional probability, signed score and selected side must match the two raw probabilities. Authority and claim flags must be explicitly false. Aligned CPU predictions retain the original probability calculation and mirrored orientation.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-direction-screen-prediction-evidence)
+
+**Admit exact LightGBM role endpoints and sample weights.** The shared LightGBM role boundary requires actual ordered unmasked integer indexes in range and at least the declared support. Weights are aligned actual real unmasked arrays and remain strictly positive and finite in float32. Omitted weights retain unit values. The same contract serves the outcome, shared-action, selective-action, three-action and direction-screen model entry points.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-lightgbm-role-endpoints-and-sample-weights)

@@ -854,3 +854,18 @@ underlying array can expose numeric payloads of missing cells. Detect actual
 masked entries before converting to ordinary arrays, and distinguish explicit
 row eligibility evidence from missing numeric evidence.
 [NumPy masked array guide](https://numpy.org/doc/stable/reference/maskedarray.generic.html)
+
+## LightGBM role and calibration boundaries, reviewed 2026-12-05
+
+The current LightGBM Dataset API describes labels and sample weights as
+separate aligned evidence. This project's stricter event contract admits
+only positive finite weights that remain positive and representable at
+the actual float32 training boundary. The current scikit-learn
+calibration documentation also distinguishes the classifier's fitting
+population from its calibration population. Preserve the chronological
+training, purged early-stop and calibration roles in the existing
+frozen model contracts; these admission checks are not a claim about
+economic or GPU performance.
+
+[LightGBM Dataset API](https://lightgbm.readthedocs.io/en/latest/pythonapi/lightgbm.Dataset.html)
+· [scikit-learn calibration](https://scikit-learn.org/stable/modules/calibration.html)
