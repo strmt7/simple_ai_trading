@@ -147,7 +147,35 @@ def run_tape_depth_screening_study(
     plan_only: bool = False,
     progress: StudyProgress | None = None,
 ) -> dict[str, object]:
-    """Run every design candidate without accessing the confirmation suffix."""
+    """Run every design candidate without accessing the confirmation suffix.
+
+    Args:
+        warehouse: Local verified warehouse used by the tape/depth evaluation.
+        symbols: Unique supported market symbols.
+        design_path: Registered candidate experiment design JSON.
+        output_dir: Directory for local candidate plans and screening reports.
+        training_window_days: Rolling training window in calendar days.
+        tuning_window_days: Early-stopping window in calendar days.
+        calibration_window_days: Calibration window in calendar days.
+        evaluation_window_days: Screening evaluation window in calendar days.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        maximum_rows: Per-fold dataset row budget.
+        maximum_cached_rows: Prefetched dataset row budget.
+        dataset_cache: Enable source-bound local cache reuse.
+        max_folds: Registered screening fold count of 4, 6, 8 or 10.
+        compute_backend: Requested compute backend.
+        minimum_segment_rows: Minimum retained rows per purged role.
+        resume: Reuse only verified retained candidate evidence.
+        plan_only: Persist the candidate plan without fitting models.
+        progress: Optional study progress callback.
+
+    Returns:
+        Source-bound screening study plan or report, with the confirmation
+        suffix untouched and no trading authority.
+
+    Raises:
+        ValueError: Design, symbols, controls or retained candidate evidence differs.
+    """
 
     normalized_symbols = tuple(str(symbol).strip().upper() for symbol in symbols)
     if not normalized_symbols or len(set(normalized_symbols)) != len(normalized_symbols):

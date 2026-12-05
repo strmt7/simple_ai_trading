@@ -117,6 +117,13 @@ class TapeDepthExecutionReport:
     created_at: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize local historical quote-reconstruction evidence.
+
+        Returns:
+            JSON-compatible research report including assumptions, source identity,
+            simulated outcome counts and diagnostics.
+        """
+
         payload = asdict(self)
         payload["rejection_reasons"] = list(self.rejection_reasons)
         return payload
@@ -135,7 +142,19 @@ def load_tape_depth_execution_confirmation_design(
     *,
     availability_path: str | Path,
 ) -> tuple[dict[str, object], str]:
-    """Load a precommitted execution design and reject any post-hoc mutation."""
+    """Load a precommitted execution design and reject any post-hoc mutation.
+
+    Args:
+        path: Local frozen execution-confirmation design JSON.
+        availability_path: Original source availability evidence JSON bound by the design.
+
+    Returns:
+        Verified design mapping and lowercase SHA-256 digest of the exact design file.
+
+    Raises:
+        ValueError: Design, source availability or frozen identity differs.
+        OSError: The required local evidence cannot be read.
+    """
 
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -216,7 +235,21 @@ def evaluate_tape_depth_taker_execution(
     predictions: TapeDepthPredictionBatch,
     assumptions: TapeDepthExecutionAssumptions | None = None,
 ) -> tuple[TapeDepthExecutionReport, tuple[TapeDepthExecutionRow, ...]]:
-    """Replay selected forecasts against causally available 100 ms best quotes."""
+    """Replay selected forecasts against causally available 100 ms best quotes.
+
+    Args:
+        warehouse: Local verified historical best-quote warehouse.
+        symbol: Supported market symbol.
+        predictions: Fixed evaluated forecast batch and calibrated signal policy.
+        assumptions: Optional registered simulated quote, latency and cost assumptions.
+
+    Returns:
+        Research-only quote reconstruction report and ordered simulated row records;
+        no real order submission or trading authority is implied.
+
+    Raises:
+        ValueError: Forecasts, assumptions, source coverage or quote evidence is invalid.
+    """
 
     normalized_symbol = normalize_symbol(symbol)
     if not is_supported_major_symbol(normalized_symbol):

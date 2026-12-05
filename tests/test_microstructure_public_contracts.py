@@ -78,6 +78,11 @@ _PUBLIC_MODULES = (
     "price_discovery_model",
     "price_discovery_dataset",
     "price_discovery_spec",
+    "tape_depth_prequential",
+    "tape_depth_comparison",
+    "tape_depth_execution",
+    "tape_depth_execution_confirmation",
+    "tape_depth_study",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

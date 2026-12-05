@@ -62,6 +62,13 @@ class TapeDepthFoldPlan:
     estimated_evaluation_rows: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize an exact chronological fold plan.
+
+        Returns:
+            JSON-compatible symbol, fold index, UTC millisecond boundaries and
+            estimated dataset and evaluation row counts.
+        """
+
         return asdict(self)
 
 
@@ -89,6 +96,13 @@ class TapeDepthSymbolPlan:
     plan_fingerprint: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the symbol coverage and ordered fold plan.
+
+        Returns:
+            JSON-compatible source bounds, registered controls, fold list and
+            coverage and plan fingerprints.
+        """
+
         payload = asdict(self)
         payload["folds"] = [fold.asdict() for fold in self.folds]
         return payload
@@ -136,7 +150,30 @@ def plan_tape_depth_folds(
     fold_start: int = 0,
     max_folds: int = 0,
 ) -> TapeDepthSymbolPlan:
-    """Plan non-overlapping calendar evaluation folds over exact source coverage."""
+    """Plan non-overlapping calendar evaluation folds over exact source coverage.
+
+    Args:
+        symbol: Supported market symbol.
+        source_first_second_ms: First available one-second trade timestamp in UTC milliseconds.
+        source_last_second_ms: Last available one-second trade timestamp in UTC milliseconds.
+        training_window_days: Rolling training window length in calendar days.
+        tuning_window_days: Early-stopping window length in calendar days.
+        calibration_window_days: Calibration window length in calendar days.
+        evaluation_window_days: Untouched evaluation window length in calendar days.
+        horizon_seconds: Gross-return label horizon in seconds.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds, a divisor of 60.
+        maximum_rows: Maximum admitted rows per fold.
+        fold_start: Zero-based index of the first requested fold.
+        max_folds: Maximum number of requested folds, or zero for all remaining.
+
+    Returns:
+        Immutable source-bound symbol plan with ordered fold boundaries,
+        estimated populations and fingerprints.
+
+    Raises:
+        ValueError: Symbol, controls, source coverage or fold budget is invalid.
+    """
 
     normalized = normalize_symbol(symbol)
     if not is_supported_major_symbol(normalized):
@@ -270,6 +307,20 @@ def plan_tape_depth_warehouse(
     symbols: Sequence[str],
     **options: object,
 ) -> tuple[TapeDepthSymbolPlan, ...]:
+    """Build a fold plan for each available symbol in the local warehouse.
+
+    Args:
+        warehouse: Local microstructure warehouse containing one-second trade data.
+        symbols: Requested supported market symbols in output order.
+        **options: Additional registered controls accepted by plan_tape_depth_folds.
+
+    Returns:
+        Ordered tuple of symbol plans, each containing at least one complete fold.
+
+    Raises:
+        ValueError: Source coverage or requested fold controls are invalid.
+    """
+
     plans: list[TapeDepthSymbolPlan] = []
     for raw_symbol in symbols:
         symbol = normalize_symbol(raw_symbol)
@@ -342,6 +393,31 @@ def evaluate_tape_depth_fold(
     prefetched_dataset: TapeDepthForecastDataset | None = None,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> TapeDepthFoldEvaluation:
+    """Fit one planned research fold and reproduce its exact evaluation batch.
+
+    Args:
+        warehouse: Local verified trade and depth warehouse.
+        plan: Immutable source-bound fold plan with UTC role boundaries.
+        horizon_seconds: Gross-return target horizon in seconds.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision spacing in seconds.
+        maximum_depth_age_ms: Maximum depth snapshot age in milliseconds.
+        maximum_rows: Maximum permitted dataset rows.
+        risk_level: Registered calibration policy level.
+        model_profile: Registered forecast model profile.
+        feature_set: Registered causal feature ablation.
+        compute_backend: Requested compute backend.
+        minimum_segment_rows: Minimum retained rows after chronological purging.
+        prefetched_dataset: Optional larger dataset matching the exact source and controls.
+        progress: Optional callback receiving phase, completed steps and total steps.
+
+    Returns:
+        Fold plan, serialized research artifact and aligned held-forward predictions.
+
+    Raises:
+        ValueError: Source, dataset, model or reproduced fold population differs.
+    """
+
     if prefetched_dataset is None:
         dataset = build_tape_depth_forecast_dataset(
             warehouse,
@@ -428,7 +504,19 @@ def write_tape_depth_predictions(
     batch: TapeDepthPredictionBatch,
     path: str | Path,
 ) -> str:
-    """Atomically write every fold prediction as deterministic gzip CSV."""
+    """Atomically write every fold prediction as deterministic gzip CSV.
+
+    Args:
+        batch: Aligned evaluated prediction batch and retained calibration policy.
+        path: Destination compressed prediction table.
+
+    Returns:
+        Lowercase SHA-256 digest of the exact persisted compressed file.
+
+    Raises:
+        ValueError: Prediction vectors, chronology or policy are invalid.
+        OSError: The destination cannot be written.
+    """
 
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -535,7 +623,19 @@ def write_tape_depth_predictions(
 
 
 def read_tape_depth_predictions(path: str | Path) -> TapeDepthPredictionBatch:
-    """Load and validate a deterministic fold prediction table for resume."""
+    """Load and validate a deterministic fold prediction table for resume.
+
+    Args:
+        path: Local compressed fold prediction table.
+
+    Returns:
+        Reconstructed aligned clocks, observations, forecasts and fixed calibration
+        policy as a tape/depth prediction batch.
+
+    Raises:
+        ValueError: Table fields, row types, chronology or policy are invalid.
+        OSError: The compressed file cannot be read.
+    """
 
     expected_fields = (
         "decision_time_ms",
@@ -751,7 +851,16 @@ def verify_tape_depth_prequential_report(
     report_path: str | Path,
     report: dict[str, object],
 ) -> None:
-    """Recompute every fold binding from serialized row-level evidence."""
+    """Recompute every fold binding from serialized row-level evidence.
+
+    Args:
+        report_path: Local prequential report location used to resolve retained evidence.
+        report: Candidate source-bound prequential report mapping.
+
+    Raises:
+        ValueError: Schema, fold identities, source, predictions or derived metrics differ.
+        OSError: Required local evidence cannot be read.
+    """
 
     if report.get("schema_version") != TAPE_DEPTH_PREQUENTIAL_REPORT_VERSION:
         raise ValueError("tape/depth report schema is unsupported")
@@ -951,7 +1060,19 @@ def render_tape_depth_prequential_svg(
     folds: Sequence[dict[str, object]],
     path: str | Path,
 ) -> str:
-    """Render truthful time-based forecast diagnostics from the fold table."""
+    """Render truthful time-based forecast diagnostics from the fold table.
+
+    Args:
+        folds: Ordered prequential fold report mappings containing UTC and metric evidence.
+        path: Destination local SVG chart file.
+
+    Returns:
+        Lowercase SHA-256 digest of the persisted SVG bytes.
+
+    Raises:
+        ValueError: Report evidence needed for rendering is invalid.
+        OSError: The chart cannot be written.
+    """
 
     if not folds:
         raise ValueError("cannot chart an empty tape/depth fold table")
@@ -1105,7 +1226,45 @@ def run_tape_depth_prequential(
     resume: bool = False,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> dict[str, object]:
-    """Run or plan full rolling evidence without creating trading authority."""
+    """Run or plan full rolling evidence without creating trading authority.
+
+    Args:
+        warehouse: Local verified microstructure warehouse.
+        symbols: Ordered supported market symbols.
+        output_dir: Directory for local plans, artifacts, predictions and reports.
+        training_window_days: Rolling training duration in calendar days.
+        tuning_window_days: Early-stopping duration in calendar days.
+        calibration_window_days: Calibration duration in calendar days.
+        evaluation_window_days: Held-forward evaluation duration in calendar days.
+        horizon_seconds: Optional gross-return horizon in seconds; confirmation uses
+            the frozen winner when omitted.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Optional decision spacing in seconds; confirmation
+            uses the frozen winner when omitted.
+        maximum_depth_age_ms: Optional depth age limit in milliseconds.
+        maximum_rows: Per-fold dataset row budget.
+        maximum_cached_rows: Maximum prefetched dataset row budget.
+        dataset_cache: Enable local source-bound feature cache reuse.
+        study_stage: Development, screening or locked confirmation.
+        max_folds: Maximum requested folds, or zero for all; screening requires a
+            registered screening count and confirmation uses only the lock.
+        risk_level: Registered calibration policy level.
+        model_profile: Optional model profile; confirmation uses the frozen winner.
+        feature_set: Optional causal feature ablation; confirmation uses the frozen winner.
+        compute_backend: Requested compute backend.
+        minimum_segment_rows: Minimum retained rows per purged role.
+        selection_lock: Verified screening selection file for confirmation only.
+        plan_only: Write the plan without fitting models.
+        resume: Reuse only verified existing local fold evidence.
+        progress: Optional callback receiving phase, completed steps and total steps.
+
+    Returns:
+        Local source-bound plan or complete rolling forecast evidence report,
+        without trading or execution authority.
+
+    Raises:
+        ValueError: Requested study, source coverage, selection or retained evidence differs.
+    """
 
     stage = str(study_stage).strip().lower()
     if stage not in {"development", "screening", "confirmation"}:

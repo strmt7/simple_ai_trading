@@ -317,7 +317,20 @@ def aggregate_tape_depth_execution_confirmation(
     design_sha256: str,
     period_reports: Sequence[Mapping[str, object]],
 ) -> dict[str, object]:
-    """Apply only the precommitted acceptance gates to complete period reports."""
+    """Apply only the precommitted acceptance gates to complete period reports.
+
+    Args:
+        design: Frozen execution-confirmation design and its acceptance rules.
+        design_sha256: Exact persisted design file identity.
+        period_reports: Complete period report mappings in frozen period order.
+
+    Returns:
+        Non-authoritative combined acceptance report with fixed period, count
+        and simulated net-return evidence.
+
+    Raises:
+        ValueError: Report population, design binding or period evidence differs.
+    """
 
     periods = [str(value) for value in design["confirmation_periods"]]  # type: ignore[index]
     acceptance = dict(design["acceptance"])  # type: ignore[arg-type]
@@ -520,7 +533,22 @@ def run_tape_depth_execution_confirmation(
     resume: bool = False,
     progress: _Progress | None = None,
 ) -> dict[str, object]:
-    """Run or resume every frozen period without overwriting observed outcomes."""
+    """Run or resume every frozen period without overwriting observed outcomes.
+
+    Args:
+        warehouse: Local verified historical trade and quote warehouse.
+        design_path: Frozen execution-confirmation design JSON.
+        availability_path: Original source availability evidence JSON.
+        output_dir: Directory for local period artifacts and combined report.
+        resume: Reuse only verified existing complete period evidence.
+        progress: Optional structured progress callback.
+
+    Returns:
+        Non-authoritative execution-confirmation report across all frozen periods.
+
+    Raises:
+        ValueError: Design, source or retained period evidence is invalid.
+    """
 
     design_file = Path(design_path).resolve()
     availability_file = Path(availability_path).resolve()

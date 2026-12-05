@@ -95,6 +95,13 @@ class TrialKey:
 
     @property
     def label(self) -> str:
+        """Render the registered trial identity for human-readable diagnostics.
+
+        Returns:
+            Label combining horizon seconds, cadence seconds, depth age milliseconds,
+            model profile and feature set.
+        """
+
         return (
             f"h{self.horizon_seconds}-c{self.decision_cadence_seconds}-"
             f"d{self.maximum_depth_age_ms}/{self.model_profile}/{self.feature_set}"
@@ -102,6 +109,12 @@ class TrialKey:
 
     @property
     def dataset_key(self) -> tuple[int, int, int]:
+        """Expose the exact shared dataset-control identity.
+
+        Returns:
+            Tuple of horizon seconds, decision cadence seconds and depth age milliseconds.
+        """
+
         return (
             self.horizon_seconds,
             self.decision_cadence_seconds,
@@ -109,6 +122,12 @@ class TrialKey:
         )
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the fixed candidate configuration.
+
+        Returns:
+            JSON-compatible horizon, cadence, depth age, profile and feature set fields.
+        """
+
         return {
             "horizon_seconds": self.horizon_seconds,
             "decision_cadence_seconds": self.decision_cadence_seconds,
@@ -119,6 +138,12 @@ class TrialKey:
 
     @property
     def complexity(self) -> int:
+        """Count the registered relative complexity of a trial.
+
+        Returns:
+            Sum of the model-profile and feature-set complexity scores.
+        """
+
         return _PROFILE_COMPLEXITY[self.model_profile] + _FEATURE_COMPLEXITY[
             self.feature_set
         ]
@@ -637,7 +662,19 @@ def select_tape_depth_screening_reports(
     *,
     experiment_design: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """Freeze one winner from reports that contain screening folds only."""
+    """Freeze one winner from reports that contain screening folds only.
+
+    Args:
+        reports: Verified screening-only reports for the fixed candidate population.
+        experiment_design: Optional registered candidate design binding the comparison.
+
+    Returns:
+        Non-authoritative selection payload binding one candidate, screening
+        evidence and the untouched confirmation suffix.
+
+    Raises:
+        ValueError: Candidate population, screening folds, metrics or design differ.
+    """
 
     if not reports:
         raise ValueError("at least one tape/depth screening report is required")
@@ -948,7 +985,16 @@ def validate_tape_depth_confirmation_request(
     config: Mapping[str, object],
     plans: Sequence[object],
 ) -> None:
-    """Reject a confirmation run unless its plan is the untouched frozen suffix."""
+    """Reject a confirmation run unless its plan is the untouched frozen suffix.
+
+    Args:
+        selection: Verified frozen screening selection mapping.
+        config: Requested confirmation configuration.
+        plans: Ordered symbol plans for the requested confirmation folds.
+
+    Raises:
+        ValueError: Configuration or held-forward fold identities differ from the lock.
+    """
 
     _validate_selection_payload(selection)
     if (
@@ -995,7 +1041,19 @@ def confirm_tape_depth_report(
     *,
     selection_lock_sha256: str,
 ) -> dict[str, object]:
-    """Evaluate exactly one frozen winner on its untouched terminal folds."""
+    """Evaluate exactly one frozen winner on its untouched terminal folds.
+
+    Args:
+        selection: Verified screening selection mapping.
+        report: Complete candidate confirmation report.
+        selection_lock_sha256: Exact persisted selection lock identity.
+
+    Returns:
+        Non-authoritative confirmation outcome with fixed gate and population evidence.
+
+    Raises:
+        ValueError: Selection, source, report, lock or confirmation population differs.
+    """
 
     _validate_selection_payload(selection)
     if not _is_sha256(selection_lock_sha256):
@@ -1085,6 +1143,21 @@ def load_and_select_tape_depth_reports(
     output: str | Path,
     design_path: str | Path | None = None,
 ) -> dict[str, object]:
+    """Verify saved screening reports and atomically persist their selection lock.
+
+    Args:
+        paths: Local screening report files for the comparison.
+        output: Destination selection JSON, distinct from inputs.
+        design_path: Optional registered experiment design JSON.
+
+    Returns:
+        Recomputed selection with exact source report and design file hashes.
+
+    Raises:
+        ValueError: Report or design evidence differs or output overlaps an input.
+        OSError: Required files cannot be read or written.
+    """
+
     if not paths:
         raise ValueError("at least one screening report path is required")
     destination = Path(output).resolve()
@@ -1126,6 +1199,19 @@ def load_and_select_tape_depth_reports(
 def load_verified_tape_depth_selection(
     path: str | Path,
 ) -> tuple[dict[str, object], str]:
+    """Recompute a persisted selection from all of its original screening evidence.
+
+    Args:
+        path: Local selection lock JSON.
+
+    Returns:
+        Verified selection mapping and lowercase SHA-256 digest of the exact file.
+
+    Raises:
+        ValueError: Selection, source report hashes or recomputed comparison differs.
+        OSError: Required local source evidence cannot be read.
+    """
+
     selection_path = Path(path).resolve()
     selection, raw = _read_json_object(selection_path, "selection lock")
     _validate_selection_payload(selection)
@@ -1185,6 +1271,21 @@ def load_and_confirm_tape_depth_report(
     report_path: str | Path,
     output: str | Path,
 ) -> dict[str, object]:
+    """Verify a locked winner and confirmation report, then persist the outcome.
+
+    Args:
+        selection_path: Local verified selection lock.
+        report_path: Local complete confirmation report.
+        output: Destination confirmation JSON, distinct from inputs.
+
+    Returns:
+        Non-authoritative confirmation report with exact selection and report hashes.
+
+    Raises:
+        ValueError: Input identities, frozen gates or output path differ.
+        OSError: Required files cannot be read or written.
+    """
+
     destination = Path(output).resolve()
     resolved_selection = Path(selection_path).resolve()
     resolved_report = Path(report_path).resolve()
