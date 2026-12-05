@@ -556,6 +556,11 @@ Repeat sparse represented days, masked comparison parity, source
 clock order and empty support; retain local cost evidence.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-contiguous-day-partitions-for-signal-direction-metrics)
 
+Use ordered non-overlap boundary searches and separated day slices.
+Repeat exact mask parity for dense, sparse and very wide horizons,
+and retain source-bound local cost evidence.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#search-exact-chronological-nonoverlap-event-boundaries)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

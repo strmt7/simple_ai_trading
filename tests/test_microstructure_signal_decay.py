@@ -843,3 +843,39 @@ def test_daily_direction_metrics_use_exact_chronological_partitions():
         uniqueness_weight=path.uniqueness_weight[:0],
     )
     assert daily_direction_metrics(empty, np.array([])) == []
+
+
+@pytest.mark.parametrize("horizon", [1, 5, 10, 17, 1000, 2**62])
+def test_nonoverlap_uses_exact_ordered_day_and_next_event_boundaries(horizon):
+    dataset = _dataset(rows=30)
+    times = dataset.decision_time_ms + np.repeat([0, _DAY_MS, 3 * _DAY_MS], 10)
+    dataset = replace(
+        dataset,
+        decision_time_ms=times,
+        long_exit_time_ms=times + 300750,
+        short_exit_time_ms=times + 300750,
+    )
+    path = build_horizon_path(
+        dataset, np.arange(29), _zero_latency_quotes(dataset), horizon_seconds=5
+    )
+    path = replace(path, horizon_seconds=horizon)
+    expected = np.zeros(path.rows, dtype=bool)
+    days = path.decision_time_ms // _DAY_MS
+    for day in np.unique(days):
+        next_time = -1
+        for index in np.flatnonzero(days == day):
+            if path.decision_time_ms[index] >= next_time:
+                expected[index] = True
+                next_time = int(path.decision_time_ms[index]) + horizon * 1000
+    np.testing.assert_array_equal(chronological_nonoverlapping_mask(path), expected)
+
+
+def test_nonoverlap_rejects_invalid_exact_path_clocks_and_horizon():
+    path = _supported_signal_path()
+    for value in (True, 1.5, 0):
+        with pytest.raises(ValueError, match="signal-decay horizon"):
+            chronological_nonoverlapping_mask(replace(path, horizon_seconds=value))
+    with pytest.raises(ValueError, match="decision clocks"):
+        chronological_nonoverlapping_mask(
+            replace(path, decision_time_ms=path.decision_time_ms.astype(float))
+        )

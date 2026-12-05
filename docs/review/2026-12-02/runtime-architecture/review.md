@@ -8680,3 +8680,34 @@ All 29 changed executable application lines had coverage, and all
 | Source distribution | `cf2bf9d06a9119415e07e00aba58b24a3586a7a06ad780c197222dba2f554100` |
 | Wheel built from source distribution | `3139e0ad76ad4ee359b1a14bfc97de3f7a509685f2c350d252f3f29d96669156` |
 | Exact result and local cost comparison | `15c7888bcfae71aaaaa7974429edc31081c94d884353d5bd4dc5e59ff554d89a` |
+
+## Search exact chronological nonoverlap event boundaries
+
+Non-overlap selection searches the next permitted event in each
+exact ordered day slice and admits already separated slices as one
+boolean interval, preserving the original first-event rule.
+Native horizon and clock settings must qualify before selection.
+
+The 100-day synthetic comparison preserves exact mask digests for
+both horizons. At five seconds, median time changed from 17.876
+to 0.626 ms, temporary peak from 1,214,955 to 576,443 bytes.
+At 300 seconds, median time changed from 12.410 to 2.806 ms,
+temporary peak from 1,102,855 to 523,343 bytes. These measure
+only computation cost.
+
+The prior source failed 1 of 7 selected regressions. Source passed
+all 165 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 165 supported cases without failures, skips or errors.
+All 15 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ba76251ca28416972c0713d7cfc7400c67e5fdcabab32f2cd3208710dbe66001` |
+| Locked base JUnit | `efaa7efbbac1869fd37f8da5b44637ed4cbba6035fdac9e6e37e544d320b3668` |
+| Installed base wheel JUnit | `f5dcb8aa2e44cfef0b6dc3336dc8062ffe9db98ade6b19beebd80b221e701b86` |
+| Prior-source regression JUnit | `72fbd37b57cd21584e508ec25a0b68ad214c789767bd2cf98f73aa4769f1b306` |
+| Source distribution | `41faad4f811b094f589f9fe85d0d24a58e4d190d7321f4a2d53dcf23042850e8` |
+| Wheel built from source distribution | `96e78975393b4a9d6de14b37b7137f86e2a73de71ca9250b6e0cd4c33947b3e7` |
+| Exact result and local cost comparison | `0603504d6915c4bd7d4bf24c6a2f38c161fac0a3c48a4a74e1ddbb5a39a69ed6` |

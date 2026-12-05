@@ -884,18 +884,26 @@ def chronological_nonoverlapping_mask(path: HorizonPath) -> np.ndarray:
         has elapsed within its UTC day.
     """
 
+    times, slices = _ordered_path_day_slices(path)
+    interval_ms = (
+        positive_native_integer(path.horizon_seconds, "signal-decay horizon") * 1_000
+    )
     keep = np.zeros(path.rows, dtype=bool)
-    days = path.decision_time_ms // _DAY_MS
-    interval_ms = path.horizon_seconds * 1_000
-    for day in np.unique(days):
-        indexes = np.flatnonzero(days == day)
-        next_available = -1
-        for index in indexes:
-            timestamp = int(path.decision_time_ms[index])
-            if timestamp < next_available:
-                continue
-            keep[index] = True
-            next_available = timestamp + interval_ms
+    for first, end in slices:
+        day_times = times[first:end]
+        if interval_ms <= np.iinfo(np.int64).max and np.all(
+            day_times[1:] - day_times[:-1] >= interval_ms
+        ):
+            keep[first:end] = True
+            continue
+        position = first
+        last_time = int(times[end - 1])
+        while position < end:
+            keep[position] = True
+            target = int(times[position]) + interval_ms
+            if target > last_time:
+                break
+            position = int(np.searchsorted(times, target, side="left"))
     return keep
 
 
