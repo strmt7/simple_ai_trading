@@ -752,6 +752,11 @@ derived values. Overflow in an intermediate reduction is handled
 without changing ordinary valid calculations; an unrepresentable
 individual error cannot qualify a forecast summary.
 
+Prequential fold configuration and interval evidence require exact
+native integer windows and clocks. Validate the source population and
+bound label-availability arithmetic before planning any training
+role; the inclusive calendar scope is at most 36,600 days.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

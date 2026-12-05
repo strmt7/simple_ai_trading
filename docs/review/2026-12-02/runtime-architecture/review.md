@@ -8073,3 +8073,39 @@ All 636 source distribution and wheel application modules matched.
 | Source distribution | `71a5044161513950ae025d8264b1773d9d19de0ab6aff766db2df8d3fe394514` |
 | Wheel built from source distribution | `6e475057ae2e5a448c16bc45d9edc21455932a7c60d12abb524ec44ec5e034d4` |
 | Non-docstring AST equivalence | `48d787ff3a0fef21212a25de43f09dc9e4b147f51f2f7de0b73c972118b61db1` |
+
+## Qualify native prequential fold configuration and clock bounds
+
+Prequential configuration requires exact nonnegative native
+integers. Calendar and fold scopes are bounded to 36,600 days;
+minimum training, calibration, class and bootstrap support retain
+their existing bounds. The selected candidate's estimator
+iterations are actual positive integer counts.
+
+The shared dataset validator runs before fold planning. Label
+availability checks that the exact exit clock plus embargo is
+representable before vector addition. Evaluation start, end and
+cutoff require actual integer identities, and a limited-fold
+request materializes only its exact requested prefix.
+
+The prior-source regression scope intentionally excludes very
+large interval execution against the earlier unbounded planner.
+The final candidate rejects that scope before iteration. The
+initial partial coverage and final empty-source/bootstrap
+regressions are retained.
+
+The prior source failed 55 of 62 selected regressions.
+Source, locked Python 3.11 and installed Python 3.14 each passed
+all 309 cases without failures, skips or errors. All 25 changed
+executable application lines had coverage and the source
+distribution and wheel matched all 636 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `eefb92de39bda452bdfc3c570f6147ffd42b78ed2f4c14716e7148f5cd93a181` |
+| Locked JUnit | `993ddf7e66fed9cbe2acd41e6212535707779598b3726bf0c5eb000f5e60e9e5` |
+| Installed wheel JUnit | `3fa9f3f7435ca39a253f72767a9eca8db2bc6b1488a2cc8969d3860b29b9dc79` |
+| Prior-source regression JUnit | `a552b7aace5d4c9e8e93a7a7ff2be2724f3a25c101719f7fb8d433ff5c4f6530` |
+| Source distribution | `3f35cf30a3b2e2fcdbb283d0ce0c46d0fa44946a33196955fae498bd18da4933` |
+| Wheel built from source distribution | `bfa6484f84d1863a9a996a7dc622c6758106ba28bdab59c8e6143478dca8f3ee` |
+| Initial partial changed-line coverage receipt | `6eb03d1469888df97692dbe917ce7e8fb0ac3b8dcb6dd578cd261b5b42070785` |

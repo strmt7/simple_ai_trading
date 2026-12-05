@@ -544,3 +544,149 @@ def test_prequential_evaluation_persists_truthful_no_order_evidence(
             predictions_path=predictions,
             chart_path=chart,
         )
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "training_window_days",
+        "minimum_training_days",
+        "calibration_days",
+        "policy_days",
+        "evaluation_block_days",
+        "minimum_segment_rows",
+        "minimum_class_rows",
+        "bootstrap_samples",
+        "max_folds",
+    ],
+)
+@pytest.mark.parametrize("value", [True, 180.5, "180", np.int64(180), -1, 2**63])
+def test_prequential_config_requires_native_integer_fields(field, value):
+    with pytest.raises(ValueError, match=field):
+        replace(PrequentialConfig(), **{field: value}).validated()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "training_window_days",
+        "minimum_training_days",
+        "calibration_days",
+        "policy_days",
+        "evaluation_block_days",
+        "max_folds",
+    ],
+)
+def test_prequential_config_bounds_calendar_scope(field):
+    with pytest.raises(ValueError, match="36,600 days"):
+        replace(PrequentialConfig(), **{field: 36601}).validated()
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("selection_start_ms", 1.5),
+        ("selection_start_ms", True),
+        ("selection_start_ms", "1728000000000"),
+        ("selection_start_ms", -1),
+        ("terminal_start_ms", 2**63),
+        ("terminal_start_ms", 1.5),
+    ],
+)
+def test_prequential_plan_requires_exact_selected_interval(field, value):
+    dataset, artifact = _dataset_and_artifact()
+    changed = replace(artifact, split=replace(artifact.split, **{field: value}))
+    with pytest.raises(ValueError, match="prequential evaluation"):
+        plan_prequential_folds(changed, dataset, _config())
+
+
+def test_prequential_plan_rejects_unbounded_calendar_and_label_availability_overflow():
+    dataset, artifact = _dataset_and_artifact()
+    large = replace(
+        artifact,
+        split=replace(
+            artifact.split, selection_start_ms=0, terminal_start_ms=36601 * _DAY_MS
+        ),
+    )
+    with pytest.raises(ValueError, match="36,600 days"):
+        plan_prequential_folds(large, dataset, _config())
+    limit = int(np.iinfo(np.int64).max)
+    decisions = np.arange(dataset.rows, dtype=np.int64) * 1000
+    decisions += limit - 2000 - int(decisions[-1])
+    modified = replace(
+        dataset,
+        decision_time_ms=decisions,
+        long_exit_time_ms=decisions + 2000,
+        short_exit_time_ms=decisions + 2000,
+    )
+    with pytest.raises(ValueError, match="label availability exceeds"):
+        plan_prequential_folds(artifact, modified, _config())
+
+
+def test_prequential_plan_validates_dataset_before_fold_selection():
+    dataset, artifact = _dataset_and_artifact()
+    for changes in (
+        {"decision_time_ms": dataset.decision_time_ms.astype(float)},
+        {"features": dataset.features.astype(bool)},
+        {"entry_quote_age_ms": np.full(dataset.rows, -1)},
+    ):
+        with pytest.raises(ValueError):
+            plan_prequential_folds(artifact, replace(dataset, **changes), _config())
+    malformed = replace(
+        artifact,
+        best_iterations={
+            **artifact.best_iterations,
+            next(iter(artifact.best_iterations)): 1.9,
+        },
+    )
+    with pytest.raises(ValueError, match="iteration contract"):
+        plan_prequential_folds(malformed, dataset, _config())
+
+
+def test_prequential_plan_materializes_only_requested_fold_prefix(monkeypatch):
+    import simple_ai_trading.microstructure_prequential as prequential
+
+    dataset, artifact = _dataset_and_artifact()
+    all_plans = plan_prequential_folds(artifact, dataset, _config())
+    original = np.flatnonzero
+    calls = []
+
+    def counted(value):
+        calls.append(len(value))
+        return original(value)
+
+    monkeypatch.setattr(prequential.np, "flatnonzero", counted)
+    prefix = plan_prequential_folds(artifact, dataset, replace(_config(), max_folds=1))
+    assert len(prefix) == 1
+    assert prefix[0].summary() == all_plans[0].summary()
+    for field in (
+        "training_indexes",
+        "calibration_indexes",
+        "policy_indexes",
+        "evaluation_indexes",
+    ):
+        np.testing.assert_array_equal(
+            getattr(prefix[0], field), getattr(all_plans[0], field)
+        )
+    assert calls == [dataset.rows] * 4
+
+
+def test_prequential_config_requires_minimum_bootstrap_support():
+    with pytest.raises(ValueError, match="1,000 bootstrap samples"):
+        replace(PrequentialConfig(), bootstrap_samples=999).validated()
+
+
+def test_prequential_plan_rejects_empty_source_without_clock_reduction():
+    dataset, artifact = _dataset_and_artifact()
+    from dataclasses import fields
+
+    empty = replace(
+        dataset,
+        **{
+            field.name: getattr(dataset, field.name)[:0]
+            for field in fields(dataset)
+            if isinstance(getattr(dataset, field.name), np.ndarray)
+        },
+    )
+    with pytest.raises(ValueError, match="prequential dataset is empty"):
+        plan_prequential_folds(artifact, empty, _config())

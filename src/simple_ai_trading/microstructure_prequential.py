@@ -18,7 +18,11 @@ from typing import Callable, Mapping, Sequence
 import lightgbm as lgb
 import numpy as np
 
-from .microstructure_features import MicrostructureDataset
+from .microstructure_features import (
+    MicrostructureDataset,
+    validate_microstructure_dataset,
+)
+from .microstructure_validation import nonnegative_native_integer
 from .microstructure_model import (
     MICROSTRUCTURE_PREQUENTIAL_EVIDENCE_VERSION,
     MicrostructureModelArtifact,
@@ -48,6 +52,7 @@ from .storage import write_json_atomic
 
 PREQUENTIAL_EVIDENCE_VERSION = MICROSTRUCTURE_PREQUENTIAL_EVIDENCE_VERSION
 _DAY_MS = 86_400_000
+_MAX_PREQUENTIAL_DAYS = 36_600
 _SIDES = ("long", "short")
 PrequentialProgressCallback = Callable[[str, int, int], None]
 
@@ -73,8 +78,20 @@ class PrequentialConfig:
         Raises:
             ValueError: A calendar window, row/class minimum or fold limit is invalid.
         """
-        if self.training_window_days < 0:
-            raise ValueError("training_window_days must be zero (expanding) or positive")
+        for name, value in self.asdict().items():
+            nonnegative_native_integer(value, f"prequential {name}")
+        if (
+            max(
+                self.training_window_days,
+                self.minimum_training_days,
+                self.calibration_days,
+                self.policy_days,
+                self.evaluation_block_days,
+                self.max_folds,
+            )
+            > _MAX_PREQUENTIAL_DAYS
+        ):
+            raise ValueError("prequential calendar or fold scope exceeds 36,600 days")
         if self.minimum_training_days < 5:
             raise ValueError("minimum_training_days must be at least 5")
         if min(self.calibration_days, self.policy_days, self.evaluation_block_days) < 1:
@@ -82,9 +99,9 @@ class PrequentialConfig:
         if self.minimum_segment_rows < 32 or self.minimum_class_rows < 16:
             raise ValueError("prequential row/class support is too small")
         if self.bootstrap_samples < 1_000:
-            raise ValueError("prequential confidence requires at least 1,000 bootstrap samples")
-        if self.max_folds < 0:
-            raise ValueError("max_folds must be non-negative")
+            raise ValueError(
+                "prequential confidence requires at least 1,000 bootstrap samples"
+            )
         if 0 < self.training_window_days < self.minimum_training_days:
             raise ValueError(
                 "training_window_days cannot be shorter than minimum_training_days"
@@ -308,7 +325,8 @@ def _validate_candidate_contract(
         for component in ("probability", "win_magnitude", "loss_magnitude")
     }
     if set(artifact.best_iterations) != expected_models or any(
-        int(value) <= 0 for value in artifact.best_iterations.values()
+        type(value) is not int or not 0 < value <= np.iinfo(np.int64).max
+        for value in artifact.best_iterations.values()
     ):
         raise ValueError("prequential candidate iteration contract is incomplete")
     exact_fields = (
@@ -354,10 +372,9 @@ def _validate_candidate_contract(
     for expected, actual, label in float_fields:
         if not math.isclose(float(expected), float(actual), rel_tol=0.0, abs_tol=1e-12):
             raise ValueError(f"prequential dataset {label} drifted from the candidate")
-    if dataset.rows <= 0 or not np.all(np.isfinite(dataset.features)):
-        raise ValueError("prequential dataset is empty or non-finite")
-    if np.any(np.diff(dataset.decision_time_ms) <= 0):
-        raise ValueError("prequential decisions must be strictly increasing")
+    validate_microstructure_dataset(dataset)
+    if dataset.rows <= 0:
+        raise ValueError("prequential dataset is empty")
     source = _validated_source_evidence(dataset.source_evidence, symbol=dataset.symbol)
     candidate_source = artifact.dataset_summary.get("source_evidence")
     if not isinstance(candidate_source, Mapping):
@@ -383,14 +400,33 @@ def _plan_prequential_interval(
     cfg = config.validated()
     _validate_candidate_contract(artifact, dataset)
     times = np.asarray(dataset.decision_time_ms, dtype=np.int64)
-    available_ms = np.maximum(
+    latest_exit = np.maximum(
         np.asarray(dataset.long_exit_time_ms, dtype=np.int64),
         np.asarray(dataset.short_exit_time_ms, dtype=np.int64),
-    ) + int(dataset.trade_feature_embargo_ms)
-    interval_start_ms = int(evaluation_interval_start_ms)
-    interval_end_ms = int(evaluation_interval_end_exclusive_ms)
+    )
+    embargo = nonnegative_native_integer(
+        dataset.trade_feature_embargo_ms, "prequential trade feature embargo"
+    )
+    if int(latest_exit.max()) > np.iinfo(np.int64).max - embargo:
+        raise ValueError("prequential label availability exceeds signed 64-bit range")
+    available_ms = latest_exit + embargo
+    interval_start_ms = nonnegative_native_integer(
+        evaluation_interval_start_ms, "prequential evaluation start"
+    )
+    interval_end_ms = nonnegative_native_integer(
+        evaluation_interval_end_exclusive_ms, "prequential evaluation end"
+    )
+    cutoff = (
+        None
+        if evaluation_label_cutoff_ms is None
+        else nonnegative_native_integer(
+            evaluation_label_cutoff_ms, "prequential label cutoff"
+        )
+    )
     if interval_end_ms <= interval_start_ms:
         raise ValueError("prequential evaluation interval is invalid")
+    if interval_end_ms - interval_start_ms > _MAX_PREQUENTIAL_DAYS * _DAY_MS:
+        raise ValueError("prequential evaluation interval exceeds 36,600 days")
     all_plans: list[PrequentialFoldPlan] = []
     fold = 0
     evaluation_start_ms = interval_start_ms
@@ -423,8 +459,8 @@ def _plan_prequential_interval(
             & (available_ms < evaluation_start_ms)
         ).astype(np.int64)
         evaluation_mask = (times >= evaluation_start_ms) & (times < evaluation_end_ms)
-        if evaluation_label_cutoff_ms is not None:
-            evaluation_mask &= available_ms < int(evaluation_label_cutoff_ms)
+        if cutoff is not None:
+            evaluation_mask &= available_ms < cutoff
         evaluation = np.flatnonzero(evaluation_mask).astype(np.int64)
         all_plans.append(
             PrequentialFoldPlan(
@@ -440,10 +476,10 @@ def _plan_prequential_interval(
             )
         )
         evaluation_start_ms = evaluation_end_ms
+        if cfg.max_folds and fold >= cfg.max_folds:
+            break
     if not all_plans:
         raise ValueError("prequential interval produced no evaluation folds")
-    if cfg.max_folds > 0:
-        return tuple(all_plans[: cfg.max_folds])
     return tuple(all_plans)
 
 

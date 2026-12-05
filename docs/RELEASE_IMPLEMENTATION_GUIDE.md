@@ -443,6 +443,12 @@ responsibility. Repeat the maintained public contract check across
 19 modules and compare non-docstring ASTs.
 [Prequential and walk-forward contracts](review/2026-12-02/runtime-architecture/review.md#complete-public-prequential-and-walk-forward-function-contracts)
 
+Prequential configuration and selected fold clocks use native bounded
+integer identities. Repeat empty or malformed source populations,
+label-availability overflow, the 36,600-day scope bound and exact
+limited-fold prefixes before any fit.
+[Prequential plan verification](review/2026-12-02/runtime-architecture/review.md#qualify-native-prequential-fold-configuration-and-clock-bounds)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
