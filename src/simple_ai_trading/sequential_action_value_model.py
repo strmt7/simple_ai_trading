@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import math
+import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 import warnings
@@ -16,6 +17,13 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .array_contract import (
+    _boolean_row_mask,
+    _exact_float64_vector,
+    _ordered_millisecond_clock,
+    _real_numeric_array,
+    _require_finite_values,
+)
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import SYMBOLS
 from .distributional_tcn_model import (
@@ -967,20 +975,27 @@ def policy_score(seed_q_bps: np.ndarray, policy_id: str) -> np.ndarray:
         Float64 score grid without the quantile axis.
 
     Raises:
-        ValueError: Q tensor dimensions are invalid.
+        ValueError: Q tensor dimensions or exact finite values are invalid.
         KeyError: The policy is not registered.
     """
-    values = np.asarray(seed_q_bps, dtype=np.float64)
-    if values.ndim != 6 or values.shape[-3:] != (
+    label = "Round 54 seed-Q tensor has invalid dimensions or values"
+    values = _real_numeric_array(seed_q_bps, 6, label)
+    if min(values.shape[:3]) <= 0 or values.shape[-3:] != (
         len(ACTIONS),
         len(ACTIONS),
         len(QUANTILE_LEVELS),
     ):
-        raise ValueError("Round 54 seed-Q tensor has invalid dimensions")
+        raise ValueError(label)
+    values = _exact_float64_vector(values.ravel(), label).reshape(values.shape)
+    if type(policy_id) is not str:
+        raise KeyError(policy_id)
     if policy_id == POLICY_IDS[0]:
         return values[..., 2]
     if policy_id == POLICY_IDS[1]:
-        return np.mean(values[..., :2], axis=-1)
+        with np.errstate(over="ignore", invalid="ignore"):
+            scores = np.mean(values[..., :2], axis=-1)
+        _require_finite_values(scores, label)
+        return scores
     raise KeyError(policy_id)
 
 
@@ -999,12 +1014,26 @@ def pairwise_seed_score_spearman(
     Returns:
         Minimum finite pairwise Spearman statistic, with undefined associations
         treated as zero.
+
+    Raises:
+        ValueError: Q score values or selected row mask are invalid.
+        KeyError: The policy is not registered.
     """
-    scores = policy_score(seed_q_bps, policy_id)[:, mask]
+    scores = policy_score(seed_q_bps, policy_id)
+    mask = _boolean_row_mask(
+        mask, scores.shape[1], "Round 54 comparison mask is invalid"
+    )
+    scores = scores[:, mask]
     rows: list[float] = []
     for left in range(scores.shape[0]):
         for right in range(left + 1, scores.shape[0]):
-            result = spearmanr(scores[left].ravel(), scores[right].ravel())
+            left_values, right_values = scores[left].ravel(), scores[right].ravel()
+            if np.min(left_values) == np.max(left_values) or np.min(
+                right_values
+            ) == np.max(right_values):
+                rows.append(0.0)
+                continue
+            result = spearmanr(left_values, right_values)
             value = float(result.statistic)
             rows.append(value if math.isfinite(value) else 0.0)
     return min(rows) if rows else 0.0
@@ -1031,8 +1060,11 @@ def consensus_policy_actions(
     """
 
     scores = policy_score(seed_q_bps, policy_id)
-    if scores.shape[1] != mask.size or scores.shape[2] != len(SYMBOLS):
+    if scores.shape[0] != len(DEFAULT_SPEC.seeds) or scores.shape[2] != len(SYMBOLS):
         raise ValueError("Round 54 policy score grid differs from the role mask")
+    mask = _boolean_row_mask(
+        mask, scores.shape[1], "Round 54 policy role mask is invalid"
+    )
     indexes = np.flatnonzero(mask)
     if indexes.size == 0 or not np.all(np.diff(indexes) == 1):
         raise ValueError("Round 54 policy role must be one contiguous nonempty interval")
@@ -1049,9 +1081,12 @@ def consensus_policy_actions(
             seed_choices = np.argmax(seed_scores, axis=1)
             ensemble_choice = int(np.argmax(np.median(seed_scores, axis=0)))
             unanimous = bool(np.all(seed_choices == ensemble_choice))
-            advantages = (
-                seed_scores[:, ensemble_choice] - seed_scores[:, previous_index]
-            )
+            with np.errstate(over="ignore", invalid="ignore"):
+                advantages = (
+                    seed_scores[:, ensemble_choice] - seed_scores[:, previous_index]
+                )
+            if not np.isfinite(advantages).all():
+                raise ValueError("Round 54 policy advantage is nonfinite")
             if unanimous:
                 unanimous_decisions += 1
             if unanimous and float(np.min(advantages)) > 0.0:
@@ -1135,34 +1170,74 @@ def replay_consensus_actions(
         ledger metrics.
 
     Raises:
-        ValueError: Action or role alignment is invalid.
-        RuntimeError: Conditional portfolio returns are invalid.
+        ValueError: Actual action, clock, role, cost or bootstrap inputs
+            are invalid.
+        RuntimeError: Conditional portfolio returns or equity are invalid.
     """
 
+    label = "Round 54 replay inputs are invalid"
+    if (
+        not isinstance(dataset, DistributionalDataset)
+        or not isinstance(spec, SequentialQSpec)
+        or type(policy_id) is not str
+        or policy_id not in POLICY_IDS
+        or type(role) is not str
+        or not role
+        or type(scenario) is not str
+        or not scenario
+        or type(one_way_cost_bps) not in (int, float)
+        or not 0 <= one_way_cost_bps <= sys.float_info.max / 2
+        or type(bootstrap_seed) is not int
+        or bootstrap_seed < 0
+        or type(spec.bootstrap_samples) is not int
+        or spec.bootstrap_samples <= 0
+        or type(spec.bootstrap_block_hours) is not int
+        or spec.bootstrap_block_hours <= 0
+        or type(spec.bootstrap_lower_quantile) not in (int, float)
+        or not 0 < spec.bootstrap_lower_quantile < 0.5
+    ):
+        raise ValueError(label)
+    clock = _ordered_millisecond_clock(dataset.timestamps_ms, "Round 54 replay")
+    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
+    if (
+        hourly.shape != (clock.size, len(SYMBOLS))
+        or np.any(np.diff(clock) != 3_600_000)
+        or clock[-1] > 253_402_300_799_999  # Last UTC millisecond in year 9999.
+        or not isinstance(actions, np.ndarray)
+        or actions.shape != hourly.shape
+        or actions.dtype.kind not in "iu"
+        or np.ma.is_masked(actions)
+    ):
+        raise ValueError(label)
+    mask = _boolean_row_mask(mask, clock.size, label)
     indexes = np.flatnonzero(mask)
-    if actions.shape != dataset.hourly_return_bps.shape:
-        raise ValueError("Round 54 action ledger dimensions are invalid")
-    if indexes.size == 0 or not np.all(np.diff(indexes) == 1):
+    if not np.all(np.diff(indexes) == 1):
         raise ValueError("Round 54 replay role must be contiguous")
-    selected_actions = actions[indexes].astype(np.int8, copy=True)
-    if not np.isin(selected_actions, ACTIONS).all():
+    selected = np.asarray(actions)[indexes]
+    if not np.isin(selected, ACTIONS).all():
         raise ValueError("Round 54 action ledger contains an invalid position")
+    selected_actions = selected.astype(np.int8, copy=True)
+    selected_hourly = _exact_float64_vector(hourly[indexes].ravel(), label).reshape(
+        selected_actions.shape
+    )
     previous = np.vstack(
         (np.zeros((1, len(SYMBOLS)), dtype=np.int8), selected_actions[:-1])
     )
     transition_units = np.abs(selected_actions - previous).astype(np.int8)
-    symbol_net_bps = (
-        selected_actions.astype(np.float64)
-        * dataset.hourly_return_bps[indexes].astype(np.float64)
-        - one_way_cost_bps * transition_units
-    )
-    terminal_units = np.abs(selected_actions[-1]).astype(np.int8)
-    symbol_net_bps[-1] -= one_way_cost_bps * terminal_units
-    portfolio_bps = np.mean(symbol_net_bps, axis=1)
-    fractions = portfolio_bps / 10_000.0
+    with np.errstate(over="ignore", invalid="ignore"):
+        symbol_net_bps = (
+            selected_actions.astype(np.float64) * selected_hourly
+            - one_way_cost_bps * transition_units
+        )
+        terminal_units = np.abs(selected_actions[-1]).astype(np.int8)
+        symbol_net_bps[-1] -= one_way_cost_bps * terminal_units
+        portfolio_bps = np.mean(symbol_net_bps, axis=1)
+        fractions = portfolio_bps / 10_000.0
+        equity = np.cumprod(1.0 + fractions)
     if np.any(fractions <= -1.0) or not np.isfinite(fractions).all():
         raise RuntimeError("Round 54 replay produced invalid portfolio returns")
-    equity = np.cumprod(1.0 + fractions)
+    if not np.isfinite(equity).all() or np.any(equity <= 0.0):
+        raise RuntimeError("Round 54 replay produced invalid equity")
     positive = float(np.sum(portfolio_bps[portfolio_bps > 0.0]))
     negative = float(-np.sum(portfolio_bps[portfolio_bps < 0.0]))
     changes = selected_actions != previous

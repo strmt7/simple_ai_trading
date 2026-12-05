@@ -10876,3 +10876,24 @@ the intended GPU host before qualifying the modified code.
 | Source JUnit | `19686322939f12a3d30529597cd3f7a90303ae56808a36f8043b21ad22429ba9` |
 | Locked JUnit | `5f542b263180df34e2915e5c95f86268d3f541ac74c3a388ddb04a389fe499d0` |
 | Preceding-source JUnit | `658076fd1f0b8af176cc6edde6115d412f1b2bc6bae6da4a1b6ebd6aab3637e0` |
+
+## Admit exact sequential scores and fixed action ledgers
+
+Share actual nonempty boolean role masks and preserve integer position values before any int8 conversion. Require exact finite Q scores, actual role and chronological source grids, native costs and bootstrap evidence; reject invalid conditional equity. Two ordinary synthetic policies with fixed base and stress replays match digest ddc34764ecb3c11096e4032f7ff67738c4dcda629bc47732585e73dabe3ba37b.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 259 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 55 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `212849e4888f8c3fad00ea09d714adc0cceaac97b82c8d9e7635e5e7aba6b501` |
+| Locked base JUnit | `2a05cf03a91a3656f2aba473c803076accfbb180e2129680df7a74e85e7c5a54` |
+| Installed base wheel JUnit | `28f830d0799caff76c17849bd63a3b9718938928d2639cfdd40bc92a1cf0b52a` |
+| Prior-source regression JUnit | `f201f8084af330fb02a38c720fbc9336381897b2957b5a9cd5478955e417c2e8` |
+| Source distribution | `fb3a20a7cc6c7748c9f58a592e788cdc8ae628d0b4c889818bc7b890edbefeef` |
+| Wheel built from source distribution | `b519be282ebce105561a4e345627c16fca1323a51c739e27a24e41e168e56aee` |
+| Exact ordinary sequential policy and replay parity | `d054dee39d38189db17cfd2e9398e99d1b82dac08590cac348de6625caee21d9` |

@@ -954,6 +954,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact utility target and scaler admission.** Reuse the shared selected-row and scaler parameter admission for additive utility targets and normalization. Require actual finite return inputs and native aligned role masks, reject nonfinite float32 storage and preserve incomplete-target NaNs and their false action labels. Six ordinary synthetic utility target, scaler, normalized and label arrays match digest c1ded090195e5dbd1906a5c114847a43fe4848006c64ce971649b0755ea143e2.
 
+**Admit exact sequential scores and fixed action ledgers.** Share actual nonempty boolean role masks and preserve integer position values before any int8 conversion. Require exact finite Q scores, actual role and chronological source grids, native costs and bootstrap evidence; reject invalid conditional equity. Two ordinary synthetic policies with fixed base and stress replays match digest ddc34764ecb3c11096e4032f7ff67738c4dcda629bc47732585e73dabe3ba37b.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -738,3 +738,6 @@ locked environments; the historical receipt is not current hardware
 qualification. Keep the original artifact and rerun the target-free
 probe on the intended GPU host when available.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-the-historical-directml-receipt-to-its-exact-source-revision)
+
+**Admit exact sequential scores and fixed action ledgers.** Share actual nonempty boolean role masks and preserve integer position values before any int8 conversion. Require exact finite Q scores, actual role and chronological source grids, native costs and bootstrap evidence; reject invalid conditional equity. Two ordinary synthetic policies with fixed base and stress replays match digest ddc34764ecb3c11096e4032f7ff67738c4dcda629bc47732585e73dabe3ba37b.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-sequential-scores-and-fixed-action-ledgers)

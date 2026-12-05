@@ -139,3 +139,19 @@ def test_time_major_millisecond_grid_requires_exact_order_and_symbols():
     ):
         with pytest.raises(ValueError, match="invalid grid"):
             _time_major_millisecond_grid(clock, symbol, **{**kwargs, **changes})
+
+
+def test_boolean_row_mask_admits_only_actual_nonempty_aligned_roles():
+    from simple_ai_trading.array_contract import _boolean_row_mask
+
+    mask = np.array([True, False, True])
+    np.testing.assert_array_equal(_boolean_row_mask(mask, 3, "invalid role"), mask)
+    for invalid in (
+        mask.tolist(),
+        mask.astype(int),
+        mask[:-1],
+        np.zeros_like(mask),
+        np.ma.array(mask, mask=True),
+    ):
+        with pytest.raises(ValueError, match="invalid role"):
+            _boolean_row_mask(invalid, 3, "invalid role")

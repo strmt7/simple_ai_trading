@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -13,6 +14,8 @@ from simple_ai_trading.sequential_action_value_model import (
     SequentialQSpec,
     bellman_quantile_targets,
     consensus_policy_actions,
+    pairwise_seed_score_spearman,
+    policy_score,
     quantile_huber_loss,
     replay_consensus_actions,
     transition_reward_bps,
@@ -81,13 +84,13 @@ def test_all_seed_consensus_changes_once_then_holds() -> None:
     assert diagnostics["unanimous_fraction"] == pytest.approx(1.0)
 
 
-def test_replay_charges_entry_and_forced_terminal_close() -> None:
+def _sequential_dataset() -> DistributionalDataset:
     start = datetime(2025, 1, 1, tzinfo=UTC)
     timestamps = np.asarray(
         [int((start + timedelta(hours=index)).timestamp() * 1_000) for index in range(3)],
         dtype=np.int64,
     )
-    dataset = DistributionalDataset(
+    return DistributionalDataset(
         feature_names=tuple(f"feature_{index}" for index in range(71)),
         timestamps_ms=timestamps,
         features=np.zeros((3, 3, 71), dtype=np.float32),
@@ -95,6 +98,10 @@ def test_replay_charges_entry_and_forced_terminal_close() -> None:
         forward_return_bps=np.zeros((3, 3, 4), dtype=np.float32),
         dataset_sha256="test",
     )
+
+
+def test_replay_charges_entry_and_forced_terminal_close() -> None:
+    dataset = _sequential_dataset()
     actions = np.ones((3, 3), dtype=np.int8)
     spec = SequentialQSpec(bootstrap_samples=20, bootstrap_block_hours=2)
 
@@ -123,3 +130,144 @@ def test_replay_charges_entry_and_forced_terminal_close() -> None:
 def test_default_spec_matches_frozen_receptive_field() -> None:
     assert DEFAULT_SPEC.receptive_field == 127
     assert DEFAULT_SPEC.supervised_start == 126
+
+
+def test_sequential_scores_require_actual_exact_grid_and_boolean_role():
+    seed_q = np.zeros((3, 3, 3, 3, 3, 5), dtype=np.float32)
+    seed_q[..., 2, :] = 1.0
+    policy = "median_q_all_seed_consensus"
+    mask = np.ones(3, dtype=bool)
+    for invalid in (
+        seed_q.tolist(),
+        seed_q.astype(bool),
+        np.ma.array(seed_q, mask=True),
+        seed_q[..., :4],
+        seed_q[:0],
+        np.full(seed_q.shape, np.nan),
+        np.full(seed_q.shape, 2**60 + 1, dtype=np.int64),
+    ):
+        with pytest.raises(ValueError):
+            policy_score(invalid, policy)
+    with pytest.raises(ValueError):
+        policy_score(np.full(seed_q.shape, 1e308), "lower_tail_q_all_seed_consensus")
+    with pytest.raises(KeyError):
+        policy_score(seed_q, np.array([policy]))
+    with pytest.raises(KeyError):
+        policy_score(seed_q, "unknown")
+    for invalid in (
+        mask.tolist(),
+        mask.astype(int),
+        mask[:-1],
+        np.zeros_like(mask),
+        np.ma.array(mask, mask=True),
+    ):
+        with pytest.raises(ValueError):
+            consensus_policy_actions(seed_q, invalid, policy)
+        with pytest.raises(ValueError):
+            pairwise_seed_score_spearman(seed_q, invalid, policy)
+    with pytest.raises(ValueError):
+        consensus_policy_actions(seed_q, np.array([True, False, True]), policy)
+    with pytest.raises(ValueError):
+        consensus_policy_actions(seed_q[:1], mask, policy)
+    with pytest.raises(ValueError):
+        consensus_policy_actions(seed_q[:, :, :1], mask, policy)
+    overflow = np.full(seed_q.shape, -1e308)
+    overflow[..., 2, :] = 1e308
+    with pytest.raises(ValueError, match="advantage"):
+        consensus_policy_actions(overflow, mask, policy)
+    np.testing.assert_array_equal(
+        policy_score(seed_q, policy), policy_score(seed_q.astype(np.float64), policy)
+    )
+    np.testing.assert_array_equal(
+        policy_score(seed_q, "lower_tail_q_all_seed_consensus"),
+        seed_q[..., :2].mean(axis=-1),
+    )
+    assert pairwise_seed_score_spearman(seed_q, mask, policy) == pytest.approx(1)
+    assert pairwise_seed_score_spearman(np.zeros_like(seed_q), mask, policy) == 0
+
+
+def test_sequential_replay_rejects_narrowing_and_unqualified_source():
+    dataset = _sequential_dataset()
+    actions = np.ones((3, 3), dtype=np.int8)
+    mask = np.ones(3, dtype=bool)
+    kwargs = dict(
+        policy_id="median_q_all_seed_consensus",
+        role="test",
+        scenario="base",
+        one_way_cost_bps=6,
+        bootstrap_seed=7,
+        spec=SequentialQSpec(bootstrap_samples=20, bootstrap_block_hours=2),
+    )
+    expected = replay_consensus_actions(dataset, actions, mask, **kwargs)
+    for invalid in (
+        actions.tolist(),
+        actions.astype(float),
+        actions.astype(bool),
+        np.ma.array(actions, mask=True),
+        actions[:, :1],
+        np.full(actions.shape, 256, dtype=np.int16),
+        np.full(actions.shape, 2**64 - 1, dtype=np.uint64),
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_actions(dataset, invalid, mask, **kwargs)
+    for invalid in (
+        mask.tolist(),
+        mask.astype(int),
+        mask[:-1],
+        np.array([True, False, True]),
+        np.zeros_like(mask),
+        np.ma.array(mask, mask=True),
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_actions(dataset, actions, invalid, **kwargs)
+    for changes in (
+        {"timestamps_ms": dataset.timestamps_ms.astype(float)},
+        {"timestamps_ms": dataset.timestamps_ms + np.arange(3)},
+        {
+            "timestamps_ms": dataset.timestamps_ms
+            + (2**63 - 1 - int(dataset.timestamps_ms[-1]))
+        },
+        {"hourly_return_bps": dataset.hourly_return_bps[:, :1]},
+        {"hourly_return_bps": np.ma.array(dataset.hourly_return_bps, mask=True)},
+        {"hourly_return_bps": np.full(actions.shape, np.inf)},
+        {"hourly_return_bps": np.full(actions.shape, 2**60 + 1, dtype=np.int64)},
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_actions(
+                replace(dataset, **changes), actions, mask, **kwargs
+            )
+    for invalid in (
+        {"policy_id": "unknown"},
+        {"role": ""},
+        {"scenario": ""},
+        {"bootstrap_seed": True},
+        {"bootstrap_seed": -1},
+        {"one_way_cost_bps": True},
+        {"one_way_cost_bps": np.inf},
+        {"one_way_cost_bps": -1},
+        {"spec": replace(kwargs["spec"], bootstrap_samples=0)},
+        {"spec": replace(kwargs["spec"], bootstrap_block_hours=0)},
+        {"spec": replace(kwargs["spec"], bootstrap_lower_quantile=0.5)},
+        {"spec": object()},
+    ):
+        with pytest.raises(ValueError):
+            replay_consensus_actions(dataset, actions, mask, **{**kwargs, **invalid})
+    with pytest.raises(RuntimeError, match="invalid portfolio returns"):
+        replay_consensus_actions(
+            replace(dataset, hourly_return_bps=np.full(actions.shape, -20_000.0)),
+            actions,
+            mask,
+            **kwargs,
+        )
+    with pytest.raises(RuntimeError, match="invalid equity"):
+        replay_consensus_actions(
+            replace(dataset, hourly_return_bps=np.full(actions.shape, 1e150)),
+            actions,
+            mask,
+            **kwargs,
+        )
+    candidate = replay_consensus_actions(
+        dataset, actions.astype(np.int64), mask, **kwargs
+    )
+    assert candidate.metrics == expected.metrics
+    np.testing.assert_array_equal(candidate.actions, expected.actions)

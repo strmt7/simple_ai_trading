@@ -19,6 +19,7 @@ from torch.nn import functional as F
 
 from .array_contract import _array_collection_sha256 as _array_identity
 from .array_contract import (
+    _boolean_row_mask,
     _exact_float64_vector,
     _ordered_millisecond_clock,
     _real_numeric_array,
@@ -523,17 +524,11 @@ def _selected_time_rows(
         values.shape[:2] != (rows, len(SYMBOLS))
         or values.shape[-1] == 0
         or (width is not None and values.shape[-1] != width)
-        or not isinstance(mask, np.ndarray)
-        or mask.shape != (rows,)
-        or mask.dtype.kind != "b"
-        or np.ma.is_masked(mask)
-        or not np.any(mask)
     ):
         raise ValueError(label)
+    mask = _boolean_row_mask(mask, rows, label)
     with np.errstate(over="ignore", invalid="ignore"):
-        selected = (
-            values[np.asarray(mask)].reshape(-1, values.shape[-1]).astype(np.float64)
-        )
+        selected = values[mask].reshape(-1, values.shape[-1]).astype(np.float64)
     _require_finite_values(selected, label)
     return selected
 

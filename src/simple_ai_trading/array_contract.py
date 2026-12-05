@@ -220,6 +220,18 @@ def _time_major_millisecond_grid(
     return time_grid[:, 0]
 
 
+def _boolean_row_mask(mask: np.ndarray, rows: int, label: str) -> np.ndarray:
+    if (
+        not isinstance(mask, np.ndarray)
+        or mask.shape != (rows,)
+        or mask.dtype.kind != "b"
+        or np.ma.is_masked(mask)
+        or not np.any(mask)
+    ):
+        raise ValueError(label)
+    return np.asarray(mask)
+
+
 def _real_numeric_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
     if (
         not isinstance(value, np.ndarray)
