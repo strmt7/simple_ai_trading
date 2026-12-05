@@ -8847,3 +8847,20 @@ No executable application lines changed in this documentation pass. All
 | Prior-source regression JUnit | `0eaa769faea31ed52e9eaee59500ac66bf9c23c10386e998058d9adc2e4b3e42` |
 | Source distribution | `0d6c1ea433ee2cb52c9fff8adc0177f4781416a341d654695179cd710e5b5702` |
 | Wheel built from source distribution | `782868d08def5acda0685b66ba726c1eecc3f5e7c21544b91e216e741eeeb86c` |
+
+## Exact static source and interface inventory after shared model contracts
+
+Locked Python 3.11.18 compiled 2,257 tracked Python files containing
+1,116,998 lines on `5f9719992e6a5fea6a260d01d4fdd5a085cbea41`.
+The application dependency inventory identified 636 modules and 2,549
+direct local edges, no unresolved local targets and no cycle. The
+public interface inventory contains 5,076 named functions and direct
+methods: 2,940 missing docstrings, 2,579 missing Args sections and
+3,769 missing annotated result sections. The maintained contract check
+covers 169 named functions or methods across 24 modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `274753eaae1af168e65837fea3840b140c91b5aa16d6c500e0956a3e205fce5d` |
+| Local import inventory | `32b38762b12a5cfcb45b75d5eb9b75499d8dfdb577c2967cdaa74cce5102b35d` |
+| Public API documentation inventory | `f477f0925c11f1d264a9a45e17906913ca19facf41b4f5c71fe1bf963823c983` |
