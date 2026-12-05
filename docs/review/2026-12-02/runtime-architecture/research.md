@@ -655,3 +655,38 @@ This retains all outcome fields while releasing the parsed subtree.
 | Primary source captured December 4 | HTTP | Retained response SHA-256 |
 | --- | --- | --- |
 | Python 3.14 ElementTree reference | 200 | `7dc59f99e63f4e5f0ea406e09500d4268356f345166a8aa7a6444eb6df328874` |
+
+## Terminal callback arity and command output
+
+Python 3.14.10 documents that `Signature.bind` can test argument
+compatibility independently of invoking a callback. A successful
+binding verifies that the callback accepts the width. An error from the
+callback body can then surface without an additional invocation. Some
+callables may have no introspectable signature, so the terminal keeps
+the legacy fallback for those cases.
+[Python callback signatures](https://docs.python.org/3.14/library/inspect.html#inspect.signature) · [Python signature binding](https://docs.python.org/3.14/library/inspect.html#inspect.Signature.bind)
+
+Python documents that standard output redirection changes the process
+stream and that `asyncio.to_thread` carries the active context into its
+worker. The terminal migration should first give built-in commands an
+explicit text sink, then compare CLI and terminal output before removing
+that redirection for those actions. A test with two overlapping
+coroutines should verify that a modal action's sink contains only its
+own output and that a concurrent connection refresh keeps its output
+in its original destination.
+[Python stream redirection](https://docs.python.org/3.14/library/contextlib.html#contextlib.redirect_stdout) · [Python thread context propagation](https://docs.python.org/3.14/library/asyncio-task.html#asyncio.to_thread)
+
+## SQLite path identity and companion files
+
+SQLite can store committed pages in the write-ahead log until they
+are checkpointed. The rollback journal and shared-memory companion
+also have database-derived names. The downloader's log and PID
+paths must be distinct from the database and all three companion
+paths before any file is opened for output.
+[SQLite write-ahead log](https://www.sqlite.org/wal.html#the_wal_file) · [SQLite temporary file roles](https://www.sqlite.org/tempfiles.html#rollback_journals)
+
+Python's `Path.samefile` compares file identities, so it detects
+existing hard links that a resolved path comparison alone misses.
+The preflight compares the names first because a companion file may
+be created only after the database opens.
+[Python filesystem identity](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.samefile)

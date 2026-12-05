@@ -470,6 +470,14 @@ def _report_paper_recovery(store: PositionsStore, market_type: str) -> int:
 
 
 def command_recover_paper_close(args: argparse.Namespace) -> int:
+    """Apply or replay a verified local paper-close recovery.
+
+    Args:
+        args: Parsed profile, market, close intent and expected evidence digests.
+
+    Returns:
+        Zero after a completed recovery, or two when its evidence is unavailable.
+    """
     from .paper_close_recovery import apply_paper_close_recovery
 
     try:

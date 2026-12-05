@@ -8,7 +8,7 @@ import io
 import textwrap
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field as dataclass_field
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, ParamSpec, TypeVar
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -16,6 +16,10 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
+
+
+_CallbackParameters = ParamSpec("_CallbackParameters")
+_CallbackResult = TypeVar("_CallbackResult")
 
 
 @dataclass(frozen=True)
@@ -29,11 +33,21 @@ class TUIAction:
     aliases: tuple[str, ...] = dataclass_field(default_factory=tuple)
 
     def is_enabled(self) -> bool:
+        """Evaluate the command's current availability.
+
+        Returns:
+            True when the command can run or has no availability predicate.
+        """
         if self.enabled is None:
             return True
         return bool(self.enabled())
 
     def lock_reason(self) -> str:
+        """Resolve the current explanation for a disabled command.
+
+        Returns:
+            Display text supplied directly or by the reason callback.
+        """
         if callable(self.disabled_reason):
             return str(self.disabled_reason())
         return str(self.disabled_reason)
@@ -520,9 +534,26 @@ class TerminalUI:
         return await future
 
     async def confirm(self, message: str) -> bool:
+        """Ask the operator to confirm an action.
+
+        Args:
+            message: Text displayed above Confirm and Cancel.
+
+        Returns:
+            True when the operator confirms, and false when the dialog is canceled.
+        """
         return bool(await self._await_screen(ConfirmScreen(message)))
 
     async def form(self, title: str, fields: list[FormField]) -> dict[str, str] | None:
+        """Collect text values in a modal form.
+
+        Args:
+            title: Dialog heading.
+            fields: Ordered field definitions with keys, labels and initial values.
+
+        Returns:
+            Submitted values keyed by field ID, or None when canceled.
+        """
         return await self._await_screen(FormScreen(title, fields))
 
     async def multi_select(
@@ -533,6 +564,17 @@ class TerminalUI:
         *,
         help_text: str = "",
     ) -> list[str] | None:
+        """Let the operator submit a set of selected values.
+
+        Args:
+            title: Dialog heading.
+            options: Ordered values shown in the selector.
+            selected: Initially selected values.
+            help_text: Optional instructions displayed above the selector.
+
+        Returns:
+            Selected values in option order, or None when canceled.
+        """
         return await self._await_screen(
             MultiSelectScreen(title, options, selected, help_text=help_text)
         )
@@ -544,15 +586,44 @@ class TerminalUI:
         *,
         help_text: str = "",
     ) -> str | None:
+        """Let the operator choose one option.
+
+        Args:
+            title: Dialog heading.
+            options: Ordered value and display label pairs.
+            help_text: Optional instructions displayed above the selector.
+
+        Returns:
+            The selected option value, or None when canceled.
+        """
         return await self._await_screen(
             MenuScreen(title, options, help_text=help_text)
         )
 
     def append_log(self, text: str) -> None:
+        """Send text to the operator's activity log.
+
+        Args:
+            text: Plain text displayed one line at a time.
+        """
         self.app.append_log(text)
 
     @staticmethod
-    async def run_blocking(func, *args, **kwargs):
+    async def run_blocking(
+        func: Callable[_CallbackParameters, _CallbackResult],
+        *args: _CallbackParameters.args,
+        **kwargs: _CallbackParameters.kwargs,
+    ) -> _CallbackResult:
+        """Run a synchronous callback without blocking the UI loop.
+
+        Args:
+            func: Synchronous callable to run in a worker thread.
+            *args: Positional arguments passed to the callable.
+            **kwargs: Keyword arguments passed to the callable.
+
+        Returns:
+            The callback's result.
+        """
         return await asyncio.to_thread(func, *args, **kwargs)
 
 
@@ -1032,11 +1103,22 @@ class OperatorApp(App[int]):
         details.update(rendered)
 
     def refresh_preview(self) -> None:
+        """Render the snapshot using the panel width in terminal columns.
+
+        A provider that accepts only zero arguments can supply the snapshot.
+        """
         preview = self.query_one("#preview", Static)
         width = max(40, preview.size.width - 2 if preview.size.width else 70)
         try:
             rendered = self.snapshot_provider(width)
         except TypeError:
+            try:
+                inspect.signature(self.snapshot_provider).bind(width)
+            except (TypeError, ValueError):
+                # An incompatible or unavailable signature uses the legacy call.
+                pass
+            else:
+                raise
             rendered = self.snapshot_provider()
         if rendered == self._last_preview:
             return
@@ -1126,6 +1208,7 @@ class OperatorApp(App[int]):
         self.set_status(f"Running: {action.title}")
         stream = io.StringIO()
         result: int | None = None
+        failure: Exception | None = None
         try:
             with redirect_stdout(stream), redirect_stderr(stream):
                 maybe_result = action.run(self.controller)
@@ -1133,14 +1216,16 @@ class OperatorApp(App[int]):
                     result = await maybe_result
                 else:
                     result = maybe_result
-        except Exception as exc:  # pragma: no cover - defensive UI guard
-            self.append_log(f"{action.title} failed: {exc}")
-            self.refresh_preview()
-            self.set_status(f"{action.title} failed")
-            return
+        except Exception as exc:
+            failure = exc
         output = stream.getvalue().strip()
         if output:
             self.append_log(output)
+        if failure is not None:
+            self.append_log(f"{action.title} failed: {failure}")
+            self.refresh_preview()
+            self.set_status(f"{action.title} failed")
+            return
         self.refresh_action_availability()
         self.refresh_preview()
         if isinstance(result, int) and result != 0:
@@ -1329,9 +1414,21 @@ def launch_tui(
     *,
     title: str,
     actions: list[TUIAction],
-    snapshot_provider: Callable[[], str],
+    snapshot_provider: Callable[..., str],
     connection_provider: Callable[[], str] | None = None,
 ) -> int:
+    """Run the terminal console until the operator exits.
+
+    Args:
+        title: Console title.
+        actions: Ordered commands available in the console.
+        snapshot_provider: Callback returning dashboard text, optionally accepting
+            the preview width in terminal columns.
+        connection_provider: Optional callback returning a connection status line.
+
+    Returns:
+        The console exit status, using zero when no status is provided.
+    """
     app = OperatorApp(
         title_text=title,
         actions=actions,

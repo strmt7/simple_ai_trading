@@ -111,7 +111,10 @@ def test_nested_admission_scopes_restore_after_failure_and_do_not_leak_to_thread
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
-def test_transport_preserves_signed_bytes_headers_and_phase_budgets(method):
+def test_transport_preserves_signed_bytes_headers_and_phase_budgets(
+    method, monkeypatch
+):
+    monkeypatch.setattr(bounded_http, "monotonic", lambda: 100.0)
     captured = []
 
     def handle(request):

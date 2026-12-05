@@ -4233,6 +4233,15 @@ def command_audit(args: argparse.Namespace) -> int:
 
 
 def command_risk(args: argparse.Namespace) -> int:
+    """Report the configured risk policy through the legacy CLI.
+
+    Args:
+        args: Parsed paper or live mode, model, leverage and output options.
+
+    Returns:
+        Zero when the resulting risk policy permits the selected configuration,
+        or two when the policy, input or saved settings block it.
+    """
     return risk_workflows.command_risk(
         args,
         load_runtime_fn=load_runtime,
@@ -4241,18 +4250,43 @@ def command_risk(args: argparse.Namespace) -> int:
 
 
 def command_recover_open(args: argparse.Namespace) -> int:
+    """Inspect or recover an opening through the selected account profile.
+
+    Args:
+        args: Parsed opening recovery action, profile and output format.
+
+    Returns:
+        Zero on a completed action, or two when the recovery result is unavailable.
+    """
     from .binance_open_recovery_cli import command_recover_open as recover_open
 
     return recover_open(args, load_runtime_fn=load_runtime)
 
 
 def command_recover_close(args: argparse.Namespace) -> int:
+    """Inspect or recover a closing through the selected account profile.
+
+    Args:
+        args: Parsed closing recovery action, profile and output format.
+
+    Returns:
+        Zero on a completed action, or two for a blocked recovery result.
+    """
     from .binance_close_application_cli import command_recover_close as recover_close
 
     return recover_close(args, load_runtime_fn=load_runtime)
 
 
 def command_reconcile(args: argparse.Namespace) -> int:
+    """Compare the selected local positions with the configured account.
+
+    Args:
+        args: Parsed profile, base-quantity tolerance, report path and JSON option.
+
+    Returns:
+        Zero after publishing a qualifying exposure comparison, or two for
+        a mismatch, unavailable account evidence or a report write failure.
+    """
     from .reconciliation import reconcile_account_positions
     from .storage import write_json_atomic
 
@@ -4285,9 +4319,14 @@ def command_reconcile(args: argparse.Namespace) -> int:
         if requested_output is not None
         else store.root / "reconciliation.json"
     )
-    write_json_atomic(output, report.asdict(), indent=2, sort_keys=True)
+    payload = report.asdict()
+    try:
+        write_json_atomic(output, payload, indent=2, sort_keys=True)
+    except OSError as exc:
+        print(f"reconcile failed to publish report: {exc}", file=sys.stderr)
+        return 2
     if getattr(args, "json", False):
-        print(json.dumps(report.asdict(), indent=2))
+        print(json.dumps(payload, indent=2))
     else:
         status = "ok" if report.ok else "mismatch"
         print(
@@ -5315,6 +5354,14 @@ def _start_background_data_sync(args: argparse.Namespace) -> int:
 
 
 def command_data_sync(args: argparse.Namespace) -> int:
+    """Run market data synchronization through the legacy CLI.
+
+    Args:
+        args: Parsed market series, database, loop and background options.
+
+    Returns:
+        The foreground synchronization or background-launch exit status.
+    """
     return data_workflows.command_data_sync(
         args,
         load_runtime_fn=load_runtime,
@@ -5331,7 +5378,8 @@ def command_data_health(args: argparse.Namespace) -> int:
     """Run the market-data health report through the legacy CLI interface.
 
     Args:
-        args: Parsed database, series, coverage threshold and output options.
+        args: Parsed database, native series, epoch millisecond window,
+            coverage threshold and output options.
 
     Returns:
         The market-data health command's exit status.
@@ -13796,12 +13844,28 @@ def command_live(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
 
 def command_shell(args: argparse.Namespace) -> int:
+    """Start the installed command shell from the legacy CLI.
+
+    Args:
+        args: Parsed options with the optional original autonomous profile directory.
+
+    Returns:
+        The final shell exit status.
+    """
     from .shell import command_shell as shell_main
 
     return shell_main(args)
 
 
 def command_objectives(args: argparse.Namespace) -> int:
+    """Print the registered model objectives through the legacy CLI.
+
+    Args:
+        args: The standard parsed namespace for this command.
+
+    Returns:
+        Zero after rendering the objective table.
+    """
     from .objective import command_objectives as list_objectives
 
     return list_objectives(args)
@@ -14918,18 +14982,43 @@ def command_autonomous(
 
 
 def command_recover_paper_close(args: argparse.Namespace) -> int:
+    """Apply or replay a verified local paper-close recovery.
+
+    Args:
+        args: Parsed profile, market, close intent and expected evidence digests.
+
+    Returns:
+        Zero after a completed recovery, or two when its evidence is unavailable.
+    """
     from .autonomous_operator_cli import command_recover_paper_close as recover
 
     return recover(args)
 
 
 def command_positions(args: argparse.Namespace) -> int:
+    """Report positions or their recovery evidence from the selected profile.
+
+    Args:
+        args: Parsed profile and optional statistics, learning or recovery options.
+
+    Returns:
+        Zero for an available report, or two for a blocked or unavailable report.
+    """
     from .autonomous_operator_cli import command_positions as report_positions
 
     return report_positions(args)
 
 
 def command_close(args: argparse.Namespace) -> int:
+    """Inspect a requested close through the local position guard.
+
+    Args:
+        args: Parsed profile and the requested position ID or all positions.
+
+    Returns:
+        Zero when the all-positions scope is empty, one for an unknown ID,
+        or two when evidence is unavailable or the guard refuses the close.
+    """
     from .autonomous_operator_cli import command_close as check_close
 
     return check_close(args)

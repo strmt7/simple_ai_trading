@@ -611,7 +611,8 @@ def test_run_panel_uses_neutral_baseline_for_corrupt_model_file(
     if contents is None:
         contents = b"{}"
 
-        def reject_nesting(document):
+        def reject_nesting(document, *, object_pairs_hook):
+            assert callable(object_pairs_hook)
             assert document == "{}"
             raise RecursionError("synthetic model JSON decoder recursion limit")
 

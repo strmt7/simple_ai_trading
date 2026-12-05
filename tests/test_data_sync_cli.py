@@ -420,6 +420,139 @@ def test_command_data_sync_background_rejects_non_major_symbols(tmp_path, monkey
     assert not (tmp_path / "sync.pid").exists()
 
 
+@pytest.mark.parametrize("output", ["pid_file", "log_file"])
+@pytest.mark.parametrize("suffix", ["-journal", "-wal", "-shm"])
+def test_background_data_sync_keeps_sqlite_sidecar_paths_available(
+    tmp_path, monkeypatch, capsys, output: str, suffix: str
+) -> None:
+    # SQLite can create the companion file after the downloader opens the database.
+    database = tmp_path / "candles.sqlite"
+    sidecar = database.with_name(f"{database.name}{suffix}")
+    paths = {"pid_file": tmp_path / "sync.pid", "log_file": tmp_path / "sync.log"}
+    paths[output] = sidecar
+    launched = []
+
+    class Process:
+        pid = 4321
+
+    def fake_popen(command, **_kwargs):
+        launched.append(command)
+        return Process()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+    args = _sync_args(
+        background=True,
+        db=str(database),
+        **{key: str(value) for key, value in paths.items()},
+    )
+    result = cli.command_data_sync(args)
+
+    assert result == 2
+    assert launched == []
+    assert list(tmp_path.iterdir()) == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "SQLite sidecar" in captured.err
+
+
+@pytest.mark.parametrize("output", ["pid_file", "log_file"])
+@pytest.mark.parametrize("alias_type", ["direct", "relative", "symlink", "hardlink"])
+def test_background_data_sync_keeps_the_database_separate_from_output_files(
+    tmp_path, monkeypatch, capsys, output: str, alias_type: str
+) -> None:
+    database = tmp_path / "candles.sqlite"
+    with MarketDataStore(database) as store:
+        store.upsert_candles("BTCUSDC", "spot", "1m", [_candle(0)])
+    previous_bytes = database.read_bytes()
+
+    alias = tmp_path / "alias.sqlite"
+    if alias_type == "direct":
+        alias = database
+    elif alias_type == "relative":
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        alias = nested / ".." / database.name
+    else:
+        try:
+            if alias_type == "symlink":
+                alias.symlink_to(database)
+            else:
+                alias.hardlink_to(database)
+        except OSError as exc:
+            pytest.skip(f"{alias_type} unavailable: {exc}")
+
+    class Process:
+        pid = 4321
+
+    launch_calls = []
+
+    def fake_popen(command, *, stdout, **_kwargs):
+        launch_calls.append(command)
+        stdout.write(b"synthetic worker output")
+        return Process()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+    paths = {"pid_file": tmp_path / "sync.pid", "log_file": tmp_path / "sync.log"}
+    paths[output] = alias
+    args = _sync_args(
+        background=True,
+        db=str(database),
+        **{key: str(value) for key, value in paths.items()},
+    )
+    result = cli.command_data_sync(args)
+
+    assert result == 2
+    assert launch_calls == []
+    assert database.read_bytes() == alias.read_bytes() == previous_bytes
+    assert all(not path.exists() for key, path in paths.items() if key != output)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "database must be different" in captured.err
+
+
+@pytest.mark.parametrize("background", [False, True])
+@pytest.mark.parametrize(
+    ("market", "interval", "error"),
+    [
+        ("futures", "1s", "Interval '1s' is not supported on futures"),
+        (None, "1m", "market must be spot or futures"),
+    ],
+)
+def test_data_sync_rejects_unsupported_series_before_starting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    background: bool,
+    market: str | None,
+    interval: str,
+    error: str,
+) -> None:
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: RuntimeConfig(market_type="retained-unknown")
+    )
+
+    def unexpected_start(*args, **kwargs):
+        pytest.fail("an unsupported sync should not build a client or start a child")
+
+    monkeypatch.setattr(cli, "_build_client", unexpected_start)
+    monkeypatch.setattr(cli.subprocess, "Popen", unexpected_start)
+    paths = [
+        tmp_path / filename for filename in ("sync.pid", "sync.log", "market.sqlite")
+    ]
+    args = _sync_args(
+        market=market,
+        interval=interval,
+        background=background,
+        pid_file=str(paths[0]),
+        log_file=str(paths[1]),
+        db=str(paths[2]),
+    )
+
+    assert cli.command_data_sync(args) == 2
+    assert error in capsys.readouterr().err
+    assert not any(path.exists() for path in paths)
+
+
 def test_data_sync_compatibility_wrappers_delegate_to_structured_module(tmp_path, monkeypatch) -> None:
     runtime = RuntimeConfig(market_type="spot", interval="15m")
     futures_runtime = cli._runtime_with_market(runtime, "futures")

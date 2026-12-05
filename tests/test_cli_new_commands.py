@@ -444,6 +444,64 @@ def test_command_reconcile_writes_ok_report(monkeypatch, capsys, tmp_path):
     assert closed == [True]
 
 
+def test_command_reconcile_preserves_the_previous_report_when_publication_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from simple_ai_trading import storage
+
+    profile = PositionsStore(tmp_path / "profile")
+    profile.record_open(
+        OpenPosition(
+            id="paper-fixture",
+            symbol="BTCUSDC",
+            market_type="spot",
+            side="LONG",
+            qty=1,
+            entry_price=100,
+            leverage=1,
+            opened_at_ms=1,
+            notional=100,
+            dry_run=True,
+        )
+    )
+    position_bytes = profile.open_path.read_bytes()
+    target = tmp_path / "reconciliation.json"
+    retained = b'{"previous":true}\n'
+    target.write_bytes(retained)
+    closed = []
+    runtime = RuntimeConfig(market_type="spot", api_key="fixture", api_secret="fixture")
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: closed.append(True)),
+        get_account=lambda: {"balances": []},
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+
+    def fail_replace(temporary: Path, destination: Path) -> None:
+        assert temporary.is_file()
+        assert destination == target
+        raise OSError("synthetic replacement failure")
+
+    monkeypatch.setattr(storage, "_replace_with_transient_lock_retries", fail_replace)
+    args = argparse.Namespace(
+        data_dir=profile.root, json=True, output=target, quantity_tolerance=1e-8
+    )
+
+    assert cli.command_reconcile(args) == 2
+    described = capsys.readouterr()
+    assert described.out == ""
+    assert (
+        "reconcile failed to publish report: synthetic replacement failure"
+        in described.err
+    )
+    assert closed == [True]
+    assert target.read_bytes() == retained
+    assert profile.open_path.read_bytes() == position_bytes
+    assert not list(tmp_path.glob(".reconciliation.json.*.tmp"))
+
+
 def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, capsys, tmp_path):
     monkeypatch.chdir(tmp_path)
 

@@ -390,7 +390,8 @@ def test_load_model_reports_decoder_recursion(tmp_path: Path, monkeypatch) -> No
     path = tmp_path / "model.json"
     path.write_text("{}", encoding="utf-8")
 
-    def reject_nesting(document):
+    def reject_nesting(document, *, object_pairs_hook):
+        assert callable(object_pairs_hook)
         assert document == "{}"
         raise RecursionError("synthetic model JSON decoder recursion limit")
 
@@ -512,6 +513,39 @@ def test_load_model_allows_subset_feature_dim_when_signature_matches(tmp_path: P
         expected_feature_dim=None,
     )
     assert model.feature_dim == 3
+
+
+@pytest.mark.parametrize(
+    "extra_fields",
+    [
+        pytest.param('"feature_version":"previous",', id="feature-version"),
+        pytest.param(
+            '"strategy_overrides":{"take_profit_pct":0.01,"take_profit_pct":0.02},',
+            id="nested-setting",
+        ),
+    ],
+)
+def test_load_model_rejects_repeated_json_fields(
+    tmp_path: Path, extra_fields: str
+) -> None:
+    path = tmp_path / "ambiguous-model.json"
+    ordinary = json.dumps(
+        {
+            "feature_version": "v1",
+            "weights": [0.1],
+            "bias": 0.01,
+            "epochs": 3,
+            "feature_means": [0.0],
+            "feature_stds": [1.0],
+            "feature_dim": 1,
+        }
+    )
+    retained = ("{" + extra_fields + ordinary[1:]).encode("utf-8")
+    path.write_bytes(retained)
+
+    with pytest.raises(ModelLoadError, match="Model JSON field names must be unique"):
+        load_model(path)
+    assert path.read_bytes() == retained
 
 
 @pytest.mark.parametrize("payload", [[], None, "model", 1])

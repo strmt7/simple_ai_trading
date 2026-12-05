@@ -3939,6 +3939,24 @@ def _load_hybrid_experts(raw: Any, feature_dim: int) -> list[HybridExpert]:
     return experts
 
 
+def _decode_model_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Decode saved model fields with unique names.
+
+    Args:
+        pairs: The ordered field names and decoded values.
+
+    Returns:
+        The model object in input order.
+
+    Raises:
+        ModelLoadError: A field name appears more than once.
+    """
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ModelLoadError("Model JSON field names must be unique")
+    return fields
+
+
 def load_model(
     path: Path,
     *,
@@ -3961,10 +3979,12 @@ def load_model(
         OSError: The model file cannot be read.
         json.JSONDecodeError: The file contains invalid JSON syntax.
         ModelLoadError: The file has invalid UTF-8, exceeds the decoder's
-            nesting limit, or fails its model or feature checks.
+            nesting limit, has repeated fields, or fails its model or feature checks.
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        payload = json.loads(
+            path.read_text(encoding="utf-8-sig"), object_pairs_hook=_decode_model_object
+        )
     except UnicodeDecodeError as exc:
         raise ModelLoadError("Model file must contain UTF-8 JSON") from exc
     except RecursionError as exc:

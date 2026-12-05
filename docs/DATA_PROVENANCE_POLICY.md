@@ -230,10 +230,13 @@ reported received count includes all returned candles.
 [Backfill page verification](review/2026-12-04/market-coverage-evidence/review.md#bound-sqlite-backfill-pages-to-their-requests)
 
 `data-sync --background` returns the child PID after publishing it to
-`--pid-file`. The child sends output to a separate `--log-file`. If PID publication
-fails, the launcher stops the owned child and reports the error. A cleanup
-failure reports the child PID so the operator can verify its exit.
-[Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child)
+`--pid-file`. The child sends output to a separate `--log-file`. Both
+paths must also be distinct from the database and its SQLite journal,
+WAL and shared-memory paths. The launcher checks path aliases before
+creating the log or starting the child. If PID publication fails, the
+launcher stops the owned child and reports the error. A cleanup failure
+reports the child PID so the operator can verify its exit.
+[Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child) · [Storage path verification](review/2026-12-02/runtime-architecture/review.md#keep-downloader-output-separate-from-sqlite-storage)
 
 Foreground data sync reuses its selected market sessions until the
 command exits. A failed secondary client or SQLite operation releases

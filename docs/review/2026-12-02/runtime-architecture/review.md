@@ -4483,3 +4483,154 @@ distribution and wheel agreed on 618 application modules.
 | `src/simple_ai_trading/market_store.py` 423–483, 2185–2211 | `a4a91671fa7b157b239cc01b04674efa48ee7fe6` | Cached budgets require a finite object with unique field names. The original stored responses remain available. |
 | `src/simple_ai_trading/model.py` 3942–3974 | `74f78a2172924756b26d41e28aeccb1597d2e19d` | UTF-8 model admission allows a leading byte order mark and preserves model checks. |
 | `tools/inventory_review_surface.py` 27–267 | `36afb10ced7a1bb25fbdd8872532420ab2b0b484` | Optional function counts follow the previous scope. The writer preserves complete receipts and cleans up files created by a failed attempt. |
+
+## Validate saved market settings before observation and sync
+
+The standalone API budget command normalizes its requested or saved
+market before reading the SQLite cache or refreshing public counters.
+An unknown saved market returns status two and identifies the invalid
+value. The pre-existing cached-only and refresh conflict is still
+reported before loading runtime settings.
+
+Data sync checks the selected market and native interval before building
+a foreground client or spawning a detached worker. Its validated runtime
+and series reach the same sync function in both modes. A detached
+invocation keeps the same omitted and explicit command-line flags.
+
+Exercise a saved unknown market and a USD-M one-second interval with a
+temporary configuration. In both execution modes, verify exit status
+two, the diagnostic, zero client or child calls and no change to the
+existing marker file. Confirm a normal Spot invocation still delegates
+with its existing window and path inputs.
+[Native input contract](../../2026-12-04/market-coverage-evidence/review.md#estimate-backtest-candles-at-the-native-cadence)
+
+## Require unique model fields before evaluating the artifact
+
+Each JSON object in a saved model requires unique field names.
+Repeated input dimensions, feature versions or nested settings could
+otherwise silently select a later value. The model loader reports a
+typed load failure and leaves the local artifact unchanged. A valid
+leading UTF-8 signature, existing feature checks and the optional
+model fallback remain part of the same decode boundary.
+
+Save a model that contains a duplicate feature field and repeat with
+a duplicate nested value. Verify the exact failure and the input
+digest. The previous loader used the object member that appeared last.
+The backtest panel falls back to its neutral baseline when this model
+cannot be admitted.
+[Python JSON object names](https://docs.python.org/3.14/library/json.html#repeated-names-within-an-object)
+
+## Report reconciliation output failures without replacing data
+
+The reconciliation command assembles the JSON response once when it
+needs an artifact or JSON output. If the atomic report replacement
+fails, the command reports the filesystem error and returns status
+two. It leaves the previous report intact and emits no success
+output. The underlying operation remains an observation and preserves
+the retained position bytes through this failure path.
+
+Provide a synthetic paper position and a read-only client result.
+Inject a same-directory replacement failure after writing the new
+temporary file. Verify exit status two, the stderr reason, empty
+stdout, unchanged output and position files, and cleanup of the
+temporary file.
+[Same-directory publication contract](research.md#same-directory-file-publication)
+
+## Standardize operator function contracts
+
+The public wrappers for risk, autonomous execution, comparison and
+candidate observation now describe parsed arguments, optional runtime
+and client injection, and exit statuses. The model blueprint describes
+its metadata selections, risk lookups and output fields. The terminal
+form, menu, log and blocking callback interfaces document their
+inputs and observable returns. Terminal callbacks preserve their
+provided argument and return types through the blocking call.
+[Function contract example](../../../../CONTRIBUTING.md#function-contract-example)
+
+## Preserve terminal snapshot and command diagnostics
+
+The preview tries the measured width first. If a legacy callback
+cannot accept the width, it can still supply a zero-argument snapshot.
+For a callback whose signature accepts the width, an internal
+`TypeError` propagates from the original call. The ordinary width-aware
+path avoids signature inspection.
+
+The command activity log retains captured output before an exception.
+A worker callback that prints to both streams and then raises now
+displays those lines in order, followed by the failure. The console
+keeps its existing failure status and refreshes the dashboard.
+
+Use a width-aware preview that raises on its first call and would
+succeed on a second call. Verify one invocation and the original
+error. Run the legacy no-argument case separately. For command output,
+raise inside a synthetic worker after writing both streams. Verify
+their exact log order, the error status and the refreshed preview.
+[Primary documentation](research.md#terminal-callback-arity-and-command-output)
+
+## Keep downloader output separate from SQLite storage
+
+A detached sync reserves distinct log and PID files before opening a
+log or starting the child. It checks normalized paths, symlinks and
+existing filesystem identities. The database's rollback journal, WAL
+and shared-memory names are also reserved when those files do not
+yet exist.
+
+Exercise direct paths, a parent-directory alias, a symlink and a
+hard link to the same SQLite fixture through both output arguments.
+Verify exit status two, the path diagnostic, the original database
+bytes and no child call. Repeat with all three companion names
+before SQLite creates them. Confirm that ordinary launches still
+publish the PID and preserve their child arguments.
+[SQLite companion files](research.md#sqlite-path-identity-and-companion-files)
+
+The combined scope passed 180 cases each on source Python 3.13,
+locked Python 3.11 and installed Python 3.14. All 58 changed
+executable application lines had coverage. The source distribution
+and wheel agreed on all 618 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e7742baf2df5e59afd995ce5b9bb6753f39f2a335ece430eb62bf237e853786e` |
+| Locked JUnit | `b50d43d2734292d747295b205bf02335b08bbcc83fff015b53a653ef5a53fb67` |
+| Installed JUnit | `675041e5ffb1eb3c28237b2cf589904ec1b013e5706279d1dac66981de746f19` |
+| Previous terminal snapshot failure JUnit | `89c71bcd3e591544607241b20e69a89e5af71dd4bf9919af28da52599719df49` |
+| Previous terminal diagnostic failure JUnit | `c7a8738054eb2a7c16f8cf51d7223ed8f3e4704fe5e2a7aed8d9acba18f8ad3d` |
+| Previous reconciliation publication failure JUnit | `54943987d6a8568988f3001fe76a9b44101b73b812caa0e541a6c5672a0b2981` |
+| Previous database path failure JUnit | `d75aa4ec293bb8ffda8e37283dfce99f5f9626a64b34a2da0f4efa52408dabec` |
+| Previous SQLite companion path failure JUnit | `dd06c6c53bf66711a165ebe81bee49ef3cff88a5a84a857d57a2f626a1e3c4d1` |
+| Wheel | `a14d4fb40ba2b869db5cc88460e4f777e2706f2ab095f247239233fa3f838c49` |
+| Source distribution | `8124e18cb425a7740f317cf25943cc5f68cab45a9724fca42b83ccaf460b5e26` |
+
+## Runtime and terminal source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/api_budget_cli.py` 100–131 | `0340339221ea90100c696cd6765cfbddbc792ebf` | Normalize the saved or requested market before reading or refreshing a sample. |
+| `src/simple_ai_trading/autonomous_operator_cli.py` 472–484 | `ad6a52b615390690619a8430293385768c02f802` | Document the paper recovery inspection or application result. |
+| `src/simple_ai_trading/cli.py` 4235–4336, 5356–5390, 13846–13869, 14984–15024 | `4a29b1a48ff6b221886f5b9f4cc481f38662ebe1` | Document legacy command wrappers and return a diagnostic on report publication failure. |
+| `src/simple_ai_trading/data_workflows.py` 73–176, 259–298 | `dac5b57f3aff2d609e8ebbd71b6a7c1789ea7232` | Qualify the series and output paths before client construction or detached launch. |
+| `src/simple_ai_trading/model.py` 3942–3991 | `bdf759629af98f581573d65c2062fc2eda10f131` | Reject repeated JSON fields while preserving typed decoding and model validation. |
+| `src/simple_ai_trading/model_blueprint.py` 29–98, 1022–1051, 1147–1158 | `ccd4ed4fe6ae576745a2d835ca0ae0549c42b34a` | Describe typed metadata fields, selections and validation results. |
+| `src/simple_ai_trading/risk_workflows.py` 21–37 | `6675e25d0e75f0c862f187044cef789695af00f2` | Describe the runtime and risk policy arguments and command status. |
+| `src/simple_ai_trading/tui.py` 21–51, 536–627, 1105–1125, 1202–1235, 1413–1438 | `3c3c915db325c2ca0676e914a5c772e960538d49` | Keep compatible callback arity, error visibility and captured command diagnostics. |
+
+## Stabilize the hosted transport deadline check
+
+The Windows job at `d3f0449d` built the portable candidate and
+passed terminal and owned-order recovery checks. A transport GET
+test in the final regression step compared the remaining phase
+budget against the full 1.25 seconds. The monotonic clock advanced
+between starting the deadline and preparing the request, producing
+a slightly smaller remaining budget.
+
+The exact phase check now holds the test clock fixed. The existing
+separate deadline test still verifies the caller's shorter deadline
+and rejection of an expired request. All four cases passed on
+source Python 3.13 and locked Python 3.11. The transport continues
+to use the actual remaining time in application runs.
+[Hosted Windows observation](https://github.com/strmt7/simple_ai_trading/actions/runs/47453076090/job/145463478447)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `6d2c5a75b7faa981a061419770978821c5cb07ddd4b4022aa2cc3d33c452a11d` |
+| Locked JUnit | `c8fd6fcdeb1465c1d6b9e7b34c3c9cf3793817b7e7f963de05ba624946259bdf` |

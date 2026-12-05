@@ -79,15 +79,19 @@ def data_sync_config_from_args(args: argparse.Namespace, runtime: RuntimeConfig)
         The requested series and its row and batch budgets.
 
     Raises:
-        ValueError: The symbol is unsupported or a row budget is malformed.
+        ValueError: The market, symbol, interval or row budget is invalid.
     """
     market_type = getattr(args, "market", None) or runtime.market_type
+    if market_type not in ("spot", "futures"):
+        raise ValueError("market must be spot or futures")
     symbol = normalize_symbol(getattr(args, "symbol", None) or runtime.symbol)
     if not is_supported_major_symbol(symbol):
         raise ValueError(f"unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported")
     return MarketDataSyncConfig(
         symbol=symbol,
-        interval=getattr(args, "interval", None) or runtime.interval,
+        interval=validate_interval(
+            getattr(args, "interval", None) or runtime.interval, market_type
+        ),
         market_type=market_type,
         db_path=getattr(args, "db", "data/market_data.sqlite"),
         rows=max(0, int(getattr(args, "rows", 500))),
@@ -95,6 +99,15 @@ def data_sync_config_from_args(args: argparse.Namespace, runtime: RuntimeConfig)
         include_futures_metrics=bool(getattr(args, "include_futures_metrics", True)),
         full_history=bool(getattr(args, "full_history", False)),
     )
+
+
+def _background_paths_match(first: Path, second: Path) -> bool:
+    if Path(os.path.realpath(first)) == Path(os.path.realpath(second)):
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
 
 
 def start_background_data_sync(
@@ -105,6 +118,8 @@ def start_background_data_sync(
 ) -> int:
     """Launch a detached data-sync child and publish its PID atomically.
 
+    The log and PID paths must be distinct from each other, the database
+    and its SQLite companion files.
     If writing the PID fails after launch, stop and reap the owned child.
     If cleanup also fails, print the child's PID for operator follow-up.
 
@@ -124,13 +139,33 @@ def start_background_data_sync(
             file=sys.stderr,
         )
         return 2
+    database_arg = str(getattr(args, "db", "data/market_data.sqlite"))
+    database = Path(database_arg)
     pid_file = Path(getattr(args, "pid_file", "data/market_data_sync.pid"))
     log_file = Path(getattr(args, "log_file", "data/market_data_sync.log"))
-    if Path(os.path.realpath(pid_file)) == Path(os.path.realpath(log_file)):
-        print(
-            "Market data sync failed: PID and log paths must be different",
-            file=sys.stderr,
+    try:
+        if _background_paths_match(pid_file, log_file):
+            raise ValueError("PID and log paths must be different")
+        if _background_paths_match(pid_file, database) or _background_paths_match(
+            log_file, database
+        ):
+            raise ValueError(
+                "PID and log paths and the database must be different files"
+            )
+        database_paths = {database, Path(os.path.realpath(database))}
+        sidecars = (
+            path.with_name(f"{path.name}{suffix}")
+            for path in database_paths
+            for suffix in ("-journal", "-wal", "-shm")
         )
+        if any(
+            _background_paths_match(sidecar, output)
+            for sidecar in sidecars
+            for output in (pid_file, log_file)
+        ):
+            raise ValueError("PID and log paths must not refer to a SQLite sidecar")
+    except (OSError, ValueError) as exc:
+        print(f"Market data sync failed: {exc}", file=sys.stderr)
         return 2
     command = [
         python_executable,
@@ -138,7 +173,7 @@ def start_background_data_sync(
         "simple_ai_trading",
         "data-sync",
         "--db",
-        str(getattr(args, "db", "data/market_data.sqlite")),
+        database_arg,
         "--rows",
         str(max(0, int(getattr(args, "rows", 500)))),
         "--batch-size",
@@ -245,11 +280,13 @@ def command_data_sync(
         Zero after a successful sync or background launch, or two on a
         configuration, sync or launch failure.
     """
-    if getattr(args, "background", False):
-        return start_background_data_sync(args, python_executable=python_executable, popen=popen)
-    runtime = load_runtime_fn()
     try:
+        runtime = load_runtime_fn()
         config = data_sync_config_from_args(args, runtime)
+        if getattr(args, "background", False):
+            return start_background_data_sync(
+                args, python_executable=python_executable, popen=popen
+            )
         loop = bool(getattr(args, "loop", False))
         iterations = max(0, int(getattr(args, "iterations", 1)))
         completed = 0

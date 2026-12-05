@@ -27,6 +27,11 @@ class RiskTrainingBlueprint:
     veto_rules: tuple[str, ...]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the training plan for one risk level.
+
+        Returns:
+            The risk name, training focus, acceptance policy, promotion candidates and veto rules.
+        """
         return asdict(self)
 
 
@@ -45,6 +50,11 @@ class ModelFamilyBlueprint:
     sources: tuple[str, ...]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the roadmap entry for one model family.
+
+        Returns:
+            The model role, readiness, training target, execution authority, validation gates and sources.
+        """
         return asdict(self)
 
 
@@ -60,6 +70,11 @@ class TrainingLaneBlueprint:
     runtime_limit: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one training and promotion lane.
+
+        Returns:
+            The assigned families, research takeaway, next step, promotion gates and runtime limit.
+        """
         return asdict(self)
 
 
@@ -75,6 +90,11 @@ class ResearchSourceBlueprint:
     usage_policy: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize a source-catalog entry.
+
+        Returns:
+            The source identity, URL, classification, related families and usage policy.
+        """
         return asdict(self)
 
 
@@ -1001,19 +1021,31 @@ def model_families(
 
 
 def risk_blueprints() -> tuple[RiskTrainingBlueprint, ...]:
-    """Return the risk-level training blueprints in operator order."""
+    """Return the risk-level training blueprints in operator order.
+
+    Returns:
+        The immutable risk-level training records in display order.
+    """
 
     return RISK_BLUEPRINTS
 
 
 def training_lanes() -> tuple[TrainingLaneBlueprint, ...]:
-    """Return guarded model-promotion lanes in implementation order."""
+    """Return guarded model-promotion lanes in implementation order.
+
+    Returns:
+        The immutable training lane records in implementation order.
+    """
 
     return TRAINING_LANES
 
 
 def research_sources() -> tuple[ResearchSourceBlueprint, ...]:
-    """Return the source catalog that anchors model/training inspiration."""
+    """Return the source catalog that anchors model/training inspiration.
+
+    Returns:
+        The immutable source catalog with its recorded usage rules.
+    """
 
     return RESEARCH_SOURCES
 
@@ -1113,7 +1145,11 @@ def render_blueprint(
 
 
 def validate_blueprint_contract() -> tuple[str, ...]:
-    """Return contract violations that would make the roadmap unsafe."""
+    """Return contract violations that would make the roadmap unsafe.
+
+    Returns:
+        Validation messages in check order, or an empty tuple for a valid blueprint.
+    """
 
     errors: list[str] = []
     family_names = {family.family for family in MODEL_FAMILIES}

@@ -771,3 +771,47 @@ or yield section.
 | Ordered Python source manifest | `1ab819be38e09e0d93322d273cf2f98c8db21793ae50c3f63ad43ce556a249a9` |
 | Ordered eager local import edges | `407dfc2a33731320cb5959a1b4f2d1fe25859dc535fdf987303cb6c25ebec551` |
 | Public function and method documentation inventory | `b2d6db0e220fd8713ebdf5283addad97dd953eb6d925a24ae08afbb1fc01bbb4` |
+
+## Hosted verification after prompt and blueprint refactors
+
+Hosted Python 3.12 at `46c916584f675f89e328abe361f0a8e55c446742`
+reported 12,855 passes, 99 skips, eight original-input failures and
+zero errors. Its exact failure identity digest matched the local
+checkpoint. All 40 measured changed executable application lines
+had coverage. POSIX launchers, the locked wheel and Windows native
+checks passed.
+[Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452086773) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452087262) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/job/145452087171)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Hosted result artifact | `2dcbf842f4df07027b80177e9d905eeabfe744a16808eca861b83120467052bb` |
+
+[Hosted result artifact](https://github.com/strmt7/simple_ai_trading/actions/runs/47450223114/artifacts/15904545990)
+
+## CPU verification after saved artifact and inventory refactors
+
+Source Python 3.13 at `d3f0449db72d34cbb67658e227a2cc8cfe3a320c`
+completed 12,917 cases across 1,013 test paths and eight groups. It
+reported 12,829 passes, 80 skips, eight original-input failures
+and zero errors. The failed identities and ordered test paths
+matched the preceding checkpoint. The Windows native command
+contract matched the CLI parser.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/d3f0449db72d34cbb67658e227a2cc8cfe3a320c)
+
+Locked Python 3.11.18 compiled 2,222 files with 1,092,274 Python
+lines. The eager import inventory found 618 application modules and
+2,443 edges with zero unresolved targets or cycles. The two
+independent public contract inventories agreed on all 611 application
+modules and 5,015 functions and methods. Of these, 3,204 lacked
+docstrings, 2,816 with inputs lacked an argument section and 4,094
+with an annotated value lacked a return or yield section.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `bc2c6baaefc91ee3e9890372b957a37fb8d5f0a7505b1b8564e6aedf3e4f9b35` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `87a55392e68b82147d184e7360083d4f09f720c77d8c621542d5cb76e9c18fd6` |
+| Ordered Python source manifest | `f96b0499b82466522e2f7d1ebac43be9c9b56f52ee02cd9429438017e668bec6` |
+| Ordered eager local import edges | `407dfc2a33731320cb5959a1b4f2d1fe25859dc535fdf987303cb6c25ebec551` |
+| Public function and method documentation inventory | `b5c86c5b2a3e5a853b42c8d125639896d9750c339c6df087d127f7feb56012bb` |

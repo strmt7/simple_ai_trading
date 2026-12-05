@@ -1,7 +1,9 @@
 ﻿from __future__ import annotations
 
 import asyncio
+import sys
 
+import pytest
 from textual.widgets import Button
 
 from simple_ai_trading.tui import (
@@ -403,6 +405,41 @@ def test_operator_app_methods(monkeypatch) -> None:
     assert widgets["#status"].value == "Sync failed (1)"
 
 
+def test_operator_app_keeps_action_output_before_an_exception(monkeypatch) -> None:
+    widgets = {
+        "#status": _FakeStatic(),
+        "#preview": _FakeStatic(),
+        "#log": _FakeRichLog(),
+    }
+
+    async def broken_action(ui: TerminalUI) -> int:
+        def produce_output() -> None:
+            print("stdout before failure")
+            print("stderr before failure", file=sys.stderr)
+            raise RuntimeError("command stopped")
+
+        await ui.run_blocking(produce_output)
+        return 0
+
+    action = TUIAction("1", "Synthetic action", "description", broken_action)
+    app = OperatorApp(
+        title_text="console",
+        actions=[action],
+        snapshot_provider=lambda _width: "snapshot",
+    )
+    monkeypatch.setattr(app, "query_one", lambda selector, _cls=None: widgets[selector])
+
+    asyncio.run(app._execute_action(action))
+
+    assert widgets["#log"].lines == [
+        "stdout before failure",
+        "stderr before failure",
+        "Synthetic action failed: command stopped",
+    ]
+    assert widgets["#status"].value == "Synthetic action failed"
+    assert widgets["#preview"].value == "snapshot"
+
+
 def test_operator_app_global_actions_are_blocked_while_modal_is_open(monkeypatch) -> None:
     widgets = {
         "#actions": _FakeOptionList(),
@@ -479,6 +516,32 @@ def test_operator_app_refresh_preview_supports_zero_arg_provider(monkeypatch) ->
     app.refresh_preview()
 
     assert widgets["#preview"].value == "snapshot-without-width"
+
+
+def test_operator_app_refresh_preview_propagates_provider_type_error(
+    monkeypatch,
+) -> None:
+    snapshot_widths: list[int] = []
+    preview = _FakeStatic()
+
+    def snapshot_provider(width: int = 91) -> str:
+        snapshot_widths.append(width)
+        if len(snapshot_widths) == 1:
+            raise TypeError("invalid snapshot row")
+        return "unexpected fallback"
+
+    app = OperatorApp(
+        title_text="console",
+        actions=[TUIAction("1", "Sync", "sync description", lambda _ui: 0)],
+        snapshot_provider=snapshot_provider,
+    )
+    monkeypatch.setattr(app, "query_one", lambda _selector, _cls=None: preview)
+
+    with pytest.raises(TypeError, match="invalid snapshot row"):
+        app.refresh_preview()
+
+    assert len(snapshot_widths) == 1
+    assert snapshot_widths[0] != 91
 
 
 def test_operator_app_execute_action_handles_silent_result(monkeypatch) -> None:

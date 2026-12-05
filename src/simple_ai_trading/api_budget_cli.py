@@ -109,7 +109,8 @@ def command_api_budget(
         runtime_loader: Reader for the selected runtime configuration.
 
     Returns:
-        Zero on a completed report, or two on conflicting options or failed refresh.
+        Zero on a completed report, or two for an unsupported market,
+        conflicting options or a failed refresh.
     """
     cached_only = bool(getattr(args, "cached_only", False))
     force_refresh = bool(getattr(args, "refresh", False))
@@ -121,6 +122,9 @@ def command_api_budget(
         return 2
     runtime = runtime_loader()
     market_type = getattr(args, "market", None) or runtime.market_type
+    if market_type not in ("spot", "futures"):
+        print("API budget: market must be spot or futures.", file=sys.stderr)
+        return 2
     db_path = Path(getattr(args, "db", "data/market_data.sqlite"))
     report: ApiBudgetReport | Mapping[str, object] | None
     cached = None if force_refresh else read_api_budget_cache(db_path, market_type)

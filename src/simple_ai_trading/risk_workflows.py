@@ -24,6 +24,16 @@ def command_risk(
     load_runtime_fn: Callable[[], RuntimeConfig] = load_runtime,
     load_strategy_fn: Callable[[], StrategyConfig] = load_strategy,
 ) -> int:
+    """Evaluate and report the selected local risk configuration.
+
+    Args:
+        args: Parsed paper or live mode, model, leverage and output options.
+        load_runtime_fn: Supplies the selected saved runtime settings.
+        load_strategy_fn: Supplies the selected strategy settings.
+
+    Returns:
+        Zero for an allowed risk policy, or two for blocked policy or input.
+    """
     if getattr(args, "paper", False) and getattr(args, "live", False):
         print("Choose either --paper or --live, not both.")
         return 2

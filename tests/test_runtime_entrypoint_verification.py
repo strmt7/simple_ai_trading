@@ -599,6 +599,33 @@ def test_data_health_rejects_an_unrecognized_saved_product(
     assert not path.exists()
 
 
+@pytest.mark.parametrize("option", ["--cached-only", "--refresh"])
+def test_api_budget_rejects_an_unrecognized_saved_market_before_sampling(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    option: str,
+) -> None:
+    from simple_ai_trading import api_budget_cli, config
+
+    profile = tmp_path / "runtime.json"
+    profile.write_text('{"market_type": "retained-unknown"}', encoding="utf-8")
+    original = profile.read_bytes()
+    monkeypatch.setattr(config, "config_paths", lambda: {"runtime": profile})
+
+    def unexpected_sample(*args, **kwargs):
+        pytest.fail("an unsupported market reached budget sampling")
+
+    monkeypatch.setattr(api_budget_cli, "read_api_budget_cache", unexpected_sample)
+    monkeypatch.setattr(api_budget_cli, "_refresh_report", unexpected_sample)
+
+    assert entrypoint.main(["api-budget", "--json", option]) == 2
+    result = capsys.readouterr()
+    assert result.err == "API budget: market must be spot or futures.\n"
+    assert result.out == ""
+    assert profile.read_bytes() == original
+
+
 def test_data_health_rejects_reversed_window_before_opening_the_store(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
