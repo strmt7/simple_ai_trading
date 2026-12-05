@@ -934,3 +934,25 @@ def test_action_prediction_ensemble_side_aggregation_matches_exact_original_redu
                 getattr(output, key),
                 np.mean(np.stack([getattr(m, key) for m in members]), axis=0),
             )
+
+
+def test_action_ensemble_requires_ordered_typed_members_and_unmasked_router_values():
+    from simple_ai_trading.microstructure_action_architecture import (
+        ensemble_action_value_predictions,
+    )
+
+    member = _prediction_member()
+    for invalid in (None, "xx", iter((member, member)), [member, object()]):
+        with pytest.raises(ValueError, match="ensemble member"):
+            ensemble_action_value_predictions(invalid)
+    router = np.array([[0.5, 0.5]] * 3)
+    valid = replace(member, long_router_weights=router, short_router_weights=router)
+    for invalid in (
+        np.full((3, 2), 1e308),
+        np.ma.array(router, mask=np.ones_like(router, dtype=bool)),
+    ):
+        with np.errstate(all="raise"):
+            with pytest.raises(ValueError, match="router evidence"):
+                ensemble_action_value_predictions(
+                    (valid, replace(valid, long_router_weights=invalid))
+                )

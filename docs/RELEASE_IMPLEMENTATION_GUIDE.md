@@ -609,6 +609,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Release per side ensemble stacks after reduction.** Aggregate each side independently, release temporary stacks between fields, and reuse the common aggregate structure. Eight synthetic members and 20,000 rows yielded the same full output digest. Median runtime fell from 5.567 to 2.892 ms and traced peak allocation fell from 12,616,856 to 4,551,219 bytes. This is a local synthetic calculation, not evidence of trading performance.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#release-per-side-ensemble-stacks-after-reduction)
 
+**Admit typed ordered ensemble members and router mass.** Generic and shared ensemble constructors require actual ordered typed member containers. Router evidence must be real, unmasked, finite and individually within [0,1] before normalization checks. Retain only one side stack at a time.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-typed-ordered-ensemble-members-and-router-mass)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

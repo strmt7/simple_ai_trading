@@ -752,10 +752,15 @@ def predict_action_value_model(
 
 
 def _finite_member_array(value: np.ndarray, label: str) -> np.ndarray:
-    if not isinstance(value, np.ndarray) or value.dtype.kind not in "fiu":
+    if (
+        not isinstance(value, np.ndarray)
+        or value.dtype.kind not in "fiu"
+        or np.ma.isMaskedArray(value)
+        and np.any(np.ma.getmaskarray(value))
+    ):
         raise ValueError(label)
-    with np.errstate(over="ignore", invalid="ignore"):
-        numeric = value.astype(np.float64, copy=False)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        numeric = np.asarray(value, dtype=np.float64)
     if not np.all(np.isfinite(numeric)):
         raise ValueError(label)
     return numeric
@@ -837,6 +842,15 @@ def _aggregate_action_side(
     )
 
 
+def _aggregate_router_weights(arrays: tuple[np.ndarray, ...], label: str) -> np.ndarray:
+    stack = np.stack(arrays, axis=0)
+    if np.any((stack < 0.0) | (stack > 1.0)) or not np.allclose(
+        np.sum(stack, axis=2), 1.0, atol=1.0e-6
+    ):
+        raise ValueError(label)
+    return np.mean(stack, axis=0)
+
+
 def ensemble_action_value_predictions(
     members: Sequence[ActionValuePredictionBatch],
 ) -> ActionValueEnsembleBatch:
@@ -852,9 +866,13 @@ def ensemble_action_value_predictions(
     Raises:
         ValueError: Member identities, numerical arrays or router evidence differ.
     """
+    if isinstance(members, (str, bytes)) or not isinstance(members, Sequence):
+        raise ValueError("action-value ensemble members must be an ordered sequence")
     values = tuple(members)
     if len(values) < 2:
         raise ValueError("action-value ensemble requires at least two members")
+    if any(not isinstance(value, ActionValuePredictionBatch) for value in values):
+        raise ValueError("action-value ensemble member contract is invalid")
     identities = "action-value ensemble endpoint identities differ"
     endpoints = _exact_index_clock_vector(values[0].endpoint_indexes, identities)
     if (
@@ -902,17 +920,8 @@ def ensemble_action_value_predictions(
             or any(array.shape != shape for array in (*long_router, *short_router))
         ):
             raise ValueError(invalid_router)
-        long_router_stack = np.stack(long_router, axis=0)
-        short_router_stack = np.stack(short_router, axis=0)
-        if (
-            np.any(long_router_stack < 0.0)
-            or np.any(short_router_stack < 0.0)
-            or not np.allclose(np.sum(long_router_stack, axis=2), 1.0, atol=1.0e-6)
-            or not np.allclose(np.sum(short_router_stack, axis=2), 1.0, atol=1.0e-6)
-        ):
-            raise ValueError("action-value ensemble router evidence is invalid")
-        long_router_weights = np.mean(long_router_stack, axis=0)
-        short_router_weights = np.mean(short_router_stack, axis=0)
+        long_router_weights = _aggregate_router_weights(long_router, invalid_router)
+        short_router_weights = _aggregate_router_weights(short_router, invalid_router)
     result = ActionValueEnsembleBatch(
         endpoint_indexes=endpoints.copy(),
         long_mean_bps=long.mean,

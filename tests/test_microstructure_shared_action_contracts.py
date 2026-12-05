@@ -199,3 +199,10 @@ def test_shared_ensemble_advantage_reductions_remain_representable_for_extreme_m
         result.signed_advantage_epistemic_std_bps, [0.0, 1e308, 1e-300]
     )
     assert result.trading_authority is False
+
+
+def test_shared_ensemble_requires_ordered_actual_prediction_members():
+    member = _member()
+    for invalid in (None, "xx", iter((member, member)), [member, object()]):
+        with pytest.raises(ValueError, match="ensemble member"):
+            ensemble_shared_action_predictions(invalid)

@@ -9060,3 +9060,25 @@ All 33 changed executable application lines had coverage, and all
 | Source distribution | `886943db87f0cf5873a6c268b2e03f3ca5271ca73d1d86b67745bddf5b3b2b94` |
 | Wheel built from source distribution | `a5728bab065bef738d30bc43d874a79fdde459989178fbc70ba5a31b5972c4fe` |
 | Exact result and local cost comparison | `a1f8dc840f689335acc8ef3301ff1368b3a5ba0b16e4cc0143095d4c5b37d0a0` |
+
+## Admit typed ordered ensemble members and router mass
+
+Generic and shared ensemble constructors require actual ordered typed member
+containers. Router evidence must be real, unmasked, finite and individually
+within [0,1] before normalization checks. Retain only one side stack at a time.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 218 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 218 supported cases without failures, skips or errors.
+All 18 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a5853ff6fb4936e56b8722e4b9cf328ff39adbb238c9aff42fb792a8234487d4` |
+| Locked base JUnit | `810bfb19b562c3a9a1897e9e2e333b39546a1eda566ba3fa0d277345d4866dbf` |
+| Installed base wheel JUnit | `71da96177feb664f2ee0849890d9f70c3f15b6854aac939c3ffc8fd0366c9c12` |
+| Prior-source regression JUnit | `fb448045fce90ef294b6d5ca68460d5e0df6d3466042e6a4d16b93f2e7b75501` |
+| Source distribution | `65751af9e3ad0ff6ad29c8b648e74a05f9d9b49c2e06d2d2673d0d7c8a696b39` |
+| Wheel built from source distribution | `f4c59544c99988c4b528923234d2f091e8acbe6d3fb14472b1b8a3d583649b03` |

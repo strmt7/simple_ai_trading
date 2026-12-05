@@ -842,6 +842,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve representable action value ensemble moments.** Apply the common finite member mean and standard deviation helpers to generic action-value mean and quantile outputs. Preserve finite representable aggregate results for extreme members while retaining failures for genuinely invalid evidence. The multiline constructor argument changes are directly exercised by aggregate tests, although there are no separately instrumented diff lines.
 
+**Admit typed ordered ensemble members and router mass.** Generic and shared ensemble constructors require actual ordered typed member containers. Router evidence must be real, unmasked, finite and individually within [0,1] before normalization checks. Retain only one side stack at a time.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

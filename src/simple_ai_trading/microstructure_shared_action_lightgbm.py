@@ -1135,9 +1135,13 @@ def ensemble_shared_action_predictions(
         ValueError: Member identity or aligned numerical evidence is invalid.
     """
 
+    if not isinstance(members, (list, tuple)):
+        raise ValueError("shared-action ensemble members must be an ordered sequence")
     values = tuple(members)
     if len(values) < 2:
         raise ValueError("shared-action ensemble requires at least two members")
+    if any(not isinstance(value, SharedActionPredictionBatch) for value in values):
+        raise ValueError("shared-action ensemble member contract is invalid")
     for value in values:
         _validate_shared_prediction(value)
     endpoints = _exact_index_clock_vector(
