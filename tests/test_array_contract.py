@@ -243,3 +243,36 @@ def test_shared_numeric_contract_documents_private_and_public_arguments(module):
             and function.returns.value is None
         ):
             assert "Returns:" in doc.splitlines(), function.name
+
+
+@pytest.mark.parametrize("normalize_nan", [False, True])
+def test_canonical_little_endian_stream_matches_retained_header_and_bytes(
+    normalize_nan,
+):
+    from simple_ai_trading.array_contract import _write_canonical_little_endian_array
+
+    unusual_nan = np.array([0x7FF8000000000042], dtype=np.uint64).view(np.float64)[0]
+    base = np.arange(400_010, dtype=np.float64).reshape(5, -1)
+    base[1, 2] = unusual_nan
+    values = (
+        (base, "<f8"),
+        (base.T[::-1, ::2], "<f4"),
+        (base.astype(">f8"), "<f8"),
+        (base[:, ::2], "<f8"),
+        (np.arange(25, dtype=">i8")[::-1], "<i8"),
+        (np.empty((0, 3), dtype=np.float32), "<f4"),
+        (np.array([-0.0, 0.0, unusual_nan]), "<f8"),
+    )
+    for array, dtype in values:
+        expected = np.ascontiguousarray(np.asarray(array, dtype=dtype))
+        if normalize_nan and expected.dtype.kind == "f" and np.isnan(expected).any():
+            expected = expected.copy()
+            expected[np.isnan(expected)] = np.nan
+        reference = hashlib.sha256(b"field\x00")
+        reference.update(np.asarray(expected.shape, dtype="<i8").tobytes())
+        reference.update(expected.tobytes(order="C"))
+        digest = hashlib.sha256()
+        _write_canonical_little_endian_array(
+            digest, array, label="field", dtype=dtype, normalize_nan=normalize_nan
+        )
+        assert digest.hexdigest() == reference.hexdigest()

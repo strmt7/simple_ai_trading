@@ -14,6 +14,7 @@ import lightgbm as lgb
 from lightgbm.basic import LightGBMError
 import numpy as np
 
+from .array_contract import _write_canonical_little_endian_array
 from .json_contract import canonical_json_text
 from .lightgbm_backend import lightgbm_backend_parameters
 from .microstructure_model import (
@@ -258,11 +259,9 @@ class TapeDepthPredictionBatch:
             ("upper_prediction_bps", self.upper_prediction_bps, "<f8"),
         )
         for name, values, dtype in arrays:
-            canonical = np.ascontiguousarray(np.asarray(values, dtype=dtype))
-            digest.update(name.encode("ascii") + b"\x00")
-            digest.update(np.asarray(canonical.shape, dtype="<i8").tobytes())
-            if canonical.size:
-                digest.update(memoryview(canonical).cast("B"))
+            _write_canonical_little_endian_array(
+                digest, values, label=name, dtype=dtype
+            )
         policy = canonical_json_text(asdict(self.signal_policy)).encode("ascii")
         digest.update(b"signal_policy\x00" + policy)
         return digest.hexdigest()

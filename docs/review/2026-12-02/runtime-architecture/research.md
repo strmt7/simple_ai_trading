@@ -1034,3 +1034,16 @@ conversion, while retaining the previous explicit nonfinite prediction
 count. The synthetic timing records the temporary-memory tradeoff.
 
 [NumPy argsort](https://numpy.org/doc/stable/reference/generated/numpy.argsort.html)
+
+## Bounded canonical array payload streaming, reviewed 2026-12-05
+
+NumPy nditer supports buffered external loops, explicit operand
+dtypes, C-order traversal and a bounded buffer size. Preserve the
+retained field-name and little-endian shape header, convert only the
+current bounded chunk, and canonicalize NaNs only for the dataset
+schema that originally did so. The evaluation fingerprint retains
+its original floating bit policy. Check exact output parity across
+contiguous, strided, endian-swapped, empty and NaN-bearing synthetic
+arrays rather than changing the identity schema.
+
+[NumPy nditer](https://numpy.org/doc/stable/reference/generated/numpy.nditer.html)

@@ -11554,3 +11554,24 @@ All 43 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `a430f84f3feaf3879f028158b04ddc58cbea09aebdc07853aae455c1acdae407` |
 | Source distribution | `9599bddbc1ddd3612f4442d2084345b3254bacc56cae2f0c9561c5c0cc8cfe7f` |
 | Wheel built from source distribution | `4104b9873b069b149b5d758fc902ee26bce31aace7b0dd8ea65665efebcfcd0d` |
+
+## Stream canonical tape depth array evidence in bounded chunks
+
+Share the fixed little-endian named-array payload writer between tape datasets and evaluation batches, retaining the original shape header, C-order values and canonical NaN bit policy. A dedicated parity test covers contiguous, noncontiguous, mixed-endian, empty and NaN-bearing arrays across chunk boundaries. The predecessor passed the five public parity assertions. On 500,000 generated rows and 20 features, fingerprint 697ba965a643a914445130eb8bef8bbb9a8370b15b830c823c436922f1a7e4f9 is unchanged; six interleaved software-only samples reduce median time 79.023 to 43.681 ms and traced allocation peak 80,002,921 to 1,314,840 bytes. The scoped private contract check now covers 19 functions in two numeric boundary modules.
+
+The preceding implementation also passed the selected exact parity regression. Source passed
+all 128 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 122 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0fd0d5d0490891cad0b2a0cd2214d8fdad3e1ff47f3766e276511f1866d5011d` |
+| Locked base JUnit | `cc157c3775a475309973043841bb4628c6455eda13c8200308cb74acc8553d19` |
+| Installed base wheel JUnit | `9aa48412c892f1cd1404058899dafa3cf734931668da9d9795e894d6ac68bf37` |
+| Prior-source regression JUnit | `1d3cc0c5904a5a0d953f0746f326025fe91be0be214eee4402a9632a668f878d` |
+| Source distribution | `78db6932017250160f5482e309eeb5ebd18f31a8112b09b1d17eb840c6ead6c5` |
+| Wheel built from source distribution | `1f75ec6479b66cf4f3ef702cd64a8cf63e78b99a161b097157abe23e01d5c9c1` |
+| Synthetic bounded canonical stream timing and memory | `0d18a1c7a837046fddbfdc73ff510adcedf3af981cebf4e8e17f6fe857039550` |

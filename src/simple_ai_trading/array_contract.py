@@ -112,6 +112,55 @@ def _write_array_stream(
             digest.update(memoryview(contiguous).cast("B"))
 
 
+def _write_canonical_little_endian_array(
+    digest: _DigestWriter,
+    values: np.ndarray,
+    *,
+    label: str,
+    dtype: str,
+    normalize_nan: bool = False,
+) -> None:
+    """Append the retained named little-endian array stream in bounded chunks.
+
+    Args:
+        digest: Digest writer receiving the unchanged named shape and data bytes.
+        values: Numerical array in its original order and storage dtype.
+        label: ASCII field name from the caller's frozen stream schema.
+        dtype: Canonical little-endian int64, float64 or float32 dtype string.
+        normalize_nan: Replace floating NaN bit patterns with canonical NaN.
+    """
+    array = np.atleast_1d(np.asarray(values))
+    target = np.dtype(dtype)
+    digest.update(label.encode("ascii") + b"\x00")
+    digest.update(np.asarray(array.shape, dtype="<i8").tobytes())
+    if not array.size:
+        return
+    chunk_elements = max(1, 1_048_576 // target.itemsize)
+    if array.dtype == target and array.flags.c_contiguous:
+        flat = array.reshape(-1)
+        chunks = (
+            flat[offset : offset + chunk_elements]
+            for offset in range(0, flat.size, chunk_elements)
+        )
+    else:
+        chunks = np.nditer(
+            array,
+            flags=["buffered", "external_loop", "zerosize_ok"],
+            order="C",
+            op_dtypes=[target],
+            casting="unsafe",
+            buffersize=chunk_elements,
+        )
+    for values_chunk in chunks:
+        canonical = np.ascontiguousarray(values_chunk, dtype=target)
+        if normalize_nan and target.kind == "f":
+            missing = np.isnan(canonical)
+            if missing.any():
+                canonical = canonical.copy()
+                canonical[missing] = np.nan
+        digest.update(memoryview(canonical).cast("B"))
+
+
 def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
     """Preserve the original ordered NUL-terminated names and array headers.
 

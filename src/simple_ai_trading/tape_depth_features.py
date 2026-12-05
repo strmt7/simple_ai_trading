@@ -11,7 +11,9 @@ from typing import Mapping
 
 import numpy as np
 
+from .array_contract import _write_canonical_little_endian_array
 from .assets import is_supported_major_symbol, normalize_symbol
+from .json_contract import canonical_json_text
 from .microstructure_warehouse import (
     MicrostructureWarehouse,
     TICK_WAREHOUSE_SCHEMA_VERSION,
@@ -206,15 +208,7 @@ def tape_depth_dataset_fingerprint(dataset: TapeDepthForecastDataset) -> str:
         "maximum_depth_age_ms": int(dataset.maximum_depth_age_ms),
         "source_evidence": dict(dataset.source_evidence),
     }
-    digest = hashlib.sha256(
-        json.dumps(
-            contract,
-            ensure_ascii=True,
-            separators=(",", ":"),
-            sort_keys=True,
-            allow_nan=False,
-        ).encode("ascii")
-    )
+    digest = hashlib.sha256(canonical_json_text(contract).encode("ascii"))
     arrays = (
         ("decision_time_ms", dataset.decision_time_ms, "<i8"),
         ("target_entry_time_ms", dataset.target_entry_time_ms, "<i8"),
@@ -225,13 +219,9 @@ def tape_depth_dataset_fingerprint(dataset: TapeDepthForecastDataset) -> str:
         ("features", dataset.features, "<f4"),
     )
     for name, values, dtype in arrays:
-        canonical = np.ascontiguousarray(np.asarray(values, dtype=dtype))
-        if np.issubdtype(canonical.dtype, np.floating) and np.any(np.isnan(canonical)):
-            canonical = canonical.copy()
-            canonical[np.isnan(canonical)] = np.nan
-        digest.update(name.encode("ascii") + b"\x00")
-        digest.update(np.asarray(canonical.shape, dtype="<i8").tobytes())
-        digest.update(canonical.tobytes(order="C"))
+        _write_canonical_little_endian_array(
+            digest, values, label=name, dtype=dtype, normalize_nan=True
+        )
     return digest.hexdigest()
 
 

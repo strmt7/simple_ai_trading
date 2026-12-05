@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import hashlib
+import json
 from types import SimpleNamespace
 import math
 
@@ -21,6 +23,8 @@ from simple_ai_trading.tape_depth_cache import (
 from simple_ai_trading.tape_depth_features import (
     TAPE_DEPTH_FEATURE_NAMES,
     TAPE_DEPTH_TARGET_MODE,
+    TAPE_DEPTH_FEATURE_VERSION,
+    TapeDepthForecastDataset,
     build_tape_depth_forecast_dataset,
     slice_tape_depth_forecast_dataset,
     tape_depth_dataset_source_evidence,
@@ -261,6 +265,76 @@ def _warehouse_fixture(tmp_path) -> tuple[MicrostructureWarehouse, int, int]:
         depth_rows,
     )
     return warehouse, base_ms, seconds
+
+
+@pytest.mark.parametrize("rows", [0, 6])
+def test_tape_depth_dataset_fingerprint_preserves_canonical_nan_and_order(rows) -> None:
+    clocks = np.arange(rows * 2, dtype=">i8")[::2]
+    prices = np.arange(rows * 2, dtype=">f8")[::2]
+    matrix = np.arange(rows * 4, dtype=">f4").reshape(rows, 4)[:, ::-2]
+    if rows:
+        matrix[0, 0] = np.nan
+    dataset = TapeDepthForecastDataset(
+        symbol="BTCUSDT",
+        feature_version=TAPE_DEPTH_FEATURE_VERSION,
+        feature_names=("first", "second"),
+        target_mode=TAPE_DEPTH_TARGET_MODE,
+        horizon_seconds=60,
+        total_latency_ms=750,
+        decision_cadence_seconds=5,
+        maximum_depth_age_ms=60_000,
+        decision_time_ms=clocks,
+        target_entry_time_ms=clocks,
+        target_exit_time_ms=clocks,
+        target_entry_price=prices,
+        target_exit_price=prices,
+        gross_return_bps=prices,
+        features=matrix,
+        source_evidence={"verified": True},
+    )
+    contract = {
+        name: getattr(dataset, name)
+        for name in (
+            "symbol",
+            "feature_version",
+            "feature_names",
+            "target_mode",
+            "horizon_seconds",
+            "total_latency_ms",
+            "decision_cadence_seconds",
+            "maximum_depth_age_ms",
+            "source_evidence",
+        )
+    }
+    contract["feature_names"] = list(contract["feature_names"])
+    digest = hashlib.sha256(
+        json.dumps(
+            contract,
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
+        ).encode("ascii")
+    )
+    for name, dtype in (
+        ("decision_time_ms", "<i8"),
+        ("target_entry_time_ms", "<i8"),
+        ("target_exit_time_ms", "<i8"),
+        ("target_entry_price", "<f8"),
+        ("target_exit_price", "<f8"),
+        ("gross_return_bps", "<f8"),
+        ("features", "<f4"),
+    ):
+        canonical = np.ascontiguousarray(
+            np.asarray(getattr(dataset, name), dtype=dtype)
+        )
+        if canonical.dtype.kind == "f" and np.isnan(canonical).any():
+            canonical = canonical.copy()
+            canonical[np.isnan(canonical)] = np.nan
+        digest.update(name.encode("ascii") + b"\x00")
+        digest.update(np.asarray(canonical.shape, dtype="<i8").tobytes())
+        digest.update(canonical.tobytes(order="C"))
+    assert tape_depth_dataset_fingerprint(dataset) == digest.hexdigest()
 
 
 @pytest.mark.parametrize(
