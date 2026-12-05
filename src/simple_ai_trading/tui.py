@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import inspect
 import io
+import sys
 import textwrap
-from contextlib import redirect_stderr, redirect_stdout
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field as dataclass_field
 from typing import Awaitable, Callable, ParamSpec, TypeVar
 
@@ -22,8 +24,24 @@ _CallbackParameters = ParamSpec("_CallbackParameters")
 _CallbackResult = TypeVar("_CallbackResult")
 
 
+@contextmanager
+def _capture_action_output(output: io.StringIO) -> Iterator[None]:
+    previous_stdout, previous_stderr = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = output
+    try:
+        yield
+    finally:
+        # Textual can restore the process streams before it dispatches Unmount.
+        if sys.stdout is output:
+            sys.stdout = previous_stdout
+        if sys.stderr is output:
+            sys.stderr = previous_stderr
+
+
 @dataclass(frozen=True)
 class TUIAction:
+    """Define a command, its controller callback and optional availability gate."""
+
     key: str
     title: str
     description: str
@@ -55,6 +73,8 @@ class TUIAction:
 
 @dataclass(frozen=True)
 class FormField:
+    """Define a prompt key, display label, initial text and input masking."""
+
     key: str
     label: str
     value: str = ""
@@ -68,16 +88,28 @@ def _bounded_index(highlighted: int | None, count: int) -> int:
 
 
 class ConfirmScreen(ModalScreen[bool]):
+    """Collect the operator's affirmative or canceled confirmation."""
+
     BINDINGS = [
         Binding("escape", "dismiss_false", "Cancel", show=False, priority=True),
         Binding("enter", "activate_focused", "Choose", show=False, priority=True),
     ]
 
     def __init__(self, message: str) -> None:
+        """Configure a confirmation dialog.
+
+        Args:
+            message: Text shown above Confirm and Cancel.
+        """
         super().__init__()
         self.message = message
 
     def compose(self) -> ComposeResult:
+        """Compose the confirmation dialog.
+
+        Yields:
+            The question and its Confirm and Cancel buttons.
+        """
         yield Vertical(
             Label(self.message, id="confirm-label", markup=False),
             Horizontal(
@@ -89,19 +121,29 @@ class ConfirmScreen(ModalScreen[bool]):
         )
 
     def on_mount(self) -> None:
+        """Focus Cancel when the dialog opens."""
         self.query_one("#cancel", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Dismiss the dialog using the clicked confirmation choice.
+
+        Args:
+            event: Button event identifying the selected control.
+        """
         self.dismiss(event.button.id == "confirm")
 
     def action_activate_focused(self) -> None:
+        """Confirm when the Confirm control has focus and cancel otherwise."""
         self.dismiss(getattr(self.focused, "id", "") == "confirm")
 
     def action_dismiss_false(self) -> None:
+        """Dismiss the confirmation with a false result."""
         self.dismiss(False)
 
 
 class FormScreen(ModalScreen[dict[str, str] | None]):
+    """Collect submitted text values from an ordered set of fields."""
+
     BINDINGS = [
         Binding("escape", "dismiss_none", "Cancel", show=False, priority=True),
         Binding("enter", "activate_focused", "Choose", show=False, priority=True),
@@ -109,11 +151,22 @@ class FormScreen(ModalScreen[dict[str, str] | None]):
     ]
 
     def __init__(self, title: str, fields: list[FormField]) -> None:
+        """Configure a dialog that edits text fields.
+
+        Args:
+            title: Heading displayed above the fields.
+            fields: Ordered field keys, labels, initial values and masking flags.
+        """
         super().__init__()
         self.title_text = title
         self.fields = fields
 
     def compose(self) -> ComposeResult:
+        """Compose the editable form.
+
+        Yields:
+            The heading, scrollable fields and form controls.
+        """
         rows = []
         for field in self.fields:
             rows.append(
@@ -135,6 +188,7 @@ class FormScreen(ModalScreen[dict[str, str] | None]):
         )
 
     def on_mount(self) -> None:
+        """Focus the first input when the dialog has fields."""
         if self.fields:
             self.query_one(f"#field-{self.fields[0].key}", Input).focus()
 
@@ -156,18 +210,30 @@ class FormScreen(ModalScreen[dict[str, str] | None]):
         self.query_one(f"#{ids[index + 1]}", Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Advance to the next field or submit the final entry.
+
+        Args:
+            event: Input event identifying the submitted field.
+        """
         self._submit_field_id(event.input.id or "")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Apply the form's Save or Cancel control.
+
+        Args:
+            event: Button event identifying the selected control.
+        """
         if event.button.id == "save":
             self.dismiss(self._values())
         else:
             self.dismiss(None)
 
     def action_save(self) -> None:
+        """Submit stripped values keyed by their field identifiers."""
         self.dismiss(self._values())
 
     def action_activate_focused(self) -> None:
+        """Apply the focused button or advance from the focused input."""
         focused_id = getattr(self.focused, "id", "")
         if focused_id == "cancel":
             self.dismiss(None)
@@ -178,6 +244,7 @@ class FormScreen(ModalScreen[dict[str, str] | None]):
         self._submit_field_id(focused_id)
 
     def action_dismiss_none(self) -> None:
+        """Dismiss the form with a canceled result."""
         self.dismiss(None)
 
 
@@ -213,6 +280,13 @@ class MenuScreen(ModalScreen[str | None]):
         *,
         help_text: str = "",
     ) -> None:
+        """Configure a one-choice list dialog.
+
+        Args:
+            title: Heading displayed above the list.
+            options: Ordered pairs of result keys and visible labels.
+            help_text: Optional instructions shown before the keyboard shortcuts.
+        """
         super().__init__()
         self.title_text = title
         self.options = options
@@ -220,6 +294,11 @@ class MenuScreen(ModalScreen[str | None]):
         self._highlighted = 0
 
     def compose(self) -> ComposeResult:
+        """Compose the choice menu.
+
+        Yields:
+            The heading, instructions, numbered choices and Close button.
+        """
         help_text = self.help_text or "Select an item with Up/Down and press Enter."
         help_text = f"{help_text}\nKeys: Up/Down or j/k move, 1-9 select, Enter open, Escape close."
         yield Vertical(
@@ -244,12 +323,18 @@ class MenuScreen(ModalScreen[str | None]):
         )
 
     def on_mount(self) -> None:
+        """Highlight the first option and focus the option list."""
         self._highlighted = 0
         self._sync_rows()
         self._focus_menu_list()
         self.call_later(self._focus_menu_list)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Dismiss the menu with a canceled result.
+
+        Args:
+            event: Button event from the Close control.
+        """
         self.dismiss(None)
 
     def _menu_list(self):
@@ -289,30 +374,42 @@ class MenuScreen(ModalScreen[str | None]):
         self._focus_menu_list()
 
     def action_cursor_down(self) -> None:
+        """Move the highlight forward by one row within the list."""
         self._set_highlighted_index(self._highlighted_index() + 1)
 
     def action_cursor_up(self) -> None:
+        """Move the highlight backward by one row within the list."""
         self._set_highlighted_index(self._highlighted_index() - 1)
 
     def action_page_down(self) -> None:
+        """Move the highlight forward by five rows within the list."""
         self._set_highlighted_index(self._highlighted_index() + 5)
 
     def action_page_up(self) -> None:
+        """Move the highlight backward by five rows within the list."""
         self._set_highlighted_index(self._highlighted_index() - 5)
 
     def action_first(self) -> None:
+        """Move the highlight to the first row when the list has options."""
         self._set_highlighted_index(0)
 
     def action_last(self) -> None:
+        """Move the highlight to the last row when the list has options."""
         self._set_highlighted_index(len(self.options) - 1)
 
     def action_select_index(self, index: int) -> None:
+        """Submit the result key at a valid index.
+
+        Args:
+            index: Zero-based position in the option list.
+        """
         if index < 0 or index >= len(self.options):
             return
         key, _label = self.options[index]
         self.dismiss(key)
 
     def action_select_highlighted(self) -> None:
+        """Submit the highlighted key or use the Close control when focused."""
         if getattr(self.focused, "id", "") == "close":
             self.dismiss(None)
             return
@@ -322,10 +419,13 @@ class MenuScreen(ModalScreen[str | None]):
         self.action_select_index(self._highlighted_index())
 
     def action_dismiss_none(self) -> None:
+        """Dismiss the menu with a canceled result."""
         self.dismiss(None)
 
 
 class MultiSelectScreen(ModalScreen[list[str] | None]):
+    """Return the checked values in their original option order."""
+
     AUTO_FOCUS = "#feature-list"
 
     BINDINGS = [
@@ -357,6 +457,14 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         *,
         help_text: str = "",
     ) -> None:
+        """Configure a dialog that can submit several values.
+
+        Args:
+            title: Heading displayed above the list.
+            options: Ordered selectable values.
+            selected: Values checked when the dialog opens.
+            help_text: Optional instructions shown before the keyboard shortcuts.
+        """
         super().__init__()
         self.title_text = title
         self.options = options
@@ -365,6 +473,11 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         self._highlighted = 0
 
     def compose(self) -> ComposeResult:
+        """Compose the multi-select dialog.
+
+        Yields:
+            The heading, checked rows, instructions and selection controls.
+        """
         help_text = self.help_text or "Use space to toggle an item. Save applies the current selection."
         help_text = f"{help_text}\nKeys: Up/Down or j/k move, 1-9 toggle, Ctrl-S save, Escape cancel."
         yield Vertical(
@@ -397,12 +510,18 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         )
 
     def on_mount(self) -> None:
+        """Focus the first multi-select row and render its checked state."""
         self._highlighted = 0
         self._sync_rows()
         self._focus_feature_list()
         self.call_later(self._focus_feature_list)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Apply the selected bulk, save or cancel operation.
+
+        Args:
+            event: Button event from All, None, Save or Cancel.
+        """
         if event.button.id == "all":
             self.selected = set(self.options)
             self._sync_rows()
@@ -457,29 +576,41 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         self._focus_feature_list()
 
     def action_cursor_down(self) -> None:
+        """Move the highlight forward by one row within the list."""
         self._set_highlighted_index(self._highlighted_index() + 1)
 
     def action_cursor_up(self) -> None:
+        """Move the highlight backward by one row within the list."""
         self._set_highlighted_index(self._highlighted_index() - 1)
 
     def action_page_down(self) -> None:
+        """Move the highlight forward by five rows within the list."""
         self._set_highlighted_index(self._highlighted_index() + 5)
 
     def action_page_up(self) -> None:
+        """Move the highlight backward by five rows within the list."""
         self._set_highlighted_index(self._highlighted_index() - 5)
 
     def action_first(self) -> None:
+        """Move the highlight to the first row when the list has options."""
         self._set_highlighted_index(0)
 
     def action_last(self) -> None:
+        """Move the highlight to the last row when the list has options."""
         self._set_highlighted_index(len(self.options) - 1)
 
     def action_toggle_highlighted(self) -> None:
+        """Toggle the current option when the list contains a row."""
         if not self.options:
             return
         self.action_toggle_index(self._highlighted_index())
 
     def action_toggle_index(self, index: int) -> None:
+        """Toggle a valid option and move the highlight to it.
+
+        Args:
+            index: Zero-based position in the option list.
+        """
         if index < 0 or index >= len(self.options):
             return
         self._highlighted = index
@@ -492,6 +623,7 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         self._focus_feature_list()
 
     def action_activate_focused(self) -> None:
+        """Apply the focused control or toggle the highlighted row."""
         focused_id = getattr(self.focused, "id", "")
         if focused_id == "all":
             self.selected = set(self.options)
@@ -510,14 +642,23 @@ class MultiSelectScreen(ModalScreen[list[str] | None]):
         self.action_toggle_highlighted()
 
     def action_save(self) -> None:
+        """Submit checked values in the original option order."""
         self.dismiss(self._selected_values())
 
     def action_dismiss_none(self) -> None:
+        """Dismiss the multi-select dialog with a canceled result."""
         self.dismiss(None)
 
 
 class TerminalUI:
+    """Expose dialogs, logging and blocking callback execution to commands."""
+
     def __init__(self, app: "OperatorApp") -> None:
+        """Bind command dialogs and activity output to a console.
+
+        Args:
+            app: Operator application that owns the screens and log.
+        """
         self.app = app
 
     async def _await_screen(self, screen):
@@ -628,6 +769,8 @@ class TerminalUI:
 
 
 class OperatorApp(App[int]):
+    """Host the terminal command list, dashboard snapshot and activity log."""
+
     CSS = """
     Screen {
         layout: vertical;
@@ -962,6 +1105,15 @@ class OperatorApp(App[int]):
         connection_provider: Callable[[], str] | None = None,
         connection_interval: float = 60.0,
     ) -> None:
+        """Configure the actions and status providers for a console.
+
+        Args:
+            title_text: Title shown in the header.
+            actions: Ordered commands available in the navigation list.
+            snapshot_provider: Dashboard callback that can accept a width in terminal columns.
+            connection_provider: Optional synchronous connection status callback.
+            connection_interval: Seconds between connection checks, with a five-second minimum.
+        """
         super().__init__()
         self.title = title_text
         self.actions_data = actions
@@ -981,6 +1133,11 @@ class OperatorApp(App[int]):
         self._action_task: asyncio.Task[None] | None = None
 
     def compose(self) -> ComposeResult:
+        """Compose the operator console.
+
+        Yields:
+            Status, command list, details, dashboard, activity and footer widgets.
+        """
         with Vertical(id="topbar"):
             yield Static(self.title, id="titlebar", markup=False)
             yield Static("", id="status", markup=False)
@@ -988,10 +1145,7 @@ class OperatorApp(App[int]):
             with Vertical(id="nav"):
                 yield Static("Main menu", id="actions-title", classes="panel-title")
                 yield OptionList(
-                    *[
-                        Option(self._action_option_label(action), id=action.key, disabled=not action.is_enabled())
-                        for action in self.actions_data
-                    ],
+                    *(self._make_action_option(action) for action in self.actions_data),
                     id="actions",
                 )
             with Vertical(id="context"):
@@ -1016,17 +1170,36 @@ class OperatorApp(App[int]):
             )
 
     def on_mount(self) -> None:
+        """Initialize selection and dashboard state and schedule connection checks."""
         actions = self.query_one("#actions", OptionList)
-        actions.highlighted = self._first_enabled_action_index()
+        if self.actions_data:
+            actions.highlighted = self._first_enabled_action_index()
         actions.focus()
         self.refresh_action_availability()
         self.refresh_preview()
         self._update_action_details()
-        self.set_status("Ready. Up/Down selects a command; Enter runs it.")
+        if self.actions_data:
+            self.set_status("Ready. Up/Down selects a command; Enter runs it.")
+        else:
+            self.set_status("No commands available.")
         self.set_timer(0.1, self.refresh_connection_status, name="connection-status-initial")
         self.set_interval(self.connection_interval, self.refresh_connection_status, name="connection-status")
 
+    async def on_unmount(self) -> None:
+        """Cancel and join the active asynchronous action before leaving the console."""
+        task = self._action_task
+        if task is not None:
+            self._action_task = None
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
     def on_key(self, event) -> None:
+        """Keep Tab navigation on the command list when it owns the screen.
+
+        Args:
+            event: Textual keyboard event with the key and propagation controls.
+        """
         if self._modal_open() or event.key not in {"tab", "shift+tab"}:
             return
         self.query_one("#actions", OptionList).focus()
@@ -1034,17 +1207,32 @@ class OperatorApp(App[int]):
         event.stop()
 
     def set_status(self, text: str) -> None:
+        """Update the console status line when its text changes.
+
+        Args:
+            text: Plain text for the main status line.
+        """
         if text == self._last_status:
             return
         self._last_status = text
         self.query_one("#status", Static).update(text)
 
     def append_log(self, text: str) -> None:
+        """Append activity messages one line at a time.
+
+        Args:
+            text: Activity text to append to the log widget.
+        """
         log = self.query_one("#log", RichLog)
         for line in text.splitlines() or [""]:
             log.write(line)
 
     def set_connection_status(self, text: str) -> None:
+        """Update the connection line when its text changes.
+
+        Args:
+            text: Plain text for the connection bar.
+        """
         if text == self._last_connection:
             return
         self._last_connection = text
@@ -1075,8 +1263,10 @@ class OperatorApp(App[int]):
         action()
         return True
 
-    def _update_action_details(self) -> None:
+    def _update_action_details(self, *, enabled: bool | None = None) -> None:
         action = self._current_action()
+        if action is None:
+            return
         try:
             title = self.query_one("#details-title", Static)
         except Exception:
@@ -1092,7 +1282,9 @@ class OperatorApp(App[int]):
             break_long_words=False,
             break_on_hyphens=False,
         ) or [action.description]
-        if action.is_enabled():
+        if enabled is None:
+            enabled = action.is_enabled()
+        if enabled:
             rendered = "\n".join(wrapped)
         else:
             rendered = "\n".join([*wrapped, "", f"Locked: {action.lock_reason()}"])
@@ -1126,6 +1318,7 @@ class OperatorApp(App[int]):
         preview.update(rendered)
 
     async def refresh_connection_status(self) -> None:
+        """Run the connection provider in a worker and refresh command availability."""
         if self.connection_provider is None:
             self.set_connection_status("Connection: no checker configured")
             return
@@ -1136,14 +1329,24 @@ class OperatorApp(App[int]):
         self.set_connection_status(line)
         self.refresh_action_availability()
 
-    def _current_action(self) -> TUIAction:
+    def _current_action(self) -> TUIAction | None:
+        if not self.actions_data:
+            return None
         option_list = self.query_one("#actions", OptionList)
         index = _bounded_index(option_list.highlighted, len(self.actions_data))
         return self.actions_data[index]
 
     @staticmethod
-    def _action_option_label(action: TUIAction) -> str:
-        return action.title if action.is_enabled() else f"{action.title}  (locked)"
+    def _action_option_label(action: TUIAction, *, enabled: bool) -> str:
+        return action.title if enabled else f"{action.title}  (locked)"
+
+    def _make_action_option(self, action: TUIAction) -> Option:
+        enabled = action.is_enabled()
+        return Option(
+            self._action_option_label(action, enabled=enabled),
+            id=action.key,
+            disabled=not enabled,
+        )
 
     def _first_enabled_action_index(self) -> int:
         for index, action in enumerate(self.actions_data):
@@ -1151,47 +1354,68 @@ class OperatorApp(App[int]):
                 return index
         return 0
 
-    def _nearest_enabled_index(self, index: int, *, direction: int = 1) -> int:
+    def _nearest_enabled_index(
+        self,
+        index: int,
+        *,
+        direction: int = 1,
+        availability: Sequence[bool] | None = None,
+    ) -> int:
         if not self.actions_data:
             return 0
+
+        def is_enabled(position: int) -> bool:
+            if availability is None:
+                return self.actions_data[position].is_enabled()
+            return availability[position]
+
         bounded = max(0, min(index, len(self.actions_data) - 1))
-        if self.actions_data[bounded].is_enabled():
+        if is_enabled(bounded):
             return bounded
         step = 1 if direction >= 0 else -1
         cursor = bounded + step
         while 0 <= cursor < len(self.actions_data):
-            if self.actions_data[cursor].is_enabled():
+            if is_enabled(cursor):
                 return cursor
             cursor += step
         cursor = bounded - step
         while 0 <= cursor < len(self.actions_data):
-            if self.actions_data[cursor].is_enabled():
+            if is_enabled(cursor):
                 return cursor
             cursor -= step
         return bounded
 
     def refresh_action_availability(self) -> None:
+        """Refresh labels, disabled states and selection from one availability check per command."""
+        if not self.actions_data:
+            return
         try:
             option_list = self.query_one("#actions", OptionList)
         except Exception:
             return
         previous_index = _bounded_index(option_list.highlighted, len(self.actions_data))
-        for index, action in enumerate(self.actions_data):
-            enabled = action.is_enabled()
+        availability = tuple(action.is_enabled() for action in self.actions_data)
+        for index, (action, enabled) in enumerate(zip(self.actions_data, availability)):
             try:
-                option_list.replace_option_prompt_at_index(index, self._action_option_label(action))
+                option_list.replace_option_prompt_at_index(
+                    index, self._action_option_label(action, enabled=enabled)
+                )
                 if enabled:
                     option_list.enable_option_at_index(index)
                 else:
                     option_list.disable_option_at_index(index)
             except Exception:
                 return
-        safe_index = self._nearest_enabled_index(previous_index)
+        safe_index = self._nearest_enabled_index(
+            previous_index, availability=availability
+        )
         if option_list.highlighted != safe_index:
             option_list.highlighted = safe_index
-        self._update_action_details()
+        self._update_action_details(enabled=availability[safe_index])
 
-    def _select_action(self, index: int, *, direction: int = 1) -> TUIAction:
+    def _select_action(self, index: int, *, direction: int = 1) -> TUIAction | None:
+        if not self.actions_data:
+            return None
         option_list = self.query_one("#actions", OptionList)
         safe_index = self._nearest_enabled_index(index, direction=direction)
         if option_list.highlighted != safe_index:
@@ -1210,7 +1434,7 @@ class OperatorApp(App[int]):
         result: int | None = None
         failure: Exception | None = None
         try:
-            with redirect_stdout(stream), redirect_stderr(stream):
+            with _capture_action_output(stream):
                 maybe_result = action.run(self.controller)
                 if inspect.isawaitable(maybe_result):
                     result = await maybe_result
@@ -1247,12 +1471,16 @@ class OperatorApp(App[int]):
         self._action_task = asyncio.create_task(runner())
 
     async def action_run_selected(self) -> None:
+        """Run the selected command or activate the active dialog's focused control."""
         if self._modal_open():
             if self._call_modal_action("activate_focused"):
                 return
             self._call_modal_action("select_highlighted")
             return
         action = self._current_action()
+        if action is None:
+            self.set_status("No commands available.")
+            return
         if not action.is_enabled():
             reason = action.lock_reason()
             self.append_log(reason)
@@ -1264,6 +1492,7 @@ class OperatorApp(App[int]):
             await self._execute_action(action)
 
     def action_refresh_preview(self) -> None:
+        """Refresh the dashboard and schedule a connection check from the main screen."""
         if self._modal_open():
             return
         self.refresh_preview()
@@ -1274,10 +1503,13 @@ class OperatorApp(App[int]):
         current = _bounded_index(self.query_one("#actions", OptionList).highlighted, len(self.actions_data))
         direction = 1 if index >= current else -1
         action = self._select_action(index, direction=direction)
+        if action is None:
+            return
         self._update_action_details()
         self.set_status(action.title)
 
     def action_cursor_down(self) -> None:
+        """Move one command forward or forward the navigation action to a dialog."""
         if self._call_modal_action("cursor_down"):
             return
         if self._modal_open():
@@ -1286,6 +1518,7 @@ class OperatorApp(App[int]):
         self._set_current_action_index(current + 1)
 
     def action_cursor_up(self) -> None:
+        """Move one command backward or send the navigation action to a dialog."""
         if self._call_modal_action("cursor_up"):
             return
         if self._modal_open():
@@ -1294,6 +1527,7 @@ class OperatorApp(App[int]):
         self._set_current_action_index(current - 1)
 
     def action_page_down(self) -> None:
+        """Move five command rows forward or page through the active dialog."""
         if self._call_modal_action("page_down"):
             return
         if self._modal_open():
@@ -1302,6 +1536,7 @@ class OperatorApp(App[int]):
         self._set_current_action_index(current + 5)
 
     def action_page_up(self) -> None:
+        """Move five command rows backward or page through the active dialog."""
         if self._call_modal_action("page_up"):
             return
         if self._modal_open():
@@ -1310,6 +1545,7 @@ class OperatorApp(App[int]):
         self._set_current_action_index(current - 5)
 
     def action_first_action(self) -> None:
+        """Select the first available command or move to the active dialog's first row."""
         if self._call_modal_action("first"):
             return
         if self._modal_open():
@@ -1317,6 +1553,7 @@ class OperatorApp(App[int]):
         self._set_current_action_index(self._first_enabled_action_index())
 
     def action_last_action(self) -> None:
+        """Select the last available command or move to the active dialog's last row."""
         if self._call_modal_action("last"):
             return
         if self._modal_open():
@@ -1328,6 +1565,11 @@ class OperatorApp(App[int]):
         self._set_current_action_index(len(self.actions_data) - 1)
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        """Update details for the navigation list's current highlighted row.
+
+        Args:
+            event: Textual event containing the list and highlighted option index.
+        """
         if event.option_list.id != "actions" or self._modal_open():
             return
         if not self._ignored_initial_highlight:
@@ -1342,11 +1584,18 @@ class OperatorApp(App[int]):
             return
 
     async def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        """Dispatch the main-list command selected by the operator.
+
+        Args:
+            event: Textual event containing the source list and selected option index.
+        """
         if event.option_list.id != "actions" or self._modal_open():
             return
         try:
             action = self._select_action(event.option_index)
         except Exception:
+            return
+        if action is None:
             return
         if not action.is_enabled():
             reason = action.lock_reason()
@@ -1381,26 +1630,31 @@ class OperatorApp(App[int]):
         self.set_status(f"Activity log height {bounded}")
 
     def action_grow_nav(self) -> None:
+        """Increase navigation width by two columns within the console bounds."""
         if self._modal_open():
             return
         self._set_nav_width(self._nav_width + 2)
 
     def action_shrink_nav(self) -> None:
+        """Decrease navigation width by two columns within the console bounds."""
         if self._modal_open():
             return
         self._set_nav_width(self._nav_width - 2)
 
     def action_grow_activity(self) -> None:
+        """Increase activity log height by two rows within the console bounds."""
         if self._modal_open():
             return
         self._set_activity_height(self._activity_height + 2)
 
     def action_shrink_activity(self) -> None:
+        """Decrease activity log height by two rows within the console bounds."""
         if self._modal_open():
             return
         self._set_activity_height(self._activity_height - 2)
 
     def action_clear_log(self) -> None:
+        """Clear the visible activity log from the main screen."""
         if self._modal_open():
             return
         try:

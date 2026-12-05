@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 import stat
@@ -66,6 +67,89 @@ def test_atomic_writer_leaves_original_when_permissions_cannot_be_set(
             write_candidate(target)
 
     assert target.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_atomic_writer_closes_descriptor_when_stream_creation_fails(
+    tmp_path, monkeypatch, write_candidate
+) -> None:
+    target = tmp_path / "profile.json"
+    target.write_bytes(b"original")
+    descriptors: list[int] = []
+
+    def fail_open(descriptor, *_args, **_kwargs):
+        descriptors.append(descriptor)
+        raise OSError("temporary stream unavailable")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(storage.os, "fdopen", fail_open)
+            with pytest.raises(OSError, match="temporary stream unavailable"):
+                write_candidate(target)
+        assert len(descriptors) == 1
+        with pytest.raises(OSError) as error:
+            os.fstat(descriptors[0])
+        assert error.value.errno == errno.EBADF
+        assert target.read_bytes() == b"original"
+        assert list(tmp_path.iterdir()) == [target]
+    finally:
+        for descriptor in descriptors:
+            try:
+                os.close(descriptor)
+            except OSError as error:
+                if error.errno != errno.EBADF:
+                    raise
+
+
+def test_atomic_writer_reports_cleanup_failure_with_the_original_error(
+    tmp_path, monkeypatch, write_candidate
+) -> None:
+    target = tmp_path / "profile.json"
+    target.write_bytes(b"original")
+    original_error = OSError("temporary attribute update failed")
+    retained_temporary_paths: list[Path] = []
+
+    def fail_chmod(_path, _mode):
+        raise original_error
+
+    def fail_unlink(path, *, missing_ok=False):
+        retained_temporary_paths.append(path)
+        raise OSError("temporary cleanup failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "chmod", fail_chmod)
+        patch.setattr(Path, "unlink", fail_unlink)
+        with pytest.raises(OSError) as raised:
+            write_candidate(target)
+    assert raised.value is original_error
+    assert len(retained_temporary_paths) == 1
+    temporary_file = retained_temporary_paths[0]
+    assert (
+        f"Could not remove temporary file {temporary_file}" in raised.value.__notes__[0]
+    )
+    assert "temporary cleanup failed" in raised.value.__notes__[0]
+    assert target.read_bytes() == b"original"
+    temporary_file.unlink()
+
+
+def test_atomic_writer_keeps_the_original_error_if_staging_file_is_already_absent(
+    tmp_path, monkeypatch, write_candidate
+) -> None:
+    target = tmp_path / "profile.json"
+    target.write_bytes(b"original")
+    original_error = OSError("temporary file was removed")
+
+    def remove_staging_file(path, _mode):
+        Path(path).unlink()
+        raise original_error
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "chmod", remove_staging_file)
+        with pytest.raises(OSError) as raised:
+            write_candidate(target)
+    assert raised.value is original_error
+    assert not getattr(raised.value, "__notes__", ())
+    assert target.read_bytes() == b"original"
     assert list(tmp_path.iterdir()) == [target]
 
 

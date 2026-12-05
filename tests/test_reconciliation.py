@@ -38,6 +38,20 @@ def _position(
     )
 
 
+def test_reconcile_rejects_tolerance_outside_float_range(tmp_path: Path) -> None:
+    store = PositionsStore(root=tmp_path)
+    with pytest.raises(
+        ValueError, match="quantity tolerance must be finite and nonnegative"
+    ):
+        reconcile_account_positions(
+            {"positions": []},
+            RuntimeConfig(market_type="futures"),
+            store,
+            quantity_tolerance=10**400,
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_reconcile_futures_matches_live_local_position(tmp_path: Path) -> None:
     store = PositionsStore(root=tmp_path)
     store.record_open(_position(qty=0.5))

@@ -6,10 +6,49 @@ import json
 import os
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 _REPLACE_RETRY_DELAYS_SECONDS = (0.025, 0.05, 0.10, 0.20, 0.40, 0.80)
+
+
+def paths_refer_to_same_file(first: Path, second: Path) -> bool:
+    """Compare normalized paths and existing filesystem identities.
+
+    Args:
+        first: First filesystem path.
+        second: Second filesystem path.
+
+    Returns:
+        True when the paths resolve to the same name or existing file.
+
+    Raises:
+        OSError: An identity check fails for a reason other than absence.
+    """
+    if Path(os.path.realpath(first)) == Path(os.path.realpath(second)):
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
+
+
+def sqlite_companion_paths(database: Path) -> tuple[Path, ...]:
+    """Return SQLite's companion filenames for the requested and resolved paths.
+
+    Args:
+        database: SQLite database path, whether or not it has been created.
+
+    Returns:
+        The rollback journal, WAL and shared-memory paths.
+    """
+    return tuple(
+        path.parent / f"{path.name}{suffix}"
+        for path in dict.fromkeys((database, Path(os.path.realpath(database))))
+        for suffix in ("-journal", "-wal", "-shm")
+    )
 
 
 def _replace_with_transient_lock_retries(tmp_path: Path, target: Path) -> None:
@@ -21,6 +60,35 @@ def _replace_with_transient_lock_retries(tmp_path: Path, target: Path) -> None:
             if attempt >= len(_REPLACE_RETRY_DELAYS_SECONDS):
                 raise
             time.sleep(_REPLACE_RETRY_DELAYS_SECONDS[attempt])
+
+
+@contextmanager
+def _atomic_file_descriptor(path: str | Path, mode: int | None) -> Iterator[int]:
+    """Hold the temporary descriptor open until the writer finishes."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        try:
+            yield descriptor
+        finally:
+            os.close(descriptor)
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        _replace_with_transient_lock_retries(tmp_path, target)
+    except BaseException as error:
+        try:
+            tmp_path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as cleanup_error:
+            error.add_note(
+                f"Could not remove temporary file {tmp_path}: {cleanup_error}"
+            )
+        raise
 
 
 def write_json_atomic(
@@ -48,27 +116,14 @@ def write_json_atomic(
         ValueError: The payload is circular or contains a nonfinite number in strict mode.
     """
 
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-    )
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+    with _atomic_file_descriptor(path, mode) as descriptor:
+        with os.fdopen(
+            descriptor, "w", encoding="utf-8", newline="\n", closefd=False
+        ) as handle:
             json.dump(
                 payload, handle, indent=indent, sort_keys=sort_keys, allow_nan=allow_nan
             )
             handle.write("\n")
-        if mode is not None:
-            os.chmod(tmp_path, mode)
-        _replace_with_transient_lock_retries(tmp_path, target)
-    except BaseException:
-        try:
-            tmp_path.unlink()
-        except OSError:
-            pass
-        raise
 
 
 def write_bytes_atomic(
@@ -77,27 +132,21 @@ def write_bytes_atomic(
     *,
     mode: int | None = None,
 ) -> None:
-    """Write bytes through one flushed same-directory temporary file."""
+    """Write and flush bytes before atomically replacing the destination.
 
+    Args:
+        path: Destination of the byte payload.
+        payload: Bytes to write to a same-directory temporary file.
+        mode: Optional permissions for the completed file.
+
+    Raises:
+        OSError: The temporary write, sync or replacement fails.
+        TypeError: The payload is not bytes.
+    """
     if not isinstance(payload, bytes):
         raise TypeError("atomic byte payload must be bytes")
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-    )
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
+    with _atomic_file_descriptor(path, mode) as descriptor:
+        with os.fdopen(descriptor, "wb", closefd=False) as handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        if mode is not None:
-            os.chmod(tmp_path, mode)
-        _replace_with_transient_lock_retries(tmp_path, target)
-    except BaseException:
-        try:
-            tmp_path.unlink()
-        except OSError:
-            pass
-        raise

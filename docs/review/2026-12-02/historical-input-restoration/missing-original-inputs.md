@@ -815,3 +815,30 @@ with an annotated value lacked a return or yield section.
 | Ordered Python source manifest | `f96b0499b82466522e2f7d1ebac43be9c9b56f52ee02cd9429438017e668bec6` |
 | Ordered eager local import edges | `407dfc2a33731320cb5959a1b4f2d1fe25859dc535fdf987303cb6c25ebec551` |
 | Public function and method documentation inventory | `b5c86c5b2a3e5a853b42c8d125639896d9750c339c6df087d127f7feb56012bb` |
+
+## CPU verification after operator path and terminal refactors
+
+Source Python 3.13 at `bdd09e0eb4bfbb86ee8c2adb6e8570caf2abf0a7`
+completed 12,942 cases across 1,013 test paths and eight groups.
+It reported 12,854 passes, 80 skips, eight original-input
+failures and zero errors. The failed identities and ordered test
+paths matched the preceding checkpoint. The generated Windows
+command contract matched the CLI parser.
+[Commit](https://github.com/strmt7/simple_ai_trading/commit/bdd09e0eb4bfbb86ee8c2adb6e8570caf2abf0a7)
+
+Locked Python 3.11.18 compiled 2,222 files with 1,092,894 Python
+lines. The eager import inventory found 618 application modules
+and 2,443 edges with zero unresolved targets or cycles. The two
+public inventories agreed on all 611 modules and 5,015 functions
+and methods. Of these, 3,178 lacked docstrings, 2,797 with inputs
+lacked an argument section and 4,067 with annotated value results
+lacked return or yield sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `0b133e8e9b06904cda4c1d05aed5a964b28203f944c44c3e6fd6054a6031851a` |
+| Exact failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `6d274a992cce982a76e41720d0a73638bc04c8a9846bd9c0b73aaa079039f568` |
+| Ordered Python source manifest | `589ed6840002174a3d37f0f8806b26a4151420c839d2c039efb175b341a230e1` |
+| Ordered eager local import edges | `407dfc2a33731320cb5959a1b4f2d1fe25859dc535fdf987303cb6c25ebec551` |
+| Public function and method documentation inventory | `b8ed68e45e4d9288b47755a16a2309b7c27bbb5835e261b761189e30fc3b001b` |

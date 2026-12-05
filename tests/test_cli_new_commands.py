@@ -444,6 +444,24 @@ def test_command_reconcile_writes_ok_report(monkeypatch, capsys, tmp_path):
     assert closed == [True]
 
 
+def test_command_reconcile_requires_existing_selected_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing_profile = tmp_path / "missing profile"
+    output = tmp_path / "reconciliation.json"
+    monkeypatch.setattr(
+        cli, "load_runtime", lambda: pytest.fail("profile check must run first")
+    )
+    args = argparse.Namespace(data_dir=missing_profile, json=True, output=output)
+
+    assert cli.command_reconcile(args) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "No autonomous state in the selected profile" in captured.err
+    assert str(missing_profile) in captured.err
+    assert not output.exists()
+
+
 def test_command_reconcile_preserves_the_previous_report_when_publication_fails(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -500,6 +518,102 @@ def test_command_reconcile_preserves_the_previous_report_when_publication_fails(
     assert target.read_bytes() == retained
     assert profile.open_path.read_bytes() == position_bytes
     assert not list(tmp_path.glob(".reconciliation.json.*.tmp"))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "open_positions.json",
+        "ledger.json",
+        "state.json",
+        "binance_open_intents.sqlite3",
+        "binance_open_intents.sqlite3-journal",
+        "binance_runtime_control.sqlite3-wal",
+    ],
+)
+@pytest.mark.parametrize("aliased", [False, True])
+def test_command_reconcile_rejects_output_aliasing_profile_storage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    aliased: bool,
+) -> None:
+    profile = PositionsStore(tmp_path / "profile")
+    profile.root.mkdir()
+    profile.open_path.write_bytes(b"[]\n")
+    destination = profile.root / name
+    if name != profile.open_path.name:
+        destination.write_bytes(b"retained profile file")
+    retained = destination.read_bytes()
+    output = destination
+    if aliased:
+        output = tmp_path / "report.json"
+        try:
+            output.hardlink_to(destination)
+        except OSError as exc:
+            pytest.skip(f"hard links unavailable: {exc}")
+
+    reads: list[RuntimeConfig] = []
+    runtime = RuntimeConfig(market_type="spot", api_key="fixture", api_secret="fixture")
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: None),
+        get_account=lambda: {"balances": []},
+    )
+
+    def open_client(selected_runtime: RuntimeConfig):
+        reads.append(selected_runtime)
+        return client
+
+    observed = SimpleNamespace(ok=True, asdict=lambda: {"ok": True})
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", open_client)
+    monkeypatch.setattr(
+        "simple_ai_trading.reconciliation.reconcile_account_positions",
+        lambda *_args, **_kwargs: observed,
+    )
+    args = argparse.Namespace(
+        data_dir=profile.root, json=True, output=output, quantity_tolerance=1e-8
+    )
+
+    assert cli.command_reconcile(args) == 2
+    assert reads == []
+    assert destination.read_bytes() == output.read_bytes() == retained
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "report path overlaps profile storage" in captured.err
+
+
+@pytest.mark.parametrize(
+    "tolerance",
+    [-1.0, float("nan"), float("inf"), True, 10**400],
+    ids=["negative", "nan", "infinite", "boolean", "overflow"],
+)
+def test_command_reconcile_validates_tolerance_before_reading_the_account(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tolerance: object,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    reads = []
+    runtime = RuntimeConfig(market_type="spot", api_key="fixture", api_secret="fixture")
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: None),
+        get_account=lambda: reads.append("account") or {"balances": []},
+    )
+    monkeypatch.setattr(cli, "load_runtime", lambda: runtime)
+    monkeypatch.setattr(cli, "_build_client", lambda _runtime: client)
+    output = tmp_path / "report.json"
+    output.write_bytes(b"retained report")
+    args = argparse.Namespace(json=True, output=output, quantity_tolerance=tolerance)
+
+    assert cli.command_reconcile(args) == 2
+    assert reads == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "quantity tolerance must be finite and nonnegative" in captured.err
+    assert output.read_bytes() == b"retained report"
 
 
 def test_command_reconcile_returns_nonzero_on_exchange_mismatch(monkeypatch, capsys, tmp_path):

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sqlite3
 import subprocess  # nosec B404
 import sys
@@ -26,7 +25,12 @@ from .data_downloader import (
 from .intervals import max_limit, validate_interval
 from .market_data import Candle, collect_closed_candles
 from .market_store import MarketDataStore
-from .storage import write_bytes_atomic, write_json_atomic
+from .storage import (
+    paths_refer_to_same_file,
+    sqlite_companion_paths,
+    write_bytes_atomic,
+    write_json_atomic,
+)
 from .types import RuntimeConfig
 
 
@@ -101,15 +105,6 @@ def data_sync_config_from_args(args: argparse.Namespace, runtime: RuntimeConfig)
     )
 
 
-def _background_paths_match(first: Path, second: Path) -> bool:
-    if Path(os.path.realpath(first)) == Path(os.path.realpath(second)):
-        return True
-    try:
-        return first.samefile(second)
-    except FileNotFoundError:
-        return False
-
-
 def start_background_data_sync(
     args: argparse.Namespace,
     *,
@@ -144,23 +139,17 @@ def start_background_data_sync(
     pid_file = Path(getattr(args, "pid_file", "data/market_data_sync.pid"))
     log_file = Path(getattr(args, "log_file", "data/market_data_sync.log"))
     try:
-        if _background_paths_match(pid_file, log_file):
+        if paths_refer_to_same_file(pid_file, log_file):
             raise ValueError("PID and log paths must be different")
-        if _background_paths_match(pid_file, database) or _background_paths_match(
+        if paths_refer_to_same_file(pid_file, database) or paths_refer_to_same_file(
             log_file, database
         ):
             raise ValueError(
                 "PID and log paths and the database must be different files"
             )
-        database_paths = {database, Path(os.path.realpath(database))}
-        sidecars = (
-            path.with_name(f"{path.name}{suffix}")
-            for path in database_paths
-            for suffix in ("-journal", "-wal", "-shm")
-        )
         if any(
-            _background_paths_match(sidecar, output)
-            for sidecar in sidecars
+            paths_refer_to_same_file(sidecar, output)
+            for sidecar in sqlite_companion_paths(database)
             for output in (pid_file, log_file)
         ):
             raise ValueError("PID and log paths must not refer to a SQLite sidecar")

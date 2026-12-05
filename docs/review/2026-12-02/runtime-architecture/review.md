@@ -4634,3 +4634,110 @@ to use the actual remaining time in application runs.
 | --- | --- |
 | Source JUnit | `6d2c5a75b7faa981a061419770978821c5cb07ddd4b4022aa2cc3d33c452a11d` |
 | Locked JUnit | `c8fd6fcdeb1465c1d6b9e7b34c3c9cf3793817b7e7f963de05ba624946259bdf` |
+
+## Keep one owner for staging file descriptors
+
+The atomic byte and JSON writers share the temporary file lifecycle.
+The filesystem descriptor stays under the staging helper's ownership
+through stream creation and writing. It is closed before changing
+permissions or publishing the file. The original write error retains
+an additional diagnostic when its temporary file cannot be removed.
+
+Force stream creation to fail after allocating a temporary descriptor.
+For both writers, verify the descriptor is closed, the previous
+destination bytes remain and the temporary file is removed. Repeat
+with an unlink failure and check that the original error and cleanup
+detail both survive. The earlier writers leaked the descriptor when
+stream creation failed. The byte writer still flushes and syncs data
+before replacement.
+[Python descriptor ownership](research.md#own-the-temporary-file-descriptor-through-stream-creation)
+
+## Qualify reconciliation arguments before reading account data
+
+The command compares report destinations against the selected profile's
+position files, legacy state, paper journal, execution storage and
+runtime control files. It detects an overlapping name, symlink or
+hard link and returns status two before loading account configuration.
+The data sync and reconciliation commands share the same filesystem
+identity and SQLite companion path helpers.
+
+The comparison threshold is finite and nonnegative in base-asset units.
+The CLI rejects invalid input before requesting an account snapshot and
+uses the same validator as the library. The comparison loop reuses the
+normalized number. Invalid input leaves any earlier report intact.
+
+Exercise direct destinations and hard links to each tested profile
+input, including the SQLite companions. Check no account access,
+unchanged contents and a reason on stderr. Repeat for negative,
+NaN, infinite, Boolean and out-of-range thresholds. The earlier
+CLI clamped some invalid inputs and could read the account before
+detecting the remaining cases.
+[Operator reconciliation guide](../../../LIVE_MARKET_SIMULATION.md)
+
+## Preserve console state through action completion and shutdown
+
+Console teardown cancels and awaits a suspended asynchronous action.
+It releases the temporary output capture only while that capture still
+owns the stream. This preserves the restored process streams when
+Textual finishes its output handling before it dispatches Unmount.
+
+Exercise the real Textual test context and headless app with an
+action suspended on an event. Verify the task completes cancellation,
+the application drops its task reference and both process streams are
+restored. A separate empty-command rehearsal verifies a working
+dashboard and refresh, even when there is no command to highlight
+or launch.
+
+## Keep one availability result per command refresh
+
+A console refresh uses each action's single availability result for
+its label, disabled flag, selection and details. The credential
+predicate uses the same loaded profile for validation and environment
+checks. Future refreshes and command dispatch can still read current
+state.
+
+Test an availability callback that changes on its second invocation.
+Verify the first result controls every visible property and the
+callback runs once. A separate profile fixture verifies one runtime
+read for a validated action, followed by a new read when an action
+checks an updated profile. Across 20 stable synthetic layouts, the
+selection, prompts, disabled flags and details matched. Callback
+invocations fell from 1,167 to 480. Seven samples of 150 refreshes
+measured median CPU time of 2.139 ms before and 1.861 ms after.
+
+The terminal module now documents its public methods, constructors
+and classes with consistent argument and result sections where
+applicable. Adding 74 class and function docstrings preserved the
+executable syntax tree.
+[Function contract standard](../../../../CONTRIBUTING.md#function-contract-example)
+
+The combined scope passed 198 cases each on source Python 3.13,
+locked Python 3.11 and installed Python 3.14. All 144 changed
+executable application lines had coverage. The source distribution
+and wheel agreed on 618 application modules.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `99920126fd80e574f8e5907759d3a464d60427ce523b1dfb129d57a4ae6b155e` |
+| Locked JUnit | `8ba8470078972aed966572969aab6e15e44becb41609b2dd1622b92647ed3fc1` |
+| Installed JUnit | `f3d23ae411f4047dd3a2e5884c22f6e098edd151e12da6df240c20e267172646` |
+| Previous staging descriptor failure JUnit | `9922168c0b9679a9d51e8f187610653153a7d6a177290641b2a1a35bdf09d946` |
+| Previous reconciliation overwrite JUnit | `2c65d0cf9aa3f9c3fa8c08a472c7039b1aa494a91416af570e33003924d932a6` |
+| Previous terminal shutdown failures JUnit | `25fd6f2b4721d9e3a0d3a603f2007c66aa14f90da7965ec438267e4b2564cc52` |
+| Previous tolerance failures JUnit | `043b6869362e509cebd11c46fc390435f25dc786ff281610c02b8403e4a66da5` |
+| Previous empty command list failure JUnit | `a45ace427f12cc68a50c9d60b2bd258d815aa641c91952875976e8616fd59bee` |
+| Previous refresh and profile read failures JUnit | `985ecabc2c4591cce09c97fc50ce9444c2907da1fff7c0ae93b01eaaab713cd6` |
+| Terminal refresh parity and callback counts | `20f1efedc954bdbd4a8f277b7a49c66f155d2db9af1da3271ee151031da2deaa` |
+| Terminal docstring parity receipt | `8183771941fbda6f46dc83bcc1b0706ef038b1ff57136f42052fa8acd316c00b` |
+| Wheel | `0df7bd31155dcc6eee700a00a71d8238bc882e45868e5619695bfd4478450f95` |
+| Source distribution | `e628447c8e977b1aecb6e53567d4e073e1c19162a6d238a697f06a1b1551716b` |
+
+## Storage and console source ranges
+
+| Tracked range | Git blob | Verified contract |
+| --- | --- | --- |
+| `src/simple_ai_trading/cli.py` 1982–2030, 4280–4354 | `b5d95e65ca19da56591276186c6ff03912c3ef6a` | Read one runtime per availability check and admit report paths and thresholds before requesting the account. |
+| `src/simple_ai_trading/data_workflows.py` 23–33, 108–170 | `8d0437c00eeabdc1bb83104e76896884bc884fc1` | Reuse shared identity and database companion paths for detached sync. |
+| `src/simple_ai_trading/reconciliation.py` 85–129, 277–323, 382–392 | `d6541414e24c7f35b7c2bfb454ac219f2dcbd958` | Reserve profile storage and apply one finite base quantity threshold to all comparisons. |
+| `src/simple_ai_trading/storage.py` 17–55, 65–152 | `27a481ec4454d8667c630a2994e41a4e3d44a7b7` | Manage the destination identity, staging descriptor, replacement and failure cleanup. |
+| `src/simple_ai_trading/tui.py` 27–768, 1099–1692 | `eab04e43c5b07ed622e0fa2ca82cb38bfa5c2695` | Describe and verify dialogs, availability and action lifetime in the terminal console. |

@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Mapping, Sequence
 
 from .assets import SUPPORTED_MAJOR_QUOTE_ASSETS
+from .autonomous_control import default_paper_journal_path
 from .binance_account_validation import account_quantity_rejection
+from .binance_execution_storage import BinanceExecutionStorage
+from .binance_runtime_control import BinanceRuntimeControl
 from .positions import OpenPosition, PositionsStore, bot_ownership_rejection_reason
+from .storage import paths_refer_to_same_file, sqlite_companion_paths
 from .types import RuntimeConfig
 
 
@@ -75,6 +80,50 @@ class ReconciliationReport:
             "invalid_account_payload_count": self.invalid_account_payload_count,
             "ledger_integrity_error_count": self.ledger_integrity_error_count,
         }
+
+
+def reconciliation_report_path(
+    store: PositionsStore, requested_path: str | Path | None
+) -> Path:
+    """Resolve a report destination distinct from the selected profile's state.
+
+    Args:
+        store: Selected local position and execution profile.
+        requested_path: Explicit destination, or None for the profile's default report.
+
+    Returns:
+        The report destination. Resolution creates and writes no files.
+
+    Raises:
+        ValueError: The report destination overlaps a reserved profile file.
+        OSError: A filesystem identity cannot be checked.
+    """
+    output = (
+        Path(requested_path)
+        if requested_path is not None
+        else store.root / "reconciliation.json"
+    )
+    control = BinanceRuntimeControl.for_positions_root(store.root)
+    execution = BinanceExecutionStorage(store.opening_intents, control)
+    protected = (
+        store.open_path,
+        store.ledger_path,
+        store.learning_feedback_path,
+        store.root / "state.json",
+        default_paper_journal_path(store.root),
+        execution.journal.path,
+        execution.enrollment_path,
+        control.ledger_path,
+        control.enrollment_path,
+        control.lock_path,
+        control.close_lock_path,
+        *sqlite_companion_paths(execution.journal.path),
+        *sqlite_companion_paths(control.ledger_path),
+    )
+    for path in protected:
+        if path is not None and paths_refer_to_same_file(output, path):
+            raise ValueError(f"report path overlaps profile storage ({path.name})")
+    return output
 
 
 def _finite(value: object, default: float = 0.0) -> float:
@@ -225,6 +274,30 @@ def _aggregate_exchange(exposures: Sequence[ExchangeExposure]) -> dict[tuple[str
     return totals
 
 
+def normalize_reconciliation_tolerance(value: object) -> float:
+    """Validate and normalize the requested base-asset comparison threshold.
+
+    Args:
+        value: Numeric quantity tolerance supplied by an operator or caller.
+
+    Returns:
+        The finite nonnegative tolerance in base-asset units.
+
+    Raises:
+        ValueError: The value is nonnumeric, not representable or outside the bounds.
+    """
+    message = "quantity tolerance must be finite and nonnegative"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(message)
+    try:
+        tolerance = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(message) from None
+    if not math.isfinite(tolerance) or tolerance < 0:
+        raise ValueError(message)
+    return tolerance
+
+
 def reconcile_account_positions(
     account: object,
     runtime: RuntimeConfig,
@@ -247,13 +320,7 @@ def reconcile_account_positions(
     Raises:
         ValueError: The quantity tolerance is outside its contract.
     """
-    if (
-        isinstance(quantity_tolerance, bool)
-        or not isinstance(quantity_tolerance, (int, float))
-        or not math.isfinite(quantity_tolerance)
-        or quantity_tolerance < 0
-    ):
-        raise ValueError("quantity tolerance must be finite and nonnegative")
+    tolerance = normalize_reconciliation_tolerance(quantity_tolerance)
     open_positions, ledger_integrity_errors = store.load_validated_open()
     live_positions = [position for position in open_positions if not position.dry_run]
     paper_positions = [position for position in open_positions if position.dry_run]
@@ -320,7 +387,7 @@ def reconcile_account_positions(
         local_qty = local.get((symbol, side), 0.0)
         exchange_qty = exchange.get((symbol, side), 0.0)
         difference = exchange_qty - local_qty
-        if abs(difference) <= max(0.0, float(quantity_tolerance)):
+        if abs(difference) <= tolerance:
             continue
         if local_qty <= 0.0:
             reason = "exchange_exposure_without_local_position"

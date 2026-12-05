@@ -396,7 +396,15 @@ Authenticated order reconciliation:
 - If an order response has an `orderId` or client order id but no fill, the app queries the spot `/api/v3/order` or futures `/fapi/v1/order` status endpoint before updating the local ledger.
 - If the fill is still unresolved, the loop records an order error and stops instead of silently assuming exposure changed.
 - `simple-ai-trading reconcile` compares signed account exposure with the local autonomous ledger. Paper positions are reported but ignored for exchange mismatch math; non-paper local positions must have bot-owned client-order and exchange fill/acknowledgement proof before they can match spot balances or futures positions for the active symbol set. Futures reconciliation requires a signed account payload with a `positions` list; spot reconciliation requires `balances`. The local `open_positions.json` file must also pass strict integrity checks for JSON shape, known fields, enums, finite quantities/prices/leverage/notional, and nonnegative timestamps before signed reconciliation math runs.
-- Reconciliation writes `data/autonomous/reconciliation.json` and exits nonzero on exchange-only exposure, local-only exposure, unverified local live exposure, malformed account payloads, malformed local ledger files, or quantity mismatches.
+- Reconciliation writes `data/autonomous/reconciliation.json` for the
+  default profile. Use `--output` for a destination separate from the
+  selected profile's storage. The command checks overlapping paths and
+  validates the nonnegative, finite `--quantity-tolerance` in base-asset
+  units before requesting the account snapshot.
+- Reconciliation returns a nonzero status for exchange-only exposure,
+  local-only exposure, unverified live exposure, malformed account or
+  ledger data, quantity mismatches and report publication failures.
+  A failed publication preserves the prior report.
 - Signed `live --live` startup runs the same reconciliation check before it is allowed
   to resume exposure. A pre-existing exchange position without a matching
   bot-owned ledger position is a startup block, not an implicit adoption. This

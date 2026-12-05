@@ -90,9 +90,13 @@ evidence when those families are selected.
 
 ## Verification and publication
 
-Host and dependency status need current evidence. Preserve full artifacts and
-use concise scoped summaries. Read the [assessment](REPO_STATE_2026_11_11.md)
-and [priorities](WORK_PRIORITIES.md) for the remaining product and commercial
-requirements. Follow [connector publication](AI_COMMIT_IDENTITY.md). Preserve
-original result identities and the completed
-[storage migration](review/2026-11-09/research-storage/review.md).
+Start with the [verified checkpoint](RELEASE_IMPLEMENTATION_GUIDE.md#verified-checkpoint)
+for the current test and package evidence. Select source and documentation work
+from the [per-path contract inventory](review/2026-12-02/runtime-architecture/review.md#inventory-public-function-contracts-by-tracked-path).
+Preserve original result identities and use the
+[historical input recovery plan](review/2026-12-02/historical-input-restoration/missing-original-inputs.md)
+for blocked cases. Keep full artifacts and publish concise evidence summaries
+through the [GitHub connector](AI_COMMIT_IDENTITY.md). The
+[assessment](REPO_STATE_2026_11_11.md) and [priorities](WORK_PRIORITIES.md) retain
+product requirements and the earlier [storage migration](review/2026-11-09/research-storage/review.md)
+retains its verified inputs.

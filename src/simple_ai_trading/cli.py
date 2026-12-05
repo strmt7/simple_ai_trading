@@ -1982,8 +1982,9 @@ async def _ui_settings_menu(
 def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-R1000
     from .tui import FormField, TUIAction
 
-    def _credential_status() -> str:
-        runtime = load_runtime()
+    def _credential_status(runtime: RuntimeConfig | None = None) -> str:
+        if runtime is None:
+            runtime = load_runtime()
         if not _has_api_credentials(runtime):
             return "missing"
         if credential_state is None:
@@ -2008,7 +2009,7 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
             return (
                 f"{action} is locked. Signed actions require testnet=true or demo=true."
             )
-        status = _credential_status()
+        status = _credential_status(runtime)
         if status == "missing":
             return f"{action} is locked. Add Binance API key and secret in Connection settings first."
         if status == "invalid":
@@ -2022,8 +2023,9 @@ def _tui_actions(credential_state: dict[str, str] | None = None):  # skipcq: PY-
         return status in {"unchecked", "valid", "invalid", "unavailable"}
 
     def _signed_action_enabled() -> bool:
-        return _credential_status() == "valid" and _allows_signed_execution(
-            load_runtime()
+        runtime = load_runtime()
+        return _credential_status(runtime) == "valid" and _allows_signed_execution(
+            runtime
         )
 
     def _make_disabled_reason(action_title: str) -> Callable[[], str]:
@@ -4287,13 +4289,25 @@ def command_reconcile(args: argparse.Namespace) -> int:
         Zero after publishing a qualifying exposure comparison, or two for
         a mismatch, unavailable account evidence or a report write failure.
     """
-    from .reconciliation import reconcile_account_positions
+    from .reconciliation import (
+        normalize_reconciliation_tolerance,
+        reconcile_account_positions,
+        reconciliation_report_path,
+    )
     from .storage import write_json_atomic
 
     try:
         store = _autonomous_profile_store(getattr(args, "data_dir", None))
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        tolerance = normalize_reconciliation_tolerance(
+            getattr(args, "quantity_tolerance", 1e-8)
+        )
+        output = reconciliation_report_path(store, getattr(args, "output", None))
+    except (OSError, ValueError) as exc:
+        print(f"reconcile failed: {exc}", file=sys.stderr)
         return 2
     runtime = load_runtime()
     if not _has_api_credentials(runtime):
@@ -4306,19 +4320,11 @@ def command_reconcile(args: argparse.Namespace) -> int:
             account,
             runtime,
             store,
-            quantity_tolerance=max(
-                0.0, float(getattr(args, "quantity_tolerance", 1e-8))
-            ),
+            quantity_tolerance=tolerance,
         )
     except (BinanceAPIError, OSError, ValueError) as exc:
         print(f"reconcile failed: {exc}", file=sys.stderr)
         return 2
-    requested_output = getattr(args, "output", None)
-    output = (
-        Path(requested_output)
-        if requested_output is not None
-        else store.root / "reconciliation.json"
-    )
     payload = report.asdict()
     try:
         write_json_atomic(output, payload, indent=2, sort_keys=True)

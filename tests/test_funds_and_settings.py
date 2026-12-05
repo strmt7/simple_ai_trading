@@ -462,6 +462,34 @@ def test_tui_credential_gated_actions_reflect_credential_state(isolated_home) ->
     assert next(action for action in valid if action.title == "Trading caps").is_enabled() is True
 
 
+def test_tui_reads_one_profile_for_each_signed_action_availability_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    validated = RuntimeConfig(
+        testnet=True, demo=False, api_key="fixture", api_secret="fixture"
+    )
+    changed = RuntimeConfig(
+        testnet=False, demo=False, api_key="fixture", api_secret="fixture"
+    )
+    observed: list[RuntimeConfig] = []
+
+    def next_profile() -> RuntimeConfig:
+        profile = validated if not observed else changed
+        observed.append(profile)
+        return profile
+
+    monkeypatch.setattr("simple_ai_trading.cli.load_runtime", next_profile)
+    state = {"fingerprint": _credential_fingerprint(validated), "status": "valid"}
+    action = next(item for item in _tui_actions(state) if item.title == "Trading caps")
+    assert observed == [validated]
+    observed.clear()
+
+    assert action.is_enabled()
+    assert observed == [validated]
+    assert not action.is_enabled()
+    assert observed == [validated, changed]
+
+
 def test_tui_settings_action_marks_credentials_after_settings_close(isolated_home) -> None:
     runtime = RuntimeConfig(api_key="fake-api-key", api_secret="fake-secret")
     save_runtime(runtime)

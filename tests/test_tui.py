@@ -663,6 +663,51 @@ def test_operator_app_disabled_actions_are_locked_and_skipped() -> None:
     asyncio.run(runner())
 
 
+def test_operator_app_reuses_each_availability_result_during_a_refresh(
+    monkeypatch,
+) -> None:
+    widgets = {
+        "#actions": _FakeOptionList(),
+        "#details-title": _FakeStatic(),
+        "#details": _FakeStatic(),
+    }
+    observed = [0, 0]
+
+    def availability(index: int) -> bool:
+        observed[index] += 1
+        return index == 1 if observed[index] == 1 else index == 0
+
+    app = OperatorApp(
+        title_text="console",
+        actions=[
+            TUIAction(
+                "1",
+                "Locked",
+                "not ready",
+                lambda _ui: 0,
+                enabled=lambda: availability(0),
+            ),
+            TUIAction(
+                "2",
+                "Ready",
+                "ready to inspect",
+                lambda _ui: 0,
+                enabled=lambda: availability(1),
+            ),
+        ],
+        snapshot_provider=lambda _width: "snapshot",
+    )
+    monkeypatch.setattr(app, "query_one", lambda selector, _cls=None: widgets[selector])
+
+    app.refresh_action_availability()
+
+    assert observed == [1, 1]
+    assert widgets["#actions"].prompts == {0: "Locked  (locked)", 1: "Ready"}
+    assert widgets["#actions"].disabled == {0: True, 1: False}
+    assert widgets["#actions"].highlighted == 1
+    assert widgets["#details"].value == "ready to inspect"
+
+
 def test_operator_app_disabled_action_edges_and_event_guards(monkeypatch) -> None:
     widgets = {
         "#actions": _FakeOptionList(),
@@ -966,6 +1011,91 @@ def test_enter_launched_actions_leave_modal_arrow_navigation_live_in_textual_run
             assert app._action_task is None
             assert len(app.screen_stack) == 1
             assert str(app.query_one("#status").content) == "Settings complete (strategy)"
+
+    asyncio.run(runner())
+
+
+@pytest.mark.parametrize("run_mode", ["test_context", "headless_app"])
+def test_operator_app_shutdown_joins_its_pending_action_and_restores_streams(
+    run_mode: str,
+) -> None:
+    async def runner() -> None:
+        original_stdout = sys.stdout
+        original_stderr = sys.stderr
+        entered = asyncio.Event()
+        completed = asyncio.Event()
+
+        async def waiting_action(_ui: TerminalUI) -> None:
+            try:
+                entered.set()
+                await asyncio.Event().wait()
+            finally:
+                completed.set()
+
+        action = TUIAction("1", "Wait", "waiting description", waiting_action)
+        app = OperatorApp(
+            title_text="console",
+            actions=[action],
+            snapshot_provider=lambda _width: "snapshot",
+        )
+        task = None
+
+        async def start_waiting() -> None:
+            nonlocal task
+            await app.action_run_selected()
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            task = app._action_task
+
+        async def autopilot(_pilot) -> None:
+            await start_waiting()
+            app.exit()
+
+        try:
+            if run_mode == "test_context":
+                async with app.run_test():
+                    await start_waiting()
+            else:
+                await app.run_async(headless=True, auto_pilot=autopilot)
+            assert completed.is_set()
+            assert task is not None and task.cancelled()
+            assert app._action_task is None
+            assert sys.stdout is original_stdout
+            assert sys.stderr is original_stderr
+        finally:
+            if task is not None and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            sys.stdout = original_stdout
+            sys.stderr = original_stderr
+
+    asyncio.run(runner())
+
+
+def test_operator_app_keeps_the_dashboard_available_without_commands() -> None:
+    async def runner() -> None:
+        app = OperatorApp(
+            title_text="dashboard",
+            actions=[],
+            snapshot_provider=lambda _width: "local retained dashboard",
+        )
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert app.query_one("#actions").option_count == 0
+            assert str(app.query_one("#status").content) == "No commands available."
+            assert str(app.query_one("#preview").content) == "local retained dashboard"
+            await pilot.press("down", "end", "home", "enter")
+            await pilot.pause()
+            await app.on_option_list_option_selected(
+                _FakeOptionEvent(app.query_one("#actions"), 0)
+            )
+            assert app._action_task is None
+            assert str(app.query_one("#status").content) == "No commands available."
+            await pilot.press("r")
+            await pilot.pause()
+            assert str(app.query_one("#preview").content) == "local retained dashboard"
+            assert (
+                str(app.query_one("#status").content) == "Dashboard snapshot refreshed"
+            )
 
     asyncio.run(runner())
 

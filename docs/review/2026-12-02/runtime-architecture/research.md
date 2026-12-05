@@ -690,3 +690,13 @@ existing hard links that a resolved path comparison alone misses.
 The preflight compares the names first because a companion file may
 be created only after the database opens.
 [Python filesystem identity](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.samefile)
+
+## Own the temporary file descriptor through stream creation
+
+Python's temporary-file API returns an operating system descriptor
+with its path. Wrapping the descriptor with `closefd=False` leaves its
+lifetime under caller control. The staging helper can therefore close
+the descriptor before attempting the final permission and replacement
+steps, including when stream creation raises. Python exception notes
+attach cleanup detail to the original write error.
+[Temporary descriptors](https://docs.python.org/3.14/library/tempfile.html#tempfile.mkstemp) · [Stream ownership](https://docs.python.org/3.14/builtins/functions.html#open) · [Exception notes](https://docs.python.org/3.14/library/exceptions.html#BaseException.add_note)
