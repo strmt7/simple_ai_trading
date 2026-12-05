@@ -10579,3 +10579,23 @@ not financial evidence. Correct those descriptions without changing
 any test, historical population, timing value, digest or provenance
 rule. The whole-repository provenance audit is now part of each
 candidate publication preflight.
+
+## Document distributional forecasting and model interfaces
+
+Document 28 named public distributional model, chronological dataset, scaler, training, optimizer, diagnostic and fixed-ledger interfaces without changing executable ASTs. The maintained contract covers 375 interfaces across 49 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 78 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 66 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `fbd0c5ac991acae659c05ed1bee2dbbfe5a035f95bfe434d8cf879bc0f80a743` |
+| Locked base JUnit | `6e737489b4f2a0c2edf3f5a6a3a726f4eb030a8585a6993aaf73df20dce88f38` |
+| Installed base wheel JUnit | `a0bd1c9a2178277104d182141f29386b1cfa1242518526f264d36a3630b51945` |
+| Prior-source regression JUnit | `7320d397d75c9df23c6a44516abe06057bffef174e40e59ae768f2a342be0fb7` |
+| Source distribution | `b3f3c8b5a9b20069e84da40c9f7874f359933e91a0384e5c80723e13a9d979fd` |
+| Wheel built from source distribution | `f7079ef4bdc3b1a9b7c36a097cba53b8688e2da44c09b737c64854444bf7772c` |

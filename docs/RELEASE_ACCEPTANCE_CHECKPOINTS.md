@@ -694,3 +694,6 @@ Distinguish synthetic software-only timing from financial evidence.
 Keep the existing provenance audit unchanged and require it before
 each candidate publication.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-strict-provenance-wording-for-software-timing-comparisons)
+
+**Document distributional forecasting and model interfaces.** Document 28 named public distributional model, chronological dataset, scaler, training, optimizer, diagnostic and fixed-ledger interfaces without changing executable ASTs. The maintained contract covers 375 interfaces across 49 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-distributional-forecasting-and-model-interfaces)

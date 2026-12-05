@@ -72,10 +72,20 @@ class DistributionalDataset:
 
     @property
     def timestamps(self) -> int:
+        """Count the retained chronological decision times.
+
+        Returns:
+            The number of hourly timestamps.
+        """
         return int(self.timestamps_ms.size)
 
     @property
     def rows(self) -> int:
+        """Count decisions across the registered symbols.
+
+        Returns:
+            The timestamp count multiplied by the registered symbol count.
+        """
         return self.timestamps * len(SYMBOLS)
 
 
@@ -85,6 +95,17 @@ class FeatureScaler:
     standard_deviation: np.ndarray
 
     def transform(self, values: np.ndarray) -> np.ndarray:
+        """Apply the retained feature standardization and clipping.
+
+        Args:
+            values: Feature array with the feature columns on its final axis.
+
+        Returns:
+            Float32 standardized features clipped to [-10, 10].
+
+        Raises:
+            ValueError: The transformed features are nonfinite.
+        """
         transformed = (values.astype(np.float64) - self.mean) / self.standard_deviation
         transformed = np.clip(transformed, -10.0, 10.0).astype(np.float32)
         if not np.isfinite(transformed).all():
@@ -92,6 +113,11 @@ class FeatureScaler:
         return transformed
 
     def asdict(self) -> dict[str, object]:
+        """Serialize retained training feature statistics.
+
+        Returns:
+            Lists of per-feature means and standard deviations.
+        """
         return {
             "mean": self.mean.tolist(),
             "standard_deviation": self.standard_deviation.tolist(),
@@ -104,11 +130,34 @@ class TargetScaler:
     scale_bps: np.ndarray
 
     def normalize(self, values: np.ndarray) -> np.ndarray:
+        """Normalize basis-point targets per horizon.
+
+        Args:
+            values: Target array with the registered horizon axis last.
+
+        Returns:
+            Float32 normalized targets, retaining incomplete-target NaNs.
+
+        Raises:
+            ValueError: The target horizon axis has the wrong length.
+        """
         if values.shape[-1] != len(HORIZONS):
             raise ValueError("Round 44 target normalization dimensions are invalid")
         return ((values - self.center_bps) / self.scale_bps).astype(np.float32)
 
     def denormalize(self, values: np.ndarray) -> np.ndarray:
+        """Recover forecast values in basis points.
+
+        Args:
+            values: Normalized forecasts with the registered horizon axis
+                penultimate and quantiles last.
+
+        Returns:
+            Forecast values rescaled by the matching horizon statistics.
+
+        Raises:
+            ValueError: The forecast horizon axis has the wrong length.
+        """
         if values.shape[-2] != len(HORIZONS):
             raise ValueError("Round 44 forecast denormalization dimensions are invalid")
         scale = self.scale_bps.reshape(
@@ -120,6 +169,11 @@ class TargetScaler:
         return values * scale + center
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained robust target statistics.
+
+        Returns:
+            Lists of per-horizon centers and scales in basis points.
+        """
         return {
             "center_bps": self.center_bps.tolist(),
             "scale_bps": self.scale_bps.tolist(),
@@ -142,6 +196,11 @@ class TCNArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize training and exact reload evidence.
+
+        Returns:
+            A new dictionary containing the artifact fields.
+        """
         return asdict(self)
 
 
@@ -169,6 +228,11 @@ class PlannedTrade:
     expected_after_cost_bps: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the frozen conditional trade selection.
+
+        Returns:
+            A new dictionary containing all retained trade fields.
+        """
         return asdict(self)
 
 
@@ -204,7 +268,20 @@ def compounded_forward_returns(
     hourly_return_bps: np.ndarray,
     horizons: Sequence[int] = HORIZONS,
 ) -> np.ndarray:
-    """Build exact compounded forward returns from contiguous hourly returns."""
+    """Build exact compounded forward returns from contiguous hourly returns.
+
+    Args:
+        hourly_return_bps: Hourly return grid in basis points, with one column
+            per registered symbol.
+        horizons: Positive horizon lengths in hours, in requested output order.
+
+    Returns:
+        Float32 time-by-symbol-by-horizon returns in basis points; incomplete
+        tails are NaN.
+
+    Raises:
+        ValueError: Grid dimensions, wealth path or horizon are invalid.
+    """
 
     values = np.asarray(hourly_return_bps, dtype=np.float64)
     if values.ndim != 2 or values.shape[1] != len(SYMBOLS):
@@ -235,7 +312,19 @@ def compounded_forward_returns(
 def build_distributional_dataset(
     source: StatefulHourlyDataset,
 ) -> DistributionalDataset:
-    """Reshape the verified Round 43 matrix and add multi-horizon targets."""
+    """Reshape the verified Round 43 matrix and add multi-horizon targets.
+
+    Args:
+        source: Retained hourly dataset from the frozen legacy source contract.
+
+    Returns:
+        Chronological feature and target arrays with their exact retained
+        identity.
+
+    Raises:
+        ValueError: Row count, feature count, chronological alignment or
+            numerical values are invalid.
+    """
 
     symbol_count = len(SYMBOLS)
     if source.rows % symbol_count or source.baseline_features.shape[1] != 71:
@@ -279,6 +368,21 @@ def build_distributional_dataset(
 
 
 def role_mask(dataset: DistributionalDataset, role_name: str) -> np.ndarray:
+    """Select complete targets within a registered chronological role.
+
+    Args:
+        dataset: Distributional dataset with the hourly clock and future
+            targets.
+        role_name: Registered training, early-stop, calibration or evaluation
+            role.
+
+    Returns:
+        Boolean mask on the timestamp axis, purged for the largest horizon.
+
+    Raises:
+        KeyError: The requested role does not exist.
+        ValueError: The role has no eligible complete targets.
+    """
     role = next((value for value in ROLES if value.name == role_name), None)
     if role is None:
         raise KeyError(role_name)
@@ -301,6 +405,19 @@ def fit_feature_scaler(
     dataset: DistributionalDataset,
     mask: np.ndarray,
 ) -> FeatureScaler:
+    """Fit feature statistics using only the selected chronological rows.
+
+    Args:
+        dataset: Distributional dataset supplying the feature grid.
+        mask: Timestamp selection mask for the fitting role.
+
+    Returns:
+        Per-feature float64 means and standard deviations with the fixed
+        positive floor.
+
+    Raises:
+        ValueError: Fitted statistics are nonfinite.
+    """
     selected = dataset.features[mask].reshape(-1, dataset.features.shape[-1]).astype(
         np.float64
     )
@@ -316,6 +433,19 @@ def fit_target_scaler(
     dataset: DistributionalDataset,
     mask: np.ndarray,
 ) -> TargetScaler:
+    """Fit robust per-horizon statistics using only selected targets.
+
+    Args:
+        dataset: Distributional dataset supplying forward-return targets.
+        mask: Timestamp selection mask for the fitting role.
+
+    Returns:
+        Per-horizon medians and scaled median absolute deviations with a one-
+        basis-point floor.
+
+    Raises:
+        ValueError: Fitted statistics are nonfinite.
+    """
     selected = dataset.forward_return_bps[mask].reshape(-1, len(HORIZONS)).astype(
         np.float64
     )
@@ -341,6 +471,14 @@ class CausalResidualBlock(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Apply left-padded causal convolution and a residual connection.
+
+        Args:
+            values: Batch-by-channel-by-time input tensor.
+
+        Returns:
+            A tensor retaining the input channel count and chronological length.
+        """
         residual = values
         values = F.pad(values, (self.left_padding, 0))
         values = self.temporal(values)
@@ -374,6 +512,18 @@ class DistributionalTCN(nn.Module):
                 reshaped[:, 0] = 0.0
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
+        """Predict monotonically ordered quantiles at every time step.
+
+        Args:
+            values: Batch-by-feature-by-time tensor with the configured input
+                channels.
+
+        Returns:
+            Batch-by-horizon-by-quantile-by-time forecast tensor.
+
+        Raises:
+            ValueError: Input tensor dimensions or channel count are invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 44 TCN input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -418,6 +568,12 @@ class ExplicitAdamW:
         self.second_moment = [torch.zeros_like(value) for value in self.parameters]
 
     def zero_grad(self, *, set_to_none: bool = True) -> None:
+        """Reset existing gradients without changing parameters.
+
+        Args:
+            set_to_none: Replace gradients with None rather than setting their
+                values to zero.
+        """
         for parameter in self.parameters:
             if parameter.grad is None:
                 continue
@@ -428,6 +584,7 @@ class ExplicitAdamW:
 
     @torch.no_grad()
     def step(self) -> None:
+        """Apply the explicit AdamW update to parameters with gradients."""
         self.iteration += 1
         first_correction = 1.0 - self.beta1**self.iteration
         second_correction = 1.0 - self.beta2**self.iteration
@@ -458,6 +615,15 @@ def pinball_loss(
     predictions: torch.Tensor,
     targets: torch.Tensor,
 ) -> torch.Tensor:
+    """Compute the mean registered quantile pinball loss.
+
+    Args:
+        predictions: Batch-by-horizon-by-quantile-by-time forecast tensor.
+        targets: Batch-by-horizon-by-time target tensor.
+
+    Returns:
+        A scalar mean loss tensor suitable for differentiation.
+    """
     if predictions.ndim != 4 or targets.ndim != 3:
         raise ValueError("Round 44 pinball tensors have invalid dimensions")
     quantiles = torch.tensor(
@@ -472,7 +638,18 @@ def pinball_loss(
 def distributional_tcn_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
-    """Require an actual warning-free convolution backward pass on the backend."""
+    """Require an actual warning-free convolution backward pass on the backend.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+
+    Returns:
+        Resolved Torch device and synthetic preflight evidence including loss
+        and warning counts.
+
+    Raises:
+        RuntimeError: The backend has nonfinite loss or reports CPU fallback.
+    """
 
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
@@ -519,10 +696,26 @@ def distributional_tcn_preflight(
 
 
 def directml_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic convolution probe on DirectML.
+
+    Returns:
+        Resolved DirectML device and recorded preflight evidence.
+
+    Raises:
+        RuntimeError: Backend preflight does not qualify.
+    """
     return distributional_tcn_preflight("directml")
 
 
 def cpu_device() -> tuple[object, dict[str, object]]:
+    """Run the synthetic convolution probe on CPU.
+
+    Returns:
+        CPU device and recorded preflight evidence.
+
+    Raises:
+        RuntimeError: Backend preflight does not qualify.
+    """
     return distributional_tcn_preflight("cpu")
 
 
@@ -595,7 +788,28 @@ def train_distributional_tcn_seed(
     backend_device: str,
     progress: ProgressCallback | None = None,
 ) -> tuple[DistributionalTCN, TCNArtifact, np.ndarray]:
-    """Fit one fixed seed and restore the best chronological validation epoch."""
+    """Fit one fixed seed and restore the best chronological validation epoch.
+
+    Args:
+        dataset: Retained distributional training and validation dataset.
+        normalized_features: Aligned standardized time-by-symbol-by-feature
+            array.
+        target_scaler: Training-only robust normalization statistics.
+        seed: Registered frozen training seed.
+        artifact_path: File where the best model state is persisted.
+        device: Qualified Torch device.
+        backend_kind: Recorded backend kind.
+        backend_device: Recorded device identifier.
+        progress: Optional callback receiving a phase identifier and progress
+            mapping.
+
+    Returns:
+        Restored model, artifact and reload evidence, and basis-point prediction
+        grid.
+
+    Raises:
+        ValueError: Seed or training role is invalid.
+    """
 
     if seed not in SEEDS:
         raise ValueError(f"Round 44 seed is not frozen: {seed}")
@@ -772,6 +986,22 @@ def train_distributional_tcn_ensemble(
     compute_backend: str = "auto",
     progress: ProgressCallback | None = None,
 ) -> tuple[TCNForecastBundle, dict[str, object]]:
+    """Fit the frozen seed ensemble with training-only scalers.
+
+    Args:
+        dataset: Retained distributional chronological dataset.
+        model_dir: Directory for persisted per-seed model states.
+        compute_backend: Requested registered compute backend identifier.
+        progress: Optional callback receiving a phase identifier and progress
+            mapping.
+
+    Returns:
+        Forecast bundle containing seed and median-ensemble predictions,
+        artifacts, scalers and backend preflight receipt.
+
+    Raises:
+        RuntimeError: Backend preflight fails or ensemble quantiles cross.
+    """
     training_mask = role_mask(dataset, "training")
     feature_scaler = fit_feature_scaler(dataset, training_mask)
     target_scaler = fit_target_scaler(dataset, training_mask)
@@ -843,7 +1073,16 @@ def forecast_diagnostics(
     dataset: DistributionalDataset,
     bundle: TCNForecastBundle,
 ) -> tuple[list[dict[str, object]], list[dict[str, object]], dict[str, object]]:
-    """Measure forecast skill, calibration, and stochastic stability."""
+    """Measure forecast skill, calibration, and stochastic stability.
+
+    Args:
+        dataset: Retained distributional dataset supplying role-bound targets.
+        bundle: Forecast bundle for the frozen ensemble and per-seed results.
+
+    Returns:
+        Forecast diagnostics, stability records and the registered forecast gate
+        evidence.
+    """
 
     training_mask = role_mask(dataset, "training")
     baseline_quantiles = np.quantile(
@@ -1030,7 +1269,17 @@ def select_planned_trades(
     dataset: DistributionalDataset,
     predictions_bps: np.ndarray,
 ) -> tuple[PlannedTrade, ...]:
-    """Create one immutable non-overlapping base ledger from lower quartiles."""
+    """Create one immutable non-overlapping base ledger from lower quartiles.
+
+    Args:
+        dataset: Retained distributional evaluation grid.
+        predictions_bps: Time-by-symbol-by-horizon-by-quantile predictions in
+            basis points.
+
+    Returns:
+        An ordered tuple of frozen conditional selections, not executable
+        orders.
+    """
 
     evaluation_mask = role_mask(dataset, "evaluation")
     evaluation_indexes = np.flatnonzero(evaluation_mask)
@@ -1135,7 +1384,21 @@ def replay_planned_trades(
     scenario: str,
     one_way_cost_bps: float,
 ) -> PlannedReplay:
-    """Reprice an immutable ledger without changing any selected action."""
+    """Reprice an immutable ledger without changing any selected action.
+
+    Args:
+        dataset: Retained evaluation grid with legacy hourly returns.
+        trades: Supplied frozen conditional trade ledger.
+        scenario: Label for the repricing cost scenario.
+        one_way_cost_bps: One-way transaction cost in basis points.
+
+    Returns:
+        Fixed-ledger positions, conditional legacy returns, and replay metrics.
+
+    Raises:
+        ValueError: A trade crosses evaluation bounds or overlaps a trade for
+            the same symbol.
+    """
 
     evaluation_mask = role_mask(dataset, "evaluation")
     indexes = np.flatnonzero(evaluation_mask)
@@ -1252,6 +1515,16 @@ def economic_gate(
     forecast_gate_passed: bool,
     stress: PlannedReplay,
 ) -> dict[str, object]:
+    """Evaluate the frozen conditional economic checks without permitting promotion.
+
+    Args:
+        forecast_gate_passed: Whether the registered forecast gate passed.
+        stress: Stress-cost replay of the frozen ledger.
+
+    Returns:
+        Pass flag, reasons, fixed no-promotion flag and selection-contamination
+        flag.
+    """
     metrics = stress.metrics
     bootstrap = metrics["bootstrap_mean_hourly_portfolio_bps"]
     reasons: list[str] = []
