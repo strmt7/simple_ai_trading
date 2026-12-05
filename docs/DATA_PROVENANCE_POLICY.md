@@ -996,6 +996,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit cross asset calibration and replay populations exactly.** Validate exact native role masks, aligned real prediction and observed target arrays, native symbol indexes, threshold and bootstrap controls. Cache finite fit-role rows and selected prediction arrays before identical per-symbol dot products. An ordinary synthetic replay retains digest 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. On 900,000 generated rows, exact amplitude digest 3c541cb4c305e009a308cfc17477e8e4781322ffff2cd982827003f077f47844 retains six interleaved software-only samples: median 18.515 to 8.801 ms, traced peak 7,802,908 to 9,663,100 bytes. Preserve the empty-role result and original bootstrap arithmetic.
 
+**Admit exact native tape depth source and dataset controls.** Reject coercive clock, symbol, depth policy and dataset sizing inputs before local warehouse access. Validate peer context interval before reading target evidence. Calculate source dates from exact UTC day arithmetic and require explicitly verified slice evidence. The normal synthetic warehouse, cache and feature-slice tests remain valid.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

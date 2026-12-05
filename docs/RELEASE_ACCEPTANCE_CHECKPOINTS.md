@@ -831,3 +831,6 @@ the complete runtime module passed 71 cases in both CPU environments.
 
 **Document certified source and tape depth feature interfaces.** Document 19 public source readers, source evidence, UTC role boundaries, causal dataset and slice interfaces, with precise clock units, output evidence and applicable errors. Preserve executable ASTs. The maintained static check now covers 547 distinct public interfaces across 61 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-certified-source-and-tape-depth-feature-interfaces)
+
+**Admit exact native tape depth source and dataset controls.** Reject coercive clock, symbol, depth policy and dataset sizing inputs before local warehouse access. Validate peer context interval before reading target evidence. Calculate source dates from exact UTC day arithmetic and require explicitly verified slice evidence. The normal synthetic warehouse, cache and feature-slice tests remain valid.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-tape-depth-source-and-dataset-controls)

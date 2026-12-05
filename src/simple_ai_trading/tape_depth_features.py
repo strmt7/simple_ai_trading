@@ -235,6 +235,44 @@ def tape_depth_dataset_fingerprint(dataset: TapeDepthForecastDataset) -> str:
     return digest.hexdigest()
 
 
+_MAX_UTC_MILLISECONDS = 253_402_300_799_999
+
+
+def _native_utc_milliseconds(value: object, label: str) -> int:
+    """Admit a native nonnegative timestamp representable in UTC.
+
+    Args:
+        value: Supplied Unix millisecond timestamp.
+        label: Caller domain label for the invalid clock.
+
+    Returns:
+        Exact native integer timestamp, without coercion.
+
+    Raises:
+        ValueError: The timestamp is not a native representable UTC integer.
+    """
+    if type(value) is not int or not 0 <= value <= _MAX_UTC_MILLISECONDS:
+        raise ValueError(f"{label} must be a native UTC millisecond timestamp")
+    return value
+
+
+def _native_tape_symbol(value: object) -> str:
+    """Admit a nonempty native symbol identifier before normalization.
+
+    Args:
+        value: Supplied target symbol identifier.
+
+    Returns:
+        Original nonempty native string.
+
+    Raises:
+        ValueError: Symbol type or content is invalid.
+    """
+    if type(value) is not str or not value.strip():
+        raise ValueError("tape/depth symbol must be a nonempty native string")
+    return value
+
+
 def tape_depth_source_evidence(
     warehouse: MicrostructureWarehouse,
     symbol: str,
@@ -259,6 +297,13 @@ def tape_depth_source_evidence(
         ValueError: The required source interval or verified archive coverage is
             unavailable.
     """
+    _native_tape_symbol(symbol)
+    required_start_ms = _native_utc_milliseconds(required_start_ms, "required_start_ms")
+    required_end_ms = _native_utc_milliseconds(required_end_ms, "required_end_ms")
+    if required_start_ms > required_end_ms or type(include_book_depth) is not bool:
+        raise ValueError(
+            "tape/depth source evidence interval or depth policy is invalid"
+        )
     required_types = ("trades", "bookDepth") if include_book_depth else ("trades",)
     corpus_certificate = warehouse.require_corpus_certificate(
         symbol,
@@ -286,8 +331,9 @@ def tape_depth_source_evidence(
         """,
         [symbol],
     ).fetchall()
-    start_date = datetime.fromtimestamp(required_start_ms / 1_000, tz=UTC).date()
-    end_date = datetime.fromtimestamp(required_end_ms / 1_000, tz=UTC).date()
+    epoch_date = datetime(1970, 1, 1, tzinfo=UTC).date()
+    start_date = epoch_date + timedelta(days=required_start_ms // 86_400_000)
+    end_date = epoch_date + timedelta(days=required_end_ms // 86_400_000)
     if start_date > end_date:
         raise ValueError("manifest evidence interval is empty")
     by_type: dict[str, list[dict[str, object]]] = {"trades": [], "bookDepth": []}
@@ -456,7 +502,22 @@ def tape_depth_dataset_source_evidence(
             bounds differ.
     """
 
-    normalized = normalize_symbol(symbol)
+    normalized = normalize_symbol(_native_tape_symbol(symbol))
+    required_start_ms = _native_utc_milliseconds(required_start_ms, "required_start_ms")
+    required_end_ms = _native_utc_milliseconds(required_end_ms, "required_end_ms")
+    feature_start_ms = _native_utc_milliseconds(
+        peer_feature_start_ms, "peer_feature_start_ms"
+    )
+    feature_end_ms = _native_utc_milliseconds(
+        peer_feature_end_ms, "peer_feature_end_ms"
+    )
+    peer_source_start_ms = feature_start_ms - max(_CROSS_ASSET_WINDOWS) * 1_000
+    if (
+        peer_source_start_ms < required_start_ms
+        or feature_end_ms > required_end_ms
+        or feature_start_ms > feature_end_ms
+    ):
+        raise ValueError("cross-asset evidence interval is outside target evidence")
     target = tape_depth_source_evidence(
         warehouse,
         normalized,
@@ -464,15 +525,6 @@ def tape_depth_dataset_source_evidence(
         required_end_ms=required_end_ms,
     )
     peers: dict[str, object] = {}
-    feature_start_ms = int(peer_feature_start_ms)
-    feature_end_ms = int(peer_feature_end_ms)
-    peer_source_start_ms = feature_start_ms - max(_CROSS_ASSET_WINDOWS) * 1_000
-    if (
-        peer_source_start_ms < int(required_start_ms)
-        or feature_end_ms > int(required_end_ms)
-        or feature_start_ms > feature_end_ms
-    ):
-        raise ValueError("cross-asset evidence interval is outside target evidence")
     for peer in _CROSS_ASSET_SYMBOLS:
         if peer == normalized:
             continue
@@ -901,14 +953,25 @@ def build_tape_depth_forecast_dataset(
             row budget is invalid.
     """
 
-    normalized_symbol = normalize_symbol(symbol)
+    normalized_symbol = normalize_symbol(_native_tape_symbol(symbol))
     if not is_supported_major_symbol(normalized_symbol):
         raise ValueError(f"unsupported tape/depth symbol: {normalized_symbol}")
-    horizon = int(horizon_seconds)
-    latency = int(total_latency_ms)
-    cadence = int(decision_cadence_seconds)
-    depth_age = int(maximum_depth_age_ms)
-    row_limit = int(maximum_rows)
+    controls = (
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
+        maximum_rows,
+    )
+    if any(type(value) is not int for value in controls):
+        raise ValueError("tape/depth dataset controls must be native integers")
+    horizon, latency, cadence, depth_age, row_limit = controls
+    if start_ms is not None:
+        start_ms = _native_utc_milliseconds(start_ms, "start_ms")
+    if end_ms is not None:
+        end_ms = _native_utc_milliseconds(end_ms, "end_ms")
+    if start_ms is not None and end_ms is not None and start_ms > end_ms:
+        raise ValueError("requested tape/depth interval is empty")
     if not 1 <= horizon <= 3_600:
         raise ValueError("horizon_seconds must lie in [1, 3600]")
     if not 0 <= latency <= 60_000:
@@ -929,8 +992,8 @@ def build_tape_depth_forecast_dataset(
     target_offset_seconds = entry_delay_seconds + horizon
     first_possible_decision = int(available[0]) + 901_000
     last_possible_decision = int(available[1]) - target_offset_seconds * 1_000 + 1_000
-    requested_start = first_possible_decision if start_ms is None else int(start_ms)
-    requested_end = last_possible_decision if end_ms is None else int(end_ms)
+    requested_start = first_possible_decision if start_ms is None else start_ms
+    requested_end = last_possible_decision if end_ms is None else end_ms
     if requested_start < first_possible_decision or requested_end > last_possible_decision:
         raise ValueError("requested tape/depth interval lacks warmup or target coverage")
     if requested_start > requested_end:
@@ -1170,10 +1233,15 @@ def slice_tape_depth_forecast_dataset(
             not verified.
     """
 
-    start = int(start_ms)
-    end = int(end_ms)
+    start = _native_utc_milliseconds(start_ms, "start_ms")
+    end = _native_utc_milliseconds(end_ms, "end_ms")
     if start > end:
         raise ValueError("tape/depth slice interval is empty")
+    if (
+        not isinstance(source_evidence, Mapping)
+        or source_evidence.get("verified") is not True
+    ):
+        raise ValueError("tape/depth slice source evidence is not verified")
     left = int(np.searchsorted(dataset.decision_time_ms, start, side="left"))
     right = int(np.searchsorted(dataset.decision_time_ms, end, side="right"))
     if (
@@ -1183,9 +1251,9 @@ def slice_tape_depth_forecast_dataset(
         or int(dataset.decision_time_ms[left]) != start
         or int(dataset.decision_time_ms[right - 1]) != end
     ):
-        raise ValueError("tape/depth slice boundaries are absent from the feature build")
-    if not bool(source_evidence.get("verified")):
-        raise ValueError("tape/depth slice source evidence is not verified")
+        raise ValueError(
+            "tape/depth slice boundaries are absent from the feature build"
+        )
     values = slice(left, right)
     return TapeDepthForecastDataset(
         symbol=dataset.symbol,

@@ -11534,3 +11534,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `d67058fa8532add3bfd5206dc288ac97394983b5790d86b71be865747a0d6f30` |
 | Source distribution | `c1b6d66c5e042ef839420acbb8b3b47ac2f2cac32f7d5d77267c2116e1e861d5` |
 | Wheel built from source distribution | `ac2ccb1f1e0eaa1eb6b0a84e22a1948dbf3a98c923d590b27039a60f223ff584` |
+
+## Admit exact native tape depth source and dataset controls
+
+Reject coercive clock, symbol, depth policy and dataset sizing inputs before local warehouse access. Validate peer context interval before reading target evidence. Calculate source dates from exact UTC day arithmetic and require explicitly verified slice evidence. The normal synthetic warehouse, cache and feature-slice tests remain valid.
+
+The prior source failed 16 of 17 selected regressions. Source passed
+all 148 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 120 supported cases without failures, skips or errors.
+All 43 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cb06ce19b96d7b8815f633785a460fe89d695edc8934fd7d36fcf6e57393dc2c` |
+| Locked base JUnit | `3a3470d04c6fd9467be7dff8531df77b38295ee65c7f447a5ddb0407714de0e3` |
+| Installed base wheel JUnit | `0fd1069b1d7732f0ca958b441cfbe7e60f898a9b60a411922906b3a1196963c5` |
+| Prior-source regression JUnit | `a430f84f3feaf3879f028158b04ddc58cbea09aebdc07853aae455c1acdae407` |
+| Source distribution | `9599bddbc1ddd3612f4442d2084345b3254bacc56cae2f0c9561c5c0cc8cfe7f` |
+| Wheel built from source distribution | `4104b9873b069b149b5d758fc902ee26bce31aace7b0dd8ea65665efebcfcd0d` |

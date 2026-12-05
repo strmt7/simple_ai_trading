@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 import math
 
 import numpy as np
@@ -260,6 +261,85 @@ def _warehouse_fixture(tmp_path) -> tuple[MicrostructureWarehouse, int, int]:
         depth_rows,
     )
     return warehouse, base_ms, seconds
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("symbol", True),
+        ("horizon_seconds", 60.0),
+        ("total_latency_ms", True),
+        ("decision_cadence_seconds", "5"),
+        ("maximum_depth_age_ms", np.int64(60_000)),
+        ("maximum_rows", 5.5),
+        ("start_ms", 1000.5),
+        ("end_ms", -1),
+        ("end_ms", 253_402_300_800_000),
+    ],
+)
+def test_tape_depth_build_rejects_coercive_controls_before_warehouse(
+    field, value
+) -> None:
+    kwargs = {"symbol": "BTCUSDT"}
+    kwargs[field] = value
+    with pytest.raises(ValueError, match="tape/depth|UTC millisecond"):
+        build_tape_depth_forecast_dataset(None, **kwargs)
+
+
+def test_tape_depth_rejects_reversed_build_and_source_intervals_before_warehouse() -> (
+    None
+):
+    with pytest.raises(ValueError, match="interval is empty"):
+        build_tape_depth_forecast_dataset(None, symbol="BTCUSDT", start_ms=2, end_ms=1)
+    with pytest.raises(ValueError, match="source evidence interval"):
+        tape_depth_source_evidence(
+            None, "BTCUSDT", required_start_ms=2, required_end_ms=1
+        )
+    with pytest.raises(ValueError, match="depth policy"):
+        tape_depth_source_evidence(
+            None,
+            "BTCUSDT",
+            required_start_ms=1,
+            required_end_ms=2,
+            include_book_depth=1,
+        )
+    with pytest.raises(ValueError, match="UTC millisecond"):
+        tape_depth_source_evidence(
+            None, "BTCUSDT", required_start_ms=True, required_end_ms=2
+        )
+    with pytest.raises(ValueError, match="outside target evidence"):
+        tape_depth_dataset_source_evidence(
+            None,
+            "BTCUSDT",
+            required_start_ms=1_000_000,
+            required_end_ms=2_000_000,
+            peer_feature_start_ms=1_000_000,
+            peer_feature_end_ms=1_000_001,
+        )
+
+
+@pytest.mark.parametrize("clock", [True, 1.5, "1"])
+def test_tape_depth_slice_requires_native_boundaries(clock) -> None:
+    with pytest.raises(ValueError, match="UTC millisecond"):
+        slice_tape_depth_forecast_dataset(
+            None, start_ms=clock, end_ms=2, source_evidence={"verified": True}
+        )
+
+
+@pytest.mark.parametrize("verified", [1, "yes", False])
+def test_tape_depth_slice_requires_explicit_verified_evidence(verified) -> None:
+    with pytest.raises(ValueError, match="source evidence is not verified"):
+        slice_tape_depth_forecast_dataset(
+            None, start_ms=1, end_ms=2, source_evidence={"verified": verified}
+        )
+
+
+def test_tape_depth_slice_rejects_missing_exact_boundary() -> None:
+    dataset = SimpleNamespace(decision_time_ms=np.array([1, 3], dtype=np.int64), rows=2)
+    with pytest.raises(ValueError, match="slice boundaries are absent"):
+        slice_tape_depth_forecast_dataset(
+            dataset, start_ms=2, end_ms=3, source_evidence={"verified": True}
+        )
 
 
 def test_tape_depth_dataset_is_causal_bounded_and_has_no_execution_claim(tmp_path) -> None:
