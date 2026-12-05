@@ -9834,3 +9834,23 @@ All 14 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `e4885e38173fc39c73b837a20b6ba2a8d818a957708ba22ca9bfb8e91e12d06f` |
 | Source distribution | `79d1695a81d76d1b7cf20e3c6c2917873c9afc8837809283e8fc9f93549709b2` |
 | Wheel built from source distribution | `4443c3db1c881cb71353933d0d682f131ea0b7cd191b70f0be908cd7075a7a9c` |
+
+## Document the fixed action hurdle analysis interfaces
+
+Document six additional public analysis interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 205 interfaces in 30 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 33 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 30 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9683c81da8b2c8ec7f2f125c2eca4ea12c58dd1711c8fb36934e288e10d0d21e` |
+| Locked base JUnit | `d161d98d9ce53cf2c5c2238a826c86be73092d63b77d860606272c69099e8cff` |
+| Installed base wheel JUnit | `6f1d0854e84ae108d86965a49e7221086d49b28815ac9e9a97360c7fb7b7cf72` |
+| Prior-source regression JUnit | `1e9e6235522d06a0d2218f72cd4f9c9c44e42aa568258c0c6b8a45e066b60ffd` |
+| Source distribution | `9c8b71ade3762b0cf78e8654e142efef374059320348b9f6a58bbb91cc73a697` |
+| Wheel built from source distribution | `1f4e8e17402f8a98f375c7213c1030f450a759b31ef3b7f88f9d22a6a293a76f` |

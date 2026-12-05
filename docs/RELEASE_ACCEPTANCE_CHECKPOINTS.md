@@ -595,3 +595,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind exact model backend request and device identity.** Require a normalized actual backend request, integral seed and representable signed 32-bit derived seeds, and exact agreement between the requested backend and supplied backend evidence. Validate actual supported backend kind and device identity before parameter construction. OpenCL IDs must be exact nonnegative signed 32-bit integers before enumeration or explicit override. GPU discovery is mocked; native CPU tests are included.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-model-backend-request-and-device-identity)
+
+**Document the fixed action hurdle analysis interfaces.** Document six additional public analysis interfaces using named Args, Returns and applicable Raises sections; preserve the executable AST. The maintained contract covers 205 interfaces in 30 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-fixed-action-hurdle-analysis-interfaces)

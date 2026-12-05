@@ -40,6 +40,7 @@ _PUBLIC_MODULES = (
     "microstructure_three_action_lightgbm",
     "lightgbm_backend",
     "probability_calibration",
+    "action_hurdle_analysis",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

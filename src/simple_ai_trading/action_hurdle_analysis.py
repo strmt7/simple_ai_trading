@@ -52,6 +52,11 @@ class ActionHurdleTrade:
     realized_signed_target_bps: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one frozen hypothetical event selection.
+
+        Returns:
+            Decision, side, horizon, forecast and realized target evidence.
+        """
         return asdict(self)
 
 
@@ -365,6 +370,19 @@ def candidate_diagnostics(
     dataset: MinuteTemporalDataset,
     bundle: ActionHurdleForecastBundle,
 ) -> dict[str, object]:
+    """Measure prespecified action-hurdle predictions on viability rows.
+
+    Args:
+        dataset: Exact minute-grid features, outcomes and chronological roles.
+        bundle: Candidate seed forecasts aligned to global source indexes.
+
+    Returns:
+        Per-side probability, net-value and severity diagnostics, seed
+        stability and numerical or action-quality gates.
+
+    Raises:
+        ValueError: The candidate contains no viability observations.
+    """
     indices = bundle.global_indices
     local_evaluation = dataset.role_masks["viability"][indices]
     if not np.any(local_evaluation):
@@ -588,6 +606,20 @@ def mechanism_ablation_gate(
     control: Mapping[str, object],
     hurdle: Mapping[str, object],
 ) -> dict[str, object]:
+    """Compare the frozen hurdle mechanism with the matched control.
+
+    Args:
+        control: Control candidate diagnostics with pooled side records.
+        hurdle: Hurdle diagnostics with pooled probability, value and severity.
+
+    Returns:
+        Precommitted mechanism-gate result, rejection reasons and comparative
+        rank, error and probability-loss diagnostics.
+
+    Raises:
+        ValueError: Required pooled side evidence is incomplete or malformed.
+    """
+
     def pooled(rows: object) -> dict[str, Mapping[str, object]]:
         if not isinstance(rows, list):
             raise ValueError("Round 49 diagnostic rows are invalid")
@@ -668,6 +700,16 @@ def select_fixed_policy_trades(
     dataset: MinuteTemporalDataset,
     bundle: ActionHurdleForecastBundle,
 ) -> tuple[ActionHurdleTrade, ...]:
+    """Select nonoverlapping hypothetical events under the frozen policy.
+
+    Args:
+        dataset: Minute-grid source with viability rows and signed targets.
+        bundle: Candidate seed forecasts and exact global row identities.
+
+    Returns:
+        Ordered research event selections whose worst member has positive
+        expected net value, with ties excluded and per-symbol overlap blocked.
+    """
     local_evaluation = dataset.role_masks["viability"][bundle.global_indices]
     global_indices = bundle.global_indices[local_evaluation]
     probabilities = bundle.seed_probabilities[:, local_evaluation][
@@ -768,6 +810,23 @@ def replay_fixed_trades(
     scenario: str,
     execution_charge_bps: float,
 ) -> ActionHurdleReplayResult:
+    """Replay the same fixed hypothetical event set under one cost scenario.
+
+    Args:
+        dataset: Exact source minute grid and retained signed outcomes.
+        trades: Ordered frozen event selections for the candidate.
+        candidate_id: Candidate identity required on every selection.
+        scenario: Prespecified base or stress replay.
+        execution_charge_bps: Per-event simulated execution charge in basis points.
+
+    Returns:
+        Research-only replay metrics, daily equity, monthly results and
+        individual event outcomes, without placing any orders.
+
+    Raises:
+        ValueError: Scenario or viability timeline is invalid.
+        RuntimeError: Event ownership, source target or overlap does not match.
+    """
     if scenario not in {"base", "stress"}:
         raise ValueError("Round 49 replay scenario must be base or stress")
     evaluation_indices = np.flatnonzero(dataset.role_masks["viability"])
@@ -967,6 +1026,17 @@ def economic_gate(
     *,
     quality_passed: bool,
 ) -> dict[str, object]:
+    """Apply the prespecified research gate without granting promotion.
+
+    Args:
+        base: Fixed base-cost replay with activity and aggregate metrics.
+        stress: Same candidate stress-cost replay and bootstrap evidence.
+        quality_passed: Result of the numerical and mechanism quality gates.
+
+    Returns:
+        Pass status and explicit reasons, marking selection contamination
+        and keeping promotion denied.
+    """
     reasons: list[str] = []
     stress_bootstrap = stress.metrics["bootstrap_mean_five_minute_portfolio_bps"]
     if (
