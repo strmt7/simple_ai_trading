@@ -11,9 +11,11 @@ import numpy as np
 from .microstructure_architecture import GrossActionScoreBatch
 from .microstructure_features import (
     MicrostructureDataset,
+    _dataset_real_scalar,
     validate_microstructure_dataset,
 )
 from .microstructure_model import TradingMetrics, _simulate_non_overlapping_trace
+from .microstructure_validation import nonnegative_native_integer
 
 
 WALK_FORWARD_SCHEMA_VERSION = "gross-daily-walk-forward-v1"
@@ -29,8 +31,12 @@ class WalkForwardFitSpec:
     recency_half_life_days: float | None
 
     def __post_init__(self) -> None:
-        if not self.candidate_id.strip():
+        if not isinstance(self.candidate_id, str) or not self.candidate_id.strip():
             raise ValueError("walk-forward candidate_id cannot be empty")
+        for field in ("training_window_days", "early_stop_days", "calibration_days"):
+            nonnegative_native_integer(getattr(self, field), f"walk-forward {field}")
+        if self.training_window_days > 36_600:
+            raise ValueError("walk-forward training window exceeds 36,600 days")
         if self.training_window_days != 0 and self.training_window_days < 10:
             raise ValueError(
                 "walk-forward training window must be zero or at least 10 days"
@@ -39,11 +45,12 @@ class WalkForwardFitSpec:
             raise ValueError("walk-forward early-stop window is invalid")
         if not 1 <= self.calibration_days <= 10:
             raise ValueError("walk-forward calibration window is invalid")
-        if self.recency_half_life_days is not None and (
-            not math.isfinite(self.recency_half_life_days)
-            or self.recency_half_life_days < 1.0
-        ):
-            raise ValueError("walk-forward recency half-life is invalid")
+        if self.recency_half_life_days is not None:
+            half_life = _dataset_real_scalar(
+                self.recency_half_life_days, "walk-forward recency half-life"
+            )
+            if half_life < 1.0:
+                raise ValueError("walk-forward recency half-life is invalid")
 
 
 @dataclass(frozen=True)
@@ -125,24 +132,20 @@ class ThresholdSelection:
 
 
 def _window_indexes(
-    dataset: MicrostructureDataset,
+    times: np.ndarray,
+    latest_exit: np.ndarray,
     event_mask: np.ndarray,
     *,
     first_ms: int,
     end_exclusive_ms: int,
     next_role_start_ms: int | None,
 ) -> np.ndarray:
-    indexes = np.flatnonzero(
-        event_mask
-        & (dataset.decision_time_ms >= int(first_ms))
-        & (dataset.decision_time_ms < int(end_exclusive_ms))
-    ).astype(np.int64)
+    first = int(np.searchsorted(times, first_ms, side="left"))
+    end = int(np.searchsorted(times, end_exclusive_ms, side="left"))
+    selected = event_mask[first:end]
     if next_role_start_ms is not None:
-        indexes = indexes[
-            (dataset.long_exit_time_ms[indexes] < int(next_role_start_ms))
-            & (dataset.short_exit_time_ms[indexes] < int(next_role_start_ms))
-        ]
-    return indexes
+        selected = selected & (latest_exit[first:end] < next_role_start_ms)
+    return first + np.flatnonzero(selected).astype(np.int64, copy=False)
 
 
 def plan_walk_forward_day(
@@ -172,14 +175,32 @@ def plan_walk_forward_day(
     """
 
     validate_microstructure_dataset(dataset)
-    mask = np.asarray(event_mask, dtype=bool)
-    if mask.shape != (dataset.rows,):
-        raise ValueError("walk-forward event mask shape is invalid")
-    evaluation_day = int(evaluation_day_id)
-    corpus_day = int(corpus_start_day_id)
-    minimum = int(minimum_rows)
-    if evaluation_day <= corpus_day or minimum < 32:
+    if (
+        not isinstance(event_mask, np.ndarray)
+        or event_mask.shape != (dataset.rows,)
+        or event_mask.dtype.kind != "b"
+    ):
+        raise ValueError("walk-forward event mask shape or type is invalid")
+    mask = event_mask
+    evaluation_day = nonnegative_native_integer(
+        evaluation_day_id, "walk-forward evaluation_day_id"
+    )
+    corpus_day = nonnegative_native_integer(
+        corpus_start_day_id, "walk-forward corpus_start_day_id"
+    )
+    minimum = nonnegative_native_integer(minimum_rows, "walk-forward minimum_rows")
+    if (
+        evaluation_day <= corpus_day
+        or minimum < 32
+        or (evaluation_day + 1) * _DAY_MS > np.iinfo(np.int64).max
+        or not isinstance(spec, WalkForwardFitSpec)
+    ):
         raise ValueError("walk-forward day planning inputs are invalid")
+    times = dataset.decision_time_ms.astype(np.int64, copy=False)
+    latest_exit = np.maximum(
+        dataset.long_exit_time_ms.astype(np.int64, copy=False),
+        dataset.short_exit_time_ms.astype(np.int64, copy=False),
+    )
     evaluation_start = evaluation_day * _DAY_MS
     calibration_start = (evaluation_day - int(spec.calibration_days)) * _DAY_MS
     early_stop_start = (
@@ -199,28 +220,32 @@ def plan_walk_forward_day(
             * _DAY_MS
         )
     train = _window_indexes(
-        dataset,
+        times,
+        latest_exit,
         mask,
         first_ms=train_start,
         end_exclusive_ms=early_stop_start,
         next_role_start_ms=early_stop_start,
     )
     early_stop = _window_indexes(
-        dataset,
+        times,
+        latest_exit,
         mask,
         first_ms=early_stop_start,
         end_exclusive_ms=calibration_start,
         next_role_start_ms=calibration_start,
     )
     calibration = _window_indexes(
-        dataset,
+        times,
+        latest_exit,
         mask,
         first_ms=calibration_start,
         end_exclusive_ms=evaluation_start,
         next_role_start_ms=evaluation_start,
     )
     evaluation = _window_indexes(
-        dataset,
+        times,
+        latest_exit,
         mask,
         first_ms=evaluation_start,
         end_exclusive_ms=evaluation_start + _DAY_MS,

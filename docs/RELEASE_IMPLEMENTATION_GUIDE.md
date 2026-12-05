@@ -454,6 +454,12 @@ purge cutoff only to its selected interval. Repeat exact prior role
 and terminal-boundary parity and retain local timing evidence.
 [Prequential role slicing](review/2026-12-02/runtime-architecture/review.md#reuse-ordered-prequential-role-interval-slices)
 
+Daily walk-forward planning uses exact native day, window and support
+identities, actual boolean event masks and ordered source role slices.
+Repeat malformed clocks, boundary overflow and exact sparse-mask
+parity before any fitting.
+[Walk-forward planning verification](review/2026-12-02/runtime-architecture/review.md#qualify-native-walk-forward-day-planning-and-role-slices)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

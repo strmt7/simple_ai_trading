@@ -238,3 +238,102 @@ def test_trace_rejects_unsorted_or_forged_scores() -> None:
 def test_walk_forward_spec_rejects_invalid_contract(values) -> None:
     with pytest.raises(ValueError, match="walk-forward"):
         WalkForwardFitSpec(*values)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("candidate_id", None),
+        ("candidate_id", 1),
+        ("training_window_days", 10.5),
+        ("training_window_days", True),
+        ("training_window_days", 36601),
+        ("training_window_days", "10"),
+        ("early_stop_days", 2.5),
+        ("early_stop_days", True),
+        ("calibration_days", np.int64(2)),
+        ("calibration_days", "2"),
+        ("recency_half_life_days", True),
+        ("recency_half_life_days", "3"),
+        ("recency_half_life_days", float("inf")),
+        ("recency_half_life_days", 10**400),
+        ("recency_half_life_days", 0.5),
+    ],
+)
+def test_walkforward_fit_spec_requires_native_calendar_and_real_half_life(field, value):
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="walk-forward"):
+        replace(WalkForwardFitSpec("rolling", 10, 2, 2, None), **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("evaluation_day_id", 20.5),
+        ("evaluation_day_id", "20"),
+        ("evaluation_day_id", True),
+        ("evaluation_day_id", 2**63),
+        ("evaluation_day_id", int(np.iinfo(np.int64).max) // DAY_MS),
+        ("corpus_start_day_id", -1),
+        ("corpus_start_day_id", False),
+        ("minimum_rows", 32.9),
+        ("minimum_rows", True),
+        ("minimum_rows", "32"),
+        ("minimum_rows", 31),
+        ("spec", None),
+    ],
+)
+def test_walkforward_plan_rejects_coerced_or_unrepresentable_day_contract(field, value):
+    dataset, _ = _dataset()
+    args = {
+        "evaluation_day_id": 20,
+        "corpus_start_day_id": 0,
+        "spec": WalkForwardFitSpec("rolling", 10, 2, 2, None),
+        "minimum_rows": 32,
+    }
+    with pytest.raises(ValueError, match="walk-forward"):
+        plan_walk_forward_day(
+            dataset, np.ones(dataset.rows, dtype=bool), **(args | {field: value})
+        )
+
+
+@pytest.mark.parametrize("kind", [int, float, str, object])
+def test_walkforward_event_mask_is_actual_boolean_array(kind):
+    dataset, _ = _dataset()
+    with pytest.raises(ValueError, match="event mask"):
+        plan_walk_forward_day(
+            dataset,
+            np.ones(dataset.rows, dtype=kind),
+            evaluation_day_id=20,
+            corpus_start_day_id=0,
+            spec=WalkForwardFitSpec("rolling", 10, 2, 2, None),
+            minimum_rows=32,
+        )
+
+
+def test_walkforward_role_slices_match_exact_original_masks():
+    dataset, _ = _dataset()
+    mask = np.arange(dataset.rows) % 3 != 0
+    plan = plan_walk_forward_day(
+        dataset,
+        mask,
+        evaluation_day_id=20,
+        corpus_start_day_id=0,
+        spec=WalkForwardFitSpec("rolling", 10, 2, 2, None),
+        minimum_rows=32,
+    )
+    for field, start, end in (
+        ("train_indexes", 6, 16),
+        ("early_stop_indexes", 16, 18),
+        ("calibration_indexes", 18, 20),
+        ("evaluation_indexes", 20, 21),
+    ):
+        expected = np.flatnonzero(
+            mask
+            & (dataset.decision_time_ms >= start * DAY_MS)
+            & (dataset.decision_time_ms < end * DAY_MS)
+            & (dataset.long_exit_time_ms < end * DAY_MS)
+            & (dataset.short_exit_time_ms < end * DAY_MS)
+        )
+        np.testing.assert_array_equal(getattr(plan, field), expected)

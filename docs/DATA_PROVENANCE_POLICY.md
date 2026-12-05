@@ -757,6 +757,11 @@ native integer windows and clocks. Validate the source population and
 bound label-availability arithmetic before planning any training
 role; the inclusive calendar scope is at most 36,600 days.
 
+Daily walk-forward planning requires exact native UTC day, window and
+minimum-support identities with a representable next-day boundary.
+The causal event mask is boolean; the same exact lifecycle purge
+applies to each admitted contiguous role.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

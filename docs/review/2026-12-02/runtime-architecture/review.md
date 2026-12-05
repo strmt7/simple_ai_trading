@@ -8144,3 +8144,32 @@ distribution and wheel matched all 636 application modules.
 | Source distribution | `3b820aa33ccf6bb00f96a7856ffcb1e8658a41c214fb311188c326ac4ab9ff2d` |
 | Wheel built from source distribution | `c2f5b3cd2690b9dece55c3de5d82f4e3149302de5206cba6a8722a01bf3d801a` |
 | Exact fold and local cost comparison | `4980afa8c361964ddfe23d9de894fc55f885cd3478a2059ba48951d7a6907474` |
+
+## Qualify native walk forward day planning and role slices
+
+Daily walk-forward specifications require actual native integer
+window lengths and finite real recency settings. The selected UTC
+day, corpus start and minimum row support are exact nonnegative
+integer identities with a representable next-day boundary. The
+event mask is an actual aligned boolean vector.
+
+The planner searches the ordered source clocks once per role
+and applies the exact lifecycle purge to that contiguous slice,
+rather than scanning the full source mask. A sparse disposable
+event population produces exactly the original four role masks
+and boundary evidence.
+
+The prior source failed 23 of 32 selected regression cases. Source
+passed 204 of 204 selected cases; locked Python 3.11 and installed
+Python 3.14 base passed all 61 supported cases, without failures,
+skips or errors. All 24 changed executable application lines had
+coverage and all 636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `04cc18230d0f4bf733bee49930e659f04d73720cd5158ea17e84a6bcb79e905a` |
+| Locked base JUnit | `69aeff89a641e1413acddc4d7c9cedba667845902ee613044485b35a62a6daaf` |
+| Installed base wheel JUnit | `863147f8f2b4a960e3cf8709cabdc00cd770f9d9499d1d6ea05f58d7c0b021d1` |
+| Prior-source regression JUnit | `54dd66533f75c138f80ec4387246edbf86af3d9cd561ef229925d2f7e87beac0` |
+| Source distribution | `569522023a46c25315f1b7003708feacccc7cc285f203584349b71779d6ec63d` |
+| Wheel built from source distribution | `abac9b0aa7ed84618f80376b2b5d675eb586d1278123d05c5dba43b984e4eb1b` |
