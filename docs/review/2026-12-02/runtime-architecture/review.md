@@ -8915,3 +8915,27 @@ All 23 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `d12b2ad8b39ebcb745f0a312b8f9fd37d96f7aa5d9876e25ef93eafbcc98c241` |
 | Source distribution | `6d9b1b8fa55c4634fc064db68c3efa2b002720a5c43175e1d82e402635cf06e5` |
 | Wheel built from source distribution | `34f140d06b9e21d45061dead41e0451dd2993fd5f7d30d5508231c1c4a73a28d` |
+
+## Bind shared action ensemble authority and agreement
+
+Shared action ensemble and consumer contracts bind member counts, endpoint
+identity, explicitly false authority flags, typed bounded agreement ratios,
+nonnegative standard deviations and consensus consistency. Consumer policy
+revalidates evidence and rejects nonfinite advantage strength. Source-only
+cases additionally exercise optional model runner dependencies.
+
+The prior source failed 9 of 15 selected regressions. Source passed
+all 213 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 208 supported cases without failures, skips or errors.
+All 20 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5565277b8c1f0614c230140a874174fce43be47316e11e5fd4f1576ff04e1fec` |
+| Locked base JUnit | `c73f6ef9551038fc9ebfbf853548e282ccf48a24be14aabccbebe3ea27f15141` |
+| Installed base wheel JUnit | `96c625f263c3af4512ad16ca035b4eca119541f70e6cf096936e8e1845061280` |
+| Prior-source regression JUnit | `87f47bd6fe2811fd46aea9603139c85a50b92c0bd5f440c74511d660d02e6598` |
+| Source distribution | `36e05d16b9d92bf7c00925600c785f4c8c86f274ad2639d3d1bef03d0ed17eb6` |
+| Wheel built from source distribution | `15a50d6d860b0b5c886f4c5f2f723acec91f0f4aa3a6af0b12d5359ab483740a` |

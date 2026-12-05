@@ -834,6 +834,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind exact shared action prediction evidence.** Shared action predictions admit exact endpoint identity, finite real vectors, probabilities in [0,1], ordered quantiles, integer sides and boolean consensus. Recompute side agreement using comparisons rather than potentially overflowing subtraction. Ensemble construction rechecks mutable member arrays. The source qualification includes an actual CPU LightGBM predictor.
 
+**Bind shared action ensemble authority and agreement.** Shared action ensemble and consumer contracts bind member counts, endpoint identity, explicitly false authority flags, typed bounded agreement ratios, nonnegative standard deviations and consensus consistency. Consumer policy revalidates evidence and rejects nonfinite advantage strength. Source-only cases additionally exercise optional model runner dependencies.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

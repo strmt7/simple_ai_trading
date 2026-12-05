@@ -88,3 +88,64 @@ def test_shared_ensemble_requalifies_mutable_member_arrays_and_endpoint_identity
         ensemble_shared_action_predictions(
             (first, replace(_member(), endpoint_indexes=np.array([2, 3, 4])))
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("member_count", 2.0),
+        ("member_count", True),
+        ("member_count", 3),
+        ("trading_authority", 0),
+        ("execution_claim", None),
+        ("profitability_claim", ""),
+        ("signed_advantage_mean_bps", np.ones(3, dtype=bool)),
+        ("signed_advantage_mean_bps", np.ones(2)),
+        ("signed_advantage_epistemic_std_bps", np.full(3, -1.0)),
+        ("advantage_long_member_ratio", np.array([1.0, 1.1, 0.0])),
+        ("advantage_short_member_ratio", np.ones(3)),
+        ("side_consensus_member_ratio", np.ones(3)),
+        ("side_consensus_member_ratio", np.full(3, np.nan)),
+    ],
+)
+def test_shared_ensemble_requires_exact_authority_counts_and_agreement(field, value):
+    batch = ensemble_shared_action_predictions((_member(), _member()))
+    with pytest.raises(ValueError, match="shared-action ensemble batch"):
+        replace(batch, **{field: value})
+
+
+def test_shared_ensemble_requires_qualified_nested_authority_and_endpoint_identity():
+    batch = ensemble_shared_action_predictions((_member(), _member()))
+    for changed in (
+        replace(batch.action_values, trading_authority=0),
+        replace(
+            batch.action_values, endpoint_indexes=batch.endpoint_indexes.astype(float)
+        ),
+        replace(batch.action_values, member_count=2.0),
+        None,
+    ):
+        with pytest.raises(ValueError, match="shared-action ensemble batch"):
+            replace(batch, action_values=changed)
+
+
+def test_shared_policy_requalifies_mutable_ensemble_and_rejects_derived_overflow():
+    from simple_ai_trading.microstructure_action_policy import ActionPolicySpec
+    from simple_ai_trading.microstructure_shared_action_policy import (
+        derive_shared_action_scores,
+    )
+
+    batch = ensemble_shared_action_predictions((_member(), _member()))
+    spec = ActionPolicySpec("regular", 2.0, 0.5, 0.5, 1e308, -3.0)
+    scores = derive_shared_action_scores(batch, spec)
+    assert scores.side.tolist() == [1, 0, 0]
+    batch.side_consensus_member_ratio[1] = 1.0
+    # This ratio is allowed because the advantage preference is nonzero.
+    # A zero-advantage endpoint cannot have consensus.
+    batch.side_consensus_member_ratio[2] = 1.0
+    with pytest.raises(ValueError, match="shared-action ensemble batch"):
+        derive_shared_action_scores(batch, spec)
+    valid = ensemble_shared_action_predictions((_member(), _member()))
+    extreme = replace(valid, signed_advantage_epistemic_std_bps=np.full(3, 1e308))
+    with np.errstate(all="raise"):
+        with pytest.raises(ValueError, match="advantage strength"):
+            derive_shared_action_scores(extreme, spec)

@@ -295,29 +295,7 @@ class SharedActionEnsembleBatch:
     leverage_applied: bool = False
 
     def __post_init__(self) -> None:
-        rows = self.action_values.rows
-        arrays = (
-            self.signed_advantage_mean_bps,
-            self.signed_advantage_epistemic_std_bps,
-            self.advantage_long_member_ratio,
-            self.advantage_short_member_ratio,
-            self.side_consensus_member_ratio,
-        )
-        ratios = arrays[2:]
-        if (
-            self.member_count != self.action_values.member_count
-            or self.member_count < 2
-            or any(np.asarray(value).shape != (rows,) for value in arrays)
-            or any(not np.all(np.isfinite(value)) for value in arrays)
-            or any(np.any(value < 0.0) or np.any(value > 1.0) for value in ratios)
-            or np.any(self.signed_advantage_epistemic_std_bps < 0.0)
-            or self.trading_authority
-            or self.execution_claim
-            or self.profitability_claim
-            or self.portfolio_claim
-            or self.leverage_applied
-        ):
-            raise ValueError("shared-action ensemble batch is invalid")
+        _shared_ensemble_arrays(self)
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
@@ -336,6 +314,55 @@ class SharedActionEnsembleBatch:
             Number of source events represented by the ensemble.
         """
         return self.action_values.rows
+
+
+def _shared_ensemble_arrays(
+    ensemble: SharedActionEnsembleBatch,
+) -> tuple[np.ndarray, ...]:
+    label = "shared-action ensemble batch is invalid"
+    action_values = ensemble.action_values
+    if not isinstance(action_values, ActionValueEnsembleBatch):
+        raise ValueError(label)
+    endpoints = _exact_index_clock_vector(action_values.endpoint_indexes, label)
+    arrays = tuple(
+        _gross_real_vector(value, label)
+        for value in (
+            ensemble.signed_advantage_mean_bps,
+            ensemble.signed_advantage_epistemic_std_bps,
+            ensemble.advantage_long_member_ratio,
+            ensemble.advantage_short_member_ratio,
+            ensemble.side_consensus_member_ratio,
+        )
+    )
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or type(ensemble.member_count) is not int
+        or type(action_values.member_count) is not int
+        or ensemble.member_count != action_values.member_count
+        or ensemble.member_count < 2
+        or any(value.shape != endpoints.shape for value in arrays)
+        or np.any(arrays[1] < 0.0)
+        or any(np.any((ratio < 0.0) | (ratio > 1.0)) for ratio in arrays[2:])
+        or any(
+            getattr(batch, field) is not False
+            for batch in (ensemble, action_values)
+            for field in (
+                "trading_authority",
+                "execution_claim",
+                "profitability_claim",
+                "portfolio_claim",
+                "leverage_applied",
+            )
+        )
+    ):
+        raise ValueError(label)
+    nonzero_advantage = arrays[2] + arrays[3]
+    if np.any(nonzero_advantage > 1.0 + 1e-12) or np.any(
+        arrays[4] > nonzero_advantage + 1e-12
+    ):
+        raise ValueError(label)
+    return arrays
 
 
 def _canonical_json(value: object) -> str:

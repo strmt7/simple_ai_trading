@@ -9,7 +9,10 @@ from .microstructure_action_policy import (
     ActionScoreBatch,
     derive_action_scores,
 )
-from .microstructure_shared_action_lightgbm import SharedActionEnsembleBatch
+from .microstructure_shared_action_lightgbm import (
+    SharedActionEnsembleBatch,
+    _shared_ensemble_arrays,
+)
 
 
 SHARED_ACTION_POLICY_SCHEMA_VERSION = "shared-action-consensus-policy-v1"
@@ -32,31 +35,15 @@ def derive_shared_action_scores(
         ValueError: Action or advantage output shape is inconsistent.
     """
 
+    mean, std, long_agreement, short_agreement, consensus = _shared_ensemble_arrays(
+        ensemble
+    )
     base = derive_action_scores(ensemble.action_values, spec)
     side = np.asarray(base.side, dtype=np.int8)
-    mean = np.asarray(ensemble.signed_advantage_mean_bps, dtype=np.float64)
-    std = np.asarray(
-        ensemble.signed_advantage_epistemic_std_bps,
-        dtype=np.float64,
-    )
-    long_agreement = np.asarray(
-        ensemble.advantage_long_member_ratio,
-        dtype=np.float64,
-    )
-    short_agreement = np.asarray(
-        ensemble.advantage_short_member_ratio,
-        dtype=np.float64,
-    )
-    consensus = np.asarray(
-        ensemble.side_consensus_member_ratio,
-        dtype=np.float64,
-    )
-    if any(
-        values.shape != side.shape
-        for values in (mean, std, long_agreement, short_agreement, consensus)
-    ):
-        raise ValueError("shared-action policy ensemble shape drifted")
-    advantage_strength = np.abs(mean) - spec.epistemic_penalty * std
+    with np.errstate(over="ignore", invalid="ignore"):
+        advantage_strength = np.abs(mean) - spec.epistemic_penalty * std
+    if not np.all(np.isfinite(advantage_strength)):
+        raise ValueError("shared-action policy advantage strength is non-finite")
     advantage_side = np.sign(mean).astype(np.int8)
     agreement = np.where(side == 1, long_agreement, short_agreement)
     accepted = (
