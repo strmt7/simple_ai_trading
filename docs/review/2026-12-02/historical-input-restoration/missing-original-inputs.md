@@ -1547,3 +1547,33 @@ passed. The corrected hosted Linux job was still running.
 | Combined JUnit | `9c1b6382c43ebfdfda57e5e7fea3f660e5caa690c6c3600bb550fb7c7ac00a99` |
 | Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled regression receipt | `42e8a1708dc11681472592f3052e844cf97cb97dce5eac16a9c4454c3d1064fa` |
+
+## CPU verification after distributional and utility admission
+
+Source Python 3.13 at
+`5376c468c425af000537f4bfb10eedb9061e82bb`
+completed 16,273 cases across 1,032 selected paths and ten groups:
+16,185 passed, 80 skipped, exactly eight original-input failures
+and zero errors. Every historical failure identity is unchanged.
+The earlier provenance wording and both venue-isolation assertions
+passed. No historical input was substituted.
+
+The preceding `41ec067a` hosted Linux job passed 16,183 cases with
+99 skips, ten failures and zero errors. Eight were the original-source
+failures, one the since-corrected provenance wording assertion and one
+a historical DirectML publication assertion comparing a retained
+receipt against mutable current source. The latter path was outside
+the selected local CPU suite. Bind that evidence to the original
+revision and include the static receipt path in the next local suite.
+The exact `5376c468` hosted Windows, locked wheel and static jobs passed;
+hosted Linux was still running.
+
+[Previous hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47559423435/job/145796992965)
+· [Current native Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47562607187/job/145807112117)
+· [Current locked wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47562607187/job/145807111888)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `a16c3147cc863e85809b109e57109d28a31a8e7995f67a6904d4c2f592c48ba1` |
+| Original eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `d127457b90aa0d148f6be008e4ab6bfee3e95a73af6345b6770f6e4e6d094b76` |

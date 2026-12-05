@@ -3,11 +3,12 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src/simple_ai_trading"
 RESEARCH = ROOT / "docs/model-research/action-value"
 ARTIFACT = RESEARCH / (
     "round-074-v136-directml-pretraining-host-preflight-2026-08-10.json"
@@ -15,6 +16,7 @@ ARTIFACT = RESEARCH / (
 MODEL_DESIGN = RESEARCH / "round-074-event-sequence-model-design-v136.json"
 PROBE = ROOT / "tools/probe_round74_v136_pretraining_directml.py"
 FROZEN_PROBE = RESEARCH / "evidence/round-074-v136-probe-source.py.txt"
+FROZEN_SOURCE_REVISION = "cfb54173f1a3b91d2312b9c5f0b2bda7bd620fd8"
 FILE_SHA256 = "95d4c9416c80f1232e54241c012f57ee5303a0cadd5cc1ce0cd51f04a802eef6"
 PREFLIGHT_SHA256 = "ee63e32cb6b20c2f65bfb6c3567773c21366481fd2746fdcc95c0606b18946fe"
 CURRENT_PROBE_SHA256 = (
@@ -34,10 +36,33 @@ def _canonical_sha256(value: object) -> str:
     ).hexdigest()
 
 
-def _canonical_file_sha256(path: Path) -> str:
+def _canonical_source_bytes_sha256(content: bytes) -> str:
     return hashlib.sha256(
-        path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     ).hexdigest()
+
+
+def _canonical_file_sha256(path: Path) -> str:
+    return _canonical_source_bytes_sha256(path.read_bytes())
+
+
+def _frozen_source_sha256(filename: str) -> str:
+    # Resolve the exact retained source object, not the changing release worktree.
+    # The historical receipt cannot qualify subsequent source revisions.
+    content = subprocess.run(
+        [
+            "git",
+            "cat-file",
+            "blob",
+            f"{FROZEN_SOURCE_REVISION}:src/simple_ai_trading/{filename}",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"},
+        timeout=15,
+    ).stdout
+    return _canonical_source_bytes_sha256(content)
 
 
 def _strings(value: object) -> list[str]:
@@ -57,18 +82,13 @@ def test_round74_v136_directml_preflight_is_self_hashed_and_source_bound() -> No
     assert claimed == _canonical_sha256(canonical)
     sources = value["source_binding"]
     assert sources["model_design_file_sha256"] == _canonical_file_sha256(MODEL_DESIGN)
-    assert sources["impact_absorption_event_pretraining.py"] == (
-        _canonical_file_sha256(SOURCE / "impact_absorption_event_pretraining.py")
-    )
-    assert sources["impact_absorption_event_model.py"] == _canonical_file_sha256(
-        SOURCE / "impact_absorption_event_model.py"
-    )
-    assert sources["impact_absorption_event_features.py"] == _canonical_file_sha256(
-        SOURCE / "impact_absorption_event_features.py"
-    )
-    assert sources["distributional_tcn_model.py"] == _canonical_file_sha256(
-        SOURCE / "distributional_tcn_model.py"
-    )
+    for filename in (
+        "impact_absorption_event_pretraining.py",
+        "impact_absorption_event_model.py",
+        "impact_absorption_event_features.py",
+        "distributional_tcn_model.py",
+    ):
+        assert sources[filename] == _frozen_source_sha256(filename)
     assert sources["probe_round74_v136_pretraining_directml.py"] == (
         _canonical_file_sha256(FROZEN_PROBE)
     )

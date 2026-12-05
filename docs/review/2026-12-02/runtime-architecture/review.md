@@ -10828,3 +10828,51 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `a40674de3145a6144d76351e4e8a11a6d43d9c16be2694ffd63bba7615d0f0ad` |
 | Source distribution | `9f410829d8040e42ef9ad69a6de656e47b7d1e738d7ec02f90e483c4c3110ee3` |
 | Wheel built from source distribution | `cb65607ac1492f4a1239801d93816ec0e24f8841cbbd8a27df5e3f82a2f76d08` |
+
+## Exact static source inventory after distributional model admission
+
+Locked Python 3.11.18 compiled all 2,262 tracked Python files containing
+1,125,253 lines on `5376c468c425af000537f4bfb10eedb9061e82bb`.
+The application dependency inventory identifies 639 modules and
+2,591 direct local edges, no unresolved targets and no cycle.
+The public interface inventory contains 5,078 named functions and
+direct methods: 2,740 missing docstrings, 2,389 missing Args
+sections and 3,518 missing annotated result sections. The maintained
+test covers 435 interfaces across 53 scoped modules; the overall
+inventory still identifies substantial documentation debt.
+
+The same exact revision completed 16,273 local CPU cases:
+16,185 passed, 80 skipped, eight original-input failures and zero
+errors. The hosted static, Windows and locked wheel jobs passed.
+No missing historical input or current hardware qualification was
+substituted.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Syntax inventory | `828fdc203a1e12de957c92422471c08a60598d996acf0f75ebd41f6c2022bea4` |
+| Local import inventory | `25e7fda47e7eb120fbbdeea72cbc891ecf2505786939f02ac8037901c4877d3a` |
+| Public API documentation inventory | `e3cbb76c5a9664b54d5bd4b8f32fbc96f2dfdcdffe52e2ce57b9450439a5fa5e` |
+
+## Bind the historical DirectML receipt to its exact source revision
+
+The retained Round 74 version 136 DirectML receipt binds four source
+modules from `cfb54173f1a3b91d2312b9c5f0b2bda7bd620fd8`.
+Resolve the exact original Git blobs without fetching and compare the
+receipt's canonical source-byte digests. Retain the original artifact,
+self-hash, model design and frozen/current probe checks, including the
+original production-view results. A later source change cannot qualify
+the current model through this historical receipt.
+
+The prior test failed one of two cases against current modified
+source. Both corrected static cases passed source Python 3.13 and
+locked Python 3.11. The test requires a Git source checkout and is
+not a wheel-supported case. No GPU operation, service access, data
+capture or training occurred. Include this path in the next complete
+local CPU suite; rerun the actual target-free hardware probe only on
+the intended GPU host before qualifying the modified code.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `19686322939f12a3d30529597cd3f7a90303ae56808a36f8043b21ad22429ba9` |
+| Locked JUnit | `5f542b263180df34e2915e5c95f86268d3f541ac74c3a388ddb04a389fe499d0` |
+| Preceding-source JUnit | `658076fd1f0b8af176cc6edde6115d412f1b2bc6bae6da4a1b6ebd6aab3637e0` |

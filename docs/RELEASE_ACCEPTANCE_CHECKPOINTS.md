@@ -730,3 +730,11 @@ each candidate publication.
 
 **Document sequential distributional action-value interfaces.** Document 15 more named sequential model, reward, quantile loss, Bellman target, training, scoring and conditional replay interfaces without executable AST changes. The maintained contract covers 435 named interfaces across 53 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-sequential-distributional-action-value-interfaces)
+
+**Bind the historical DirectML receipt to its exact source revision.**
+Verify all original source digests from the immutable Git revision,
+not the mutable worktree. Both source-only cases pass in source and
+locked environments; the historical receipt is not current hardware
+qualification. Keep the original artifact and rerun the target-free
+probe on the intended GPU host when available.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-the-historical-directml-receipt-to-its-exact-source-revision)
