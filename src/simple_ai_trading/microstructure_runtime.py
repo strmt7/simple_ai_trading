@@ -15,6 +15,10 @@ from .microstructure_features import (
     MICROSTRUCTURE_TRADE_EMBARGO_MS,
     MICROSTRUCTURE_FEATURE_VERSION,
 )
+from .microstructure_validation import (
+    nonnegative_native_integer,
+    positive_native_integer,
+)
 from .runtime_defaults import MICROSTRUCTURE_STREAM_WARMUP_SECONDS
 
 
@@ -54,6 +58,17 @@ class MicrostructureSecond:
 
     @classmethod
     def from_mapping(cls, payload: Mapping[str, object]) -> "MicrostructureSecond":
+        """Retain all declared second fields without fabricating missing values.
+
+        Args:
+            payload: Mapping with every named observation field.
+
+        Returns:
+            Typed immutable record, subject to engine admission before use.
+
+        Raises:
+            KeyError: A required observation field is absent.
+        """
         return cls(**{name: payload[name] for name in cls.__dataclass_fields__})  # type: ignore[arg-type]
 
 
@@ -71,6 +86,14 @@ class StreamingFeatureRow:
     features: np.ndarray
 
     def as_mapping(self) -> dict[str, float]:
+        """Associate each feature value with its registered name.
+
+        Returns:
+            A fresh mapping in the model feature's exact column order.
+
+        Raises:
+            ValueError: Feature names and vector length differ.
+        """
         return {
             name: float(value)
             for name, value in zip(self.feature_names, self.features, strict=True)
@@ -90,12 +113,13 @@ def _tail_sum(values: np.ndarray, size: int) -> float:
 
 
 def _validate_second(row: MicrostructureSecond, expected_symbol: str) -> None:
-    if normalize_symbol(row.symbol) != expected_symbol:
-        raise ValueError(
-            f"streaming feature symbol mismatch: {row.symbol} != {expected_symbol}"
-        )
-    if int(row.second_ms) < 0 or int(row.second_ms) % 1_000 != 0:
-        raise ValueError("second_ms must be a non-negative UTC-second boundary")
+    if row.symbol != expected_symbol:
+        raise ValueError("streaming feature symbol mismatch")
+    second = nonnegative_native_integer(row.second_ms, "second_ms")
+    if second % 1_000 or second > (1 << 63) - 1 - 1_000:
+        raise ValueError("second_ms must be an in-range UTC-second boundary")
+    positive_native_integer(row.quote_updates, "quote_updates")
+    nonnegative_native_integer(row.trade_count, "trade_count")
     finite_values = (
         row.open_mid,
         row.high_mid,
@@ -119,8 +143,23 @@ def _validate_second(row: MicrostructureSecond, expected_symbol: str) -> None:
         row.aggressive_sell_volume,
         row.trade_imbalance,
     )
-    if not all(math.isfinite(float(value)) for value in finite_values):
-        raise ValueError("microstructure second contains a non-finite value")
+    try:
+        finite = all(
+            (
+                type(value) in (float, int)
+                or isinstance(value, (np.floating, np.integer))
+            )
+            and math.isfinite(value)
+            for value in finite_values
+        )
+    except OverflowError as exc:
+        raise ValueError(
+            "microstructure second contains an unrepresentable value"
+        ) from exc
+    if not finite:
+        raise ValueError(
+            "microstructure second contains a non-finite or nonnumeric value"
+        )
     if (
         min(
             row.open_mid,
@@ -129,6 +168,7 @@ def _validate_second(row: MicrostructureSecond, expected_symbol: str) -> None:
             row.close_mid,
             row.close_bid,
             row.close_ask,
+            row.trade_close,
         )
         <= 0.0
     ):
@@ -161,8 +201,6 @@ def _validate_second(row: MicrostructureSecond, expected_symbol: str) -> None:
         raise ValueError("max_spread_bps cannot be below event-weighted spread")
     if row.event_delay_p99_ms < row.event_delay_p50_ms:
         raise ValueError("event delay p99 cannot be below p50")
-    if row.quote_updates <= 0 or row.trade_count < 0:
-        raise ValueError("quote_updates must be positive and trade_count non-negative")
     if not all(
         -1.0 <= value <= 1.0
         for value in (row.l1_imbalance, row.close_l1_imbalance, row.trade_imbalance)
@@ -174,28 +212,57 @@ class StreamingMicrostructureFeatureEngine:
     """Emit the exact offline feature order after one hour of clean warmup."""
 
     def __init__(self, symbol: str, *, decision_cadence_seconds: int = 5) -> None:
-        self.symbol = normalize_symbol(symbol)
-        self.decision_cadence_seconds = int(decision_cadence_seconds)
-        if self.decision_cadence_seconds <= 0 or self.decision_cadence_seconds > 60:
+        self.symbol = normalize_symbol(symbol, default="")
+        if not self.symbol:
+            raise ValueError("streaming feature symbol is invalid")
+        self.decision_cadence_seconds = positive_native_integer(
+            decision_cadence_seconds, "decision_cadence_seconds"
+        )
+        if self.decision_cadence_seconds > 60:
             raise ValueError("decision_cadence_seconds must lie in [1, 60]")
         self._history: deque[MicrostructureSecond] = deque(maxlen=_REQUIRED_SECONDS)
         self.gap_resets = 0
 
     @property
     def warmup_remaining_seconds(self) -> int:
+        """Count additional contiguous seconds needed for feature availability.
+
+        Returns:
+            Nonnegative number of seconds still missing.
+        """
         return max(0, _REQUIRED_SECONDS - len(self._history))
 
     @property
     def ready(self) -> bool:
+        """Check whether the complete contiguous history is populated.
+
+        Returns:
+            True when no warmup observations are missing.
+        """
         return self.warmup_remaining_seconds == 0
 
     def reset(self) -> None:
+        """Discard pending feature history without changing the selected contract."""
         self._history.clear()
 
     def append(self, row: MicrostructureSecond) -> StreamingFeatureRow | None:
+        """Admit one exact selected second and emit a causal feature row when due.
+
+        Args:
+            row: Immutable native second observation, including exact counts,
+                UTC clock, quote and trade economics.
+
+        Returns:
+            One feature row at the configured cadence after contiguous warmup,
+            or None when there is not yet a complete due observation.
+
+        Raises:
+            ValueError: Native observation or chronological evidence is
+                malformed, or the derived feature vector is not finite.
+        """
         _validate_second(row, self.symbol)
         if self._history:
-            delta = int(row.second_ms) - int(self._history[-1].second_ms)
+            delta = row.second_ms - self._history[-1].second_ms
             if delta <= 0:
                 raise ValueError("microstructure seconds must be strictly increasing")
             if delta != 1_000:
@@ -204,7 +271,7 @@ class StreamingMicrostructureFeatureEngine:
         self._history.append(row)
         if not self.ready:
             return None
-        decision_time_ms = int(row.second_ms) + 1_000
+        decision_time_ms = row.second_ms + 1_000
         if (decision_time_ms // 1_000) % self.decision_cadence_seconds != 0:
             return None
         return self._build_row()
@@ -442,8 +509,8 @@ class StreamingMicrostructureFeatureEngine:
             symbol=self.symbol,
             feature_version=MICROSTRUCTURE_FEATURE_VERSION,
             feature_names=MICROSTRUCTURE_FEATURE_NAMES,
-            source_second_ms=int(current.second_ms),
-            decision_time_ms=int(current.second_ms) + 1_000,
+            source_second_ms=current.second_ms,
+            decision_time_ms=current.second_ms + 1_000,
             close_bid=float(current.close_bid),
             close_ask=float(current.close_ask),
             close_bid_qty=float(current.close_bid_qty),

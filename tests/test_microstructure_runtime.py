@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import duckdb
@@ -351,3 +351,80 @@ def test_streaming_week_context_uses_utc_exchange_time() -> None:
         1.0,
         abs=1e-6,
     )
+
+
+@pytest.mark.parametrize("symbol", [None, "", "btcusdt", "BTC-USDT", "BTC", True])
+def test_streaming_second_requires_exact_selected_native_symbol(symbol):
+    engine = StreamingMicrostructureFeatureEngine("BTCUSDT")
+    with pytest.raises(ValueError, match="symbol mismatch"):
+        engine.append(replace(_second(0), symbol=symbol))
+    assert engine.warmup_remaining_seconds == 3_601
+
+
+@pytest.mark.parametrize(
+    "clock",
+    [True, -1, 1000.0, 1000.5, "1000", 1 << 63, ((1 << 63) - 1) // 1000 * 1000, 1001],
+)
+def test_streaming_second_requires_exact_bounded_clock(clock):
+    engine = StreamingMicrostructureFeatureEngine("BTCUSDT")
+    with pytest.raises(ValueError, match="second_ms"):
+        engine.append(replace(_second(0), second_ms=clock))
+    assert engine.warmup_remaining_seconds == 3_601
+
+
+@pytest.mark.parametrize("field", ["quote_updates", "trade_count"])
+@pytest.mark.parametrize("value", [True, 1.0, 1.5, "1", -1, 1 << 63])
+def test_streaming_second_requires_exact_native_counts(field, value):
+    engine = StreamingMicrostructureFeatureEngine("BTCUSDT")
+    with pytest.raises(ValueError, match=field):
+        engine.append(replace(_second(0), **{field: value}))
+    assert engine.warmup_remaining_seconds == 3_601
+
+
+@pytest.mark.parametrize(
+    "field", ["close_bid", "base_volume", "spread_bps", "trade_imbalance"]
+)
+@pytest.mark.parametrize("value", [True, np.bool_(True), "1", None, float("nan")])
+def test_streaming_second_rejects_unavailable_economic_values(field, value):
+    engine = StreamingMicrostructureFeatureEngine("BTCUSDT")
+    with pytest.raises(ValueError, match="nonnumeric|non-finite"):
+        engine.append(replace(_second(0), **{field: value}))
+
+
+def test_streaming_second_rejects_unrepresentable_and_nonpositive_prices():
+    engine = StreamingMicrostructureFeatureEngine("BTCUSDT")
+    with pytest.raises(ValueError, match="unrepresentable"):
+        engine.append(replace(_second(0), close_mid=1 << 10000))
+    with pytest.raises(ValueError, match="prices"):
+        engine.append(replace(_second(0), trade_close=0))
+    with pytest.raises(ValueError, match="quote_updates"):
+        engine.append(replace(_second(0), quote_updates=0))
+
+
+@pytest.mark.parametrize("cadence", [True, 1.0, 1.5, "5", 0, 61, 1 << 63])
+def test_streaming_feature_cadence_requires_exact_bounded_count(cadence):
+    with pytest.raises(ValueError, match="decision_cadence"):
+        StreamingMicrostructureFeatureEngine(
+            "BTCUSDT", decision_cadence_seconds=cadence
+        )
+
+
+@pytest.mark.parametrize("symbol", [None, "", "?", True])
+def test_streaming_feature_selection_does_not_use_a_default_for_invalid_symbol(symbol):
+    with pytest.raises(ValueError, match="symbol"):
+        StreamingMicrostructureFeatureEngine(symbol)
+
+
+def test_streaming_second_preserves_valid_numpy_prices_and_zero_trades():
+    engine = StreamingMicrostructureFeatureEngine("btc/usdt")
+    row = _second(0)
+    observation = replace(row, close_mid=np.float64(row.close_mid), trade_count=0)
+    assert engine.append(observation) is None
+    assert engine.warmup_remaining_seconds == 3_600
+    with pytest.raises(ValueError, match="strictly increasing"):
+        engine.append(observation)
+    engine.reset()
+    assert engine.warmup_remaining_seconds == 3_601
+    assert MicrostructureSecond.from_mapping(row.__dict__) == row
+    with pytest.raises(KeyError):
+        MicrostructureSecond.from_mapping({})

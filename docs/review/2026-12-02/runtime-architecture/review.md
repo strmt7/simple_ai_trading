@@ -7028,3 +7028,68 @@ source distribution and wheel application modules matched.
 | Source distribution | `34ce50a3da80a38c6ec2d9b1fbfeffdc49aea3e78b351c0c5ee52aa3eb9af475` |
 | Wheel built from source distribution | `1785ff5d80d25bd0491924146516a7d03f8f244e37bc9579ab694a0724fda1b0` |
 | Prior-source regression JUnit | `9b7c24b012d78a59ad632d46dbb918e92746b710b70b49a285cd88e87e1627ef` |
+
+## Qualify exact closed-second evidence before causal feature warmup
+
+The streaming feature engine admits the exact selected native symbol,
+a nonnegative signed 64-bit UTC-second boundary with room for its
+next decision clock, exact positive quote counts and nonnegative trade
+counts. Invalid symbol selection cannot fall back to a default asset.
+The cadence must be an exact integer from one through sixty seconds.
+
+Require finite actual numerical quote and tape values, including
+positive trade-close prices. Do not treat boolean or string
+representations as observations. Preserve valid NumPy numeric
+economics, zero trade counts and the established gap-reset behavior.
+Invalid observations do not advance causal warmup.
+
+All six public feature-engine interfaces now describe their original
+input, output and error behavior. The prior source failed 41 of 59
+selected regression cases. Source, locked Python 3.11 and installed
+Python 3.14 each passed all 245 cases, with no failures, skips or
+errors. All 21 changed executable application lines had coverage.
+The wheel and source distribution matched across 636 modules.
+
+On a fixed 3,601-second synthetic population, all 107 feature values
+had the exact same byte digest. Across nine 50,000-call timings,
+median per-second admission changed from 2.431 to 2.850 microseconds,
+a sub-microsecond cost for the additional type and range checks.
+No actual capture or external model was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `733c8a279e71fb013a00e3ba8952fb6dd5100ab5732dc79babfdfaf7fbb53004` |
+| Locked JUnit | `9d840c979396b942ccdaeddccca2498fe0a23b2323c6abe912e6f8b7eb987796` |
+| Installed wheel JUnit | `3886797754245dac05903c99123d9d5404daa365bd8f0eb8554dd47e559d3cfd` |
+| Source distribution | `bdca744f9c92a4885e0ee27fd3345c34edec0499d690cff586ad6e57c3efe04e` |
+| Wheel built from source distribution | `5ec6af4f999b7a5e2ef402fb6145c0e738361b106125b75a291ca44f5e5666cf` |
+| Prior-source regression JUnit | `64b9e0c771803136152e94f8edeba42ec05cacda2afcb53e398e4be017ef64bc` |
+| Exact feature and admission timing comparison | `f2b4deaf216bac1c209e3dc841852c6ebe79d8c8960ae2440de393fef224a67f` |
+
+Locked Python 3.11.18 compiled all 2,256 tracked Python files at
+`9ea4514d`, containing 1,109,953 lines. The 636 application modules
+and 2,539 eager local import edges had no unresolved target or cycle.
+The publicly named function and method inventory counted 5,076
+contracts across 629 modules, with 3,018 missing docstrings, 2,681
+missing argument sections and 3,918 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `4e53b89fc49c22be1911bc6b8746d8bd45302a00d9322dde2f7852d51489dfa2` |
+| Ordered eager local import edges | `4de4198407a646314cd0f39d649af4b1984bc862077896c425b7cac0d3e7dbb4` |
+| Public function and method documentation inventory | `a26cb8cdacd8ec13af72de7a1aa066dbf1a68a90804adf05057475c92a10599b` |
+
+Hosted Linux at `bc04322e` independently passed 14,345, skipped
+99 and failed the eight original-input cases and the same compact
+handoff case, with zero errors. All 106 measured changed executable
+application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/job/145666158975)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/artifacts/15933851931)
+(`4a2917c424af30bcc55ede196669a64b996e7a4c38ecdec30ce7d3b2d89d6773`).
+The next exact local full verification at `9ea4514d` resolved the
+handoff regression and retained only the eight historical failures.
+
+Both native Windows and locked Python 3.14 wheel checks passed at
+`9ea4514d`.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675429341)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675428940)

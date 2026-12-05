@@ -1253,3 +1253,21 @@ another eight-failure-only local checkpoint.
 | Combined JUnit before documentation repair | `e88bd89a7afa59dd80409947a7d635da1e38ea2328fd0d138ac96e838593cc5f` |
 | Focused repaired handoff verification | `115b4a721217f6c5eddec8a75c1f7d39268d20125254181e734f8bcdff58bac8` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+
+## CPU verification after routed capture and shadow clock qualification
+
+Source Python 3.13 at
+`9ea4514db6594a6dafc39057a450f38ffd459d03`
+completed 14,690 cases across 1,029 paths and nine groups:
+14,602 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The handoff-size regression at `bc04322e`
+passed on this complete selection. Relative to the preceding
+eight-failure checkpoint at `6b36bf1c`, the selected path set
+adds only the standard feature signature contract test file.
+All eight historical failed-case identities match exactly.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `c59e99c7ee0ec0318b2b58d30377f45393616df0915cab9f3f88d4f4608a6a97` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `d8f45b51cf9a44e98ef61b463598d14c2d52ac1f88597d7d0a792340dd788935` |

@@ -648,6 +648,11 @@ to its physical receiving route. The raw receipt retains contradictory
 selected-symbol events, while invalid-event counts prevent synchronized
 derivatives from being emitted for that symbol.
 
+A streaming feature second requires an exact selected native symbol,
+nonnegative UTC-second clock with room for its next decision, exact
+quote and trade counts and finite numerical economics. Invalid source
+observations cannot advance contiguous causal warmup.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
