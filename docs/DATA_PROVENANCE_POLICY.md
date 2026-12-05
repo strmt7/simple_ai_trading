@@ -1014,6 +1014,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit depth stress states and row indexes before narrowing.** Validate native integer sequences and arrays before casting state codes or row indexes. Reject fractional, masked, boolean and overflowing values; preserve original integer array dtype until its admitted storage conversion. Admit native real normalized probability matrices, finite positive smoothing and explicit conditional policy. Shared numeric boundary inventory now covers 21 public and private functions. The generated threshold, state transitions, proper scores, complete CPU model and prediction evidence retain exact digest 9330f7f9518e6eae8454858ff21456f79924e5838c5c8758993c06d227d0c247.
 
+**Validate native depth stress training and serialized classifier evidence.** Admit exact threshold and model evidence, lowercase digest, feature matrix and names, signed seed and iteration controls before training or reconstruction. Reject coercive fields, masked or invalid model arrays and malformed metadata without reaching native backend operations. Preserve ordinary research-only CPU classifier predictions and serialized-model identity. The generated threshold, state transitions, proper scores, complete CPU model and prediction evidence retain exact digest 9330f7f9518e6eae8454858ff21456f79924e5838c5c8758993c06d227d0c247.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

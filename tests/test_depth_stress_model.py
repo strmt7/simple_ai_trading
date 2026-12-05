@@ -316,3 +316,93 @@ def test_depth_native_sequences_keep_sorted_fit_and_state_identity():
             np.eye(3), np.array([0, 2, 1], dtype=np.uint8)
         ),
     )
+
+
+def test_depth_stress_threshold_evidence_requires_native_fields():
+    threshold = fit_depth_stress_thresholds(_descriptors(), np.arange(31))
+    for change in (
+        {"descriptor_names": list(threshold.descriptor_names)},
+        {"upper_tercile": list(threshold.upper_tercile)},
+        {"upper_tercile": (True, 0.0, 1.0)},
+        {"upper_tercile": (10**400, 0.0, 1.0)},
+        {"fitted_rows": 31.0},
+        {"fit_fingerprint": "A" * 64},
+    ):
+        with pytest.raises(ValueError, match="depth-stress"):
+            replace(threshold, **change)
+
+
+def test_depth_stress_training_native_admission_precedes_backend(monkeypatch):
+    from simple_ai_trading import depth_stress_model as module
+
+    features, labels, train, tuning = _model_fixture()
+    options = dict(
+        features=features,
+        post_states=labels,
+        train_rows=train,
+        tuning_rows=tuning,
+        feature_names=("state_proxy", "cycle", "noise"),
+        compute_backend="cpu",
+        maximum_iterations=32,
+    )
+
+    def unexpected_backend(*args, **kwargs):
+        pytest.fail("Invalid training input reached backend resolution")
+
+    monkeypatch.setattr(module, "lightgbm_backend_parameters", unexpected_backend)
+    for change, match in (
+        ({"features": features.astype(str)}, "model matrix"),
+        ({"features": np.ma.array(features, mask=True)}, "model matrix"),
+        ({"features": np.full(features.shape, 1e100)}, "model matrix"),
+        ({"feature_names": "abc"}, "feature names"),
+        ({"feature_names": (1, "cycle", "noise")}, "model matrix"),
+        ({"feature_names": (" state_proxy", "cycle", "noise")}, "model matrix"),
+        ({"maximum_iterations": 32.5}, "maximum_iterations"),
+        ({"maximum_iterations": "32"}, "maximum_iterations"),
+        ({"seed": True}, "seed"),
+        ({"seed": 1.5}, "seed"),
+        ({"seed": 2**31}, "seed"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            train_depth_stress_challenger(**(options | change))
+
+
+def test_depth_stress_artifact_and_prediction_native_admission(monkeypatch):
+    from simple_ai_trading import depth_stress_model as module
+
+    features, labels, train, tuning = _model_fixture()
+    artifact = train_depth_stress_challenger(
+        features,
+        labels,
+        train_rows=train,
+        tuning_rows=tuning,
+        feature_names=("state_proxy", "cycle", "noise"),
+        compute_backend="cpu",
+        maximum_iterations=32,
+    )
+    for change in (
+        {"backend_kind": []},
+        {"backend_device": 1},
+        {"lightgbm_version": ""},
+        {"model_string": None},
+        {"seed": True},
+        {"seed": 2**31},
+        {"training_rows": 270.0},
+        {"tuning_rows": 90.0},
+        {"best_iteration": True},
+        {"model_sha256": "A" * 64},
+    ):
+        with pytest.raises(ValueError, match="artifact contract"):
+            replace(artifact, **change)
+
+    def unexpected_booster(**kwargs):
+        pytest.fail("Invalid prediction input reached native model reconstruction")
+
+    monkeypatch.setattr(module.lgb, "Booster", unexpected_booster)
+    for values in (
+        features[:3].astype(str),
+        np.ma.array(features[:3], mask=True),
+        np.full((3, 3), 1e100),
+    ):
+        with pytest.raises(ValueError, match="prediction matrix"):
+            predict_depth_stress_challenger(artifact, values)

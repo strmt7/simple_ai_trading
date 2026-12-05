@@ -20,6 +20,8 @@ from .array_contract import (
 )
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
+    _MAXIMUM_LIGHTGBM_INT,
+    _MINIMUM_LIGHTGBM_INT,
     lightgbm_backend_parameters,
 )
 
@@ -127,13 +129,20 @@ class DepthStressThresholds:
     fit_fingerprint: str
 
     def __post_init__(self) -> None:
-        if self.descriptor_names != DEPTH_STRESS_DESCRIPTOR_NAMES:
+        if (
+            type(self.descriptor_names) is not tuple
+            or self.descriptor_names != DEPTH_STRESS_DESCRIPTOR_NAMES
+        ):
             raise ValueError("depth-stress descriptor contract is unsupported")
         if (
-            len(self.upper_tercile) != len(self.descriptor_names)
-            or not all(math.isfinite(value) for value in self.upper_tercile)
+            type(self.upper_tercile) is not tuple
+            or len(self.upper_tercile) != len(self.descriptor_names)
+            or not all(
+                _finite_native_float64_number(value) for value in self.upper_tercile
+            )
+            or type(self.fitted_rows) is not int
             or self.fitted_rows < 30
-            or len(self.fit_fingerprint) != 64
+            or not _is_lowercase_sha256(self.fit_fingerprint)
         ):
             raise ValueError("depth-stress threshold evidence is invalid")
 
@@ -208,25 +217,38 @@ class DepthStressModelArtifact:
 
         names = self.feature_names
         if (
-            self.schema_version != DEPTH_STRESS_MODEL_SCHEMA_VERSION
+            type(self.schema_version) is not str
+            or self.schema_version != DEPTH_STRESS_MODEL_SCHEMA_VERSION
+            or type(self.model_family) is not str
             or self.model_family != "lightgbm_shallow_multiclass"
             or self.trading_authority is not False
             or self.profitability_claim is not False
-            or not isinstance(names, tuple)
+            or type(names) is not tuple
             or not names
-            or any(not isinstance(name, str) or not name or name.strip() != name for name in names)
+            or any(
+                type(name) is not str or not name or name.strip() != name
+                for name in names
+            )
             or len(set(names)) != len(names)
+            or type(self.backend_kind) is not str
             or self.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
-            or not self.backend_device.strip()
-            or not self.lightgbm_version.strip()
-            or isinstance(self.seed, bool)
-            or not isinstance(self.seed, int)
+            or any(
+                type(value) is not str or not value.strip()
+                for value in (
+                    self.backend_device,
+                    self.lightgbm_version,
+                    self.model_string,
+                )
+            )
+            or type(self.seed) is not int
+            or not _MINIMUM_LIGHTGBM_INT <= self.seed <= _MAXIMUM_LIGHTGBM_INT - 3
+            or type(self.training_rows) is not int
             or self.training_rows < 90
+            or type(self.tuning_rows) is not int
             or self.tuning_rows < 30
+            or type(self.best_iteration) is not int
             or not 1 <= self.best_iteration <= 2_048
-            or len(self.model_sha256) != 64
-            or any(character not in "0123456789abcdef" for character in self.model_sha256)
-            or not self.model_string.strip()
+            or not _is_lowercase_sha256(self.model_sha256)
         ):
             raise ValueError("depth-stress artifact contract is invalid")
         expected = _serialized_model_sha256(self._digest_contract(), self.model_string)
@@ -243,6 +265,22 @@ class DepthStressModelArtifact:
         payload = asdict(self)
         payload["feature_names"] = list(self.feature_names)
         return payload
+
+
+def _is_lowercase_sha256(value: object) -> bool:
+    """Identify a native lowercase SHA-256 hexadecimal digest.
+
+    Args:
+        value: Candidate digest without coercion.
+
+    Returns:
+        Whether the value is a native 64-character lowercase hex string.
+    """
+    return (
+        type(value) is str
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
 
 
 def _serialized_model_sha256(contract: dict[str, object], model_string: str) -> str:
@@ -575,15 +613,23 @@ def train_depth_stress_challenger(
         ValueError: Training population, feature contract or reloaded model is invalid.
     """
 
-    matrix = np.asarray(features, dtype=np.float32)
+    admitted = _real_numeric_array(features, 2, "depth-stress model matrix is invalid")
+    with np.errstate(over="ignore", invalid="ignore"):
+        matrix = np.asarray(admitted, dtype=np.float32)
     labels = _state_array(post_states, label="post")
-    names = tuple(str(name).strip() for name in feature_names)
+    if not isinstance(feature_names, Sequence) or isinstance(
+        feature_names, (str, bytes, bytearray)
+    ):
+        raise ValueError("depth-stress model feature names are invalid")
+    names = tuple(feature_names)
     if (
         matrix.ndim != 2
         or matrix.shape[0] != len(labels)
         or matrix.shape[1] != len(names)
         or not names
-        or any(not name for name in names)
+        or any(
+            type(name) is not str or not name or name.strip() != name for name in names
+        )
         or len(set(names)) != len(names)
         or not np.all(np.isfinite(matrix))
     ):
@@ -594,12 +640,19 @@ def train_depth_stress_challenger(
         raise ValueError("depth-stress training and tuning rows overlap")
     if len(np.unique(labels[train])) != _STATE_COUNT:
         raise ValueError("depth-stress training requires all states")
-    iterations = int(maximum_iterations)
-    if not 32 <= iterations <= 2_048:
-        raise ValueError("maximum_iterations must lie in [32, 2048]")
+    if type(maximum_iterations) is not int or not 32 <= maximum_iterations <= 2_048:
+        raise ValueError("maximum_iterations must be a native integer in [32, 2048]")
+    if (
+        type(seed) is not int
+        or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
+    ):
+        raise ValueError(
+            "depth-stress seed must be a native signed 32-bit seed with derived seed space"
+        )
+    iterations = maximum_iterations
     backend, backend_kind, backend_device = lightgbm_backend_parameters(
         compute_backend,
-        int(seed),
+        seed,
         reproducible=True,
     )
     parameters = {
@@ -645,7 +698,7 @@ def train_depth_stress_challenger(
         "backend_kind": backend_kind,
         "backend_device": backend_device,
         "lightgbm_version": str(lgb.__version__),
-        "seed": int(seed),
+        "seed": seed,
         "training_rows": len(train),
         "tuning_rows": len(tuning),
         "best_iteration": best_iteration,
@@ -659,7 +712,7 @@ def train_depth_stress_challenger(
         backend_kind=backend_kind,
         backend_device=backend_device,
         lightgbm_version=str(lgb.__version__),
-        seed=int(seed),
+        seed=seed,
         training_rows=len(train),
         tuning_rows=len(tuning),
         best_iteration=best_iteration,
@@ -686,7 +739,11 @@ def predict_depth_stress_challenger(
     """
 
     artifact.validate()
-    matrix = np.asarray(features, dtype=np.float32)
+    admitted = _real_numeric_array(
+        features, 2, "depth-stress prediction matrix is invalid"
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        matrix = np.asarray(admitted, dtype=np.float32)
     if (
         matrix.ndim != 2
         or matrix.shape[1] != len(artifact.feature_names)
