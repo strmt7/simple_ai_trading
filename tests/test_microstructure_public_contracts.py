@@ -69,6 +69,8 @@ _PUBLIC_MODULES = (
     "paired_action_lightgbm",
     "tape_depth_model",
     "cross_asset_cost_model",
+    "cross_asset_cost_data",
+    "tape_depth_features",
     "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)

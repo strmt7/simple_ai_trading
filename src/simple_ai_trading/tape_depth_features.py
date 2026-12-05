@@ -107,9 +107,20 @@ class TapeDepthForecastDataset:
 
     @property
     def rows(self) -> int:
+        """Count the retained chronological decision rows.
+
+        Returns:
+            Number of decision timestamps.
+        """
         return int(len(self.decision_time_ms))
 
     def summary(self) -> dict[str, object]:
+        """Summarize feature availability, units and source coverage of the research dataset.
+
+        Returns:
+            Dataset identity, clock bounds, row counts, delay, target span, feature
+            availability and source evidence.
+        """
         depth_index = self.feature_names.index("depth_available")
         depth_ratio = (
             float(np.mean(self.features[:, depth_index] > 0.5))
@@ -172,7 +183,17 @@ class TapeDepthForecastDataset:
 
 
 def tape_depth_dataset_fingerprint(dataset: TapeDepthForecastDataset) -> str:
-    """Hash the exact causal matrix, labels, timing, and source evidence."""
+    """Hash the exact causal feature matrix, delayed labels and source identity.
+
+    Hash the exact causal matrix, labels, timing, and source evidence.
+
+    Args:
+        dataset: Tape/depth forecast dataset containing its bound feature,
+            target and source evidence.
+
+    Returns:
+        Lowercase SHA-256 digest of the canonical dataset evidence.
+    """
 
     contract = {
         "symbol": dataset.symbol,
@@ -222,6 +243,22 @@ def tape_depth_source_evidence(
     required_end_ms: int,
     include_book_depth: bool = True,
 ) -> dict[str, object]:
+    """Verify the requested target-symbol tape and optional book-depth archive coverage.
+
+    Args:
+        warehouse: Local validated microstructure warehouse.
+        symbol: Target symbol identifier.
+        required_start_ms: Required source coverage start in Unix milliseconds.
+        required_end_ms: Required source coverage end in Unix milliseconds.
+        include_book_depth: Whether to include book-depth archive evidence.
+
+    Returns:
+        Source coverage, verification and manifest fingerprint evidence.
+
+    Raises:
+        ValueError: The required source interval or verified archive coverage is
+            unavailable.
+    """
     required_types = ("trades", "bookDepth") if include_book_depth else ("trades",)
     corpus_certificate = warehouse.require_corpus_certificate(
         symbol,
@@ -396,7 +433,28 @@ def tape_depth_dataset_source_evidence(
     peer_feature_start_ms: int,
     peer_feature_end_ms: int,
 ) -> dict[str, object]:
-    """Bind target tape/depth and every causally consumed peer trade archive."""
+    """Bind target tape/depth and every causally consumed peer trade archive.
+
+    Args:
+        warehouse: Local validated microstructure warehouse.
+        symbol: Target symbol identifier.
+        required_start_ms: Required target source coverage start in Unix
+            milliseconds.
+        required_end_ms: Required target source coverage end in Unix
+            milliseconds.
+        peer_feature_start_ms: First peer-context feature clock in Unix
+            milliseconds.
+        peer_feature_end_ms: Last peer-context feature clock in Unix
+            milliseconds.
+
+    Returns:
+        Verified target and peer coverage evidence bound to the causal feature
+        interval.
+
+    Raises:
+        ValueError: Peer feature interval, archive coverage or target-source
+            bounds differ.
+    """
 
     normalized = normalize_symbol(symbol)
     target = tape_depth_source_evidence(
@@ -818,7 +876,30 @@ def build_tape_depth_forecast_dataset(
     maximum_depth_age_ms: int = 60_000,
     maximum_rows: int = 5_000_000,
 ) -> TapeDepthForecastDataset:
-    """Build a bounded causal dataset whose target is explicitly not executable P&L."""
+    """Build a bounded causal dataset with delayed gross-return targets, not executable results.
+
+    Build a bounded causal dataset whose target is explicitly not executable P&L.
+
+    Args:
+        warehouse: Local validated microstructure warehouse.
+        symbol: Registered major target symbol identifier.
+        start_ms: Optional first decision time in Unix milliseconds.
+        end_ms: Optional last decision time in Unix milliseconds.
+        horizon_seconds: Gross-target horizon in seconds.
+        total_latency_ms: Configured decision-to-entry latency in milliseconds.
+        decision_cadence_seconds: Decision sampling interval in seconds.
+        maximum_depth_age_ms: Maximum permitted age of the depth snapshot in
+            milliseconds.
+        maximum_rows: Positive maximum estimated decision-row budget.
+
+    Returns:
+        Aligned feature matrix, decision and target clocks, delayed gross-return
+        values and verified source evidence.
+
+    Raises:
+        ValueError: Symbol, bounds, causal source coverage, feature contract or
+            row budget is invalid.
+    """
 
     normalized_symbol = normalize_symbol(symbol)
     if not is_supported_major_symbol(normalized_symbol):
@@ -1069,7 +1150,25 @@ def slice_tape_depth_forecast_dataset(
     end_ms: int,
     source_evidence: Mapping[str, object],
 ) -> TapeDepthForecastDataset:
-    """Create a contiguous fold view from a larger causal feature build."""
+    """Select a contiguous chronological fold from the existing causal feature build.
+
+    Create a contiguous fold view from a larger causal feature build.
+
+    Args:
+        dataset: Larger causal dataset containing both requested decision
+            boundaries.
+        start_ms: Inclusive first retained decision time in Unix milliseconds.
+        end_ms: Inclusive last retained decision time in Unix milliseconds.
+        source_evidence: Verified source evidence for the selected slice.
+
+    Returns:
+        Contiguous dataset view with exact original features and targets and new
+        bound source evidence.
+
+    Raises:
+        ValueError: Slice boundaries are missing, reversed or source evidence is
+            not verified.
+    """
 
     start = int(start_ms)
     end = int(end_ms)

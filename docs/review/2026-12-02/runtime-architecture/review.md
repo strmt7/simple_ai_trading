@@ -11514,3 +11514,23 @@ All 36 changed executable application lines had coverage, and all
 | Source distribution | `db83064550d215d89fa5d51fd20ecd68ac5a5e9d243f408632e787facbbd9088` |
 | Wheel built from source distribution | `a40b2a4c9824e2fb1d6ad03a525bb344cd4a12742474809422b15e1e7222bf07` |
 | Synthetic calibration and replay parity timing and memory | `3222a04c09bf8c95cadbba0cdde66273534dfefe79a48d918d2a620b1630e5d8` |
+
+## Document certified source and tape depth feature interfaces
+
+Document 19 public source readers, source evidence, UTC role boundaries, causal dataset and slice interfaces, with precise clock units, output evidence and applicable errors. Preserve executable ASTs. The maintained static check now covers 547 distinct public interfaces across 61 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 149 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 120 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c815be9279ab63738bd9500cc5997140c355c2df11d71fe98020383ea76e8be8` |
+| Locked base JUnit | `3e9a2ac3ec958ad2ee24a3167f9838035dcc09852ab79389d59ddc2076566c87` |
+| Installed base wheel JUnit | `0042c0a8e142aef2efe39a035ac0e094e8a43d03cee698bd0c9a9f7c2e306a27` |
+| Prior-source regression JUnit | `d67058fa8532add3bfd5206dc288ac97394983b5790d86b71be865747a0d6f30` |
+| Source distribution | `c1b6d66c5e042ef839420acbb8b3b47ac2f2cac32f7d5d77267c2116e1e861d5` |
+| Wheel built from source distribution | `ac2ccb1f1e0eaa1eb6b0a84e22a1948dbf3a98c923d590b27039a60f223ff584` |

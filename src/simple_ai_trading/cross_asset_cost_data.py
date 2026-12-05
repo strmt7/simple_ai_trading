@@ -30,10 +30,20 @@ class ChronologicalRole:
 
     @property
     def start_ms(self) -> int:
+        """Convert the inclusive role start date to its UTC decision boundary.
+
+        Returns:
+            Unix millisecond timestamp at the start date midnight UTC.
+        """
         return _date_ms(self.start)
 
     @property
     def end_exclusive_ms(self) -> int:
+        """Convert the inclusive role end date to the following UTC midnight.
+
+        Returns:
+            Exclusive Unix millisecond upper boundary.
+        """
         return _date_ms(self.end) + 86_400_000
 
 
@@ -62,6 +72,11 @@ class ArchiveEvidence:
     non_verified_or_incomplete_archives: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize certified archive coverage and incomplete-source counts.
+
+        Returns:
+            Archive coverage, period, symbol and verification evidence.
+        """
         return asdict(self)
 
 
@@ -80,6 +95,12 @@ class SeriesEvidence:
     stream_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one aligned minute series validation receipt.
+
+        Returns:
+            Time range, row and invalid-source counts, source categories and stream
+            digest.
+        """
         return asdict(self)
 
 
@@ -94,6 +115,12 @@ class SourceEvidence:
     selection_confirmation_or_terminal_rows_read: bool
 
     def asdict(self) -> dict[str, object]:
+        """Serialize complete source identity and chronological admission evidence.
+
+        Returns:
+            Database, materialization bounds, per-symbol archive and series receipts
+            and panel digest.
+        """
         return {
             **asdict(self),
             "archive_evidence": [item.asdict() for item in self.archive_evidence],
@@ -129,6 +156,11 @@ class CrossAssetDataset:
 
     @property
     def rows(self) -> int:
+        """Count aligned symbol-decision feature rows.
+
+        Returns:
+            Number of rows on the feature matrix first axis.
+        """
         return int(self.features.shape[0])
 
 
@@ -380,7 +412,22 @@ def load_verified_minute_panel(
     *,
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, MinuteSeries], SourceEvidence]:
-    """Load only the frozen warmup-through-viability source window."""
+    """Load the frozen warmup-through-viability source window from a local database.
+
+    Load only the frozen warmup-through-viability source window.
+
+    Args:
+        database_path: Path to the read-only certified minute database.
+        progress: Optional callback receiving source-loading stage and
+            structured progress.
+
+    Returns:
+        Per-symbol aligned minute series and exact source evidence.
+
+    Raises:
+        ValueError: Source coverage, row integrity or symbol alignment differs.
+        FileNotFoundError: The database path is absent.
+    """
 
     return load_verified_minute_panel_window(
         database_path,
@@ -395,7 +442,25 @@ def load_verified_minute_panel_window(
     materialization_end: str,
     progress: ProgressCallback | None = None,
 ) -> tuple[dict[str, MinuteSeries], SourceEvidence]:
-    """Load a complete certified prefix without reading later candle values."""
+    """Load a certified bounded prefix without reading later candle values.
+
+    Load a complete certified prefix without reading later candle values.
+
+    Args:
+        database_path: Path to the read-only certified minute database.
+        materialization_end: Inclusive final UTC date within the registered
+            source window.
+        progress: Optional callback receiving source-loading stage and
+            structured progress.
+
+    Returns:
+        Per-symbol aligned minute series and source evidence for the selected
+        date bound.
+
+    Raises:
+        ValueError: Requested date or source integrity is invalid.
+        FileNotFoundError: The database path is absent.
+    """
 
     path = Path(database_path)
     try:
@@ -685,7 +750,25 @@ def build_cross_asset_dataset(
     *,
     progress: ProgressCallback | None = None,
 ) -> CrossAssetDataset:
-    """Build a memory-only causal decision matrix and gross-return labels."""
+    """Build the causal in-memory feature matrix and delayed gross-return labels.
+
+    Build a memory-only causal decision matrix and gross-return labels.
+
+    Args:
+        panel: Aligned source minute series indexed by registered symbol.
+        source_evidence: Certified original source identity and admitted
+            materialization bounds.
+        progress: Optional callback receiving per-symbol feature and role
+            evidence.
+
+    Returns:
+        Symbol-major decision times, causal feature rows, delayed targets,
+        baselines and chronological role masks.
+
+    Raises:
+        ValueError: A constructed feature or target contract is invalid.
+        RuntimeError: Registered feature order differs between symbols.
+    """
 
     reference = panel[SYMBOLS[0]]
     decision_indices = np.flatnonzero(
@@ -781,15 +864,42 @@ def build_cross_asset_dataset(
 
 
 def utc_date(timestamp_ms: int) -> str:
+    """Convert a Unix millisecond timestamp to its UTC calendar date.
+
+    Args:
+        timestamp_ms: Timestamp in Unix milliseconds.
+
+    Returns:
+        ISO UTC date in YYYY-MM-DD form.
+    """
     return datetime.fromtimestamp(timestamp_ms / 1000.0, UTC).date().isoformat()
 
 
 def utc_month(timestamp_ms: int) -> str:
+    """Convert a Unix millisecond timestamp to its UTC calendar month.
+
+    Args:
+        timestamp_ms: Timestamp in Unix milliseconds.
+
+    Returns:
+        UTC month identifier in YYYY-MM form.
+    """
     value = datetime.fromtimestamp(timestamp_ms / 1000.0, UTC)
     return f"{value.year:04d}-{value.month:02d}"
 
 
 def role_by_name(name: str) -> ChronologicalRole:
+    """Resolve a registered chronological source role.
+
+    Args:
+        name: Exact role identifier.
+
+    Returns:
+        Immutable chronological boundaries and target-admission policy.
+
+    Raises:
+        KeyError: The requested role is not registered.
+    """
     for role in ROLES:
         if role.name == name:
             return role
