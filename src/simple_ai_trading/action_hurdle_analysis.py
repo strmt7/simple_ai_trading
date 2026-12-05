@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import math
+import sys
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -824,31 +825,48 @@ def replay_fixed_trades(
         individual event outcomes, without placing any orders.
 
     Raises:
-        ValueError: Scenario or viability timeline is invalid.
+        ValueError: Scenario, charge, event sequence or viability timeline is invalid.
         RuntimeError: Event ownership, source target or overlap does not match.
     """
     if scenario not in {"base", "stress"}:
         raise ValueError("Round 49 replay scenario must be base or stress")
+    if (
+        type(execution_charge_bps) not in (int, float)
+        or not 0.0 <= execution_charge_bps <= sys.float_info.max
+    ):
+        raise ValueError("Round 49 execution charge must be finite and nonnegative")
+    if scenario == "base" and abs(execution_charge_bps - EXECUTION_CHARGE_BPS) > 1e-6:
+        raise RuntimeError("Round 49 target-to-replay identity failed")
+    if not isinstance(trades, Sequence):
+        raise ValueError("Round 49 trades must be an ordered sequence")
+    trades = tuple(trades)
     evaluation_indices = np.flatnonzero(dataset.role_masks["viability"])
     if evaluation_indices.size == 0:
         raise ValueError("Round 49 replay has no evaluation timeline")
     start_ms = int(dataset.timestamps_ms[evaluation_indices[0]])
     step_ms = DECISION_INTERVAL_MINUTES * MINUTE_MS
-    latest_booked_time = max(
-        (((trade.exit_time_ms + step_ms - 1) // step_ms) * step_ms for trade in trades),
-        default=int(dataset.timestamps_ms[evaluation_indices[-1]]),
-    )
-    end_ms = max(int(dataset.timestamps_ms[evaluation_indices[-1]]), latest_booked_time)
-    timeline = np.arange(start_ms, end_ms + step_ms, step_ms, dtype=np.int64)
-    portfolio_return_bps = np.zeros(timeline.size, dtype=np.float64)
-    symbol_return_bps = np.zeros((timeline.size, len(SYMBOLS)), dtype=np.float64)
-    outcomes: list[dict[str, object]] = []
-    trade_net: list[float] = []
     free_at_ms = np.zeros(len(SYMBOLS), dtype=np.int64)
     seen_trade_ids: set[str] = set()
+    admitted: list[tuple[ActionHurdleTrade, float, int]] = []
     for trade in trades:
         if (
-            trade.trade_id in seen_trade_ids
+            type(trade) is not ActionHurdleTrade
+            or type(trade.trade_id) is not str
+            or not trade.trade_id
+            or type(trade.candidate_id) is not str
+            or type(trade.symbol) is not str
+            or any(
+                type(value) is not int
+                for value in (
+                    trade.symbol_index,
+                    trade.decision_index,
+                    trade.decision_time_ms,
+                    trade.exit_time_ms,
+                    trade.horizon_minutes,
+                    trade.side,
+                )
+            )
+            or trade.trade_id in seen_trade_ids
             or trade.candidate_id != candidate_id
             or trade.symbol_index < 0
             or trade.symbol_index >= len(SYMBOLS)
@@ -874,7 +892,12 @@ def replay_fixed_trades(
             trade.decision_time_ms + (PRIMARY_HORIZON_MINUTES + 1) * MINUTE_MS
         )
         if (
-            abs(source_target - trade.realized_signed_target_bps) > 1e-6
+            not math.isfinite(source_target)
+            or type(trade.realized_signed_target_bps) not in (int, float)
+            or not -sys.float_info.max
+            <= trade.realized_signed_target_bps
+            <= sys.float_info.max
+            or abs(source_target - trade.realized_signed_target_bps) > 1e-6
             or trade.exit_time_ms != expected_exit
             or trade.decision_time_ms < free_at_ms[trade.symbol_index]
         ):
@@ -884,7 +907,22 @@ def replay_fixed_trades(
         expected_base = trade.side * source_target - EXECUTION_CHARGE_BPS
         if scenario == "base" and abs(net_bps - expected_base) > 1e-6:
             raise RuntimeError("Round 49 target-to-replay identity failed")
-        booked_time = ((trade.exit_time_ms + step_ms - 1) // step_ms) * step_ms
+        if not math.isfinite(net_bps):
+            raise RuntimeError("Round 49 trade net target must be finite")
+        booked_time = ((expected_exit + step_ms - 1) // step_ms) * step_ms
+        admitted.append((trade, net_bps, booked_time))
+
+    latest_booked_time = max(
+        (booked_time for _, _, booked_time in admitted),
+        default=int(dataset.timestamps_ms[evaluation_indices[-1]]),
+    )
+    end_ms = max(int(dataset.timestamps_ms[evaluation_indices[-1]]), latest_booked_time)
+    timeline = np.arange(start_ms, end_ms + step_ms, step_ms, dtype=np.int64)
+    portfolio_return_bps = np.zeros(timeline.size, dtype=np.float64)
+    symbol_return_bps = np.zeros((timeline.size, len(SYMBOLS)), dtype=np.float64)
+    outcomes: list[dict[str, object]] = []
+    trade_net: list[float] = []
+    for trade, net_bps, booked_time in admitted:
         position = int(np.searchsorted(timeline, booked_time))
         if position >= timeline.size or int(timeline[position]) != booked_time:
             raise RuntimeError("Round 49 trade books outside evaluation timeline")

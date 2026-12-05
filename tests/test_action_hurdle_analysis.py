@@ -123,3 +123,112 @@ def test_replay_rejects_candidate_ownership_tampering() -> None:
             scenario="base",
             execution_charge_bps=12.0,
         )
+
+
+@pytest.mark.parametrize("charge", [True, "12", float("nan"), -1.0])
+def test_replay_admits_finite_native_nonnegative_charge(charge: object) -> None:
+    with pytest.raises(ValueError, match="execution charge"):
+        replay_fixed_trades(
+            _dataset(),
+            (),
+            candidate_id="direct_action_mean_tcn",
+            scenario="stress",
+            execution_charge_bps=charge,
+        )
+
+
+def test_replay_empty_base_retains_charge_identity() -> None:
+    with pytest.raises(RuntimeError, match="target-to-replay identity"):
+        replay_fixed_trades(
+            _dataset(),
+            (),
+            candidate_id="direct_action_mean_tcn",
+            scenario="base",
+            execution_charge_bps=16.0,
+        )
+    report = replay_fixed_trades(
+        _dataset(),
+        [],
+        candidate_id="direct_action_mean_tcn",
+        scenario="base",
+        execution_charge_bps=12.0,
+    )
+    assert report.trades == ()
+    assert report.metrics["total_net_return_fraction"] == 0.0
+
+
+def test_replay_requires_ordered_typed_event_sequence() -> None:
+    dataset = _dataset()
+    for trades in (iter(()), set()):
+        with pytest.raises(ValueError, match="ordered sequence"):
+            replay_fixed_trades(
+                dataset,
+                trades,
+                candidate_id="direct_action_mean_tcn",
+                scenario="base",
+                execution_charge_bps=12.0,
+            )
+    with pytest.raises(RuntimeError, match="ownership"):
+        replay_fixed_trades(
+            dataset,
+            (None,),
+            candidate_id="direct_action_mean_tcn",
+            scenario="base",
+            execution_charge_bps=12.0,
+        )
+
+
+@pytest.mark.parametrize(
+    "changes,match",
+    [
+        ({"side": True}, "ownership"),
+        ({"symbol_index": 0.0}, "ownership"),
+        ({"trade_id": ""}, "ownership"),
+        ({"realized_signed_target_bps": float("nan")}, "target or overlap"),
+        ({"exit_time_ms": 3_600_000}, "target or overlap"),
+    ],
+)
+def test_replay_requires_exact_owned_event_evidence(
+    changes: dict[str, object],
+    match: str,
+) -> None:
+    dataset = _dataset()
+    trade = select_fixed_policy_trades(dataset, _bundle(dataset))[0]
+    with pytest.raises(RuntimeError, match=match):
+        replay_fixed_trades(
+            dataset,
+            (replace(trade, **changes),),
+            candidate_id="direct_action_mean_tcn",
+            scenario="base",
+            execution_charge_bps=12.0,
+        )
+
+
+def test_replay_requires_finite_source_outcome() -> None:
+    dataset = _dataset()
+    trade = select_fixed_policy_trades(dataset, _bundle(dataset))[0]
+    dataset.signed_target_bps[trade.decision_index, trade.symbol_index, 0] = np.nan
+    with pytest.raises(RuntimeError, match="target or overlap"):
+        replay_fixed_trades(
+            dataset,
+            (trade,),
+            candidate_id="direct_action_mean_tcn",
+            scenario="base",
+            execution_charge_bps=12.0,
+        )
+
+
+def test_replay_rejects_nonfinite_derived_net() -> None:
+    dataset = _dataset()
+    trade = select_fixed_policy_trades(dataset, _bundle(dataset))[0]
+    signed = dataset.signed_target_bps.astype(np.float64)
+    signed[trade.decision_index, trade.symbol_index, 0] = -1e308
+    dataset = replace(dataset, signed_target_bps=signed)
+    with pytest.raises(RuntimeError, match="net target must be finite"):
+        replay_fixed_trades(
+            dataset,
+            (replace(trade, realized_signed_target_bps=-1e308),),
+            candidate_id="direct_action_mean_tcn",
+            scenario="stress",
+            execution_charge_bps=1e308,
+        )

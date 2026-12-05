@@ -9894,3 +9894,23 @@ All 48 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `d101d17e41437e539025d17241b3c8cb9daa0a5fdb08eb715eaacc2ab76e3513` |
 | Source distribution | `39dcd1e8c4352baef24cb07be736f8458d4962d48982d97bd89d0fa317940476` |
 | Wheel built from source distribution | `41c169af23d1954f0c67fb0d402101e3a525343a5a95d182f5167abbf13a61a2` |
+
+## Validate fixed temporal replay events before booking
+
+Snapshot ordered typed hypothetical event records and verify native integer identity, ownership, source target, finite cost and per-symbol overlap before booking the simulated timeline. Derive the booked time from the qualified source outcome. Empty base scenarios retain the frozen cost identity. Ordinary base and stress outcomes retain their prior algorithm.
+
+The prior source failed 12 of 13 selected regressions. Source passed
+all 47 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 31 supported cases without failures, skips or errors.
+All 21 changed executable application lines had coverage, and all
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5dceb8d2dd557ba9f0d1e2b19c34ee1505ab27c27a0d17bd89ae3b9ee3c23512` |
+| Locked base JUnit | `a7c2815baa2ab23b789ec12121e450baf3895dc573184b2bb0af16e419670102` |
+| Installed base wheel JUnit | `95517e999ecf4778729c04e3e1b03a120d512000e06e6f73efc5f76f48bf1bc7` |
+| Prior-source regression JUnit | `e837cce91f5647a573767ddf270957891b9304b46c56807063f1d2a2e383a30d` |
+| Source distribution | `ffd7b5c571aa2176b352d6f7a13193312c8114616a5ef7a3fc45f908e07ffc30` |
+| Wheel built from source distribution | `abc7536aaf06acdaf607c543e23aed15aed92133e2ff739361778d2e0a690bcf` |

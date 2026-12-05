@@ -604,3 +604,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Bind temporal action hurdle calibration evidence.** Require exact native bounded calibration scalars and nonworsening finite log loss, actual aligned original logits and binary labels, and actual binary severity masks with positive finite outcome support. Calibrated probabilities, magnitudes and scores must remain finite. Preserve ordinary input dtype, frozen formulas, and operation order. Source qualification includes synthetic CPU temporal model tests.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-temporal-action-hurdle-calibration-evidence)
+
+**Validate fixed temporal replay events before booking.** Snapshot ordered typed hypothetical event records and verify native integer identity, ownership, source target, finite cost and per-symbol overlap before booking the simulated timeline. Derive the booked time from the qualified source outcome. Empty base scenarios retain the frozen cost identity. Ordinary base and stress outcomes retain their prior algorithm.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-fixed-temporal-replay-events-before-booking)
