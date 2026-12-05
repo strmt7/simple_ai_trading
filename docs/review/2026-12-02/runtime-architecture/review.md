@@ -9419,3 +9419,27 @@ All 19 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `95e09a49d44dce1416efaecc4fc39346de44cbef1910ef28dd70939805836233` |
 | Source distribution | `4c3bfb9d24d42c347ccd97d595846a5a9c8042b500f6038b1ab990a4d1c92dac` |
 | Wheel built from source distribution | `276b2e5add2619a46b9bfb7cc276d7ecca19f05a5788682c1d71b962721720ac` |
+
+## Share exact action aggregate and trace evidence admission
+
+Move generic action aggregate array admission into the action architecture
+for reuse by model and policy boundaries. Require the typed aggregate, exact
+ordered endpoints, finite real unmasked vectors, valid ranges and explicitly
+false authority flags. Barrier traces also reject hidden masks in endpoint,
+side, strength and eligibility arrays.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 302 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 281 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `80448d98c6fcc963645ac429d22ddfc15d42d840ffcb54dd7d94385a2ffbb3eb` |
+| Locked base JUnit | `05cda09640a944f3ce28bffe9d4bb5eada6190defaec038f74e87cb724ed457f` |
+| Installed base wheel JUnit | `82c055c3ebc2a7e7cad9e9874df660a254b639d2e9ee67ad3532fb5b106cff01` |
+| Prior-source regression JUnit | `992f1eaecd3359de28b4643d6d49738383825533335849d966dfadaaf7f9f6ea` |
+| Source distribution | `e98ac9849417feb0a0336593704bba31d470be0b263cb596b313896ee4a0585e` |
+| Wheel built from source distribution | `0ef8a93d4cd09dcb3e74c0e9c94aa05770a080dc5d8f3b88500c9b4ef6bef1ae` |

@@ -956,3 +956,33 @@ def test_action_ensemble_requires_ordered_typed_members_and_unmasked_router_valu
                 ensemble_action_value_predictions(
                     (valid, replace(valid, long_router_weights=invalid))
                 )
+
+
+def test_action_policy_and_trace_reject_hidden_ensemble_and_score_cells():
+    with pytest.raises(ValueError, match="ensemble contract"):
+        derive_action_scores(object(), _spec())
+    ensemble = _ensemble()
+    for field in ("endpoint_indexes", "long_mean_bps", "long_profitable_probability"):
+        value = getattr(ensemble, field)
+        masked = np.ma.array(value, mask=[True, False, False])
+        with pytest.raises(ValueError, match="ensemble contract"):
+            derive_action_scores(replace(ensemble, **{field: masked}), _spec())
+        np.testing.assert_array_equal(
+            derive_action_scores(
+                replace(ensemble, **{field: np.ma.array(value, mask=False)}), _spec()
+            ).side,
+            derive_action_scores(ensemble, _spec()).side,
+        )
+    dataset = _dataset()
+    score = _score(dataset)
+    for field in ("endpoint_indexes", "side", "strength_bps", "eligible"):
+        value = getattr(score, field)
+        masked = np.ma.array(value, mask=[True] + [False] * (len(value) - 1))
+        with pytest.raises(ValueError, match="score contract"):
+            simulate_barrier_action_trace(
+                dataset,
+                _targets(dataset),
+                replace(score, **{field: masked}),
+                scenario="base",
+                strength_threshold_bps=0.0,
+            )

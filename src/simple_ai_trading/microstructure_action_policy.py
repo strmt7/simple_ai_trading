@@ -8,13 +8,19 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from .microstructure_action_architecture import ActionValueEnsembleBatch
+from .microstructure_action_architecture import (
+    ActionValueEnsembleBatch,
+    _action_value_ensemble_arrays,
+    _only_research_claims,
+)
+from .microstructure_architecture import _exact_index_clock_vector, _gross_real_vector
 from .microstructure_barriers import (
     AdaptiveBarrierTargets,
     validate_adaptive_barrier_targets,
 )
 from .microstructure_features import (
     MicrostructureDataset,
+    _has_masked_cells,
 )
 from .microstructure_model import (
     TradingMetrics,
@@ -177,76 +183,21 @@ class BarrierThresholdSelection:
 
 
 def _ordered_policy_endpoints(values: np.ndarray, label: str) -> np.ndarray:
-    if (
-        not isinstance(values, np.ndarray)
-        or values.ndim != 1
-        or not values.size
-        or values.dtype.kind not in "iu"
-        or values[0] < 0
-        or int(values[-1]) > np.iinfo(np.int64).max
-        or np.any(values[1:] <= values[:-1])
-    ):
-        raise ValueError(f"adaptive action {label} contract is invalid")
-    return values.astype(np.int64, copy=False)
+    message = f"adaptive action {label} contract is invalid"
+    endpoints = _exact_index_clock_vector(values, message)
+    if not endpoints.size or np.any(endpoints[1:] <= endpoints[:-1]):
+        raise ValueError(message)
+    return endpoints
 
 
 def _finite_policy_array(values: np.ndarray, label: str) -> np.ndarray:
-    if not isinstance(values, np.ndarray) or values.dtype.kind not in "fiu":
-        raise ValueError(f"adaptive action {label} contract is invalid")
-    with np.errstate(over="ignore", invalid="ignore"):
-        numeric = values.astype(np.float64, copy=False)
-    if not np.all(np.isfinite(numeric)):
-        raise ValueError(f"adaptive action {label} contract is invalid")
-    return numeric
-
-
-def _only_research_claims(record: object) -> bool:
-    return all(
-        getattr(record, name) is False
-        for name in (
-            "trading_authority",
-            "execution_claim",
-            "profitability_claim",
-            "portfolio_claim",
-            "leverage_applied",
-        )
-    )
+    return _gross_real_vector(values, f"adaptive action {label} contract is invalid")
 
 
 def _ensemble_arrays(ensemble: ActionValueEnsembleBatch) -> tuple[np.ndarray, ...]:
-    endpoints = _ordered_policy_endpoints(ensemble.endpoint_indexes, "ensemble")
-    arrays = tuple(
-        _finite_policy_array(values, "ensemble")
-        for values in (
-            ensemble.long_mean_bps,
-            ensemble.short_mean_bps,
-            ensemble.long_epistemic_std_bps,
-            ensemble.short_epistemic_std_bps,
-            ensemble.long_profitable_probability,
-            ensemble.short_profitable_probability,
-            ensemble.long_lower_bps,
-            ensemble.short_lower_bps,
-            ensemble.long_upper_bps,
-            ensemble.short_upper_bps,
-            ensemble.long_positive_member_ratio,
-            ensemble.short_positive_member_ratio,
-        )
+    return _action_value_ensemble_arrays(
+        ensemble, "adaptive action ensemble contract is invalid"
     )
-    if (
-        type(ensemble.member_count) is not int
-        or ensemble.member_count < 2
-        or not _only_research_claims(ensemble)
-        or any(values.shape != endpoints.shape for values in arrays)
-        or any(np.any(values < 0.0) for values in arrays[2:4])
-        or any(
-            np.any((values < 0.0) | (values > 1.0))
-            for values in (*arrays[4:6], *arrays[10:12])
-        )
-        or np.any(arrays[6] > arrays[8])
-        or np.any(arrays[7] > arrays[9])
-    ):
-        raise ValueError("adaptive action ensemble contract is invalid")
-    return endpoints, *arrays
 
 
 def derive_action_scores(
@@ -395,10 +346,12 @@ def _prepare_barrier_inputs(
         endpoints[-1] >= dataset.rows
         or not isinstance(side, np.ndarray)
         or side.dtype.kind not in "iu"
+        or _has_masked_cells(side)
         or side.shape != endpoints.shape
         or strength.shape != endpoints.shape
         or not isinstance(eligible, np.ndarray)
         or eligible.dtype.kind != "b"
+        or _has_masked_cells(eligible)
         or eligible.shape != endpoints.shape
         or np.any(~np.isin(side, (-1, 0, 1)))
         or np.any(strength < 0.0)

@@ -15,6 +15,7 @@ from .microstructure_architecture import (
     _ManualAdam,
     _exact_index_clock_vector,
     _feature_scaler,
+    _gross_real_vector,
     _seed_torch,
     _sequence_batch,
     _torch_device,
@@ -178,6 +179,61 @@ class ActionValueEnsembleBatch:
             Number of aligned ensemble rows.
         """
         return int(len(self.endpoint_indexes))
+
+
+def _only_research_claims(record: object) -> bool:
+    return all(
+        getattr(record, name) is False
+        for name in (
+            "trading_authority",
+            "execution_claim",
+            "profitability_claim",
+            "portfolio_claim",
+            "leverage_applied",
+        )
+    )
+
+
+def _action_value_ensemble_arrays(
+    ensemble: ActionValueEnsembleBatch, label: str
+) -> tuple[np.ndarray, ...]:
+    if not isinstance(ensemble, ActionValueEnsembleBatch):
+        raise ValueError(label)
+    endpoints = _exact_index_clock_vector(ensemble.endpoint_indexes, label)
+    arrays = tuple(
+        _gross_real_vector(values, label)
+        for values in (
+            ensemble.long_mean_bps,
+            ensemble.short_mean_bps,
+            ensemble.long_epistemic_std_bps,
+            ensemble.short_epistemic_std_bps,
+            ensemble.long_profitable_probability,
+            ensemble.short_profitable_probability,
+            ensemble.long_lower_bps,
+            ensemble.short_lower_bps,
+            ensemble.long_upper_bps,
+            ensemble.short_upper_bps,
+            ensemble.long_positive_member_ratio,
+            ensemble.short_positive_member_ratio,
+        )
+    )
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or type(ensemble.member_count) is not int
+        or ensemble.member_count < 2
+        or not _only_research_claims(ensemble)
+        or any(values.shape != endpoints.shape for values in arrays)
+        or any(np.any(values < 0.0) for values in arrays[2:4])
+        or any(
+            np.any((values < 0.0) | (values > 1.0))
+            for values in (*arrays[4:6], *arrays[10:12])
+        )
+        or np.any(arrays[6] > arrays[8])
+        or np.any(arrays[7] > arrays[9])
+    ):
+        raise ValueError(label)
+    return endpoints, *arrays
 
 
 def _canonical_json(value: object) -> str:

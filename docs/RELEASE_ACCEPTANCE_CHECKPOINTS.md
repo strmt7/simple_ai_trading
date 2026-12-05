@@ -544,3 +544,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Revalidate typed ordered factorized ensemble members.** A common ordered typed sequence helper validates every member again before aggregation. Shared, selective and three-action ensembles reject mutable member evidence that no longer meets its prediction contract, and reject unordered or non-sequence containers and wrong member types. The shared public list/tuple admission remains unchanged.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#revalidate-typed-ordered-factorized-ensemble-members)
+
+**Share exact action aggregate and trace evidence admission.** Move generic action aggregate array admission into the action architecture for reuse by model and policy boundaries. Require the typed aggregate, exact ordered endpoints, finite real unmasked vectors, valid ranges and explicitly false authority flags. Barrier traces also reject hidden masks in endpoint, side, strength and eligibility arrays.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-action-aggregate-and-trace-evidence-admission)

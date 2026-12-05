@@ -868,6 +868,8 @@ non-finite selected labels and empty eligible populations.
 
 **Revalidate typed ordered factorized ensemble members.** A common ordered typed sequence helper validates every member again before aggregation. Shared, selective and three-action ensembles reject mutable member evidence that no longer meets its prediction contract, and reject unordered or non-sequence containers and wrong member types. The shared public list/tuple admission remains unchanged.
 
+**Share exact action aggregate and trace evidence admission.** Move generic action aggregate array admission into the action architecture for reuse by model and policy boundaries. Require the typed aggregate, exact ordered endpoints, finite real unmasked vectors, valid ranges and explicitly false authority flags. Barrier traces also reject hidden masks in endpoint, side, strength and eligibility arrays.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
