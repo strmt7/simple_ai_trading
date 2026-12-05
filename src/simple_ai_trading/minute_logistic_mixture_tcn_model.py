@@ -108,9 +108,13 @@ def _scaler_float32(value: np.ndarray, label: str) -> np.ndarray:
 
 
 def _training_scaler_values(
-    grid: np.ndarray, mask: np.ndarray, *, expected: int | None = None
+    grid: np.ndarray,
+    mask: np.ndarray,
+    *,
+    expected: int | None = None,
+    round_name: str = "Round 48",
 ) -> np.ndarray:
-    label = "Round 48 training scaler evidence is invalid"
+    label = f"{round_name} training scaler evidence is invalid"
     values = _real_scaler_array(grid, 3, label)
     if (
         not isinstance(mask, np.ndarray)
@@ -529,12 +533,22 @@ def fit_robust_feature_scaler(
     Raises:
         ValueError: Training support or fitted feature evidence is invalid.
     """
-    selected = _training_scaler_values(dataset.features, dataset.role_masks["training"])
-    quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
-    median = quartiles[1].astype(np.float64)
-    scaled_iqr = np.maximum((quartiles[2] - quartiles[0]) / 1.349, 1e-6)
+    return _fit_feature_scaler_grid(
+        dataset.features, dataset.role_masks["training"], round_name="Round 48"
+    )
+
+
+def _fit_feature_scaler_grid(
+    grid: np.ndarray, training_mask: np.ndarray, *, round_name: str
+) -> RobustFeatureScaler:
+    """Fit the frozen feature scaling formula on an explicit training mask."""
+    selected = _training_scaler_values(grid, training_mask, round_name=round_name)
+    with np.errstate(over="ignore", invalid="ignore"):
+        quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
+        median = quartiles[1].astype(np.float64)
+        scaled_iqr = np.maximum((quartiles[2] - quartiles[0]) / 1.349, 1e-6)
     if not np.isfinite(median).all() or not np.isfinite(scaled_iqr).all():
-        raise ValueError("Round 48 feature scaler is nonfinite")
+        raise ValueError(f"{round_name} feature scaler is nonfinite")
     return RobustFeatureScaler(median=median, scaled_iqr=scaled_iqr)
 
 

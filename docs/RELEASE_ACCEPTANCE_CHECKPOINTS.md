@@ -622,3 +622,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the barrier competing risk model and analysis interfaces.** Document 21 additional model and analysis interfaces with named arguments, tensor axes, source units, return values and applicable errors. Both modules preserve the executable AST. The maintained contract now covers 288 interfaces in 35 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-barrier-competing-risk-model-and-analysis-interfaces)
+
+**Share the training-only temporal feature scaler.** The minute mixture and barrier temporal model reuse one exact training-only feature fit formula. Apply the actual aligned nonempty training-mask contract to the barrier family, preserve the frozen quartile arithmetic and reject unrepresentable fitted scaling ranges. The source tests compare the prior ordinary formula exactly.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-training-only-temporal-feature-scaler)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -13,6 +15,7 @@ from simple_ai_trading.barrier_competing_risk_tcn_model import (
     barrier_event_classes,
     barrier_risk_targets,
     cpu_barrier_competing_risk_preflight,
+    fit_barrier_feature_scaler,
     fit_barrier_target_baselines,
     fit_event_temperature,
 )
@@ -28,6 +31,7 @@ from simple_ai_trading.minute_logistic_mixture_tcn_model import (
     FEATURE_COUNT,
     MinuteTemporalDataset,
     RobustFeatureScaler,
+    fit_robust_feature_scaler,
 )
 
 
@@ -190,3 +194,52 @@ def test_fixed_policy_does_not_overlap_a_still_open_symbol_position() -> None:
     assert replay["scenarios"]["stress"]["mean_net_payoff_bps"] == pytest.approx(
         float(trades[0]["base_net_payoff_bps"]) - 4.0
     )
+
+
+def test_barrier_feature_scaler_matches_shared_training_formula() -> None:
+    barrier = _barrier_dataset(8)
+    temporal = _temporal(8)
+    rng = np.random.default_rng(50)
+    temporal.features[:] = rng.normal(size=temporal.features.shape)
+    training = np.arange(8) < 5
+    barrier = replace(barrier, role_masks={"training": training})
+    temporal = replace(temporal, role_masks={"training": training})
+    # Other chronological rows must not affect fitted statistics.
+    temporal.features[~training] = np.nan
+    fitted = fit_barrier_feature_scaler(temporal, barrier)
+    shared = fit_robust_feature_scaler(temporal)
+    selected = temporal.features[training].reshape(-1, FEATURE_COUNT)
+    quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
+    np.testing.assert_array_equal(fitted.median, quartiles[1])
+    np.testing.assert_array_equal(
+        fitted.scaled_iqr, np.maximum((quartiles[2] - quartiles[0]) / 1.349, 1e-6)
+    )
+    np.testing.assert_array_equal(fitted.median, shared.median)
+    np.testing.assert_array_equal(fitted.scaled_iqr, shared.scaled_iqr)
+
+
+def test_barrier_feature_scaler_requires_actual_aligned_training_mask() -> None:
+    temporal = _temporal(8)
+    barrier = _barrier_dataset(8)
+    for mask in (
+        np.ones(8, dtype=np.int64),
+        np.zeros(8, dtype=bool),
+        np.ones(7, dtype=bool),
+        np.ma.array(np.ones(8, dtype=bool), mask=np.ones(8, dtype=bool)),
+    ):
+        with pytest.raises(ValueError, match="Round 50 training scaler evidence"):
+            fit_barrier_feature_scaler(
+                temporal, replace(barrier, role_masks={"training": mask})
+            )
+    temporal.features[0, 0, 0] = np.nan
+    with pytest.raises(ValueError, match="Round 50 training scaler evidence"):
+        fit_barrier_feature_scaler(temporal, barrier)
+
+
+def test_barrier_feature_scaler_rejects_unrepresentable_fitted_range() -> None:
+    temporal = _temporal(8)
+    features = np.full(temporal.features.shape, -1e308, dtype=np.float64)
+    features[4:] = 1e308
+    temporal = replace(temporal, features=features)
+    with pytest.raises(ValueError, match="Round 50 feature scaler is nonfinite"):
+        fit_barrier_feature_scaler(temporal, _barrier_dataset(8))

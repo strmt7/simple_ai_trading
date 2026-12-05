@@ -902,6 +902,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact fixed temporal replay source admission.** Extract one typed source admission boundary shared by the fixed action hurdle and minute mixture replays. Preserve each family horizon mapping and research calculation; validate candidates, scenarios, exact ordered event identities and finite source outcomes before timeline booking. Both families check exact booking-grid alignment. All twelve synthetic base and stress result records matched byte for byte with digest efa28e046be2d822a53e1f10c142095bfb3183b4dfdccc752a32b65d9b7add63.
 
+**Share the training-only temporal feature scaler.** The minute mixture and barrier temporal model reuse one exact training-only feature fit formula. Apply the actual aligned nonempty training-mask contract to the barrier family, preserve the frozen quartile arithmetic and reject unrepresentable fitted scaling ranges. The source tests compare the prior ordinary formula exactly.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

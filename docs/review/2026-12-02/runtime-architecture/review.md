@@ -10041,3 +10041,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `f5300033a9ae7ab26d14eaecd269815eb3ca4a57c06b67f073c6405736771090` |
 | Source distribution | `aa331175cd6b5dcd9878d9acfbf5d0180c7bdde68d2a7a18158e74f90d26211c` |
 | Wheel built from source distribution | `89712957e5e4194772b5585e9e5b9a30e92e9bf8d00bab93fdb2158021ab4474` |
+
+## Share the training-only temporal feature scaler
+
+The minute mixture and barrier temporal model reuse one exact training-only feature fit formula. Apply the actual aligned nonempty training-mask contract to the barrier family, preserve the frozen quartile arithmetic and reject unrepresentable fitted scaling ranges. The source tests compare the prior ordinary formula exactly.
+
+The prior source failed 1 of 3 selected regressions. Source passed
+all 68 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 35 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3bc7cc90158eeb7dbf8aac198cd09e6f0b6391679cebfcaf0a09370a321a525c` |
+| Locked base JUnit | `eb711c628dda9677fce24ace08bb392e2f58a9e24cf9e79ec0f3b3b82c3d36be` |
+| Installed base wheel JUnit | `94d67e475ff2b7c5327b0277d9abe010d16be3d6119e498c590c93ad5b49920d` |
+| Prior-source regression JUnit | `b45b3b92cde141db55c111a73e1e31139a9cd1a41270293c409b444f33601f54` |
+| Source distribution | `8ec2616b0b46f246f46a6828e6909c26225bf906edd90548c8bd286ff71a345f` |
+| Wheel built from source distribution | `4a7346b1e0c9c2d4c80dbc770b7d78fa7f2d838a3fc431fbbb87da67b1a76455` |

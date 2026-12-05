@@ -38,6 +38,7 @@ from .minute_logistic_mixture_tcn_model import (
     MinuteTemporalDataset,
     PerTimestampLayerNorm,
     RobustFeatureScaler,
+    _fit_feature_scaler_grid,
 )
 
 
@@ -238,17 +239,11 @@ def fit_barrier_feature_scaler(
         Feature medians and scaled interquartile ranges with the frozen floor.
 
     Raises:
-        ValueError: Fitted feature evidence is nonfinite.
+        ValueError: Training support or fitted feature evidence is invalid.
     """
-    selected = temporal.features[barrier.role_masks["training"]].reshape(
-        -1, temporal.features.shape[-1]
+    return _fit_feature_scaler_grid(
+        temporal.features, barrier.role_masks["training"], round_name="Round 50"
     )
-    quartiles = np.quantile(selected, (0.25, 0.5, 0.75), axis=0)
-    median = quartiles[1].astype(np.float64)
-    scaled_iqr = np.maximum((quartiles[2] - quartiles[0]) / 1.349, 1e-6)
-    if not np.isfinite(median).all() or not np.isfinite(scaled_iqr).all():
-        raise ValueError("Round 50 feature scaler is nonfinite")
-    return RobustFeatureScaler(median=median, scaled_iqr=scaled_iqr)
 
 
 def fit_barrier_target_baselines(
