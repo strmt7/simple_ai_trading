@@ -1000,3 +1000,25 @@ The supervised default and target-free configuration bytes are
 unchanged. No device performance or hardware qualification is inferred.
 
 [PyTorch manual seed source and contract](https://github.com/pytorch/pytorch/blob/ac43e3116025336271712217a594db96d6e1b33e/torch/random.py)
+
+## Process CPU allocation and LightGBM thread limits, reviewed 2026-12-05
+
+The upstream LightGBM parameter reference, updated 2026-12-02,
+recommends limiting training threads to actual CPU cores and avoiding
+oversubscription on small datasets. It documents deterministic CPU
+results across thread counts under the same data and other parameters,
+with a fixed column-wise or row-wise implementation. Python
+process_cpu_count reports CPUs usable by the calling thread; Linux
+cgroup v2 cpu.max expresses bandwidth as quota and period, or max for
+unlimited. Enforce these observable bounds when selecting the CPU
+backend, including an explicit outer OpenMP setting. The cgroup
+receipt is a best-effort visible bound, not a claim that every
+ancestor or scheduler constraint can be discovered. Do not alter
+accelerator thread configuration, qualify GPU behavior, or rewrite
+existing source-bound model receipts. The native LightGBM model text
+records the actual thread count, so its hash legitimately changes
+even when tree and prediction identities are unchanged.
+
+[LightGBM parameter reference](https://github.com/lightgbm-org/LightGBM/blob/439e6e9a1cdd034eb3fe07ad1c9730e648725e5b/docs/Parameters.rst)
+· [Python process CPU count](https://docs.python.org/3/library/os.html#os.process_cpu_count)
+· [Linux cgroup v2 CPU interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files)

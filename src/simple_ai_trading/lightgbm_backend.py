@@ -10,6 +10,7 @@ from functools import lru_cache
 from numbers import Integral
 import os
 import platform
+from pathlib import Path
 
 from .compute import (
     BackendInfo,
@@ -25,6 +26,7 @@ OPENCL_DEVICE_ENV = "SIMPLE_AI_TRADING_OPENCL_DEVICE_ID"
 SUPPORTED_LIGHTGBM_BACKEND_KINDS = frozenset({"cpu", "opencl", "cuda"})
 _MINIMUM_LIGHTGBM_INT = -(1 << 31)
 _MAXIMUM_LIGHTGBM_INT = (1 << 31) - 1
+_CGROUP_CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
 
 _CL_DEVICE_TYPE_GPU = 1 << 2
 _CL_PLATFORM_VERSION = 0x0901
@@ -394,6 +396,58 @@ def _probe_lightgbm_target(
     return True, "one real tree update completed"
 
 
+def _visible_cpu_quota() -> int | None:
+    """Return the conservative whole-core budget of the visible Linux cgroup.
+
+    Returns:
+        Positive whole-core quota, or None when unavailable or unlimited.
+    """
+    if platform.system() != "Linux":
+        return None
+    try:
+        quota_text, period_text = _CGROUP_CPU_MAX.read_text(encoding="ascii").split()
+        if quota_text == "max":
+            return None
+        quota, period = int(quota_text), int(period_text)
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if quota <= 0 or period <= 0:
+        return None
+    return max(1, quota // period)
+
+
+def _cpu_thread_budget() -> int:
+    """Bound CPU tree-training threads before selecting the CPU device.
+
+    Returns:
+        Positive thread count capped by 16, available process CPUs, visible
+        Linux quota and a valid explicit outer OpenMP thread setting.
+    """
+    process_cpu_count = getattr(os, "process_cpu_count", None)
+    try:
+        available = process_cpu_count() if process_cpu_count is not None else None
+    except OSError:
+        available = None
+    if available is None:
+        try:
+            available = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            available = os.cpu_count()
+    budget = min(16, available or 1)
+    quota = _visible_cpu_quota()
+    if quota is not None:
+        budget = min(budget, quota)
+    configured = os.environ.get("OMP_NUM_THREADS", "").split(",", 1)[0].strip()
+    if configured.isascii() and configured.isdecimal():
+        try:
+            threads = int(configured)
+        except ValueError:
+            threads = 0
+        if threads > 0:
+            budget = min(budget, threads)
+    return max(1, budget)
+
+
 def _base_parameters(seed: int, *, reproducible: bool) -> dict[str, object]:
     parameters: dict[str, object] = {
         "verbosity": -1,
@@ -430,6 +484,9 @@ def lightgbm_backend_parameters(
     therefore probes LightGBM itself and may use the deterministic CPU path.
     Explicit accelerator requests fail closed when either the requested tensor
     runtime or the compatible LightGBM target cannot execute a tree update.
+    CPU selection bounds thread count using the available process allocation,
+    visible Linux quota and explicit outer OpenMP setting. Accelerator thread
+    settings retain their existing behavior.
 
     Args:
         compute_backend: Requested compute backend; auto may fall back to CPU.
@@ -478,6 +535,7 @@ def lightgbm_backend_parameters(
         resolved = require_backend(resolved)
     parameters = _base_parameters(seed, reproducible=reproducible)
     if requested == "cpu":
+        parameters["num_threads"] = _cpu_thread_budget()
         parameters["device_type"] = "cpu"
         return parameters, "cpu", "cpu"
 
@@ -536,6 +594,7 @@ def lightgbm_backend_parameters(
         raise BackendUnavailableError(
             f"LightGBM cannot honor compute backend {requested!r}: {detail}"
         )
+    parameters["num_threads"] = _cpu_thread_budget()
     parameters["device_type"] = "cpu"
     return parameters, "cpu", "cpu"
 

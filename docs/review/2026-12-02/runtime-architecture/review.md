@@ -11341,3 +11341,25 @@ All 24 changed executable application lines had coverage, and all
 | Source distribution | `6000e8c14a6d18812b4040668eab5c5a46827d63c32082dd1d61870a83c9f6a4` |
 | Wheel built from source distribution | `0b0bcbec22a668729d633c817a04ec539f3f472e053e7c08449a1a73c8d24425` |
 | Synthetic CPU model artifact validation parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
+
+## Respect allocated CPU threads in LightGBM training
+
+Bound explicit and automatic-fallback CPU tree training to available process CPUs, a visible Linux cgroup v2 bandwidth limit, the existing 16-thread ceiling and a valid explicit outer OpenMP thread request. Keep accelerator parameters unchanged. On this CPU-only host with five available logical CPUs and a visible four-core quota, four interleaved synthetic software-only fits on 100,000 generated rows and 80 trees retained tree/prediction digest df11810649ac797a7dc8f61b7135a52766f18e02d701f2f50b9cfb13f1bfbfcd, with configured threads 5 to 4 and median fit time 308.646 to 226.708 ms. Explicit OMP_NUM_THREADS=1 on 10,000 synthetic rows and 40 trees retained tree/prediction digest 799a8159ca4089bf66bb1d9bdd09e838dce91307519a997579139196a9ce319a, with threads 5 to 1 and median fit time 24.080 to 46.121 ms; an explicit resource cap trades individual fit latency for allocation adherence. Native model text digests differ as expected because the serialized thread parameter differs. No historical artifact was regenerated and no hardware qualification is inferred.
+
+The prior source failed 12 of 12 selected regressions. Source passed
+all 286 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 115 supported cases without failures, skips or errors.
+All 41 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The backend module was imported from the installed wheel; its CPU model callers were exercised in the source environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `26c1c9c48140e4045e43f8563afda3c749a0576c781d9d32299771484cc54446` |
+| Locked base JUnit | `96b92584723bccd9ffa85f3b9b7ebd31b1a177c0fd7d937361d10ef795b28217` |
+| Installed base wheel JUnit | `e1c6cecf2ab2ef64feeff4900d18d1b363200edd33bd7a635c3d3f8c3e2998fa` |
+| Prior-source regression JUnit | `8f39198a6d75ad557b554c99e4e6d0cfb5aaf33013d434cc3958c74959217cd6` |
+| Source distribution | `8513b72e98ac1e99e066572117a33ed3f1196fd44f5cac8fec9598580c83b668` |
+| Wheel built from source distribution | `5c7be90c56155b0ebabd0632f64b30f834f703b4adfb1da09267bd3634d97ce8` |
+| Synthetic explicit OpenMP thread comparison | `0b0ac7b6a6a9e1e3bb186aad60a226b05f6e923849d0310e64811cc87a6212d5` |
+| Synthetic visible quota thread comparison | `a44010a2d12f20441d8db2fb019d5f4f17b26589051d9ba84fa4d0efee7a713e` |

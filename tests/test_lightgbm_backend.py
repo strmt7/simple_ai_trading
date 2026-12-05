@@ -19,6 +19,107 @@ def _backend(requested: str, kind: str) -> BackendInfo:
     )
 
 
+@pytest.mark.parametrize(
+    ("quota", "omp", "expected"),
+    [
+        ("400000 100000", "3", 3),
+        ("400000 100000", "12", 4),
+        ("150000 100000", "8", 1),
+        ("max 100000", "2,4", 2),
+        ("max 100000", "invalid", 8),
+        ("bad", "", 8),
+        ("400000 0", "0", 8),
+        ("-1 100000", "1", 1),
+        ("max 100000", "9" * 5000, 8),
+    ],
+)
+def test_lightgbm_cpu_budget_respects_visible_allocation(
+    tmp_path, monkeypatch, quota, omp, expected
+):
+    quota_path = tmp_path / "cpu.max"
+    quota_path.write_text(quota, encoding="ascii")
+    monkeypatch.setattr(lightgbm_backend, "_CGROUP_CPU_MAX", quota_path, raising=False)
+    monkeypatch.setattr(lightgbm_backend.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        lightgbm_backend.os, "process_cpu_count", lambda: 8, raising=False
+    )
+    monkeypatch.setenv("OMP_NUM_THREADS", omp)
+    parameters, kind, _device = lightgbm_backend.lightgbm_backend_parameters("cpu", 41)
+    assert kind == "cpu"
+    assert parameters["num_threads"] == expected
+
+
+def test_lightgbm_cpu_budget_falls_back_to_affinity_and_platform_count(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        lightgbm_backend, "_CGROUP_CPU_MAX", tmp_path / "missing", raising=False
+    )
+    monkeypatch.setattr(lightgbm_backend.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(
+        lightgbm_backend.os, "process_cpu_count", lambda: None, raising=False
+    )
+    monkeypatch.setattr(
+        lightgbm_backend.os, "sched_getaffinity", lambda _pid: {1, 3, 5}, raising=False
+    )
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    assert lightgbm_backend._cpu_thread_budget() == 3
+
+    def unavailable(_pid):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(lightgbm_backend.os, "sched_getaffinity", unavailable)
+    monkeypatch.setattr(lightgbm_backend.os, "cpu_count", lambda: 64)
+
+    def unavailable_count():
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(
+        lightgbm_backend.os, "process_cpu_count", unavailable_count, raising=False
+    )
+    assert lightgbm_backend._cpu_thread_budget() == 16
+    monkeypatch.setattr(lightgbm_backend.os, "cpu_count", lambda: None)
+    assert lightgbm_backend._cpu_thread_budget() == 1
+
+
+def test_lightgbm_cpu_budget_ignores_linux_quota_on_other_platform(
+    tmp_path, monkeypatch
+):
+    quota_path = tmp_path / "cpu.max"
+    quota_path.write_text("100000 100000", encoding="ascii")
+    monkeypatch.setattr(lightgbm_backend, "_CGROUP_CPU_MAX", quota_path, raising=False)
+    monkeypatch.setattr(lightgbm_backend.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        lightgbm_backend.os, "process_cpu_count", lambda: 4, raising=False
+    )
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    assert lightgbm_backend._cpu_thread_budget() == 4
+
+
+def test_lightgbm_cpu_budget_applies_to_auto_fallback_only(monkeypatch):
+    monkeypatch.setattr(
+        lightgbm_backend, "_cpu_thread_budget", lambda: 2, raising=False
+    )
+    monkeypatch.setattr(lightgbm_backend.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(
+        lightgbm_backend, "resolve_backend", lambda _value: _backend("auto", "cpu")
+    )
+    monkeypatch.setattr(
+        lightgbm_backend,
+        "_probe_lightgbm_target",
+        lambda *_args: (False, "unavailable"),
+    )
+    parameters, kind, _device = lightgbm_backend.lightgbm_backend_parameters("auto", 7)
+    assert kind == "cpu"
+    assert parameters["num_threads"] == 2
+    monkeypatch.setattr(
+        lightgbm_backend, "_probe_lightgbm_target", lambda *_args: (True, "synthetic")
+    )
+    parameters, kind, _device = lightgbm_backend.lightgbm_backend_parameters("auto", 7)
+    assert kind == "opencl"
+    assert parameters["num_threads"] == 8
+
+
 def test_lightgbm_cpu_backend_is_seeded_by_default() -> None:
     parameters, kind, device = lightgbm_backend.lightgbm_backend_parameters("cpu", 41)
 
