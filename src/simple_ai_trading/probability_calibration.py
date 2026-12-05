@@ -7,6 +7,56 @@ import math
 import numpy as np
 
 
+def _real_calibration_array(
+    value: np.ndarray, label: str, *, allow_bool: bool = False
+) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim == 0
+        or value.dtype.kind not in ("fiub" if allow_bool else "fiu")
+        or np.ma.is_masked(value)
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        numeric = np.asarray(value, dtype=np.float64)
+    if not np.all(np.isfinite(numeric)):
+        raise ValueError(label)
+    return numeric
+
+
+def _clipped_probabilities(probabilities: np.ndarray, label: str) -> np.ndarray:
+    values = _real_calibration_array(probabilities, label)
+    if np.any((probabilities < 0.0) | (probabilities > 1.0)):
+        raise ValueError(label)
+    return np.clip(values, 1e-6, 1.0 - 1e-6)
+
+
+def _calibration_parameters(calibration: tuple[float, float]) -> tuple[float, float]:
+    label = "Platt calibration parameters are invalid"
+    if (
+        not isinstance(calibration, tuple)
+        or len(calibration) != 2
+        or any(
+            isinstance(value, (bool, np.bool_))
+            or not isinstance(value, (int, float, np.integer, np.floating))
+            for value in calibration
+        )
+    ):
+        raise ValueError(label)
+    try:
+        slope, intercept = map(float, calibration)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(label) from exc
+    if (
+        not math.isfinite(slope)
+        or not math.isfinite(intercept)
+        or not 0.05 <= slope <= 10.0
+        or not -10.0 <= intercept <= 10.0
+    ):
+        raise ValueError(label)
+    return slope, intercept
+
+
 def apply_platt_scaling(
     probabilities: np.ndarray,
     calibration: tuple[float, float],
@@ -14,27 +64,22 @@ def apply_platt_scaling(
     """Apply a bounded affine transform in log-odds space.
 
     Args:
-        probabilities: Raw probability array, clipped away from zero and one.
+        probabilities: Actual finite real probability array in [0, 1], clipped away from endpoints.
         calibration: Fitted (slope, intercept) in the frozen parameter bounds.
 
     Returns:
         Calibrated probabilities, preserving the input array shape.
 
     Raises:
-        ValueError: Calibration slope or intercept is invalid.
+        ValueError: Probability evidence or calibration parameters are invalid.
     """
 
-    values = np.clip(np.asarray(probabilities, dtype=np.float64), 1e-6, 1.0 - 1e-6)
+    values = _clipped_probabilities(
+        probabilities, "probability calibration arrays are inconsistent"
+    )
+    slope, intercept = _calibration_parameters(calibration)
     logits = np.log(values / (1.0 - values))
-    slope, intercept = calibration
-    if (
-        not math.isfinite(float(slope))
-        or not math.isfinite(float(intercept))
-        or not 0.05 <= float(slope) <= 10.0
-        or not -10.0 <= float(intercept) <= 10.0
-    ):
-        raise ValueError("Platt calibration parameters are invalid")
-    scaled = np.clip(float(slope) * logits + float(intercept), -30.0, 30.0)
+    scaled = np.clip(slope * logits + intercept, -30.0, 30.0)
     return 1.0 / (1.0 + np.exp(-scaled))
 
 
@@ -46,9 +91,9 @@ def fit_platt_scaling(
     """Fit bounded, optionally weighted Platt scaling with damped Newton steps.
 
     Args:
-        probabilities: One-dimensional raw probabilities, clipped at the endpoints.
-        labels: Aligned binary outcomes with at least two examples per class.
-        sample_weights: Optional aligned finite positive observation weights.
+        probabilities: One-dimensional finite real probabilities in [0, 1], clipped at the endpoints.
+        labels: Aligned actual binary outcomes with at least two examples per class.
+        sample_weights: Optional aligned unmasked finite positive real observation weights.
 
     Returns:
         Fitted slope in [0.05, 10] and intercept in [-10, 10].
@@ -57,23 +102,22 @@ def fit_platt_scaling(
         ValueError: Arrays, weights or class support are invalid.
     """
 
-    values = np.clip(np.asarray(probabilities, dtype=np.float64), 1e-6, 1.0 - 1e-6)
-    outcomes = np.asarray(labels, dtype=np.float64)
-    if sample_weights is None:
-        observation_weights = np.ones_like(outcomes)
-    else:
-        observation_weights = np.array(sample_weights, dtype=np.float64, copy=True)
+    label = "probability calibration arrays are inconsistent"
+    values = _clipped_probabilities(probabilities, label)
+    outcomes = _real_calibration_array(labels, label, allow_bool=True)
+    observation_weights = (
+        np.ones_like(outcomes)
+        if sample_weights is None
+        else _real_calibration_array(sample_weights, label).copy()
+    )
     if (
         values.shape != outcomes.shape
         or observation_weights.shape != outcomes.shape
         or values.ndim != 1
-        or not np.all(np.isfinite(values))
-        or not np.all(np.isfinite(outcomes))
-        or not np.all(np.isfinite(observation_weights))
-        or not np.all(np.isin(outcomes, (0.0, 1.0)))
+        or not np.all(np.isin(labels, (0, 1)))
         or np.any(observation_weights <= 0.0)
     ):
-        raise ValueError("probability calibration arrays are inconsistent")
+        raise ValueError(label)
     if min(int(np.sum(outcomes == 0.0)), int(np.sum(outcomes == 1.0))) < 2:
         raise ValueError("probability calibration requires both outcomes")
     observation_weights *= len(observation_weights) / np.sum(observation_weights)

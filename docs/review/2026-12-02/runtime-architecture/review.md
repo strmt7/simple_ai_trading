@@ -9753,3 +9753,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `61de8da7b960daa3ae73e1dcc91feb0616e7f7260f70c972b34518263c36f72f` |
 | Source distribution | `ff6a094dabc5d5eaf23da4eb06570c1b5ff24070e6a2bdd98ced7df82486b620` |
 | Wheel built from source distribution | `db359113c5d5ba4c4806ba0d94db5eba7bfec95c1ea9106cc59ac619acbd24ee` |
+
+## Require exact probability calibration input evidence
+
+Require actual finite unmasked real probability arrays in the unit interval before clipping, aligned binary labels, strictly positive finite weights and exact bounded native coefficient tuples. Preserve ordinary calibration shape, clipping and operation order.
+
+The prior source failed 25 of 31 selected regressions. Source passed
+all 138 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 76 supported cases without failures, skips or errors.
+All 32 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ca62b33b8f603e575025dd4f99e46f852eb1751f1e0b7cf961d7da7cfb9be26f` |
+| Locked base JUnit | `94f040306ca90760e167b254214065e1482be252d2fbb8e88b9c1b03aaa15456` |
+| Installed base wheel JUnit | `02ff81e1b2cd0f21f5b966ec666f16772e45d0f4929bdce2455d21d9838ef068` |
+| Prior-source regression JUnit | `63bc76d5802cc07b85078db20a72854d6b5bb9b15ed7b8239c4975a9f9864c17` |
+| Source distribution | `a768c917d86cf287e37c894cf3b7c67fee2c3c98e9a7f25531e0541723c18257` |
+| Wheel built from source distribution | `89f5642eea7addaae20d132077f0dbac7d624130b4f55d1be52c8ee15aaec43f` |

@@ -583,3 +583,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document shared model backend and probability calibration interfaces.** Document seven additional public backend and calibration interfaces using named input and output contracts; preserve the executable AST. The maintained contract now covers 199 interfaces in 29 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-shared-model-backend-and-probability-calibration-interfaces)
+
+**Require exact probability calibration input evidence.** Require actual finite unmasked real probability arrays in the unit interval before clipping, aligned binary labels, strictly positive finite weights and exact bounded native coefficient tuples. Preserve ordinary calibration shape, clipping and operation order.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-probability-calibration-input-evidence)

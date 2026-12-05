@@ -886,6 +886,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind native retained model fields without coercion.** All five LightGBM artifact loaders compare the decoded JSON tree to the reconstructed model recursively, preserving exact scalar types and signed zero, ordered arrays, nested fields and dataclass identity. Valid canonical artifacts round trip unchanged. Four synthetic fitted-family regressions distinguish the prior permissive native-field conversion from the retained exact contract.
 
+**Require exact probability calibration input evidence.** Require actual finite unmasked real probability arrays in the unit interval before clipping, aligned binary labels, strictly positive finite weights and exact bounded native coefficient tuples. Preserve ordinary calibration shape, clipping and operation order.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

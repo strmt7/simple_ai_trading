@@ -29,3 +29,86 @@ def test_weighted_platt_scaling_rejects_nonpositive_weights() -> None:
             np.asarray([0.0, 0.0, 1.0, 1.0]),
             np.asarray([1.0, 0.0, 1.0, 1.0]),
         )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [0.2, 0.3, 0.7, 0.8],
+        np.array([True, False, True, False]),
+        np.array(["0.2", "0.3", "0.7", "0.8"]),
+        np.array([0.2, 0.3, 0.7, 0.8], dtype=object),
+        np.array([-0.1, 0.3, 0.7, 0.8]),
+        np.array([0.2, 0.3, 0.7, 1.1]),
+        np.array([np.inf, 0.3, 0.7, 0.8]),
+        np.array([np.nan, 0.3, 0.7, 0.8]),
+        np.ma.array([0.2, 0.3, 0.7, 0.8], mask=[True, False, False, False]),
+        np.array(0.5),
+    ],
+)
+def test_platt_calibration_rejects_inadmissible_probability_evidence(value):
+    labels = np.array([0, 0, 1, 1])
+    with pytest.raises(ValueError, match="arrays are inconsistent"):
+        apply_platt_scaling(value, (1.0, 0.0))
+    with pytest.raises(ValueError, match="arrays are inconsistent"):
+        fit_platt_scaling(value, labels)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        (True, 0.0),
+        (1.0, False),
+        ("1", 0.0),
+        (1.0, np.inf),
+        (10**400, 0.0),
+        (1.0,),
+        (1.0, 0.0, 1.0),
+        [1.0, 0.0],
+    ],
+)
+def test_platt_scaling_requires_actual_bounded_parameter_tuple(value):
+    with pytest.raises(ValueError, match="parameters are invalid"):
+        apply_platt_scaling(np.array([0.5]), value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [0, 0, 1, 1],
+        np.array(["0", "0", "1", "1"]),
+        np.array([0, 0, 1, 1], dtype=object),
+        np.ma.array([0, 0, 1, 1], mask=[True, False, False, False]),
+        np.array([0, 2, 1, 1]),
+    ],
+)
+def test_platt_fit_requires_actual_aligned_binary_labels(value):
+    with pytest.raises(ValueError, match="arrays are inconsistent"):
+        fit_platt_scaling(np.array([0.2, 0.3, 0.7, 0.8]), value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [1.0, 1.0, 1.0, 1.0],
+        np.ones(4, dtype=bool),
+        np.ones(4, dtype=object),
+        np.ma.array(np.ones(4), mask=[True, False, False, False]),
+        np.array([1.0, 1.0, np.inf, 1.0]),
+    ],
+)
+def test_platt_fit_rejects_nonreal_or_hidden_weight_evidence(value):
+    with pytest.raises(ValueError, match="arrays are inconsistent"):
+        fit_platt_scaling(np.array([0.2, 0.3, 0.7, 0.8]), np.array([0, 0, 1, 1]), value)
+
+
+def test_platt_calibration_preserves_endpoint_clipping_shape_and_binary_labels():
+    probabilities = np.array([0.0, 0.3, 0.7, 1.0])
+    labels = np.array([False, False, True, True])
+    expected = fit_platt_scaling(probabilities, labels.astype(int))
+    assert fit_platt_scaling(np.ma.array(probabilities, mask=False), labels) == expected
+    actual = apply_platt_scaling(probabilities.reshape(2, 2), expected)
+    np.testing.assert_array_equal(
+        actual.ravel(), apply_platt_scaling(probabilities, expected)
+    )
+    assert np.all((actual > 0) & (actual < 1))
