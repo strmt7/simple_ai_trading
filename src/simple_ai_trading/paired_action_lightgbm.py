@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 import math
-import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -14,6 +13,7 @@ import numpy as np
 from scipy.optimize import isotonic_regression
 
 from .array_contract import (
+    _finite_native_float64_number,
     _boolean_row_mask,
     _millisecond_vector,
     _ordered_millisecond_clock,
@@ -99,13 +99,6 @@ def _is_sha256(value: object) -> bool:
     )
 
 
-def _finite_native_number(value: object) -> bool:
-    return (
-        type(value) in (int, float)
-        and -sys.float_info.max <= value <= sys.float_info.max
-    )
-
-
 @dataclass(frozen=True)
 class PairedActionSpec:
     learning_rate: float = 0.03
@@ -151,11 +144,7 @@ class PairedActionSpec:
         )
         if (
             any(type(value) is not int for value in counts)
-            or not all(
-                type(value) in (int, float)
-                and -sys.float_info.max <= value <= sys.float_info.max
-                for value in numeric
-            )
+            or not all(_finite_native_float64_number(value) for value in numeric)
             or not 0.0 < self.learning_rate <= 0.25
             or not 2 <= self.num_leaves <= 255
             or not 1 <= self.max_depth <= 16
@@ -980,8 +969,8 @@ def _validate_model(model: PairedActionModel, *, reload: bool) -> None:
         or len(model.final_factor_lower_bounds) != len(model.factor_feature_names)
         or len(model.final_factor_upper_bounds) != len(model.factor_feature_names)
         or any(
-            not _finite_native_number(lower)
-            or not _finite_native_number(upper)
+            not _finite_native_float64_number(lower)
+            or not _finite_native_float64_number(upper)
             or lower > upper
             for lower, upper in zip(
                 model.final_factor_lower_bounds,
@@ -989,10 +978,10 @@ def _validate_model(model: PairedActionModel, *, reload: bool) -> None:
                 strict=True,
             )
         )
-        or not _finite_native_number(model.final_target_mean)
+        or not _finite_native_float64_number(model.final_target_mean)
         or type(model.model_string) is not str
         or not model.model_string.strip()
-        or not _finite_native_number(model.reload_max_abs_prediction_error_bps)
+        or not _finite_native_float64_number(model.reload_max_abs_prediction_error_bps)
         or model.reload_max_abs_prediction_error_bps < 0.0
         or model.trading_authority is not False
         or model.execution_claim is not False
@@ -1495,10 +1484,12 @@ def _validate_isotonic_calibration(calibration: IsotonicCalibration) -> None:
         or type(calibration.training_rows) is not int
         or calibration.training_rows < 100
         or not all(
-            _finite_native_number(value) for value in calibration.upper_score_bounds
+            _finite_native_float64_number(value)
+            for value in calibration.upper_score_bounds
         )
         or not all(
-            _finite_native_number(value) for value in calibration.calibrated_values_bps
+            _finite_native_float64_number(value)
+            for value in calibration.calibrated_values_bps
         )
         or any(
             right <= left
@@ -1601,12 +1592,12 @@ def fit_quantile_calibration(
 def _validate_quantile_calibration(calibration: QuantileCalibration) -> None:
     if (
         type(calibration) is not QuantileCalibration
-        or not _finite_native_number(calibration.alpha)
+        or not _finite_native_float64_number(calibration.alpha)
         or not 0.0 < calibration.alpha < 1.0
         or type(calibration.training_rows) is not int
         or calibration.training_rows < 100
-        or not _finite_native_number(calibration.additive_offset_bps)
-        or not _finite_native_number(calibration.empirical_training_coverage)
+        or not _finite_native_float64_number(calibration.additive_offset_bps)
+        or not _finite_native_float64_number(calibration.empirical_training_coverage)
         or not 0.0 <= calibration.empirical_training_coverage <= 1.0
         or calibration.calibration_sha256
         != canonical_json_sha256(_quantile_payload(calibration))

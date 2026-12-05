@@ -11617,3 +11617,25 @@ All 43 changed executable application lines had coverage, and all
 | Source distribution | `9548b296b074bec9c7f36a6255db8b022ffddcedab35f08550070134ab1f7f42` |
 | Wheel built from source distribution | `411526eb5434b489b4ab0fb7c4c12d8863e3f0dbacd91397074cc23966e278b2` |
 | Synthetic artifact and held-forward replay parity | `ee24eedc20d37ff4b1432c65e08d3b372b21d36658e8a06b0ef88755b55941de` |
+
+## Consolidate native finite binary64 scalar admission
+
+Consolidate identical native scalar admission across payoff specifications, impact-absorption pretraining and training, paired LightGBM and cross-asset calibration. Retain the payoff private import alias while removing duplicate implementations; use the shared tape-depth boundary helper. Static source and installed-wheel tests require one implementation. Generated CPU paired-model/calibration output retains digest 141d4f95e98347707ba98ce5d916a655744e4d50278fdcd22b3e609db4226965 and the cross-asset replay retains 8b223ba652e13978a23c6f3a0d135fadd1d07be06ddeb91f8c21d7a253c3710e. The maintained private contract inventory covers 19 functions after removing the redundant payoff definition.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 353 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 145 supported cases without failures, skips or errors.
+All 4 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `56098a1e8e97aba5a97c09bedd8c99a3f7055bf8b3f0a593cd5b6ead1ec832f0` |
+| Locked base JUnit | `17e66f0480d3371e04c6aac38d5dde78fbd7b1a6a4116dbcd778529dc81f21a3` |
+| Installed base wheel JUnit | `aec2d71e5d4e7a29fe648cbff0bf7919995912adab3ac8bfc2470dfc06e87747` |
+| Prior-source regression JUnit | `dd3892c048df76a9462f102d263547c66a7476a66a4cbf0703e09545de0b4692` |
+| Source distribution | `0b4d2c1a0cd0605c335987e601391637c8e57420b25fb7030102f22dac6f19a5` |
+| Wheel built from source distribution | `4bc2e10e8b2b201b46d74f040067044cde568aafc5dfa8d11418ab40220024a1` |
+| Synthetic paired-model and calibration parity | `38873530555be9363440c4c4cd5fd95a2beb29542fec80c9e141c8512bcae6c4` |
+| Synthetic cross-asset replay parity | `ff76639a12c7fabb4c9bbdd12e2458c7a45bd1ee2bdb0b35c24674896c0d5137` |

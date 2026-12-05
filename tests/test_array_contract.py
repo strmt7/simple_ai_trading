@@ -298,3 +298,36 @@ def test_native_float64_scalar_admission_is_exact(value, expected):
     from simple_ai_trading.array_contract import _finite_native_float64_number
 
     assert _finite_native_float64_number(value) is expected
+
+
+def test_shared_native_float64_scalar_contract_has_one_implementation():
+    import ast
+    from importlib.util import find_spec
+    from pathlib import Path
+    from simple_ai_trading.array_contract import _finite_native_float64_number
+    from simple_ai_trading._payoff_spec_contract import _finite_native_number
+
+    assert _finite_native_number is _finite_native_float64_number
+    for module in (
+        "_payoff_spec_contract",
+        "impact_absorption_event_pretraining",
+        "impact_absorption_event_training",
+        "paired_action_lightgbm",
+        "cross_asset_cost_model",
+        "tape_depth_model",
+    ):
+        spec = find_spec(f"simple_ai_trading.{module}")
+        assert spec is not None and spec.origin is not None
+        tree = ast.parse(Path(spec.origin).read_text(encoding="utf-8"))
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "array_contract"
+            and any(
+                alias.name == "_finite_native_float64_number" for alias in node.names
+            )
+            for node in tree.body
+        ), module
+        assert not any(
+            isinstance(node, ast.Attribute) and node.attr == "float_info"
+            for node in ast.walk(tree)
+        ), module

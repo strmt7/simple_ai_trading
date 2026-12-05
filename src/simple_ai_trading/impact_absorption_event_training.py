@@ -15,7 +15,6 @@ import math
 from pathlib import Path
 import random
 import re
-import sys
 import warnings
 
 import numpy as np
@@ -24,6 +23,7 @@ from safetensors.torch import save as save_safetensors
 import torch
 from torch import nn
 
+from .array_contract import _finite_native_float64_number
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .distributional_tcn_model import ExplicitAdamW
 from .impact_absorption_event_dataset import (
@@ -372,11 +372,7 @@ class Round74EventTrainingConfig:
             self.gradient_clip_norm,
         )
         if (
-            not all(
-                type(value) in (int, float)
-                and -sys.float_info.max <= value <= sys.float_info.max
-                for value in values
-            )
+            not all(_finite_native_float64_number(value) for value in values)
             or values[0] < 0.0
             or values[1] <= 0.0
             or values[2] < 0.0

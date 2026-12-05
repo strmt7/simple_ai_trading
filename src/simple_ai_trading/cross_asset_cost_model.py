@@ -6,7 +6,6 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import math
-import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -20,7 +19,11 @@ from .cross_asset_cost_data import (
     SYMBOLS,
     role_by_name,
 )
-from .array_contract import _exact_float64_vector, _real_numeric_array
+from .array_contract import (
+    _exact_float64_vector,
+    _finite_native_float64_number,
+    _real_numeric_array,
+)
 from .lightgbm_backend import lightgbm_backend_parameters
 
 
@@ -725,8 +728,8 @@ def replay_nonoverlapping(
     if threshold_bps is None:
         return _empty_replay(None)
     if (
-        type(threshold_bps) not in (int, float)
-        or not 0.0 < threshold_bps <= sys.float_info.max
+        not _finite_native_float64_number(threshold_bps)
+        or threshold_bps <= 0.0
         or type(bootstrap_samples) is not int
         or bootstrap_samples < 1
         or type(bootstrap_seed) is not int

@@ -14,13 +14,13 @@ import hashlib
 import json
 import math
 import operator
-import sys
 
 import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .array_contract import _finite_native_float64_number
 from .distributional_tcn_model import ExplicitAdamW
 from .impact_absorption_event_dataset import Round74EventTrainingBatch
 from .impact_absorption_event_model import (
@@ -100,11 +100,7 @@ class Round74EventPretrainingConfig:
             or self.minimum_partition_rows_per_symbol < 1
             or self.device_run_group_size < 1
             or self.device_run_group_size > 32
-            or not all(
-                type(value) in (int, float)
-                and -sys.float_info.max <= value <= sys.float_info.max
-                for value in numeric_values
-            )
+            or not all(_finite_native_float64_number(value) for value in numeric_values)
             or self.minimum_validation_improvement < 0.0
             or self.learning_rate <= 0.0
             or self.weight_decay < 0.0

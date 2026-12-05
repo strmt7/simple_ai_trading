@@ -3,26 +3,11 @@
 from __future__ import annotations
 
 import math
-import sys
 
 import numpy as np
 
 
-def _finite_native_number(value: object) -> bool:
-    """Identify a finite Python-native scalar representable within float64 bounds.
-
-    Args:
-        value: Supplied scalar object, without coercion.
-
-    Returns:
-        Whether the value is a native integer or float within finite binary64
-        bounds.
-    """
-    return (
-        type(value) in (int, float)
-        and -sys.float_info.max <= value <= sys.float_info.max
-    )
-
+from .array_contract import _finite_native_float64_number as _finite_native_number
 
 def _validate_stop_width_spec(
     *,
