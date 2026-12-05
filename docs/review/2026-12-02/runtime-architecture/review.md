@@ -8524,3 +8524,30 @@ All 24 changed executable application lines had coverage, and all
 | Source distribution | `096057a108fe775d9113a0f13ce77aeacd54b789a558c75fb52f11984cc9347d` |
 | Wheel built from source distribution | `cde768a3661861790a3fa1a4512b2cbcc4ef2955fe6222124849198cdc475cba` |
 | Installed storage-exhaustion JUnit | `d46b7907336a1a563328e786e299feb6ce014c4a0710c990df4ad7b1eaa912ec` |
+
+## Qualify historical zero latency quote support and validity
+
+Historical zero-latency comparison rows require exact ordered
+arrival, availability and transaction clocks, actual boolean
+validity and aligned numerical quote vectors. Valid comparisons
+must have causal clocks, exact bounded quote age and coherent
+positive prices and quantities. Explicitly invalid quote rows
+remain missing comparisons rather than manufactured outcomes.
+The first package build exhausted scratch storage; the unchanged
+candidate rebuilt and passed after verified fixture archival.
+
+The prior source failed 14 of 15 selected regressions. Source passed
+all 109 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 109 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `441033e14da249e7e2cf60b555a2dfeca54dbef72c3feb0711fc5e4cd97d422d` |
+| Locked base JUnit | `f8d0c6d63ad46736489481bcc9ffed247b1fe58a0ee104ec4df18b5828839d6c` |
+| Installed base wheel JUnit | `0338ce8b0e2bda4d3fce2a6d5ddc734cd6bae92092af6ab38f9e98666a7c229b` |
+| Prior-source regression JUnit | `ce9f54b3b474efc8c9fd150426500a5b714f7cd08130ed0a2f575140d7ebbe23` |
+| Source distribution | `b054d82998d0e16aa038e9731e68ed0d13c5640ae6c88e889dc2f3aeffe5d59b` |
+| Wheel built from source distribution | `b93d3b711cc16883f86e6a4d4c4ae8652e60bec1f04ace97a12b501688a0e50b` |

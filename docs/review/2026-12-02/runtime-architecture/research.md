@@ -819,3 +819,22 @@ retains the original millisecond precision and clock tolerance.
 [Datetime reference](https://docs.python.org/3.14/library/datetime.html#datetime.datetime.timestamp)
 · [Python 3.11 clock reference](https://docs.python.org/3.11/library/time.html#time.time_ns)
 · [Python 3.14 clock reference](https://docs.python.org/3.14/library/time.html#time.time_ns)
+
+## Exact quote alignment and weighted direction diagnostics, reviewed 2026-12-05
+
+The current DuckDB reference describes ASOF joins as matching a
+single right-side row with an inequality on ordered data. The
+left join preserves requested identities when there is no match.
+Continue to bind the actual source availability clock, preserve
+request ordering and keep stale or causally inconsistent matches
+explicitly invalid.
+[DuckDB FROM and JOIN reference](https://duckdb.org/docs/stable/sql/query_syntax/from)
+· [ASOF join guide](https://duckdb.org/docs/stable/guides/sql_features/asof_join)
+
+The current scikit-learn weighted ROC AUC reference identifies
+binary labels, prediction scores and sample weights as distinct
+inputs. Preserve actual finite label, score and weight identity
+and the half credit for tied ordering. Independent class-weight
+scaling changes both numerator and denominator by the same
+factor, so the fallback retains the mathematical AUC.
+[Weighted ROC AUC reference](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html)

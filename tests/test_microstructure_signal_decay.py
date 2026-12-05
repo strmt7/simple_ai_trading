@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import duckdb
 import numpy as np
 import pytest
@@ -524,3 +526,85 @@ def test_shared_cross_spread_matches_both_side_formula_and_net_only_path():
             empty, empty, empty, empty, execution_cost_bps_per_side=0
         )
     )
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "arrival_type",
+        "arrival_order",
+        "availability_type",
+        "future_transaction",
+        "future_availability",
+        "wrong_age",
+        "stale",
+        "mask",
+        "mask_shape",
+        "quote_shape",
+        "quote_type",
+        "crossed",
+        "invalid_qty",
+        "nan_valid",
+    ],
+)
+def test_horizon_path_rejects_inconsistent_zero_latency_quote_identity(kind):
+    dataset = _dataset(rows=3)
+    quotes = _zero_latency_quotes(dataset)
+    times = quotes.arrival_time_ms
+    edits = {
+        "arrival_type": {"arrival_time_ms": times.astype(float)},
+        "arrival_order": {"arrival_time_ms": times[::-1]},
+        "availability_type": {
+            "available_time_ms": quotes.available_time_ms.astype(float)
+        },
+        "future_transaction": {"last_transaction_time_ms": times + 1},
+        "future_availability": {"available_time_ms": times + 1},
+        "wrong_age": {"quote_age_ms": np.ones(3, dtype=np.int64)},
+        "stale": {
+            "last_transaction_time_ms": times - 1001,
+            "quote_age_ms": np.full(3, 1001),
+        },
+        "mask": {"valid": np.ones(3, dtype=np.int8)},
+        "mask_shape": {"valid": np.ones(2, dtype=bool)},
+        "quote_shape": {"bid_price": np.ones(2)},
+        "quote_type": {"ask_qty": np.ones(3, dtype=bool)},
+        "crossed": {"bid_price": quotes.ask_price + 1},
+        "invalid_qty": {"bid_qty": np.zeros(3)},
+        "nan_valid": {"ask_price": np.full(3, np.nan)},
+    }
+    with pytest.raises(ValueError, match="zero-latency quote contract"):
+        build_horizon_path(
+            dataset, np.array([0, 1]), replace(quotes, **edits[kind]), horizon_seconds=5
+        )
+
+
+def test_horizon_path_retains_invalid_quote_rows_as_explicit_missing_comparisons():
+    dataset = _dataset(rows=3)
+    quotes = _zero_latency_quotes(dataset)
+    valid = np.array([True, False, True])
+    missing_price = quotes.bid_price.copy()
+    missing_price[1] = np.nan
+    missing_clock = quotes.last_transaction_time_ms.copy()
+    missing_clock[1] = -1
+    ages = np.array([0, -1, 0], dtype=np.int64)
+    changed = replace(
+        quotes,
+        valid=valid,
+        bid_price=missing_price,
+        last_transaction_time_ms=missing_clock,
+        quote_age_ms=ages,
+    )
+    path = build_horizon_path(dataset, np.array([0, 1]), changed, horizon_seconds=5)
+    assert path.rows == 2
+    assert path.exclusion_counts["zero_latency_entry_or_exit_quote_invalid"] == 2
+    assert not np.any(path.zero_latency_quote_valid)
+    assert np.all(np.isnan(path.zero_latency_long_net_bps))
+    assert not np.any(path.zero_latency_short_liquidity_eligible)
+    incomplete = replace(
+        quotes,
+        arrival_time_ms=quotes.arrival_time_ms + 1,
+        available_time_ms=quotes.available_time_ms + 1,
+        last_transaction_time_ms=quotes.last_transaction_time_ms + 1,
+    )
+    with pytest.raises(ValueError, match="zero-latency quote support is incomplete"):
+        build_horizon_path(dataset, np.array([0, 1]), incomplete, horizon_seconds=5)

@@ -324,11 +324,59 @@ def _liquidity_eligibility(
     return long_participation <= limit, short_participation <= limit
 
 
-def _quote_positions(quotes: AsOfBboQuotes, timestamps: np.ndarray) -> np.ndarray:
-    requested = np.asarray(timestamps, dtype=np.int64)
-    positions = np.searchsorted(quotes.arrival_time_ms, requested)
-    if np.any(positions >= quotes.rows) or not np.array_equal(
-        quotes.arrival_time_ms[positions], requested
+def _qualified_zero_latency_arrivals(
+    quotes: AsOfBboQuotes, maximum_quote_age_ms: int
+) -> np.ndarray:
+    label = "zero-latency quote contract is invalid"
+    arrivals = _exact_index_clock_vector(quotes.arrival_time_ms, label)
+    available = _exact_index_clock_vector(quotes.available_time_ms, label, minimum=-1)
+    transaction = _exact_index_clock_vector(
+        quotes.last_transaction_time_ms, label, minimum=-1
+    )
+    ages = _exact_index_clock_vector(
+        quotes.quote_age_ms, label, minimum=np.iinfo(np.int64).min
+    )
+    if (
+        not arrivals.size
+        or np.any(arrivals[1:] <= arrivals[:-1])
+        or not isinstance(quotes.valid, np.ndarray)
+        or quotes.valid.dtype.kind != "b"
+        or any(
+            value.shape != arrivals.shape
+            for value in (available, transaction, ages, quotes.valid)
+        )
+    ):
+        raise ValueError(label)
+    valid = quotes.valid
+    if (
+        np.any(transaction[valid] < 0)
+        or np.any(transaction[valid] > available[valid])
+        or np.any(available[valid] > arrivals[valid])
+        or np.any(ages[valid] != arrivals[valid] - transaction[valid])
+        or np.any(ages[valid] < 0)
+        or np.any(ages[valid] > maximum_quote_age_ms)
+    ):
+        raise ValueError(label)
+    numeric = (quotes.bid_price, quotes.bid_qty, quotes.ask_price, quotes.ask_qty)
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != arrivals.shape
+        or value.dtype.kind not in "fiu"
+        for value in numeric
+    ):
+        raise ValueError(label)
+    admitted = tuple(_gross_real_vector(value[valid], label) for value in numeric)
+    if any(np.any(value <= 0.0) for value in admitted) or np.any(
+        admitted[0] >= admitted[2]
+    ):
+        raise ValueError(label)
+    return arrivals
+
+
+def _quote_positions(arrivals: np.ndarray, timestamps: np.ndarray) -> np.ndarray:
+    positions = np.searchsorted(arrivals, timestamps)
+    if np.any(positions >= len(arrivals)) or not np.array_equal(
+        arrivals[positions], timestamps
     ):
         raise ValueError("zero-latency quote support is incomplete")
     return positions.astype(np.int64)
@@ -397,8 +445,11 @@ def build_horizon_path(
     entry_mid = (entry_bid + entry_ask) / 2.0
     exit_mid = (exit_bid + exit_ask) / 2.0
     delayed_mid_return = (exit_mid / entry_mid - 1.0) * 10_000.0
-    zero_entry_positions = _quote_positions(zero_latency_quotes, times)
-    zero_exit_positions = _quote_positions(zero_latency_quotes, future_times)
+    arrivals = _qualified_zero_latency_arrivals(
+        zero_latency_quotes, dataset.max_quote_age_ms
+    )
+    zero_entry_positions = _quote_positions(arrivals, times)
+    zero_exit_positions = _quote_positions(arrivals, future_times)
     zero_valid = (
         zero_latency_quotes.valid[zero_entry_positions]
         & zero_latency_quotes.valid[zero_exit_positions]

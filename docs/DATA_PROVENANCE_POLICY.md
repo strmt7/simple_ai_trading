@@ -803,6 +803,10 @@ Dataset and signal-decay cash labels share exact finite coherent
 BBO and actual execution-cost admission. Repeat both side formula
 parity and invalid or unrepresentable quote outcomes.
 
+Validate historical zero-latency quote support before comparing
+delayed outcomes. Repeat malformed identities, causal ages, exact
+requested clock support and explicitly unavailable comparisons.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

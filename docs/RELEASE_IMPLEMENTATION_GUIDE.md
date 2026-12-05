@@ -527,6 +527,11 @@ BBO and actual execution-cost admission. Repeat both side formula
 parity and invalid or unrepresentable quote outcomes.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-linear-cross-spread-cash-return-admission)
 
+Validate historical zero-latency quote support before comparing
+delayed outcomes. Repeat malformed identities, causal ages, exact
+requested clock support and explicitly unavailable comparisons.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-historical-zero-latency-quote-support-and-validity)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
