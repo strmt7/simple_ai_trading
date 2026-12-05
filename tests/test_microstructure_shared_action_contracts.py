@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from simple_ai_trading.microstructure_action_policy import ActionPolicySpec
 from simple_ai_trading.microstructure_direction_screen import DirectionScreenPrediction
 from simple_ai_trading.microstructure_outcome_lightgbm import (
     _validate_indexes,
@@ -13,6 +14,10 @@ from simple_ai_trading.microstructure_outcome_lightgbm import (
 from simple_ai_trading.microstructure_selective_action_lightgbm import (
     SelectiveActionPredictionBatch,
     ensemble_selective_action_predictions,
+)
+from simple_ai_trading.microstructure_selective_action_policy import (
+    SelectiveActionPolicySpec,
+    derive_selective_action_scores,
 )
 from simple_ai_trading.microstructure_three_action_lightgbm import (
     ThreeActionPredictionBatch,
@@ -546,3 +551,82 @@ def test_factorized_ensemble_rechecks_mutable_members_and_admits_ordered_batches
     second.opportunity_probability[0] = 0.25
     with pytest.raises(ValueError, match=label + " prediction batch"):
         combine((first, second))
+
+
+def _selective_ensemble():
+    return ensemble_selective_action_predictions(
+        [_selective_member(), _selective_member()]
+    )
+
+
+def _selective_policy():
+    return SelectiveActionPolicySpec(
+        ActionPolicySpec(
+            profile="regular",
+            epistemic_penalty=0.5,
+            minimum_profitable_probability=0.6,
+            minimum_member_agreement=0.5,
+            maximum_epistemic_std_bps=2.0,
+            minimum_lower_bound_bps=-6.0,
+        ),
+        0.575,
+    )
+
+
+def test_selective_ensemble_and_policy_recheck_typed_probability_and_nested_evidence():
+    with pytest.raises(ValueError, match="selective-action policy ensemble contract"):
+        derive_selective_action_scores(object(), _selective_policy())
+    ensemble = _selective_ensemble()
+    for field, value in (
+        ("opportunity_member_probabilities", np.full((2, 3), 1.1)),
+        ("member_count", 2.0),
+        ("trading_authority", 0),
+        ("side_consensus_member_ratio", np.array([1.0, 1.0, 1.0])),
+        (
+            "opportunity_member_probabilities",
+            ensemble.opportunity_member_probabilities.astype(object),
+        ),
+        (
+            "opportunity_member_probabilities",
+            np.ma.array(
+                ensemble.opportunity_member_probabilities,
+                mask=[[True, False, False], [False, False, False]],
+            ),
+        ),
+        (
+            "opportunity_probability_mean",
+            np.ma.array(
+                ensemble.opportunity_probability_mean, mask=[True, False, False]
+            ),
+        ),
+        ("action_values", replace(ensemble.action_values, execution_claim=None)),
+        (
+            "action_values",
+            replace(ensemble.action_values, endpoint_indexes=np.array([1.0, 2.0, 3.0])),
+        ),
+    ):
+        with pytest.raises(ValueError, match="selective-action ensemble batch"):
+            replace(ensemble, **{field: value})
+    derive_selective_action_scores(ensemble, _selective_policy())
+    ensemble.opportunity_member_probabilities[0, 0] = 0.1
+    with pytest.raises(ValueError, match="selective-action policy ensemble contract"):
+        derive_selective_action_scores(ensemble, _selective_policy())
+
+
+def test_selective_policy_does_not_route_unrepresentable_adjusted_strength():
+    ensemble = _selective_ensemble()
+    action = replace(
+        ensemble.action_values,
+        long_mean_bps=np.full(3, -1e308),
+        long_epistemic_std_bps=np.full(3, 1e308),
+    )
+    ensemble = replace(ensemble, action_values=action)
+    spec = _selective_policy()
+    spec = replace(
+        spec, action_policy=replace(spec.action_policy, epistemic_penalty=5.0)
+    )
+    with np.errstate(all="raise"):
+        with pytest.raises(
+            ValueError, match="selective-action policy ensemble contract"
+        ):
+            derive_selective_action_scores(ensemble, spec)

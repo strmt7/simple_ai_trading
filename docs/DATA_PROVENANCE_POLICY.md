@@ -870,6 +870,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact action aggregate and trace evidence admission.** Move generic action aggregate array admission into the action architecture for reuse by model and policy boundaries. Require the typed aggregate, exact ordered endpoints, finite real unmasked vectors, valid ranges and explicitly false authority flags. Barrier traces also reject hidden masks in endpoint, side, strength and eligibility arrays.
 
+**Bind selective aggregate and policy evidence.** The selective aggregate and policy share admission of typed nested action values, exact member counts, authority flags, finite real aligned vectors and probability matrices. Recompute moments and direction-member ratios from member evidence; consensus cannot exceed members with nonzero direction. The consumer rechecks mutable inputs and rejects unrepresentable strengths.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

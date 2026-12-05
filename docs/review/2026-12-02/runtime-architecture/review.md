@@ -9443,3 +9443,27 @@ All 19 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `992f1eaecd3359de28b4643d6d49738383825533335849d966dfadaaf7f9f6ea` |
 | Source distribution | `e98ac9849417feb0a0336593704bba31d470be0b263cb596b313896ee4a0585e` |
 | Wheel built from source distribution | `0ef8a93d4cd09dcb3e74c0e9c94aa05770a080dc5d8f3b88500c9b4ef6bef1ae` |
+
+## Bind selective aggregate and policy evidence
+
+The selective aggregate and policy share admission of typed nested action
+values, exact member counts, authority flags, finite real aligned vectors and
+probability matrices. Recompute moments and direction-member ratios from
+member evidence; consensus cannot exceed members with nonzero direction.
+The consumer rechecks mutable inputs and rejects unrepresentable strengths.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 308 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 283 supported cases without failures, skips or errors.
+All 31 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0942c1d9625b938a82ad5eaf61c3d1576dabd0909780e853b94dfed1c6e5cc1c` |
+| Locked base JUnit | `eee84621c1adc9315959a675ee6ca45c5e22de0dd2c13f6311b1374f3604d453` |
+| Installed base wheel JUnit | `b9ae5222b15f9f0a50f290c67d033694f35692f6670d78bf24c5a4ff7c5483ab` |
+| Prior-source regression JUnit | `93e46e34369ca2c1e76d67cf575ca23a63ca5e558ddbb5bc9af159931244dcc8` |
+| Source distribution | `147239f5acfe8a3545e8e6df2c21f7d681d48858827e502e779d1e030e85eff6` |
+| Wheel built from source distribution | `5758c5155e31c0cba7766f1a703987238ac9dc2121f40910485c97f1c33a188b` |

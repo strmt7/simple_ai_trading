@@ -547,3 +547,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share exact action aggregate and trace evidence admission.** Move generic action aggregate array admission into the action architecture for reuse by model and policy boundaries. Require the typed aggregate, exact ordered endpoints, finite real unmasked vectors, valid ranges and explicitly false authority flags. Barrier traces also reject hidden masks in endpoint, side, strength and eligibility arrays.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-action-aggregate-and-trace-evidence-admission)
+
+**Bind selective aggregate and policy evidence.** The selective aggregate and policy share admission of typed nested action values, exact member counts, authority flags, finite real aligned vectors and probability matrices. Recompute moments and direction-member ratios from member evidence; consensus cannot exceed members with nonzero direction. The consumer rechecks mutable inputs and rejects unrepresentable strengths.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-selective-aggregate-and-policy-evidence)

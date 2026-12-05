@@ -8,7 +8,10 @@ import math
 import numpy as np
 
 from .microstructure_action_policy import ActionPolicySpec, ActionScoreBatch
-from .microstructure_selective_action_lightgbm import SelectiveActionEnsembleBatch
+from .microstructure_selective_action_lightgbm import (
+    SelectiveActionEnsembleBatch,
+    _selective_ensemble_arrays,
+)
 
 
 SELECTIVE_ACTION_POLICY_SCHEMA_VERSION = "selective-action-consensus-policy-v1"
@@ -39,62 +42,19 @@ class SelectiveActionPolicySpec:
 def _validated_arrays(
     ensemble: SelectiveActionEnsembleBatch,
 ) -> tuple[np.ndarray, ...]:
-    action = ensemble.action_values
-    endpoints = np.asarray(action.endpoint_indexes, dtype=np.int64)
-    vectors = tuple(
-        np.asarray(value, dtype=np.float64)
-        for value in (
-            action.long_mean_bps,
-            action.short_mean_bps,
-            action.long_epistemic_std_bps,
-            action.short_epistemic_std_bps,
-            action.long_lower_bps,
-            action.short_lower_bps,
-            action.long_positive_member_ratio,
-            action.short_positive_member_ratio,
-            ensemble.opportunity_probability_mean,
-            ensemble.conditional_long_probability_mean,
-            ensemble.side_consensus_member_ratio,
-        )
+    action, vectors, matrices = _selective_ensemble_arrays(
+        ensemble, "selective-action policy ensemble contract is invalid"
     )
-    opportunity_members = np.asarray(
-        ensemble.opportunity_member_probabilities,
-        dtype=np.float64,
+    return (
+        *action[:5],
+        action[7],
+        action[8],
+        *action[11:13],
+        vectors[0],
+        vectors[2],
+        vectors[6],
+        *matrices,
     )
-    direction_members = np.asarray(
-        ensemble.conditional_long_member_probabilities,
-        dtype=np.float64,
-    )
-    rows = len(endpoints)
-    if (
-        rows <= 0
-        or endpoints.ndim != 1
-        or np.any(np.diff(endpoints) <= 0)
-        or ensemble.member_count < 2
-        or action.member_count != ensemble.member_count
-        or any(value.shape != (rows,) for value in vectors)
-        or opportunity_members.shape != (ensemble.member_count, rows)
-        or direction_members.shape != (ensemble.member_count, rows)
-        or any(not np.all(np.isfinite(value)) for value in vectors)
-        or not np.all(np.isfinite(opportunity_members))
-        or not np.all(np.isfinite(direction_members))
-        or np.any(opportunity_members < 0.0)
-        or np.any(opportunity_members > 1.0)
-        or np.any(direction_members < 0.0)
-        or np.any(direction_members > 1.0)
-        or ensemble.trading_authority
-        or ensemble.execution_claim
-        or ensemble.profitability_claim
-        or ensemble.portfolio_claim
-        or ensemble.leverage_applied
-        or action.trading_authority
-        or action.execution_claim
-        or action.profitability_claim
-        or action.portfolio_claim
-        or action.leverage_applied
-    ):
-        raise ValueError("selective-action policy ensemble contract is invalid")
-    return endpoints, *vectors, opportunity_members, direction_members
 
 
 def derive_selective_action_scores(
@@ -135,8 +95,13 @@ def derive_selective_action_scores(
     opportunity_floor = float(base.minimum_profitable_probability)
     agreement_floor = float(base.minimum_member_agreement)
 
-    long_strength = long_mean - float(base.epistemic_penalty) * long_std
-    short_strength = short_mean - float(base.epistemic_penalty) * short_std
+    with np.errstate(over="ignore", invalid="ignore"):
+        long_strength = long_mean - float(base.epistemic_penalty) * long_std
+        short_strength = short_mean - float(base.epistemic_penalty) * short_std
+    if not np.all(np.isfinite(long_strength)) or not np.all(
+        np.isfinite(short_strength)
+    ):
+        raise ValueError("selective-action policy ensemble contract is invalid")
     opportunity_agreement = np.mean(
         opportunity_members >= opportunity_floor,
         axis=0,

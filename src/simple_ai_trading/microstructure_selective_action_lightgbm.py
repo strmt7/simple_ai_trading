@@ -19,6 +19,8 @@ from .lightgbm_backend import (
 from .microstructure_action_architecture import (
     ActionValueEnsembleBatch,
     ActionValuePredictionBatch,
+    _action_value_ensemble_arrays,
+    _only_research_claims,
     ensemble_action_value_predictions,
 )
 from .microstructure_action_features import (
@@ -43,6 +45,7 @@ from .microstructure_features import (
     MICROSTRUCTURE_FEATURE_NAMES,
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
+    _has_masked_cells,
     validate_microstructure_dataset,
 )
 from .microstructure_outcome_lightgbm import (
@@ -325,86 +328,7 @@ class SelectiveActionEnsembleBatch:
     leverage_applied: bool = False
 
     def __post_init__(self) -> None:
-        rows = self.action_values.rows
-        vectors = (
-            self.opportunity_probability_mean,
-            self.opportunity_probability_std,
-            self.conditional_long_probability_mean,
-            self.conditional_long_probability_std,
-            self.direction_long_member_ratio,
-            self.direction_short_member_ratio,
-            self.side_consensus_member_ratio,
-        )
-        matrices = (
-            self.opportunity_member_probabilities,
-            self.conditional_long_member_probabilities,
-        )
-        opportunity_members = np.asarray(
-            self.opportunity_member_probabilities,
-            dtype=np.float64,
-        )
-        direction_members = np.asarray(
-            self.conditional_long_member_probabilities,
-            dtype=np.float64,
-        )
-        if (
-            self.member_count != self.action_values.member_count
-            or self.member_count < 2
-            or any(np.asarray(value).shape != (rows,) for value in vectors)
-            or any(np.asarray(value).shape != (self.member_count, rows) for value in matrices)
-            or any(not np.all(np.isfinite(value)) for value in (*vectors, *matrices))
-            or any(
-                np.any(value < 0.0) or np.any(value > 1.0)
-                for value in (
-                    self.opportunity_probability_mean,
-                    self.conditional_long_probability_mean,
-                    self.direction_long_member_ratio,
-                    self.direction_short_member_ratio,
-                    self.side_consensus_member_ratio,
-                    *matrices,
-                )
-            )
-            or np.any(self.opportunity_probability_std < 0.0)
-            or np.any(self.conditional_long_probability_std < 0.0)
-            or not np.allclose(
-                self.opportunity_probability_mean,
-                np.mean(opportunity_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                self.opportunity_probability_std,
-                np.std(opportunity_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                self.conditional_long_probability_mean,
-                np.mean(direction_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                self.conditional_long_probability_std,
-                np.std(direction_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.array_equal(
-                self.direction_long_member_ratio,
-                np.mean(direction_members > 0.5, axis=0),
-            )
-            or not np.array_equal(
-                self.direction_short_member_ratio,
-                np.mean(direction_members < 0.5, axis=0),
-            )
-            or self.trading_authority
-            or self.execution_claim
-            or self.profitability_claim
-            or self.portfolio_claim
-            or self.leverage_applied
-        ):
-            raise ValueError("selective-action ensemble batch is invalid")
+        _selective_ensemble_arrays(self)
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
@@ -423,6 +347,87 @@ class SelectiveActionEnsembleBatch:
             Number of aligned scored events.
         """
         return self.action_values.rows
+
+
+def _member_probability_matrix(
+    value: np.ndarray, shape: tuple[int, int], label: str
+) -> np.ndarray:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.shape != shape
+        or value.dtype.kind not in "fiu"
+        or _has_masked_cells(value)
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        numeric = np.asarray(value, dtype=np.float64)
+    if not np.all(np.isfinite(numeric)) or np.any((numeric < 0.0) | (numeric > 1.0)):
+        raise ValueError(label)
+    return numeric
+
+
+def _selective_ensemble_arrays(
+    ensemble: SelectiveActionEnsembleBatch,
+    label: str = "selective-action ensemble batch is invalid",
+) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
+    if not isinstance(ensemble, SelectiveActionEnsembleBatch):
+        raise ValueError(label)
+    action = _action_value_ensemble_arrays(ensemble.action_values, label)
+    endpoints = action[0]
+    if (
+        type(ensemble.member_count) is not int
+        or ensemble.member_count != ensemble.action_values.member_count
+        or not _only_research_claims(ensemble)
+    ):
+        raise ValueError(label)
+    vectors = tuple(
+        _gross_real_vector(value, label)
+        for value in (
+            ensemble.opportunity_probability_mean,
+            ensemble.opportunity_probability_std,
+            ensemble.conditional_long_probability_mean,
+            ensemble.conditional_long_probability_std,
+            ensemble.direction_long_member_ratio,
+            ensemble.direction_short_member_ratio,
+            ensemble.side_consensus_member_ratio,
+        )
+    )
+    shape = (ensemble.member_count, len(endpoints))
+    matrices = (
+        _member_probability_matrix(
+            ensemble.opportunity_member_probabilities, shape, label
+        ),
+        _member_probability_matrix(
+            ensemble.conditional_long_member_probabilities, shape, label
+        ),
+    )
+    opportunity_members, direction_members = matrices
+    if (
+        any(value.shape != endpoints.shape for value in vectors)
+        or any(
+            np.any((value < 0.0) | (value > 1.0))
+            for value in (vectors[0], vectors[2], *vectors[4:])
+        )
+        or np.any(vectors[1] < 0.0)
+        or np.any(vectors[3] < 0.0)
+        or not np.allclose(
+            vectors[0], np.mean(opportunity_members, axis=0), rtol=0.0, atol=1e-15
+        )
+        or not np.allclose(
+            vectors[1], np.std(opportunity_members, axis=0), rtol=0.0, atol=1e-15
+        )
+        or not np.allclose(
+            vectors[2], np.mean(direction_members, axis=0), rtol=0.0, atol=1e-15
+        )
+        or not np.allclose(
+            vectors[3], np.std(direction_members, axis=0), rtol=0.0, atol=1e-15
+        )
+        or not np.array_equal(vectors[4], np.mean(direction_members > 0.5, axis=0))
+        or not np.array_equal(vectors[5], np.mean(direction_members < 0.5, axis=0))
+        or np.any(vectors[6] > vectors[4] + vectors[5] + 1e-12)
+    ):
+        raise ValueError(label)
+    return action, vectors, matrices
 
 
 def _canonical_json(value: object) -> str:
