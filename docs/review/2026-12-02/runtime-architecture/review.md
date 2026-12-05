@@ -10292,3 +10292,24 @@ All 34 changed executable application lines had coverage, and all
 | Source distribution | `36d00e48ecddd8fad4f87e372bfe824a4e6f3271897b7d3f36fa35cf49ac2c6f` |
 | Wheel built from source distribution | `dc02b383425ddb1d7e48850628c45b6e829cb0142186ff6448d5f028b701956d` |
 | Exact ordinary synthetic source identity parity | `463ea806dcaf6d1f880643bd3a1ead73689b455786f7878058e9bad41b7fdc79` |
+
+## Bind barrier predecessors to the exact temporal source grid
+
+The minute and barrier consumers share exact symbol-major clock and symbol-block admission. Bind the barrier predecessor grid and source certificate evidence to the temporal grid before deriving outcomes. Synthetic predecessor fixtures now supply the same exact source clock and evidence as the actual typed contract. Four ordinary legacy and supplied-funding result populations again matched digest 43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 122 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 105 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `73ddc5b2982a829e8fd0b97d3f7933e97a5261e663541e704298dafb4a50e1a6` |
+| Locked base JUnit | `073aa3287c9aff814138c8741253a8c70ddf2a3818374dd7d55246083d42e8d7` |
+| Installed base wheel JUnit | `fcd654d286d96f4c435b93f0d34c1567ba8ad4782be01fbceef8dcb166fdee7d` |
+| Prior-source regression JUnit | `bd9ae1edbc62fd3b4ef5da9f0207e4f16a20f5527e62683413a50beb3aab2f6e` |
+| Source distribution | `9058dc4a1564d5dfa61682a6aaea491ae90fbd0b3e69a9696fc856ad0ed9a7e5` |
+| Wheel built from source distribution | `f315fc1dcce744177fa8d2623e5964d6e8c64e3ff1844d60fc035c11b396bea3` |
+| Exact ordinary synthetic predecessor parity | `43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410` |

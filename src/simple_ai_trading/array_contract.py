@@ -83,3 +83,35 @@ def _ordered_millisecond_clock(value: np.ndarray, label: str) -> np.ndarray:
     ):
         raise ValueError(f"{label} decision clock is invalid")
     return np.asarray(value, dtype=np.int64)
+
+
+def _symbol_major_millisecond_grid(
+    clocks: np.ndarray,
+    symbols: np.ndarray,
+    *,
+    rows: int,
+    symbol_count: int,
+    label: str,
+) -> np.ndarray:
+    if rows == 0 or rows % symbol_count:
+        raise ValueError(f"{label} rows do not divide by symbol count")
+    timestamps = rows // symbol_count
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != (rows,)
+        or value.dtype.kind not in "iu"
+        or np.ma.is_masked(value)
+        for value in (clocks, symbols)
+    ):
+        raise ValueError(f"{label} clock or symbol evidence is invalid")
+    time_blocks = np.asarray(clocks).reshape(symbol_count, timestamps)
+    symbol_blocks = np.asarray(symbols).reshape(symbol_count, timestamps)
+    if not np.all(time_blocks == time_blocks[:1]):
+        raise ValueError(f"{label} timestamps differ across symbols")
+    timestamps_ms = _ordered_millisecond_clock(time_blocks[0], label)
+    expected_symbols = np.arange(symbol_count, dtype=np.int64).reshape(-1, 1)
+    if not np.array_equal(
+        symbol_blocks, np.broadcast_to(expected_symbols, symbol_blocks.shape)
+    ):
+        raise ValueError(f"{label} symbol blocks are invalid")
+    return timestamps_ms

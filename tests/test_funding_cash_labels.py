@@ -366,6 +366,11 @@ def test_builders_bind_cash_provenance_without_changing_legacy_identity(
         }
         predecessor = SimpleNamespace(
             rows=12,
+            decision_time_ms=np.tile(np.array([0, 300_000, 600_000, 900_000]), 3),
+            symbol_index=np.repeat(np.arange(3), 4),
+            source_evidence=SimpleNamespace(
+                asdict=lambda: {"source_certificate_sha256": "a" * 64}
+            ),
             role_masks={3: {role: np.tile(mask, 3) for role, mask in masks.items()}},
         )
         temporal = SimpleNamespace(
@@ -374,6 +379,7 @@ def test_builders_bind_cash_provenance_without_changing_legacy_identity(
             feature_names=(REALIZED_VOLATILITY_FEATURE,),
             features=np.ones((4, 3, 1)),
             dataset_sha256="d" * 64,
+            source_evidence={"source_certificate_sha256": "a" * 64},
         )
 
         def build(cash=None):
@@ -523,14 +529,23 @@ def test_barrier_builder_requires_exact_grid_roles_and_volatility() -> None:
         role: np.tile(np.arange(4) == i, 3)
         for i, role in enumerate(("training", "early_stop", "calibration", "viability"))
     }
-    source = SimpleNamespace(rows=12, role_masks={3: masks})
     clock = np.array([0, 300_000, 600_000, 900_000])
+    source = SimpleNamespace(
+        rows=12,
+        decision_time_ms=np.tile(clock, 3),
+        symbol_index=np.repeat(np.arange(3), 4),
+        source_evidence=SimpleNamespace(
+            asdict=lambda: {"source_certificate_sha256": "a" * 64}
+        ),
+        role_masks={3: masks},
+    )
     temporal = SimpleNamespace(
         timestamps=4,
         timestamps_ms=clock,
         feature_names=(REALIZED_VOLATILITY_FEATURE,),
         features=np.ones((4, 3, 1)),
         dataset_sha256="d" * 64,
+        source_evidence={"source_certificate_sha256": "a" * 64},
     )
 
     def build(**changes):
@@ -557,6 +572,16 @@ def test_barrier_builder_requires_exact_grid_roles_and_volatility() -> None:
     ):
         with pytest.raises(ValueError, match=reason):
             build(**changes)
+    with pytest.raises(ValueError, match="predecessor evidence differs"):
+        build(source_evidence={"source_certificate_sha256": "b" * 64})
+    source.decision_time_ms = np.tile(clock + 1, 3)
+    with pytest.raises(ValueError, match="predecessor clock differs"):
+        build()
+    source.decision_time_ms = np.tile(clock, 3)
+    source.symbol_index = np.zeros(12, dtype=np.int64)
+    with pytest.raises(ValueError, match="predecessor symbol blocks"):
+        build()
+    source.symbol_index = np.repeat(np.arange(3), 4)
     source.role_masks = {3: masks | {"training": masks["training"].astype(int)}}
     with pytest.raises(ValueError, match="role evidence"):
         build()

@@ -14,6 +14,7 @@ from ._payoff_spec_contract import (
     _validate_stop_width_spec,
 )
 from .array_contract import _ordered_millisecond_clock as _exact_payoff_clock
+from .array_contract import _symbol_major_millisecond_grid
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
@@ -324,6 +325,25 @@ def build_barrier_payoff_dataset(
     _require_payoff_source_digest(temporal.dataset_sha256, "barrier")
     if source.rows != timestamps * len(SYMBOLS) or temporal.timestamps != timestamps:
         raise ValueError("barrier source and temporal row counts differ")
+    predecessor_clock = _symbol_major_millisecond_grid(
+        source.decision_time_ms,
+        source.symbol_index,
+        rows=source.rows,
+        symbol_count=len(SYMBOLS),
+        label="barrier predecessor",
+    )
+    if not np.array_equal(predecessor_clock, timestamps_ms):
+        raise ValueError("barrier predecessor clock differs from the temporal grid")
+    predecessor_evidence = source.source_evidence.asdict()
+    _require_payoff_source_digest(
+        predecessor_evidence.get("source_certificate_sha256"),
+        "barrier predecessor certificate",
+    )
+    if (
+        not isinstance(temporal.source_evidence, Mapping)
+        or predecessor_evidence != temporal.source_evidence
+    ):
+        raise ValueError("barrier predecessor evidence differs from the temporal grid")
     role_masks = _source_role_masks(
         source,
         horizon_minutes=specification.horizon_minutes,

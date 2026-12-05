@@ -15,7 +15,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .array_contract import _ordered_millisecond_clock, stream_array_sha256
+from .array_contract import _symbol_major_millisecond_grid, stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
@@ -434,25 +434,14 @@ def build_minute_temporal_dataset(
     symbol_count = len(SYMBOLS)
     if not isinstance(source.features, np.ndarray) or source.features.ndim != 2:
         raise ValueError("Round 48 source feature dimensions are invalid")
-    if source.rows == 0 or source.rows % symbol_count:
-        raise ValueError("Round 48 source rows do not divide by symbol count")
-    timestamps = source.rows // symbol_count
-    if any(
-        not isinstance(value, np.ndarray)
-        or value.shape != (source.rows,)
-        or value.dtype.kind not in "iu"
-        or np.ma.is_masked(value)
-        for value in (source.decision_time_ms, source.symbol_index)
-    ):
-        raise ValueError("Round 48 source clock or symbol evidence is invalid")
-    time_blocks = np.asarray(source.decision_time_ms).reshape(symbol_count, timestamps)
-    symbol_blocks = np.asarray(source.symbol_index).reshape(symbol_count, timestamps)
-    if not np.all(time_blocks == time_blocks[:1]):
-        raise ValueError("Round 48 source timestamps differ across symbols")
-    timestamps_ms = _ordered_millisecond_clock(time_blocks[0], "Round 48 source").copy()
-    expected_symbols = np.arange(symbol_count, dtype=np.int8).reshape(-1, 1)
-    if not np.array_equal(symbol_blocks, np.broadcast_to(expected_symbols, symbol_blocks.shape)):
-        raise ValueError("Round 48 source symbol blocks are invalid")
+    timestamps_ms = _symbol_major_millisecond_grid(
+        source.decision_time_ms,
+        source.symbol_index,
+        rows=source.rows,
+        symbol_count=symbol_count,
+        label="Round 48 source",
+    ).copy()
+    timestamps = timestamps_ms.size
 
     feature_view = _real_scaler_array(
         source.feature_view("price_flow_only"),
