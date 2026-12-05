@@ -625,3 +625,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Share the training-only temporal feature scaler.** The minute mixture and barrier temporal model reuse one exact training-only feature fit formula. Apply the actual aligned nonempty training-mask contract to the barrier family, preserve the frozen quartile arithmetic and reject unrepresentable fitted scaling ranges. The source tests compare the prior ordinary formula exactly.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-the-training-only-temporal-feature-scaler)
+
+**Bind exact barrier event and risk-unit target evidence.** Require actual aligned unmasked integer event codes and minute clocks, validate the original values before conversion, and avoid the unnecessary full int64 clock copy. Require finite positive stop distances and aligned real payoff arrays; derived risk targets must remain finite in float32. Preserve the exact ordinary class and risk-unit outputs.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-barrier-event-and-risk-unit-target-evidence)

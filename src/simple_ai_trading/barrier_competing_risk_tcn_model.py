@@ -187,9 +187,17 @@ def barrier_event_classes(dataset: BarrierPayoffDataset) -> np.ndarray:
         ValueError: Event shapes, codes, horizon or timeout minute are invalid.
     """
     events = dataset.event_code
-    minutes = dataset.event_minute.astype(np.int64, copy=False)
-    if events.shape != minutes.shape or events.ndim != 3:
+    minutes = dataset.event_minute
+    expected = (dataset.timestamps, len(SYMBOLS), len(SIDES))
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != expected
+        or value.dtype.kind not in "iu"
+        or np.ma.is_masked(value)
+        for value in (events, minutes)
+    ):
         raise ValueError("Round 50 event tensors are invalid")
+    events, minutes = np.asarray(events), np.asarray(minutes)
     if np.any(minutes < 1) or np.any(minutes > HORIZON_MINUTES):
         raise ValueError("Round 50 event minute is outside the horizon")
     labels = np.full(events.shape, TIMEOUT_CLASS, dtype=np.int64)
@@ -216,13 +224,27 @@ def barrier_risk_targets(dataset: BarrierPayoffDataset) -> np.ndarray:
         Float32 net outcomes divided by each observation stop distance.
 
     Raises:
-        ValueError: Derived risk-unit targets are nonfinite.
+        ValueError: Stop distances, payoff dimensions, types or derived values are invalid.
     """
-    stop = dataset.stop_bps[..., None].astype(np.float64, copy=False)
-    targets = dataset.net_payoff_bps.astype(np.float64, copy=False) / stop
-    if not np.isfinite(targets).all():
+    stop, net = dataset.stop_bps, dataset.net_payoff_bps
+    expected = (dataset.timestamps, len(SYMBOLS))
+    if any(
+        not isinstance(value, np.ndarray)
+        or value.shape != shape
+        or value.dtype.kind not in "fiu"
+        or np.ma.is_masked(value)
+        for value, shape in ((stop, expected), (net, expected + (len(SIDES),)))
+    ):
+        raise ValueError("Round 50 risk-unit target dimensions or types are invalid")
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        stop = np.asarray(stop, dtype=np.float64)
+        if not np.isfinite(stop).all() or np.any(stop <= 0.0):
+            raise ValueError("Round 50 stop distances must be finite and positive")
+        targets = np.asarray(net, dtype=np.float64) / stop[..., None]
+        result = targets.astype(np.float32)
+    if not np.isfinite(result).all():
         raise ValueError("Round 50 risk-unit targets are nonfinite")
-    return targets.astype(np.float32)
+    return result
 
 
 def fit_barrier_feature_scaler(

@@ -10061,3 +10061,23 @@ All 10 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `b45b3b92cde141db55c111a73e1e31139a9cd1a41270293c409b444f33601f54` |
 | Source distribution | `8ec2616b0b46f246f46a6828e6909c26225bf906edd90548c8bd286ff71a345f` |
 | Wheel built from source distribution | `4a7346b1e0c9c2d4c80dbc770b7d78fa7f2d838a3fc431fbbb87da67b1a76455` |
+
+## Bind exact barrier event and risk-unit target evidence
+
+Require actual aligned unmasked integer event codes and minute clocks, validate the original values before conversion, and avoid the unnecessary full int64 clock copy. Require finite positive stop distances and aligned real payoff arrays; derived risk targets must remain finite in float32. Preserve the exact ordinary class and risk-unit outputs.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 44 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 35 supported cases without failures, skips or errors.
+All 16 changed executable application lines had coverage, and all
+637 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3d28f30012dd839220cc54e8a4b41b54d1b8d535c75091ed6a3c9eae29b816fe` |
+| Locked base JUnit | `75dcfff20a204a69bfec49c2008e26b8583f853cd898d5fe3a0133bbe9c3e242` |
+| Installed base wheel JUnit | `2e917a49b2a58fee15cf0c2f674624546aee03ef61ba518c1ce9c963dc77fb41` |
+| Prior-source regression JUnit | `18ad9eca3e6596371bbb758c260cdfd4d33fc3b3348131aafbf310a5bc40c03f` |
+| Source distribution | `2f4cb358f6d8e72084df036d088c3148ccca3f697d3f1c1eb93cb7245ff30e7e` |
+| Wheel built from source distribution | `c512f4a3d95dc8db4c70797c39f1eba5b044518c72ceccd7cc4d6e0cb4903735` |

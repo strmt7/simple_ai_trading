@@ -243,3 +243,67 @@ def test_barrier_feature_scaler_rejects_unrepresentable_fitted_range() -> None:
     temporal = replace(temporal, features=features)
     with pytest.raises(ValueError, match="Round 50 feature scaler is nonfinite"):
         fit_barrier_feature_scaler(temporal, _barrier_dataset(8))
+
+
+def test_barrier_event_classes_preserve_exact_native_clock_and_code() -> None:
+    dataset = _barrier_dataset()
+    expected = barrier_event_classes(dataset)
+    for dtype in (np.int8, np.int16, np.uint8, np.uint64):
+        admitted = replace(dataset, event_minute=dataset.event_minute.astype(dtype))
+        np.testing.assert_array_equal(barrier_event_classes(admitted), expected)
+    for invalid in (
+        dataset.event_minute.astype(float) + 0.5,
+        dataset.event_minute.astype(bool),
+        dataset.event_minute[..., :1],
+        np.ma.array(
+            dataset.event_minute, mask=np.ones_like(dataset.event_minute, dtype=bool)
+        ),
+    ):
+        with pytest.raises(ValueError, match="event tensors"):
+            barrier_event_classes(replace(dataset, event_minute=invalid))
+    with pytest.raises(ValueError, match="event tensors"):
+        barrier_event_classes(
+            replace(dataset, event_code=dataset.event_code.astype(float))
+        )
+    bad_clock = dataset.event_minute.copy()
+    bad_clock[0, 0, 0] = 0
+    with pytest.raises(ValueError, match="outside the horizon"):
+        barrier_event_classes(replace(dataset, event_minute=bad_clock))
+    bad_code = dataset.event_code.copy()
+    bad_code[0, 0, 0] = 99
+    with pytest.raises(ValueError, match="event code"):
+        barrier_event_classes(replace(dataset, event_code=bad_code))
+    bad_clock = dataset.event_minute.copy()
+    bad_clock[-1, 0, 0] = 59
+    with pytest.raises(ValueError, match="timeout"):
+        barrier_event_classes(replace(dataset, event_minute=bad_clock))
+
+
+def test_barrier_risk_targets_require_exact_shapes_and_finite_positive_stops() -> None:
+    dataset = _barrier_dataset()
+    np.testing.assert_array_equal(
+        barrier_risk_targets(dataset),
+        (
+            dataset.net_payoff_bps.astype(np.float64)
+            / dataset.stop_bps.astype(np.float64)[..., None]
+        ).astype(np.float32),
+    )
+    for invalid in (
+        dataset.stop_bps[..., :1],
+        dataset.stop_bps.astype(bool),
+        np.ma.array(dataset.stop_bps, mask=np.ones_like(dataset.stop_bps, dtype=bool)),
+    ):
+        with pytest.raises(ValueError, match="dimensions or types"):
+            barrier_risk_targets(replace(dataset, stop_bps=invalid))
+    for value in (0.0, -1.0, np.inf, np.nan):
+        with pytest.raises(ValueError, match="stop distances"):
+            barrier_risk_targets(
+                replace(dataset, stop_bps=np.full_like(dataset.stop_bps, value))
+            )
+    for value in (np.nan, np.inf, 1e100):
+        with pytest.raises(ValueError, match="risk-unit targets are nonfinite"):
+            barrier_risk_targets(
+                replace(
+                    dataset, net_payoff_bps=np.full(dataset.net_payoff_bps.shape, value)
+                )
+            )
