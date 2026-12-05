@@ -206,3 +206,20 @@ def test_shared_ensemble_requires_ordered_actual_prediction_members():
     for invalid in (None, "xx", iter((member, member)), [member, object()]):
         with pytest.raises(ValueError, match="ensemble member"):
             ensemble_shared_action_predictions(invalid)
+
+
+def test_shared_prediction_rejects_masked_clock_and_numerical_values():
+    member = _member()
+    for field in ("endpoint_indexes", "long_mean_bps", "signed_advantage_bps"):
+        value = getattr(member, field)
+        masked = np.ma.array(value, mask=[False, True, False])
+        with pytest.raises(ValueError, match="shared-action prediction"):
+            replace(member, **{field: masked})
+    unmasked = replace(
+        member,
+        endpoint_indexes=np.ma.array(member.endpoint_indexes, mask=False),
+        long_mean_bps=np.ma.array(member.long_mean_bps, mask=False),
+    )
+    output = ensemble_shared_action_predictions((member, unmasked))
+    np.testing.assert_array_equal(output.endpoint_indexes, member.endpoint_indexes)
+    assert type(output.endpoint_indexes) is np.ndarray

@@ -9082,3 +9082,26 @@ All 18 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `fb448045fce90ef294b6d5ca68460d5e0df6d3466042e6a4d16b93f2e7b75501` |
 | Source distribution | `65751af9e3ad0ff6ad29c8b648e74a05f9d9b49c2e06d2d2673d0d7c8a696b39` |
 | Wheel built from source distribution | `f4c59544c99988c4b528923234d2f091e8acbe6d3fb14472b1b8a3d583649b03` |
+
+## Reject hidden masks at exact clock and vector boundaries
+
+Shared architecture validation rejects hidden masks in exact decision clocks
+and finite real vectors before conversion drops missing-cell evidence.
+Unmasked ndarray subclasses remain admissible and produce ordinary contiguous
+views. Source qualification includes optional model and research dependencies.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 628 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 489 supported cases without failures, skips or errors.
+All 3 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f4f6e1c7745b8409d92e6ebd183bd9fc1c0dc7ec8f52bfa5969865dfd0dc5ee9` |
+| Locked base JUnit | `8b704f534892f2947890797d2f62a2a18a7d5d2c6ee6756921a8e59b4fa565c0` |
+| Installed base wheel JUnit | `c4640a40256bb5f2dfe5bb62439263f5e24471fd28174cfb5f4290d98e06e625` |
+| Prior-source regression JUnit | `0f60e48a04ba224a6056c905792ef3039446563f0be4e08e5e2446fd381d57cd` |
+| Source distribution | `53ac3aff7df55d8337787dfa74925ac04652e1cebd9004206faa5c9de10e5745` |
+| Wheel built from source distribution | `41616b04cec16a1e9ba1b3162f25be004938ece0912282c7816545704b97cfea` |

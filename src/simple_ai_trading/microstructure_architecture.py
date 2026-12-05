@@ -461,6 +461,8 @@ def _exact_index_clock_vector(
         not isinstance(values, np.ndarray)
         or values.ndim != 1
         or values.dtype.kind not in "iu"
+        or np.ma.isMaskedArray(values)
+        and np.any(np.ma.getmaskarray(values))
         or (values.size and int(values.min()) < minimum)
         or (
             values.dtype.kind == "u"
@@ -469,7 +471,7 @@ def _exact_index_clock_vector(
         )
     ):
         raise ValueError(label)
-    return values.astype(np.int64, copy=False)
+    return np.asarray(values, dtype=np.int64)
 
 
 def valid_sequence_endpoints(
@@ -660,10 +662,12 @@ def _gross_real_vector(value: np.ndarray, label: str) -> np.ndarray:
         not isinstance(value, np.ndarray)
         or value.ndim != 1
         or value.dtype.kind not in "fiu"
+        or np.ma.isMaskedArray(value)
+        and np.any(np.ma.getmaskarray(value))
     ):
         raise ValueError(label)
-    with np.errstate(over="ignore", invalid="ignore"):
-        numeric = value.astype(np.float64, copy=False)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        numeric = np.asarray(value, dtype=np.float64)
     if not np.all(np.isfinite(numeric)):
         raise ValueError(label)
     return numeric

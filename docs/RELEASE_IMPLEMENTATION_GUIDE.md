@@ -612,6 +612,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Admit typed ordered ensemble members and router mass.** Generic and shared ensemble constructors require actual ordered typed member containers. Router evidence must be real, unmasked, finite and individually within [0,1] before normalization checks. Retain only one side stack at a time.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-typed-ordered-ensemble-members-and-router-mass)
 
+**Reject hidden masks at exact clock and vector boundaries.** Shared architecture validation rejects hidden masks in exact decision clocks and finite real vectors before conversion drops missing-cell evidence. Unmasked ndarray subclasses remain admissible and produce ordinary contiguous views. Source qualification includes optional model and research dependencies.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-hidden-masks-at-exact-clock-and-vector-boundaries)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

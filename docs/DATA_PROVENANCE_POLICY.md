@@ -844,6 +844,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit typed ordered ensemble members and router mass.** Generic and shared ensemble constructors require actual ordered typed member containers. Router evidence must be real, unmasked, finite and individually within [0,1] before normalization checks. Retain only one side stack at a time.
 
+**Reject hidden masks at exact clock and vector boundaries.** Shared architecture validation rejects hidden masks in exact decision clocks and finite real vectors before conversion drops missing-cell evidence. Unmasked ndarray subclasses remain admissible and produce ordinary contiguous views. Source qualification includes optional model and research dependencies.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
