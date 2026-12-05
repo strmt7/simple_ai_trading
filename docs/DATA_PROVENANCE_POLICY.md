@@ -799,6 +799,10 @@ Weighted signal-decay AUC requires actual binary labels, finite
 real scores and positive weights. Repeat exact tie and pairwise
 reference results, extreme class scales, and absent-class behavior.
 
+Dataset and signal-decay cash labels share exact finite coherent
+BBO and actual execution-cost admission. Repeat both side formula
+parity and invalid or unrepresentable quote outcomes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

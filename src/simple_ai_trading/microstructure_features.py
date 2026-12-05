@@ -1424,6 +1424,52 @@ class PathTargetEvidence:
     short_mean_holding_seconds: float
 
 
+def _linear_cross_spread_cash_returns_bps(
+    entry_bid: np.ndarray,
+    entry_ask: np.ndarray,
+    exit_bid: np.ndarray,
+    exit_ask: np.ndarray,
+    *,
+    execution_cost_bps_per_side: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    label = "cross-spread cash-return inputs are invalid"
+    cost = _dataset_real_scalar(execution_cost_bps_per_side, label)
+    quotes = (entry_bid, entry_ask, exit_bid, exit_ask)
+    if cost < 0.0 or any(
+        not isinstance(values, np.ndarray)
+        or values.ndim != 1
+        or values.dtype.kind not in "fiu"
+        for values in quotes
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        bid_in, ask_in, bid_out, ask_out = (
+            values.astype(np.float64, copy=False) for values in quotes
+        )
+    arrays = (bid_in, ask_in, bid_out, ask_out)
+    if (
+        any(values.shape != bid_in.shape for values in arrays[1:])
+        or any(
+            not np.all(np.isfinite(values)) or np.any(values <= 0.0)
+            for values in arrays
+        )
+        or np.any(bid_in > ask_in)
+        or np.any(bid_out > ask_out)
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        long_ratio = bid_out / ask_in
+        short_ratio = ask_out / bid_in
+        long_gross = (long_ratio - 1.0) * 10_000.0
+        short_gross = (1.0 - short_ratio) * 10_000.0
+        long_net = long_gross - cost * (1.0 + long_ratio)
+        short_net = short_gross - cost * (1.0 + short_ratio)
+    result = (long_gross, short_gross, long_net, short_net)
+    if any(not np.all(np.isfinite(values)) for values in result):
+        raise ValueError("cross-spread cash-return outputs are not representable")
+    return result
+
+
 def _net_cross_spread_cash_returns_bps(
     entry_bid: np.ndarray,
     entry_ask: np.ndarray,
@@ -1434,19 +1480,13 @@ def _net_cross_spread_cash_returns_bps(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return linear-contract cash PnL after actual entry/exit notional costs."""
 
-    cost = float(execution_cost_bps_per_side)
-    if not math.isfinite(cost) or cost < 0.0:
-        raise ValueError("execution_cost_bps_per_side must be finite and non-negative")
-    long_exit_ratio = np.asarray(exit_bid, dtype=np.float64) / np.asarray(
-        entry_ask,
-        dtype=np.float64,
-    )
-    short_exit_ratio = np.asarray(exit_ask, dtype=np.float64) / np.asarray(
+    _, _, long_net, short_net = _linear_cross_spread_cash_returns_bps(
         entry_bid,
-        dtype=np.float64,
+        entry_ask,
+        exit_bid,
+        exit_ask,
+        execution_cost_bps_per_side=execution_cost_bps_per_side,
     )
-    long_net = (long_exit_ratio - 1.0) * 10_000.0 - cost * (1.0 + long_exit_ratio)
-    short_net = (1.0 - short_exit_ratio) * 10_000.0 - cost * (1.0 + short_exit_ratio)
     return long_net, short_net
 
 

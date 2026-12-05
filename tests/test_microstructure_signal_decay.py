@@ -8,6 +8,7 @@ from simple_ai_trading.microstructure_features import (
     MICROSTRUCTURE_FEATURE_NAMES,
     MICROSTRUCTURE_FEATURE_VERSION,
     MicrostructureDataset,
+    _net_cross_spread_cash_returns_bps,
 )
 from simple_ai_trading.microstructure_signal_decay import (
     AsOfBboQuotes,
@@ -124,12 +125,12 @@ def test_cross_spread_returns_charge_actual_entry_and_exit_notionals() -> None:
     long_gross, short_gross, long_net, short_net = linear_cross_spread_cash_returns_bps(
         np.asarray([100.0]),
         np.asarray([101.0]),
+        np.asarray([101.5]),
         np.asarray([102.0]),
-        np.asarray([98.0]),
         execution_cost_bps_per_side=6.0,
     )
-    long_ratio = 102.0 / 101.0
-    short_ratio = 98.0 / 100.0
+    long_ratio = 101.5 / 101.0
+    short_ratio = 102.0 / 100.0
 
     assert long_gross[0] == pytest.approx((long_ratio - 1.0) * 10_000.0)
     assert short_gross[0] == pytest.approx((1.0 - short_ratio) * 10_000.0)
@@ -437,4 +438,89 @@ def test_weighted_auc_preserves_weighted_pairwise_reference():
     assert weighted_roc_auc(labels, scores, weights) == expected
     assert (
         weighted_roc_auc(np.array([], dtype=bool), np.array([]), np.array([])) is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("entry_bid", np.array([True])),
+        ("entry_bid", np.array(["99"])),
+        ("entry_bid", np.array([99], dtype=object)),
+        ("entry_bid", np.array([[99]])),
+        ("entry_bid", [99]),
+        ("entry_bid", np.array([0])),
+        ("entry_bid", np.array([101])),
+        ("exit_ask", np.array([97])),
+        ("exit_bid", np.array([99, 100])),
+        ("exit_bid", np.array([np.nan])),
+        ("execution_cost_bps_per_side", True),
+        ("execution_cost_bps_per_side", "6"),
+        ("execution_cost_bps_per_side", -1),
+        ("execution_cost_bps_per_side", np.inf),
+    ],
+)
+def test_shared_cross_spread_contract_rejects_invalid_quote_and_cost_evidence(
+    field, value
+):
+    kwargs = {
+        "entry_bid": np.array([99.0]),
+        "entry_ask": np.array([100.0]),
+        "exit_bid": np.array([98.0]),
+        "exit_ask": np.array([99.0]),
+        "execution_cost_bps_per_side": 6.0,
+    }
+    for calculate in (
+        linear_cross_spread_cash_returns_bps,
+        _net_cross_spread_cash_returns_bps,
+    ):
+        with pytest.raises(ValueError, match="cross-spread cash-return inputs"):
+            calculate(**(kwargs | {field: value}))
+
+
+@pytest.mark.parametrize("cost", [0.0, 1e308])
+def test_shared_cross_spread_rejects_unrepresentable_linear_cash_returns(cost):
+    entry = np.array([1e-308])
+    exit_ = np.array([1e308])
+    with np.errstate(all="raise"):
+        for calculate in (
+            linear_cross_spread_cash_returns_bps,
+            _net_cross_spread_cash_returns_bps,
+        ):
+            with pytest.raises(ValueError, match="outputs are not representable"):
+                calculate(entry, entry, exit_, exit_, execution_cost_bps_per_side=cost)
+
+
+def test_shared_cross_spread_matches_both_side_formula_and_net_only_path():
+    entry_bid = np.array([99, 100, 101], dtype=np.uint16)
+    entry_ask = np.array([100, 101, 101], dtype=np.uint16)
+    exit_bid = np.array([102, 98, 101], dtype=np.float32)
+    exit_ask = np.array([103, 99, 101], dtype=np.float32)
+    cost = 6.0
+    long_ratio = exit_bid.astype(float) / entry_ask.astype(float)
+    short_ratio = exit_ask.astype(float) / entry_bid.astype(float)
+    gross_long = (long_ratio - 1.0) * 10_000.0
+    gross_short = (1.0 - short_ratio) * 10_000.0
+    expected = (
+        gross_long,
+        gross_short,
+        gross_long - cost * (1 + long_ratio),
+        gross_short - cost * (1 + short_ratio),
+    )
+    result = linear_cross_spread_cash_returns_bps(
+        entry_bid, entry_ask, exit_bid, exit_ask, execution_cost_bps_per_side=cost
+    )
+    for actual, wanted in zip(result, expected, strict=True):
+        np.testing.assert_array_equal(actual, wanted)
+    result_net = _net_cross_spread_cash_returns_bps(
+        entry_bid, entry_ask, exit_bid, exit_ask, execution_cost_bps_per_side=cost
+    )
+    for actual, wanted in zip(result_net, expected[2:], strict=True):
+        np.testing.assert_array_equal(actual, wanted)
+    empty = np.array([], dtype=np.float64)
+    assert all(
+        not arr.size
+        for arr in linear_cross_spread_cash_returns_bps(
+            empty, empty, empty, empty, execution_cost_bps_per_side=0
+        )
     )

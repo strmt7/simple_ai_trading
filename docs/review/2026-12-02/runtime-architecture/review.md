@@ -8491,3 +8491,36 @@ updated source, with digest
 | Syntax inventory | `4d0e68326d436924c4b983d7ab0009af876d8bceaa622646b639b3db424b8818` |
 | Local import inventory | `7cf13609940d951b2f7d615b8105fbb7a27b8a75deef3d236b0494da585ff912` |
 | Public API documentation inventory | `098a053fd5d00e0d7b83a8b6f8220fe871143d52c8a9b73cafe49a033bd76028` |
+
+## Share exact linear cross spread cash return admission
+
+Dataset creation and signal-decay diagnostics share one linear
+cash-return implementation. It admits actual aligned finite real
+price vectors, coherent bid and ask pairs and nonnegative finite
+costs. All returned gross and net arrays must be representable.
+The ordinary operation order and actual entry and exit notional
+cost calculation are retained. Both old formula fixtures used a
+crossed exit quote; their formula assertions now use a coherent
+quote, and separate regressions reject malformed quote evidence.
+
+The first installed attempt hit scratch storage exhaustion while
+committing a disposable warehouse fixture. The failure receipt was
+retained; the exact same package passed after verified archival of
+completed generated fixtures.
+
+The prior source failed 16 of 17 selected regressions. Source passed
+1389 of 1391 selected cases, with two unavailable DirectML skips;
+Locked Python 3.11 and installed Python 3.14
+base passed all 919 supported cases without failures, skips or errors.
+All 24 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8b9b8a9797be3ef482067ee4ddc2f38235bca5e931581d07ec6215a50f68b380` |
+| Locked base JUnit | `1a40c0c24bf7654d5ac64ecb1632540977c91c19ae58aed25eadca65a3b0d7f8` |
+| Installed base wheel JUnit | `336f8aa8645ef9b05541428195f9cd003acdeb459811b5f4a868dd4366c918ec` |
+| Prior-source regression JUnit | `f09fce6b3072698215674d83d31ed896287cbe0e44659a88e083d0154298c7ac` |
+| Source distribution | `096057a108fe775d9113a0f13ce77aeacd54b789a558c75fb52f11984cc9347d` |
+| Wheel built from source distribution | `cde768a3661861790a3fa1a4512b2cbcc4ef2955fe6222124849198cdc475cba` |
+| Installed storage-exhaustion JUnit | `d46b7907336a1a563328e786e299feb6ce014c4a0710c990df4ad7b1eaa912ec` |

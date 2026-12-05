@@ -128,13 +128,13 @@ def test_cross_spread_cash_returns_use_linear_short_pnl_and_actual_notionals() -
     long_net, short_net = _net_cross_spread_cash_returns_bps(
         np.asarray([100.0]),
         np.asarray([101.0]),
+        np.asarray([101.5]),
         np.asarray([102.0]),
-        np.asarray([98.0]),
         execution_cost_bps_per_side=6.0,
     )
 
-    long_ratio = 102.0 / 101.0
-    short_ratio = 98.0 / 100.0
+    long_ratio = 101.5 / 101.0
+    short_ratio = 102.0 / 100.0
     np.testing.assert_allclose(
         long_net,
         [(long_ratio - 1.0) * 10_000.0 - 6.0 * (1.0 + long_ratio)],

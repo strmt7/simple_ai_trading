@@ -16,6 +16,7 @@ from .microstructure_architecture import (
 )
 from .microstructure_features import (
     MicrostructureDataset,
+    _linear_cross_spread_cash_returns_bps,
     validate_microstructure_dataset,
 )
 from .microstructure_validation import positive_native_integer
@@ -286,27 +287,13 @@ def linear_cross_spread_cash_returns_bps(
         ValueError: Quotes, alignment or execution cost are invalid.
     """
 
-    cost = float(execution_cost_bps_per_side)
-    arrays = tuple(
-        np.asarray(values, dtype=np.float64)
-        for values in (entry_bid, entry_ask, exit_bid, exit_ask)
+    return _linear_cross_spread_cash_returns_bps(
+        entry_bid,
+        entry_ask,
+        exit_bid,
+        exit_ask,
+        execution_cost_bps_per_side=execution_cost_bps_per_side,
     )
-    if (
-        not math.isfinite(cost)
-        or cost < 0.0
-        or any(values.shape != arrays[0].shape for values in arrays[1:])
-        or any(np.any(~np.isfinite(values)) for values in arrays)
-        or any(np.any(values <= 0.0) for values in arrays)
-    ):
-        raise ValueError("cross-spread cash-return inputs are invalid")
-    bid_in, ask_in, bid_out, ask_out = arrays
-    long_ratio = bid_out / ask_in
-    short_ratio = ask_out / bid_in
-    long_gross = (long_ratio - 1.0) * 10_000.0
-    short_gross = (1.0 - short_ratio) * 10_000.0
-    long_net = long_gross - cost * (1.0 + long_ratio)
-    short_net = short_gross - cost * (1.0 + short_ratio)
-    return long_gross, short_gross, long_net, short_net
 
 
 def _liquidity_eligibility(
