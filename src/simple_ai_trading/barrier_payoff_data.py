@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Mapping
 
 import numpy as np
 
+from ._payoff_spec_contract import _finite_native_number, _validate_stop_width_spec
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
@@ -48,30 +49,26 @@ class BarrierSpecification:
         Raises:
             ValueError: Horizon, volatility, cost or stop/take bounds are invalid.
         """
-        values = np.asarray(
-            [
-                self.stop_volatility_multiple,
-                self.take_profit_to_stop_ratio,
-                self.minimum_stop_bps,
-                self.maximum_stop_bps,
-                self.round_trip_execution_charge_bps,
-            ],
-            dtype=np.float64,
+        _validate_stop_width_spec(
+            horizon_minutes=self.horizon_minutes,
+            volatility_multiple=self.stop_volatility_multiple,
+            minimum_stop_bps=self.minimum_stop_bps,
+            maximum_stop_bps=self.maximum_stop_bps,
+            execution_charge_bps=self.round_trip_execution_charge_bps,
+            label="barrier",
         )
-        if not np.isfinite(values).all():
-            raise ValueError("barrier specification contains nonfinite values")
-        if self.horizon_minutes <= 0:
-            raise ValueError("barrier horizon must be positive")
-        if self.stop_volatility_multiple <= 0.0:
-            raise ValueError("barrier volatility multiple must be positive")
-        if self.take_profit_to_stop_ratio <= 1.0:
-            raise ValueError("take-profit/stop ratio must exceed one")
-        if self.minimum_stop_bps <= self.round_trip_execution_charge_bps:
-            raise ValueError("minimum stop must exceed the round-trip execution charge")
-        if self.maximum_stop_bps < self.minimum_stop_bps:
-            raise ValueError("maximum stop must not be below the minimum stop")
-        if self.round_trip_execution_charge_bps < 0.0:
-            raise ValueError("round-trip execution charge must be nonnegative")
+        if (
+            not _finite_native_number(self.take_profit_to_stop_ratio)
+            or self.take_profit_to_stop_ratio <= 1.0
+        ):
+            raise ValueError("take-profit/stop ratio must be finite and exceed one")
+        if (
+            self.take_profit_to_stop_ratio
+            > float(np.finfo(np.float32).max) / self.maximum_stop_bps
+        ):
+            raise ValueError(
+                "barrier take-profit width must fit positive float32 storage"
+            )
 
     def asdict(self) -> dict[str, object]:
         """Serialize the barrier specification.

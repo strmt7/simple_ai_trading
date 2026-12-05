@@ -646,3 +646,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Document the payoff and funding source data interfaces.** Document 25 additional payoff, derivatives and funding data interfaces with named inputs, clock units, coverage, outputs and applicable errors, preserving all executable ASTs. The maintained contract covers 318 named interfaces in 41 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-payoff-and-funding-source-data-interfaces)
+
+**Share exact representable path payoff specifications.** The barrier and stop-time specification validators share exact native numeric admission, positive signed-int16 horizon storage, finite widths and cost bounds, and positive representable float32 stop widths. The barrier additionally qualifies its finite take/stop ratio and representable take width. Ordinary specification data and frozen economic settings are unchanged.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-representable-path-payoff-specifications)

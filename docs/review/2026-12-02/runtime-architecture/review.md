@@ -10230,3 +10230,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `9bee5ca452d148daf49b94e62be08c61678417ca29da52d175f699128b040609` |
 | Source distribution | `5c62d94362bd8363fe4ea97c25120681e6265b52bd5b7e694434848974e7b06e` |
 | Wheel built from source distribution | `b192d8026cbcce8ab9cab7a13bc31522b691d3934ab1bf085f412a3c5d137f0b` |
+
+## Share exact representable path payoff specifications
+
+The barrier and stop-time specification validators share exact native numeric admission, positive signed-int16 horizon storage, finite widths and cost bounds, and positive representable float32 stop widths. The barrier additionally qualifies its finite take/stop ratio and representable take width. Ordinary specification data and frozen economic settings are unchanged.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 125 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 106 supported cases without failures, skips or errors.
+All 28 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f2ce636cc840806685e5dd9d49465cae8d5ac4fbb58a319ba763160c9e31460b` |
+| Locked base JUnit | `78b234eb754c8ce1b78adfdc3f08fd447db7e9bd257488ceb587ca9af9108196` |
+| Installed base wheel JUnit | `a909bb2d354f84e370b2dd7bf4cde65b2cb30484c07e545813f20461e5cf71eb` |
+| Prior-source regression JUnit | `2dddd4cbdde80eceb115b7410442f18ff0b4f7f6479111e428c139f0487049f8` |
+| Source distribution | `88b4bb8ea196c32f404ab88967e659fb2a2f3a6755f859bee9d163513da4833d` |
+| Wheel built from source distribution | `25167ba8d5eff262675f379d95eb48f698bf58f909398882ea505323677cebf0` |

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -148,3 +150,47 @@ def test_timeout_and_short_take_apply_funding_with_correct_sign() -> None:
     assert short_take[2][0] == pytest.approx(160.0)
     assert short_take[3][0] == pytest.approx(10.0)
     assert short_take[4][0] == pytest.approx(158.0)
+
+
+@pytest.mark.parametrize("kind", ["barrier", "stop-time"])
+def test_path_payoff_specification_admits_only_native_representable_bounds(
+    kind,
+) -> None:
+    from simple_ai_trading.stop_time_payoff_data import StopTimeSpecification
+
+    specification = (
+        BarrierSpecification(60, 1.0, 2.0, 24.0, 80.0, 12.0)
+        if kind == "barrier"
+        else StopTimeSpecification(60, 1.0, 24.0, 80.0, 12.0)
+    )
+    original = specification.asdict()
+    specification.validate()
+    assert specification.asdict() == original
+    for changes, reason in (
+        ({"horizon_minutes": True}, "horizon"),
+        ({"horizon_minutes": 1.5}, "horizon"),
+        ({"horizon_minutes": 32768}, "horizon"),
+        ({"stop_volatility_multiple": True}, "finite native"),
+        ({"stop_volatility_multiple": "1.0"}, "finite native"),
+        ({"stop_volatility_multiple": float("nan")}, "finite native"),
+        ({"stop_volatility_multiple": 0.0}, "volatility multiple"),
+        ({"round_trip_execution_charge_bps": -1.0}, "execution charge"),
+        ({"minimum_stop_bps": 12.0}, "minimum stop"),
+        ({"maximum_stop_bps": 23.0}, "maximum stop"),
+        ({"maximum_stop_bps": 1e100}, "float32 storage"),
+        (
+            {"minimum_stop_bps": 1e-100, "round_trip_execution_charge_bps": 0.0},
+            "float32 storage",
+        ),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            replace(specification, **changes).validate()
+
+
+def test_path_barrier_specification_admits_only_representable_take_width() -> None:
+    specification = BarrierSpecification(60, 1.0, 2.0, 24.0, 80.0, 12.0)
+    for ratio in (True, "2", float("nan"), 1.0):
+        with pytest.raises(ValueError, match="take-profit/stop ratio"):
+            replace(specification, take_profit_to_stop_ratio=ratio).validate()
+    with pytest.raises(ValueError, match="take-profit width"):
+        replace(specification, take_profit_to_stop_ratio=1e100).validate()

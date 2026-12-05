@@ -8,6 +8,7 @@ from typing import Mapping
 
 import numpy as np
 
+from ._payoff_spec_contract import _validate_stop_width_spec
 from .array_contract import stream_array_sha256 as _stream_array_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .cross_asset_cost_data import MINUTE_MS, MinuteSeries, SYMBOLS
@@ -38,24 +39,14 @@ class StopTimeSpecification:
         Raises:
             ValueError: Horizon, volatility, cost or stop-width bounds are invalid.
         """
-        numeric = np.asarray(
-            [
-                self.stop_volatility_multiple,
-                self.minimum_stop_bps,
-                self.maximum_stop_bps,
-                self.round_trip_execution_charge_bps,
-            ],
-            dtype=np.float64,
+        _validate_stop_width_spec(
+            horizon_minutes=self.horizon_minutes,
+            volatility_multiple=self.stop_volatility_multiple,
+            minimum_stop_bps=self.minimum_stop_bps,
+            maximum_stop_bps=self.maximum_stop_bps,
+            execution_charge_bps=self.round_trip_execution_charge_bps,
+            label="stop-time",
         )
-        if (
-            self.horizon_minutes <= 0
-            or not np.isfinite(numeric).all()
-            or self.stop_volatility_multiple <= 0.0
-            or self.minimum_stop_bps <= self.round_trip_execution_charge_bps
-            or self.maximum_stop_bps < self.minimum_stop_bps
-            or self.round_trip_execution_charge_bps < 0.0
-        ):
-            raise ValueError("stop-time specification is invalid")
 
     def asdict(self) -> dict[str, object]:
         """Serialize the stop-time specification.
