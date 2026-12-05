@@ -775,6 +775,10 @@ Prequential report generation and training binding require exact
 millisecond clocks and explicit timezone offsets. Repeat native type,
 future tolerance, training boundary and calendar formatting cases.
 
+Retained prequential configuration, complete coverage and fold
+identities require native typed scalar comparisons. Repeat exact
+record, missing key and finite real metric admission.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

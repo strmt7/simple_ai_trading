@@ -1746,9 +1746,18 @@ def _assert_record_matches(
             raise ValueError(f"prequential report {label} is missing {key}")
         actual_value = actual[key]
         if isinstance(expected_value, float):
-            if actual_value is None:
-                raise ValueError(f"prequential report {label}.{key} is null")
-            observed = _finite_csv_float(actual_value, f"{label}.{key}")
+            if type(actual_value) not in (int, float):
+                raise ValueError(
+                    f"prequential report {label}.{key} is not a real number"
+                )
+            try:
+                observed = float(actual_value)
+            except OverflowError as exc:
+                raise ValueError(
+                    f"prequential report {label}.{key} is not finite"
+                ) from exc
+            if not math.isfinite(observed):
+                raise ValueError(f"prequential report {label}.{key} is not finite")
             if not math.isclose(
                 observed,
                 expected_value,
@@ -1759,7 +1768,10 @@ def _assert_record_matches(
         elif expected_value is None:
             if actual_value is not None:
                 raise ValueError(f"prequential report {label}.{key} drifted")
-        elif actual_value != expected_value:
+        elif (
+            type(actual_value) is not type(expected_value)
+            or actual_value != expected_value
+        ):
             raise ValueError(f"prequential report {label}.{key} drifted")
 
 
@@ -1846,8 +1858,15 @@ def attach_verified_prequential_evidence(
     )
     config_payload = payload.get("config")
     locked_config = PROMOTION_PREQUENTIAL_CONFIG.validated()
-    if config_payload != locked_config.asdict():
+    expected_config = locked_config.asdict()
+    if (
+        not isinstance(config_payload, Mapping)
+        or config_payload.keys() != expected_config.keys()
+    ):
         raise ValueError("prequential report did not use the locked promotion protocol")
+    _assert_record_matches(
+        config_payload, expected_config, label="locked promotion protocol"
+    )
     protocol_sha = prequential_protocol_sha256(locked_config)
     data_contract = payload.get("data_contract")
     if not isinstance(data_contract, Mapping):
@@ -1889,25 +1908,24 @@ def attach_verified_prequential_evidence(
     coverage = payload.get("coverage")
     if not isinstance(coverage, Mapping):
         raise ValueError("prequential report is missing coverage evidence")
-    planned_folds = int(coverage.get("planned_folds") or 0)
-    if (
-        planned_folds < 3
-        or planned_folds != len(expected_plans)
-        or int(coverage.get("executed_folds") or 0) != planned_folds
-        or int(coverage.get("complete_folds") or 0) != planned_folds
-        or int(coverage.get("failed_folds") or 0) != 0
-        or int(coverage.get("expected_selection_rows") or 0) != len(expected_indexes)
-        or int(coverage.get("evaluated_rows") or 0) != len(expected_indexes)
-        or int(coverage.get("unique_evaluated_rows") or 0) != len(expected_indexes)
-        or int(coverage.get("matched_selection_rows") or 0) != len(expected_indexes)
-        or coverage.get("missing_selection_rows") != 0
-        or coverage.get("out_of_contract_rows") != 0
-        or float(coverage.get("selection_coverage_ratio") or 0.0) != 1.0
-        or int(coverage.get("first_evaluation_ms") or 0)
-        != int(dataset.decision_time_ms[expected_indexes[0]])
-        or int(coverage.get("last_evaluation_ms") or 0)
-        != int(dataset.decision_time_ms[expected_indexes[-1]])
-    ):
+    planned_folds = len(expected_plans)
+    expected_coverage = {
+        "planned_folds": planned_folds,
+        "executed_folds": planned_folds,
+        "complete_folds": planned_folds,
+        "failed_folds": 0,
+        "expected_selection_rows": len(expected_indexes),
+        "evaluated_rows": len(expected_indexes),
+        "unique_evaluated_rows": len(expected_indexes),
+        "matched_selection_rows": len(expected_indexes),
+        "missing_selection_rows": 0,
+        "out_of_contract_rows": 0,
+        "first_evaluation_ms": int(dataset.decision_time_ms[expected_indexes[0]]),
+        "last_evaluation_ms": int(dataset.decision_time_ms[expected_indexes[-1]]),
+    }
+    _assert_record_matches(coverage, expected_coverage, label="coverage")
+    ratio = coverage.get("selection_coverage_ratio")
+    if planned_folds < 3 or type(ratio) not in (int, float) or ratio != 1.0:
         raise ValueError("prequential report coverage is incomplete or inconsistent")
 
     raw_folds = payload.get("folds")
@@ -1922,11 +1940,12 @@ def attach_verified_prequential_evidence(
     ):
         if not isinstance(raw_fold, Mapping):
             raise ValueError("prequential report contains an invalid fold")
-        model_sha = str(raw_fold.get("model_sha256") or "")
-        start_ms = int(raw_fold.get("evaluation_start_ms") or 0)
-        end_ms = int(raw_fold.get("evaluation_end_exclusive_ms") or 0)
+        _assert_record_matches(raw_fold, expected_plan.summary(), label="fold plan")
+        model_sha = raw_fold.get("model_sha256")
+        start_ms = raw_fold["evaluation_start_ms"]
+        end_ms = raw_fold["evaluation_end_exclusive_ms"]
         if (
-            int(raw_fold.get("fold") or 0) != expected_fold
+            raw_fold["fold"] != expected_fold
             or raw_fold.get("status") != "complete"
             or raw_fold.get("error") is not None
             or raw_fold.get("backend_kind") != artifact.training_backend_kind
@@ -1934,20 +1953,18 @@ def attach_verified_prequential_evidence(
             or start_ms != prior_end
             or end_ms <= start_ms
             or end_ms > artifact.split.terminal_start_ms
+            or not isinstance(model_sha, str)
             or len(model_sha) != 64
             or any(char not in "0123456789abcdef" for char in model_sha)
         ):
             raise ValueError("prequential report fold contract is invalid")
-        expected_summary = expected_plan.summary()
-        if any(raw_fold.get(key) != value for key, value in expected_summary.items()):
-            raise ValueError("prequential report fold plan does not reproduce")
         expected_fold_rows = int(
             np.sum(
                 (dataset.decision_time_ms[expected_indexes] >= start_ms)
                 & (dataset.decision_time_ms[expected_indexes] < end_ms)
             )
         )
-        if int(raw_fold.get("evaluation_rows") or 0) != expected_fold_rows:
+        if raw_fold["evaluation_rows"] != expected_fold_rows:
             raise ValueError("prequential report fold row count drifted")
         policy = raw_fold.get("policy")
         if not isinstance(policy, Mapping):

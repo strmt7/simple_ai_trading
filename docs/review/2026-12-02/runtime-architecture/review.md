@@ -8276,3 +8276,26 @@ All 23 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `4ca9c5b7345c18400a637479ca0f666f935590d8e833660764398778353e88b9` |
 | Source distribution | `393ccc7b273f586f56c285b65823e6ee8b240d79e7fd499372a06030ef320826` |
 | Wheel built from source distribution | `51519440f38bc3e57bea5382f000b7ed6b4ab516c02d5463f08045176465e3a6` |
+
+## Qualify exact prequential retained report and fold identities
+
+Retained locked configuration, fold boundaries, coverage counts and
+recomputed record identities use one typed comparison boundary.
+Missing keys and lossy, non-real or non-finite scalar representations
+are rejected. Exact integer and boolean identities remain distinct;
+genuine real financial metrics retain their existing tolerances.
+
+The prior source failed 8 of 15 selected regressions. Source passed
+all 457 selected cases; locked Python 3.11 and installed Python 3.14
+base passed all 457 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5c00f1d9d9446dc3bb60a662072b10c7658d2dfb41af90ff6f5efe84c5724086` |
+| Locked base JUnit | `b6945c24388a0f957e80956c5c5c4686ca7d63ee56aaffa6805208fb620940e3` |
+| Installed base wheel JUnit | `e8c6527a6bbc81e156eb21db69dd9829e283c96245a593679acbb631d2252b93` |
+| Prior-source regression JUnit | `75b3784ac0bce2b56ced5768f0fb353eddf7f338b0de89e966ea54c349dbb800` |
+| Source distribution | `86f17485319e96331766bb82564be44f8f568faa72370bf4b7d81b633ebce467` |
+| Wheel built from source distribution | `a2dbf6e9e140834c5ccb9008601f425315649bca70e9f4bee98fa88d4512ca8d` |

@@ -480,6 +480,11 @@ millisecond clocks and explicit timezone offsets. Repeat native type,
 future tolerance, training boundary and calendar formatting cases.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-exact-prequential-report-generation-clocks)
 
+Retained prequential configuration, complete coverage and fold
+identities require native typed scalar comparisons. Repeat exact
+record, missing key and finite real metric admission.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-exact-prequential-retained-report-and-fold-identities)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

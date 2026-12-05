@@ -546,6 +546,49 @@ def test_prequential_evaluation_persists_truthful_no_order_evidence(
                 predictions_path=predictions,
                 chart_path=chart,
             )
+    for section, key, edit, label in (
+        ("config", "training_window_days", float, "locked promotion protocol"),
+        ("config", "max_folds", lambda _: False, "locked promotion protocol"),
+        ("coverage", "evaluated_rows", float, "coverage"),
+        ("coverage", "failed_folds", lambda _: False, "coverage"),
+        ("coverage", "selection_coverage_ratio", lambda _: True, "coverage"),
+        ("coverage", "selection_coverage_ratio", lambda _: 0.9, "coverage"),
+        ("folds", "training_rows", float, "fold plan"),
+        ("folds", "fold", lambda _: True, "fold plan"),
+        ("folds", "model_sha256", lambda _: 10**63, "fold contract"),
+    ):
+        changed = json.loads(original_report)
+        record = changed[section][0] if section == "folds" else changed[section]
+        record[key] = edit(record[key])
+        report_path.write_text(
+            json.dumps(changed, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        with pytest.raises(ValueError, match=label):
+            attach_verified_prequential_evidence(
+                artifact,
+                dataset,
+                report_path=report_path,
+                predictions_path=predictions,
+                chart_path=chart,
+            )
+
+    changed = json.loads(original_report)
+    changed["config"].pop("max_folds")
+    report_path.write_text(
+        json.dumps(changed, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    with pytest.raises(ValueError, match="locked promotion protocol"):
+        attach_verified_prequential_evidence(
+            artifact,
+            dataset,
+            report_path=report_path,
+            predictions_path=predictions,
+            chart_path=chart,
+        )
     payload = json.loads(original_report)
     payload["coverage"]["evaluated_rows"] -= 1
     report_path.write_text(
@@ -769,3 +812,40 @@ def test_retained_generation_time_exact_millisecond_boundaries_and_display():
         )
     assert prequential._iso_utc(trained_ms) == "2026-07-10T00:00:00.001000Z"
     assert prequential._iso_utc(253_402_300_799_999) == "9999-12-31T23:59:59.999000Z"
+
+
+@pytest.mark.parametrize(
+    ("expected", "observed"),
+    [
+        (1, True),
+        (1, 1.0),
+        (1, "1"),
+        (1, None),
+        (True, 1),
+        (0.25, "0.25"),
+        (1.0, True),
+        (0.25, None),
+        (0.25, 10**400),
+        (0.25, np.inf),
+        (0.25, 0.5),
+        (None, 0),
+        ("cpu", 1),
+    ],
+)
+def test_retained_scalar_record_comparison_requires_typed_finite_values(
+    expected, observed
+):
+    with pytest.raises(ValueError, match="prequential report receipt"):
+        prequential._assert_record_matches(
+            {"value": observed}, {"value": expected}, label="receipt"
+        )
+
+
+def test_retained_scalar_record_comparison_preserves_exact_types_and_real_tolerance():
+    expected = {"count": 1, "flag": True, "value": 0.25, "missing": None, "name": "cpu"}
+    prequential._assert_record_matches(
+        expected | {"value": 0.2500000000001}, expected, label="receipt"
+    )
+    prequential._assert_record_matches({"value": 1}, {"value": 1.0}, label="receipt")
+    with pytest.raises(ValueError, match="receipt"):
+        prequential._assert_record_matches({}, expected, label="receipt")
