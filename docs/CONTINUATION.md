@@ -85,6 +85,9 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+  [Objective ranking](review/2026-12-02/runtime-architecture/review.md#rank-candidates-with-one-retained-gate-evaluation)
+  evaluates the registered gate once, retains stable rejection reasons
+  and excludes unavailable scores without changing finite ranking formulas.
 - [Strict local status and terminal presentation](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
   rejects ambiguous saved configuration and heartbeat evidence, bounds
   the heartbeat read, and keeps plain output free of styling. Terminal

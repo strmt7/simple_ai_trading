@@ -1,6 +1,6 @@
 """Objective functions for ranking backtest / walk-forward results.
 
-Three presets ship out of the box: ``conservative``, ``regular``, and ``aggressive``.
+Three presets ship out of the box: ``conservative``, ``regular``, and ``aggressive``,
 each expressing a different risk-adjusted view of a candidate strategy.  They
 are pure functions of a ``BacktestResult`` so they can be reused from the CLI,
 the training suite, and the autonomous loop's sanity gates without import loops.
@@ -51,15 +51,37 @@ class ObjectiveSpec:
     training: "ObjectiveTraining | None" = None
 
     def score(self, result: BacktestResult) -> float:
+        """Compute the raw objective score independently of admission.
+
+        Args:
+            result: Candidate backtest observations.
+
+        Returns:
+            The scoring function's numeric result.
+        """
         return float(self.scorer(result))
 
     def accepts(self, result: BacktestResult) -> bool:
-        """Return False when a candidate fails hard gates — used by tuning."""
+        """Check whether the candidate passes every hard gate.
+
+        Args:
+            result: Candidate backtest observations.
+
+        Returns:
+            True when no rejection reason applies.
+        """
 
         return not self.rejection_reasons(result)
 
     def rejection_reasons(self, result: BacktestResult) -> list[str]:
-        """Return stable machine-readable reasons for hard-gate rejection."""
+        """Evaluate all hard gates against the candidate observations.
+
+        Args:
+            result: Candidate backtest observations with accounting evidence.
+
+        Returns:
+            Stable machine-readable rejection reasons in gate evaluation order.
+        """
 
         from .backtest import trade_activity_satisfies
         from .financial_sanity import (
@@ -118,7 +140,14 @@ class ObjectiveSpec:
         return reasons
 
     def reject_reason(self, result: BacktestResult) -> str | None:
-        """Return a semicolon-delimited hard-gate reason for artifact payloads."""
+        """Summarize the candidate's hard-gate result for an artifact.
+
+        Args:
+            result: Candidate backtest observations.
+
+        Returns:
+            Semicolon-delimited reasons, or None when every gate passes.
+        """
 
         reasons = self.rejection_reasons(result)
         return "; ".join(reasons) if reasons else None
@@ -280,9 +309,9 @@ def _market_edge_ratio(result: BacktestResult) -> float:
 def _conservative_scorer(result: BacktestResult) -> float:
     """Reward steady, low-drawdown returns with a modest preference for win rate.
 
-    Formula (roughly Calmar-like):
-        return_ratio − 3·max_drawdown − 0.005·trades + 0.1·win_rate
-    plus a hard penalty for runs that tripped the drawdown circuit breaker.
+    Formula: return ratio minus three times drawdown, plus 0.10 times
+    win rate and 0.04 times frequency fit, minus the capped trade-limit
+    and drawdown or liquidation penalties.
     """
 
     penalty = 0.25 if result.stopped_by_drawdown else 0.0
@@ -301,8 +330,9 @@ def _conservative_scorer(result: BacktestResult) -> float:
 def _default_scorer(result: BacktestResult) -> float:
     """Balanced risk-adjusted return scorer.
 
-    Formula:
-        return_ratio − 1.5·max_drawdown − 0.0005·trades + 0.15·win_rate
+    Formula: return ratio minus 1.5 times drawdown, plus 0.15 times
+    win rate and 0.04 times frequency fit, minus the capped trade-limit
+    and drawdown or liquidation penalties.
     """
 
     penalty = 0.10 if result.stopped_by_drawdown else 0.0
@@ -477,6 +507,11 @@ _ALIASES: dict[str, str] = {
 
 
 def available_objectives() -> tuple[str, ...]:
+    """List canonical objective names.
+
+    Returns:
+        Names in the registered display order, without aliases.
+    """
     return tuple(_REGISTRY.keys())
 
 
@@ -504,7 +539,11 @@ def get_objective(name: str) -> ObjectiveSpec:
 
 
 def describe_objectives() -> list[dict[str, str]]:
-    """Return display metadata for every registered objective in registry order."""
+    """Describe each registered objective.
+
+    Returns:
+        Fresh display metadata mappings in canonical registry order.
+    """
 
     return [
         {
@@ -532,37 +571,63 @@ def command_objectives(_: Namespace) -> int:
     return 0
 
 
+def _finite_rank_score(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (float, int)):
+        return None
+    try:
+        normalized = float(value)
+    except OverflowError:
+        return None
+    return normalized if math.isfinite(normalized) else None
+
+
 def rank_candidates(
     candidates: list[tuple[dict[str, object], BacktestResult]],
     objective: ObjectiveSpec,
 ) -> list[dict[str, object]]:
-    """Sort ``candidates`` by objective score, annotate with reasons for rejection.
+    """Rank precomputed candidates without discarding rejected evidence.
 
-    Each entry is ``(params_dict, backtest_result)``.  Rejections are kept in
-    the output but scored as ``-inf`` so they sink to the bottom; the reason is
-    placed under ``"reject_reason"``.
+    Args:
+        candidates: Parameter mappings paired with their backtest observations.
+        objective: Objective supplying the score and hard-gate policy.
+
+    Returns:
+        Stable descending finite accepted scores, then rejected candidates
+        in original order. Rejections carry a negative-infinity ordering
+        sentinel, an explicit reason and the raw score when finite.
     """
-
     ranked: list[dict[str, object]] = []
     for params, result in candidates:
         score = objective.score(result)
-        accepted = objective.accepts(result)
-        reject_reason: str | None = None
-        if not accepted:
+        # The registered ObjectiveSpec's acceptance is exactly the absence of
+        # rejection reasons. Evaluate that snapshot once; custom objectives
+        # may have an independently implemented accepts() contract.
+        if type(objective) is ObjectiveSpec:
+            reasons = objective.rejection_reasons(result)
+            accepted = not reasons
+        else:
+            accepted = objective.accepts(result)
             reasons = (
                 objective.rejection_reasons(result)
-                if hasattr(objective, "rejection_reasons")
+                if not accepted and hasattr(objective, "rejection_reasons")
                 else []
             )
-            reject_reason = "; ".join(reasons) or "hard-gate-failed"
-        ranked.append({
-            "params": params,
-            "score": score if accepted else float("-inf"),
-            "raw_score": score,
-            "result": result,
-            "accepted": accepted,
-            "reject_reason": reject_reason,
-        })
+        finite_score = _finite_rank_score(score)
+        if finite_score is None:
+            reasons = [*reasons, "objective_score_unavailable"]
+            accepted = False
+        reject_reason = None if accepted else "; ".join(reasons) or "hard-gate-failed"
+        ranked.append(
+            {
+                "params": params,
+                "score": finite_score if accepted else float("-inf"),
+                "raw_score": finite_score,
+                "result": result,
+                "accepted": accepted,
+                "reject_reason": reject_reason,
+            }
+        )
+
     def _rank_score(entry: dict[str, object]) -> float:
         value = entry["score"]
         return float(value) if isinstance(value, (int, float)) else float("-inf")

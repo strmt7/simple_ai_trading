@@ -181,6 +181,12 @@ and wide or combining characters with both border styles; separately
 qualify actual terminal grapheme shaping and native accessibility.
 [Local status and terminal evidence](review/2026-12-02/runtime-architecture/review.md#combined-status-and-terminal-candidate-verification)
 
+Objective ranking retains one gate result and finite raw score per
+candidate. Repeat ties, hard-gate rejections and nonfinite-score
+rejections without reopening the original result population. The
+ordering sentinel is an internal value, not a JSON observation.
+[Ranking candidate verification](review/2026-12-02/runtime-architecture/review.md#objective-ranking-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

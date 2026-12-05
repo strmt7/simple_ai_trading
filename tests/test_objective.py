@@ -459,3 +459,104 @@ def test_objective_training_dataclass_defaults_present():
         assert spec.training is not None
         assert spec.training.epochs > 0
         assert spec.min_realized_pnl == pytest.approx(0.0)
+
+
+def test_rank_candidates_evaluates_registered_gate_once_per_result(monkeypatch):
+    original = obj.ObjectiveSpec.rejection_reasons
+    evaluated = []
+
+    def track(spec, result):
+        evaluated.append(result)
+        return original(spec, result)
+
+    monkeypatch.setattr(obj.ObjectiveSpec, "rejection_reasons", track)
+    rejected = _result(realized_pnl=-100.0, buy_hold_pnl=0.0)
+    accepted = _result()
+    ranked = obj.rank_candidates(
+        [({"id": "bad"}, rejected), ({"id": "good"}, accepted)], obj.REGULAR
+    )
+    assert evaluated == [rejected, accepted]
+    assert [row["params"]["id"] for row in ranked] == ["good", "bad"]
+    assert ranked[0]["reject_reason"] is None
+    assert ranked[1]["reject_reason"] == "; ".join(original(obj.REGULAR, rejected))
+    assert ranked[1]["raw_score"] == obj.REGULAR.score(rejected)
+
+
+@pytest.mark.parametrize("score", [float("nan"), float("inf"), float("-inf")])
+def test_rank_candidates_rejects_unavailable_raw_score(score):
+    accepted = _result()
+    spec = replace(obj.REGULAR, scorer=lambda _result: score)
+    ranked = obj.rank_candidates([({"id": "result"}, accepted)], spec)
+    assert ranked == [
+        {
+            "params": {"id": "result"},
+            "score": float("-inf"),
+            "raw_score": None,
+            "result": accepted,
+            "accepted": False,
+            "reject_reason": "objective_score_unavailable",
+        }
+    ]
+
+
+def test_rank_candidates_retains_existing_gate_reasons_for_unavailable_score():
+    rejected = _result(realized_pnl=-100.0, buy_hold_pnl=0.0)
+    spec = replace(obj.REGULAR, scorer=lambda _result: float("nan"))
+    ranked = obj.rank_candidates([({}, rejected)], spec)
+    assert ranked[0]["reject_reason"] == "; ".join(
+        [*obj.REGULAR.rejection_reasons(rejected), "objective_score_unavailable"]
+    )
+    assert ranked[0]["raw_score"] is None
+
+
+@pytest.mark.parametrize("score", [True, "5", 10**400])
+def test_rank_candidates_rejects_unrepresentable_custom_score(score):
+    class CustomObjective:
+        def score(self, _result):
+            return score
+
+        def accepts(self, _result):
+            return True
+
+    result = _result()
+    ranked = obj.rank_candidates([({}, result)], CustomObjective())
+    assert ranked[0]["accepted"] is False
+    assert ranked[0]["score"] == float("-inf")
+    assert ranked[0]["raw_score"] is None
+    assert ranked[0]["reject_reason"] == "objective_score_unavailable"
+
+
+def test_rank_candidates_preserves_stable_order_at_equal_scores_and_rejections():
+    winning = _result()
+    losing = _result(realized_pnl=-100.0, buy_hold_pnl=0.0)
+    rows = [
+        ({"id": "bad1"}, losing),
+        ({"id": "good1"}, winning),
+        ({"id": "bad2"}, losing),
+        ({"id": "good2"}, winning),
+    ]
+    ranked = obj.rank_candidates(rows, replace(obj.REGULAR, scorer=lambda _: 0.5))
+    assert [row["params"]["id"] for row in ranked] == [
+        "good1",
+        "good2",
+        "bad1",
+        "bad2",
+    ]
+    assert [row["raw_score"] for row in ranked] == [0.5] * 4
+
+
+def test_rank_candidates_preserves_custom_acceptance_and_reason_contract():
+    class CustomObjective:
+        def score(self, _result):
+            return 1.0
+
+        def accepts(self, _result):
+            return False
+
+        def rejection_reasons(self, _result):
+            return ["custom-gate"]
+
+    ranked = obj.rank_candidates([({}, _result())], CustomObjective())
+    assert ranked[0]["accepted"] is False
+    assert ranked[0]["raw_score"] == 1.0
+    assert ranked[0]["reject_reason"] == "custom-gate"

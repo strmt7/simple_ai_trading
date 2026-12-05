@@ -569,6 +569,13 @@ and the observation time; legacy unclocked heartbeats retain their
 established compatibility behavior.
 [Status verification](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
 
+Ranked candidates retain the same gate reasons used for acceptance.
+Nonfinite raw scores are unavailable and cannot qualify a candidate.
+Preserve finite original scores and stable source order for equal
+scores or rejected rows; the internal negative-infinity ordering
+sentinel is not a persisted observation.
+[Ranking verification](review/2026-12-02/runtime-architecture/review.md#rank-candidates-with-one-retained-gate-evaluation)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

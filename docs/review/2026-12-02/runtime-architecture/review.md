@@ -6326,3 +6326,51 @@ Both hosted native Windows and locked Python 3.14 wheel jobs
 passed at `17b8d2c6`.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/job/145644822618)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47510627255/job/145644822754)
+
+## Rank candidates with one retained gate evaluation
+
+The registered objective's acceptance is precisely the absence of
+rejection reasons. Evaluate that gate once per candidate, reuse the
+ordered reasons in the retained ranking row and preserve finite raw
+scores for rejected candidates. Explicit custom objective implementations
+retain their independently supplied acceptance and reason methods.
+
+A nonfinite or unrepresentable raw score cannot qualify a candidate.
+Retain null as the unavailable raw score and append
+`objective_score_unavailable` to any existing rejection reasons. Keep
+negative infinity only as the existing in-memory rejected-candidate
+ordering sentinel. Accepted finite candidates sort descending with
+stable ties; rejected candidates retain their source order. The
+[Python sorting guarantee](https://docs.python.org/3/library/stdtypes.html#list.sort)
+preserves the relative order of equal keys. The preset formulas and
+economic criteria were not changed; the incorrect formula descriptions
+were corrected to match their implementation.
+
+Seven alternating local CPU batches ranked 100 synthetic, already
+computed observations, half accepted and half rejected. The prior and
+candidate ranking rows were identical for every finite score; the
+median changed from 45.885 to 31.755 milliseconds. The measurement is
+a local ranking overhead comparison, not a model or financial result.
+
+## Objective ranking candidate verification
+
+All 133 selected cases passed in source Python 3.13, locked Python
+3.11 and installed Python 3.14. All 18 measured changed executable
+application lines had coverage. The prior implementation failed eight
+of ten selected regressions. The source distribution and rebuilt wheel
+matched 636 modules, including exact installed objective code. All
+nine publicly named objective functions and methods now have applicable
+argument and result sections, from two missing docstrings, five
+missing argument sections and seven missing result sections. The
+training-suite tests used existing synthetic CPU fixtures; no original
+economic population, actual model server or accelerator was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `093b04289396b75a3dc84e269814d71cc0679b62df012e6eb8965d1709edf462` |
+| Locked JUnit | `f9a1ec33b8df1b8f6808c6ac53b325670dae802dcd614eba4450af7745c5d1ee` |
+| Installed wheel JUnit | `93504cd53785700587413f4928237cb68143deb083d1b16a1991119b809138e3` |
+| Source distribution | `2e02e056f9b8ec2c95fe5a224ab13ad99408e2f2126894efe14101192375892f` |
+| Wheel built from source distribution | `6a1547acf9aeb3b4d5103e4b9b4ac3eeb2838a7fc7bdd060a21620f38c91b35e` |
+| Prior-source regression JUnit | `402f5c9ebf7a6a9132176b0c0504e4d3760f7f1625f32fa31151d51e0e90a57f` |
+| Finite ranking overhead comparison | `52914dcc24fffb54603a0dbf4871bc57a1d3cb380f7c0a6727b7436e1aed37d5` |
