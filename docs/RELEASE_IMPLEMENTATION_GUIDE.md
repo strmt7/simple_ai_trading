@@ -437,6 +437,12 @@ individually unrepresentable errors, ordinary metrics and scaled
 fallbacks.
 [Gross numerical summary verification](review/2026-12-02/runtime-architecture/review.md#keep-gross-summary-arithmetic-representable)
 
+Prequential and walk-forward public interfaces now describe each input,
+result and relevant failure, including the caller's terminal-reservation
+responsibility. Repeat the maintained public contract check across
+19 modules and compare non-docstring ASTs.
+[Prequential and walk-forward contracts](review/2026-12-02/runtime-architecture/review.md#complete-public-prequential-and-walk-forward-function-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

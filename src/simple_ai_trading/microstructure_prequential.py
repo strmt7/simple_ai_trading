@@ -65,6 +65,14 @@ class PrequentialConfig:
     max_folds: int = 0
 
     def validated(self) -> "PrequentialConfig":
+        """Validate the selected fixed-hyperparameter prequential protocol.
+
+        Returns:
+            This immutable configuration when its windows and support limits qualify.
+
+        Raises:
+            ValueError: A calendar window, row/class minimum or fold limit is invalid.
+        """
         if self.training_window_days < 0:
             raise ValueError("training_window_days must be zero (expanding) or positive")
         if self.minimum_training_days < 5:
@@ -84,6 +92,11 @@ class PrequentialConfig:
         return self
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the prequential configuration.
+
+        Returns:
+            Mapping of protocol windows, minimum support, bootstrap and fold limits.
+        """
         return asdict(self)
 
 
@@ -91,6 +104,17 @@ PROMOTION_PREQUENTIAL_CONFIG = PrequentialConfig()
 
 
 def prequential_protocol_sha256(config: PrequentialConfig) -> str:
+    """Derive the canonical identity of a selected prequential protocol.
+
+    Args:
+        config: Validated fixed-refit protocol and its configured limits.
+
+    Returns:
+        Lowercase hexadecimal SHA-256 of the canonical protocol descriptor.
+
+    Raises:
+        ValueError: Configuration is outside the supported protocol contract.
+    """
     payload = {
         "version": PREQUENTIAL_EVIDENCE_VERSION,
         "config": config.validated().asdict(),
@@ -120,6 +144,11 @@ class PrequentialFoldPlan:
     evaluation_indexes: np.ndarray
 
     def summary(self) -> dict[str, object]:
+        """Summarize the selected fold without materializing its row arrays.
+
+        Returns:
+            Fold identity, calendar boundaries and counts in all four roles.
+        """
         return {
             "fold": self.fold,
             "calibration_start_ms": self.calibration_start_ms,
@@ -155,9 +184,19 @@ class PrequentialEvaluationReport:
 
     @property
     def passed(self) -> bool:
+        """Report the retained protocol outcome.
+
+        Returns:
+            True only when the report status is passed.
+        """
         return self.status == "passed"
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the retained no-order prequential report.
+
+        Returns:
+            Structured report, pass flag, rejection reasons and artifact identities.
+        """
         payload = asdict(self)
         payload["passed"] = self.passed
         payload["reasons"] = list(self.reasons)
@@ -413,6 +452,19 @@ def plan_prequential_folds(
     dataset: MicrostructureDataset,
     config: PrequentialConfig,
 ) -> tuple[PrequentialFoldPlan, ...]:
+    """Plan prior-only fixed-refit folds ending before the terminal holdout.
+
+    Args:
+        artifact: Candidate defining selection and terminal interval boundaries.
+        dataset: Source causal decision and label lifecycle rows.
+        config: Selected prequential protocol and population controls.
+
+    Returns:
+        Ordered fold plans with purged training, calibration, policy and evaluation indexes.
+
+    Raises:
+        ValueError: Candidate, interval or protocol evidence is invalid.
+    """
     return _plan_prequential_interval(
         artifact,
         dataset,
@@ -1042,7 +1094,23 @@ def evaluate_terminal_prequential_protocol(
     compute_backend: str = "auto",
     progress: PrequentialProgressCallback | None = None,
 ) -> TerminalPrequentialProtocolResult:
-    """Replay the locked test-then-refit protocol over the terminal interval."""
+    """Replay the locked test-then-refit protocol over the terminal interval.
+
+    Args:
+        artifact: Selected source-bound candidate with validated prior evidence.
+        dataset: Exact candidate source including the authorized terminal interval.
+        compute_backend: Requested supported fixed-refit computation backend.
+        progress: Optional stage, completed-fold count and total-fold count callback.
+
+    Returns:
+        Complete terminal fold evidence, aggregate metrics and latest fixed policy.
+
+    Raises:
+        ValueError: Candidate, source or terminal coverage contract is invalid.
+        RuntimeError: A fold fails or the exact terminal population is not covered.
+
+    The caller owns durable terminal reservation and must qualify it before evaluation.
+    """
 
     _validate_candidate_contract(artifact, dataset)
     cfg = PROMOTION_PREQUENTIAL_CONFIG.validated()
@@ -1147,7 +1215,24 @@ def evaluate_prequential_microstructure_model(
     report_path: str | Path = "data/microstructure-prequential.json",
     progress: PrequentialProgressCallback | None = None,
 ) -> PrequentialEvaluationReport:
-    """Evaluate repeated fixed-hyperparameter refits before the terminal holdout."""
+    """Evaluate repeated fixed-hyperparameter refits before the terminal holdout.
+
+    Args:
+        artifact: Selected research candidate and original source contract.
+        dataset: Exact source causal decisions and outcomes, used only in prior roles.
+        config: Optional fixed-refit protocol; defaults to the standard configuration.
+        compute_backend: Requested supported refit computation backend.
+        predictions_path: Destination for retained prior-only prediction CSV evidence.
+        chart_path: Destination for the deterministic no-order diagnostic SVG.
+        report_path: Destination for the source-bound JSON report.
+        progress: Optional stage, completed-fold count and total-fold count callback.
+
+    Returns:
+        Retained no-order protocol outcome with fold, coverage and digest evidence.
+
+    Raises:
+        ValueError: Candidate, source or protocol contract is invalid.
+    """
 
     cfg = (config or PrequentialConfig()).validated()
     source = _validate_candidate_contract(artifact, dataset)
@@ -1621,7 +1706,21 @@ def attach_verified_prequential_evidence(
     predictions_path: str | Path | None = None,
     chart_path: str | Path | None = None,
 ) -> MicrostructureModelArtifact:
-    """Verify persisted prequential evidence and bind it to the exact candidate."""
+    """Verify persisted prequential evidence and bind it to the exact candidate.
+
+    Args:
+        artifact: Original candidate without previously attached prequential evidence.
+        dataset: Exact source rows for reproducing the selected prior protocol.
+        report_path: Canonical retained no-order JSON report.
+        predictions_path: Optional exact CSV location overriding the report path.
+        chart_path: Optional exact SVG location overriding the report path.
+
+    Returns:
+        Candidate copy containing the verified prior protocol evidence.
+
+    Raises:
+        ValueError: Retained report, source binding, coverage or auxiliary evidence differs.
+    """
 
     source = _validate_candidate_contract(artifact, dataset)
     if artifact.prequential_validation is not None:

@@ -69,13 +69,28 @@ class ActionTrace:
 
     @property
     def mean_gross_bps(self) -> float:
+        """Summarize retained signed gross outcomes.
+
+        Returns:
+            Arithmetic mean in basis points, or zero when the trace is empty.
+        """
         return float(np.mean(self.gross_bps)) if self.gross_bps else 0.0
 
     @property
     def total_gross_bps(self) -> float:
+        """Sum retained signed gross outcomes.
+
+        Returns:
+            Total gross basis points, or zero when the trace is empty.
+        """
         return float(np.sum(self.gross_bps)) if self.gross_bps else 0.0
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the research-only non-overlapping trace.
+
+        Returns:
+            Metrics, exact endpoint and time identities, outcomes and authority flags.
+        """
         output = asdict(self)
         output["mean_gross_bps"] = self.mean_gross_bps
         output["total_gross_bps"] = self.total_gross_bps
@@ -93,6 +108,11 @@ class ThresholdSelection:
     trading_authority: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Materialize calibration-only threshold selection evidence.
+
+        Returns:
+            Selected threshold or abstention, trace, candidate diagnostics and reasons.
+        """
         return {
             "accepted": self.accepted,
             "threshold": self.threshold,
@@ -134,7 +154,22 @@ def plan_walk_forward_day(
     spec: WalkForwardFitSpec,
     minimum_rows: int = 256,
 ) -> WalkForwardDayPlan:
-    """Build purged train/stop/calibration/evaluation roles for one day."""
+    """Build purged train/stop/calibration/evaluation roles for one day.
+
+    Args:
+        dataset: Source causal features and exact decision and exit clocks.
+        event_mask: Aligned mask selecting the experiment's causal event rows.
+        evaluation_day_id: UTC epoch day of the forward evaluation.
+        corpus_start_day_id: First UTC epoch day available to the training role.
+        spec: Frozen rolling or expanding training and calibration settings.
+        minimum_rows: Minimum required population of each selected role.
+
+    Returns:
+        Source indexes in each chronological role and retained purge evidence.
+
+    Raises:
+        ValueError: Source, window, population or lifecycle contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     mask = np.asarray(event_mask, dtype=bool)
@@ -256,6 +291,20 @@ def recency_weighted_uniqueness(
     *,
     half_life_days: float | None,
 ) -> np.ndarray:
+    """Normalize label uniqueness with optional causal recency decay.
+
+    Args:
+        dataset: Source decision clocks defining the selected role's age.
+        indexes: Selected source row identities.
+        uniqueness: Positive weights aligned to those selected rows.
+        half_life_days: Optional decay half-life in UTC days; None disables decay.
+
+    Returns:
+        Positive normalized float32 weights for the selected role.
+
+    Raises:
+        ValueError: Weights or recency setting are invalid.
+    """
     selected = np.asarray(indexes, dtype=np.int64)
     base = np.asarray(uniqueness, dtype=np.float64)
     if (
@@ -310,7 +359,20 @@ def simulate_action_trace(
     *,
     strength_threshold: float,
 ) -> ActionTrace:
-    """Simulate one position at a time with same-UTC-day fixed-horizon exits."""
+    """Simulate one position at a time with same-UTC-day fixed-horizon exits.
+
+    Args:
+        dataset: Source decision, exit, liquidity and after-cost outcome evidence.
+        actual_gross_bps: Aligned gross returns for all source rows.
+        score: Endpoint-aligned research sides and ranking strengths.
+        strength_threshold: Nonnegative minimum selected strength.
+
+    Returns:
+        Hypothetical non-overlapping trace with retained gross and net outcomes.
+
+    Raises:
+        ValueError: Source, score or threshold contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
@@ -402,7 +464,24 @@ def select_calibrated_threshold(
     minimum_positive_day_ratio: float,
     drawdown_penalty: float,
 ) -> ThresholdSelection:
-    """Select a prior-only threshold or return a mandatory abstention."""
+    """Select a prior-only threshold or return a mandatory abstention.
+
+    Args:
+        dataset: Source causal rows and exact after-cost outcome evidence.
+        actual_gross_bps: Source-aligned gross return labels.
+        score: Research-only scores in the calibration population.
+        quantiles: Candidate strength quantiles strictly between zero and one.
+        minimum_trades: Minimum eligible simulated trade count.
+        maximum_drawdown_bps: Positive adverse drawdown limit in basis points.
+        minimum_positive_day_ratio: Minimum fraction of positive represented UTC days.
+        drawdown_penalty: Nonnegative adverse drawdown utility penalty.
+
+    Returns:
+        Selected calibration threshold and trace, or explicit abstention evidence.
+
+    Raises:
+        ValueError: Score or threshold policy contract is invalid.
+    """
 
     endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
     values = np.asarray(score.strength, dtype=np.float64)

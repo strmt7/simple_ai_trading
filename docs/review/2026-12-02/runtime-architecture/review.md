@@ -8043,3 +8043,33 @@ All 636 source distribution and wheel application modules matched.
 | Prior-source regression JUnit | `2e2a80fe7127be1a4915c658c69b055015a37c52d3dcca0871fa5a77d27d28ea` |
 | Source distribution | `39b0d44a157936323c9a6f92c8a998d7f83b0097b8341c9d1cf970e21205312e` |
 | Wheel built from source distribution | `a4aa1d0dcf72d6d6054459ef982bc6192a515c8d4c3cc35c0f2238b286bc2c55` |
+
+## Complete public prequential and walk-forward function contracts
+
+Eighteen named public functions and methods now describe their
+arguments, return evidence and meaningful failures. The
+prequential interfaces distinguish selected prior evaluation from
+reserved terminal evaluation and retain the caller's reservation
+responsibility. Walk-forward descriptions specify exact causal
+roles, weights, gross and net trace evidence, calibration-only
+selection and explicit abstention.
+
+The maintained public contract test covers 19 modules and 134
+named functions and methods. Both non-docstring application ASTs
+are unchanged.
+
+The prior source failed 2 of 19 selected regression cases.
+Source passed 38 of 38 selected cases without skips. Locked Python 3.11 and installed Python 3.14
+each passed all 38 selected supported cases without failures,
+skips or errors.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `4333f3818b87ab7228f41df133ed59736d88c314b7e9885c1a969b89ebb9ab44` |
+| Locked JUnit | `41462f9e357a9fab7614c3854c65dcf150d3a3dfdffcbe6064a3c8dc39ecc8f4` |
+| Installed wheel JUnit | `a8a1a19a8a4e22e01204a602f9ec3e653e981ff006f678276a57d13a147fac85` |
+| Prior-source regression JUnit | `b9fd8db0bfb8cc815bb53d3f50fb3ebaebcd3bb4f24276d3b8eb1c749da65976` |
+| Source distribution | `71a5044161513950ae025d8264b1773d9d19de0ab6aff766db2df8d3fe394514` |
+| Wheel built from source distribution | `6e475057ae2e5a448c16bc45d9edc21455932a7c60d12abb524ec44ec5e034d4` |
+| Non-docstring AST equivalence | `48d787ff3a0fef21212a25de43f09dc9e4b147f51f2f7de0b73c972118b61db1` |
