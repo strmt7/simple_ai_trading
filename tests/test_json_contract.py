@@ -184,3 +184,53 @@ def test_native_sha256_contract_reuses_one_predicate():
             )
             for node in tree.body
         ), module
+
+
+@pytest.mark.parametrize(
+    "module",
+    (
+        "depth_stress_model",
+        "tape_depth_cache",
+        "tape_depth_comparison",
+        "price_discovery_model",
+        "price_discovery_evaluation",
+        "price_discovery_dataset",
+        "price_discovery_spec",
+        "microstructure_architecture",
+        "microstructure_action_architecture",
+        "make_take_predictive_evaluation",
+    ),
+)
+def test_model_evidence_modules_share_canonical_json(module):
+    spec = find_spec(f"simple_ai_trading.{module}")
+    assert spec is not None and spec.origin is not None
+    tree = ast.parse(Path(spec.origin).read_bytes())
+    for local, shared in (
+        ("_canonical_json", "canonical_json_text"),
+        ("_canonical_sha256", "canonical_json_sha256"),
+    ):
+        imports = [
+            alias
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module == "json_contract"
+            for alias in node.names
+            if alias.name == shared
+        ]
+        functions = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == local
+        ]
+        if local == "_canonical_sha256" and not functions and not imports:
+            continue
+        assert imports, (module, local)
+        if functions:
+            assert len(functions) == 1
+            node = functions[0]
+            body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+            assert len(body) == 1 and isinstance(body[0], ast.Return)
+            assert isinstance(body[0].value, ast.Call)
+            assert isinstance(body[0].value.func, ast.Name)
+            assert body[0].value.func.id == shared
+        else:
+            assert any(alias.asname == local for alias in imports)

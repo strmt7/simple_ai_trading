@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
-import json
 import math
 from typing import Callable, Mapping, Sequence
 
 import lightgbm as lgb
 import numpy as np
 
+from .json_contract import canonical_json_text as _canonical_json
 from .array_contract import _stable_average_ranks
 
 from .compute import (
@@ -322,16 +322,6 @@ class _ManualAdam:
                     denominator,
                     value=-self._learning_rate / bias_correction_1,
                 )
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
 
 
 def _execution_midpoint(bid: np.ndarray, ask: np.ndarray) -> np.ndarray:

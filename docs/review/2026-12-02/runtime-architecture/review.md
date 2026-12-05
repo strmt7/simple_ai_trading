@@ -11825,3 +11825,24 @@ All 27 changed executable application lines had coverage, and all
 | Source distribution | `7c570bd953fb9b6d339f6dbca2ddea043d8c04c81650c39d8633a83df23d4fb3` |
 | Wheel built from source distribution | `bc8cf79dd4c0e7d9cd167ef4f52e5c812237153d5146d86c243539b6324b2193` |
 | Synthetic software-only parity receipt | `876bd277f3cc9af3bdb5ccadde6424acd5d0f351088ee094ab58d6850a035ae9` |
+
+## Consolidate canonical JSON evidence across ten model modules
+
+Replace 14 duplicate canonical JSON text or digest implementations across ten active model, cache and evaluation modules with the common strict repository serialization. Retain historical private names and keyword signatures through explicit aliases or small documented forwarding functions. Check exact canonical payloads, Unicode, wide integers, negative zero and nonfinite rejection in source and enforce the shared implementation statically in the installed base wheel. Do not alter any retained artifact schema or original economic input. Generated canonical text and digest evidence across all ten modules retains exact identity 78ee7001d1fc031fb74dac8cdc4d973d900f8dc12dcdd769d51bc8e5ace313a9.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+604 of 606 selected cases, with two unavailable DirectML skips;
+Locked Python 3.11 and installed Python 3.14
+base passed all 277 supported cases without failures, skips or errors.
+All 18 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1f0fb8111fd54932355f36b13aef8b4eaff7d142a7de785b75424b02644ac564` |
+| Locked base JUnit | `ed87ec3efb0d617ad79a552b0924377e44654fe6fdd64c81da8a3a63d19ff8b7` |
+| Installed base wheel JUnit | `fce8559c558a5786043a6695811d53ff159576b6fe927f7089af13df5d40c493` |
+| Prior-source regression JUnit | `9e51b897f23173e8299a907752f84358f5e6aeb60b7986bc8d16d4ec3a8a958a` |
+| Source distribution | `ea2cd982e23c9b2c6b7f76c5302203244f3c7a7ceaf175980b02c7d3efae4035` |
+| Wheel built from source distribution | `47749becc5573ba51ccf4214ee1ba6102a0b7ee78c4d266c5a46e1eb59f40210` |
+| Synthetic software-only parity receipt | `f597e4979ee94c41bfe2e75ef056a43ce41912b0622105b5e4b8e2453a5daf57` |

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-import hashlib
 import json
 from pathlib import Path
 from typing import Sequence
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text
 
 
 ROUND72_IMPLEMENTATION_SCHEMA = "round-072-price-discovery-implementation-v3"
@@ -83,17 +84,15 @@ CLOCK_FEATURE_NAMES = (
 
 
 def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
+    """Serialize canonical JSON evidence.
 
+    Args:
+        value: Finite JSON-serializable evidence.
 
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
+    Returns:
+        Compact canonical ASCII JSON text.
+    """
+    return canonical_json_text(value)
 
 
 def _require_sha256(value: str, label: str) -> str:

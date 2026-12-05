@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import hashlib
 import hmac
-import json
 import math
 from typing import Sequence
 
@@ -13,6 +12,7 @@ import lightgbm as lgb
 from lightgbm.basic import LightGBMError
 import numpy as np
 
+from .json_contract import canonical_json_text
 from .array_contract import (
     _finite_native_float64_number,
     _nonnegative_integer_vector,
@@ -39,13 +39,15 @@ _PROBABILITY_FLOOR = 1.0e-12
 
 
 def _canonical_json(payload: object) -> str:
-    return json.dumps(
-        payload,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
+    """Serialize canonical JSON evidence.
+
+    Args:
+        payload: Finite JSON-serializable evidence.
+
+    Returns:
+        Compact canonical ASCII JSON text.
+    """
+    return canonical_json_text(payload)
 
 
 def _integer_sequence(

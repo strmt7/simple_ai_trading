@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
-import json
 import math
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
 
+from .json_contract import canonical_json_text as _canonical_json
 from .compute import require_backend, resolve_backend
 from .microstructure_architecture import (
     _ManualAdam,
@@ -234,16 +234,6 @@ def _action_value_ensemble_arrays(
     ):
         raise ValueError(label)
     return endpoints, *arrays
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
 
 
 def _network(spec: ActionValueArchitectureSpec, feature_count: int):

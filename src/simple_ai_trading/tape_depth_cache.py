@@ -10,6 +10,7 @@ from typing import Mapping
 
 import numpy as np
 
+from .json_contract import canonical_json_text as _canonical_json
 from .array_contract import _millisecond_vector, _ordered_millisecond_clock
 from .assets import is_supported_major_symbol, normalize_symbol
 from .json_contract import _is_native_sha256 as _is_sha256
@@ -64,16 +65,6 @@ _BASE_ROW_COLUMNS = (
 )
 _BASE_ROW_NAMES = frozenset(name for name, _data_type in _BASE_ROW_COLUMNS)
 _ROW_COLUMNS = (*_BASE_ROW_COLUMNS, *((name, "FLOAT") for name in TAPE_DEPTH_FEATURE_NAMES))
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
 
 
 def _validate_identifiers() -> None:

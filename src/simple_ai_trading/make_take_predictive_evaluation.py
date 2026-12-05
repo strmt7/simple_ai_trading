@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
-import json
 import math
 from typing import Sequence
 
 import numpy as np
 
+from .json_contract import canonical_json_text as _canonical_json
 from .array_contract import _stable_average_ranks
 
 from .make_take_action_features import MAKE_TAKE_ACTION_NAMES
@@ -101,16 +101,6 @@ class MakeTakePredictiveEvaluation:
 
     def evidence(self) -> dict[str, object]:
         return asdict(self)
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
 
 
 def _sha256(value: object) -> str:

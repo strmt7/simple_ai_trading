@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Callable
@@ -14,6 +13,8 @@ import lightgbm as lgb
 import numpy as np
 from scipy.optimize import minimize_scalar
 
+from .json_contract import canonical_json_sha256 as _canonical_sha256
+from .json_contract import canonical_json_text as _canonical_json
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
@@ -40,20 +41,6 @@ PRIMARY_FEATURE_LAYERS = ("perpetual_only", "spot_perpetual")
 ROUND72_SEED = 20260722
 _PROBABILITY_EPSILON = 1e-6
 _ProgressCallback = Callable[[str, Mapping[str, object]], None]
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def _is_sha256(value: object) -> bool:

@@ -12,6 +12,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from .json_contract import canonical_json_text as _canonical_json
 from .model_experiment import (
     EXPERIMENT_DESIGN_CONTRACT,
     validate_experiment_design_payload,
@@ -61,16 +62,6 @@ _SELECTION_METRIC_NAMES = (
     "positive_ic_fold_rate",
     "positive_gross_fold_rate",
 )
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
 
 
 def _is_sha256(value: object) -> bool:
