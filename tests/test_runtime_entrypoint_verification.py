@@ -2595,3 +2595,23 @@ raise SystemExit(main(sys.argv[3:]))
     assert payload["graded_sources"] == 1
     with TradingTelemetryStore(db) as store:
         assert store.recent_grades()[0].asdict() == payload["grades"][0]
+
+
+def test_strategy_local_update_without_numerical_or_transport_handlers(
+    tmp_path: Path,
+) -> None:
+    result = _run_without_numerical_handlers(
+        """
+import os
+for name in ("requests", "simple_ai_trading.api", "simple_ai_trading.external_signals"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+raise SystemExit(main(["strategy", "--risk", "0.003", "--set-features", "rsi"]))
+""",
+        (str(tmp_path),),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert '"risk_per_trade": 0.003' in result.stdout
+    assert '"rsi"' in result.stdout

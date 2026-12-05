@@ -533,12 +533,9 @@ def _parse_training_preset(raw: str) -> str:
 
 
 def _parse_strategy_profile(raw: str) -> str:
-    profile = raw.strip().lower() or "custom"
-    if profile not in _STRATEGY_PROFILES:
-        choices = "/".join(sorted(_STRATEGY_PROFILES))
-        raise ValueError(f"Profile must be one of: {choices}.")
-    return profile
+    from .strategy_cli import parse_strategy_profile
 
+    return parse_strategy_profile(raw)
 
 def _strategy_with_profile(strategy: StrategyConfig, profile: str) -> StrategyConfig:
     """Return a strategy with one canonical risk profile applied."""
@@ -5049,241 +5046,24 @@ def command_ai_uplift(args: argparse.Namespace) -> int:
     return 0 if report["accepted"] is True else 2
 
 
-def command_strategy(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
-    cfg = load_strategy()
-    runtime = load_runtime()
-    try:
-        profile = _parse_strategy_profile(
-            str(getattr(args, "profile", "custom") or "custom")
-        )
-    except ValueError as exc:
-        print(f"Invalid strategy profile: {exc}", file=sys.stderr)
-        return 2
-    updates = dict(_STRATEGY_PROFILES[profile])
-    if getattr(args, "risk_level", None) is not None:
-        updates["risk_level"] = str(args.risk_level)
-    if bool(getattr(args, "reinvest_profits", False)):
-        updates["reinvest_profits"] = True
-    if bool(getattr(args, "no_reinvest_profits", False)):
-        updates["reinvest_profits"] = False
-    if args.leverage is not None:
-        requested = max(1.0, min(MAX_AUTONOMOUS_LEVERAGE, args.leverage))
-        if runtime.market_type == "futures":
-            if runtime.api_key and runtime.api_secret:
-                try:
-                    client = _build_client(runtime)
-                    max_leverage = client.get_max_leverage(runtime.symbol)
-                except BinanceAPIError:
-                    max_leverage = MAX_AUTONOMOUS_LEVERAGE
-            else:
-                max_leverage = MAX_AUTONOMOUS_LEVERAGE
-            requested = min(requested, float(max_leverage))
-        updates["leverage"] = requested
-    if args.risk is not None:
-        updates["risk_per_trade"] = max(0.0001, args.risk)
-    if args.max_position is not None:
-        updates["max_position_pct"] = max(0.0, min(1.0, args.max_position))
-    if args.stop is not None:
-        updates["stop_loss_pct"] = max(0.0, min(0.99, args.stop))
-    if args.take is not None:
-        updates["take_profit_pct"] = max(0.0, min(0.99, args.take))
-    if args.max_open is not None:
-        updates["max_open_positions"] = max(0, args.max_open)
-    if getattr(args, "min_diversified_assets", None) is not None:
-        updates["min_diversified_assets"] = max(1, int(args.min_diversified_assets))
-    if getattr(args, "max_asset_allocation", None) is not None:
-        updates["max_asset_allocation_pct"] = _clamp(
-            float(args.max_asset_allocation), 0.01, 1.0
-        )
-    if getattr(args, "max_portfolio_risk", None) is not None:
-        updates["max_portfolio_risk_pct"] = _clamp(
-            float(args.max_portfolio_risk), 0.0, 1.0
-        )
-    if getattr(args, "min_quote_volume_usdc", None) is not None:
-        updates["min_quote_volume_usdc"] = max(0.0, float(args.min_quote_volume_usdc))
-    if getattr(args, "min_trade_count_24h", None) is not None:
-        updates["min_trade_count_24h"] = max(0, int(args.min_trade_count_24h))
-    if getattr(args, "max_spread_bps", None) is not None:
-        updates["max_spread_bps"] = max(0.0, float(args.max_spread_bps))
-    if getattr(args, "min_liquidity_score", None) is not None:
-        updates["min_liquidity_score"] = _clamp(
-            float(args.min_liquidity_score), 0.0, 1.0
-        )
-    if getattr(args, "unpredictability_cooldown", None) is not None:
-        updates["unpredictability_cooldown_minutes"] = max(
-            0, int(args.unpredictability_cooldown)
-        )
-    if getattr(args, "max_regime_unpredictability", None) is not None:
-        updates["max_regime_unpredictability"] = _clamp(
-            float(args.max_regime_unpredictability), 0.0, 1.0
-        )
-    if getattr(args, "max_prediction_entropy", None) is not None:
-        updates["max_prediction_entropy"] = _clamp(
-            float(args.max_prediction_entropy), 0.0, 1.0
-        )
-    if getattr(args, "min_model_confidence", None) is not None:
-        updates["min_model_confidence"] = _clamp(
-            float(args.min_model_confidence), 0.0, 1.0
-        )
-    if args.max_trades_per_day is not None:
-        updates["max_trades_per_day"] = max(0, args.max_trades_per_day)
-    if args.cooldown is not None:
-        updates["cooldown_minutes"] = max(0, args.cooldown)
-    if getattr(args, "min_position_hold_bars", None) is not None:
-        updates["min_position_hold_bars"] = max(0, int(args.min_position_hold_bars))
-    if getattr(args, "flat_signal_exit_grace_bars", None) is not None:
-        updates["flat_signal_exit_grace_bars"] = max(
-            0, int(args.flat_signal_exit_grace_bars)
-        )
-    if getattr(args, "max_position_hold_bars", None) is not None:
-        updates["max_position_hold_bars"] = max(0, int(args.max_position_hold_bars))
-    if args.signal_threshold is not None:
-        updates["signal_threshold"] = _clamp(args.signal_threshold, 0.01, 0.99)
-    if args.max_drawdown is not None:
-        updates["max_drawdown_limit"] = max(0.0, args.max_drawdown)
-    if getattr(args, "max_daily_loss", None) is not None:
-        updates["max_daily_loss_pct"] = _clamp(float(args.max_daily_loss), 0.0, 0.25)
-    if getattr(args, "max_session_loss", None) is not None:
-        updates["max_session_loss_pct"] = _clamp(
-            float(args.max_session_loss), 0.0, 0.50
-        )
-    if getattr(args, "max_consecutive_losses", None) is not None:
-        updates["max_consecutive_losses"] = max(0, int(args.max_consecutive_losses))
-    if getattr(args, "max_network_errors", None) is not None:
-        updates["max_network_errors"] = max(1, int(args.max_network_errors))
-    if getattr(args, "recovery_cooldown_seconds", None) is not None:
-        updates["recovery_cooldown_seconds"] = max(
-            0, int(args.recovery_cooldown_seconds)
-        )
-    if args.taker_fee_bps is not None:
-        updates["taker_fee_bps"] = max(0.0, args.taker_fee_bps)
-    if args.slippage_bps is not None:
-        updates["slippage_bps"] = max(0.0, args.slippage_bps)
-    if args.label_threshold is not None:
-        updates["label_threshold"] = max(0.0001, args.label_threshold)
-    if getattr(args, "model_lookback", None) is not None:
-        updates["model_lookback"] = max(10, int(args.model_lookback))
-    if getattr(args, "training_epochs", None) is not None:
-        updates["training_epochs"] = max(1, int(args.training_epochs))
-    if getattr(args, "confidence_beta", None) is not None:
-        updates["confidence_beta"] = _clamp(float(args.confidence_beta), 0.0, 1.0)
-    if getattr(args, "external_signals", None) is not None:
-        updates["external_signals_enabled"] = bool(args.external_signals)
-    if getattr(args, "external_signal_max_adjustment", None) is not None:
-        updates["external_signal_max_adjustment"] = _clamp(
-            float(args.external_signal_max_adjustment), 0.0, 0.20
-        )
-    if getattr(args, "external_signal_min_providers", None) is not None:
-        updates["external_signal_min_providers"] = max(
-            0, min(120, int(args.external_signal_min_providers))
-        )
-    if getattr(args, "external_signal_ttl", None) is not None:
-        updates["external_signal_ttl_seconds"] = max(0, int(args.external_signal_ttl))
-    if getattr(args, "external_signal_timeout", None) is not None:
-        updates["external_signal_timeout_seconds"] = _clamp(
-            float(args.external_signal_timeout), 0.1, 30.0
-        )
-    if getattr(args, "external_news_ai", None) is not None:
-        updates["external_news_ai_enabled"] = bool(args.external_news_ai)
-    if getattr(args, "external_news_ai_model", None):
-        updates["external_news_ai_model"] = str(args.external_news_ai_model)
-    if getattr(args, "external_news_ai_url", None):
-        updates["external_news_ai_url"] = str(args.external_news_ai_url)
-    if getattr(args, "external_news_ai_timeout", None) is not None:
-        updates["external_news_ai_timeout_seconds"] = _clamp(
-            float(args.external_news_ai_timeout), 0.1, 30.0
-        )
-    if getattr(args, "external_news_provider_limit", None) is not None:
-        updates["external_signal_news_provider_limit"] = max(
-            0, min(120, int(args.external_news_provider_limit))
-        )
-    if getattr(args, "external_provider_parallelism", None) is not None:
-        updates["external_signal_provider_parallelism"] = max(
-            1, min(64, int(args.external_provider_parallelism))
-        )
-    if getattr(args, "external_provider_jitter", None) is not None:
-        updates["external_signal_provider_jitter_seconds"] = _clamp(
-            float(args.external_provider_jitter), 0.0, 30.0
-        )
-    if getattr(args, "external_poll_jitter", None) is not None:
-        updates["external_signal_poll_jitter_seconds"] = _clamp(
-            float(args.external_poll_jitter), 0.0, 60.0
-        )
-    if getattr(args, "telemetry_db", None):
-        updates["telemetry_db_path"] = str(args.telemetry_db)
-    if getattr(args, "no_telemetry", None) is not None:
-        updates["telemetry_enabled"] = not bool(args.no_telemetry)
-    if getattr(args, "source_grading", None) is not None:
-        updates["source_grading_enabled"] = bool(args.source_grading)
-    if getattr(args, "source_grading_interval", None) is not None:
-        updates["source_grading_interval_seconds"] = max(
-            60, int(args.source_grading_interval)
-        )
-    if getattr(args, "source_grading_window_hours", None) is not None:
-        updates["source_grading_window_hours"] = max(
-            1, int(args.source_grading_window_hours)
-        )
-    if getattr(args, "source_grade_max_age_hours", None) is not None:
-        updates["source_grade_max_age_hours"] = _clamp(
-            float(args.source_grade_max_age_hours), 0.0, 8760.0
-        )
-    feature_window_short = getattr(args, "feature_window_short", None)
-    feature_window_long = getattr(args, "feature_window_long", None)
-    if feature_window_short is not None or feature_window_long is not None:
-        short_window = max(
-            1,
-            int(
-                feature_window_short
-                if feature_window_short is not None
-                else cfg.feature_windows[0]
-            ),
-        )
-        long_window = max(
-            short_window + 1,
-            int(
-                feature_window_long
-                if feature_window_long is not None
-                else cfg.feature_windows[1]
-            ),
-        )
-        updates["feature_windows"] = (short_window, long_window)
-    try:
-        if getattr(args, "set_features", None):
-            updates["enabled_features"] = normalize_enabled_features(
-                [
-                    part.strip()
-                    for part in str(args.set_features).split(",")
-                    if part.strip()
-                ]
-            )
-        else:
-            selected_features = list(cfg.enabled_features)
-            for name in getattr(args, "enable_feature", []) or []:
-                if name not in selected_features:
-                    selected_features.append(name)
-            for name in getattr(args, "disable_feature", []) or []:
-                selected_features = [
-                    feature for feature in selected_features if feature != name
-                ]
-            if getattr(args, "enable_feature", None) or getattr(
-                args, "disable_feature", None
-            ):
-                updates["enabled_features"] = normalize_enabled_features(
-                    selected_features
-                )
-    except ValueError as exc:
-        print(f"Invalid feature selection: {exc}", file=sys.stderr)
-        return 2
+def command_strategy(args: argparse.Namespace) -> int:
+    """Persist validated strategy settings through the standalone command.
 
-    cfg = StrategyConfig(**{**cfg.asdict(), **updates})
-    save_strategy(cfg)
-    print("Saved strategy settings.")
-    if cfg.reinvest_profits:
-        print(
-            "WARNING: profit reinvestment is enabled; position sizing can compound losses as well as gains."
-        )
-    print(json.dumps(cfg.asdict(), indent=2))
-    return 0
+    Args:
+        args: Strategy profile and explicit settings.
+
+    Returns:
+        The strategy command exit status.
+    """
+    from .strategy_cli import command_strategy as run
+
+    return run(
+        args,
+        strategy_loader=lambda: load_strategy(strict=True),
+        runtime_loader=lambda: load_runtime(strict=True),
+        strategy_saver=save_strategy,
+        client_factory=_build_client,
+    )
 
 
 def _runtime_with_market(runtime: RuntimeConfig, market_type: str) -> RuntimeConfig:

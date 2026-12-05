@@ -121,6 +121,14 @@ concurrent writes, rejected grade windows and readback during package
 replacement. Keep provider and chronological/economic acceptance separate.
 [Telemetry candidate evidence](review/2026-12-02/runtime-architecture/review.md#telemetry-and-source-grade-candidate-verification)
 
+The standalone strategy route qualifies all explicit numeric arguments
+before acquisition of a leverage-bracket adapter. Keep saved-profile
+validation, exact input types and atomic update acceptance in the local
+operator workflow. On the intended installed host, repeat malformed
+settings, rejected feature updates, adapter teardown and publication
+failure with a disposable profile before selecting any account.
+[Strategy candidate evidence](review/2026-12-02/runtime-architecture/review.md#standalone-strategy-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

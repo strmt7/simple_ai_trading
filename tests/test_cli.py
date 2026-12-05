@@ -740,6 +740,17 @@ def test_tui_settings_submenus_are_keyboard_navigable_in_textual_runtime(monkeyp
     monkeypatch.setattr("simple_ai_trading.cli.save_runtime", lambda cfg: saved_runtime.append(cfg) or cfg)
     monkeypatch.setattr("simple_ai_trading.cli.load_strategy", lambda: strategy)
     monkeypatch.setattr("simple_ai_trading.cli.save_strategy", lambda cfg: saved_strategy.append(cfg) or cfg)
+    from simple_ai_trading.compute import BackendInfo
+
+    # This is a keyboard-navigation test, not an accelerator detection test.
+    backend_calls = []
+
+    def resolve_fixture(requested):
+        backend_calls.append(requested)
+        return BackendInfo(requested, "cpu", "cpu", "fixture", "local UI fixture")
+
+    monkeypatch.setattr("simple_ai_trading.compute.resolve_backend", resolve_fixture)
+
     def fake_strategy(args):
         captured_strategy["args"] = args
         return 0
@@ -798,6 +809,7 @@ def test_tui_settings_submenus_are_keyboard_navigable_in_textual_runtime(monkeyp
     asyncio.run(drive_settings(2, expect_screen="FormScreen"))
     asyncio.run(drive_settings(3, expect_screen="FormScreen"))
 
+    assert len(backend_calls) == 1
     assert saved_runtime
     assert captured_strategy["args"].set_features
     assert saved_strategy

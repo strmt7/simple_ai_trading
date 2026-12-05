@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Standalone strategy settings](review/2026-12-02/runtime-architecture/review.md#validate-the-complete-strategy-update-before-acquiring-a-client)
+  validates every numeric option before client construction and retains the
+  existing finite clamping and profile selection behavior. Local edits no
+  longer import numerical or provider handlers.
 - [Telemetry and source grading](review/2026-12-02/runtime-architecture/review.md#commit-source-grades-as-one-qualified-telemetry-window)
   reads one observation snapshot, commits the complete grade batch or none,
   and validates selected stored receipts without decoding superseded evidence.

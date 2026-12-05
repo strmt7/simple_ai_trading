@@ -5720,3 +5720,86 @@ The native Windows and locked Python 3.14 wheel jobs at `5523acf4`
 both passed.
 [Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619988859)
 · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619989066)
+
+## Validate the complete strategy update before acquiring a client
+
+The strategy command now owns a bounded local settings contract instead
+of running through the general numerical CLI. Maintain one table of
+explicit numeric options, destination fields and established inclusive
+clamps; a parser-contract test enumerates every numeric argument. Reject
+boolean and nonfinite amounts, fractional counts and conflicting profit
+reinvestment flags before constructing any client. Python's
+[finite-number contract](https://docs.python.org/3.11/library/math.html#math.isfinite)
+distinguishes finite values from NaN and both infinities. Preserve the
+original finite clamps, named profiles, ordered feature selection and
+feature-window defaults.
+
+Read the selected saved objects in strict mode. Resolve the full
+candidate and strict JSON rendering before the optional explicit
+futures leverage bracket. The
+[Python JSON encoding contract](https://docs.python.org/3.11/library/json.html#json.dump)
+specifies that disabling nonfinite numbers raises ValueError instead
+of emitting nonstandard JSON. When an existing signed bracket adapter
+is selected, own its lifetime and close its session on either outcome.
+Reject malformed returned limits; retain the established configured
+cap on the specific API-error fallback and make that fallback visible.
+Do not infer account permission from a successful local update.
+Publish through the existing atomic strategy writer only after validation.
+
+The prior installed-style route accepted five nonfinite inputs and
+persisted unrelated finite settings: NaN leverage became 20, NaN
+maximum position became one, and infinity stop became 0.99. The
+candidate returned two for each case, reported the responsible option
+and preserved the original profile bytes without acquiring a client.
+
+Five cold CPU processes each rendered and saved identical settings
+through the installed-style entrypoint with synthetic profiles. Median
+CPU time declined from 1,460.240 to 67.801 ms and loaded modules from
+1,770 to 187. The candidate did not load NumPy or Requests on the
+local settings path. No account or provider requests were made.
+
+## Standalone strategy candidate verification
+
+All 292 selected cases passed in source Python 3.13, locked Python
+3.11 and the installed Python 3.14 wheel. All 110 measured changed
+executable application lines had coverage. The source distribution
+and rebuilt wheel matched 632 application modules, including exact
+installed bytes for the three changed modules.
+
+The existing keyboard-navigation test initially failed in both the
+candidate and the unmodified prior source when the Compute submenu
+waited for environment discovery. Three isolated prior-source
+repetitions reproduced the same failure; two of three candidate
+repetitions also failed. This test now supplies a deterministic local
+backend-result fixture and verifies that navigation calls that adapter
+exactly once. It still drives all four real submenu forms and the
+keyboard save/return flow. No accelerator implementation, discovery
+or qualification was changed.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e78d89e6b83f790d3b2fea0be4f23be4b4dd270e53c06ebbfcd7c80e345060e5` |
+| Locked JUnit | `9c9480d650e938a2c0cac2338e79ee864e594f7b820f29748d513c0195d5980b` |
+| Installed wheel JUnit | `b7d899f317cd36b29233c3c3588dd55139b19ff032a518c3114ad327bdd3e747` |
+| Source distribution | `5f3b49c514a0dc3db3a4c9909bccccd3938f43bc97c61d872c4e84883ea9dbb1` |
+| Wheel built from source distribution | `0d926ab146b543f1585f7d7a8c76616b4386fa6da2f02cd48771f75afb45b006` |
+| Cold local settings comparison | `851c316e775a98b35fb4a44d5b997d48602a60282d827affe762e84c5655cc39` |
+| First prior-source keyboard failure | `c00d566b90ef2eec3430cdb8e47b7fb75483db270fe121ddf5ee5128261cc51f` |
+| Second prior-source keyboard failure | `091bd3fc3c9f78be0cc0379d4b346db1dbf672265fe2eecb52b5344481a4f622` |
+| Third prior-source keyboard failure | `d4d4134407870655de50783ea1ec7449e058fce49f991d25294172ad6e725d37` |
+| Prior and candidate nonfinite CLI comparison | `a87dfbcc4018d18a6cf6f2867c8522ac0761300b2218100e1ee5be8000244417` |
+
+The locked Python 3.11.18 inventory at `3ae85b4d` compiled
+2,240 tracked Python files and 1,102,890 lines.
+Its 631 eager application modules and 2,506
+local edges contained zero unresolved targets and no cycle.
+The public contract inventory counted 5,052 functions and
+methods across 624 modules: 3,069 missing docstrings,
+2,748 missing argument sections and
+4,005 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `c83ffb4bd13355c8a1bf88261e95dc6d393406e754887204fd5e61dc6549e19a` |
+| Ordered eager local import edges | `d227fd86d38defb2006a5d3040ab686b6d1df1e4175177d96cf2117d3fa0abd1` |
+| Public function and method documentation inventory | `3faa50ed32a6b71fa996a7934d1a04346b3b00b79ad2d355d3a37cddff429880` |
