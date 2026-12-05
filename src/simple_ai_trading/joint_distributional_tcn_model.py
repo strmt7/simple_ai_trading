@@ -32,6 +32,7 @@ from .distributional_tcn_model import (
     QUANTILES,
     RECEPTIVE_FIELD,
     TargetScaler,
+    _monotone_quantile_stack,
     _pinball_loss_values,
     _admitted_replay_inputs,
     _base_cost_value_matches,
@@ -183,16 +184,14 @@ class JointDistributionalTCN(nn.Module):
             len(QUANTILES),
             values.shape[-1],
         )
-        median = raw[:, :, :, 0, :]
-        lower_near = F.softplus(raw[:, :, :, 1, :])
-        lower_far = F.softplus(raw[:, :, :, 2, :])
-        upper_near = F.softplus(raw[:, :, :, 3, :])
-        upper_far = F.softplus(raw[:, :, :, 4, :])
-        q25 = median - lower_near
-        q10 = q25 - lower_far
-        q75 = median + upper_near
-        q90 = q75 + upper_far
-        return torch.stack((q10, q25, median, q75, q90), dim=3)
+        return _monotone_quantile_stack(
+            raw[:, :, :, 0, :],
+            raw[:, :, :, 1, :],
+            raw[:, :, :, 2, :],
+            raw[:, :, :, 3, :],
+            raw[:, :, :, 4, :],
+            dim=3,
+        )
 
 
 def joint_pinball_loss(

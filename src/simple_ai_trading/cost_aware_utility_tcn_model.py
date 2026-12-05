@@ -31,6 +31,7 @@ from .distributional_tcn_model import (
     FeatureScaler,
     TargetScaler,
     _evaluation_span,
+    _monotone_quantile_stack,
     _planned_trade_identity,
     _require_no_infinity,
     _scaler_parameters,
@@ -273,12 +274,14 @@ class CostAwareUtilityTCN(nn.Module):
         raw = self.quantile_head(encoded).reshape(
             values.shape[0], len(HORIZONS), len(QUANTILES), values.shape[-1]
         )
-        median = raw[:, :, 0, :]
-        q25 = median - F.softplus(raw[:, :, 1, :])
-        q10 = q25 - F.softplus(raw[:, :, 2, :])
-        q75 = median + F.softplus(raw[:, :, 3, :])
-        q90 = q75 + F.softplus(raw[:, :, 4, :])
-        quantiles = torch.stack((q10, q25, median, q75, q90), dim=2)
+        quantiles = _monotone_quantile_stack(
+            raw[:, :, 0, :],
+            raw[:, :, 1, :],
+            raw[:, :, 2, :],
+            raw[:, :, 3, :],
+            raw[:, :, 4, :],
+            dim=2,
+        )
         utility = self.utility_head(encoded)
         logits = self.action_head(encoded).reshape(
             values.shape[0], len(HORIZONS), 2, values.shape[-1]

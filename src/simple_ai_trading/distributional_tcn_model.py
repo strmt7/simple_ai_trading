@@ -639,6 +639,27 @@ class CausalResidualBlock(nn.Module):
         return F.gelu(values + residual)
 
 
+def _monotone_quantile_stack(
+    median: torch.Tensor,
+    lower_near_raw: torch.Tensor,
+    lower_far_raw: torch.Tensor,
+    upper_near_raw: torch.Tensor,
+    upper_far_raw: torch.Tensor,
+    *,
+    dim: int,
+) -> torch.Tensor:
+    """Construct ordered five-quantile values from the shared median and widths."""
+    lower_near = F.softplus(lower_near_raw)
+    lower_far = F.softplus(lower_far_raw)
+    upper_near = F.softplus(upper_near_raw)
+    upper_far = F.softplus(upper_far_raw)
+    lower = median - lower_near
+    lowest = lower - lower_far
+    upper = median + upper_near
+    highest = upper + upper_far
+    return torch.stack((lowest, lower, median, upper, highest), dim=dim)
+
+
 class DistributionalTCN(nn.Module):
     """Small shared causal encoder with monotone multi-horizon quantiles."""
 
@@ -682,16 +703,14 @@ class DistributionalTCN(nn.Module):
         raw = self.head(encoded).reshape(
             values.shape[0], len(HORIZONS), len(QUANTILES), values.shape[-1]
         )
-        median = raw[:, :, 0, :]
-        lower_near = F.softplus(raw[:, :, 1, :])
-        lower_far = F.softplus(raw[:, :, 2, :])
-        upper_near = F.softplus(raw[:, :, 3, :])
-        upper_far = F.softplus(raw[:, :, 4, :])
-        q25 = median - lower_near
-        q10 = q25 - lower_far
-        q75 = median + upper_near
-        q90 = q75 + upper_far
-        return torch.stack((q10, q25, median, q75, q90), dim=2)
+        return _monotone_quantile_stack(
+            raw[:, :, 0, :],
+            raw[:, :, 1, :],
+            raw[:, :, 2, :],
+            raw[:, :, 3, :],
+            raw[:, :, 4, :],
+            dim=2,
+        )
 
 
 class ExplicitAdamW:

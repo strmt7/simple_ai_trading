@@ -10960,3 +10960,24 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `126c158c855bbc42940dd15ff1b55b1e647603c84c85c943fb0e767f3648a646` |
 | Wheel built from source distribution | `3eea205c063767a7be1876765086c031988171f5a4818b7defccfc05303c8708` |
 | Exact software-only utility selection timing comparison | `8ba68ca0b7d5f5f6fd7b5a69b98adc0102fc674e8ff184d5f88b0ce9b60dfd36` |
+
+## Share the monotone five-quantile model head
+
+Use one ordered softplus-width quantile construction across base, joint, utility and sequential model families without changing registered shapes or quantile levels. Four ordinary synthetic CPU model state, output and gradient populations match exact digest b936f1a7c704c8f514d06603d96be13b15670427ee31dff418060ac26aadc934. The added regression verifies the shared construction and exact gradients.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 264 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 200 supported cases without failures, skips or errors.
+All 14 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `69414ec1bd9bd9723d9a9e4cc2d14fd45d3d3a3c3f544182e9d64cc89b1eba47` |
+| Locked base JUnit | `0191a04a59e882b88d4f847044126f819c3a2b4c43eb457e1799996a04ecc381` |
+| Installed base wheel JUnit | `6c019a766659ff55d5584c65ccfae2bd0dcf3d402c5b7548a8b45dfb29a69553` |
+| Prior-source regression JUnit | `e6f63f54e4943d0e5945a63982bd7878f002f3ff99ef0e207268fb7f5e23fa10` |
+| Source distribution | `298ef054ec51289518f3a3e7120cc077298714b8e3948d40590a57ad0c5d1a44` |
+| Wheel built from source distribution | `2e056dce7dfa7a61ec3744201cd90d3c69a1f130cbe2dbee1e4c22e1134159fe` |
+| Exact ordinary CPU quantile-head parity | `9c4e70220e3c692b47404cd756a8228c4d4557798188dd3614adb9fdf3796b1c` |

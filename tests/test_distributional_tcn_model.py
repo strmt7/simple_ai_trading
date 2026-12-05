@@ -649,3 +649,36 @@ def test_shared_pinball_preserves_nonzero_losses_and_rejects_broadcasting():
         ):
             with pytest.raises(ValueError):
                 loss(forecast, target)
+
+
+def test_shared_monotone_quantile_head_preserves_exact_widths_and_gradients():
+    from simple_ai_trading.distributional_tcn_model import _monotone_quantile_stack
+
+    generator = torch.Generator().manual_seed(579)
+    for shape, axis in (((2, 4, 7), 2), ((2, 3, 4, 7), 3)):
+        raw = [
+            torch.randn(shape, generator=generator, requires_grad=True)
+            for _ in range(5)
+        ]
+        median, lower_near, lower_far, upper_near, upper_far = raw
+        lower = median - torch.nn.functional.softplus(lower_near)
+        upper = median + torch.nn.functional.softplus(upper_near)
+        expected = torch.stack(
+            (
+                lower - torch.nn.functional.softplus(lower_far),
+                lower,
+                median,
+                upper,
+                upper + torch.nn.functional.softplus(upper_far),
+            ),
+            dim=axis,
+        )
+        actual = _monotone_quantile_stack(*raw, dim=axis)
+        assert torch.equal(actual, expected)
+        assert bool(torch.all(torch.diff(actual, dim=axis) >= 0))
+        for left, right in zip(
+            torch.autograd.grad(actual.square().mean(), raw),
+            torch.autograd.grad(expected.square().mean(), raw),
+            strict=True,
+        ):
+            assert torch.equal(left, right)

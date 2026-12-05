@@ -31,6 +31,7 @@ from .distributional_tcn_model import (
     DistributionalDataset,
     ExplicitAdamW,
     FeatureScaler,
+    _monotone_quantile_stack,
     fit_feature_scaler,
     role_mask,
 )
@@ -302,12 +303,14 @@ class DuelingDistributionalQTCN(nn.Module):
             values.shape[-1],
         )
         raw = value + advantage - advantage.mean(dim=2, keepdim=True)
-        median = raw[:, :, :, 0, :]
-        q30 = median - F.softplus(raw[:, :, :, 1, :])
-        q10 = q30 - F.softplus(raw[:, :, :, 2, :])
-        q70 = median + F.softplus(raw[:, :, :, 3, :])
-        q90 = q70 + F.softplus(raw[:, :, :, 4, :])
-        return torch.stack((q10, q30, median, q70, q90), dim=3)
+        return _monotone_quantile_stack(
+            raw[:, :, :, 0, :],
+            raw[:, :, :, 1, :],
+            raw[:, :, :, 2, :],
+            raw[:, :, :, 3, :],
+            raw[:, :, :, 4, :],
+            dim=3,
+        )
 
 
 def _file_sha256(path: Path) -> str:

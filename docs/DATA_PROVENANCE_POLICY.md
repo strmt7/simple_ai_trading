@@ -962,6 +962,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind utility ledger forecasts and precompute exact seed evidence.** Require contiguous evaluation, actual source targets and hourly inputs, native candidate identity, exact finite selected seed utilities and probabilities between zero and one. Preserve the frozen accounting assertion, selection law and identity while computing per-seed extrema and medians once. Exact synthetic 3,003-selection ledger digest 37218b00934d78c753f3635e35a32427eb959cfce168ede3493b85f7757f37a7 and mixed 21-selection digest 2ab3f0396e7bdfae5caedc7e7e6842a9eae985398b5be3109adf3deb95776269. On 1,024 supplied synthetic hours, interleaved median software timing fell from 284.951 to 28.178 ms; traced peak temporary allocation increased from 1,457,575 to 2,914,979 bytes. This is an isolated timing/memory tradeoff, not economic evidence.
 
+**Share the monotone five-quantile model head.** Use one ordered softplus-width quantile construction across base, joint, utility and sequential model families without changing registered shapes or quantile levels. Four ordinary synthetic CPU model state, output and gradient populations match exact digest b936f1a7c704c8f514d06603d96be13b15670427ee31dff418060ac26aadc934. The added regression verifies the shared construction and exact gradients.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
