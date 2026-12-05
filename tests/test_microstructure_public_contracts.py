@@ -52,6 +52,9 @@ _PUBLIC_MODULES = (
     "stop_time_payoff_data",
     "derivatives_hurdle_data",
     "funding_cash_labels",
+    "funding_cash",
+    "stateful_cash_labels",
+    "second_flow_data",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

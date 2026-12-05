@@ -66,14 +66,32 @@ def build_stateful_cash_labels(
     one_way_cost_fraction: Fraction,
     price_source_sha256: str,
 ) -> StatefulCashLabelBatch:
-    """Keep each side's adverse/upper cash, including modeled entry and exit costs.
+    """Keep each side adverse and upper cash, including modeled entry and exit costs.
 
     Each row is an independently opened, fixed-base hourly counterfactual, not a
     continuously held stateful policy, a complete neutral hedge or native fills.
     Prices are supplied opens at decision+1 minute and entry+60 minutes. Their
-    binary float values are retained exactly; candles never replace funding
-    marks. Legacy targets do not enter these labels or their feature binding.
-    Origin, coverage, costs, financing and margin need independent admission.
+    binary float values are retained exactly; candles never replace funding marks.
+    Legacy targets do not enter these labels or their feature binding. Origin,
+    coverage, costs, financing and margin need independent admission.
+
+    Args:
+        dataset: Verified hourly time-major feature and decision grid.
+        price_panel: Aligned supplied minute price sources keyed by frozen symbol.
+        funding: Matching funding-rate populations by symbol.
+        funding_cash: Complete supplied marked funding label sources matching those
+            populations.
+        one_way_cost_fraction: Exact positive rational one-way modeled execution
+            cost.
+        price_source_sha256: Retained price source certificate digest.
+
+    Returns:
+        Two-sided lower/upper basis-point cash labels, exact entry/exit clocks,
+        uncertainty counts and source identity without financial qualification.
+
+    Raises:
+        ValueError: Source, clock, coverage, cost or derived bound evidence is
+            invalid.
     """
     if (
         not isinstance(dataset, StatefulHourlyDataset)

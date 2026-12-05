@@ -73,10 +73,22 @@ def parse_binance_usdm_funding_history(
 ) -> tuple[LinearFundingSettlement, ...]:
     """Parse hash-matched public funding rows without fetching or proving coverage.
 
-    Only BTC/ETH/SOL USDT linear contracts are supported. Empty/truncated pages
-    do not prove absence of payments; callers must reconcile the full expected
-    event population and capture origin before admitting a cash-qualified label.
-    A source digest proves byte identity, not exchange origin or authenticity.
+    Only BTC/ETH/SOL USDT linear contracts are supported. Empty/truncated pages do
+    not prove absence of payments; callers must reconcile the full expected event
+    population and capture origin before admitting a cash-qualified label. A source
+    digest proves byte identity, not exchange origin or authenticity.
+
+    Args:
+        raw_body: Exact bounded UTF-8 response bytes retained by the caller.
+        expected_sha256: Expected digest of those exact raw bytes.
+        expected_symbol: Supported linear USDT product identity.
+
+    Returns:
+        Ordered immutable settlement rows with exact rational rates and marks.
+
+    Raises:
+        ValueError: Raw body identity, schema, units, source clocks or numeric
+            strings are invalid.
     """
     if (
         not isinstance(raw_body, bytes)
@@ -136,8 +148,22 @@ def reconcile_funding_event_population(
     """Require exact ordered time/rate coverage of an independently certified list.
 
     Missing, extra, repeated or conflicting events cannot qualify mark coverage.
-    This checks alignment only; the caller must validate the expected population's
+    This checks alignment only; the caller must validate the expected population
     source certificate, UTC boundaries and completeness independently.
+
+    Args:
+        settlements: Ordered retained marked funding event records.
+        expected_events: Independently certified ordered pairs of Unix millisecond
+            clock and exact rational rate.
+        expected_symbol: Supported linear product identity required on every
+            settlement.
+
+    Returns:
+        The exact ordered settlement tuple when the populations match.
+
+    Raises:
+        ValueError: Population size, ordering, event identity, symbol or rate
+            differs.
     """
     if expected_symbol not in USDM_SYMBOLS or len(settlements) != len(expected_events):
         raise ValueError("funding mark population does not match expected events")
@@ -174,6 +200,11 @@ class FundingCashBounds:
 
     @property
     def cash_amount_exact(self) -> bool:
+        """Identify when the supplied-event cash enclosure is a single amount.
+
+        Returns:
+            True when the exact lower and upper cash bounds are equal.
+        """
         return self.cash_lower == self.cash_upper
 
 
@@ -189,9 +220,25 @@ def funding_cash_bounds_for_events(
 
     Positive quantity is long; positive cash is received. Unknown entitlement
     encloses both zero and the payment, independently for each event. This is a
-    conservative enclosure, not proof that its extreme is jointly attainable.
-    It excludes fees, financing, FX, rounding and unprovided events. A timestamp
+    conservative enclosure, not proof that its extreme is jointly attainable. It
+    excludes fees, financing, FX, rounding and unprovided events. A timestamp
     comparison, supplied HELD flag or digest alone is not admission evidence.
+
+    Args:
+        settlements: Ordered supplied marked funding event records.
+        entitlements: Aligned held, not-held or unknown classification for each
+            event.
+        expected_symbol: Supported linear product identity.
+        signed_base_quantity: Exact nonzero rational signed base quantity.
+        entry_price: Exact positive rational entry price for notional normalization.
+
+    Returns:
+        Exact cash bounds in USDT, entry-relative basis-point bounds, uncertainty
+        counts and source digests.
+
+    Raises:
+        ValueError: Position, event order, product or entitlement evidence is
+            invalid.
     """
     if (
         expected_symbol not in USDM_SYMBOLS

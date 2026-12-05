@@ -45,6 +45,11 @@ class SecondFlowSeries:
 
     @property
     def rows(self) -> int:
+        """Count retained one-second market observations.
+
+        Returns:
+            Number of open-time entries in the retained series.
+        """
         return int(self.open_time_ms.size)
 
 
@@ -59,10 +64,33 @@ def _canonical_json(value: object) -> bytes:
 
 
 def canonical_sha256(value: object) -> str:
+    """Hash the exact finite sorted canonical JSON evidence.
+
+    Args:
+        value: JSON-serializable evidence to bind.
+
+    Returns:
+        Lowercase SHA-256 hex digest of the canonical ASCII bytes.
+
+    Raises:
+        TypeError: A value cannot be represented as canonical JSON.
+        ValueError: The value contains nonfinite numbers or cycles.
+    """
     return hashlib.sha256(_canonical_json(value)).hexdigest()
 
 
 def file_sha256(path: Path) -> str:
+    """Hash a retained local file without loading it into one buffer.
+
+    Args:
+        path: Path of the retained local file.
+
+    Returns:
+        Lowercase SHA-256 hex digest of its exact bytes.
+
+    Raises:
+        OSError: The file cannot be opened or read.
+    """
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
@@ -175,6 +203,14 @@ def _load_symbol(connection: sqlite3.Connection, symbol: str) -> SecondFlowSerie
 
 
 def stream_sha256(series: SecondFlowSeries) -> str:
+    """Hash the frozen one-second market observation stream.
+
+    Args:
+        series: Retained typed market series with aligned numerical columns.
+
+    Returns:
+        Lowercase SHA-256 digest of the frozen stream format.
+    """
     digest = hashlib.sha256()
     digest.update(STREAM_SCHEMA.encode("ascii"))
     digest.update(series.symbol.encode("ascii"))
@@ -276,6 +312,20 @@ def _raw_trade_evidence(
 def load_verified_second_flow(
     database: Path,
 ) -> tuple[dict[str, SecondFlowSeries], dict[str, object]]:
+    """Load and verify the fixed one-second research source in read-only mode.
+
+    Args:
+        database: Local SQLite path containing the frozen source population.
+
+    Returns:
+        Per-symbol one-second series and exact row, raw-trade, archive and source
+        certificate evidence.
+
+    Raises:
+        ValueError: Source population, stream or archive identity fails
+            verification.
+        OSError: Local source cannot be accessed.
+    """
     series_by_symbol: dict[str, SecondFlowSeries] = {}
     symbol_evidence: list[dict[str, object]] = []
     with _connect_read_only(database) as connection:
@@ -333,6 +383,15 @@ def load_verified_second_flow(
 def validate_source_certificate(
     certificate: Mapping[str, object], current: Mapping[str, object]
 ) -> None:
+    """Verify the retained certificate against the current source evidence.
+
+    Args:
+        certificate: Previously retained source certificate mapping.
+        current: Current independently reconstructed evidence for the same source.
+
+    Raises:
+        ValueError: Schema, canonical digest or source evidence differs.
+    """
     claimed = str(certificate.get("certificate_sha256") or "")
     canonical = dict(certificate)
     canonical.pop("certificate_sha256", None)

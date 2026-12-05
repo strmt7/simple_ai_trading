@@ -10400,3 +10400,23 @@ All 32 changed executable application lines had coverage, and all
 | Source distribution | `eb909d1ef1a80b77675a9fe3fc163b291f58c8db323dd96fe3778464858ba83b` |
 | Wheel built from source distribution | `d065a586d12b7e975909792352eeaf4274bc11c8cef5706d61f58f53d15dd7e0` |
 | Exact prefix reuse and local cost comparison | `d6fb7986d8646ef857737394bfe5a893b79428df67d7c771501b3a2ae9622438` |
+
+## Document exact cash and second-level source interfaces
+
+Document eleven named public interfaces in funding settlement, stateful cash labels and second flow evidence without executable AST changes. The maintained contract covers 329 interfaces in 44 modules.
+
+The prior source failed 3 of 4 selected regressions. Source passed
+all 163 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 163 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `54f990f88acc6c658d772d85a928c30fc08f4c7549ccb14633d7c2dc62bb7400` |
+| Locked base JUnit | `15403a369f2dfbbd4068ac371f3c866a2340ca594b67795429ddcf583ad0ad32` |
+| Installed base wheel JUnit | `b23300305ae1d16fa911ee8fcc81d7342356b1d38140d04301ba72f1a45744a1` |
+| Prior-source regression JUnit | `b97e028b7b6387af9ba9a0e157c230d4f25e84a23ae4f57ae50b021094e2a174` |
+| Source distribution | `a1e41b347e57666759ec5a83d1b445c4a18ecb6754a6059b15126d8685e8387b` |
+| Wheel built from source distribution | `682037d8c14316741697e3cc726e0123dea1cbbeb71708f3d474d235c147d746` |

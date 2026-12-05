@@ -667,3 +667,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Reuse immutable exact funding payment prefixes.** A lazy per-series, per-side payment and event-count prefix eliminates duplicate reconstruction while keeping returned arrays independent. Replacement series get independent caches. Interleaved synthetic benchmark of 512 supplied events and 2048 holding rows per side: exact digest bcc89e2bb2c77939459f0df5bd32b76d75de11bc5d763076d2eaa2a0c4a96f19; prior median 10.155 ms and peak 254,840 bytes, warm 0.769 ms and 169,488 bytes, cold including series construction 10.451 ms and 214,438 bytes. Retained prefixes occupy 36,928 bytes per side. The cold measurement includes construction and is not a like-for-like prior cold comparison.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-immutable-exact-funding-payment-prefixes)
+
+**Document exact cash and second-level source interfaces.** Document eleven named public interfaces in funding settlement, stateful cash labels and second flow evidence without executable AST changes. The maintained contract covers 329 interfaces in 44 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-exact-cash-and-second-level-source-interfaces)
