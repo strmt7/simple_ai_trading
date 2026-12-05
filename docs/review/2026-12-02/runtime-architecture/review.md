@@ -9980,3 +9980,23 @@ All 84 changed executable application lines had coverage, and all
 | Source distribution | `4f4f3eaee73b3dc2021ca0a2ead76e4e8d033e764f43c962e8db46704ccb937f` |
 | Wheel built from source distribution | `b1e7d520db5103132e6651e8a1ee5341f8a0ac99839380b2f490eaef8646596c` |
 | Bounded scan cost comparison | `6a9f56c5747505544552502c9af72e6c3ae06e19808d94b50b07692541f26bb1` |
+
+## Document the minute mixture research analysis interfaces
+
+Document six additional temporal mixture analysis interfaces with named inputs, source identities, outputs and applicable errors; the executable AST is unchanged. The maintained contract now covers 267 interfaces in 33 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 43 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 33 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+636 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c0a64f40b5c043a91caaad09eeb9afea60a17946a92346c2cf69f958fe4f34bd` |
+| Locked base JUnit | `8cc719ffd8c7cb72ba519c195dad9cb286810f64afc1b0759a798f8c098f4eca` |
+| Installed base wheel JUnit | `d499a27d7b177e95356591a8343054e7fe5c93561b0f06dd42dd4ab0001ad248` |
+| Prior-source regression JUnit | `dfc06ea8f16d1973812e4ebde82b3b727cddd05a521a28edcad84f629a488919` |
+| Source distribution | `1e4660257fa92129f214d1a6bd4dffd0afc0bccb8856d8dd758d2c279744bf2d` |
+| Wheel built from source distribution | `81651b5b1533da8a58cde033ec2b37f48d724f4c4ea039b0bb5f75ff0c4abfbf` |

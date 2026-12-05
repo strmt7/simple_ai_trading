@@ -49,6 +49,11 @@ class MinuteMixtureTrade:
     realized_signed_target_bps: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the frozen hypothetical event selection.
+
+        Returns:
+            Native mapping of the event identity, forecast and signed outcome.
+        """
         return asdict(self)
 
 
@@ -339,6 +344,20 @@ def candidate_diagnostics(
     dataset: MinuteTemporalDataset,
     bundle: MixtureForecastBundle,
 ) -> dict[str, object]:
+    """Measure the retained conditional mixture forecast on viability rows.
+
+    Args:
+        dataset: Temporal source grid containing signed outcomes and role masks.
+        bundle: Candidate forecasts, exact source indexes, member and scaling
+            evidence.
+
+    Returns:
+        Distribution, decision-class, symbol, monthly, calibration and member
+        stability diagnostics with gate results.
+
+    Raises:
+        ValueError: The bundle contains no viability rows or invalid dimensions.
+    """
     indices = bundle.global_indices
     local_evaluation = dataset.role_masks["viability"][indices]
     if not np.any(local_evaluation):
@@ -654,6 +673,18 @@ def mixture_ablation_gate(
     control: Mapping[str, object],
     mixture: Mapping[str, object],
 ) -> dict[str, object]:
+    """Compare the mixture against the single-component control.
+
+    Args:
+        control: Control diagnostics with density and action losses.
+        mixture: Mixture diagnostics and evidence of effective component support.
+
+    Returns:
+        Frozen ablation pass status, reasons and comparative loss measures.
+
+    Raises:
+        ValueError: Required diagnostic sequences are invalid.
+    """
     control_horizons = control["horizons"]
     mixture_horizons = mixture["horizons"]
     control_actions = control["actions"]
@@ -709,6 +740,16 @@ def select_fixed_policy_trades(
     dataset: MinuteTemporalDataset,
     bundle: MixtureForecastBundle,
 ) -> tuple[MinuteMixtureTrade, ...]:
+    """Select frozen nonoverlapping hypothetical events.
+
+    Args:
+        dataset: Source temporal grid with viability rows and retained outcomes.
+        bundle: Member forecasts and normalized target scaling evidence.
+
+    Returns:
+        Ordered eligible events selected by worst member net forecast, probability
+        threshold and frozen tie rules.
+    """
     local_evaluation = dataset.role_masks["viability"][bundle.global_indices]
     global_indices = bundle.global_indices[local_evaluation]
     weights = bundle.seed_weights[:, local_evaluation]
@@ -846,6 +887,22 @@ def replay_fixed_trades(
     scenario: str,
     execution_charge_bps: float,
 ) -> MinuteReplayResult:
+    """Replay a fixed hypothetical event set under one cost scenario.
+
+    Args:
+        dataset: Source time grid with viability roles and signed outcomes.
+        trades: Ordered fixed event selections for the candidate.
+        candidate_id: Candidate identity required for each event.
+        scenario: Prespecified base or stress replay.
+        execution_charge_bps: Simulated per-event execution charge in basis points.
+
+    Returns:
+        Research replay metrics, per-event outcomes, monthly results and daily
+        equity, without placing orders.
+
+    Raises:
+        RuntimeError: Event ownership, target, overlap or replay identity fails.
+    """
     evaluation_indices = np.flatnonzero(dataset.role_masks["viability"])
     start_ms = int(dataset.timestamps_ms[evaluation_indices[0]])
     step_ms = DECISION_INTERVAL_MINUTES * MINUTE_MS
@@ -1040,6 +1097,17 @@ def economic_gate(
     *,
     quality_passed: bool,
 ) -> dict[str, object]:
+    """Apply the prespecified research-only economic gate.
+
+    Args:
+        base: Fixed base-cost replay result.
+        stress: Matching stress-cost replay with bootstrap metrics.
+        quality_passed: Result of the distribution and action quality gates.
+
+    Returns:
+        Gate status and reasons with selection contamination retained and promotion
+        denied.
+    """
     reasons: list[str] = []
     stress_bootstrap = stress.metrics["bootstrap_mean_five_minute_portfolio_bps"]
     if (

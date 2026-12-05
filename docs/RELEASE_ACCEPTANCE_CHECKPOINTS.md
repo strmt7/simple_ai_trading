@@ -613,3 +613,6 @@ maintained public function checks and exact non-docstring AST parity.
 
 **Qualify temporal scalers at the training and prediction boundaries.** Require actual real unmasked temporal arrays, exact dimensions, finite positive fitted scaling vectors, actual aligned nonempty boolean training masks, and finite representable float32 outputs. Preserve ordinary arithmetic and clipping, and keep training fit restricted to training rows. The bounded finite scan of a synthetic 32768-by-3-by-71 float32 feature grid reduced traced peak temporary allocation from 6,988,754 to 67,234 bytes; interleaved median runtime increased from 1.553 to 1.806 ms. This isolates the scan, not end-to-end training.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#qualify-temporal-scalers-at-the-training-and-prediction-boundaries)
+
+**Document the minute mixture research analysis interfaces.** Document six additional temporal mixture analysis interfaces with named inputs, source identities, outputs and applicable errors; the executable AST is unchanged. The maintained contract now covers 267 interfaces in 33 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-the-minute-mixture-research-analysis-interfaces)
