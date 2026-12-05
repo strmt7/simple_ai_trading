@@ -28,6 +28,7 @@ from .microstructure_action_features import (
     build_action_conditional_features,
     mirror_microstructure_direction,
 )
+from .microstructure_architecture import _exact_index_clock_vector, _gross_real_vector
 from .microstructure_barriers import (
     ADAPTIVE_BARRIER_TARGET_MODE,
     AdaptiveBarrierSpec,
@@ -200,32 +201,7 @@ class SharedActionPredictionBatch:
     side_consensus: np.ndarray
 
     def __post_init__(self) -> None:
-        endpoints = np.asarray(self.endpoint_indexes, dtype=np.int64)
-        rows = len(endpoints)
-        numeric = (
-            self.long_mean_bps,
-            self.short_mean_bps,
-            self.long_profitable_probability,
-            self.short_profitable_probability,
-            self.long_lower_bps,
-            self.short_lower_bps,
-            self.long_upper_bps,
-            self.short_upper_bps,
-            self.signed_advantage_bps,
-        )
-        sides = (self.action_preference_side, self.advantage_preference_side)
-        if (
-            rows <= 0
-            or endpoints.ndim != 1
-            or np.any(np.diff(endpoints) <= 0)
-            or any(np.asarray(value).shape != (rows,) for value in numeric)
-            or any(not np.all(np.isfinite(value)) for value in numeric)
-            or any(np.asarray(value).shape != (rows,) for value in sides)
-            or any(not set(np.unique(value)).issubset({-1, 0, 1}) for value in sides)
-            or np.asarray(self.side_consensus).shape != (rows,)
-            or np.asarray(self.side_consensus).dtype != np.bool_
-        ):
-            raise ValueError("shared-action prediction batch is invalid")
+        _validate_shared_prediction(self)
 
     @property
     def rows(self) -> int:
@@ -235,6 +211,70 @@ class SharedActionPredictionBatch:
             Number of source events represented by the prediction batch.
         """
         return len(self.endpoint_indexes)
+
+
+def _shared_preference_sides(
+    long_values: np.ndarray, short_values: np.ndarray, advantage: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    action_side = (long_values > short_values).astype(np.int8) - (
+        long_values < short_values
+    ).astype(np.int8)
+    advantage_side = np.sign(advantage).astype(np.int8)
+    consensus = (action_side != 0) & (action_side == advantage_side)
+    return action_side, advantage_side, consensus
+
+
+def _validate_shared_prediction(member: SharedActionPredictionBatch) -> None:
+    label = "shared-action prediction batch is invalid"
+    endpoints = _exact_index_clock_vector(member.endpoint_indexes, label)
+    values = tuple(
+        _gross_real_vector(value, label)
+        for value in (
+            member.long_mean_bps,
+            member.short_mean_bps,
+            member.long_profitable_probability,
+            member.short_profitable_probability,
+            member.long_lower_bps,
+            member.short_lower_bps,
+            member.long_upper_bps,
+            member.short_upper_bps,
+            member.signed_advantage_bps,
+        )
+    )
+    if (
+        not endpoints.size
+        or np.any(endpoints[1:] <= endpoints[:-1])
+        or any(value.shape != endpoints.shape for value in values)
+        or any(
+            np.any((probability < 0.0) | (probability > 1.0))
+            for probability in values[2:4]
+        )
+        or np.any(values[4] > values[6])
+        or np.any(values[5] > values[7])
+    ):
+        raise ValueError(label)
+    sides = (member.action_preference_side, member.advantage_preference_side)
+    if any(
+        not isinstance(side, np.ndarray)
+        or side.dtype.kind not in "iu"
+        or side.shape != endpoints.shape
+        or np.any(~np.isin(side, (-1, 0, 1)))
+        for side in sides
+    ) or (
+        not isinstance(member.side_consensus, np.ndarray)
+        or member.side_consensus.dtype.kind != "b"
+        or member.side_consensus.shape != endpoints.shape
+    ):
+        raise ValueError(label)
+    action_side, advantage_side, consensus = _shared_preference_sides(
+        values[0], values[1], values[8]
+    )
+    if (
+        not np.array_equal(action_side, sides[0])
+        or not np.array_equal(advantage_side, sides[1])
+        or not np.array_equal(consensus, member.side_consensus)
+    ):
+        raise ValueError(label)
 
 
 @dataclass(frozen=True)
@@ -1011,9 +1051,9 @@ def predict_shared_action_lightgbm_model(
     probability = probability.reshape(len(selected), 2)
     lower = lower.reshape(len(selected), 2)
     upper = upper.reshape(len(selected), 2)
-    action_side = np.sign(expected[:, 0] - expected[:, 1]).astype(np.int8)
-    advantage_side = np.sign(signed_advantage).astype(np.int8)
-    consensus = (action_side != 0) & (action_side == advantage_side)
+    action_side, advantage_side, consensus = _shared_preference_sides(
+        expected[:, 0], expected[:, 1], signed_advantage
+    )
     return SharedActionPredictionBatch(
         endpoint_indexes=selected,
         long_mean_bps=expected[:, 0],
@@ -1051,7 +1091,11 @@ def ensemble_shared_action_predictions(
     values = tuple(members)
     if len(values) < 2:
         raise ValueError("shared-action ensemble requires at least two members")
-    endpoints = np.asarray(values[0].endpoint_indexes, dtype=np.int64)
+    for value in values:
+        _validate_shared_prediction(value)
+    endpoints = _exact_index_clock_vector(
+        values[0].endpoint_indexes, "shared-action ensemble endpoint identities differ"
+    )
     if any(
         not np.array_equal(endpoints, value.endpoint_indexes)
         for value in values[1:]

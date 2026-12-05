@@ -588,6 +588,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Admit exact action feature matrices.** Action-side feature construction admits actual unmasked finite real matrices with ordered feature identities and representable float32 values. A reusable immutable signed column index and shared mirror helper avoid repeated schema work without changing the feature schema hash. On synthetic 32-row inputs median runtime fell from 0.169 to 0.048 ms; the 10,000-row result was noisier and slightly slower (6.843 to 7.420 ms), with similar peak memory. Both output digests matched.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-action-feature-matrices)
 
+**Bind exact shared action prediction evidence.** Shared action predictions admit exact endpoint identity, finite real vectors, probabilities in [0,1], ordered quantiles, integer sides and boolean consensus. Recompute side agreement using comparisons rather than potentially overflowing subtraction. Ensemble construction rechecks mutable member arrays. The source qualification includes an actual CPU LightGBM predictor.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-exact-shared-action-prediction-evidence)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

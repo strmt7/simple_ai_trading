@@ -8891,3 +8891,27 @@ All 20 changed executable application lines had coverage, and all
 | Source distribution | `ad9a5527b8514c2e3420c8b74c8ed77d5dd5beb5f198d71da6b28b7f9b4de92f` |
 | Wheel built from source distribution | `172001f9f04bb2b4411cf9c817d348d7b512853e3bd0579d31810317053bf25e` |
 | Exact result and local cost comparison | `d42ad0b4737daa053fc092c6624d6f8311acf36f0fdd46c188657fbeb984f763` |
+
+## Bind exact shared action prediction evidence
+
+Shared action predictions admit exact endpoint identity, finite real vectors,
+probabilities in [0,1], ordered quantiles, integer sides and boolean consensus.
+Recompute side agreement using comparisons rather than potentially overflowing
+subtraction. Ensemble construction rechecks mutable member arrays. The source
+qualification includes an actual CPU LightGBM predictor.
+
+The prior source failed 16 of 23 selected regressions. Source passed
+all 194 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 193 supported cases without failures, skips or errors.
+All 23 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f90213ad53275835274bf51ea5624b5159a3d3da60b44c2248fb4ce795f1521f` |
+| Locked base JUnit | `fd01064e57325c86abaa650e2dbc523b6f72615da4654e25406f89d8419070d4` |
+| Installed base wheel JUnit | `d6a31a51d9222ee78f7dc93f3ca2f843346ff38b563e92bd8c2a3f118fa2f98b` |
+| Prior-source regression JUnit | `d12b2ad8b39ebcb745f0a312b8f9fd37d96f7aa5d9876e25ef93eafbcc98c241` |
+| Source distribution | `6d9b1b8fa55c4634fc064db68c3efa2b002720a5c43175e1d82e402635cf06e5` |
+| Wheel built from source distribution | `34f140d06b9e21d45061dead41e0451dd2993fd5f7d30d5508231c1c4a73a28d` |
