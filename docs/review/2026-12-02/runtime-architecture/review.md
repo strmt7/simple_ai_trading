@@ -10620,3 +10620,24 @@ All 6 changed executable application lines had coverage, and all
 | Source distribution | `2f7d897854dc65e672b2eddea346d045623da76c5f3a11f11427bce2387eea8f` |
 | Wheel built from source distribution | `741c8f871d46b87005e54f7980c639537aed861c0d47f3ceaf12c430369fda00` |
 | Exact ordinary synthetic schedule parity | `b3ee9ba97628eac8795649fa6fae3811cf8d603553f763af3b32a952e2c28f51` |
+
+## Share exact chronological source grids across stateful models
+
+Share time-major integer clock, registered symbol and exact cadence admission across inventory and distributional source consumers; validate actual feature and target axes and unique native names. Preserve the original distributional clock dtype in its digest and correct time-major terminology in the legacy hourly source docs. Three synthetic clock-dtype dataset digests and one exact fixed-base replay digest match the predecessor.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 208 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 195 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f8466d843a7832c1c90dc1182e83efe673272e790d6dfb1091403b578fe4a2cd` |
+| Locked base JUnit | `a3eb77108e3c44ce940a84188c3aae5e9484f6e9d530f3d5d5c7228956ca1fb1` |
+| Installed base wheel JUnit | `55642d0f2a8853646bb8f1096a4184a11c116f974f21af114722ed96708c14cc` |
+| Prior-source regression JUnit | `e0f38456d129504fbd40dc533f5da49472c9f00cdb5771bc42f73229d6dfc7f9` |
+| Source distribution | `901c1fcc09497d29084107fe3baf2fad3930b4d45db7e97e83fb8c4fa3a63bbe` |
+| Wheel built from source distribution | `99ad2b74364cb06a114076927adf1b9bc9df09d70007fd2b0cf9336725109156` |
+| Exact ordinary source and inventory parity | `038bd12ac73f41697b0fde26ad90de1a47b1d451812671ee33c1682af1c62078` |

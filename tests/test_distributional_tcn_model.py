@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import numpy as np
@@ -74,8 +75,7 @@ def test_compounded_forward_returns_reject_invalid_wealth_path() -> None:
         compounded_forward_returns(hourly, horizons=(1,))
 
 
-def test_stateful_source_is_reshaped_without_symbol_or_time_drift() -> None:
-    hours = 30
+def _stateful_source(hours=30) -> StatefulHourlyDataset:
     times = _timestamp_ms("2024-10-01T00:00:00") + np.arange(
         hours, dtype=np.int64
     ) * 3_600_000
@@ -96,10 +96,20 @@ def test_stateful_source_is_reshaped_without_symbol_or_time_drift() -> None:
         source_evidence=None,  # type: ignore[arg-type]
         dataset_sha256="b" * 64,
     )
+    return source
+
+
+def test_stateful_source_is_reshaped_without_symbol_or_time_drift() -> None:
+    source = _stateful_source()
     dataset = build_distributional_dataset(source)
-    assert dataset.features.shape == (hours, len(SYMBOLS), 71)
-    assert np.array_equal(dataset.features.reshape(features.shape), features)
-    assert np.array_equal(dataset.hourly_return_bps.ravel(), target)
+    assert dataset.features.shape == (30, len(SYMBOLS), 71)
+    assert np.array_equal(
+        dataset.features.reshape(source.baseline_features.shape),
+        source.baseline_features,
+    )
+    assert np.array_equal(
+        dataset.hourly_return_bps.ravel(), source.signed_pre_transition_utility_bps
+    )
     assert len(dataset.dataset_sha256) == 64
 
 
@@ -275,3 +285,42 @@ def test_target_scaler_rejects_wrong_axes() -> None:
         scaler.normalize(np.zeros((10, 3)))
     with pytest.raises(ValueError, match="denormalization dimensions"):
         scaler.denormalize(np.zeros((10, len(QUANTILES), len(HORIZONS))))
+
+
+def test_distributional_source_requires_actual_complete_native_grid():
+    source = _stateful_source()
+    for changed in (
+        {"decision_time_ms": source.decision_time_ms.astype(np.float64)},
+        {"decision_time_ms": source.decision_time_ms.tolist()},
+        {"symbol_index": np.ma.array(source.symbol_index, mask=True)},
+        {"symbol_index": source.symbol_index.astype(bool)},
+        {"baseline_features": np.ma.array(source.baseline_features, mask=True)},
+        {
+            "signed_pre_transition_utility_bps": source.signed_pre_transition_utility_bps[
+                :, None
+            ]
+        },
+        {"feature_names": ("duplicated",) * 71},
+        {"feature_names": tuple(range(71))},
+        {"feature_names": source.feature_names[:-1]},
+        {"decision_time_ms": source.decision_time_ms[:-1]},
+        {
+            "decision_time_ms": source.decision_time_ms
+            + (2**63 - 1 - int(source.decision_time_ms[-1]))
+        },
+        {"baseline_features": np.full(source.baseline_features.shape, 1e100)},
+    ):
+        with pytest.raises(ValueError):
+            build_distributional_dataset(replace(source, **changed))
+    with pytest.raises(ValueError):
+        build_distributional_dataset(object())
+    with pytest.raises(ValueError):
+        build_distributional_dataset(_stateful_source(hours=1))
+    native_clock = replace(
+        source, decision_time_ms=source.decision_time_ms.astype(np.uint64)
+    )
+    result = build_distributional_dataset(native_clock)
+    assert result.timestamps_ms.dtype == np.uint64
+    assert np.array_equal(
+        result.timestamps_ms, source.decision_time_ms[:: len(SYMBOLS)]
+    )

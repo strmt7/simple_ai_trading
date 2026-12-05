@@ -158,7 +158,7 @@ class StatefulHourlyDataset:
 
     @property
     def rows(self) -> int:
-        """Count the retained symbol-major hourly rows.
+        """Count the retained chronological hourly rows.
 
         Returns:
             The number of baseline feature rows.
@@ -370,7 +370,7 @@ def build_stateful_hourly_dataset(
             mapping.
 
     Returns:
-        Symbol-major baseline and augmented hourly features, signed utility,
+        Time-major baseline and augmented hourly features, signed utility,
         funding and source identity.
 
     Raises:

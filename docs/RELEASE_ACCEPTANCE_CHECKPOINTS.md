@@ -700,3 +700,6 @@ each candidate publication.
 
 **Require exact native stateful position policy inputs.** Admit actual unmasked real forecast grids with exactly representable float64 values and finite native costs, modes and holding parameters. Reject nonpositive underflowed or overflowing transition hurdles before decisions. Twelve ordinary synthetic policy populations preserve exact schedule arrays, reasons and durations with digest 9828312b98015f695bdf5b1fef860d83b0fb654198681e1ecf4965a621e5536d.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-native-stateful-position-policy-inputs)
+
+**Share exact chronological source grids across stateful models.** Share time-major integer clock, registered symbol and exact cadence admission across inventory and distributional source consumers; validate actual feature and target axes and unique native names. Preserve the original distributional clock dtype in its digest and correct time-major terminology in the legacy hourly source docs. Three synthetic clock-dtype dataset digests and one exact fixed-base replay digest match the predecessor.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-exact-chronological-source-grids-across-stateful-models)

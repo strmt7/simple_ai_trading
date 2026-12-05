@@ -190,6 +190,36 @@ def _symbol_major_millisecond_grid(
     return timestamps_ms
 
 
+def _time_major_millisecond_grid(
+    clocks: np.ndarray,
+    symbols: np.ndarray,
+    *,
+    rows: int,
+    symbol_count: int,
+    step_ms: int,
+    label: str,
+) -> np.ndarray:
+    """Admit a complete chronological symbol grid at its exact integer cadence."""
+    times = _millisecond_vector(clocks, label)
+    symbol_ids = _millisecond_vector(symbols, label)
+    if (
+        rows <= 0
+        or rows % symbol_count
+        or times.shape != (rows,)
+        or symbol_ids.shape != (rows,)
+    ):
+        raise ValueError(label)
+    time_grid = times.reshape(-1, symbol_count)
+    symbol_grid = symbol_ids.reshape(-1, symbol_count)
+    if (
+        not np.all(time_grid == time_grid[:, :1])
+        or not np.all(symbol_grid == np.arange(symbol_count))
+        or np.any(np.diff(time_grid[:, 0]) != step_ms)
+    ):
+        raise ValueError(label)
+    return time_grid[:, 0]
+
+
 def _real_numeric_array(value: np.ndarray, ndim: int, label: str) -> np.ndarray:
     if (
         not isinstance(value, np.ndarray)

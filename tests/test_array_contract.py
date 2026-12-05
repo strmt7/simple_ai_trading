@@ -115,3 +115,27 @@ def test_multiple_array_identity_preserves_frozen_headers_and_order() -> None:
     for bad in ("single", {1, 2}, [1], ["é"]):
         with pytest.raises(ValueError, match="collection names"):
             _array_collection_sha256(*arrays, names=bad)
+
+
+def test_time_major_millisecond_grid_requires_exact_order_and_symbols():
+    from simple_ai_trading.array_contract import _time_major_millisecond_grid
+
+    clocks = np.array([100, 100, 105, 105, 110, 110], dtype=np.uint64)
+    symbols = np.array([0, 1] * 3, dtype=np.int8)
+    kwargs = dict(rows=6, symbol_count=2, step_ms=5, label="invalid grid")
+    result = _time_major_millisecond_grid(clocks, symbols, **kwargs)
+    np.testing.assert_array_equal(result, [100, 105, 110])
+    assert result.dtype == np.int64
+    for clock, symbol, changes in (
+        (clocks, symbols, {"rows": 0}),
+        (clocks, symbols, {"rows": 5}),
+        (clocks[:-1], symbols, {}),
+        (clocks, symbols[:-1], {}),
+        (clocks.astype(float), symbols, {}),
+        (clocks, np.ma.array(symbols, mask=True), {}),
+        (np.array([100, 101, 105, 105, 110, 110]), symbols, {}),
+        (clocks, symbols[::-1], {}),
+        (clocks + np.array([0, 0, 1, 1, 1, 1], dtype=np.uint64), symbols, {}),
+    ):
+        with pytest.raises(ValueError, match="invalid grid"):
+            _time_major_millisecond_grid(clock, symbol, **{**kwargs, **changes})

@@ -13,6 +13,7 @@ from .array_contract import (
     _exact_float64_vector,
     _millisecond_vector,
     _real_numeric_array,
+    _time_major_millisecond_grid,
 )
 from .json_contract import canonical_json_sha256
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS, MinuteSeries
@@ -146,14 +147,14 @@ def replay_stateful_fixed_base_cash(
     indexes = np.flatnonzero(_combined_evaluation_mask(dataset))
     if not indexes.size or indexes.size % len(SYMBOLS):
         raise ValueError("stateful inventory evaluation groups are incomplete")
-    times = decisions[indexes].reshape(-1, len(SYMBOLS))
-    symbol_grid = symbols[indexes].reshape(-1, len(SYMBOLS))
-    if (
-        not np.all(times == times[:, :1])
-        or not np.all(symbol_grid == np.arange(len(SYMBOLS)))
-        or np.any(np.diff(times[:, 0]) != HORIZON_MINUTES * MINUTE_MS)
-    ):
-        raise ValueError("stateful inventory grid is unordered, gapped or misbound")
+    times = _time_major_millisecond_grid(
+        decisions[indexes],
+        symbols[indexes],
+        rows=indexes.size,
+        symbol_count=len(SYMBOLS),
+        step_ms=HORIZON_MINUTES * MINUTE_MS,
+        label="stateful inventory grid is unordered, gapped or misbound",
+    )
     forecast_grid = _exact_float64_vector(forecasts[indexes], label).reshape(
         -1, len(SYMBOLS)
     )
@@ -169,7 +170,7 @@ def replay_stateful_fixed_base_cash(
         cost_filter_multiplier=COST_FILTER_LAMBDA,
     )
     boundaries = np.append(
-        times[:, 0] + MINUTE_MS, times[-1, 0] + (HORIZON_MINUTES + 1) * MINUTE_MS
+        times + MINUTE_MS, times[-1] + (HORIZON_MINUTES + 1) * MINUTE_MS
     )
     clocks = tuple(int(time) for time in boundaries)
     positions = tuple(tuple(int(value) for value in row) for row in schedule.positions)
@@ -227,7 +228,7 @@ def replay_stateful_fixed_base_cash(
     }
     digest = canonical_json_sha256(binding)
     return StatefulInventoryReplay(
-        decision_time_ms=tuple(int(time) for time in times[:, 0]),
+        decision_time_ms=tuple(int(time) for time in times),
         positions=positions,
         symbol_ledgers=tuple(ledgers),
         initial_quote_capital=initial_quote_capital,

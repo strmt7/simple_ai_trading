@@ -17,6 +17,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .array_contract import _array_collection_sha256 as _array_identity
+from .array_contract import _real_numeric_array, _time_major_millisecond_grid
 from .compute import require_backend, resolve_backend, torch_device_for_backend
 from .cross_asset_cost_data import MINUTE_MS, SYMBOLS
 from .stateful_turnover_model import StatefulHourlyDataset
@@ -326,26 +327,44 @@ def build_distributional_dataset(
             numerical values are invalid.
     """
 
-    symbol_count = len(SYMBOLS)
-    if source.rows % symbol_count or source.baseline_features.shape[1] != 71:
-        raise ValueError("Round 44 source rows or feature count are invalid")
-    timestamps = source.decision_time_ms.reshape(-1, symbol_count)
-    symbols = source.symbol_index.reshape(-1, symbol_count)
-    if not np.all(timestamps == timestamps[:, :1]) or not np.array_equal(
-        symbols,
-        np.tile(np.arange(symbol_count, dtype=np.int8), (symbols.shape[0], 1)),
+    label = "Round 44 source is not a complete chronological symbol grid"
+    if not isinstance(source, StatefulHourlyDataset):
+        raise ValueError(label)
+    baseline = _real_numeric_array(source.baseline_features, 2, label)
+    targets = _real_numeric_array(source.signed_pre_transition_utility_bps, 1, label)
+    rows, feature_count = baseline.shape
+    if (
+        feature_count != 71
+        or targets.shape != (rows,)
+        or type(source.feature_names) is not tuple
+        or len(source.feature_names) != feature_count
+        or any(
+            type(name) is not str or not name or not name.isascii()
+            for name in source.feature_names
+        )
+        or len(set(source.feature_names)) != feature_count
     ):
-        raise ValueError("Round 44 source is not a complete chronological symbol grid")
-    decision_times = timestamps[:, 0].copy()
-    if decision_times.size < 2 or not np.all(np.diff(decision_times) == 3_600_000):
-        raise ValueError("Round 44 source does not have a contiguous hourly grid")
-    features = source.baseline_features.reshape(
-        -1, symbol_count, source.baseline_features.shape[1]
-    ).astype(np.float32, copy=True)
-    hourly = source.signed_pre_transition_utility_bps.reshape(-1, symbol_count).astype(
-        np.float32,
-        copy=True,
+        raise ValueError("Round 44 source rows or feature count are invalid")
+    symbol_count = len(SYMBOLS)
+    clock = _time_major_millisecond_grid(
+        source.decision_time_ms,
+        source.symbol_index,
+        rows=rows,
+        symbol_count=symbol_count,
+        step_ms=3_600_000,
+        label=label,
     )
+    if clock.size < 2 or np.any(clock >= 2**63 - (max(HORIZONS) * 60 + 1) * MINUTE_MS):
+        raise ValueError("Round 44 source does not have a contiguous hourly grid")
+    # Retain the original validated integer dtype in the frozen source digest.
+    decision_times = (
+        np.asarray(source.decision_time_ms).reshape(-1, symbol_count)[:, 0].copy()
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        features = baseline.reshape(-1, symbol_count, feature_count).astype(
+            np.float32, copy=True
+        )
+        hourly = targets.reshape(-1, symbol_count).astype(np.float32, copy=True)
     if not np.isfinite(features).all() or not np.isfinite(hourly).all():
         raise ValueError("Round 44 source matrix contains nonfinite values")
     forward = compounded_forward_returns(hourly)
