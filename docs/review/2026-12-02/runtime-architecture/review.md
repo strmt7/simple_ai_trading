@@ -7310,3 +7310,28 @@ semantic review.
 | --- | --- |
 | Syntax and source manifest receipt | `0378b50de75239088fcc9b6b5be0f592235f2b2021a1fd4d8115aa3b7be40534` |
 | Named public function documentation inventory | `c0a67f8f5ad471378c7c2c46e280f8a4f38b40ae226eb122a578f8e78d200e2f` |
+
+## Qualify exact terminal holdout identities before storage
+
+Reservation requires an actual selected native symbol, nonnegative
+signed 64-bit epoch-day integers whose millisecond boundaries are
+representable, and actual SHA-256 text. Finalization requires the
+original typed candidate and protocol identities, the completed or
+failed status and a correctly typed error. Valid string aliases retain
+their existing normalization and overlapping or consumed reservations
+remain rejected.
+
+Only disposable databases were used. The prior source failed 25 of 43
+selected regression cases. Source, locked Python 3.11 and installed
+Python 3.14 each passed all 182 cases without skips, failures or errors.
+All 21 changed executable application lines had coverage and all 636
+source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2fa7c5933f78c7710ddab7c7a544ac434de3a8f6f5f84b8ca12dc777fb279ef1` |
+| Locked JUnit | `9e1bb69d3ad04991131523f8a3e7e93e3ace4ca12e63e1bc7e95e47537170b55` |
+| Installed wheel JUnit | `331c3cc8448003aadeffd966389d62e2bc467cb34f9104a478cc26e6f017447f` |
+| Prior-source regression JUnit | `803d7cd98344c6a8c5056377a0ad7a600bbb6518c7895a82d4d52a3fb4152135` |
+| Source distribution | `978b48cfc84bcb1fbde0f97dbac28d18bde48b8635f12fc17dd58f17f16bd2b0` |
+| Wheel built from source distribution | `8a395bb6eae81d62a77318a2cfd88a96f8332adf17552a5bb0112fc2e646f169` |

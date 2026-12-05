@@ -24,6 +24,7 @@ from urllib3.util.retry import Retry
 
 from .assets import is_supported_major_symbol, normalize_symbol
 from .binance_archive import archive_file_url
+from .microstructure_validation import nonnegative_native_integer
 
 
 TICK_WAREHOUSE_SCHEMA_VERSION = "binance-usdm-tick-v6"
@@ -106,6 +107,16 @@ class TickArchiveIngestResult:
             digests, native clocks, row diagnostics and error detail.
         """
         return asdict(self)
+
+
+def _terminal_digest(value: object, field: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(char not in "0123456789abcdefABCDEF" for char in value)
+    ):
+        raise ValueError(f"terminal holdout {field} is not a SHA-256 digest")
+    return value.lower()
 
 
 def _sha256_file(path: Path) -> str:
@@ -3430,24 +3441,28 @@ class MicrostructureWarehouse:
                 reserved or consumed population.
         """
 
-        normalized = normalize_symbol(symbol)
+        normalized = normalize_symbol(symbol, default="")
         if not is_supported_major_symbol(normalized):
-            raise ValueError(f"unsupported terminal holdout symbol: {normalized}")
-        first_day = int(first_utc_day)
-        last_day = int(last_utc_day)
-        if first_day < 0 or first_day > last_day:
+            raise ValueError("unsupported terminal holdout symbol")
+        first_day = nonnegative_native_integer(first_utc_day, "first_utc_day")
+        last_day = nonnegative_native_integer(last_utc_day, "last_utc_day")
+        if first_day > last_day or last_day > ((1 << 63) - 1) // _DAY_MS:
             raise ValueError("terminal holdout UTC-day range is invalid")
         digests = {
-            "candidate_sha256": str(candidate_sha256).lower(),
-            "source_manifest_fingerprint": str(source_manifest_fingerprint).lower(),
-            "source_feature_build_id": str(source_feature_build_id).lower(),
-            "prequential_report_sha256": str(prequential_report_sha256).lower(),
+            field: _terminal_digest(value, field)
+            for field, value in (
+                ("candidate_sha256", candidate_sha256),
+                ("source_manifest_fingerprint", source_manifest_fingerprint),
+                ("source_feature_build_id", source_feature_build_id),
+                ("prequential_report_sha256", prequential_report_sha256),
+            )
         }
-        for label, digest in digests.items():
-            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-                raise ValueError(f"terminal holdout {label} is not a SHA-256 digest")
-        feature_contract = str(feature_version).strip()
-        model_contract = str(model_schema_version).strip()
+        if not isinstance(feature_version, str) or not isinstance(
+            model_schema_version, str
+        ):
+            raise ValueError("terminal holdout model contracts must be text")
+        feature_contract = feature_version.strip()
+        model_contract = model_schema_version.strip()
         if not feature_contract or not model_contract:
             raise ValueError("terminal holdout model contracts cannot be empty")
         now_ms = int(time.time() * 1000)
@@ -3540,13 +3555,15 @@ class MicrostructureWarehouse:
             ValueError: The reservation or result is invalid, missing or
                 already finalized.
         """
-        reservation = str(reservation_id).lower()
-        if len(reservation) != 64 or any(char not in "0123456789abcdef" for char in reservation):
-            raise ValueError("terminal holdout reservation_id is invalid")
-        result = str(result_status).strip().lower()
+        reservation = _terminal_digest(reservation_id, "reservation_id")
+        if not isinstance(result_status, str):
+            raise ValueError("terminal holdout result_status must be text")
+        result = result_status.strip().lower()
         if result not in {"accepted", "validated", "rejected", "evaluation_error"}:
             raise ValueError("terminal holdout result_status is invalid")
-        detail = str(error).strip()[:2_000]
+        if not isinstance(error, str):
+            raise ValueError("terminal holdout error detail must be text")
+        detail = error.strip()[:2_000]
         status = "failed" if result == "evaluation_error" else "complete"
         completed_at_ms = int(time.time() * 1000)
         lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")

@@ -1142,3 +1142,136 @@ def test_terminal_holdout_reservation_blocks_all_overlapping_reuse(tmp_path) -> 
             )
     finally:
         warehouse.close()
+
+
+def _terminal_reservation_parameters() -> dict[str, object]:
+    return {
+        "symbol": "BTCUSDT",
+        "first_utc_day": 100,
+        "last_utc_day": 110,
+        "candidate_sha256": "a" * 64,
+        "source_manifest_fingerprint": "b" * 64,
+        "source_feature_build_id": "c" * 64,
+        "feature_version": "l1-tape-causal-v6",
+        "model_schema_version": "microstructure-action-value-v15",
+        "prequential_report_sha256": "d" * 64,
+    }
+
+
+@pytest.mark.parametrize("field", ["first_utc_day", "last_utc_day"])
+@pytest.mark.parametrize("value", [True, 100.0, 100.5, "100", -1, 1 << 63])
+def test_terminal_holdout_does_not_coerce_native_day_identity(
+    tmp_path, monkeypatch, field, value
+):
+    path = tmp_path / "ticks.duckdb"
+    warehouse = MicrostructureWarehouse(path)
+    monkeypatch.setattr(
+        warehouse,
+        "connect",
+        lambda: pytest.fail("invalid reservation opened a warehouse"),
+    )
+    with pytest.raises(ValueError, match=field):
+        warehouse.reserve_terminal_holdout(
+            **{**_terminal_reservation_parameters(), field: value}
+        )
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "candidate_sha256",
+        "source_manifest_fingerprint",
+        "source_feature_build_id",
+        "prequential_report_sha256",
+    ],
+)
+@pytest.mark.parametrize("value", [int("1" * 64), None, "z" * 64, "abc"])
+def test_terminal_holdout_requires_actual_digest_text(
+    tmp_path, monkeypatch, field, value
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid digest opened a warehouse")
+    )
+    with pytest.raises(ValueError, match=field):
+        warehouse.reserve_terminal_holdout(
+            **{**_terminal_reservation_parameters(), field: value}
+        )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("symbol", None),
+        ("symbol", ""),
+        ("symbol", "?"),
+        ("feature_version", 1),
+        ("feature_version", ""),
+        ("model_schema_version", None),
+        ("last_utc_day", ((1 << 63) - 1) // 86_400_000 + 1),
+        ("last_utc_day", 99),
+    ],
+)
+def test_terminal_holdout_rejects_invalid_scope_before_storage(
+    tmp_path, monkeypatch, field, value
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid scope opened a warehouse")
+    )
+    with pytest.raises(ValueError):
+        warehouse.reserve_terminal_holdout(
+            **{**_terminal_reservation_parameters(), field: value}
+        )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("reservation_id", int("1" * 64)),
+        ("reservation_id", None),
+        ("result_status", True),
+        ("result_status", "unknown"),
+        ("error", None),
+        ("error", 1),
+    ],
+)
+def test_terminal_holdout_finalization_requires_actual_retained_identity(
+    tmp_path, monkeypatch, field, value
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "ticks.duckdb")
+    monkeypatch.setattr(
+        warehouse,
+        "connect",
+        lambda: pytest.fail("invalid finalization opened a warehouse"),
+    )
+    options = {"reservation_id": "a" * 64, "result_status": "accepted", "error": ""}
+    options[field] = value
+    with pytest.raises(ValueError, match=field if field != "error" else "error detail"):
+        warehouse.finalize_terminal_holdout(**options)
+
+
+def test_terminal_holdout_retains_valid_alias_and_normalized_text(tmp_path):
+    with MicrostructureWarehouse(
+        tmp_path / "ticks.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        parameters = _terminal_reservation_parameters()
+        parameters.update(
+            symbol="btc/usdt",
+            candidate_sha256="A" * 64,
+            feature_version=" l1-tape-causal-v6 ",
+            first_utc_day=0,
+        )
+        reservation = warehouse.reserve_terminal_holdout(**parameters)
+        assert reservation["symbol"] == "BTCUSDT"
+        assert reservation["candidate_sha256"] == "a" * 64
+        assert reservation["first_utc_day"] == 0
+        finalized = warehouse.finalize_terminal_holdout(
+            reservation["reservation_id"].upper(),
+            result_status=" ACCEPTED ",
+            error=" diagnostic ",
+        )
+        assert finalized["result_status"] == "accepted"
+        assert finalized["error"] == "diagnostic"
+        assert finalized["reservation_id"] == reservation["reservation_id"]

@@ -673,6 +673,11 @@ ordered rows used by cache loading. Do not return a successful existing
 key for an incomplete or contradictory retained population, and never
 replace its evidence implicitly.
 
+Terminal holdout reservations and finalizations require the selected
+native symbol, actual SHA-256 text, exact representable epoch-day
+identities and typed lifecycle outcomes. An invalid reservation or
+outcome cannot alter the retained holdout ledger.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

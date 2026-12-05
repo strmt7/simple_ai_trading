@@ -308,6 +308,12 @@ reviewed modules and compare stripped ASTs before treating a contract
 pass as documentation-only.
 [Warehouse contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-warehouse-and-availability-public-contracts)
 
+Terminal holdout reservations admit only the selected native symbol,
+exact representable UTC epoch days and actual SHA-256 identities.
+Repeat malformed reservations and finalization metadata against a
+disposable warehouse, preserving overlap and lifecycle behavior.
+[Terminal identity verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-terminal-holdout-identities-before-storage)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
