@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import numpy as np
+import pytest
 
 from simple_ai_trading.ai_trade_veto import _decision, _failed_decision
 from simple_ai_trading.cross_asset_cost_data import (
@@ -15,7 +16,11 @@ from simple_ai_trading.cross_asset_cost_data import (
     SourceEvidence,
     build_cross_asset_dataset,
 )
-from simple_ai_trading.cross_asset_cost_model import replay_nonoverlapping
+from simple_ai_trading.cross_asset_cost_model import (
+    _rankdata,
+    prediction_metrics,
+    replay_nonoverlapping,
+)
 
 
 def _minute_panel(rows: int = 46_000) -> tuple[dict[str, MinuteSeries], SourceEvidence]:
@@ -76,6 +81,48 @@ def _minute_panel(rows: int = 46_000) -> tuple[dict[str, MinuteSeries], SourceEv
         selection_confirmation_or_terminal_rows_read=False,
     )
     return panel, evidence
+
+
+@pytest.mark.parametrize(
+    ("actual", "prediction"),
+    [
+        (np.ones((2, 1)), np.ones(2)),
+        (np.ones(3), np.ones(1)),
+        (np.array([True]), np.array([1.0])),
+        (np.ma.array([1.0], mask=True), np.array([1.0])),
+        (np.array([2**53 + 1], dtype=np.int64), np.array([1.0])),
+    ],
+)
+def test_prediction_metrics_rejects_unaligned_or_coercive_vectors(
+    actual, prediction
+) -> None:
+    with pytest.raises(ValueError, match="prediction metric inputs"):
+        prediction_metrics(actual, prediction)
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ([], []),
+        ([4.0, 2.0, 3.0], [2.0, 0.0, 1.0]),
+        ([3.0, 1.0, 3.0, 2.0, 1.0], [3.5, 0.5, 3.5, 2.0, 0.5]),
+        ([2.0, 2.0, 2.0], [1.0, 1.0, 1.0]),
+    ],
+)
+def test_cross_asset_average_ranks_preserve_exact_ties(values, expected) -> None:
+    np.testing.assert_array_equal(_rankdata(np.asarray(values)), expected)
+
+
+def test_prediction_metrics_preserves_nonfinite_population_accounting() -> None:
+    result = prediction_metrics(
+        np.array([1.0, np.nan, 3.0, 4.0]),
+        np.array([1.0, 2.0, np.inf, 4.0]),
+    )
+    assert result.rows == 2
+    assert result.nonfinite_predictions == 1
+    assert result.mae_bps == 0.0
+    assert result.spearman_information_coefficient == 1.0
+    assert prediction_metrics(np.array([np.nan]), np.array([np.inf])).rows == 0
 
 
 def test_cross_asset_features_are_causal_and_targets_use_delayed_entry() -> None:

@@ -11472,3 +11472,24 @@ All 7 changed executable application lines had coverage, and all
 | Source distribution | `232502a77d5bc6b4cb837d1d546212d471530c3440963d28609ef748dca04b32` |
 | Wheel built from source distribution | `369e4140cde3003e9061b3efa39c681e39106cfafc16aa4da8a87661dd98a4aa` |
 | Synthetic replay and exact evaluation digest timing | `cfa130d38f5812f068cd45838e0c39d7c112be8f71ae4f540bf29abeb7496f25` |
+
+## Vectorize exact cross asset ranks and admit aligned prediction metrics
+
+Admit aligned native real prediction and observed vectors and exact finite float64 conversion, retaining explicit nonfinite prediction counts. Replace per-row Python ranking with stable zero-based average tie ranks. The ordinary synthetic metric digest cbcb9c8ed72379cf5abe7c5727250e575bdf7f1fbc620e63dbab4cc31b578526 is unchanged. Six interleaved synthetic software-only samples on 500,000 values retain exact unique ranks ba641f4a6cfd2184185ec5431467bc1a324cfab56faa60e405b05e02622aa763 (median 2713.811 to 67.856 ms; peak 12,001,112 to 16,501,255 bytes) and tied ranks 71b0cb4593894ab8b25bf996f0b63a607a9c231182666dea60fd343dd7cb5631 (median 934.457 to 59.544 ms; peak 12,001,096 to 16,533,943 bytes). The temporary-memory tradeoff is explicit.
+
+The prior source failed 5 of 10 selected regressions. Source passed
+all 131 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 118 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5971372eca026d1ed5b89ee4df23535ca99534748bf5038627c3775d0ec53436` |
+| Locked base JUnit | `16fc38cab310bdc1cfdbefc59ee6a21efa94eb240c5a8e476fd0cd3d5e609c97` |
+| Installed base wheel JUnit | `39db90cc35b137f4332d38c9e72bf0a2ed19f2b4eb99bdfd72603816a756c2e9` |
+| Prior-source regression JUnit | `b0ade5e0fb68c62f26846883e30ce52a97e0dd4bd31b98641bb872ccdf5ac748` |
+| Source distribution | `bc28188b242e75caf9aa5c0c629f4b25f34a6f81b3b8de5cfeaee9ac0487594e` |
+| Wheel built from source distribution | `e6aa5a472597839852d168119c9aec53ff6bf5ab7a0ed9f0e2033d09018abfe4` |
+| Synthetic rank and metric parity timing and memory | `86982d29d8add915fe327a7952c01a8a1eed8e941e80142c7986afef42f93ea0` |

@@ -992,6 +992,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse tape depth replay predictions and stream evaluation fingerprints.** Reuse the admitted calibration direction prediction instead of executing it twice; select only the retained row and feature axes, and serialize the replayed signal policy once. Stream contiguous evaluation fingerprint bytes without a full payload copy. The synthetic replay digest f3a159e5a479f9be446516570c9a30ae6d663662518e7c5803494d7d9e007f47 is unchanged. On one million generated rows, exact fingerprint f61c6902cdcfa7ee78f2636defbf7c718092fa87e7212dcd2e3cc2b186e5e4ae retains six interleaved software-only samples: median 42.089 to 41.032 ms, traced peak 8,000,993 to 3,359 bytes. The test verifies one calibration and one evaluation direction inference.
 
+**Vectorize exact cross asset ranks and admit aligned prediction metrics.** Admit aligned native real prediction and observed vectors and exact finite float64 conversion, retaining explicit nonfinite prediction counts. Replace per-row Python ranking with stable zero-based average tie ranks. The ordinary synthetic metric digest cbcb9c8ed72379cf5abe7c5727250e575bdf7f1fbc620e63dbab4cc31b578526 is unchanged. Six interleaved synthetic software-only samples on 500,000 values retain exact unique ranks ba641f4a6cfd2184185ec5431467bc1a324cfab56faa60e405b05e02622aa763 (median 2713.811 to 67.856 ms; peak 12,001,112 to 16,501,255 bytes) and tied ranks 71b0cb4593894ab8b25bf996f0b63a607a9c231182666dea60fd343dd7cb5631 (median 934.457 to 59.544 ms; peak 12,001,096 to 16,533,943 bytes). The temporary-memory tradeoff is explicit.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

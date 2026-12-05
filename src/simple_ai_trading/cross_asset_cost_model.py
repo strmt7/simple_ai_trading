@@ -19,6 +19,7 @@ from .cross_asset_cost_data import (
     SYMBOLS,
     role_by_name,
 )
+from .array_contract import _exact_float64_vector, _real_numeric_array
 from .lightgbm_backend import lightgbm_backend_parameters
 
 
@@ -180,16 +181,28 @@ def _file_sha256(path: Path) -> str:
 
 
 def _rankdata(values: np.ndarray) -> np.ndarray:
+    """Return stable zero-based average ranks for equal-value groups.
+
+    Args:
+        values: One-dimensional numerical values to rank.
+
+    Returns:
+        Float64 ranks in original input order, with exact average tie ranks.
+    """
     order = np.argsort(values, kind="mergesort")
     sorted_values = values[order]
     ranks = np.empty(values.size, dtype=np.float64)
-    start = 0
-    while start < values.size:
-        end = start + 1
-        while end < values.size and sorted_values[end] == sorted_values[start]:
-            end += 1
-        ranks[order[start:end]] = (start + end - 1) / 2.0
-        start = end
+    if not values.size:
+        return ranks
+    boundaries = sorted_values[1:] != sorted_values[:-1]
+    if np.all(boundaries):
+        ranks[order] = np.arange(values.size, dtype=np.float64)
+        return ranks
+    starts = np.concatenate(([0], np.flatnonzero(boundaries) + 1))
+    ends = np.empty_like(starts)
+    ends[:-1] = starts[1:]
+    ends[-1] = values.size
+    ranks[order] = np.repeat((starts + ends - 1) / 2.0, ends - starts)
     return ranks
 
 
@@ -216,11 +229,21 @@ def prediction_metrics(actual: np.ndarray, prediction: np.ndarray) -> Prediction
 
     Returns:
         Predictive diagnostics, finite row count and nonfinite prediction count.
+
+    Raises:
+        ValueError: Inputs are not aligned native vectors or finite values cannot
+            be represented exactly in float64.
     """
-    finite = np.isfinite(actual) & np.isfinite(prediction)
-    nonfinite = int(np.count_nonzero(~np.isfinite(prediction)))
-    actual_finite = actual[finite].astype(np.float64, copy=False)
-    prediction_finite = prediction[finite].astype(np.float64, copy=False)
+    message = "cross-asset prediction metric inputs are invalid"
+    actual = _real_numeric_array(actual, 1, message)
+    prediction = _real_numeric_array(prediction, 1, message)
+    if actual.shape != prediction.shape:
+        raise ValueError(message)
+    prediction_finite_mask = np.isfinite(prediction)
+    finite = np.isfinite(actual) & prediction_finite_mask
+    nonfinite = int(np.count_nonzero(~prediction_finite_mask))
+    actual_finite = _exact_float64_vector(actual[finite], message)
+    prediction_finite = _exact_float64_vector(prediction[finite], message)
     if actual_finite.size == 0:
         return PredictionMetrics(
             rows=0,

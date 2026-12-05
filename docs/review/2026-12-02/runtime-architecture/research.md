@@ -1022,3 +1022,15 @@ even when tree and prediction identities are unchanged.
 [LightGBM parameter reference](https://github.com/lightgbm-org/LightGBM/blob/439e6e9a1cdd034eb3fe07ad1c9730e648725e5b/docs/Parameters.rst)
 · [Python process CPU count](https://docs.python.org/3/library/os.html#os.process_cpu_count)
 · [Linux cgroup v2 CPU interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files)
+
+## Stable average ranks and explicit real vectors, reviewed 2026-12-05
+
+NumPy documents stable argsort as preserving the original order of equal
+values. The retained association metric uses zero-based average ranks,
+not ordinal ranks or a change to the selected population. Group equal
+sorted values and scatter their exact midpoint rank back to source
+order. Admit aligned native finite values without lossy float64
+conversion, while retaining the previous explicit nonfinite prediction
+count. The synthetic timing records the temporary-memory tradeoff.
+
+[NumPy argsort](https://numpy.org/doc/stable/reference/generated/numpy.argsort.html)
