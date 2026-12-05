@@ -49,7 +49,12 @@ ProgressCallback = Callable[[str, int, int | None], None]
 
 
 def create_archive_http_session() -> requests.Session:
-    """Create one retry-enabled session for a bounded archive-ingestion run."""
+    """Create one retry-enabled session for a bounded archive-ingestion run.
+
+    Returns:
+        Caller-owned HTTP session with the configured retry and connection
+        pool policy; creation itself makes no archive request.
+    """
 
     retry = Retry(
         total=5,
@@ -94,6 +99,12 @@ class TickArchiveIngestResult:
     error: str = ""
 
     def asdict(self) -> dict[str, object]:
+        """Serialize one retained tick archive ingestion receipt.
+
+        Returns:
+            Fresh mapping of archive identity, status, byte counts, source
+            digests, native clocks, row diagnostics and error detail.
+        """
         return asdict(self)
 
 
@@ -188,6 +199,19 @@ def _normalize_tick_request(symbol: str, data_type: str, period: str) -> tuple[s
 
 
 def official_tick_archive_url(*, symbol: str, data_type: str, period: str) -> str:
+    """Construct the canonical official USD-M daily tick archive identity.
+
+    Args:
+        symbol: Selected supported native futures symbol.
+        data_type: Supported book ticker, raw trades or sampled-depth product.
+        period: UTC calendar day in YYYY-MM-DD format.
+
+    Returns:
+        Canonical HTTPS archive URL for the selected product and day.
+
+    Raises:
+        ValueError: The symbol, data product or period is invalid.
+    """
     symbol, data_type, period = _normalize_tick_request(symbol, data_type, period)
     return archive_file_url(
         symbol=symbol,
@@ -467,6 +491,16 @@ class MicrostructureWarehouse:
         self._reconciled = False
 
     def connect(self) -> duckdb.DuckDBPyConnection:
+        """Open or reuse the warehouse's owned DuckDB connection.
+
+        Returns:
+            Configured UTC connection using the selected storage and read-only
+            policy. A writable first open initializes the required schema.
+
+        Raises:
+            FileNotFoundError: The requested read-only database does not exist.
+            duckdb.Error: Database opening or connection configuration fails.
+        """
         if self._conn is None:
             if self.read_only:
                 if not self.path.is_file():
@@ -483,6 +517,11 @@ class MicrostructureWarehouse:
         return self._conn
 
     def close(self) -> None:
+        """Close the owned warehouse connection if it is open.
+
+        A subsequent call to connect opens a new connection under the
+        same configured storage and read-only policy.
+        """
         if self._conn is not None:
             self._conn.close()
             self._conn = None
@@ -909,7 +948,14 @@ class MicrostructureWarehouse:
             )
 
     def reconcile_orphan_rows(self) -> dict[str, int]:
-        """Audit and remove rows that cannot be traced to an archive manifest."""
+        """Audit and remove rows that cannot be traced to an archive manifest.
+
+        Returns:
+            Counts of removed rows by affected raw or derived table.
+
+        The audit receipts and row removals are committed together; this
+        explicitly changes the writable warehouse, not original archive bytes.
+        """
 
         conn = self.connect()
         tables = (
@@ -1288,7 +1334,17 @@ class MicrostructureWarehouse:
         data_type: str,
         items: Sequence[object],
     ) -> dict[str, TickArchiveIngestResult]:
-        """Return physically intact archives whose official S3 object is unchanged."""
+        """Return physically intact archives whose official S3 object is unchanged.
+
+        Args:
+            symbol: Selected supported futures symbol.
+            data_type: Selected official tick archive product.
+            items: Observed listing items and archive/checksum version metadata.
+
+        Returns:
+            Mapping from reusable UTC period to verified existing ingestion receipt.
+            Unqualified or changed listing objects are not returned.
+        """
 
         normalized_symbol, normalized_type, _ = _normalize_tick_request(
             symbol,
@@ -1457,7 +1513,23 @@ class MicrostructureWarehouse:
         scope_start_period: str | None = None,
         scope_end_period: str | None = None,
     ) -> dict[str, object]:
-        """Persist an immutable snapshot of the official daily archive listing."""
+        """Persist an immutable snapshot of the official daily archive listing.
+
+        Args:
+            symbol: Selected supported futures symbol.
+            data_type: Selected official tick archive product.
+            items: Observed daily objects and their archive/checksum metadata.
+            full_history: Whether the listing represents the complete history.
+            scope_start_period: Optional first requested UTC calendar day.
+            scope_end_period: Optional last requested UTC calendar day.
+
+        Returns:
+            Snapshot identity, listing digest, selected scope and item counts.
+
+        Raises:
+            ValueError: The listing, requested scope or existing immutable
+                snapshot differs from its evidence contract.
+        """
 
         normalized_symbol, normalized_type, _ = _normalize_tick_request(
             symbol,
@@ -1695,7 +1767,26 @@ class MicrostructureWarehouse:
         require_full_history_inventory: bool = True,
         allow_official_gap_data_types: Sequence[str] = (),
     ) -> dict[str, object]:
-        """Prove official-listing, checksum, partition, and time-range completeness."""
+        """Prove official-listing, checksum, partition, and time-range completeness.
+
+        Args:
+            symbol: Selected supported futures symbol.
+            required_data_types: Required official archive products.
+            required_start_ms: Optional inclusive first requested UTC millisecond.
+            required_end_ms: Optional inclusive final requested UTC millisecond.
+                Supply both bounds or neither.
+            require_full_history_inventory: Whether the official listing must
+                cover complete history rather than only the requested scope.
+            allow_official_gap_data_types: Required products for which an
+                independently recorded official absence may be admitted.
+
+        Returns:
+            Certificate status, selected coverage, physical evidence, reasons
+            and canonical certificate digest; failure returns its reasons.
+
+        Raises:
+            ValueError: Product selection or requested interval is invalid.
+        """
 
         normalized = normalize_symbol(symbol)
         if not is_supported_major_symbol(normalized):
@@ -2162,6 +2253,19 @@ class MicrostructureWarehouse:
         }
 
     def require_corpus_certificate(self, symbol: str, **kwargs: object) -> dict[str, object]:
+        """Require a passing physical corpus certificate.
+
+        Args:
+            symbol: Selected supported futures symbol.
+            **kwargs: Certificate scope and inventory options accepted by
+                corpus_certificate.
+
+        Returns:
+            Passing certificate with retained coverage and digest evidence.
+
+        Raises:
+            ValueError: The requested corpus does not pass certification.
+        """
         evidence = self.corpus_certificate(symbol, **kwargs)
         if evidence["status"] != "pass":
             detail = "; ".join(str(value) for value in evidence["reasons"][:8])
@@ -2188,6 +2292,34 @@ class MicrostructureWarehouse:
         progress: ProgressCallback | None = None,
         session: requests.Session | None = None,
     ) -> TickArchiveIngestResult:
+        """Verify and ingest one selected official daily tick archive.
+
+        Args:
+            symbol: Selected supported native futures symbol.
+            data_type: Supported official tick archive product.
+            period: UTC calendar day in YYYY-MM-DD format.
+            url: Optional exact official archive URL; otherwise derive it.
+            expected_bytes: Expected compressed archive size, or zero when absent.
+            official_last_modified: Observed archive object modification clock.
+            official_etag: Observed archive object version identity.
+            checksum_object_size_bytes: Observed checksum object length in bytes.
+            checksum_last_modified: Observed checksum object modification clock.
+            checksum_etag: Observed checksum object version identity.
+            timeout_seconds: Request timeout in seconds.
+            max_download_bytes: Maximum compressed download size in bytes.
+            max_uncompressed_bytes: Maximum accepted extracted CSV size in bytes.
+            retain_archive: Whether to keep the verified local compressed archive.
+            progress: Optional callback of stage, observed count and total count.
+            session: Optional caller-owned HTTP session; otherwise own one.
+
+        Returns:
+            Verified ingestion or reusable archive receipt, with physical row
+            counts and source digests.
+
+        Raises:
+            ValueError: Official scope, object metadata, checksum, archive
+                format or retained evidence fails qualification.
+        """
         symbol, data_type, period = _normalize_tick_request(symbol, data_type, period)
         source_url = url or official_tick_archive_url(
             symbol=symbol,
@@ -2638,7 +2770,17 @@ class MicrostructureWarehouse:
         *,
         progress: ProgressCallback | None = None,
     ) -> dict[str, dict[str, int]]:
-        """Materialize missing execution states under the warehouse writer lock."""
+        """Materialize missing execution states under the warehouse writer lock.
+
+        Args:
+            progress: Optional stage, observed count and total count callback.
+
+        Returns:
+            Mapping from affected archive identity to newly materialized
+            one-second path and 100-millisecond quote row counts.
+
+        This writes missing derived rows, retaining existing archive identities.
+        """
 
         lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")
         with _exclusive_operation_lock(lock_path):
@@ -2851,7 +2993,19 @@ class MicrostructureWarehouse:
         *,
         progress: ProgressCallback | None = None,
     ) -> dict[str, object]:
-        """Atomically rebuild availability-time feature bars across archive boundaries."""
+        """Atomically rebuild availability-time feature bars across archive boundaries.
+
+        Args:
+            symbol: Selected supported native futures symbol.
+            progress: Optional stage, observed count and total count callback.
+
+        Returns:
+            Current completed build evidence bound to its retained source
+            manifests and availability-time feature population.
+
+        Raises:
+            ValueError: Source or derived evidence cannot qualify the build.
+        """
 
         normalized = normalize_symbol(symbol)
         if not is_supported_major_symbol(normalized):
@@ -3152,7 +3306,17 @@ class MicrostructureWarehouse:
         return self.require_causal_feature_bars(symbol)
 
     def require_causal_feature_bars(self, symbol: str) -> dict[str, object]:
-        """Return verified provenance or reject absent, stale, or partial feature bars."""
+        """Return verified provenance or reject absent, stale, or partial feature bars.
+
+        Args:
+            symbol: Selected native futures symbol.
+
+        Returns:
+            Verified current causal build receipt and manifest identity.
+
+        Raises:
+            ValueError: The build is unavailable, stale or physically incomplete.
+        """
 
         normalized = normalize_symbol(symbol)
         snapshot = self._book_ticker_source_snapshot(normalized)
@@ -3212,6 +3376,15 @@ class MicrostructureWarehouse:
         return output
 
     def causal_feature_evidence(self, symbol: str) -> dict[str, object]:
+        """Inspect the selected causal feature build without substituting older evidence.
+
+        Args:
+            symbol: Selected native futures symbol.
+
+        Returns:
+            Verified current build receipt or explicit missing-or-stale status
+            with its qualification reason.
+        """
         normalized = normalize_symbol(symbol)
         try:
             return self.require_causal_feature_bars(normalized)
@@ -3236,7 +3409,26 @@ class MicrostructureWarehouse:
         model_schema_version: str,
         prequential_report_sha256: str,
     ) -> dict[str, object]:
-        """Irreversibly reserve a non-overlapping terminal market period once."""
+        """Irreversibly reserve a non-overlapping terminal market period once.
+
+        Args:
+            symbol: Selected supported native futures symbol.
+            first_utc_day: Inclusive first UTC epoch-day index.
+            last_utc_day: Inclusive last UTC epoch-day index.
+            candidate_sha256: Selected candidate payload digest.
+            source_manifest_fingerprint: Selected source manifest digest.
+            source_feature_build_id: Selected causal feature build digest.
+            feature_version: Selected feature contract identifier.
+            model_schema_version: Selected model schema identifier.
+            prequential_report_sha256: Qualified preceding evaluation report digest.
+
+        Returns:
+            Durable reservation identity, selected day bounds and reservation clock.
+
+        Raises:
+            ValueError: The selection is invalid or overlaps a previously
+                reserved or consumed population.
+        """
 
         normalized = normalize_symbol(symbol)
         if not is_supported_major_symbol(normalized):
@@ -3334,6 +3526,20 @@ class MicrostructureWarehouse:
         result_status: str,
         error: str = "",
     ) -> dict[str, object]:
+        """Finalize one previously reserved terminal period without releasing it.
+
+        Args:
+            reservation_id: Exact existing terminal reservation digest.
+            result_status: Accepted, validated, rejected or evaluation_error.
+            error: Optional bounded diagnostic detail for the retained result.
+
+        Returns:
+            Final reservation status, result and completion clock.
+
+        Raises:
+            ValueError: The reservation or result is invalid, missing or
+                already finalized.
+        """
         reservation = str(reservation_id).lower()
         if len(reservation) != 64 or any(char not in "0123456789abcdef" for char in reservation):
             raise ValueError("terminal holdout reservation_id is invalid")
@@ -3617,6 +3823,17 @@ class MicrostructureWarehouse:
         )
 
     def evidence(self, symbol: str) -> dict[str, object]:
+        """Summarize current retained archive and causal feature evidence.
+
+        Args:
+            symbol: Selected native futures symbol.
+
+        Returns:
+            Warehouse and engine identity, selected product row and archive
+            counts, exchange-clock span, checksum status and causal build evidence.
+
+        This summary is not a substitute for physical corpus certification.
+        """
         symbol = normalize_symbol(symbol)
         rows = self.connect().execute(
             """

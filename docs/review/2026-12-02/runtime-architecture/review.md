@@ -7269,3 +7269,44 @@ modules matched between the wheel and source distribution.
 | Source distribution | `b4131b462f1749d25c9cdbaea4af2fcce82e9e591b25fbcc9cf3d85897270482` |
 | Wheel built from source distribution | `43fbdd23437fe374de37a0bd84e7b5f36dee12e0d8161825fccdf98b6f8515ca` |
 | Prior-source regression JUnit | `4064930df29487ec681506fad866b4b0a2afcf4f7c78f467ec5ba148128d67ac` |
+
+## Complete the warehouse and availability public contracts
+
+Eighteen warehouse functions and the snapshot availability function now
+describe every named argument, return value and meaningful failure
+condition. Warehouse scope distinguishes archive periods, causal corpus
+certification, disposable holdout reservations, completed outcomes and
+the operator-visible readback. Snapshot availability documents physical
+receipt rounding, not an assertion of independent clock accuracy.
+
+The maintained static contract check now covers ten modules (69 public
+functions and methods in the reviewed scope). The prior source failed
+both new module checks; source, locked Python 3.11 and installed Python
+3.14 each passed all 136 selected cases. The normalized application AST
+with only docstrings removed is identical for both modules, and all 636
+application modules matched between the source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `38a4b6e9372e0c7ef004072c4b1389a6257c6e36406dc5a13ee51f3e52203351` |
+| Locked JUnit | `ac13afb6a7f1fd6e70155b02fbeb14e98cdb5f22d8aaf4d1037bbd1b8edee2f4` |
+| Installed wheel JUnit | `ef1189879ead4703611a03afadbbf02aad20932fb471105ee7c8b0eaf006b8bf` |
+| Prior-source regression JUnit | `3290610d1f5e06c0560b45a4ea9ea4602d40b433b0c1236d399c04b7f32ae74e` |
+| Source distribution | `67068f57112c0c20fd6fa1bbd49e055fee6d3e206c3993858862813166a6aef8` |
+| Wheel built from source distribution | `7c09f8c7f57cd6068d081a3b103e206fae54db7c8b1fa36029ab79fbb497781b` |
+| Non-docstring AST equivalence | `39a3801a1aa5413b36d91e6d435c58006e6b557d5590342528b9ca6a68c52a11` |
+
+The exact preceding `ca0b1946` static inventory covered 2,257
+tracked Python files and 1,111,121 lines, with no compilation failure
+on Python 3.11.18. Its 636 application modules contain 2,544 direct
+local dependency edges with no unresolved local import or cycle.
+Of 5,076 named public function candidates, 2,994 lack a docstring,
+2,662 lack the argument section and 3,883 lack the annotated-result
+section, before the current warehouse documentation change. This
+inventory is a remaining-work measure, not a claim of completed
+semantic review.
+
+| Static inventory | SHA-256 |
+| --- | --- |
+| Syntax and source manifest receipt | `0378b50de75239088fcc9b6b5be0f592235f2b2021a1fd4d8115aa3b7be40534` |
+| Named public function documentation inventory | `c0a67f8f5ad471378c7c2c46e280f8a4f38b40ae226eb122a578f8e78d200e2f` |

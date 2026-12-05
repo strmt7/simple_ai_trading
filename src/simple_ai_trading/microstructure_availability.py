@@ -14,7 +14,15 @@ class SnapshotAvailability:
 
     @property
     def decision_not_before_ms(self) -> int:
-        """Use the first whole millisecond strictly after the exchange-clock estimate."""
+        """Use the first whole millisecond strictly after the exchange-clock estimate.
+
+        Returns:
+            Positive causal decision boundary in UTC milliseconds derived from
+            the exact physical receipt and declared binary floating-point offset.
+
+        Raises:
+            ValueError: Receipt, offset or resulting decision boundary is invalid.
+        """
         if type(self.received_at_ns) is not int or self.received_at_ns <= 0:
             raise ValueError("snapshot receipt must be a positive native integer")
         offset = self.clock_offset_ms

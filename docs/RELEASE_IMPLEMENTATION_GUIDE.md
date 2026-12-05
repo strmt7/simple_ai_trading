@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `9ea4514d` passed 14,602 CPU cases with 80 skips, exactly eight original-input failures and zero errors. The handoff-size regression is resolved in this full checkpoint. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-routed-capture-and-shadow-clock-qualification) |
-| Hosted Linux | `6b36bf1c` passed 14,213 tests with 99 skips, the same eight original-input failures, zero errors and 41/41 changed executable lines covered. | Restore the exact historical inputs; do not remove the failed cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658769098) · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/artifacts/15932212216) |
+| Local Linux | `ca0b1946` passed 14,854 CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,030 paths. | Recover the four exact original source objects and the shared snapshot population. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-exact-dataset-and-cache-admission) |
+| Hosted Linux | `9ea4514d` passed 14,635 tests with 99 skips, the same eight original-input failures, zero errors and 20/20 changed executable lines covered. | Restore the exact historical inputs; do not remove the failed cases. [Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675429267) · [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/artifacts/15934372896) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
 | Native Windows | `9ea4514d` passed both the hosted native UI and recovery job and locked Python 3.14 wheel smoke. | Qualify the intended package versions on a physical desktop with assistive technology and multiple monitors. [Native settings verification](review/2026-12-02/runtime-architecture/review.md#reconcile-submitted-windows-settings-while-retaining-newer-edits) · [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675429341) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47520455842/job/145675428940) |
-| Static checks | Ruff, Vulture, Super Linter and both CodeQL lanes passed for `8213168d`. | Reconcile final scanner coverage, alert disposition and dependency availability. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=8213168d389b226add135f5c853301c666e8e2c3) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `ca0b1946`; the 2,257 tracked Python files compiled without errors. The local module dependency inventory found 636 modules, 2,544 direct local edges and no unresolved imports or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public contract documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=ca0b1946778e25bb9ed950510a4e85e636483f06) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -271,7 +271,7 @@ invalid symbol and cadence, boundary overflow, warmup reset and exact
 107-column parity before accepting a new live feature observation.
 [Closed-second verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-closed-second-evidence-before-causal-feature-warmup)
 
-The eight reviewed causal microstructure and cache modules have complete named public
+The initial eight causal microstructure and cache modules have complete named public
 argument and value-result documentation. Run the maintained AST contract
 test on source and installed packages; continue review by subsystem and
 compare non-docstring ASTs for documentation-only changes.
@@ -301,6 +301,12 @@ fingerprint before returning its existing key. Repeat the changed row,
 malformed manifest and incomplete population cases without replacing
 original evidence.
 [Cache readback verification](review/2026-12-02/runtime-architecture/review.md#reverify-cached-row-identity-on-an-idempotent-save)
+
+Warehouse and availability public interfaces now describe each named
+argument and result. Repeat the maintained contract check on the ten
+reviewed modules and compare stripped ASTs before treating a contract
+pass as documentation-only.
+[Warehouse contract verification](review/2026-12-02/runtime-architecture/review.md#complete-the-warehouse-and-availability-public-contracts)
 
 ## 1. Maintain useful feedback
 
