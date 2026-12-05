@@ -308,6 +308,65 @@ def test_paired_action_model_rolls_refits_and_reloads(tmp_path: Path) -> None:
     np.testing.assert_allclose(direct, restored, rtol=0.0, atol=1e-12)
 
 
+def _calibration_source() -> dict:
+    truth = _source_panel(120).target_bps.astype(np.float64)
+    point = np.broadcast_to(truth, (2, 3, *truth.shape)).copy()
+    return {
+        "treatment_id": "synthetic",
+        "point_predictions_bps": point,
+        "q20_predictions_bps": point - 1.0,
+        "truth_bps": truth,
+        "timestamp_mask": np.arange(120) < 100,
+        "timestamps_ms": np.arange(120, dtype=np.int64) * HOUR_MS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "transform"),
+    [
+        ("timestamp_mask", lambda x: x.astype(np.int8)),
+        ("timestamps_ms", lambda x: x.astype(np.float64) + 0.5),
+        ("truth_bps", lambda x: x.astype(bool)),
+        ("point_predictions_bps", lambda x: x.astype(str)),
+        ("q20_predictions_bps", lambda x: np.ma.array(x, mask=True)),
+        (
+            "point_predictions_bps",
+            lambda x: np.where(np.indices(x.shape)[1] == 0, np.inf, x),
+        ),
+        ("truth_bps", lambda x: np.full_like(x, np.inf)),
+        ("timestamp_mask", lambda x: np.arange(x.size) < 99),
+        ("point_predictions_bps", lambda x: x[:, :, :-1]),
+        ("treatment_id", lambda x: ""),
+        ("treatment_id", lambda x: 123),
+    ],
+)
+def test_paired_calibration_rejects_invalid_native_fit_inputs(field, transform) -> None:
+    kwargs = _calibration_source()
+    kwargs[field] = transform(kwargs[field])
+    with pytest.raises(ValueError, match="paired-action calibration"):
+        fit_paired_action_calibration(**kwargs)
+
+
+def test_paired_calibration_preserves_unselected_missing_predictions() -> None:
+    kwargs = _calibration_source()
+    expected = fit_paired_action_calibration(**kwargs)
+    kwargs["point_predictions_bps"][:, :, 100:] = np.nan
+    kwargs["q20_predictions_bps"][:, :, 100:] = np.nan
+    kwargs["truth_bps"][100:] = np.nan
+    assert fit_paired_action_calibration(**kwargs) == expected
+
+
+@pytest.mark.parametrize("value", [np.inf, np.nan])
+def test_paired_calibration_rejects_invalid_peer_before_median(value) -> None:
+    kwargs = _calibration_source()
+    calibration = fit_paired_action_calibration(**kwargs)
+    kwargs["point_predictions_bps"][0, 0, 0, 0, 0] = value
+    with pytest.raises(ValueError, match="paired-action calibration"):
+        apply_paired_action_calibration(
+            calibration, kwargs["point_predictions_bps"], kwargs["q20_predictions_bps"]
+        )
+
+
 def test_calibration_reloads_and_decisions_apply_all_gates(tmp_path: Path) -> None:
     rng = np.random.default_rng(5600)
     timestamps = 200

@@ -1608,37 +1608,37 @@ def fit_paired_action_calibration(
             differs.
     """
 
-    point = np.asarray(point_predictions_bps, dtype=np.float64)
-    quantile = np.asarray(q20_predictions_bps, dtype=np.float64)
-    truth = np.asarray(truth_bps, dtype=np.float64)
-    timestamps = np.asarray(timestamps_ms, dtype=np.int64)
-    mask = np.asarray(timestamp_mask, dtype=bool)
+    message = "paired-action calibration source shape is invalid"
+    point = _real_numeric_array(point_predictions_bps, 5, message)
+    quantile = _real_numeric_array(q20_predictions_bps, 5, message)
+    truth = _real_numeric_array(truth_bps, 3, message)
+    timestamps = _ordered_millisecond_clock(timestamps_ms, "paired-action calibration")
+    mask = _boolean_row_mask(timestamp_mask, truth.shape[0], message)
     expected = (len(VIEW_IDS), 3, *truth.shape)
     if (
         point.shape != expected
         or quantile.shape != expected
-        or truth.ndim != 3
-        or truth.shape[-1] != len(ACTION_NAMES)
+        or truth.shape[1:] != (len(SYMBOLS), len(ACTION_NAMES))
         or timestamps.shape != (truth.shape[0],)
-        or mask.shape != (truth.shape[0],)
         or np.count_nonzero(mask) < 100
+        or type(treatment_id) is not str
         or not treatment_id.strip()
     ):
-        raise ValueError("paired-action calibration source shape is invalid")
-    selected_truth = truth[mask].reshape(-1)
+        raise ValueError(message)
+    with np.errstate(over="ignore", invalid="ignore"):
+        selected_truth = np.asarray(truth[mask], dtype=np.float64).reshape(-1)
+    if not np.isfinite(selected_truth).all():
+        raise ValueError("paired-action calibration source is nonfinite")
     point_calibrations: list[IsotonicCalibration] = []
     quantile_calibrations: list[QuantileCalibration] = []
     for view_index in range(len(VIEW_IDS)):
-        point_median = np.median(point[view_index], axis=0)
-        q20_median = np.median(quantile[view_index], axis=0)
-        selected_point = point_median[mask].reshape(-1)
-        selected_q20 = q20_median[mask].reshape(-1)
-        if (
-            not np.isfinite(selected_point).all()
-            or not np.isfinite(selected_q20).all()
-            or not np.isfinite(selected_truth).all()
-        ):
+        with np.errstate(over="ignore", invalid="ignore"):
+            admitted_point = np.asarray(point[view_index][:, mask], dtype=np.float64)
+            admitted_q20 = np.asarray(quantile[view_index][:, mask], dtype=np.float64)
+        if not np.isfinite(admitted_point).all() or not np.isfinite(admitted_q20).all():
             raise ValueError("paired-action calibration source is nonfinite")
+        selected_point = np.median(admitted_point, axis=0).reshape(-1)
+        selected_q20 = np.median(admitted_q20, axis=0).reshape(-1)
         point_calibrations.append(
             fit_isotonic_calibration(selected_point, selected_truth)
         )
@@ -1686,15 +1686,22 @@ def apply_paired_action_calibration(
         ValueError: Calibration or prediction shape and values differ.
     """
     _validate_calibration(calibration)
-    point = np.asarray(point_predictions_bps, dtype=np.float64)
-    quantile = np.asarray(q20_predictions_bps, dtype=np.float64)
+    message = "paired-action calibration prediction shape is invalid"
+    with np.errstate(over="ignore", invalid="ignore"):
+        point = np.asarray(
+            _real_numeric_array(point_predictions_bps, 5, message), dtype=np.float64
+        )
+        quantile = np.asarray(
+            _real_numeric_array(q20_predictions_bps, 5, message), dtype=np.float64
+        )
     if (
         point.shape != quantile.shape
-        or point.ndim != 5
         or point.shape[:2] != (len(VIEW_IDS), 3)
-        or point.shape[-1] != len(ACTION_NAMES)
+        or point.shape[-2:] != (len(SYMBOLS), len(ACTION_NAMES))
+        or not np.isfinite(point).all()
+        or not np.isfinite(quantile).all()
     ):
-        raise ValueError("paired-action calibration prediction shape is invalid")
+        raise ValueError(message)
     calibrated_point = np.empty((len(VIEW_IDS), *point.shape[2:]), dtype=np.float64)
     calibrated_q20 = np.empty_like(calibrated_point)
     for view_index in range(len(VIEW_IDS)):

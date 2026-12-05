@@ -11277,3 +11277,25 @@ All 17 changed executable application lines had coverage, and all
 | Source distribution | `a5982c63ad814de5f22deddbe0a31a12f02b3aadb6d0932c318018a18d43d7e5` |
 | Wheel built from source distribution | `0d77e7af2f78a862dc62ceff40a72936dfc2833e871a92c99e60b0ea50f9e6de` |
 | Synthetic CPU panel, model and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
+
+## Bound paired action calibration to admitted native rows and finite peers
+
+Use exact native clocks, boolean fit masks and real numerical tensors, and validate every admitted peer before taking a median. Convert and aggregate only fit-role rows while preserving unselected missing predictions. Ordinary synthetic CPU model, OOF and calibration parity retains digest 73b34c0d8a71e068a4a0886dadd7b9e6031b25d4cf773eeb25c643dae53f2cf0. In six interleaved synthetic software-only samples on 50,000 generated timestamps with 2,000 selected fit timestamps, calibration digest 918575cdb854f3885983240a1753dbacb95f1bbceb3994e41ba3ae75f76a7b94 is unchanged; traced allocation peak falls from 48,620,015 to 2,040,197 bytes and median wall time from 234.523 to 47.665 ms. The timings were measured under concurrent CPU test load and are not isolated host benchmarks.
+
+The prior source failed 9 of 14 selected regressions. Source passed
+all 123 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 78 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c12bd0bbb9e5e9bbf136453ea0a217767a2b9883ccbe926e1b9a3e9a24c913d8` |
+| Locked base JUnit | `0c327b6bd2d568885317d2a2208bd90a9eeca04c4faab5a9b14703257b9b0869` |
+| Installed base wheel JUnit | `dc8640c34b7203a54645ffafc54977c0b6f425ef987452be19ddbd31eeaa57c8` |
+| Prior-source regression JUnit | `c54a9bdb8eb38bf141d2aa7a1f04b35aeeaace1b332080bf60fe7e788e9b5913` |
+| Source distribution | `7506c192c0f6863e7aa0ff0d580f58316fcd6fdb7730a43a1c80707e6f258803` |
+| Wheel built from source distribution | `cb9ddb469e5bf9a4eaa1e231aa8c5ba618435c34c15afb31f38f015a39117f2f` |
+| Synthetic CPU panel, model and calibration parity | `8f200c8d106e5598db5c552901a8292a362392e880b5ce4afb9fc13ca5f0a658` |
+| Synthetic role-bounded calibration timing and memory comparison | `3662777da37f1034896c27ed9056099008d4826548cfdb07a707169be57adfc4` |
