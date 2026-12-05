@@ -10767,3 +10767,23 @@ All 54 changed executable application lines had coverage, and all
 | Wheel built from source distribution | `b1c9d381bacf7cdf4c86b60e4268f6653c232c49e37ea572710f67be86ec3d6b` |
 | Exact ordinary consensus replay parity | `8d9fbbb96401a344b9df1caba9e6bdb61ded1d857ed6d49471366422a6ca5648` |
 | Exact software-only selection timing comparison | `225f3714068c75a4b274ae1906290f2a86b64e5355dc6be353ecfd1a1b590552` |
+
+## Document cost-aware utility model interfaces
+
+Document 19 more named utility scaler, model, loss, calibration, training, diagnostics and frozen conditional ledger interfaces without executable AST changes. The maintained contract covers 420 directly named interfaces across 52 modules.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 253 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 198 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `01f06e8211b8468c295bcd8ee164090dc0f0a86bdf0d45cbdc25bad0fb86a04d` |
+| Locked base JUnit | `66c530dce5f1de31dd0bcac28cb2f8646c978e6dfd58a748e05eb1338c1f7022` |
+| Installed base wheel JUnit | `1fe74767e5788e11f646fc7f78508d8b5df94bf746f57cd8c36a97c970f24e06` |
+| Prior-source regression JUnit | `92f814146a801601324f930e8663cfe15b54325a4705727c542d80ced76e63f1` |
+| Source distribution | `f63942a554cf57fdb5a9843b8a800d5e0c83c859885b0897e86dfc87c4d9d352` |
+| Wheel built from source distribution | `30b45268cd78877f58e2dbac27bb35be44c42e7539abef357ec3c51fb324b63a` |

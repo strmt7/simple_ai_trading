@@ -65,18 +65,39 @@ class UtilityScaler:
     scale_bps: np.ndarray
 
     def normalize(self, values: np.ndarray) -> np.ndarray:
+        """Normalize additive signed utility using retained training statistics.
+
+        Args:
+            values: Time-by-symbol-by-horizon utility array in basis points.
+
+        Returns:
+            Float32 normalized utility values.
+        """
         return (
             (values - self.mean_bps.reshape(1, 1, -1))
             / self.scale_bps.reshape(1, 1, -1)
         ).astype(np.float32)
 
     def denormalize(self, values: np.ndarray) -> np.ndarray:
+        """Recover signed utility in basis points.
+
+        Args:
+            values: Normalized utility values with horizon on the last axis.
+
+        Returns:
+            Float32 basis-point values rescaled by horizon.
+        """
         return (
             values * self.scale_bps.reshape(*((1,) * (values.ndim - 1)), -1)
             + self.mean_bps.reshape(*((1,) * (values.ndim - 1)), -1)
         ).astype(np.float32)
 
     def asdict(self) -> dict[str, object]:
+        """Serialize retained training utility statistics.
+
+        Returns:
+            Lists of per-horizon means and scales in basis points.
+        """
         return {
             "mean_bps": self.mean_bps.tolist(),
             "scale_bps": self.scale_bps.tolist(),
@@ -110,6 +131,11 @@ class UtilityTCNArtifact:
     warning_count: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize model state, calibration and reload evidence.
+
+        Returns:
+            A new dictionary containing all artifact fields.
+        """
         return asdict(self)
 
 
@@ -147,6 +173,11 @@ class UtilityTrade:
     worst_seed_probability: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize a frozen conditional utility selection.
+
+        Returns:
+            A new dictionary of retained trade fields.
+        """
         return asdict(self)
 
 
@@ -185,6 +216,19 @@ class CostAwareUtilityTCN(nn.Module):
     def forward(
         self, values: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Predict ordered quantiles, signed utility and action logits.
+
+        Args:
+            values: Batch-by-feature-by-time tensor with the configured input
+                channels.
+
+        Returns:
+            Quantiles, signed utility and two-side action-logit tensors with
+            chronological time last.
+
+        Raises:
+            ValueError: The input rank or channel count is invalid.
+        """
         if values.ndim != 3 or values.shape[1] != self.input_channels:
             raise ValueError("Round 47 TCN input dimensions are invalid")
         encoded = F.gelu(self.projection(values))
@@ -217,7 +261,19 @@ def _file_sha256(path: Path) -> str:
 def additive_forward_utility_bps(
     hourly_return_bps: np.ndarray,
 ) -> np.ndarray:
-    """Sum replay-accounted hourly signed utility for every frozen horizon."""
+    """Sum replay-accounted hourly signed utility for every frozen horizon.
+
+    Args:
+        hourly_return_bps: Hourly signed legacy utility grid in basis points,
+            ordered by time and registered symbol.
+
+    Returns:
+        Time-by-symbol-by-horizon float32 additive utilities with incomplete
+        tails as NaN.
+
+    Raises:
+        ValueError: Hourly return dimensions or values are invalid.
+    """
 
     values = np.asarray(hourly_return_bps, dtype=np.float64)
     if values.ndim != 2 or values.shape[1] != len(SYMBOLS):
@@ -243,6 +299,20 @@ def fit_utility_scaler(
     utility_bps: np.ndarray,
     training_mask: np.ndarray,
 ) -> UtilityScaler:
+    """Fit per-horizon utility normalization statistics on selected training rows.
+
+    Args:
+        utility_bps: Time-by-symbol-by-horizon additive utility targets in basis
+            points.
+        training_mask: Timestamp mask selecting training targets.
+
+    Returns:
+        Per-horizon means and standard deviations with the fixed one-basis-point
+        scale floor.
+
+    Raises:
+        ValueError: Selected targets are nonfinite.
+    """
     selected = utility_bps[training_mask].reshape(-1, len(HORIZONS)).astype(np.float64)
     if not np.isfinite(selected).all():
         raise ValueError("Round 47 utility scaler input is nonfinite")
@@ -252,6 +322,14 @@ def fit_utility_scaler(
 
 
 def action_labels(utility_bps: np.ndarray) -> np.ndarray:
+    """Derive strict two-side round-trip cost labels.
+
+    Args:
+        utility_bps: Signed additive utility target values in basis points.
+
+    Returns:
+        Float32 binary labels with short then long on the final side axis.
+    """
     values = np.asarray(utility_bps)
     return np.stack(
         (values < -ROUND_TRIP_COST_BPS, values > ROUND_TRIP_COST_BPS),
@@ -265,6 +343,19 @@ def pairwise_utility_rank_loss(
     *,
     offset: int = RANK_OFFSET_HOURS,
 ) -> torch.Tensor:
+    """Compute temporal pair ranking loss excluding tied targets.
+
+    Args:
+        prediction: Batch-by-horizon-by-time predicted utility tensor.
+        target: Aligned target utility tensor.
+        offset: Positive time offset in hours separating each comparison.
+
+    Returns:
+        Scalar mean logistic ranking loss over nontied pairs.
+
+    Raises:
+        ValueError: Tensor dimensions or the pair offset are invalid.
+    """
     if prediction.shape != target.shape or prediction.ndim != 3:
         raise ValueError("Round 47 pairwise tensors have invalid dimensions")
     if offset <= 0 or prediction.shape[-1] <= offset:
@@ -282,7 +373,18 @@ def pairwise_utility_rank_loss(
 
 
 def binary_logistic_loss(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
-    """Numerically stable BCE form that stays native on DirectML."""
+    """Numerically stable BCE form that stays native on DirectML.
+
+    Args:
+        logits: Raw action-logit tensor.
+        labels: Aligned binary target-label tensor.
+
+    Returns:
+        Scalar mean binary logistic loss.
+
+    Raises:
+        ValueError: Logit and label shapes differ.
+    """
 
     if logits.shape != labels.shape:
         raise ValueError("Round 47 logistic tensors have incompatible dimensions")
@@ -326,6 +428,24 @@ def multitask_objective(
     *,
     rank_weight: float,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Combine frozen supervised and cross-peer consistency losses.
+
+    Args:
+        peer_outputs: Three tuples of quantile, signed-utility and action-logit
+            tensors.
+        quantile_targets: Aligned normalized return target tensor.
+        utility_targets: Aligned normalized signed-utility target tensor.
+        labels: Aligned binary side-label tensor.
+        rank_weight: Registered rank-loss weight for control or ranked
+            candidate.
+
+    Returns:
+        Scalar combined objective and named component tensors.
+
+    Raises:
+        ValueError: Peer count, rank weight or component tensor contract is
+            invalid.
+    """
     if len(peer_outputs) != len(SEEDS) or rank_weight not in (0.0, RANK_WEIGHT):
         raise ValueError("Round 47 multitask candidate contract is invalid")
     pinball = torch.stack(
@@ -497,6 +617,17 @@ def _run_preflight(
 def utility_preflight(
     compute_backend: str = "auto",
 ) -> tuple[object, dict[str, object]]:
+    """Run a synthetic multitask training probe on the selected backend.
+
+    Args:
+        compute_backend: Requested registered compute backend identifier.
+
+    Returns:
+        Resolved Torch device and backend qualification evidence.
+
+    Raises:
+        RuntimeError: The backend probe fails.
+    """
     backend = require_backend(resolve_backend(compute_backend))
     device = torch_device_for_backend(backend)
     evidence = _run_preflight(
@@ -511,10 +642,26 @@ def utility_preflight(
 
 
 def directml_utility_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic utility probe on DirectML.
+
+    Returns:
+        Resolved DirectML device and preflight evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return utility_preflight("directml")
 
 
 def cpu_utility_preflight() -> tuple[object, dict[str, object]]:
+    """Run the synthetic utility probe on CPU.
+
+    Returns:
+        CPU device and preflight evidence.
+
+    Raises:
+        RuntimeError: Backend qualification fails.
+    """
     return utility_preflight("cpu")
 
 
@@ -1054,6 +1201,21 @@ def train_utility_candidates(
     np.ndarray,
     dict[str, object],
 ]:
+    """Fit the frozen control and ranked utility candidates.
+
+    Args:
+        dataset: Retained chronological distributional dataset.
+        model_dir: Directory in which per-seed model artifacts are persisted.
+        compute_backend: Requested registered compute backend identifier.
+        progress: Optional callback receiving phase and progress mapping.
+
+    Returns:
+        Candidate forecast bundles, retained additive utility targets and
+        backend preflight evidence.
+
+    Raises:
+        ValueError: Role targets or fitted source evidence are invalid.
+    """
     training_mask = role_mask(dataset, "training")
     utility_bps = additive_forward_utility_bps(dataset.hourly_return_bps)
     for role_name in ("training", "early_stop", "calibration", "evaluation"):
@@ -1162,6 +1324,17 @@ def utility_action_diagnostics(
     utility_bps: np.ndarray,
     bundle: UtilityForecastBundle,
 ) -> dict[str, object]:
+    """Evaluate utility skill, action calibration and seed stability.
+
+    Args:
+        dataset: Retained chronological dataset with target-complete roles.
+        utility_bps: Aligned additive signed-utility targets in basis points.
+        bundle: Candidate utility, action and quantile forecast evidence.
+
+    Returns:
+        Utility and action diagnostic records, seed stability and the registered
+        forecast gate.
+    """
     training_mask = role_mask(dataset, "training")
     evaluation_mask = role_mask(dataset, "evaluation")
     training_mean = np.mean(
@@ -1327,6 +1500,19 @@ def rank_ablation_gate(
     control: Mapping[str, object],
     ranked: Mapping[str, object],
 ) -> dict[str, object]:
+    """Compare the ranked candidate against the frozen utility control.
+
+    Args:
+        control: Control utility and action diagnostic mapping.
+        ranked: Ranked candidate utility and action diagnostic mapping.
+
+    Returns:
+        Pass flag, failure reasons, average utility association and action log-
+        loss comparison.
+
+    Raises:
+        TypeError: Required diagnostic sections are not sequences.
+    """
     control_utility = control["utility_horizons"]
     ranked_utility = ranked["utility_horizons"]
     control_actions = control["action_side_horizons"]
@@ -1368,6 +1554,21 @@ def select_utility_trades(
     utility_bps: np.ndarray,
     bundle: UtilityForecastBundle,
 ) -> tuple[UtilityTrade, ...]:
+    """Select an immutable conditional ledger from forecast utility and calibrated side probability.
+
+    Args:
+        dataset: Retained evaluation and hourly legacy utility grid.
+        utility_bps: Aligned realized additive utility targets, used only to
+            verify selected replay accounting.
+        bundle: Candidate per-seed utility forecasts and action probabilities.
+
+    Returns:
+        Ordered non-overlapping conditional selections, not live orders.
+
+    Raises:
+        RuntimeError: A selected realized utility target disagrees with replay
+            accounting.
+    """
     evaluation_indexes = np.flatnonzero(role_mask(dataset, "evaluation"))
     first = int(evaluation_indexes[0])
     last = int(evaluation_indexes[-1])
