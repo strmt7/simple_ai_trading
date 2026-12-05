@@ -514,6 +514,14 @@ not an invented zero or infinity. Preserve available ticker evidence
 when the separate book observation fails.
 [Universe verification](review/2026-12-02/runtime-architecture/review.md#keep-market-universe-observations-exact-and-separately-available)
 
+Telemetry rollups must share one consistent read snapshot across aggregate
+and individual outcome observations. Invalid or duplicate outcome objects
+do not qualify as realized observations. Publish the complete grade window
+atomically, retain its exact counts and decode only the latest selected
+receipt per source and horizon. A malformed selected receipt is unavailable,
+not permission to substitute an older grade.
+[Telemetry verification](review/2026-12-02/runtime-architecture/review.md#commit-source-grades-as-one-qualified-telemetry-window)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

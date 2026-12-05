@@ -1109,3 +1109,26 @@ partition were recomputed. The failed-case identities match exactly.
 | Combined JUnit | `fcd265bb7b59a862b56473158b67d46337776540db9f0766dd1e99a702c3c8a4` |
 | Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `f3de0ce9b118be4d8f0502f025b150e335d109e2bf90346b6bd89c9ce5b6ba4a` |
+
+## CPU verification after local report and market universe
+
+Source Python 3.13 at
+`5523acf4f47de8a64479a780370146f6e31d9899`
+completed 13,335 cases across 1,017 test paths and nine groups:
+13,247 passed, 80 skipped, exactly eight original-input failures
+and zero errors. The path population adds only the three new report,
+model compatibility and market universe test files. All eight failed
+case identities matched the prior checkpoint exactly.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `28e36eb0c07fec8f5979f057d53f826045e76fc640cb1fc644a488855ad07a59` |
+| Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `fe1d67580ddcb2abd12c5242578b93d91161eec2121ce336304fe66f65081a25` |
+
+Hosted Linux at `52860a1e` passed 13,232 tests with 99 skips,
+the same eight original-input failures and zero errors. All 189
+measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/job/145613767166)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/artifacts/15925668159)
+(`76e109f0c9f5d312fae6beed772885342539e9835816671449deea3b1f0d44d9`)

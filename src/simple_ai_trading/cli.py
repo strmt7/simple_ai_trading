@@ -11098,41 +11098,22 @@ def command_signals(args: argparse.Namespace) -> int:  # skipcq: PY-R1000
 
 
 def command_source_grades(args: argparse.Namespace) -> int:
-    cfg = load_strategy()
-    try:
-        run = grade_sources(
-            db_path=getattr(args, "db", None) or cfg.telemetry_db_path,
-            window_hours=float(
-                getattr(args, "window_hours", None) or cfg.source_grading_window_hours
-            ),
-            model=str(
-                getattr(args, "ollama_model", None) or cfg.external_news_ai_model
-            ),
-            ollama_enabled=(
-                bool(getattr(args, "ollama", None))
-                if getattr(args, "ollama", None) is not None
-                else cfg.source_grading_enabled
-            ),
-            ollama_url=str(
-                getattr(args, "ollama_url", None) or cfg.external_news_ai_url
-            ),
-            ollama_timeout_seconds=_clamp(
-                float(
-                    getattr(args, "ollama_timeout", None)
-                    or cfg.external_news_ai_timeout_seconds
-                ),
-                0.1,
-                120.0,
-            ),
-        )
-    except Exception as exc:
-        print(f"Source grading failed: {exc}", file=sys.stderr)
-        return 2
-    if getattr(args, "json", False):
-        print(json.dumps(run.asdict(), indent=2, sort_keys=True))
-    else:
-        print(render_source_grade_run(run))
-    return 0 if run.status != "empty" else 2
+    """Grade a local telemetry window through the legacy service adapter.
+
+    Args:
+        args: Parsed telemetry database, grading window and output options.
+
+    Returns:
+        Zero for a committed nonempty grade run, otherwise two.
+    """
+    from .source_grades_cli import command_source_grades as grades
+
+    return grades(
+        args,
+        strategy_loader=lambda: load_strategy(strict=True),
+        grade_loader=grade_sources,
+        renderer=render_source_grade_run,
+    )
 
 
 def command_signals_benchmark(args: argparse.Namespace) -> int:  # skipcq: PY-R1000

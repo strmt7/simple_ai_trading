@@ -58,6 +58,7 @@ _LEGACY_HANDLER_MODULES = {
     "command_doctor": "readiness_cli",
     "command_report": "report_cli",
     "command_universe": "market_universe_cli",
+    "command_source_grades": "source_grades_cli",
     "command_microstructure_capture": "microstructure_capture_cli",
     "command_risk": "risk_workflows",
     "command_status": "operator_status_cli",

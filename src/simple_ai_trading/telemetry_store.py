@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping, Sequence, cast
 
+from .market_data import parse_market_amount, parse_market_integer
+
 _UNATTRIBUTED_RAW_SOURCE = "unattributed_raw_payload"
 _DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024
 _MAX_FUTURE_TIMESTAMP_SKEW_MS = 5 * 60_000
@@ -48,6 +50,91 @@ class SourceGrade:
 
     def asdict(self) -> dict[str, object]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class SourceGradeDraft:
+    """A validated source/horizon result awaiting atomic store publication."""
+
+    source: str
+    horizon: str
+    window_start_ms: int
+    window_end_ms: int
+    grade: int
+    sample_count: int
+    model: str
+    reason: str
+    evidence: Mapping[str, object]
+
+
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Decode a retained JSON object without discarding duplicate fields.
+
+    Args:
+        pairs: Original decoded field names and values in source order.
+
+    Returns:
+        Unique field mapping.
+
+    Raises:
+        ValueError: A field occurs more than once.
+    """
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("retained telemetry JSON contains duplicate fields")
+    return fields
+
+
+def _source_grade_from_row(row: sqlite3.Row) -> SourceGrade:
+    """Decode the exact retained grade receipt without coercing invalid values.
+
+    Args:
+        row: Selected persisted grade columns.
+
+    Returns:
+        Validated grade receipt and original finite JSON evidence.
+
+    Raises:
+        ValueError: Persisted clocks, grade, count or evidence are invalid.
+    """
+    identity = parse_market_integer(row["id"], field="source grade ID")
+    created = parse_market_integer(row["created_at_ms"], field="source grade creation")
+    start = parse_market_integer(row["window_start_ms"], field="grade window start")
+    end = parse_market_integer(row["window_end_ms"], field="grade window end")
+    grade = parse_market_integer(row["grade"], field="source grade")
+    count = parse_market_integer(row["sample_count"], field="grade sample count")
+    if (
+        identity <= 0
+        or created < 0
+        or not 0 <= start <= end
+        or not 0 <= grade <= 10
+        or count < 0
+    ):
+        raise ValueError(
+            "persisted source grade has invalid identity, window, grade or count"
+        )
+    try:
+        evidence = json.loads(
+            str(row["evidence_json"]), object_pairs_hook=_unique_json_object
+        )
+        if not isinstance(evidence, dict):
+            raise ValueError("grade evidence must be an object")
+        json.dumps(evidence, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("persisted source grade evidence is invalid") from exc
+    return SourceGrade(
+        id=identity,
+        created_at_ms=created,
+        source=str(row["source"]),
+        horizon=str(row["horizon"]),
+        window_start_ms=start,
+        window_end_ms=end,
+        grade=grade,
+        sample_count=count,
+        model=str(row["model"]),
+        reason=str(row["reason"]),
+        evidence=evidence,
+    )
 
 
 class TradingTelemetryStore:
@@ -140,10 +227,14 @@ class TradingTelemetryStore:
         try:
             columns = {
                 str(row["name"])
-                for row in conn.execute("PRAGMA table_info(raw_payload_blobs)").fetchall()
+                for row in conn.execute(
+                    "PRAGMA table_info(raw_payload_blobs)"
+                ).fetchall()
             }
             if columns and "payload_bytes" not in columns:
-                conn.execute("ALTER TABLE raw_payload_blobs ADD COLUMN payload_bytes INTEGER NOT NULL DEFAULT 0")
+                conn.execute(
+                    "ALTER TABLE raw_payload_blobs ADD COLUMN payload_bytes INTEGER NOT NULL DEFAULT 0"
+                )
                 conn.commit()
         except sqlite3.Error:  # pragma: no cover - legacy migration best effort
             conn.rollback()
@@ -152,7 +243,9 @@ class TradingTelemetryStore:
     def _payload_json(payload: Mapping[str, object] | Sequence[object]) -> str:
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
 
-    def _bounded_payload_json(self, payload: Mapping[str, object] | Sequence[object]) -> tuple[str, str]:
+    def _bounded_payload_json(
+        self, payload: Mapping[str, object] | Sequence[object]
+    ) -> tuple[str, str]:
         payload_json = self._payload_json(payload)
         payload_size = len(payload_json.encode("utf-8"))
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
@@ -174,7 +267,9 @@ class TradingTelemetryStore:
                 (payload_hash, payload_json, payload_size, self._now_ms()),
             )
             self.connect().commit()
-        except sqlite3.Error:  # pragma: no cover - telemetry blobs must never block observations
+        except (
+            sqlite3.Error
+        ):  # pragma: no cover - telemetry blobs must never block observations
             self.connect().rollback()
         if payload_size <= self.max_payload_bytes:
             return payload_json, payload_hash
@@ -185,7 +280,9 @@ class TradingTelemetryStore:
             "payload_preview": "",
         }
         base_json = self._payload_json(base_payload)
-        preview_budget = max(0, self.max_payload_bytes - len(base_json.encode("utf-8")) - 16)
+        preview_budget = max(
+            0, self.max_payload_bytes - len(base_json.encode("utf-8")) - 16
+        )
         preview = payload_json[:preview_budget]
         bounded_payload = {**base_payload, "payload_preview": preview}
         bounded_json = self._payload_json(bounded_payload)
@@ -195,29 +292,48 @@ class TradingTelemetryStore:
             bounded_json = self._payload_json(bounded_payload)
         return bounded_json, payload_hash
 
-    def load_payload_blob(self, payload_hash: str) -> Mapping[str, object] | Sequence[object] | None:
-        row = self.connect().execute(
-            "SELECT payload_json FROM raw_payload_blobs WHERE payload_hash = ?",
-            (str(payload_hash),),
-        ).fetchone()
+    def load_payload_blob(
+        self, payload_hash: str
+    ) -> Mapping[str, object] | Sequence[object] | None:
+        row = (
+            self.connect()
+            .execute(
+                "SELECT payload_json FROM raw_payload_blobs WHERE payload_hash = ?",
+                (str(payload_hash),),
+            )
+            .fetchone()
+        )
         if row is None:
             blob_path = self._blob_path(str(payload_hash))
             if blob_path.exists():
                 try:
-                    return cast(Mapping[str, object] | Sequence[object], json.loads(blob_path.read_text(encoding="utf-8")))
+                    return cast(
+                        Mapping[str, object] | Sequence[object],
+                        json.loads(blob_path.read_text(encoding="utf-8")),
+                    )
                 except (OSError, json.JSONDecodeError):
                     return None
             return None
         try:
-            return cast(Mapping[str, object] | Sequence[object], json.loads(str(row["payload_json"])))
+            return cast(
+                Mapping[str, object] | Sequence[object],
+                json.loads(str(row["payload_json"])),
+            )
         except json.JSONDecodeError:
             return None
 
     def _blob_path(self, payload_hash: str) -> Path:
-        safe_hash = "".join(ch for ch in str(payload_hash).lower() if ch in "0123456789abcdef")
+        safe_hash = "".join(
+            ch for ch in str(payload_hash).lower() if ch in "0123456789abcdef"
+        )
         if len(safe_hash) < 8:
             safe_hash = hashlib.sha256(str(payload_hash).encode("utf-8")).hexdigest()
-        return self.path.parent / f"{self.path.stem}_raw_payloads" / safe_hash[:2] / f"{safe_hash}.json"
+        return (
+            self.path.parent
+            / f"{self.path.stem}_raw_payloads"
+            / safe_hash[:2]
+            / f"{safe_hash}.json"
+        )
 
     def record_observation(
         self,
@@ -258,71 +374,111 @@ class TradingTelemetryStore:
         self.connect().commit()
         if cursor.rowcount > 0 and cursor.lastrowid:
             return int(cast(int, cursor.lastrowid))
-        row = self.connect().execute(
-            """
+        row = (
+            self.connect()
+            .execute(
+                """
             SELECT id FROM raw_observations
             WHERE kind = ? AND source = ? AND observed_at_ms = ? AND payload_hash = ?
             """,
-            (str(kind), str(source), observed, payload_hash),
-        ).fetchone()
+                (str(kind), str(source), observed, payload_hash),
+            )
+            .fetchone()
+        )
         return int(row["id"]) if row is not None else 0
 
-    def record_signal_report(self, report: object, *, raw_payloads: Sequence[object] = ()) -> int:
+    def record_signal_report(
+        self, report: object, *, raw_payloads: Sequence[object] = ()
+    ) -> int:
         inserted = 0
         components = getattr(report, "components", [])
         for component in components:
-            payload = component.asdict() if hasattr(component, "asdict") else dict(component)
-            inserted += 1 if self.record_observation(
-                kind="external_signal_component",
-                source=str(payload.get("provider") or "unknown"),
-                payload=payload,
-                observed_at_ms=int(float(payload.get("known_at_ms") or getattr(report, "known_at_ms", 0) or self._now_ms())),
-                symbol=str(payload.get("source_symbol") or "BTCUSDC"),
-                horizon=str(payload.get("horizon") or ""),
-                score=float(payload.get("score")) if payload.get("score") is not None else None,
-                confidence=float(payload.get("urgency")) if payload.get("urgency") is not None else None,
-            ) else 0
+            payload = (
+                component.asdict() if hasattr(component, "asdict") else dict(component)
+            )
+            inserted += (
+                1
+                if self.record_observation(
+                    kind="external_signal_component",
+                    source=str(payload.get("provider") or "unknown"),
+                    payload=payload,
+                    observed_at_ms=int(
+                        float(
+                            payload.get("known_at_ms")
+                            or getattr(report, "known_at_ms", 0)
+                            or self._now_ms()
+                        )
+                    ),
+                    symbol=str(payload.get("source_symbol") or "BTCUSDC"),
+                    horizon=str(payload.get("horizon") or ""),
+                    score=float(payload.get("score"))
+                    if payload.get("score") is not None
+                    else None,
+                    confidence=float(payload.get("urgency"))
+                    if payload.get("urgency") is not None
+                    else None,
+                )
+                else 0
+            )
         for payload in raw_payloads:
             raw_horizon = ""
             raw_score: float | None = None
             raw_confidence: float | None = None
             observed_at_ms = int(getattr(report, "known_at_ms", self._now_ms()))
             if isinstance(payload, Mapping):
-                source = str(payload.get("provider") or payload.get("source") or _UNATTRIBUTED_RAW_SOURCE)
+                source = str(
+                    payload.get("provider")
+                    or payload.get("source")
+                    or _UNATTRIBUTED_RAW_SOURCE
+                )
                 record_payload: Mapping[str, object] | Sequence[object] = payload
                 raw_horizon = str(payload.get("horizon") or "")
-                observed_value = payload.get("known_at_ms") or payload.get("observed_at_ms")
+                observed_value = payload.get("known_at_ms") or payload.get(
+                    "observed_at_ms"
+                )
                 if observed_value is not None:
                     try:
                         observed_at_ms = int(float(observed_value))
                     except (TypeError, ValueError):
-                        observed_at_ms = int(getattr(report, "known_at_ms", self._now_ms()))
+                        observed_at_ms = int(
+                            getattr(report, "known_at_ms", self._now_ms())
+                        )
                 if payload.get("score") is not None:
                     try:
                         raw_score = float(payload.get("score"))
                     except (TypeError, ValueError):
                         raw_score = None
-                confidence_value = payload.get("urgency") if payload.get("urgency") is not None else payload.get("confidence")
+                confidence_value = (
+                    payload.get("urgency")
+                    if payload.get("urgency") is not None
+                    else payload.get("confidence")
+                )
                 if confidence_value is not None:
                     try:
                         raw_confidence = float(confidence_value)
                     except (TypeError, ValueError):
                         raw_confidence = None
-            elif isinstance(payload, Sequence) and not isinstance(payload, (str, bytes, bytearray)):
+            elif isinstance(payload, Sequence) and not isinstance(
+                payload, (str, bytes, bytearray)
+            ):
                 source = _UNATTRIBUTED_RAW_SOURCE
                 record_payload = payload
             else:
                 source = _UNATTRIBUTED_RAW_SOURCE
                 record_payload = {"value": str(payload)}
-            inserted += 1 if self.record_observation(
-                kind="raw_provider_payload",
-                source=source,
-                payload=record_payload,
-                observed_at_ms=observed_at_ms,
-                horizon=raw_horizon,
-                score=raw_score,
-                confidence=raw_confidence,
-            ) else 0
+            inserted += (
+                1
+                if self.record_observation(
+                    kind="raw_provider_payload",
+                    source=source,
+                    payload=record_payload,
+                    observed_at_ms=observed_at_ms,
+                    horizon=raw_horizon,
+                    score=raw_score,
+                    confidence=raw_confidence,
+                )
+                else 0
+            )
         return inserted
 
     def recent_observations(
@@ -353,8 +509,13 @@ class TradingTelemetryStore:
                 symbol=str(row["symbol"]),
                 horizon=str(row["horizon"]),
                 score=None if row["score"] is None else float(row["score"]),
-                confidence=None if row["confidence"] is None else float(row["confidence"]),
-                payload=cast(dict[str, object] | list[object], json.loads(str(row["payload_json"]))),
+                confidence=None
+                if row["confidence"] is None
+                else float(row["confidence"]),
+                payload=cast(
+                    dict[str, object] | list[object],
+                    json.loads(str(row["payload_json"])),
+                ),
             )
             for row in rows
         ]
@@ -369,7 +530,10 @@ class TradingTelemetryStore:
         deleted = 0
         conn = self.connect()
         if before_ms is not None:
-            cursor = conn.execute("DELETE FROM raw_observations WHERE observed_at_ms < ?", (int(before_ms),))
+            cursor = conn.execute(
+                "DELETE FROM raw_observations WHERE observed_at_ms < ?",
+                (int(before_ms),),
+            )
             deleted += max(0, int(cursor.rowcount))
         if keep_latest is not None:
             keep = max(0, int(keep_latest))
@@ -388,86 +552,126 @@ class TradingTelemetryStore:
         conn.commit()
         return deleted
 
-    def source_rollups(self, *, since_ms: int, until_ms: int) -> list[dict[str, object]]:
-        outcome_placeholders = ",".join("?" for _kind in _OUTCOME_KINDS)
-        rows = self.connect().execute(
-            f"""
-            SELECT source, horizon, COUNT(*) AS sample_count,
-                   AVG(COALESCE(score, 0.0)) AS avg_score,
-                   AVG(ABS(COALESCE(score, 0.0))) AS avg_abs_score,
-                   AVG(COALESCE(confidence, 0.0)) AS avg_confidence,
-                   SUM(CASE WHEN kind = 'raw_provider_payload' THEN 1 ELSE 0 END) AS raw_records,
-                   SUM(CASE WHEN kind = 'external_signal_component' THEN 1 ELSE 0 END) AS component_records
-            FROM raw_observations
-            WHERE observed_at_ms >= ? AND observed_at_ms <= ?
-              AND source <> ?
-              AND source NOT GLOB 'raw_[0-9]*'
-              AND kind NOT IN ({outcome_placeholders})
-            GROUP BY source, horizon
-            ORDER BY sample_count DESC, source ASC
-            """,
-            (int(since_ms), int(until_ms), _UNATTRIBUTED_RAW_SOURCE, *_OUTCOME_KINDS),
-        ).fetchall()
-        outcome_rows = self.connect().execute(
-            f"""
-            SELECT source, horizon, score, payload_json
-            FROM raw_observations
-            WHERE observed_at_ms >= ? AND observed_at_ms <= ?
-              AND source <> ?
-              AND source NOT GLOB 'raw_[0-9]*'
-              AND kind IN ({outcome_placeholders})
-            """,
-            (int(since_ms), int(until_ms), _UNATTRIBUTED_RAW_SOURCE, *_OUTCOME_KINDS),
-        ).fetchall()
-        outcomes: dict[tuple[str, str], dict[str, float]] = {}
+    def source_rollups(
+        self, *, since_ms: int, until_ms: int
+    ) -> list[dict[str, object]]:
+        """Read source aggregates and measured outcomes from one SQLite snapshot.
+
+        Args:
+            since_ms: Inclusive nonnegative UTC window start in milliseconds.
+            until_ms: Inclusive UTC window end in milliseconds.
+
+        Returns:
+            Source/horizon rollups with exact counts and finite directional
+            accuracy when a valid measured outcome exists.
+
+        Raises:
+            ValueError: The window or a derived aggregate is not representable.
+            sqlite3.Error: The selected telemetry snapshot cannot be read.
+        """
+        since_ms = parse_market_integer(since_ms, field="source rollup start")
+        until_ms = parse_market_integer(until_ms, field="source rollup end")
+        if not 0 <= since_ms <= until_ms:
+            raise ValueError("source rollup window must be nonnegative and ordered")
+        conn = self.connect()
+        owned_snapshot = not conn.in_transaction
+        if owned_snapshot:
+            conn.execute("BEGIN")
+        try:
+            outcome_placeholders = ",".join("?" for _kind in _OUTCOME_KINDS)
+            rows = conn.execute(
+                f"""
+                SELECT source, COALESCE(NULLIF(horizon, ''), 'medium') AS horizon, COUNT(*) AS sample_count,
+                       AVG(COALESCE(score, 0.0)) AS avg_score,
+                       AVG(ABS(COALESCE(score, 0.0))) AS avg_abs_score,
+                       AVG(COALESCE(confidence, 0.0)) AS avg_confidence,
+                       SUM(CASE WHEN kind = 'raw_provider_payload' THEN 1 ELSE 0 END) AS raw_records,
+                       SUM(CASE WHEN kind = 'external_signal_component' THEN 1 ELSE 0 END) AS component_records
+                FROM raw_observations
+                WHERE observed_at_ms >= ? AND observed_at_ms <= ?
+                  AND source <> ?
+                  AND source NOT GLOB 'raw_[0-9]*'
+                  AND kind NOT IN ({outcome_placeholders})
+                GROUP BY source, COALESCE(NULLIF(horizon, ''), 'medium')
+                ORDER BY sample_count DESC, source ASC
+                """,
+                (since_ms, until_ms, _UNATTRIBUTED_RAW_SOURCE, *_OUTCOME_KINDS),
+            ).fetchall()
+            outcome_rows = conn.execute(
+                f"""
+                SELECT source, horizon, score, payload_json
+                FROM raw_observations
+                WHERE observed_at_ms >= ? AND observed_at_ms <= ?
+                  AND source <> ?
+                  AND source NOT GLOB 'raw_[0-9]*'
+                  AND kind IN ({outcome_placeholders})
+                """,
+                (since_ms, until_ms, _UNATTRIBUTED_RAW_SOURCE, *_OUTCOME_KINDS),
+            ).fetchall()
+        finally:
+            if owned_snapshot:
+                conn.rollback()
+        outcomes: dict[tuple[str, str], dict[str, int]] = {}
         for row in outcome_rows:
             key = (str(row["source"]), str(row["horizon"] or "medium"))
             payload: object
             try:
-                payload = json.loads(str(row["payload_json"]))
-            except json.JSONDecodeError:
+                payload = json.loads(
+                    str(row["payload_json"]), object_pairs_hook=_unique_json_object
+                )
+            except (ValueError, RecursionError):
                 payload = {}
             correct: bool | None = None
             if isinstance(payload, Mapping):
-                for field in ("direction_correct", "correct", "hit"):
-                    if isinstance(payload.get(field), bool):
-                        correct = bool(payload[field])
-                        break
-                if correct is None:
-                    prediction = payload.get("prediction_score", payload.get("score", row["score"]))
-                    realized = payload.get("realized_return", payload.get("future_return"))
+                flags = [
+                    payload[field]
+                    for field in ("direction_correct", "correct", "hit")
+                    if isinstance(payload.get(field), bool)
+                ]
+                if flags:
+                    if any(flag != flags[0] for flag in flags):
+                        continue
+                    correct = bool(flags[0])
+                else:
+                    prediction = payload.get(
+                        "prediction_score", payload.get("score", row["score"])
+                    )
+                    realized = payload.get(
+                        "realized_return", payload.get("future_return")
+                    )
                     try:
-                        prediction_value = float(prediction)
-                        realized_value = float(realized)
+                        prediction_value = parse_market_amount(prediction)
+                        realized_value = parse_market_amount(realized)
                         if prediction_value != 0.0 and realized_value != 0.0:
                             correct = (prediction_value > 0.0) == (realized_value > 0.0)
-                    except (TypeError, ValueError, OverflowError):
+                    except ValueError:
                         correct = None
             if correct is None:
                 continue
-            bucket = outcomes.setdefault(key, {"total": 0.0, "hits": 0.0})
-            bucket["total"] += 1.0
-            bucket["hits"] += 1.0 if correct else 0.0
-        return [
-            {
-                "source": str(row["source"]),
-                "horizon": str(row["horizon"] or "medium"),
-                "sample_count": int(row["sample_count"]),
-                "avg_score": float(row["avg_score"] or 0.0),
-                "avg_abs_score": float(row["avg_abs_score"] or 0.0),
-                "avg_confidence": float(row["avg_confidence"] or 0.0),
-                "raw_records": int(row["raw_records"] or 0),
-                "component_records": int(row["component_records"] or 0),
-                "outcome_records": int(outcomes.get((str(row["source"]), str(row["horizon"] or "medium")), {}).get("total", 0.0)),
-                "directional_accuracy": (
-                    None
-                    if not outcomes.get((str(row["source"]), str(row["horizon"] or "medium")), {}).get("total", 0.0)
-                    else outcomes[(str(row["source"]), str(row["horizon"] or "medium"))]["hits"]
-                    / outcomes[(str(row["source"]), str(row["horizon"] or "medium"))]["total"]
-                ),
-            }
-            for row in rows
-        ]
+            bucket = outcomes.setdefault(key, {"total": 0, "hits": 0})
+            bucket["total"] += 1
+            bucket["hits"] += int(correct)
+        rollups: list[dict[str, object]] = []
+        for row in rows:
+            source = str(row["source"])
+            horizon = str(row["horizon"] or "medium")
+            outcome = outcomes.get((source, horizon), {"total": 0, "hits": 0})
+            total = outcome["total"]
+            rollups.append(
+                {
+                    "source": source,
+                    "horizon": horizon,
+                    "sample_count": int(row["sample_count"]),
+                    "avg_score": parse_market_amount(row["avg_score"] or 0.0),
+                    "avg_abs_score": parse_market_amount(row["avg_abs_score"] or 0.0),
+                    "avg_confidence": parse_market_amount(row["avg_confidence"] or 0.0),
+                    "raw_records": int(row["raw_records"] or 0),
+                    "component_records": int(row["component_records"] or 0),
+                    "outcome_records": total,
+                    "directional_accuracy": outcome["hits"] / total if total else None,
+                }
+            )
+        return rollups
 
     def record_source_grade(
         self,
@@ -482,72 +686,185 @@ class TradingTelemetryStore:
         reason: str,
         evidence: Mapping[str, object],
     ) -> SourceGrade:
-        bounded_grade = max(0, min(10, int(grade)))
+        """Publish one source grade using the atomic batch contract.
+
+        Args:
+            source: Measured source identity.
+            horizon: Observation horizon; an empty label defaults to medium.
+            window_start_ms: Inclusive UTC observation window start.
+            window_end_ms: Inclusive UTC observation window end.
+            grade: Exact integer from zero through ten.
+            sample_count: Exact nonnegative observation count.
+            model: Grading method or model identity.
+            reason: Bounded diagnostic explanation.
+            evidence: Original finite rollup evidence.
+
+        Returns:
+            The committed source grade receipt.
+        """
+        return self.record_source_grades(
+            [
+                SourceGradeDraft(
+                    source,
+                    horizon,
+                    window_start_ms,
+                    window_end_ms,
+                    grade,
+                    sample_count,
+                    model,
+                    reason,
+                    evidence,
+                )
+            ]
+        )[0]
+
+    def record_source_grades(
+        self, drafts: Sequence[SourceGradeDraft]
+    ) -> list[SourceGrade]:
+        """Validate and publish every source/horizon result in one transaction.
+
+        Args:
+            drafts: Complete run of source grade evidence in selected order.
+
+        Returns:
+            Committed receipts in input order. An empty run writes nothing.
+
+        Raises:
+            ValueError: Any grade, count, clock or JSON observation is invalid.
+            TypeError: Evidence cannot be encoded as JSON.
+            sqlite3.Error: The batch cannot be committed.
+            RuntimeError: The caller already owns an unrelated transaction.
+        """
+        if not drafts:
+            return []
         created_at_ms = self._now_ms()
-        evidence_payload = dict(evidence)
-        cursor = self.connect().execute(
-            """
-            INSERT OR REPLACE INTO source_grades (
-                created_at_ms, source, horizon, window_start_ms, window_end_ms,
-                grade, sample_count, model, reason, evidence_json
+        prepared = []
+        identities: set[tuple[str, str, int, int, str]] = set()
+        for draft in drafts:
+            start = parse_market_integer(
+                draft.window_start_ms, field="grade window start"
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                created_at_ms,
-                str(source),
-                str(horizon or "medium"),
-                int(window_start_ms),
-                int(window_end_ms),
-                bounded_grade,
-                max(0, int(sample_count)),
-                str(model),
-                str(reason)[:240],
-                self._payload_json(evidence_payload),
-            ),
-        )
-        self.connect().commit()
-        return SourceGrade(
-            id=int(cast(int, cursor.lastrowid)),
-            created_at_ms=created_at_ms,
-            source=str(source),
-            horizon=str(horizon or "medium"),
-            window_start_ms=int(window_start_ms),
-            window_end_ms=int(window_end_ms),
-            grade=bounded_grade,
-            sample_count=max(0, int(sample_count)),
-            model=str(model),
-            reason=str(reason)[:240],
-            evidence=evidence_payload,
-        )
+            end = parse_market_integer(draft.window_end_ms, field="grade window end")
+            grade = parse_market_integer(draft.grade, field="source grade")
+            count = parse_market_integer(draft.sample_count, field="grade sample count")
+            if not 0 <= start <= end or not 0 <= grade <= 10 or count < 0:
+                raise ValueError(
+                    "source grade has invalid window, grade or sample count"
+                )
+            source = str(draft.source)
+            horizon = str(draft.horizon or "medium")
+            model = str(draft.model)
+            identity = (source, horizon, start, end, model)
+            if identity in identities:
+                raise ValueError(
+                    "source grade batch contains a duplicate receipt identity"
+                )
+            identities.add(identity)
+            encoded = json.dumps(
+                dict(draft.evidence),
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+            evidence = cast(dict[str, object], json.loads(encoded))
+            prepared.append(
+                (
+                    source,
+                    horizon,
+                    start,
+                    end,
+                    grade,
+                    count,
+                    model,
+                    str(draft.reason)[:240],
+                    evidence,
+                    encoded,
+                )
+            )
+        conn = self.connect()
+        if conn.in_transaction:
+            raise RuntimeError("source grade publication requires an idle connection")
+        results: list[SourceGrade] = []
+        with conn:
+            for (
+                source,
+                horizon,
+                start,
+                end,
+                grade,
+                count,
+                model,
+                reason,
+                evidence,
+                encoded,
+            ) in prepared:
+                cursor = conn.execute(
+                    """
+                    INSERT OR REPLACE INTO source_grades (
+                        created_at_ms, source, horizon, window_start_ms, window_end_ms,
+                        grade, sample_count, model, reason, evidence_json
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        created_at_ms,
+                        source,
+                        horizon,
+                        start,
+                        end,
+                        grade,
+                        count,
+                        model,
+                        reason,
+                        encoded,
+                    ),
+                )
+                results.append(
+                    SourceGrade(
+                        id=int(cast(int, cursor.lastrowid)),
+                        created_at_ms=created_at_ms,
+                        source=source,
+                        horizon=horizon,
+                        window_start_ms=start,
+                        window_end_ms=end,
+                        grade=grade,
+                        sample_count=count,
+                        model=model,
+                        reason=reason,
+                        evidence=evidence,
+                    )
+                )
+        return results
 
     def recent_grades(self, *, limit: int = 50) -> list[SourceGrade]:
-        rows = self.connect().execute(
-            """
+        """Read recent committed grade receipts.
+
+        Args:
+            limit: Maximum number of newest receipts to inspect.
+
+        Returns:
+            Validated receipts in descending creation and identity order.
+        """
+        limit = parse_market_integer(limit, field="recent grade limit")
+        if limit < 0:
+            raise ValueError("recent grade limit must be nonnegative")
+        if limit == 0:
+            return []
+        rows = (
+            self.connect()
+            .execute(
+                """
             SELECT id, created_at_ms, source, horizon, window_start_ms, window_end_ms,
                    grade, sample_count, model, reason, evidence_json
             FROM source_grades
             ORDER BY created_at_ms DESC, id DESC
             LIMIT ?
             """,
-            (max(1, int(limit)),),
-        ).fetchall()
-        return [
-            SourceGrade(
-                id=int(row["id"]),
-                created_at_ms=int(row["created_at_ms"]),
-                source=str(row["source"]),
-                horizon=str(row["horizon"]),
-                window_start_ms=int(row["window_start_ms"]),
-                window_end_ms=int(row["window_end_ms"]),
-                grade=int(row["grade"]),
-                sample_count=int(row["sample_count"]),
-                model=str(row["model"]),
-                reason=str(row["reason"]),
-                evidence=cast(dict[str, object], json.loads(str(row["evidence_json"]))),
+                (limit,),
             )
-            for row in rows
-        ]
+            .fetchall()
+        )
+        return [_source_grade_from_row(row) for row in rows]
 
     def latest_source_grades(
         self,
@@ -555,43 +872,67 @@ class TradingTelemetryStore:
         max_age_ms: int | None = None,
         now_ms: int | None = None,
     ) -> dict[tuple[str, str], SourceGrade]:
-        """Return the newest grade per source/horizon, optionally age-limited."""
+        """Read one newest validated receipt for each source and horizon.
+
+        Args:
+            max_age_ms: Optional exact nonnegative receipt/window age allowance.
+            now_ms: Optional reference UTC clock in milliseconds.
+
+        Returns:
+            Latest retained grades keyed by source and horizon. When a selected
+            receipt is malformed, fail rather than substituting an older grade.
+
+        Raises:
+            ValueError: The supplied clocks or a selected grade are invalid.
+        """
         params: list[object] = []
         clauses: list[str] = []
-        query = """
-            SELECT id, created_at_ms, source, horizon, window_start_ms, window_end_ms,
-                   grade, sample_count, model, reason, evidence_json
-            FROM source_grades
-            """
         if max_age_ms is not None or now_ms is not None:
-            reference_ms = self._now_ms() if now_ms is None else int(now_ms)
-            upper_ms = reference_ms + _MAX_FUTURE_TIMESTAMP_SKEW_MS
+            reference_ms = parse_market_integer(
+                self._now_ms() if now_ms is None else now_ms,
+                field="grade reference time",
+            )
+            if reference_ms < 0:
+                raise ValueError("grade reference time must be nonnegative")
+            upper_ms = min((1 << 63) - 1, reference_ms + _MAX_FUTURE_TIMESTAMP_SKEW_MS)
             clauses.extend(["created_at_ms <= ?", "window_end_ms <= ?"])
             params.extend([upper_ms, upper_ms])
             if max_age_ms is not None:
-                lower_ms = reference_ms - max(0, int(max_age_ms))
+                age = parse_market_integer(max_age_ms, field="grade maximum age")
+                if age < 0:
+                    raise ValueError("grade maximum age must be nonnegative")
+                lower_ms = max(0, reference_ms - age)
                 clauses.extend(["created_at_ms >= ?", "window_end_ms >= ?"])
                 params.extend([lower_ms, lower_ms])
-        if clauses:
-            query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY created_at_ms DESC, window_end_ms DESC, id DESC"
-        rows = self.connect().execute(query, params).fetchall()
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        rows = (
+            self.connect()
+            .execute(
+                f"""
+            WITH ranked AS (
+                SELECT id, ROW_NUMBER() OVER (
+                           PARTITION BY source, horizon
+                           ORDER BY created_at_ms DESC, window_end_ms DESC, id DESC
+                       ) AS receipt_rank
+                FROM source_grades
+                {where}
+            )
+            SELECT grade_row.id, grade_row.created_at_ms, grade_row.source,
+                   grade_row.horizon, grade_row.window_start_ms, grade_row.window_end_ms,
+                   grade_row.grade, grade_row.sample_count, grade_row.model,
+                   grade_row.reason, grade_row.evidence_json
+            FROM ranked
+            JOIN source_grades AS grade_row ON grade_row.id = ranked.id
+            WHERE ranked.receipt_rank = 1
+            ORDER BY grade_row.created_at_ms DESC, grade_row.window_end_ms DESC,
+                     grade_row.id DESC
+            """,
+                params,
+            )
+            .fetchall()
+        )
         latest: dict[tuple[str, str], SourceGrade] = {}
         for row in rows:
-            key = (str(row["source"]), str(row["horizon"]))
-            if key in latest:
-                continue
-            latest[key] = SourceGrade(
-                id=int(row["id"]),
-                created_at_ms=int(row["created_at_ms"]),
-                source=str(row["source"]),
-                horizon=str(row["horizon"]),
-                window_start_ms=int(row["window_start_ms"]),
-                window_end_ms=int(row["window_end_ms"]),
-                grade=int(row["grade"]),
-                sample_count=int(row["sample_count"]),
-                model=str(row["model"]),
-                reason=str(row["reason"]),
-                evidence=cast(dict[str, object], json.loads(str(row["evidence_json"]))),
-            )
+            receipt = _source_grade_from_row(row)
+            latest[(receipt.source, receipt.horizon)] = receipt
         return latest

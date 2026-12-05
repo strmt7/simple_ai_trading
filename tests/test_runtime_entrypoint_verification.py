@@ -2521,3 +2521,77 @@ raise SystemExit(main(sys.argv[3:]))
     assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert "valid requested symbols" in result.stderr
+
+
+def test_source_grades_rejects_invalid_window_without_numerical_or_provider_handlers(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "grades.sqlite"
+    result = _run_without_numerical_handlers(
+        """
+import os
+for name in ("requests", "simple_ai_trading.external_signals", "simple_ai_trading.source_grading"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "source-grades",
+            "--db",
+            str(db),
+            "--window-hours",
+            "0",
+            "--no-ollama",
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert "source grading window must be finite and positive" in result.stderr
+    assert not db.exists()
+
+
+def test_source_grades_runs_heuristic_without_numerical_or_provider_handlers(
+    tmp_path: Path,
+) -> None:
+    import time
+
+    from simple_ai_trading.telemetry_store import TradingTelemetryStore
+
+    db = tmp_path / "grades.sqlite"
+    with TradingTelemetryStore(db) as store:
+        store.record_observation(
+            kind="external_signal_component",
+            source="fixture",
+            payload={},
+            observed_at_ms=int(time.time() * 1000),
+            horizon="medium",
+            score=0.2,
+            confidence=0.5,
+        )
+    result = _run_without_numerical_handlers(
+        """
+import os
+for name in ("requests", "simple_ai_trading.external_signals"):
+    sys.modules[name] = None
+from simple_ai_trading.entrypoint import main
+os.environ["HOME"] = sys.argv[2]
+raise SystemExit(main(sys.argv[3:]))
+""",
+        (
+            str(tmp_path),
+            "source-grades",
+            "--db",
+            str(db),
+            "--window-hours",
+            "1",
+            "--no-ollama",
+            "--json",
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["ai_status"] == "disabled"
+    assert payload["graded_sources"] == 1
+    with TradingTelemetryStore(db) as store:
+        assert store.recent_grades()[0].asdict() == payload["grades"][0]

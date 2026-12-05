@@ -5631,3 +5631,92 @@ functions and methods across 619 modules: 3,083 missing docstrings,
 | Ordered Python source manifest | `439414dc598adddc2fd3bffe6d273ced0a3e215b17bc3afd214fa3a67451677f` |
 | Ordered eager local import edges | `97af7bbb50bf494083a59e66e33a855ad09fe12342bdce14895d82a83b104c03` |
 | Public function and method documentation inventory | `4291019a935a9643f441586cd00231ece28d6bb9194fe69d0ee89f26510b473d` |
+
+## Commit source grades as one qualified telemetry window
+
+Read rollup counters and individual realized outcomes using the same
+SQLite snapshot. A second connection committing an outcome between the
+two queries must not change the selected population. The
+[SQLite isolation contract](https://sqlite.org/isolation.html)
+describes snapshot isolation for WAL readers. Validate exact nonnegative
+ordered UTC milliseconds before opening storage. Merge legacy blank
+horizons with medium, retain integer counters, and exclude nonfinite,
+boolean, malformed or conflicting outcome values from realized results.
+Do not delete their original observations.
+
+Validate the complete immutable grade draft batch before opening a write
+transaction. Check exact grade and sample counts, ordered timestamps,
+distinct identities and finite JSON. The
+[Python SQLite connection context manager](https://docs.python.org/3.11/library/sqlite3.html#how-to-use-the-connection-context-manager)
+commits or rolls back an open transaction; it does not open or close the
+connection itself. A late write failure must roll back earlier grades
+from that batch. Do not commit a caller-owned transaction. Preserve
+the existing same-window replacement identity and do not create storage
+for an empty batch.
+
+Read the latest grade per source and horizon using ranked row identities
+before loading their JSON evidence. SQLite's
+[window function contract](https://sqlite.org/windowfunctions.html)
+defines the partitioned row-number ordering. Decode and verify only the
+selected receipt. Fail an invalid selected receipt rather than silently
+falling back to a stale grade, and reject invalid age or clock arguments.
+
+The standalone source-grade command validates local strategy, observation
+hours and timeout before storage or optional transport construction.
+Explicit zero timeout remains zero. The local heuristic path imports
+neither Requests nor external signal providers. Only fake transports,
+temporary databases and synthetic observations were used. Existing
+provider prompts and grading weights are unchanged.
+
+Five fresh processes per revision returned identical heuristic grade
+receipt digests. Median CPU time declined from 157.360 to 53.554 ms
+and loaded modules from 405 to 177. For the latest-grade query, 2,000
+synthetic receipts across 50 sources returned identical output digests.
+Median CPU lookup time declined from 39.693 to 4.876 ms and median
+traced Python peak allocation from 9,537,874 to 483,718 bytes.
+These are local data-processing measurements, not economic outcomes.
+
+## Telemetry and source-grade candidate verification
+
+The original revision failed 30 of 33 selected regression cases.
+The new source, locked Python 3.11 and installed Python 3.14 wheel
+each passed 317 selected cases without skips. All 227 measured changed
+executable application lines had coverage. The wheel rebuilt from the
+source distribution matched 631 application modules; all six changed
+application modules matched the actual installed bytes. The telemetry
+store's formatting pass preserved the complete candidate AST and all
+15 unrelated existing method ASTs.
+
+Locked Python 3.11.18 compiled all 2,237 tracked Python files at
+`5523acf4`, containing 1,101,731 lines. The 629 modules and 2,498
+eager local import edges had zero unresolved targets or cycles. The
+public contract inventory counted 5,048 functions and methods across
+622 modules: 3,075 missing docstrings, 2,754 missing argument sections,
+and 4,012 missing result sections.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source distribution | `74b8d35729142a7174c5106fe5c1bcdc8bfce37d9b5bee8ad73d1aa047b34546` |
+| Wheel built from source distribution | `a98b2e440698a1a8eec666a0db873376c0654209b38a9c06e2791c40d31290fe` |
+| Original-revision regression JUnit | `a8034e50f48fb0c44228c004fab1c980441c4d0c5a012f748d041ab2ce235424` |
+| Synthetic grade and lookup comparison | `9d24dc644623f1f577d139659ffe841836f5efb7bd206cadf91195cdffd31ba4` |
+| Ordered Python source manifest | `d16c6805947176e23de798cd75052c663a3ddc37700a5a065dea6301ea3c5503` |
+| Ordered eager local import edges | `9a1c9ff62a83631b83140b010c354ef6c8cf10b362c92acafc215c4e32b24e96` |
+| Public function and method documentation inventory | `0d6fd221bf0743f93418e118592d5d936d10cdb589b5ab8713ea35aaf22aa82a` |
+| Source JUnit | `05a058cbbc9c7b9372cc00fb1a89f7372f5bd7ce67bc5712d66a8b299cb8580c` |
+| Locked JUnit | `b09a29b64ac3b9d4cd0251507a9328fefea0af2f23aed5c36b7c1ae3ade015d7` |
+| Installed wheel JUnit | `169fa3fd094724902c4fc01f223f58eb5a3da03ada14ce1c68fd26a0c4442542` |
+
+Hosted Linux at `52860a1e` passed 13,232 cases with 99 skips, zero
+errors and the identical eight original-input failures. The exact
+failure-identity digest remained
+`5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7`.
+All 189 measured changed executable application lines had coverage.
+The retained coverage artifact was `15925668159` with SHA-256
+`76e109f0c9f5d312fae6beed772885342539e9835816671449deea3b1f0d44d9`.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47500674658/job/145613767166)
+
+The native Windows and locked Python 3.14 wheel jobs at `5523acf4`
+both passed.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619988859)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47502677146/job/145619989066)

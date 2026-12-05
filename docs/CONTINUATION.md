@@ -85,6 +85,10 @@ evidence when those families are selected.
   records the trial, terminal cap and overfit checks shared by training and
   review. The [release procedure](RELEASE_IMPLEMENTATION_GUIDE.md#5-qualify-evidence-and-models)
   retains separate chronological and economic acceptance.
+- [Telemetry and source grading](review/2026-12-02/runtime-architecture/review.md#commit-source-grades-as-one-qualified-telemetry-window)
+  reads one observation snapshot, commits the complete grade batch or none,
+  and validates selected stored receipts without decoding superseded evidence.
+  Local heuristic grading does not require the provider transport.
 - [Local report and market universe](review/2026-12-02/runtime-architecture/review.md#render-one-local-operator-profile-with-bounded-artifact-previews)
   shares one selected configuration, bounds artifact previews and retains
   exact market observations. Compatibility caching retains only immutable

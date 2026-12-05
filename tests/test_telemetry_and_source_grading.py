@@ -4,6 +4,7 @@ import json
 import sqlite3
 
 import pytest
+from requests import RequestException
 
 from simple_ai_trading import source_grading
 from simple_ai_trading.source_grading import grade_sources, render_source_grade_run
@@ -736,7 +737,7 @@ def test_source_grading_helper_edges(monkeypatch) -> None:
         batch_calls["count"] += 1
         if batch_calls["count"] == 1:
             return {"response": json.dumps({"grades": {"batch_0|medium": 8}})}
-        raise source_grading.RequestException("late timeout")
+        raise RequestException("late timeout")
 
     partial_batches, _latency = source_grading._ai_grades(
         two_batch_rollups,
@@ -786,3 +787,364 @@ def test_source_grading_helper_edges(monkeypatch) -> None:
         post_json=lambda *_args, **_kwargs: pytest.fail("expired aggregate budget should skip batch"),
         max_total_seconds=0.5,
     ) == ({}, 0)
+
+
+def test_source_rollups_ignore_nonfinite_and_conflicting_outcome_evidence(
+    tmp_path,
+) -> None:
+    db = tmp_path / "typed-rollups.sqlite"
+    with TradingTelemetryStore(db) as store:
+        for horizon in ("", "medium"):
+            store.record_observation(
+                kind="external_signal_component",
+                source="feed",
+                payload={"horizon": horizon},
+                observed_at_ms=NOW_MS,
+                horizon=horizon,
+                score=0.2,
+                confidence=0.5,
+            )
+        outcomes = [
+            {"prediction_score": float("nan"), "realized_return": -1},
+            {"prediction_score": 1, "realized_return": float("inf")},
+            {"prediction_score": True, "realized_return": 1},
+            {"direction_correct": True, "hit": False},
+            {"prediction_score": -1, "realized_return": -1},
+            {"correct": False},
+        ]
+        for index, payload in enumerate(outcomes, 1):
+            store.record_observation(
+                kind="signal_outcome",
+                source="feed",
+                payload=payload,
+                observed_at_ms=NOW_MS + index,
+                horizon="medium",
+            )
+        (rollup,) = store.source_rollups(since_ms=NOW_MS, until_ms=NOW_MS + 10)
+        assert rollup["horizon"] == "medium"
+        assert rollup["sample_count"] == 2
+        assert rollup["outcome_records"] == 2
+        assert rollup["directional_accuracy"] == 0.5
+        assert len(store.recent_observations(since_ms=NOW_MS, limit=20)) == 8
+    run = grade_sources(
+        db_path=db, window_hours=1, ollama_enabled=False, now_ms=NOW_MS + 10
+    )
+    assert run.graded_sources == 1
+    assert run.grades[0].sample_count == 2
+
+
+def test_source_rollups_hold_one_snapshot_across_concurrent_outcome(tmp_path) -> None:
+    db = tmp_path / "snapshot.sqlite"
+    with TradingTelemetryStore(db) as store:
+        store.record_observation(
+            kind="external_signal_component",
+            source="feed",
+            payload={},
+            observed_at_ms=NOW_MS,
+            horizon="short",
+            score=0.2,
+            confidence=0.5,
+        )
+        connection = store.connect()
+        writes = []
+
+        class InterleavedConnection:
+            def __getattr__(self, name):
+                return getattr(connection, name)
+
+            def execute(self, statement, *args):
+                if (
+                    "SELECT source, horizon, score, payload_json" in statement
+                    and not writes
+                ):
+                    with TradingTelemetryStore(db) as writer:
+                        writer.record_observation(
+                            kind="signal_outcome",
+                            source="feed",
+                            payload={"correct": True},
+                            observed_at_ms=NOW_MS + 1,
+                            horizon="short",
+                        )
+                    writes.append("outcome")
+                return connection.execute(statement, *args)
+
+        store._conn = InterleavedConnection()
+        try:
+            (first,) = store.source_rollups(since_ms=NOW_MS, until_ms=NOW_MS + 10)
+        finally:
+            store._conn = connection
+        assert first["outcome_records"] == 0
+        assert writes == ["outcome"]
+        assert not connection.in_transaction
+        (second,) = store.source_rollups(since_ms=NOW_MS, until_ms=NOW_MS + 10)
+        assert second["outcome_records"] == 1
+        connection.execute("BEGIN")
+        assert store.source_rollups(since_ms=NOW_MS, until_ms=NOW_MS + 10) == [second]
+        assert connection.in_transaction
+        connection.rollback()
+
+
+def test_source_grading_does_not_publish_nonfinite_aggregate(tmp_path) -> None:
+    db = tmp_path / "invalid-aggregate.sqlite"
+    with TradingTelemetryStore(db) as store:
+        store.record_observation(
+            kind="external_signal_component",
+            source="feed",
+            payload={},
+            observed_at_ms=NOW_MS,
+            horizon="short",
+            score=float("inf"),
+            confidence=0.5,
+        )
+        with pytest.raises(ValueError, match="finite"):
+            store.source_rollups(since_ms=NOW_MS, until_ms=NOW_MS + 1)
+        assert store.recent_grades() == []
+    with pytest.raises(ValueError, match="finite"):
+        grade_sources(
+            db_path=db, window_hours=1, ollama_enabled=False, now_ms=NOW_MS + 1
+        )
+    with TradingTelemetryStore(db) as store:
+        assert store.recent_grades() == []
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("grade", True),
+        ("grade", 3.5),
+        ("grade", 11),
+        ("sample_count", -1),
+        ("sample_count", 1 << 63),
+        ("window_start_ms", NOW_MS + 2),
+        ("evidence", {"value": float("nan")}),
+    ],
+)
+def test_source_grade_batch_prevalidates_every_receipt(tmp_path, field, value) -> None:
+    from dataclasses import replace
+    from simple_ai_trading.telemetry_store import SourceGradeDraft
+
+    db = tmp_path / "batch.sqlite"
+    first = SourceGradeDraft(
+        "first", "medium", NOW_MS, NOW_MS + 1, 5, 1, "heuristic", "fixture", {}
+    )
+    second = replace(first, source="second", **{field: value})
+    with TradingTelemetryStore(db) as store:
+        with pytest.raises(ValueError):
+            store.record_source_grades([first, second])
+        assert store.recent_grades() == []
+        with pytest.raises(ValueError, match="duplicate receipt"):
+            store.record_source_grades([first, replace(first, horizon="")])
+        assert store.recent_grades() == []
+        receipts = store.record_source_grades([first, replace(first, source="second")])
+        assert [item.source for item in receipts] == ["first", "second"]
+        assert receipts[0].created_at_ms == receipts[1].created_at_ms
+        assert len(store.recent_grades()) == 2
+
+
+def test_grade_run_rolls_back_every_source_after_late_storage_failure(tmp_path) -> None:
+    import sqlite3
+
+    db = tmp_path / "failed-grade.sqlite"
+    with TradingTelemetryStore(db) as store:
+        for source in ("first", "second"):
+            store.record_observation(
+                kind="external_signal_component",
+                source=source,
+                payload={},
+                observed_at_ms=NOW_MS,
+                horizon="short",
+                score=0.2,
+                confidence=0.5,
+            )
+        store.connect().execute(
+            "CREATE TRIGGER reject_second BEFORE INSERT ON source_grades WHEN NEW.source = 'second' BEGIN SELECT RAISE(ABORT, 'simulated receipt failure'); END"
+        )
+        store.connect().commit()
+    with pytest.raises(sqlite3.Error, match="simulated receipt failure"):
+        grade_sources(
+            db_path=db, window_hours=1, ollama_enabled=False, now_ms=NOW_MS + 1
+        )
+    with TradingTelemetryStore(db) as store:
+        assert store.recent_grades() == []
+        assert len(store.recent_observations(since_ms=NOW_MS, limit=10)) == 2
+
+
+@pytest.mark.parametrize("window", [0, -1, True, float("nan"), float("inf"), 1e300])
+def test_source_grading_validates_window_before_creating_database(
+    tmp_path, window
+) -> None:
+    db = tmp_path / "invalid.sqlite"
+    with pytest.raises(ValueError):
+        grade_sources(
+            db_path=db, window_hours=window, ollama_enabled=False, now_ms=NOW_MS
+        )
+    assert not db.exists()
+
+
+def test_heuristic_grade_preserves_exact_sample_count() -> None:
+    value = 9_007_199_254_740_993
+    grade, reason = source_grading._heuristic_grade({"sample_count": value})
+    assert 0 <= grade <= 10
+    assert f"samples={value}" in reason
+
+
+def test_grade_batch_never_commits_caller_transaction(tmp_path) -> None:
+    from simple_ai_trading.telemetry_store import SourceGradeDraft
+
+    db = tmp_path / "caller.sqlite"
+    draft = SourceGradeDraft(
+        "feed", "short", NOW_MS, NOW_MS + 1, 5, 1, "heuristic", "fixture", {}
+    )
+    uncreated = tmp_path / "empty.sqlite"
+    assert TradingTelemetryStore(uncreated).record_source_grades([]) == []
+    assert not uncreated.exists()
+    with TradingTelemetryStore(db) as store:
+        connection = store.connect()
+        connection.execute("BEGIN")
+        with pytest.raises(RuntimeError, match="idle connection"):
+            store.record_source_grades([draft])
+        assert connection.in_transaction
+        connection.rollback()
+        assert store.recent_grades() == []
+
+
+def test_source_grading_rejects_invalid_clock_and_bounds_early_epoch(tmp_path) -> None:
+    from simple_ai_trading.source_grading_contract import source_grading_window
+
+    assert source_grading_window(1, 0.00001) == (0, 1)
+    db = tmp_path / "invalid-clock.sqlite"
+    for now in (-1, True, 1.5, 1 << 63):
+        with pytest.raises(ValueError):
+            grade_sources(db_path=db, window_hours=1, ollama_enabled=False, now_ms=now)
+        assert not db.exists()
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("grade", 2.5),
+        ("grade", 11),
+        ("sample_count", -1),
+        ("window_start_ms", NOW_MS + 2),
+        ("evidence_json", '{"value":NaN}'),
+        ("evidence_json", "[]"),
+        ("evidence_json", "{"),
+        ("evidence_json", '{"value":1,"value":2}'),
+    ],
+)
+def test_grade_readback_rejects_invalid_selected_receipt_without_rewriting(
+    tmp_path, column, value
+) -> None:
+    db = tmp_path / "damaged-grade.sqlite"
+    with TradingTelemetryStore(db) as store:
+        receipt = store.record_source_grade(
+            source="feed",
+            horizon="short",
+            window_start_ms=NOW_MS,
+            window_end_ms=NOW_MS + 1,
+            grade=5,
+            sample_count=1,
+            model="heuristic",
+            reason="fixture",
+            evidence={},
+        )
+        connection = store.connect()
+        connection.execute(
+            f"UPDATE source_grades SET {column} = ? WHERE id = ?", (value, receipt.id)
+        )
+        connection.commit()
+        original = connection.execute(
+            "SELECT * FROM source_grades WHERE id = ?", (receipt.id,)
+        ).fetchone()
+        with pytest.raises(ValueError):
+            store.recent_grades()
+        with pytest.raises(ValueError):
+            store.latest_source_grades()
+        retained = connection.execute(
+            "SELECT * FROM source_grades WHERE id = ?", (receipt.id,)
+        ).fetchone()
+        assert tuple(original) == tuple(retained)
+
+
+def test_latest_grade_uses_one_selected_receipt_without_parsing_superseded_rows(
+    tmp_path,
+) -> None:
+    db = tmp_path / "superseded.sqlite"
+    with TradingTelemetryStore(db) as store:
+        original = store.record_source_grade(
+            source="feed",
+            horizon="short",
+            window_start_ms=NOW_MS,
+            window_end_ms=NOW_MS + 1,
+            grade=5,
+            sample_count=1,
+            model="heuristic",
+            reason="old",
+            evidence={},
+        )
+        latest = store.record_source_grade(
+            source="feed",
+            horizon="short",
+            window_start_ms=NOW_MS + 1,
+            window_end_ms=NOW_MS + 2,
+            grade=7,
+            sample_count=2,
+            model="heuristic",
+            reason="new",
+            evidence={},
+        )
+        connection = store.connect()
+        connection.execute(
+            "UPDATE source_grades SET evidence_json = '{' WHERE id = ?", (original.id,)
+        )
+        connection.commit()
+        assert store.latest_source_grades()[("feed", "short")] == latest
+        with pytest.raises(ValueError):
+            store.recent_grades()
+
+
+def test_latest_grade_rejects_invalid_age_before_creating_storage(tmp_path) -> None:
+    db = tmp_path / "uncreated.sqlite"
+    store = TradingTelemetryStore(db)
+    for arguments in ({"max_age_ms": True}, {"max_age_ms": -1}, {"now_ms": -1}):
+        with pytest.raises(ValueError):
+            store.latest_source_grades(**arguments)
+        assert not db.exists()
+
+
+def test_recent_grade_zero_limit_does_not_create_storage(tmp_path) -> None:
+    db = tmp_path / "uncreated.sqlite"
+    store = TradingTelemetryStore(db)
+    assert store.recent_grades(limit=0) == []
+    for value in (-1, True, 0.5):
+        with pytest.raises(ValueError):
+            store.recent_grades(limit=value)
+    assert not db.exists()
+
+
+def test_optional_source_grade_transport_adapter_is_loaded_only_on_use(
+    monkeypatch,
+) -> None:
+    from simple_ai_trading import external_signals
+
+    calls = []
+
+    def post(url, payload, timeout):
+        calls.append((url, payload, timeout))
+        return {"response": "fixture"}
+
+    monkeypatch.setattr(external_signals, "_post_json", post)
+    assert source_grading._post_json("http://fixture.invalid", {"fixture": 1}, 2) == {
+        "response": "fixture"
+    }
+    assert calls == [("http://fixture.invalid", {"fixture": 1}, 2)]
+
+
+@pytest.mark.parametrize(("start", "end"), [(-1, 1), (2, 1), (True, 1)])
+def test_source_rollup_rejects_invalid_window_before_creating_storage(
+    tmp_path, start, end
+) -> None:
+    db = tmp_path / "uncreated.sqlite"
+    with pytest.raises(ValueError):
+        TradingTelemetryStore(db).source_rollups(since_ms=start, until_ms=end)
+    assert not db.exists()

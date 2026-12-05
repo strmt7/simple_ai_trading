@@ -8,19 +8,22 @@ import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
-from requests import RequestException
+from .market_data import parse_market_amount, parse_market_integer
+from .telemetry_store import SourceGrade, SourceGradeDraft, TradingTelemetryStore
+from .source_grading_contract import source_grading_window
+from .types import StrategyConfig
 
-from .external_signals import DEFAULT_OLLAMA_NEWS_MODEL, DEFAULT_OLLAMA_URL, PostJson, _ollama_response_text, _post_json
-from .telemetry_store import SourceGrade, TradingTelemetryStore
+PostJson = Callable[[str, Mapping[str, object], float], object]
+DEFAULT_OLLAMA_NEWS_MODEL = StrategyConfig.external_news_ai_model
+DEFAULT_OLLAMA_URL = StrategyConfig.external_news_ai_url
 
 _GRADE_PAIR_RE = re.compile(r'"?([A-Za-z0-9_.:-]+)\|(short|medium|long)"?\s*:\s*(10|[0-9])')
 _INTEGER_GRADE_RE = re.compile(r"\b(10|[0-9])\b")
 _AI_GRADING_RECOVERABLE_ERRORS = (
     KeyError,
     OSError,
-    RequestException,
     RuntimeError,
     TypeError,
     ValueError,
@@ -46,9 +49,42 @@ class SourceGradeRun:
     grades: list[SourceGrade]
 
     def asdict(self) -> dict[str, object]:
-        payload = asdict(self)
-        payload["grades"] = [grade.asdict() for grade in self.grades]
-        return payload
+        """Serialize the committed grade run and all its source receipts.
+
+        Returns:
+            JSON-compatible run metadata and source grade evidence.
+        """
+        return asdict(self)
+
+
+def _post_json(url: str, payload: Mapping[str, object], timeout: float) -> object:
+    """Load the existing optional provider transport only when requested.
+
+    Args:
+        url: Selected optional grading endpoint.
+        payload: Existing grading request contract.
+        timeout: Request timeout in seconds.
+
+    Returns:
+        Decoded provider response.
+    """
+    from .external_signals import _post_json as post
+
+    return post(url, payload, timeout)
+
+
+def _ollama_response_text(payload: Mapping[str, object]) -> str:
+    """Use the existing provider response parser for optional grading.
+
+    Args:
+        payload: Decoded response from the optional grading provider.
+
+    Returns:
+        Response text from the existing provider contract.
+    """
+    from .external_signals import _ollama_response_text as response_text
+
+    return response_text(payload)
 
 
 def _now_ms() -> int:
@@ -74,18 +110,28 @@ def _ollama_grading_requested(*, enabled: bool, model: str, timeout_seconds: flo
 
 
 def _heuristic_grade(rollup: Mapping[str, object]) -> tuple[int, str]:
-    samples = max(0, int(float(rollup.get("sample_count") or 0)))
-    avg_confidence = max(0.0, min(1.0, float(rollup.get("avg_confidence") or 0.0)))
-    avg_abs_score = max(0.0, min(1.0, float(rollup.get("avg_abs_score") or 0.0)))
-    raw_records = max(0, int(float(rollup.get("raw_records") or 0)))
-    component_records = max(0, int(float(rollup.get("component_records") or 0)))
-    outcome_records = max(0, int(float(rollup.get("outcome_records") or 0)))
+    def count(name: str) -> int:
+        value = rollup.get(name, 0)
+        return max(
+            0, parse_market_integer(value if value is not None else 0, field=name)
+        )
+
+    samples = count("sample_count")
+    avg_confidence = max(
+        0.0, min(1.0, parse_market_amount(rollup.get("avg_confidence") or 0.0))
+    )
+    avg_abs_score = max(
+        0.0, min(1.0, parse_market_amount(rollup.get("avg_abs_score") or 0.0))
+    )
+    raw_records = count("raw_records")
+    component_records = count("component_records")
+    outcome_records = count("outcome_records")
     directional_accuracy_raw = rollup.get("directional_accuracy")
     try:
         directional_accuracy = (
             None
             if directional_accuracy_raw is None
-            else max(0.0, min(1.0, float(directional_accuracy_raw)))
+            else max(0.0, min(1.0, parse_market_amount(directional_accuracy_raw)))
         )
     except (TypeError, ValueError, OverflowError):
         directional_accuracy = None
@@ -415,9 +461,30 @@ def grade_sources(
     ai_max_single_fills: int = _AI_SINGLE_FILL_LIMIT,
     now_ms: int | None = None,
 ) -> SourceGradeRun:
-    now = _now_ms() if now_ms is None else int(now_ms)
-    window_ms = max(60_000, int(float(window_hours) * 3_600_000))
-    start = now - window_ms
+    """Grade the selected telemetry window and atomically publish its receipts.
+
+    Args:
+        db_path: Selected local telemetry database.
+        window_hours: Positive rolling observation window in hours.
+        model: Selected optional grading model identity.
+        ollama_enabled: Whether optional model grading is enabled.
+        ollama_url: Existing optional grading provider address.
+        ollama_timeout_seconds: Existing optional grading timeout budget.
+        post_json: Existing optional provider adapter.
+        ai_rollup_limit: Maximum source/horizon rows admitted to model grading.
+        ai_max_batches: Maximum model grading batches.
+        ai_max_single_fills: Maximum individual grading completions.
+        now_ms: Optional exact UTC grading-window end.
+
+    Returns:
+        Complete committed source grade run, or an empty run without grades.
+
+    Raises:
+        ValueError: The observation window or derived grade evidence is invalid.
+    """
+    start, now = source_grading_window(
+        _now_ms() if now_ms is None else now_ms, window_hours
+    )
     warnings: list[str] = []
     ai_status = "disabled"
     ai_latency_ms = 0
@@ -474,7 +541,7 @@ def grade_sources(
             except _AI_GRADING_RECOVERABLE_ERRORS as exc:
                 ai_status = "error"
                 warnings.append(f"ollama grading unavailable: {exc}")
-        grades: list[SourceGrade] = []
+        drafts: list[SourceGradeDraft] = []
         missing_ai_grades = 0
         for rollup in rollups:
             source = str(rollup["source"])
@@ -488,19 +555,22 @@ def grade_sources(
                 grade, reason = heuristic_grade, heuristic_reason
                 if ai_status == "ok":
                     missing_ai_grades += 1
-            grades.append(
-                store.record_source_grade(
+            drafts.append(
+                SourceGradeDraft(
                     source=source,
                     horizon=horizon,
                     window_start_ms=start,
                     window_end_ms=now,
                     grade=grade,
-                    sample_count=int(rollup["sample_count"]),
+                    sample_count=parse_market_integer(
+                        rollup["sample_count"], field="grade sample count"
+                    ),
                     model=model if used_ai else "heuristic",
                     reason=reason,
                     evidence=rollup,
                 )
             )
+        grades = store.record_source_grades(drafts)
         if missing_ai_grades:
             warnings.append(f"ollama grading missed {missing_ai_grades} source horizons; heuristic filled them")
     return SourceGradeRun(
