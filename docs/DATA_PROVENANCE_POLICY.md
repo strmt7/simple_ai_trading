@@ -862,6 +862,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact LightGBM role endpoints and sample weights.** The shared LightGBM role boundary requires actual ordered unmasked integer indexes in range and at least the declared support. Weights are aligned actual real unmasked arrays and remain strictly positive and finite in float32. Omitted weights retain unit values. The same contract serves the outcome, shared-action, selective-action, three-action and direction-screen model entry points.
 
+**Bind selective prediction evidence and shared side agreement.** Factorized selective prediction admission preserves exact source endpoints, finite real vectors, distinct probability identities and ordered quantiles. A single preference validator checks actual integer sides and boolean consensus against shared comparison arithmetic, avoiding intermediate subtraction overflow for representable finite action values. Prediction uses the same side calculation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -227,6 +227,40 @@ def _shared_preference_sides(
     return action_side, advantage_side, consensus
 
 
+def _validate_preference_evidence(
+    long_values: np.ndarray,
+    short_values: np.ndarray,
+    direction_score: np.ndarray,
+    action_side: np.ndarray,
+    direction_side: np.ndarray,
+    consensus: np.ndarray,
+    label: str,
+) -> None:
+    sides = (action_side, direction_side)
+    if any(
+        not isinstance(side, np.ndarray)
+        or side.dtype.kind not in "iu"
+        or _has_masked_cells(side)
+        or side.shape != long_values.shape
+        for side in sides
+    ) or (
+        not isinstance(consensus, np.ndarray)
+        or consensus.dtype.kind != "b"
+        or _has_masked_cells(consensus)
+        or consensus.shape != long_values.shape
+    ):
+        raise ValueError(label)
+    expected_action, expected_direction, expected_consensus = _shared_preference_sides(
+        long_values, short_values, direction_score
+    )
+    if (
+        not np.array_equal(expected_action, action_side)
+        or not np.array_equal(expected_direction, direction_side)
+        or not np.array_equal(expected_consensus, consensus)
+    ):
+        raise ValueError(label)
+
+
 def _validate_shared_prediction(member: SharedActionPredictionBatch) -> None:
     label = "shared-action prediction batch is invalid"
     endpoints = _exact_index_clock_vector(member.endpoint_indexes, label)
@@ -256,30 +290,15 @@ def _validate_shared_prediction(member: SharedActionPredictionBatch) -> None:
         or np.any(values[5] > values[7])
     ):
         raise ValueError(label)
-    sides = (member.action_preference_side, member.advantage_preference_side)
-    if any(
-        not isinstance(side, np.ndarray)
-        or side.dtype.kind not in "iu"
-        or _has_masked_cells(side)
-        or side.shape != endpoints.shape
-        or np.any(~np.isin(side, (-1, 0, 1)))
-        for side in sides
-    ) or (
-        not isinstance(member.side_consensus, np.ndarray)
-        or member.side_consensus.dtype.kind != "b"
-        or _has_masked_cells(member.side_consensus)
-        or member.side_consensus.shape != endpoints.shape
-    ):
-        raise ValueError(label)
-    action_side, advantage_side, consensus = _shared_preference_sides(
-        values[0], values[1], values[8]
+    _validate_preference_evidence(
+        values[0],
+        values[1],
+        values[8],
+        member.action_preference_side,
+        member.advantage_preference_side,
+        member.side_consensus,
+        label,
     )
-    if (
-        not np.array_equal(action_side, sides[0])
-        or not np.array_equal(advantage_side, sides[1])
-        or not np.array_equal(consensus, member.side_consensus)
-    ):
-        raise ValueError(label)
 
 
 @dataclass(frozen=True)

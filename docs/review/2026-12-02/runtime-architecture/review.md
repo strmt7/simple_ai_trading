@@ -9347,3 +9347,27 @@ All 12 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `a449c35f198f0dc42e8020a7a3c1845d611f88290dd38c3ab2f5bdd6d87079b4` |
 | Source distribution | `b3f3e4f0dd2ae528e6a173ca235c24a1601562ae89336de0cf18ff6ab08229e5` |
 | Wheel built from source distribution | `b5649e4f5177bf8a98da29361765034141f5c131b78f7acddbc9f937afcbb986` |
+
+## Bind selective prediction evidence and shared side agreement
+
+Factorized selective prediction admission preserves exact source endpoints,
+finite real vectors, distinct probability identities and ordered quantiles.
+A single preference validator checks actual integer sides and boolean consensus
+against shared comparison arithmetic, avoiding intermediate subtraction overflow
+for representable finite action values. Prediction uses the same side calculation.
+
+The prior source failed 11 of 14 selected regressions. Source passed
+all 151 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 130 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `010e7f9f2bb07feaab9ed53148f377ddc2b6e5ec16a9e9fb24e1a59a1496a6c3` |
+| Locked base JUnit | `657694ade7d5f0b83445a5dd8c7c984df3877b6e3fb79bc0b7703f80414e6ecd` |
+| Installed base wheel JUnit | `a9ea7691fb6a023a0ae2a2826d2fe768a95672636d81ca34e0f7d6c60eff7ef4` |
+| Prior-source regression JUnit | `ed82833e01e22742c8d0b3db4f9ee49296493a3b8ebdd5a06a25c12d27c79d61` |
+| Source distribution | `df3a7ad1d5e3f96e86f824fe3f853a407ba8114798a74df63c37acd038d6f075` |
+| Wheel built from source distribution | `51cdc56aca27ecae1ea1823a5c9c1e6e90985c253bb701082b2b78efaecb7238` |

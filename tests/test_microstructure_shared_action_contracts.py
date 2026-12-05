@@ -10,6 +10,9 @@ from simple_ai_trading.microstructure_outcome_lightgbm import (
     _validate_indexes,
     _validate_weights,
 )
+from simple_ai_trading.microstructure_selective_action_lightgbm import (
+    SelectiveActionPredictionBatch,
+)
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
     SharedActionPredictionBatch,
     ensemble_shared_action_predictions,
@@ -387,3 +390,61 @@ def test_lightgbm_shared_role_vectors_preserve_exact_supported_inputs():
         _validate_indexes(
             np.array([], dtype=np.int64), rows=5, label="role", minimum_rows=0
         )
+
+
+def _selective_member():
+    member = _member()
+    opportunity = np.full(3, 0.8)
+    direction = np.array([0.75, 0.25, 0.5])
+    return SelectiveActionPredictionBatch(
+        endpoint_indexes=member.endpoint_indexes,
+        long_mean_bps=member.long_mean_bps,
+        short_mean_bps=member.short_mean_bps,
+        long_profitable_probability=opportunity * direction,
+        short_profitable_probability=opportunity * (1 - direction),
+        abstain_probability=1 - opportunity,
+        opportunity_probability=opportunity,
+        conditional_long_probability=direction,
+        long_lower_bps=member.long_lower_bps,
+        short_lower_bps=member.short_lower_bps,
+        long_upper_bps=member.long_upper_bps,
+        short_upper_bps=member.short_upper_bps,
+        action_preference_side=member.action_preference_side,
+        direction_preference_side=np.array([1, -1, 0], dtype=np.int8),
+        side_consensus=np.array([True, True, False]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([1.5, 2.0, 3.0])),
+        ("endpoint_indexes", np.array([1, 2, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", [1, 2, 3]),
+        ("long_mean_bps", np.array([True, False, False])),
+        ("long_mean_bps", np.ma.array([1.0, -1.0, 0.0], mask=[True, False, False])),
+        ("opportunity_probability", np.array([0.8, 0.8, 0.8], dtype=object)),
+        ("opportunity_probability", np.array([0.8, 0.8])),
+        ("long_lower_bps", np.full(3, 3.0)),
+        ("direction_preference_side", np.array([1.0, -1.0, 0.0])),
+        ("direction_preference_side", np.array([257, 255, 0], dtype=np.int64)),
+        ("action_preference_side", np.ma.array([1, -1, 0], mask=[True, False, False])),
+        ("side_consensus", [True, True, False]),
+        ("side_consensus", np.ma.array([True, True, False], mask=[True, False, False])),
+    ],
+)
+def test_selective_prediction_requires_exact_identity_real_values_and_agreement(
+    field, value
+):
+    with pytest.raises(ValueError, match="selective-action prediction batch"):
+        replace(_selective_member(), **{field: value})
+
+
+def test_selective_prediction_checks_mean_preference_without_subtraction_overflow():
+    with np.errstate(all="raise"):
+        changed = replace(
+            _selective_member(),
+            long_mean_bps=np.array([1e308, -1e308, 0.0]),
+            short_mean_bps=np.array([-1e308, 1e308, 0.0]),
+        )
+        np.testing.assert_array_equal(changed.action_preference_side, [1, -1, 0])
