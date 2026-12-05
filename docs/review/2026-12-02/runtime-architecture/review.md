@@ -11174,3 +11174,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `9002ed9e531e1a0b7c26da0e190d7b44604c594cbd4acd73de5df5d74b93dbf3` |
 | Source distribution | `ba567a1c30b0d6b43a2f60f2ecf46ad511b4ecdf75c96dc4a6b4cc414c4de169` |
 | Wheel built from source distribution | `87e25bf6dbf67dc1e2b0fa3d1076485240c0bfbde9d24f99dd3a1f001f8727b0` |
+
+## Enforce native supervised training and exact policy reconstruction
+
+Validate native tuple, seed, count, mode, grouping and optimizer scalar fields without coercion, within the supported unsigned PyTorch seed range. Centralize reconstruction in a documented configuration classmethod and bind complete canonical serialized fields. Ordinary default and target-free benchmark grouping policy panel retains digest fa3480f1f792de5652b69bb83d3fc3ce9cccbb1c00f16f552165842741f7dca7. The maintained public contract check covers 478 interfaces across 56 modules.
+
+The prior source failed 23 of 31 selected regressions. Source passed
+all 193 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 77 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `302cb5e4f356aef19f4d1090246cba08ae4f22ab3a9123285cb7ce1848ac6646` |
+| Locked base JUnit | `bfaba8b0a5c49d09d9f05fd66d8d5b1840944825b400504b5b735bb3fec2d46c` |
+| Installed base wheel JUnit | `ed67f2d659aca09a7dbd29d87087b024b44ac3a8a14c13832d8510be90f718a8` |
+| Prior-source regression JUnit | `c09be9f13f0f6cc6defb3a956fe7cd827cf382081244cad01589bb2a4a6aae66` |
+| Source distribution | `a271aa72d52f236850e49529facf136c0ab1b71e6bfa942cd357ed2790fc0639` |
+| Wheel built from source distribution | `11c6b03e7fec542bbdc2cbebca334594d3220576b173ee43ba2ee0a9d030bd4d` |
+| Exact supervised policy digest comparison | `42dd35f1f67a8c809436009af1cbb0be653ca2b7ec1c8ab58869693dd657045d` |

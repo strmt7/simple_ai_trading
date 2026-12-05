@@ -987,3 +987,16 @@ The current CPU comparisons do not qualify DirectML support or memory.
 
 [PyTorch broadcasting semantics](https://docs.pytorch.org/docs/2.15/notes/broadcasting.html)
 · [PyTorch type information](https://docs.pytorch.org/docs/2.15/type_info.html#torch-finfo)
+
+## Native training seed range and canonical policy reconstruction, reviewed 2026-12-05
+
+The upstream PyTorch source documents an inclusive seed range from
+negative signed 64-bit minimum through unsigned 64-bit maximum. The
+existing nonnegative training-seed policy therefore rejects native
+integers above the supported upper bound before model or backend
+initialization. Reject coercive counts, group sizes and scalar
+settings, and compare exact canonical JSON for persisted policies.
+The supervised default and target-free configuration bytes are
+unchanged. No device performance or hardware qualification is inferred.
+
+[PyTorch manual seed source and contract](https://github.com/pytorch/pytorch/blob/ac43e3116025336271712217a594db96d6e1b33e/torch/random.py)

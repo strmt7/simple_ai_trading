@@ -777,3 +777,6 @@ probe on the intended GPU host when available.
 
 **Document event training and immutable policy interfaces.** Document 18 public supervised training, selection protocol, scale, ensemble and immutable policy interfaces with population boundaries, named arguments, units, return values and applicable errors. Preserve executable ASTs. The maintained public contract check covers 477 interfaces across 56 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-event-training-and-immutable-policy-interfaces)
+
+**Enforce native supervised training and exact policy reconstruction.** Validate native tuple, seed, count, mode, grouping and optimizer scalar fields without coercion, within the supported unsigned PyTorch seed range. Centralize reconstruction in a documented configuration classmethod and bind complete canonical serialized fields. Ordinary default and target-free benchmark grouping policy panel retains digest fa3480f1f792de5652b69bb83d3fc3ce9cccbb1c00f16f552165842741f7dca7. The maintained public contract check covers 478 interfaces across 56 modules.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#enforce-native-supervised-training-and-exact-policy-reconstruction)

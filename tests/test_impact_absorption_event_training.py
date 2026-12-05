@@ -255,6 +255,90 @@ def test_round74_pretraining_rejects_missing_fields_and_non_mapping() -> None:
         Round74EventPretrainingConfig.from_dict([])
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("candidate_ids", None),
+        ("candidate_ids", ([1],)),
+        ("seeds", [1]),
+        ("seeds", (True,)),
+        ("seeds", (2**64,)),
+        ("seeds", ([],)),
+        ("maximum_epochs", True),
+        ("maximum_epochs", 48.0),
+        ("minibatch_rows", "128"),
+        ("device_run_group_size", np.int64(8)),
+        ("candidate_device_run_group_sizes", None),
+        ("candidate_device_run_group_sizes", (("pooling_linear",),)),
+        ("candidate_device_run_group_sizes", (("pooling_linear", True),)),
+        ("candidate_device_run_group_sizes", ([1, 2],)),
+        ("execution_mode", []),
+        ("minimum_tuning_improvement", False),
+        ("learning_rate", "0.0008"),
+        ("weight_decay", float("nan")),
+        ("gradient_clip_norm", 10**400),
+    ],
+)
+def test_round74_supervised_config_rejects_non_native_values(name, value) -> None:
+    with pytest.raises(
+        ValueError, match="training (configuration|numeric policy) differs"
+    ):
+        replace(Round74EventTrainingConfig(), **{name: value}).validate()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"candidate_ids": None},
+        {"candidate_ids": [None]},
+        {"seeds": (1,)},
+        {"candidate_device_run_group_sizes": []},
+        {"candidate_device_run_group_sizes": {"unknown": 2}},
+        {"causal_pretraining": None},
+        {"maximum_epochs": True},
+        {"maximum_epochs": 48.0},
+        {"learning_rate": "0.0008"},
+        {"gradient_clip_norm": 1},
+        {"promotion_loss_panel": {"additional_forward_passes": False}},
+    ],
+)
+def test_round74_supervised_policy_rejects_noncanonical_fields(change) -> None:
+    with pytest.raises(ValueError, match="pretest training policy differs"):
+        Round74EventTrainingConfig.from_dict(
+            Round74EventTrainingConfig().as_dict() | change
+        )
+
+
+def test_round74_supervised_policy_exact_roundtrip_and_group_lookup() -> None:
+    default = Round74EventTrainingConfig()
+    group_config = replace(
+        default,
+        device_group_selection_mode="target_free_host_benchmark",
+        device_group_preflight_sha256="a" * 64,
+        candidate_device_run_group_sizes=tuple(
+            (candidate, index + 1)
+            for index, candidate in enumerate(default.candidate_ids)
+        ),
+    )
+    for config in (default, group_config):
+        payload = config.as_dict()
+        recovered = Round74EventTrainingConfig.from_dict(payload)
+        assert recovered == config
+        assert recovered.as_dict() == payload
+        for candidate in config.candidate_ids:
+            assert config.device_run_group_size_for(candidate) == (
+                recovered.device_run_group_size_for(candidate)
+            )
+        with pytest.raises(ValueError, match="candidate differs"):
+            recovered.device_run_group_size_for(None)
+    payload = default.as_dict()
+    del payload["minimum_role_rows"]
+    with pytest.raises(ValueError, match="pretest training policy differs"):
+        Round74EventTrainingConfig.from_dict(payload)
+    with pytest.raises(ValueError, match="pretest training policy differs"):
+        Round74EventTrainingConfig.from_dict(None)
+
+
 def test_round74_training_config_binds_target_free_candidate_groups() -> None:
     groups = tuple(
         (candidate_id, index + 1)

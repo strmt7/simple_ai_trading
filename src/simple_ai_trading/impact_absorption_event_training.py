@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 import random
 import re
+import sys
 import warnings
 
 import numpy as np
@@ -69,6 +70,7 @@ from .impact_absorption_event_sequence import (
     ROUND74_EVENT_PAYOFF_SIDES,
 )
 from .impact_absorption_store import IMPACT_CAPTURE_SYMBOLS
+from .json_contract import canonical_json_text
 from .round74_segmented_model_operator import (
     ROUND74_SEGMENTED_EARLY_STOPPING_FRACTION_DENOMINATOR as ROUND74_EVENT_SEGMENTED_EARLY_STOPPING_FRACTION_DENOMINATOR,
     ROUND74_SEGMENTED_MINIMUM_EARLY_STOPPING_RUNS as ROUND74_EVENT_SEGMENTED_MINIMUM_EARLY_STOPPING_RUNS,
@@ -292,6 +294,40 @@ class Round74EventTrainingConfig:
         if not isinstance(self.pretraining, Round74EventPretrainingConfig):
             raise ValueError("Round 74 event pretraining policy differs")
         self.pretraining.validate()
+        counts = (
+            self.maximum_epochs,
+            self.early_stopping_patience,
+            self.minibatch_rows,
+            self.minimum_role_rows,
+            self.device_run_group_size,
+        )
+        if (
+            type(self.candidate_ids) is not tuple
+            or any(type(value) is not str for value in self.candidate_ids)
+            or type(self.seeds) is not tuple
+            or any(
+                type(seed) is not int or not 0 <= seed <= 2**64 - 1
+                for seed in self.seeds
+            )
+            or any(type(value) is not int for value in counts)
+            or type(self.candidate_device_run_group_sizes) is not tuple
+            or any(
+                type(group) is not tuple
+                or len(group) != 2
+                or type(group[0]) is not str
+                or type(group[1]) is not int
+                for group in self.candidate_device_run_group_sizes
+            )
+            or any(
+                type(value) is not str
+                for value in (
+                    self.device_group_selection_mode,
+                    self.architecture_selection_mode,
+                    self.execution_mode,
+                )
+            )
+        ):
+            raise ValueError("Round 74 event training configuration differs")
         candidate_panel_is_valid = (
             self.architecture_selection_mode == "complexity_gate"
             and self.candidate_ids == ROUND74_EVENT_MODEL_CANDIDATES
@@ -300,17 +336,14 @@ class Round74EventTrainingConfig:
             and len(self.candidate_ids) == 1
             and self.candidate_ids[0] in ROUND74_EVENT_MODEL_CANDIDATES
         )
-        candidate_group_sizes = tuple(self.candidate_device_run_group_sizes)
+        candidate_group_sizes = self.candidate_device_run_group_sizes
         target_free_group_selection = (
             self.device_group_selection_mode == "target_free_host_benchmark"
-            and isinstance(self.device_group_preflight_sha256, str)
+            and type(self.device_group_preflight_sha256) is str
             and _SHA256.fullmatch(self.device_group_preflight_sha256) is not None
             and tuple(name for name, _size in candidate_group_sizes)
             == self.candidate_ids
-            and all(
-                isinstance(size, int) and not isinstance(size, bool) and 1 <= size <= 32
-                for _name, size in candidate_group_sizes
-            )
+            and all(1 <= size <= 32 for _name, size in candidate_group_sizes)
         )
         fixed_group_selection = (
             self.device_group_selection_mode == "fixed_uniform"
@@ -322,28 +355,28 @@ class Round74EventTrainingConfig:
             or not (target_free_group_selection or fixed_group_selection)
             or not self.seeds
             or len(self.seeds) != len(set(self.seeds))
-            or any(
-                isinstance(seed, bool) or not isinstance(seed, int) or seed < 0
-                for seed in self.seeds
-            )
-            or int(self.maximum_epochs) < 1
-            or int(self.early_stopping_patience) < 1
-            or int(self.early_stopping_patience) > int(self.maximum_epochs)
-            or int(self.minibatch_rows) < 1
-            or int(self.minimum_role_rows) < 1
-            or int(self.device_run_group_size) < 1
-            or int(self.device_run_group_size) > 32
+            or self.maximum_epochs < 1
+            or self.early_stopping_patience < 1
+            or self.early_stopping_patience > self.maximum_epochs
+            or self.minibatch_rows < 1
+            or self.minimum_role_rows < 1
+            or self.device_run_group_size < 1
+            or self.device_run_group_size > 32
             or self.execution_mode not in {"cohort", "segmented_cohort", "preflight"}
         ):
             raise ValueError("Round 74 event training configuration differs")
         values = (
-            float(self.minimum_tuning_improvement),
-            float(self.learning_rate),
-            float(self.weight_decay),
-            float(self.gradient_clip_norm),
+            self.minimum_tuning_improvement,
+            self.learning_rate,
+            self.weight_decay,
+            self.gradient_clip_norm,
         )
         if (
-            not all(math.isfinite(value) for value in values)
+            not all(
+                type(value) in (int, float)
+                and -sys.float_info.max <= value <= sys.float_info.max
+                for value in values
+            )
             or values[0] < 0.0
             or values[1] <= 0.0
             or values[2] < 0.0
@@ -367,8 +400,8 @@ class Round74EventTrainingConfig:
         """
 
         self.validate()
-        selected = str(candidate_id)
-        if selected not in self.candidate_ids:
+        selected = candidate_id
+        if type(selected) is not str or selected not in self.candidate_ids:
             raise ValueError("Round 74 event training candidate differs")
         if not self.candidate_device_run_group_sizes:
             return int(self.device_run_group_size)
@@ -439,6 +472,67 @@ class Round74EventTrainingConfig:
                 "preclip_norm_minimum_mean_maximum_zero_fraction_and_clip_fraction"
             ),
         }
+
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, object]) -> Round74EventTrainingConfig:
+        """Reload a complete canonical supervised training policy.
+
+        Args:
+            payload: Serialized training policy including grouping and pretraining.
+
+        Returns:
+            Validated training configuration with native scalar values.
+
+        Raises:
+            ValueError: Policy fields, types or reconstructed identity differ.
+        """
+        if not isinstance(payload, Mapping):
+            raise ValueError("Round 74 pretest training policy differs")
+        try:
+            candidates = payload["candidate_ids"]
+            seeds = payload["seeds"]
+            groups = payload["candidate_device_run_group_sizes"]
+            pretraining = payload["causal_pretraining"]
+            if (
+                type(candidates) is not list
+                or type(seeds) is not list
+                or not isinstance(groups, Mapping)
+                or not isinstance(pretraining, Mapping)
+                or any(type(candidate) is not str for candidate in candidates)
+                or set(groups) not in (set(), set(candidates))
+            ):
+                raise ValueError("Round 74 pretest training policy differs")
+            selected = cls(
+                candidate_ids=tuple(candidates),
+                seeds=tuple(seeds),
+                maximum_epochs=payload["maximum_epochs"],
+                early_stopping_patience=payload["early_stopping_patience"],
+                minimum_tuning_improvement=payload["minimum_tuning_improvement"],
+                minibatch_rows=payload["minibatch_rows"],
+                learning_rate=payload["learning_rate"],
+                weight_decay=payload["weight_decay"],
+                gradient_clip_norm=payload["gradient_clip_norm"],
+                minimum_role_rows=payload["minimum_role_rows"],
+                device_run_group_size=payload["device_run_group_size"],
+                candidate_device_run_group_sizes=tuple(
+                    (candidate, groups[candidate])
+                    for candidate in candidates
+                    if candidate in groups
+                ),
+                device_group_selection_mode=payload["device_group_selection_mode"],
+                device_group_preflight_sha256=payload["device_group_preflight_sha256"],
+                execution_mode=payload["execution_mode"],
+                architecture_selection_mode=payload["architecture_selection_mode"],
+                pretraining=Round74EventPretrainingConfig.from_dict(pretraining),
+            )
+            if canonical_json_text(selected.as_dict()) != canonical_json_text(
+                dict(payload)
+            ):
+                raise ValueError("Round 74 pretest training policy differs")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Round 74 pretest training policy differs") from exc
+        return selected
 
 
 def _batch_run_id(batch: Round74EventTrainingBatch) -> str:
@@ -4605,54 +4699,7 @@ def load_round74_pretest_policy(
         raise ValueError("Round 74 pretest policy static contract differs")
     if dict(source_binding) != _runtime_source_binding():
         raise ValueError("Round 74 pretest policy source binding differs")
-    pretraining_policy = training_policy.get("causal_pretraining")
-    candidate_group_policy = training_policy.get("candidate_device_run_group_sizes")
-    if not isinstance(pretraining_policy, Mapping) or not isinstance(
-        candidate_group_policy,
-        Mapping,
-    ):
-        raise ValueError("Round 74 pretest training policy differs")
-    try:
-        ordered_candidate_ids = tuple(str(value) for value in candidate_ids)
-        if set(candidate_group_policy) not in (set(), set(ordered_candidate_ids)):
-            raise ValueError("Round 74 device group candidate panel differs")
-        reconstructed_config = Round74EventTrainingConfig(
-            candidate_ids=ordered_candidate_ids,
-            seeds=tuple(int(value) for value in seeds),
-            maximum_epochs=int(training_policy["maximum_epochs"]),
-            early_stopping_patience=int(training_policy["early_stopping_patience"]),
-            minimum_tuning_improvement=float(
-                training_policy["minimum_tuning_improvement"]
-            ),
-            minibatch_rows=int(training_policy["minibatch_rows"]),
-            learning_rate=float(training_policy["learning_rate"]),
-            weight_decay=float(training_policy["weight_decay"]),
-            gradient_clip_norm=float(training_policy["gradient_clip_norm"]),
-            minimum_role_rows=int(training_policy["minimum_role_rows"]),
-            device_run_group_size=int(training_policy["device_run_group_size"]),
-            candidate_device_run_group_sizes=tuple(
-                (candidate_id, int(candidate_group_policy[candidate_id]))
-                for candidate_id in ordered_candidate_ids
-                if candidate_id in candidate_group_policy
-            ),
-            device_group_selection_mode=str(
-                training_policy["device_group_selection_mode"]
-            ),
-            device_group_preflight_sha256=(
-                None
-                if training_policy["device_group_preflight_sha256"] is None
-                else str(training_policy["device_group_preflight_sha256"])
-            ),
-            execution_mode=str(training_policy["execution_mode"]),
-            architecture_selection_mode=str(
-                training_policy["architecture_selection_mode"]
-            ),
-            pretraining=Round74EventPretrainingConfig.from_dict(pretraining_policy),
-        )
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Round 74 pretest training policy differs") from exc
-    if reconstructed_config.as_dict() != dict(training_policy):
-        raise ValueError("Round 74 pretest training policy differs")
+    reconstructed_config = Round74EventTrainingConfig.from_dict(training_policy)
     try:
         target_loss_scale = Round74EventTargetLossScale.from_dict(
             target_loss_scale_payload

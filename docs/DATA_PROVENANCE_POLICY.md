@@ -974,6 +974,8 @@ non-finite selected labels and empty eligible populations.
 
 **Enforce exact native causal pretraining policy admission.** Reject boolean, coercive, nonfinite or nonrepresentable optimizer and split settings before use. Reconstruct native policy fields without coercion and compare canonical serialized bytes, rather than Python numeric equality; preserve the exact native scalar identity. Reuse the shared canonical JSON digest. The ordinary default and nondefault serialized policy panel retains digest f54852fe1ad5da65bb6838e9dedf2465d1c2f063507af772e024e9d72d5c0490.
 
+**Enforce native supervised training and exact policy reconstruction.** Validate native tuple, seed, count, mode, grouping and optimizer scalar fields without coercion, within the supported unsigned PyTorch seed range. Centralize reconstruction in a documented configuration classmethod and bind complete canonical serialized fields. Ordinary default and target-free benchmark grouping policy panel retains digest fa3480f1f792de5652b69bb83d3fc3ce9cccbb1c00f16f552165842741f7dca7. The maintained public contract check covers 478 interfaces across 56 modules.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
