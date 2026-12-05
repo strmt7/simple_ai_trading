@@ -7974,3 +7974,40 @@ All 636 source distribution and wheel application modules matched.
 | Prior-source regression JUnit | `aed4f33e150d0a4deff4b44eda68c6dc23c2fe300a8534f476b9eebbb32aa934` |
 | Source distribution | `6a564882a578749bf1011811672addd05cb615ca1400140a0dcffe1c30cf898e` |
 | Wheel built from source distribution | `1a32161cdab85b9c7a6fa70f383444b1f505498af1a9d8c0793f6d79d5316019` |
+
+## Vectorize exact stable gross ranking and tie averages
+
+The existing stable indirect sort is preserved. Vectorized group
+boundaries and repeated average rank values replace the Python
+loop over sorted positions. The no-ties path assigns the same
+original rank positions directly. Empty, constant, repeated
+and continuous vectors preserve exact ranks.
+
+Both 100,000-row disposable rank populations produced exactly the
+same byte digest. Across seven local repetitions, continuous
+median time fell from 106.548 to 10.778 ms; mixed ties fell from
+56.829 to 11.059 ms. Python-traced temporary peak increased from
+1,600,576 to 4,000,784 bytes for the continuous case and to
+3,995,360 bytes with ties. This is an explicit speed/memory
+tradeoff, not a lower-memory claim or an economic result.
+
+All 7 prior-source average-rank reference cases passed before
+and after; the change is implementation efficiency, not a changed
+ranking formula.
+Source passed 371 of 373 selected cases, with 2 unavailable
+DirectML backend skips. Locked Python 3.11 and installed Python 3.14
+each passed all 220 selected supported cases without failures,
+skips or errors.
+The broader optional architecture modules are source-only evidence.
+All 10 changed executable application lines had coverage.
+All 636 source distribution and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2f65bd7d5db256c75b83589f9fcccd54396668de0ec8a8f4b1eab3bfb6bc8293` |
+| Locked JUnit | `6dc475b8b7758790bf588ee583d0345156161e06c0687cf9daaacfb2ce9f4dd9` |
+| Installed wheel JUnit | `747aea5fd7f9abdcabce1cbdc99999e3e4200fd24bef38e7f639fba79018928a` |
+| Prior-source regression JUnit | `7bc842be00178a112b301dda68cc1656812647b615af53b6cb316f63dbf785bd` |
+| Source distribution | `edb5239c6ffeecea66b5f69c46c7a4effb1f3cbee2204923b4a4c4fd67d137ab` |
+| Wheel built from source distribution | `d914f638461ae1eaca442e0f82eeb62c81f557a369a1099dcd301d87c0df59e8` |
+| Exact rank and cost comparison | `2c47e919b48fb65958f1babfb1cac63ecd36edde8c50e42da24702057a8a7bf1` |

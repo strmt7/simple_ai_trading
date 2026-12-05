@@ -1181,3 +1181,27 @@ def test_gross_midpoint_widens_only_unrepresentable_low_precision_return():
 def test_gross_midpoint_helper_rejects_nonpositive_result():
     with pytest.raises(ValueError, match="midpoint is not representable"):
         architecture._execution_midpoint(np.array([-2.0]), np.array([-1.0]))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.array([]),
+        np.array([1.0]),
+        np.array([2.0, 1.0, 3.0]),
+        np.array([2.0, 1.0, 2.0, 1.0, 3.0, 3.0]),
+        np.ones(7),
+        np.array([0.0, -0.0, -2.0, -2.0, 3.0, 1.0]),
+        np.random.default_rng(33).integers(-20, 21, size=1000).astype(float),
+    ],
+)
+def test_vectorized_gross_rank_preserves_exact_average_tie_positions(values):
+    expected = np.array(
+        [
+            np.count_nonzero(values < value)
+            + (np.count_nonzero(values == value) - 1) / 2.0
+            for value in values
+        ],
+        dtype=np.float64,
+    )
+    np.testing.assert_array_equal(architecture._rank(values), expected)

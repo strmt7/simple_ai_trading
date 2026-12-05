@@ -583,13 +583,16 @@ def _rank(values: np.ndarray) -> np.ndarray:
     source = np.asarray(values, dtype=np.float64)
     order = np.argsort(source, kind="stable")
     ranks = np.empty(len(source), dtype=np.float64)
-    cursor = 0
-    while cursor < len(order):
-        end = cursor + 1
-        while end < len(order) and source[order[end]] == source[order[cursor]]:
-            end += 1
-        ranks[order[cursor:end]] = (cursor + end - 1) / 2.0
-        cursor = end
+    if not source.size:
+        return ranks
+    ordered = source[order]
+    boundaries = np.flatnonzero(ordered[1:] != ordered[:-1]) + 1
+    if boundaries.size == len(source) - 1:
+        ranks[order] = np.arange(len(source), dtype=np.float64)
+        return ranks
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(source)]))
+    ranks[order] = np.repeat((starts + ends - 1) / 2.0, ends - starts)
     return ranks
 
 

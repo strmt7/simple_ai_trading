@@ -785,3 +785,24 @@ unique set of members and finite numerical values instead. The current
 artifact writer already disallows non-finite numbers; load uses the
 same numeric intent and one byte read for digest and qualification.
 [Python JSON interoperability](https://docs.python.org/3.14/library/json.html#standard-compliance-and-interoperability)
+
+## Gross numerical and ranking contracts, reviewed 2026-12-05
+
+The current NumPy documentation describes stable indirect sorting as
+preserving the original order of equal values. Keep the supported
+stable sort option and assign equal average ranks using exact sorted
+group boundaries and repetition. This changes implementation cost,
+not the ranking definition.
+[Stable indirect sorting](https://numpy.org/doc/stable/reference/generated/numpy.argsort.html)
+· [Array repetition](https://numpy.org/doc/stable/reference/generated/numpy.repeat.html)
+
+The logarithm is defined on positive real input. A ratio that cannot
+be represented in its original numeric type can still have a finite
+log-return equal to the difference of the two positive logarithms.
+The application retains ordinary calculations and widens only an
+unstable result. NumPy's mean documentation also identifies the
+accumulator precision as a numerical consideration. Scale finite
+extreme reductions only when the original intermediate arithmetic
+cannot be represented.
+[NumPy logarithm](https://numpy.org/doc/stable/reference/generated/numpy.log.html)
+· [Reduction precision](https://numpy.org/doc/stable/reference/generated/numpy.mean.html)
