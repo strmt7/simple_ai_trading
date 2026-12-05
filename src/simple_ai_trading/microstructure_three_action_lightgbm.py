@@ -19,6 +19,8 @@ from .lightgbm_backend import (
 from .microstructure_action_architecture import (
     ActionValueEnsembleBatch,
     ActionValuePredictionBatch,
+    _action_value_ensemble_arrays,
+    _only_research_claims,
     ensemble_action_value_predictions,
 )
 from .microstructure_action_features import (
@@ -53,6 +55,7 @@ from .microstructure_outcome_lightgbm import (
 )
 from .microstructure_selective_action_lightgbm import (
     SelectiveActionEnsembleBatch,
+    _member_probability_matrix,
 )
 from .microstructure_shared_action_lightgbm import (
     _paired_values,
@@ -370,150 +373,7 @@ class ThreeActionEnsembleBatch:
     leverage_applied: bool = False
 
     def __post_init__(self) -> None:
-        rows = self.action_values.rows
-        vectors = tuple(
-            np.asarray(value, dtype=np.float64)
-            for value in (
-                self.long_action_probability_mean,
-                self.abstain_action_probability_mean,
-                self.short_action_probability_mean,
-                self.opportunity_probability_mean,
-                self.opportunity_probability_std,
-                self.conditional_long_probability_mean,
-                self.conditional_long_probability_std,
-                self.direction_long_member_ratio,
-                self.direction_short_member_ratio,
-                self.side_consensus_member_ratio,
-            )
-        )
-        matrices = tuple(
-            np.asarray(value, dtype=np.float64)
-            for value in (
-                self.long_action_member_probabilities,
-                self.abstain_action_member_probabilities,
-                self.short_action_member_probabilities,
-                self.opportunity_member_probabilities,
-                self.conditional_long_member_probabilities,
-            )
-        )
-        (
-            long_mean,
-            abstain_mean,
-            short_mean,
-            opportunity_mean,
-            opportunity_std,
-            conditional_mean,
-            conditional_std,
-            direction_long_ratio,
-            direction_short_ratio,
-            consensus_ratio,
-        ) = vectors
-        (
-            long_members,
-            abstain_members,
-            short_members,
-            opportunity_members,
-            direction_members,
-        ) = matrices
-        authority = (
-            self.trading_authority,
-            self.execution_claim,
-            self.profitability_claim,
-            self.portfolio_claim,
-            self.leverage_applied,
-        )
-        if (
-            self.member_count < 2
-            or self.member_count != self.action_values.member_count
-            or any(value.shape != (rows,) for value in vectors)
-            or any(value.shape != (self.member_count, rows) for value in matrices)
-            or any(not np.all(np.isfinite(value)) for value in (*vectors, *matrices))
-            or any(
-                np.any(value < 0.0) or np.any(value > 1.0)
-                for value in (
-                    long_mean,
-                    abstain_mean,
-                    short_mean,
-                    opportunity_mean,
-                    conditional_mean,
-                    direction_long_ratio,
-                    direction_short_ratio,
-                    consensus_ratio,
-                    *matrices,
-                )
-            )
-            or np.any(opportunity_std < 0.0)
-            or np.any(conditional_std < 0.0)
-            or not np.allclose(
-                long_members + abstain_members + short_members,
-                1.0,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or not np.allclose(
-                opportunity_members,
-                long_members + short_members,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or np.any(opportunity_members <= 0.0)
-            or not np.allclose(
-                long_members,
-                opportunity_members * direction_members,
-                rtol=0.0,
-                atol=1e-12,
-            )
-            or not np.allclose(
-                long_mean,
-                np.mean(long_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                abstain_mean,
-                np.mean(abstain_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                short_mean,
-                np.mean(short_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                opportunity_mean,
-                np.mean(opportunity_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                opportunity_std,
-                np.std(opportunity_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                conditional_mean,
-                np.mean(direction_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.allclose(
-                conditional_std,
-                np.std(direction_members, axis=0),
-                rtol=0.0,
-                atol=1e-15,
-            )
-            or not np.array_equal(
-                direction_long_ratio, np.mean(direction_members > 0.5, axis=0)
-            )
-            or not np.array_equal(
-                direction_short_ratio, np.mean(direction_members < 0.5, axis=0)
-            )
-            or any(authority)
-        ):
-            raise ValueError("three-action ensemble batch is invalid")
+        _validate_three_action_ensemble(self)
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
@@ -532,6 +392,160 @@ class ThreeActionEnsembleBatch:
             Number of aligned scored events.
         """
         return self.action_values.rows
+
+
+def _validate_three_action_ensemble(ensemble: ThreeActionEnsembleBatch) -> None:
+    label = "three-action ensemble batch is invalid"
+    if not isinstance(ensemble, ThreeActionEnsembleBatch):
+        raise ValueError(label)
+    action = _action_value_ensemble_arrays(ensemble.action_values, label)
+    endpoints = action[0]
+    if (
+        type(ensemble.member_count) is not int
+        or ensemble.member_count != ensemble.action_values.member_count
+        or not _only_research_claims(ensemble)
+    ):
+        raise ValueError(label)
+    rows = len(endpoints)
+    vectors = tuple(
+        _gross_real_vector(value, label)
+        for value in (
+            ensemble.long_action_probability_mean,
+            ensemble.abstain_action_probability_mean,
+            ensemble.short_action_probability_mean,
+            ensemble.opportunity_probability_mean,
+            ensemble.opportunity_probability_std,
+            ensemble.conditional_long_probability_mean,
+            ensemble.conditional_long_probability_std,
+            ensemble.direction_long_member_ratio,
+            ensemble.direction_short_member_ratio,
+            ensemble.side_consensus_member_ratio,
+        )
+    )
+    matrices = tuple(
+        _member_probability_matrix(value, (ensemble.member_count, rows), label)
+        for value in (
+            ensemble.long_action_member_probabilities,
+            ensemble.abstain_action_member_probabilities,
+            ensemble.short_action_member_probabilities,
+            ensemble.opportunity_member_probabilities,
+            ensemble.conditional_long_member_probabilities,
+        )
+    )
+    (
+        long_mean,
+        abstain_mean,
+        short_mean,
+        opportunity_mean,
+        opportunity_std,
+        conditional_mean,
+        conditional_std,
+        direction_long_ratio,
+        direction_short_ratio,
+        consensus_ratio,
+    ) = vectors
+    (
+        long_members,
+        abstain_members,
+        short_members,
+        opportunity_members,
+        direction_members,
+    ) = matrices
+    if (
+        any(value.shape != endpoints.shape for value in vectors)
+        or any(
+            np.any(value < 0.0) or np.any(value > 1.0)
+            for value in (
+                long_mean,
+                abstain_mean,
+                short_mean,
+                opportunity_mean,
+                conditional_mean,
+                direction_long_ratio,
+                direction_short_ratio,
+                consensus_ratio,
+            )
+        )
+        or np.any(opportunity_std < 0.0)
+        or np.any(conditional_std < 0.0)
+        or not np.allclose(
+            long_members + abstain_members + short_members,
+            1.0,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            opportunity_members,
+            long_members + short_members,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or np.any(opportunity_members <= 0.0)
+        or not np.allclose(
+            long_members,
+            opportunity_members * direction_members,
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            short_members,
+            opportunity_members * (1.0 - direction_members),
+            rtol=0.0,
+            atol=1e-12,
+        )
+        or not np.allclose(
+            long_mean,
+            np.mean(long_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            abstain_mean,
+            np.mean(abstain_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            short_mean,
+            np.mean(short_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            opportunity_mean,
+            np.mean(opportunity_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            opportunity_std,
+            np.std(opportunity_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            conditional_mean,
+            np.mean(direction_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.allclose(
+            conditional_std,
+            np.std(direction_members, axis=0),
+            rtol=0.0,
+            atol=1e-15,
+        )
+        or not np.array_equal(
+            direction_long_ratio, np.mean(direction_members > 0.5, axis=0)
+        )
+        or not np.array_equal(
+            direction_short_ratio, np.mean(direction_members < 0.5, axis=0)
+        )
+        or np.any(
+            consensus_ratio > np.mean(long_members != short_members, axis=0) + 1e-12
+        )
+    ):
+        raise ValueError(label)
 
 
 def _canonical_json(value: object) -> str:
@@ -1696,6 +1710,7 @@ def as_selective_action_ensemble(
         ValueError: Adapted selective ensemble evidence is invalid.
     """
 
+    _validate_three_action_ensemble(ensemble)
     return SelectiveActionEnsembleBatch(
         action_values=ensemble.action_values,
         opportunity_probability_mean=ensemble.opportunity_probability_mean,

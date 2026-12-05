@@ -872,6 +872,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind selective aggregate and policy evidence.** The selective aggregate and policy share admission of typed nested action values, exact member counts, authority flags, finite real aligned vectors and probability matrices. Recompute moments and direction-member ratios from member evidence; consensus cannot exceed members with nonzero direction. The consumer rechecks mutable inputs and rejects unrepresentable strengths.
 
+**Bind three action ensemble and adapter evidence.** Three-action ensembles reuse exact nested action-value admission and typed probability matrices, keeping decision classes separate from side profit. The aggregate binds both side masses and limits consensus to members with nonzero decision preference. The selective-policy adapter revalidates the entire mutable source ensemble before creating the separate policy view.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

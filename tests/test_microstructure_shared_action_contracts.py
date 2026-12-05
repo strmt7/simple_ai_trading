@@ -21,6 +21,7 @@ from simple_ai_trading.microstructure_selective_action_policy import (
 )
 from simple_ai_trading.microstructure_three_action_lightgbm import (
     ThreeActionPredictionBatch,
+    as_selective_action_ensemble,
     ensemble_three_action_predictions,
 )
 from simple_ai_trading.microstructure_shared_action_lightgbm import (
@@ -630,3 +631,48 @@ def test_selective_policy_does_not_route_unrepresentable_adjusted_strength():
             ValueError, match="selective-action policy ensemble contract"
         ):
             derive_selective_action_scores(ensemble, spec)
+
+
+def test_three_action_ensemble_and_adapter_bind_distinct_member_probability_evidence():
+    with pytest.raises(ValueError, match="three-action ensemble batch"):
+        as_selective_action_ensemble(object())
+    ensemble = ensemble_three_action_predictions(
+        [_three_action_member(), _three_action_member()]
+    )
+    for field, value in (
+        ("member_count", 2.0),
+        ("trading_authority", 0),
+        ("side_consensus_member_ratio", np.ones(3)),
+        (
+            "long_action_member_probabilities",
+            ensemble.long_action_member_probabilities.astype(object),
+        ),
+        (
+            "short_action_member_probabilities",
+            np.ma.array(
+                ensemble.short_action_member_probabilities,
+                mask=[[True, False, False], [False, False, False]],
+            ),
+        ),
+        (
+            "long_action_probability_mean",
+            np.ma.array(
+                ensemble.long_action_probability_mean, mask=[True, False, False]
+            ),
+        ),
+        ("action_values", replace(ensemble.action_values, execution_claim=None)),
+        (
+            "action_values",
+            replace(ensemble.action_values, endpoint_indexes=np.array([1.0, 2.0, 3.0])),
+        ),
+    ):
+        with pytest.raises(ValueError, match="three-action ensemble batch"):
+            replace(ensemble, **{field: value})
+    converted = as_selective_action_ensemble(ensemble)
+    np.testing.assert_array_equal(
+        converted.conditional_long_probability_mean,
+        ensemble.conditional_long_probability_mean,
+    )
+    ensemble.long_action_member_probabilities[0, 0] = 0.1
+    with pytest.raises(ValueError, match="three-action ensemble batch"):
+        as_selective_action_ensemble(ensemble)

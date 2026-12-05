@@ -9467,3 +9467,27 @@ All 31 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `93e46e34369ca2c1e76d67cf575ca23a63ca5e558ddbb5bc9af159931244dcc8` |
 | Source distribution | `147239f5acfe8a3545e8e6df2c21f7d681d48858827e502e779d1e030e85eff6` |
 | Wheel built from source distribution | `5758c5155e31c0cba7766f1a703987238ac9dc2121f40910485c97f1c33a188b` |
+
+## Bind three action ensemble and adapter evidence
+
+Three-action ensembles reuse exact nested action-value admission and typed
+probability matrices, keeping decision classes separate from side profit.
+The aggregate binds both side masses and limits consensus to members with
+nonzero decision preference. The selective-policy adapter revalidates the
+entire mutable source ensemble before creating the separate policy view.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 309 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 284 supported cases without failures, skips or errors.
+All 17 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `85d67455be84d9417a59ff790fb970e0eefd866f0f4e8f34b96d3617c6bf7ec6` |
+| Locked base JUnit | `1dd074d3261982d4ea3b7f9e434602015d408b7b3a63257da1ccf6275699d2ae` |
+| Installed base wheel JUnit | `ee94b73670fbc252ce37e644c1db0718ba8f2932da1e864f3a0b1ed35de6c60f` |
+| Prior-source regression JUnit | `edee25da23a5ef5031dd823a9824d7bf2aa549fa421ed69957c850236d2f7e8a` |
+| Source distribution | `eff022a950a7ac84bff3893db8137a86516ed5a3923f019c194d5700f1f17de2` |
+| Wheel built from source distribution | `d741f872941cd9f8d15f053b57b0c960eafdcbabc9461336fcf2c442f0cf9d21` |
