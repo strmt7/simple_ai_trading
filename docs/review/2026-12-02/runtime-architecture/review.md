@@ -4940,3 +4940,111 @@ reconciliation's actual command entry point and verified owned
 client cleanup on success and failure. The cold command timings
 measure local startup only; they do not establish financial,
 provider or live-trading performance.
+
+## Run candle fetch without the numerical CLI
+
+The installed dispatch routes fetch directly to the data workflow.
+Read the saved market, validate the selected product and symbol,
+and validate its interval before creating a client. The legacy
+wrapper retains its injectable configuration and client adapters.
+The workflow closes its owned session before publishing the
+closed-candle JSON. It uses strict JSON serialization and reports
+configuration or download errors without replacing the prior file.
+
+Block numerical modules and the general CLI in a fresh interpreter.
+Repeat an unsupported symbol, an unknown saved market and a
+futures-only invalid interval against an existing candle file.
+Use an offline client to verify the requested series, one exact
+closed candle, session cleanup on success and on failure, and
+preservation of the previous output on failure.
+
+## Keep derived market-data receipts finite
+
+Direct data sync rejects an unsupported market before creating
+SQLite storage. A generated sync receipt must encode as finite
+JSON before opening the store, and an invalid rendered report
+produces a failure without writing partial JSON to stdout.
+Existing valid sync receipts remain unchanged.
+
+Exercise nested NaN, positive infinity and negative infinity
+against an absent database and a database with a valid receipt.
+Inject a nonfinite result into the sync CLI and confirm it closes
+the owned client and emits no JSON result.
+
+[Python JSON encoder contract](https://docs.python.org/3/library/json.html#json.dump)
+
+## Reject unrepresentable aggregate trade bucket totals
+
+Individual retained trades can have finite quantities and quote
+notionals while their sum exceeds the supported floating-point
+range. SQLite can return infinity from its aggregate SUM function.
+The retained bucket reader validates each projected numeric field
+before exposing a bucket to downstream research and reports the
+invalid column and bucket open. It does not rewrite or remove
+the source tape.
+
+In an offline database, store two individually valid trades in
+one bucket and one valid trade in the next. Repeat for quantity
+and quote-notional overflow. Verify the selected invalid bucket
+raises, the original three trades remain readable, and a query
+limited to the newest valid bucket succeeds.
+
+[SQLite aggregate function contract](https://sqlite.org/lang_aggfunc.html#sum_unc)
+
+## Validate derivatives observations at storage and read boundaries
+
+Direct reference bars and funding observations now share exact
+clock and finite numeric contracts between the SQLite writer and
+reader. Reference OHLC bounds must be coherent; mark-price values
+must be positive, while a premium index may be signed. Funding
+retains its actual positive whole-hour cadence and signed rate
+rather than substituting a default.
+
+Supply a valid record followed by an invalid record in one write
+batch. Exercise fractional, negative, Boolean and out-of-range
+clocks, inconsistent prices, nonfinite values and invalid cadence.
+Verify rejection before opening storage and test invalid explicit
+ingestion clocks independently for both series.
+Retain a signed premium and funding fixture with exact clocks
+above the binary64 integer precision boundary. Check exact replay
+does not change the original ingestion clock. Read a legacy
+fixture with a fractional close time and an infinite rate; the
+read raises while the original stored values remain unchanged.
+
+The archive parser, source locators and historical economics
+remain unchanged. Existing archive tests verify the selected
+source distributions, row-stream digests and observed cadence.
+
+## Describe market-data storage and sync contracts uniformly
+
+The market data store, downloader and CLI workflow have
+documented functions, methods and record types. Their argument
+and value-return sections describe actual storage units, query
+bounds, row counts, provenance, replay semantics, and owned
+connection or client lifetimes. The documentation-only portions
+preserve executable ASTs after removing docstring nodes.
+
+The inventory checked all 75 store functions and methods,
+nine downloader functions and 13 data workflow functions.
+All have docstrings, argument sections where they accept inputs,
+and return or yield sections where they annotate a value.
+
+## Market observation candidate verification
+
+The source Python 3.13, locked Python 3.11 and installed Python
+3.14 lanes passed all 178 selected cases. The scope includes the
+archive parser, direct storage, downloader, installed fetch and
+optimization tape readers. All 42 changed executable application
+lines had coverage. The wheel built from its source distribution
+matched all 619 Python application modules and the four changed
+modules matched their exact candidate and installed bytes.
+The installed tests bound imports to the installed package before
+loading the selected test files.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b8284320a720ebe994a7516736f30db86706049f124a7dd78d246f6adee9e0ea` |
+| Locked JUnit | `3af1e30c2c864d2dc70e0d44637c91656a238fb9520b0dff108c41f03a1068fe` |
+| Installed wheel JUnit | `4b190baae3900922a61d47c1e345410aaaa7f8ae036bff961a2001fe7166e032` |
+| Source distribution | `7047b52e2efb34a0af09568cb36ecf772c20e5402a74b66438d6846734434514` |
+| Wheel built from source distribution | `0665980ca0683c3c886f61e8e237ff365bc2a2b28c40a4c533c47a147518fec9` |

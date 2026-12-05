@@ -115,6 +115,48 @@ def test_command_data_sync_foreground_json_loop_and_failure(tmp_path, monkeypatc
     assert "warning: empty" in capsys.readouterr().out
 
 
+def test_data_sync_rejects_nonfinite_json_and_closes_its_session(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from simple_ai_trading import data_workflows
+
+    events = []
+    client = SimpleNamespace(
+        session=SimpleNamespace(close=lambda: events.append("close"))
+    )
+
+    def sync(*_args, **_kwargs):
+        events.append("sync")
+        return MarketDataSyncResult(
+            "ok",
+            str(tmp_path / "m.sqlite"),
+            "BTCUSDC",
+            "15m",
+            "spot",
+            1,
+            1,
+            0,
+            0,
+            [],
+            {},
+            coverage_ratio=float("inf"),
+        )
+
+    assert (
+        data_workflows.command_data_sync(
+            _sync_args(json=True, include_futures_metrics=False),
+            load_runtime_fn=lambda: RuntimeConfig(market_type="spot"),
+            build_client_fn=lambda _runtime: client,
+            sync_market_data_fn=sync,
+        )
+        == 2
+    )
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "Market data sync failed" in result.err
+    assert events == ["sync", "close"]
+
+
 @pytest.mark.parametrize(
     "failure",
     [None, "second-client", "sqlite", "interrupted"],

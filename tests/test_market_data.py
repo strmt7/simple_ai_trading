@@ -103,6 +103,40 @@ def test_sync_market_data_rejects_non_major_symbol_before_io(tmp_path) -> None:
     assert not (tmp_path / "m.sqlite").exists()
 
 
+def test_sync_market_data_rejects_unknown_market_before_io(tmp_path: Path) -> None:
+    path = tmp_path / "market.sqlite"
+    with pytest.raises(ValueError, match="market must be spot or futures"):
+        sync_market_data(
+            object(),
+            MarketDataSyncConfig(market_type="unknown", db_path=path),
+        )
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -float("inf")])
+def test_sync_run_rejects_nonfinite_receipt_before_opening_storage(
+    tmp_path: Path, invalid: float
+) -> None:
+    path = tmp_path / "market.sqlite"
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError, match="Out of range"):
+            store.insert_sync_run({"request_info": {"weight": invalid}})
+    finally:
+        store.close()
+    assert not path.exists()
+
+    with MarketDataStore(path) as store:
+        store.insert_sync_run({"status": "ok"})
+        with pytest.raises(ValueError, match="Out of range"):
+            store.insert_sync_run({"coverage_ratio": invalid})
+        records = (
+            store.connect().execute("SELECT payload_json FROM sync_runs").fetchall()
+        )
+        assert len(records) == 1
+        assert json.loads(records[0][0]) == {"status": "ok"}
+
+
 def test_clean_candles_ignores_non_candles_and_can_keep_unclosed_rows() -> None:
     future = _candle(120_000, close=102.0, close_time=10_000_000)
 
@@ -640,6 +674,33 @@ def test_market_data_store_decodes_aggregate_text_flags(tmp_path: Path) -> None:
     assert retained.best_match is False
     assert bucket.buy_quantity == 1
     assert bucket.sell_quantity == 0
+
+
+@pytest.mark.parametrize(
+    ("price", "quantity", "diagnostic"),
+    [(1.0, 1e308, "total_quantity"), (1e308, 1.0, "total_notional")],
+)
+def test_aggregate_bucket_rejects_unrepresentable_totals_without_mutating_tape(
+    tmp_path: Path, price: float, quantity: float, diagnostic: str
+) -> None:
+    path = tmp_path / "market.sqlite"
+    first = AggTrade("BTCUSDC", "spot", 1, price, quantity, 1, 1, 1001, False)
+    second = replace(
+        first, agg_trade_id=2, first_trade_id=2, last_trade_id=2, trade_time_ms=1002
+    )
+    third = AggTrade("BTCUSDC", "spot", 3, 100.0, 1.0, 3, 3, 2001, True)
+    with MarketDataStore(path) as store:
+        assert store.upsert_agg_trades("BTCUSDC", "spot", [first, second, third]) == 3
+
+    with MarketDataStore(path, read_only=True) as store:
+        with pytest.raises(
+            ValueError, match=f"aggregate bucket 1000 has invalid {diagnostic}"
+        ):
+            store.fetch_agg_trade_buckets("BTCUSDC", "spot")
+        assert store.fetch_agg_trades("BTCUSDC", "spot") == [first, second, third]
+        (latest,) = store.fetch_agg_trade_buckets("BTCUSDC", "spot", limit=1)
+        assert latest.open_time == 2000
+        assert latest.total_notional == 100.0
 
 
 def test_market_data_store_roundtrip_agg_trades_with_dedup_and_windowing(tmp_path) -> None:

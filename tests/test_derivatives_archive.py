@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 import io
 from pathlib import Path
@@ -12,7 +13,11 @@ from simple_ai_trading.derivatives_archive import (
     ingest_derivatives_archive_url,
     monthly_periods,
 )
-from simple_ai_trading.market_store import MarketDataStore
+from simple_ai_trading.market_store import (
+    FundingRateRecord,
+    FuturesReferenceBar,
+    MarketDataStore,
+)
 
 
 class _Response:
@@ -231,3 +236,184 @@ def test_invalid_archive_is_fail_closed_without_partial_market_rows(
     assert bars == []
     assert evidence[0].status == "error"
     assert evidence[0].rows_inserted == 0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"open_time": 0.5},
+        {"open_time": True},
+        {"close_time": 2**63},
+        {"close_time": -1},
+        {"high": float("inf")},
+        {"low": float("nan")},
+        {"high": -0.5},
+        {"kind": "mark_price"},
+    ],
+)
+def test_reference_bar_storage_rejects_invalid_batch_before_io(
+    tmp_path: Path, changes: dict[str, object]
+) -> None:
+    path = tmp_path / "reference.sqlite"
+    original = FuturesReferenceBar(
+        "BTCUSDT", "futures", "premium_index", "1m", 0, -0.1, 0.1, -0.2, 0.0, 59_999
+    )
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError):
+            store.upsert_futures_reference_bars(
+                [original, replace(original, **changes)], source="fixture"
+            )
+    finally:
+        store.close()
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"calc_time": 1000.5},
+        {"calc_time": True},
+        {"calc_time": -1},
+        {"funding_interval_hours": 0},
+        {"funding_interval_hours": 1.5},
+        {"funding_rate": float("inf")},
+        {"funding_rate": float("nan")},
+    ],
+)
+def test_funding_storage_rejects_invalid_batch_before_io(
+    tmp_path: Path, changes: dict[str, object]
+) -> None:
+    path = tmp_path / "funding.sqlite"
+    original = FundingRateRecord("BTCUSDT", "futures", 1000, 4, -0.001)
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError):
+            store.upsert_funding_rates(
+                [original, replace(original, **changes)], source="fixture"
+            )
+    finally:
+        store.close()
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("clock", [0.5, -1, True, 2**63])
+def test_derivatives_storage_rejects_invalid_ingestion_clock(
+    tmp_path: Path, clock: object
+) -> None:
+    path = tmp_path / "derivatives.sqlite"
+    bar = FuturesReferenceBar(
+        "BTCUSDT", "futures", "mark_price", "1m", 0, 100, 101, 99, 100, 59_999
+    )
+    funding = FundingRateRecord("BTCUSDT", "futures", 1000, 4, -0.001)
+    store = MarketDataStore(path)
+    try:
+        with pytest.raises(ValueError):
+            store.upsert_futures_reference_bars(
+                [bar], source="fixture", ingested_at_ms=clock
+            )
+        with pytest.raises(ValueError):
+            store.upsert_funding_rates(
+                [funding], source="fixture", ingested_at_ms=clock
+            )
+    finally:
+        store.close()
+    assert not path.exists()
+
+
+def test_derivatives_storage_retains_exact_clock_and_signed_reference(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "derivatives.sqlite"
+    exact = 9_007_199_254_740_993
+    bar = FuturesReferenceBar(
+        "BTCUSDT",
+        "futures",
+        "premium_index",
+        "1m",
+        exact,
+        -0.1,
+        0.1,
+        -0.2,
+        0.0,
+        exact + 59_999,
+    )
+    funding = FundingRateRecord("BTCUSDT", "futures", exact, 4, -0.001)
+    with MarketDataStore(path) as store:
+        assert (
+            store.upsert_futures_reference_bars(
+                [bar], source="fixture", ingested_at_ms=exact
+            )
+            == 1
+        )
+        assert (
+            store.upsert_funding_rates(
+                [funding], source="fixture", ingested_at_ms=exact
+            )
+            == 1
+        )
+        assert (
+            store.upsert_futures_reference_bars(
+                [bar], source="fixture", ingested_at_ms=exact + 1
+            )
+            == 0
+        )
+        assert (
+            store.upsert_funding_rates(
+                [funding], source="fixture", ingested_at_ms=exact + 1
+            )
+            == 0
+        )
+    with MarketDataStore(path, read_only=True) as store:
+        assert store.fetch_futures_reference_bars(
+            "BTCUSDT", start_ms=exact, end_ms=exact
+        ) == [bar]
+        assert store.fetch_funding_rates("BTCUSDT", start_ms=exact, end_ms=exact) == [
+            funding
+        ]
+        assert (
+            store.connect()
+            .execute("SELECT ingested_at_ms FROM futures_reference_bars")
+            .fetchone()[0]
+            == exact
+        )
+        assert (
+            store.connect()
+            .execute("SELECT ingested_at_ms FROM funding_rates")
+            .fetchone()[0]
+            == exact
+        )
+
+
+def test_derivatives_reads_reject_invalid_retained_values_without_rewriting(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "derivatives.sqlite"
+    bar = FuturesReferenceBar(
+        "BTCUSDT", "futures", "premium_index", "1m", 0, -0.1, 0.1, -0.2, 0.0, 59_999
+    )
+    funding = FundingRateRecord("BTCUSDT", "futures", 1000, 4, -0.001)
+    with MarketDataStore(path) as store:
+        store.upsert_futures_reference_bars([bar], source="fixture")
+        store.upsert_funding_rates([funding], source="fixture")
+        with store.connect():
+            store.connect().execute(
+                "UPDATE futures_reference_bars SET close_time = 59999.5"
+            )
+            store.connect().execute(
+                "UPDATE funding_rates SET funding_rate = ?", (float("inf"),)
+            )
+    with MarketDataStore(path, read_only=True) as store:
+        with pytest.raises(ValueError, match="reference bar close time"):
+            store.fetch_futures_reference_bars("BTCUSDT")
+        with pytest.raises(ValueError, match="market amounts must be finite"):
+            store.fetch_funding_rates("BTCUSDT")
+        assert (
+            store.connect()
+            .execute("SELECT close_time FROM futures_reference_bars")
+            .fetchone()[0]
+            == 59_999.5
+        )
+        assert store.connect().execute(
+            "SELECT funding_rate FROM funding_rates"
+        ).fetchone()[0] == float("inf")

@@ -37,6 +37,15 @@ def _sqlite_time_window(
     start_ms: int | None,
     end_ms: int | None,
 ) -> tuple[int, int]:
+    """Resolve optional inclusive bounds into SQLite integer sentinels.
+
+    Args:
+        start_ms: Earliest selected time, or None for the minimum sentinel.
+        end_ms: Latest selected time, or None for the maximum sentinel.
+
+    Returns:
+        Lower and upper integer query bounds.
+    """
     return (
         _SQLITE_INTEGER_MIN if start_ms is None else int(start_ms),
         _SQLITE_INTEGER_MAX if end_ms is None else int(end_ms),
@@ -44,6 +53,14 @@ def _sqlite_time_window(
 
 
 def _sqlite_limit(limit: int | None) -> int:
+    """Convert an optional row limit to SQLite's LIMIT convention.
+
+    Args:
+        limit: Maximum rows to return, or None for no limit.
+
+    Returns:
+        Nonnegative row cap, or minus one for an unbounded query.
+    """
     return -1 if limit is None else max(0, int(limit))
 
 
@@ -84,6 +101,8 @@ def _retained_open_bound(value: object) -> int | None:
 
 @dataclass(frozen=True)
 class CandleCoverage:
+    """Retained row count and observed candle-open bounds for one series."""
+
     symbol: str
     market_type: str
     interval: str
@@ -92,17 +111,31 @@ class CandleCoverage:
     last_open_time: int | None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            The series identity, row count and inclusive UTC millisecond bounds,
+            which are None when no rows were found.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class CandleCoverageQuality:
+    """Observed candle coverage and missing slots in a selected time window."""
+
     coverage: CandleCoverage
     expected_count: int
     gap_count: int
     coverage_ratio: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Coverage identity, expected and missing slot counts, and observed
+            fraction, with the coverage record serialized as a mapping.
+        """
         payload = asdict(self)
         payload["coverage"] = self.coverage.asdict()
         return payload
@@ -249,6 +282,8 @@ def _coverage_from_ordered_opens(
 
 @dataclass(frozen=True)
 class AggTrade:
+    """A retained venue aggregate trade with native identity and taker direction."""
+
     symbol: str
     market_type: str
     agg_trade_id: int
@@ -261,11 +296,19 @@ class AggTrade:
     best_match: bool = True
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Aggregate and constituent trade IDs, UTC millisecond execution time,
+            quote price, base quantity and venue side flags.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class AggTradeCoverage:
+    """Count and independent time and ID extrema for a selected trade series."""
+
     symbol: str
     market_type: str
     count: int
@@ -275,11 +318,19 @@ class AggTradeCoverage:
     last_agg_trade_id: int | None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Series identity and observed count, time and aggregate ID bounds;
+            an empty selection has None bounds.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class AggTradeBucket:
+    """UTC-aligned aggregate trade activity, without synthesizing empty buckets."""
+
     symbol: str
     market_type: str
     open_time: int
@@ -301,11 +352,19 @@ class AggTradeBucket:
     max_trade_notional: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Bucket and observed time bounds, OHLC prices, base-unit volumes,
+            quote-unit turnover, taker counts and maximum trade notional.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class TopOfBookSnapshot:
+    """A normalized top-of-book observation and its local availability clock."""
+
     symbol: str
     market_type: str
     provider: str
@@ -321,11 +380,20 @@ class TopOfBookSnapshot:
     ingested_at_ms: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Capture and ingestion times in UTC milliseconds, bid and ask prices
+            and base sizes, midpoint, spread in quote units and basis points,
+            and combined quote notional.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ArchiveFileRecord:
+    """An archive ingestion receipt with stored source and verification identities."""
+
     url: str
     symbol: str
     market_type: str
@@ -346,7 +414,12 @@ class ArchiveFileRecord:
 
     @property
     def has_verified_checksum(self) -> bool:
-        """Return whether the recorded ZIP digest matches its verified sidecar."""
+        """Check whether the recorded ZIP digest matches its verified sidecar.
+
+        Returns:
+            True only when the receipt is verified and both digest strings
+            are valid matching SHA-256 values.
+        """
         return (
             self.checksum_status == "verified"
             and re.fullmatch(r"[a-fA-F0-9]{64}", self.sha256) is not None
@@ -355,7 +428,11 @@ class ArchiveFileRecord:
 
     @property
     def has_candle_evidence(self) -> bool:
-        """Return whether the receipt records validated candles."""
+        """Check for retained native-origin or validated candle evidence.
+
+        Returns:
+            True when the most specific available evidence count is positive.
+        """
         if self.native_origin_rows is not None:
             return self.native_origin_rows > 0
         count = (
@@ -364,11 +441,19 @@ class ArchiveFileRecord:
         return count > 0
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Archive URL and series, ingestion status and counts, archive and
+            checksum digests, timings and optional native-origin evidence.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class FuturesReferenceBar:
+    """A retained futures reference-price bar with UTC millisecond bounds."""
+
     symbol: str
     market_type: str
     kind: str
@@ -381,11 +466,18 @@ class FuturesReferenceBar:
     close_time: int
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Series and reference kind, open and close timestamps, and OHLC prices.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class FundingRateRecord:
+    """A retained futures funding-rate observation with its settlement cadence."""
+
     symbol: str
     market_type: str
     calc_time: int
@@ -393,11 +485,19 @@ class FundingRateRecord:
     funding_rate: float
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Series identity, calculation time, interval in hours and funding rate
+            as a decimal fraction.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class DerivativesArchiveFileRecord:
+    """A derivatives archive ingestion receipt with an ordered row-stream digest."""
+
     url: str
     symbol: str
     market_type: str
@@ -417,7 +517,68 @@ class DerivativesArchiveFileRecord:
     completed_at_ms: int | None
 
     def asdict(self) -> dict[str, object]:
+        """Serialize this record for reporting.
+
+        Returns:
+            Source URL and series, parsing and ingestion counts, archive and
+            row-stream digests, verification status and processing times.
+        """
         return asdict(self)
+
+
+def _reference_bar_values(
+    kind: str,
+    opened: object,
+    closed: object,
+    prices: tuple[object, object, object, object],
+) -> tuple[int, float, float, float, float, int]:
+    """Normalize one reference bar before writing or exposing retained evidence.
+
+    Args:
+        kind: Native reference series identifier.
+        opened: Bar open time in epoch milliseconds.
+        closed: Bar close time in epoch milliseconds.
+        prices: Open, high, low and close in native reference units.
+
+    Returns:
+        Exact clocks and finite OHLC values in storage field order.
+
+    Raises:
+        ValueError: The clocks, reference values or OHLC bounds are invalid.
+    """
+    open_time = parse_market_integer(opened, field="reference bar open time")
+    close_time = parse_market_integer(closed, field="reference bar close time")
+    if not 0 <= open_time <= close_time:
+        raise ValueError("reference bar clocks must be nonnegative and ordered")
+    open_value, high, low, close = map(parse_market_amount, prices)
+    if not low <= min(open_value, close) <= max(open_value, close) <= high:
+        raise ValueError("reference bar OHLC bounds are invalid")
+    if kind == "mark_price" and low <= 0.0:
+        raise ValueError("mark-price reference values must be positive")
+    return open_time, open_value, high, low, close, close_time
+
+
+def _funding_values(
+    calculated: object, cadence: object, rate: object
+) -> tuple[int, int, float]:
+    """Normalize one funding observation without inferring a default cadence.
+
+    Args:
+        calculated: Native funding calculation time in epoch milliseconds.
+        cadence: Observed positive interval in whole hours.
+        rate: Native signed funding-rate fraction.
+
+    Returns:
+        Exact calculation time, observed cadence and finite signed rate.
+
+    Raises:
+        ValueError: A clock, cadence or rate is invalid.
+    """
+    calc_time = parse_market_integer(calculated, field="funding calculation time")
+    interval_hours = parse_market_integer(cadence, field="funding interval hours")
+    if calc_time < 0 or interval_hours <= 0:
+        raise ValueError("funding clock must be nonnegative and interval positive")
+    return calc_time, interval_hours, parse_market_amount(rate)
 
 
 def _finite_snapshot_number(text: str) -> float:
@@ -544,13 +705,30 @@ class MarketDataStore:
             self._conn = None
 
     def __enter__(self) -> "MarketDataStore":
+        """Open the owned SQLite connection for a managed scope.
+
+        Returns:
+            This store with its connection opened.
+        """
         self.connect()
         return self
 
     def __exit__(self, _exc_type, _exc, _tb) -> None:
+        """Close the owned SQLite connection on scope exit.
+
+        Args:
+            _exc_type: Exception type when exiting after an exception.
+            _exc: Exception instance, if present.
+            _tb: Exception traceback, if present.
+        """
         self.close()
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
+        """Create the writer's current tables and indexes if absent.
+
+        Args:
+            conn: Open writable SQLite connection.
+        """
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS candles (
@@ -801,10 +979,24 @@ class MarketDataStore:
 
     @staticmethod
     def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+        """Read the existing column names of an internal schema table.
+
+        Args:
+            conn: Open SQLite connection.
+            table: Internal table name selected by the caller.
+
+        Returns:
+            Set of stored column names, empty for an absent table.
+        """
         rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
         return {str(row["name"]) for row in rows}
 
     def _ensure_archive_columns(self, conn: sqlite3.Connection) -> None:
+        """Add missing archive-origin fields to an older writable schema.
+
+        Args:
+            conn: Open writable SQLite connection supporting transactions.
+        """
         required = {
             "checksum_sha256",
             "checksum_status",
@@ -836,7 +1028,20 @@ class MarketDataStore:
                 conn.execute("ALTER TABLE candles ADD COLUMN archive_origin_id INTEGER")
 
     def record_microstructure_capture(self, payload: Mapping[str, object]) -> int:
-        """Persist one immutable L2 capture manifest and its per-symbol evidence."""
+        """Persist one immutable L2 capture manifest and its per-symbol evidence.
+
+        Args:
+            payload: Complete capture manifest containing its capture ID,
+                status, clocks, source paths and per-symbol evidence.
+
+        Returns:
+            Total changed catalog records, or zero for an exact replay.
+
+        Raises:
+            ValueError: The manifest or symbol identity is missing or an
+                existing capture ID is bound to different contents.
+            sqlite3.Error: The catalog write cannot be committed.
+        """
 
         capture_id = str(payload.get("capture_id", "")).strip()
         evidence = payload.get("evidence")
@@ -926,7 +1131,16 @@ class MarketDataStore:
         *,
         require_passed: bool = True,
     ) -> dict[str, object] | None:
-        """Return the newest catalogued capture containing one symbol."""
+        """Read the newest catalogued capture containing one symbol.
+
+        Args:
+            symbol: Exchange symbol, normalized to uppercase.
+            require_passed: Only admit a passing capture whose selected
+                symbol has passed replay without integrity diagnostics.
+
+        Returns:
+            The retained full manifest, or None when no capture qualifies.
+        """
 
         conn = self.connect()
         row = conn.execute(
@@ -958,6 +1172,11 @@ class MarketDataStore:
 
     @staticmethod
     def _now_ms() -> int:
+        """Read the local wall clock.
+
+        Returns:
+            Current UTC epoch milliseconds, truncated to a whole millisecond.
+        """
         return int(time.time() * 1000)
 
     def upsert_candles(
@@ -1600,6 +1819,14 @@ class MarketDataStore:
 
     @staticmethod
     def _agg_trade_from_row(row: sqlite3.Row) -> AggTrade:
+        """Decode selected SQLite columns into a retained aggregate trade.
+
+        Args:
+            row: Query row containing the stored trade fields.
+
+        Returns:
+            Aggregate trade with the selected market and native IDs.
+        """
         return AggTrade(
             symbol=str(row["symbol"]),
             market_type=str(row["market_type"]),
@@ -1730,6 +1957,9 @@ class MarketDataStore:
         Returns:
             Buckets in open-time order with prices, turnover and taker totals.
             A legacy read-only store without an aggregate table returns no buckets.
+
+        Raises:
+            ValueError: A selected bucket contains a nonfinite or invalid amount.
         """
         width = max(1, int(bucket_ms))
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
@@ -1803,6 +2033,26 @@ class MarketDataStore:
                 _sqlite_limit(limit),
             ),
         ).fetchall()
+        def amount(row: sqlite3.Row, field: str) -> float:
+            """Read a finite bucket field and qualify any invalid value by its open.
+
+            Args:
+                row: Selected aggregate bucket row.
+                field: Expected numeric column name.
+
+            Returns:
+                The finite amount.
+
+            Raises:
+                ValueError: The selected bucket field is invalid.
+            """
+            try:
+                return parse_market_amount(row[field])
+            except ValueError as exc:
+                raise ValueError(
+                    f"aggregate bucket {row['bucket_open_time']} has invalid {field}"
+                ) from exc
+
         return [
             AggTradeBucket(
                 symbol=str(row["symbol"]),
@@ -1810,26 +2060,38 @@ class MarketDataStore:
                 open_time=int(row["bucket_open_time"]),
                 first_time_ms=int(row["first_time_ms"]),
                 last_time_ms=int(row["last_time_ms"]),
-                first_price=float(row["first_price"]),
-                last_price=float(row["last_price"]),
-                high_price=float(row["high_price"]),
-                low_price=float(row["low_price"]),
-                total_quantity=float(row["total_quantity"]),
-                total_notional=float(row["total_notional"]),
-                buy_quantity=float(row["buy_quantity"]),
-                buy_notional=float(row["buy_notional"]),
-                sell_quantity=float(row["sell_quantity"]),
-                sell_notional=float(row["sell_notional"]),
+                first_price=amount(row, "first_price"),
+                last_price=amount(row, "last_price"),
+                high_price=amount(row, "high_price"),
+                low_price=amount(row, "low_price"),
+                total_quantity=amount(row, "total_quantity"),
+                total_notional=amount(row, "total_notional"),
+                buy_quantity=amount(row, "buy_quantity"),
+                buy_notional=amount(row, "buy_notional"),
+                sell_quantity=amount(row, "sell_quantity"),
+                sell_notional=amount(row, "sell_notional"),
                 aggregate_count=int(row["aggregate_count"]),
                 buyer_taker_count=int(row["buyer_taker_count"]),
                 seller_taker_count=int(row["seller_taker_count"]),
-                max_trade_notional=float(row["max_trade_notional"]),
+                max_trade_notional=amount(row, "max_trade_notional"),
             )
             for row in reversed(rows)
         ]
 
     @staticmethod
     def _finite_positive(payload: Mapping[str, object], key: str) -> float:
+        """Decode a required, positive finite book amount.
+
+        Args:
+            payload: Native book field mapping.
+            key: Field name used in validation diagnostics.
+
+        Returns:
+            The positive finite value.
+
+        Raises:
+            ValueError: The field is missing or is not a positive finite amount.
+        """
         try:
             value = parse_market_amount(payload[key])
         except KeyError as exc:
@@ -1936,6 +2198,14 @@ class MarketDataStore:
 
     @staticmethod
     def _top_of_book_from_row(row: sqlite3.Row) -> TopOfBookSnapshot:
+        """Decode a normalized top-of-book row for retained inspection.
+
+        Args:
+            row: Query row containing the projected book and clock fields.
+
+        Returns:
+            The normalized quote, quantities and capture and ingestion clocks.
+        """
         return TopOfBookSnapshot(
             symbol=str(row["symbol"]),
             market_type=str(row["market_type"]),
@@ -2131,10 +2401,15 @@ class MarketDataStore:
 
         Returns:
             The new run's SQLite row ID.
+
+        Raises:
+            ValueError: The run contains a nonfinite JSON number.
+            TypeError: The run contains a value that JSON cannot represent.
         """
+        encoded = json.dumps(dict(payload), sort_keys=True, allow_nan=False)
         cursor = self.connect().execute(
             "INSERT INTO sync_runs (created_at_ms, payload_json) VALUES (?, ?)",
-            (self._now_ms(), json.dumps(dict(payload), sort_keys=True)),
+            (self._now_ms(), encoded),
         )
         self.connect().commit()
         return int(cast(int, cursor.lastrowid))
@@ -2415,6 +2690,14 @@ class MarketDataStore:
         return cursor.rowcount == 1
 
     def archive_file_status(self, url: str) -> str | None:
+        """Read the current ingestion state of a candle archive URL.
+
+        Args:
+            url: Exact source archive URL used as the receipt identity.
+
+        Returns:
+            The stored status, or None if no receipt exists.
+        """
         row = self.connect().execute(
             "SELECT status FROM archive_files WHERE url = ?",
             (url,),
@@ -2532,21 +2815,43 @@ class MarketDataStore:
         source: str,
         ingested_at_ms: int | None = None,
     ) -> int:
+        """Retain reference bars by series, reference kind and open time.
+
+        Args:
+            records: Parsed futures reference bars in the caller's input order.
+            source: Provenance label stored with every row.
+            ingested_at_ms: Optional explicit UTC epoch-millisecond write time.
+
+        Returns:
+            Number of inserted or materially changed bars. An exact replay
+            leaves the previous ingestion time unchanged.
+
+        Raises:
+            ValueError: An input clock, observation or ingestion time is invalid.
+        """
         if not records:
             return 0
-        timestamp = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
+        timestamp = (
+            self._now_ms()
+            if ingested_at_ms is None
+            else parse_market_integer(
+                ingested_at_ms, field="derivatives ingestion time"
+            )
+        )
+        if timestamp < 0:
+            raise ValueError("derivatives ingestion time must be nonnegative")
         rows = [
             (
                 record.symbol.upper(),
                 record.market_type,
                 record.kind,
                 record.interval,
-                int(record.open_time),
-                float(record.open),
-                float(record.high),
-                float(record.low),
-                float(record.close),
-                int(record.close_time),
+                *_reference_bar_values(
+                    record.kind,
+                    record.open_time,
+                    record.close_time,
+                    (record.open, record.high, record.low, record.close),
+                ),
                 source,
                 timestamp,
             )
@@ -2587,16 +2892,38 @@ class MarketDataStore:
         source: str,
         ingested_at_ms: int | None = None,
     ) -> int:
+        """Retain funding observations by market and calculation time.
+
+        Args:
+            records: Parsed funding rates with their observed interval in hours.
+            source: Provenance label stored with every row.
+            ingested_at_ms: Optional explicit UTC epoch-millisecond write time.
+
+        Returns:
+            Number of inserted or materially changed funding observations.
+            An exact replay leaves the previous ingestion time unchanged.
+
+        Raises:
+            ValueError: An input clock, observation or ingestion time is invalid.
+        """
         if not records:
             return 0
-        timestamp = self._now_ms() if ingested_at_ms is None else int(ingested_at_ms)
+        timestamp = (
+            self._now_ms()
+            if ingested_at_ms is None
+            else parse_market_integer(
+                ingested_at_ms, field="derivatives ingestion time"
+            )
+        )
+        if timestamp < 0:
+            raise ValueError("derivatives ingestion time must be nonnegative")
         rows = [
             (
                 record.symbol.upper(),
                 record.market_type,
-                int(record.calc_time),
-                int(record.funding_interval_hours),
-                float(record.funding_rate),
+                *_funding_values(
+                    record.calc_time, record.funding_interval_hours, record.funding_rate
+                ),
                 source,
                 timestamp,
             )
@@ -2634,6 +2961,22 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
     ) -> list[FuturesReferenceBar]:
+        """Read retained reference bars without mixing their reference kinds.
+
+        Args:
+            symbol: Exchange symbol, matched case-insensitively by uppercasing.
+            kind: Reference series, such as premium_index or mark_price.
+            market_type: Market associated with the observations.
+            interval: Native reference bar interval.
+            start_ms: Optional inclusive earliest open in epoch milliseconds.
+            end_ms: Optional inclusive latest open in epoch milliseconds.
+
+        Returns:
+            Matching reference bars in ascending open-time order.
+
+        Raises:
+            ValueError: A retained clock or reference value is invalid.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         rows = conn.execute(
@@ -2660,16 +3003,16 @@ class MarketDataStore:
         ).fetchall()
         return [
             FuturesReferenceBar(
-                symbol=str(row["symbol"]),
-                market_type=str(row["market_type"]),
-                kind=str(row["kind"]),
-                interval=str(row["interval"]),
-                open_time=int(row["open_time"]),
-                open=float(row["open"]),
-                high=float(row["high"]),
-                low=float(row["low"]),
-                close=float(row["close"]),
-                close_time=int(row["close_time"]),
+                str(row["symbol"]),
+                str(row["market_type"]),
+                str(row["kind"]),
+                str(row["interval"]),
+                *_reference_bar_values(
+                    str(row["kind"]),
+                    row["open_time"],
+                    row["close_time"],
+                    (row["open"], row["high"], row["low"], row["close"]),
+                ),
             )
             for row in rows
         ]
@@ -2682,6 +3025,20 @@ class MarketDataStore:
         start_ms: int | None = None,
         end_ms: int | None = None,
     ) -> list[FundingRateRecord]:
+        """Read the observed historical funding rates and settlement cadence.
+
+        Args:
+            symbol: Exchange symbol, matched case-insensitively by uppercasing.
+            market_type: Market associated with the funding observations.
+            start_ms: Optional inclusive earliest calculation time.
+            end_ms: Optional inclusive latest calculation time.
+
+        Returns:
+            Matching observations in ascending calculation-time order.
+
+        Raises:
+            ValueError: A retained clock, cadence or rate is invalid.
+        """
         window_start, window_end = _sqlite_time_window(start_ms, end_ms)
         conn = self.connect()
         rows = conn.execute(
@@ -2699,11 +3056,11 @@ class MarketDataStore:
         ).fetchall()
         return [
             FundingRateRecord(
-                symbol=str(row["symbol"]),
-                market_type=str(row["market_type"]),
-                calc_time=int(row["calc_time"]),
-                funding_interval_hours=int(row["funding_interval_hours"]),
-                funding_rate=float(row["funding_rate"]),
+                str(row["symbol"]),
+                str(row["market_type"]),
+                *_funding_values(
+                    row["calc_time"], row["funding_interval_hours"], row["funding_rate"]
+                ),
             )
             for row in rows
         ]
@@ -2719,6 +3076,20 @@ class MarketDataStore:
         period: str,
         started_at_ms: int | None = None,
     ) -> None:
+        """Record the start of processing one derivatives source archive.
+
+        Args:
+            url: Exact source URL used as the receipt identity.
+            symbol: Exchange symbol associated with the archive.
+            market_type: Market associated with its observations.
+            data_type: Native archive family such as fundingRate.
+            interval: Native bar interval, or an empty string for funding.
+            period: Native archive period label.
+            started_at_ms: Optional UTC epoch-millisecond start time.
+
+        An existing receipt is marked started with a fresh start time and
+        no completion time; its existing counts and digests are retained.
+        """
         timestamp = self._now_ms() if started_at_ms is None else int(started_at_ms)
         self.connect().execute(
             """
@@ -2763,6 +3134,23 @@ class MarketDataStore:
         error: str = "",
         completed_at_ms: int | None = None,
     ) -> None:
+        """Update the processing result of an existing derivatives receipt.
+
+        Args:
+            url: Exact source archive URL.
+            status: Terminal or observed processing state.
+            rows_inserted: Count of changed stored rows, clamped at zero.
+            rows_read: Count of parsed rows, clamped at zero.
+            bytes_downloaded: Archive byte count, clamped at zero.
+            sha256: Digest of the downloaded archive.
+            checksum_sha256: Digest supplied by the archive checksum source.
+            checksum_status: Verification result, or unverified when empty.
+            row_stream_sha256: Digest of the canonical ordered parsed rows.
+            error: Error diagnostic, retained up to 500 characters.
+            completed_at_ms: Optional UTC epoch-millisecond completion time.
+
+        A URL without an existing receipt is unchanged.
+        """
         timestamp = self._now_ms() if completed_at_ms is None else int(completed_at_ms)
         self.connect().execute(
             """
@@ -2789,6 +3177,14 @@ class MarketDataStore:
         self.connect().commit()
 
     def derivatives_archive_file_status(self, url: str) -> str | None:
+        """Read the current ingestion state of a derivatives archive URL.
+
+        Args:
+            url: Exact source archive URL used as the receipt identity.
+
+        Returns:
+            The stored status, or None if no receipt exists.
+        """
         row = self.connect().execute(
             "SELECT status FROM derivatives_archive_files WHERE url = ?", (url,)
         ).fetchone()
@@ -2801,6 +3197,16 @@ class MarketDataStore:
         data_type: str | None = None,
         status: str | None = None,
     ) -> list[DerivativesArchiveFileRecord]:
+        """Read matching derivatives source archive receipts.
+
+        Args:
+            symbol: Optional exchange symbol, normalized to uppercase.
+            data_type: Optional native derivatives archive family.
+            status: Optional retained processing state.
+
+        Returns:
+            Matching receipts ordered by symbol, data type, interval and period.
+        """
         where: list[str] = []
         params: list[object] = []
         if symbol is not None:

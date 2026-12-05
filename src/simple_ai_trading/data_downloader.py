@@ -22,6 +22,8 @@ from .market_store import MarketDataStore
 
 @dataclass(frozen=True)
 class MarketDataSyncConfig:
+    """Requested local market series and its bounded or full-history download scope."""
+
     symbol: str = DEFAULT_SYMBOL
     interval: str = "15m"
     market_type: str = "spot"
@@ -35,6 +37,8 @@ class MarketDataSyncConfig:
 
 @dataclass(frozen=True)
 class MarketDataSyncResult:
+    """Completed sync counters, retained coverage, last request data and warnings."""
+
     status: str
     db_path: str
     symbol: str
@@ -68,6 +72,8 @@ class MarketDataSyncResult:
 
 @dataclass(frozen=True)
 class CandleSyncStats:
+    """Counts of changed rows, attempted requests and received candle records."""
+
     rows_changed: int = 0
     requests: int = 0
     rows_received: int = 0
@@ -75,6 +81,8 @@ class CandleSyncStats:
 
 @dataclass(frozen=True)
 class CandleChunkStats:
+    """Counts of changed storage rows and valid closed records in one received chunk."""
+
     rows_changed: int
     closed_rows: int
 
@@ -111,6 +119,21 @@ def _capture_snapshot(
     errors: list[str],
     now_ms: int | None,
 ) -> int:
+    """Fetch and retain one raw market snapshot, recording recoverable errors.
+
+    Args:
+        store: Active market-data writer.
+        client: Client associated with the supplied snapshot callback.
+        symbol: Native exchange symbol for the snapshot.
+        market_type: Market associated with the response.
+        kind: Snapshot type stored with the payload.
+        fetcher: Callback returning the provider's object or list.
+        errors: Shared sync diagnostics to append to if the operation fails.
+        now_ms: Optional fallback capture clock in epoch milliseconds.
+
+    Returns:
+        Number of retained snapshot rows, or zero on a handled failure.
+    """
     try:
         payload = fetcher()
         if not isinstance(payload, (dict, list)):
@@ -136,6 +159,19 @@ def _capture_book_ticker_snapshot(
     errors: list[str],
     now_ms: int | None,
 ) -> tuple[int, int]:
+    """Retain the raw book response and its separately validated typed projection.
+
+    Args:
+        store: Active market-data writer.
+        client: Market client supplying a book ticker.
+        symbol: Native exchange symbol for the book.
+        market_type: Market associated with the response.
+        errors: Shared sync diagnostics for raw or typed capture failures.
+        now_ms: Optional fallback capture and ingestion time.
+
+    Returns:
+        Counts of raw snapshot and normalized top-of-book rows written.
+    """
     try:
         payload = client.get_book_ticker(symbol)  # type: ignore[attr-defined]
         if not isinstance(payload, dict):
@@ -175,6 +211,19 @@ def _store_candle_chunk(
     chunk: list[Candle],
     now_ms: int | None,
 ) -> CandleChunkStats:
+    """Validate the received candles and retain the eligible closed rows.
+
+    Args:
+        store: Active market-data writer.
+        symbol: Native exchange symbol for the candles.
+        market_type: Market associated with the candle rows.
+        interval: Native candle interval.
+        chunk: Received page in provider order.
+        now_ms: Optional closure cutoff and ingestion time.
+
+    Returns:
+        Counts of rows changed and valid closed candles in the page.
+    """
     cleaned = clean_candles(chunk, now_ms=now_ms)
     rows_changed = store.upsert_candles(
         symbol,
@@ -198,6 +247,22 @@ def _sync_incremental_candles(
     now_ms: int | None,
     errors: list[str],
 ) -> CandleSyncStats:
+    """Refresh the next page from the retained series' next expected open.
+
+    Args:
+        store: Active market-data writer.
+        client: Client supplying the selected series.
+        symbol: Native exchange symbol for the candles.
+        market_type: Market associated with the candle rows.
+        interval: Native candle interval.
+        batch_size: Positive page request limit.
+        start_time: Inclusive earliest open in epoch milliseconds.
+        now_ms: Optional closure cutoff and ingestion time.
+        errors: Shared sync diagnostics for request or response failures.
+
+    Returns:
+        Attempted request, received rows and changed storage row counts.
+    """
     try:
         chunk = client.get_klines(symbol, interval, limit=batch_size, start_time=start_time)
     except BinanceAPIError as exc:
@@ -233,6 +298,23 @@ def _sync_backfill_candles(
     now_ms: int | None,
     errors: list[str],
 ) -> CandleSyncStats:
+    """Page backward over the selected series until its requested scope ends.
+
+    Args:
+        store: Active market-data writer.
+        client: Client supplying the selected series.
+        symbol: Native exchange symbol for the candles.
+        market_type: Market associated with the candle rows.
+        interval: Native candle interval.
+        batch_size: Positive page request limit.
+        rows_requested: Target valid closed row count for bounded history.
+        full_history: Continue until source exhaustion rather than a row target.
+        now_ms: Optional closure cutoff and ingestion time.
+        errors: Shared diagnostics for failed or unusable requests.
+
+    Returns:
+        Attempted request, received rows and changed storage row counts.
+    """
     rows_changed = 0
     requests = 0
     rows_received = 0
@@ -293,8 +375,11 @@ def sync_market_data(
         The sync mode, observed coverage, request counts and any failures.
 
     Raises:
-        ValueError: The configured symbol or interval is unsupported.
+        ValueError: The configured market, symbol or interval is unsupported,
+            or the generated report contains a nonfinite number.
     """
+    if config.market_type not in {"spot", "futures"}:
+        raise ValueError("market must be spot or futures")
     symbol = normalize_symbol(config.symbol)
     if not is_supported_major_symbol(symbol):
         raise ValueError(f"unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported")

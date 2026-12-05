@@ -43,6 +43,7 @@ _LEGACY_HANDLER_MODULES = {
     "command_compute": "compute_cli",
     "command_data_health": "market_health_cli",
     "command_data_sync": "data_workflows",
+    "command_fetch": "data_workflows",
     "command_objectives": "objective",
     "command_model_blueprint": "model_blueprint",
     "command_menu": "terminal_menu",

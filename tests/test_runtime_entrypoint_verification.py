@@ -95,6 +95,182 @@ assert live.activation_output == "data/polymarket/live-activation.json"
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize(
+    ("market", "symbol", "diagnostic"),
+    [
+        ("futures", "BTCUSDC", "Interval '1s' is not supported on futures"),
+        ("unknown", "BTCUSDC", "market_type must be 'spot' or 'futures'"),
+        ("spot", "ALTUSDC", "unsupported symbol ALTUSDC"),
+    ],
+)
+def test_fetch_validates_series_without_numerical_handlers(
+    tmp_path: Path, market: str, symbol: str, diagnostic: str
+) -> None:
+    output = tmp_path / "existing.json"
+    output.write_bytes(b"previous candles")
+    result = _run_without_numerical_handlers(
+        """
+import os
+from simple_ai_trading.config import save_runtime
+from simple_ai_trading.types import RuntimeConfig
+from simple_ai_trading import data_workflows
+from simple_ai_trading.entrypoint import main
+os.environ['HOME'] = sys.argv[2]
+save_runtime(RuntimeConfig(market_type=sys.argv[3]))
+def unexpected_client(_runtime):
+    raise AssertionError("invalid series built a client")
+data_workflows.build_runtime_client = unexpected_client
+raise SystemExit(main(sys.argv[4:]))
+""",
+        (
+            str(tmp_path),
+            market,
+            "fetch",
+            "--symbol",
+            symbol,
+            "--interval",
+            "1s",
+            "--output",
+            str(output),
+        ),
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert diagnostic in result.stderr
+    assert output.read_bytes() == b"previous candles"
+
+
+@pytest.mark.parametrize("fail_fetch", [False, True])
+def test_fetch_route_owns_candle_client_without_numerical_handlers(
+    tmp_path: Path, fail_fetch: bool
+) -> None:
+    output = tmp_path / "existing.json"
+    output.write_bytes(b"previous candles")
+    result = _run_without_numerical_handlers(
+        """
+import os
+from types import SimpleNamespace
+from simple_ai_trading import data_workflows
+from simple_ai_trading.entrypoint import main
+from simple_ai_trading.market_data import Candle
+os.environ['HOME'] = sys.argv[2]
+events = []
+def fetch(symbol, interval, *, limit, end_time):
+    assert (symbol, interval, limit, end_time) == ("BTCUSDC", "1m", 1, None)
+    events.append("fetch")
+    if sys.argv[3] == "fail":
+        raise OSError("synthetic candle failure")
+    return [Candle(0, 100, 101, 99, 100, 1, 59999)]
+def client(runtime):
+    assert runtime.market_type == "spot"
+    return SimpleNamespace(
+        ensure_symbol=lambda symbol: events.append(symbol),
+        get_klines=fetch,
+        session=SimpleNamespace(close=lambda: events.append("close")),
+    )
+data_workflows.build_runtime_client = client
+status = main(sys.argv[4:])
+assert events == ["BTCUSDC", "fetch", "close"], events
+raise SystemExit(status)
+""",
+        (
+            str(tmp_path),
+            "fail" if fail_fetch else "ok",
+            "fetch",
+            "--symbol",
+            "BTCUSDC",
+            "--interval",
+            "1m",
+            "--limit",
+            "1",
+            "--output",
+            str(output),
+        ),
+    )
+    assert result.returncode == (2 if fail_fetch else 0), result.stderr
+    if fail_fetch:
+        assert result.stdout == ""
+        assert "synthetic candle failure" in result.stderr
+        assert output.read_bytes() == b"previous candles"
+    else:
+        assert result.stderr == ""
+        assert "saved 1 candles" in result.stdout
+        (candle,) = json.loads(output.read_text(encoding="utf-8"))
+        assert candle["open_time"] == 0
+        assert candle["close_time"] == 59999
+        assert candle["close"] == 100
+
+
+@pytest.mark.parametrize("market", ["spot", "unknown"])
+def test_fetch_default_factory_and_profile_validation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    market: str,
+) -> None:
+    from simple_ai_trading import data_workflows
+    from simple_ai_trading.config import save_runtime
+    from simple_ai_trading.market_data import Candle
+    from simple_ai_trading.types import RuntimeConfig
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_runtime(RuntimeConfig(market_type=market))
+    events: list[str] = []
+
+    def factory(runtime):
+        assert runtime.market_type == "spot"
+        events.append("build")
+        return SimpleNamespace(
+            ensure_symbol=lambda symbol: events.append(symbol),
+            get_klines=lambda *_args, **_kwargs: [
+                Candle(0, 100, 101, 99, 100, 1, 59_999)
+            ],
+            session=SimpleNamespace(close=lambda: events.append("close")),
+        )
+
+    monkeypatch.setattr(data_workflows, "build_runtime_client", factory)
+    output = tmp_path / "candles.json"
+    status = entrypoint.main(
+        ["fetch", "--interval", "1m", "--limit", "1", "--output", str(output)]
+    )
+    result = capsys.readouterr()
+    if market == "unknown":
+        assert status == 2
+        assert "market_type must be 'spot' or 'futures'" in result.err
+        assert not output.exists()
+        assert events == []
+    else:
+        assert status == 0
+        assert len(json.loads(output.read_text(encoding="utf-8"))) == 1
+        assert events == ["build", "BTCUSDC", "close"]
+
+
+def test_fetch_reports_configuration_failure_without_building_a_client(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+    from simple_ai_trading.data_workflows import command_fetch
+
+    def invalid_configuration():
+        raise ValueError("synthetic configuration failure")
+
+    def unexpected_client(_runtime):
+        raise AssertionError("failed profile built a client")
+
+    output = tmp_path / "existing.json"
+    output.write_bytes(b"previous candles")
+    assert (
+        command_fetch(
+            argparse.Namespace(symbol=None, interval=None, limit=1, output=str(output)),
+            load_runtime_fn=invalid_configuration,
+            build_client_fn=unexpected_client,
+        )
+        == 2
+    )
+    assert "Error: synthetic configuration failure" in capsys.readouterr().err
+    assert output.read_bytes() == b"previous candles"
+
+
 def test_data_sync_validates_series_without_numerical_handlers(tmp_path: Path) -> None:
     database = tmp_path / "market.sqlite"
     result = _run_without_numerical_handlers(

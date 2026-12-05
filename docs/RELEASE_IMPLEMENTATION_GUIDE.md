@@ -954,6 +954,13 @@ source revisions for each completed check.
    Verify the child exits, the error is visible and a failed cleanup
    reports the owned child PID. Repeat with the installed Windows CLI.
    [Background data-sync verification](review/2026-12-04/market-coverage-evidence/review.md#publish-the-background-data-sync-pid-or-reap-the-child)
+   Check the installed candle fetch without numerical handlers, including
+   unknown saved markets and failed client requests. Validate derived
+   receipts and reject unrepresentable trade-bucket aggregates without
+   rewriting the retained tape. Verify exact derivatives clocks, signed
+   reference values, and observed funding cadence through both storage
+   and read interfaces.
+   [Standalone candle fetch](review/2026-12-02/runtime-architecture/review.md#run-candle-fetch-without-the-numerical-cli) · [Finite sync receipts](review/2026-12-02/runtime-architecture/review.md#keep-derived-market-data-receipts-finite) · [Aggregate bucket validation](review/2026-12-02/runtime-architecture/review.md#reject-unrepresentable-aggregate-trade-bucket-totals) · [Derivatives storage](review/2026-12-02/runtime-architecture/review.md#validate-derivatives-observations-at-storage-and-read-boundaries)
    Verify the current search guard records an available, passing two-panel
    diagnostic. Its measured fraction must stay within the recorded limit,
    which caps at 0.50. Confirm any historical skip matches the original

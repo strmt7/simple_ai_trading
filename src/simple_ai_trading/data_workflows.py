@@ -291,7 +291,11 @@ def command_data_sync(
                     client, config, futures_client=futures_client
                 )
                 if getattr(args, "json", False):
-                    print(json.dumps(result.asdict(), indent=2, sort_keys=True))
+                    print(
+                        json.dumps(
+                            result.asdict(), indent=2, sort_keys=True, allow_nan=False
+                        )
+                    )
                 else:
                     print(render_sync_result_fn(result))
                 if result.status == "fail":
@@ -309,27 +313,31 @@ def command_data_sync(
 def command_fetch(
     args: argparse.Namespace,
     *,
-    load_runtime_fn: Callable[[], RuntimeConfig],
-    build_client_fn: Callable[[RuntimeConfig], BinanceClient],
+    load_runtime_fn: Callable[[], RuntimeConfig] = load_runtime,
+    build_client_fn: Callable[[RuntimeConfig], BinanceClient] | None = None,
 ) -> int:
     """Fetch closed market candles and export their native fields as JSON.
 
     Args:
         args: CLI symbol, interval, output path, and requested row limits.
         load_runtime_fn: Supplies the default market and symbol.
-        build_client_fn: Creates the public market-data client.
+        build_client_fn: Optional public market-data client factory; defaults
+            to the configured Binance client.
 
     Returns:
         Zero after writing the available rows, or two on a validation,
         market-data or file error.
     """
-    runtime = load_runtime_fn()
-    symbol = normalize_symbol(args.symbol or runtime.symbol)
-    if not is_supported_major_symbol(symbol):
-        print(f"Error: unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported", file=sys.stderr)
-        return 2
-    output = Path(args.output)
     try:
+        runtime = load_runtime_fn()
+        if runtime.market_type not in {"spot", "futures"}:
+            raise ValueError("market_type must be 'spot' or 'futures'")
+        symbol = normalize_symbol(args.symbol or runtime.symbol)
+        if not is_supported_major_symbol(symbol):
+            raise ValueError(
+                f"unsupported symbol {symbol}; only BTC, ETH, and SOL quoted in USDC/USDT are supported"
+            )
+        output = Path(args.output)
         interval = validate_interval(
             args.interval or runtime.interval, runtime.market_type
         )
@@ -338,7 +346,8 @@ def command_fetch(
             1,
             min(max_limit(runtime.market_type), int(getattr(args, "batch_size", 1000))),
         )
-        with owned_market_client(build_client_fn(runtime)) as client:
+        factory = build_client_fn or build_runtime_client
+        with owned_market_client(factory(runtime)) as client:
             ensure_symbol = getattr(client, "ensure_symbol", None)
             if callable(ensure_symbol):
                 ensure_symbol(symbol)
@@ -356,7 +365,7 @@ def command_fetch(
             {field: getattr(candle, field) for field in candle_fields}
             for candle in candles
         ]
-        write_json_atomic(output, payload, indent=2)
+        write_json_atomic(output, payload, indent=2, allow_nan=False)
     except (BinanceAPIError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
