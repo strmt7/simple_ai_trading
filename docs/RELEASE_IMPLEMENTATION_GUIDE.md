@@ -536,6 +536,11 @@ Use coherent stable midpoint arithmetic for linear signal-decay
 returns. Repeat extreme finite quote and exact ordinary return cases.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-stable-signal-decay-midpoint-calculation)
 
+Signal diagnostics share actual aligned real vectors, explicit
+non-finite exclusions and exact boolean masks and requested counts.
+Repeat valid narrow widths and malformed populations.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-aligned-signal-vector-and-diagnostic-mask-admission)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

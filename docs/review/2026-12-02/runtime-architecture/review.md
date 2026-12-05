@@ -8575,3 +8575,28 @@ All 4 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `ca2a7109a4ccba3b3e04f8bf1c6cc0b85bc3de42d6ece6e54f33ab42c7658b14` |
 | Source distribution | `c11025c107d28f25ba37884ae69ebf6020c37866032a7af7ff4a6795afd2c5aa` |
 | Wheel built from source distribution | `94594b731c76c7f7d10354bc2f545b1c528ffd5ac2f40a60b2032d76d7d85de7` |
+
+## Share aligned signal vector and diagnostic mask admission
+
+Directional, routed, ranked and placebo diagnostics share
+actual aligned real signal-vector admission. Explicit non-finite
+signals remain excluded; lossy narrowing of finite values cannot
+silently change routing. Selected masks must be actual boolean
+vectors. Requested ranked populations use the shared exact
+positive integer count contract.
+
+The prior source failed 15 of 18 selected regressions. Source passed
+all 128 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 128 supported cases without failures, skips or errors.
+All 25 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `df77ae3340f43dfd2a4b16fa8cfe5d606caa40a11f0bed2e7b7ed099076b00b1` |
+| Locked base JUnit | `fe71452dca414c20336b14fa45eeedbb7308f3a0e6c4a37a36c5bef6b194dc12` |
+| Installed base wheel JUnit | `e0a9435f764348f6fcf01a330391a608c9c418fed5024ff01317dc9c2d18d3a2` |
+| Prior-source regression JUnit | `70760a9c2686b94078791586c947e08c4736ecb0425512bfc33fa617d42f2d10` |
+| Source distribution | `a8da06792c98bb50dadeeb2a73db0948de48bc3bec7757107c9b02a8769cd8d3` |
+| Wheel built from source distribution | `bd3994de397b1d6cb1fc88a567e5099112b8af1223a896e2058e9677e43d41b9` |

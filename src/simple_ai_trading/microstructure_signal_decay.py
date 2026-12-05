@@ -12,6 +12,7 @@ from .microstructure_architecture import (
     _exact_index_clock_vector,
     _execution_midpoint,
     _gross_real_vector,
+    _gross_top_counts,
     _rank,
     average_label_uniqueness,
 )
@@ -687,6 +688,43 @@ def spearman_information_coefficient(
     return float(np.dot(left_centered, right_centered) / denominator)
 
 
+def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
+    label = "signal vector differs from the horizon path contract"
+    if (
+        not isinstance(signal, np.ndarray)
+        or signal.shape != (path.rows,)
+        or signal.dtype.kind not in "fiu"
+    ):
+        raise ValueError(label)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        values = signal.astype(np.float64, copy=False)
+    if (
+        signal.dtype.kind == "f"
+        and signal.dtype.itemsize > 8
+        and np.any(
+            np.isfinite(signal)
+            & (~np.isfinite(values) | ((signal != 0) & (values == 0)))
+        )
+    ):
+        raise ValueError(label)
+    return values
+
+
+def _signal_row_mask(
+    mask: np.ndarray, supplied: np.ndarray | None, label: str
+) -> np.ndarray:
+    if supplied is None:
+        return mask
+    if (
+        not isinstance(supplied, np.ndarray)
+        or supplied.dtype.kind != "b"
+        or supplied.shape != mask.shape
+    ):
+        raise ValueError(label)
+    mask &= supplied
+    return mask
+
+
 def direction_metrics(
     path: HorizonPath,
     signal: np.ndarray,
@@ -708,16 +746,10 @@ def direction_metrics(
         ValueError: Signal or selected mask does not align to the path.
     """
 
-    values = np.asarray(signal, dtype=np.float64)
-    if values.shape != (path.rows,):
-        raise ValueError("signal length differs from the horizon path")
+    values = _signal_vector(path, signal)
     mask = np.isfinite(values) & np.isfinite(path.delayed_midquote_return_bps)
     mask &= path.delayed_midquote_return_bps != 0.0
-    if row_mask is not None:
-        supplied = np.asarray(row_mask, dtype=bool)
-        if supplied.shape != mask.shape:
-            raise ValueError("direction metric row mask is invalid")
-        mask &= supplied
+    mask = _signal_row_mask(mask, row_mask, "direction metric row mask is invalid")
     selected_signal = values[mask]
     outcomes = path.delayed_midquote_return_bps[mask]
     labels = np.asarray(outcomes > 0.0, dtype=np.int8)
@@ -823,18 +855,12 @@ def routed_cost_metrics(
         ValueError: Signal or selected mask does not align to the path.
     """
 
-    values = np.asarray(signal, dtype=np.float64)
-    if values.shape != (path.rows,):
-        raise ValueError("signal length differs from the horizon path")
+    values = _signal_vector(path, signal)
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
     mask = finite & (side != 0)
-    if row_mask is not None:
-        supplied = np.asarray(row_mask, dtype=bool)
-        if supplied.shape != mask.shape:
-            raise ValueError("cost metric row mask is invalid")
-        mask &= supplied
+    mask = _signal_row_mask(mask, row_mask, "cost metric row mask is invalid")
     delayed_liquid = np.where(
         side > 0,
         path.delayed_long_liquidity_eligible,
@@ -909,7 +935,8 @@ def ranked_event_outcomes(
         ValueError: A requested subset size is not positive.
     """
 
-    values = np.asarray(signal, dtype=np.float64)
+    values = _signal_vector(path, signal)
+    counts = _gross_top_counts(requested_counts, "ranked event count must be positive")
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -932,10 +959,7 @@ def ranked_event_outcomes(
         path.delayed_short_net_bps,
     )
     records: list[dict[str, object]] = []
-    for raw_count in requested_counts:
-        requested = int(raw_count)
-        if requested <= 0:
-            raise ValueError("ranked event count must be positive")
+    for requested in counts:
         actual = min(requested, len(ranked))
         selected = ranked[:actual]
         records.append(
@@ -979,9 +1003,9 @@ def placebo_weighted_auc_distribution(
         ValueError: Signal, replicate count or two-class target is invalid.
     """
 
-    values = np.asarray(signal, dtype=np.float64)
+    values = _signal_vector(path, signal)
     count = int(replicates)
-    if values.shape != (path.rows,) or count <= 0:
+    if count <= 0:
         raise ValueError("placebo contract is invalid")
     valid = (
         np.isfinite(values)

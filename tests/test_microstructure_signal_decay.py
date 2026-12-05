@@ -629,3 +629,84 @@ def test_horizon_midpoint_preserves_representable_linear_returns_at_extreme_quot
     expected = (midpoint[1:] / midpoint[:-1] - 1.0) * 10_000
     np.testing.assert_array_equal(path.delayed_midquote_return_bps, expected)
     assert np.all(np.isfinite(path.delayed_long_net_bps))
+
+
+def _supported_signal_path():
+    dataset = _dataset(rows=7)
+    return build_horizon_path(
+        dataset, np.arange(6), _zero_latency_quotes(dataset), horizon_seconds=5
+    )
+
+
+@pytest.mark.parametrize(
+    "kind", ["boolean", "string", "object", "list", "short", "matrix"]
+)
+def test_signal_diagnostics_share_exact_aligned_real_vector_admission(kind):
+    path = _supported_signal_path()
+    valid = np.ones(path.rows)
+    malformed = {
+        "boolean": valid.astype(bool),
+        "string": valid.astype(str),
+        "object": valid.astype(object),
+        "list": valid.tolist(),
+        "short": valid[:-1],
+        "matrix": valid.reshape(-1, 1),
+    }[kind]
+    for diagnostic in (
+        direction_metrics,
+        daily_direction_metrics,
+        routed_cost_metrics,
+        lambda p, s: ranked_event_outcomes(p, s, requested_counts=(1,)),
+        lambda p, s: placebo_weighted_auc_distribution(p, s, replicates=1, seed=0),
+    ):
+        with pytest.raises(ValueError, match="signal vector"):
+            diagnostic(path, malformed)
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        np.ones(6, dtype=np.int8),
+        [True] * 6,
+        np.ones((6, 1), dtype=bool),
+        np.ones(5, dtype=bool),
+    ],
+)
+def test_direction_and_cost_metrics_require_actual_boolean_row_masks(mask):
+    path = _supported_signal_path()
+    for diagnostic in (direction_metrics, routed_cost_metrics):
+        with pytest.raises(ValueError, match="row mask"):
+            diagnostic(path, np.ones(path.rows), row_mask=mask)
+
+
+@pytest.mark.parametrize("counts", [(True,), (1.5,), ("1",), (0,), (2**63,), "3", {3}])
+def test_ranked_signal_event_counts_are_exact_positive_integer_requests(counts):
+    path = _supported_signal_path()
+    with pytest.raises(ValueError, match="ranked event count"):
+        ranked_event_outcomes(path, np.ones(path.rows), requested_counts=counts)
+
+
+def test_signal_admission_preserves_nonfinite_exclusions_and_valid_numeric_widths():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    signal[0] = np.nan
+    signal[-1] = np.inf
+    valid = np.isfinite(signal)
+    report = direction_metrics(path, signal)
+    assert report == direction_metrics(path, signal, row_mask=valid)
+    assert report == direction_metrics(path, signal.astype(np.float32))
+    assert report["rows"] == 4
+    assert routed_cost_metrics(path, signal)["routed_rows"] == 4
+    assert (
+        ranked_event_outcomes(
+            path, signal, requested_counts=np.array([10], dtype=np.uint16)
+        )[0]["actual_rows"]
+        == 4
+    )
+    assert placebo_weighted_auc_distribution(
+        path, signal, replicates=3, seed=0
+    ).shape == (3,)
+    if np.finfo(np.longdouble).max > np.finfo(np.float64).max:
+        excessive = np.full(path.rows, np.finfo(np.longdouble).max, dtype=np.longdouble)
+        with pytest.raises(ValueError, match="signal vector"):
+            direction_metrics(path, excessive)

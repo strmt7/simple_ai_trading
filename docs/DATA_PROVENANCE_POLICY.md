@@ -807,6 +807,10 @@ Validate historical zero-latency quote support before comparing
 delayed outcomes. Repeat malformed identities, causal ages, exact
 requested clock support and explicitly unavailable comparisons.
 
+Signal diagnostics share actual aligned real vectors, explicit
+non-finite exclusions and exact boolean masks and requested counts.
+Repeat valid narrow widths and malformed populations.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
