@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import math
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Sequence, cast
 
 from .features import ModelRow
+from .market_data import parse_market_amount, parse_market_integer
 from .model import TrainedModel, confidence_adjusted_probability, model_decision_threshold, model_direction_thresholds
 from .statistical_resampling import moving_block_bootstrap_mean
 from .types import StrategyConfig
@@ -26,6 +27,8 @@ META_LABEL_VALIDATION_FRACTION = 0.40
 
 @dataclass(frozen=True)
 class MetaLabelSample:
+    """One simulated outcome and its causal model signal."""
+
     opened_at: int
     closed_at: int
     side: int
@@ -37,11 +40,18 @@ class MetaLabelSample:
     profitable: bool
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the recorded fields.
+
+        Returns:
+            A fresh mapping of the retained observations.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class MetaLabelChronologicalSplit:
+    """Disjoint calibration, purged and validation sample populations."""
+
     calibration: tuple[MetaLabelSample, ...]
     purged: tuple[MetaLabelSample, ...]
     validation: tuple[MetaLabelSample, ...]
@@ -53,6 +63,8 @@ class MetaLabelChronologicalSplit:
 
 @dataclass(frozen=True)
 class MetaLabelReport:
+    """Meta-label qualification report and retained executable policy."""
+
     status: str
     reason: str | None
     objective: str
@@ -74,11 +86,18 @@ class MetaLabelReport:
     policy: dict[str, object]
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the recorded fields.
+
+        Returns:
+            A fresh mapping of the retained observations.
+        """
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class MetaLabelDecision:
+    """One local meta-label decision and its qualified after-cost evidence."""
+
     enabled: bool
     action: str
     size_multiplier: float
@@ -96,6 +115,11 @@ class MetaLabelDecision:
     validation_bootstrap_lower_after_cost_return: float = 0.0
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the recorded fields.
+
+        Returns:
+            A fresh mapping of the retained observations.
+        """
         return asdict(self)
 
 
@@ -108,22 +132,27 @@ def _finite(value: object, default: float = 0.0) -> float:
 
 
 def _finite_or_none(value: object) -> float | None:
-    parsed = _finite(value, math.nan)
-    return parsed if math.isfinite(parsed) else None
+    if type(value) is float:
+        return value if math.isfinite(value) else None
+    try:
+        return parse_market_amount(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _integer_or_none(value: object) -> int | None:
-    if isinstance(value, bool):
+    try:
+        return parse_market_integer(value, field="meta-label evidence count or clock")
+    except (TypeError, ValueError, OverflowError):
         return None
-    parsed = _finite_or_none(value)
-    if parsed is None or not parsed.is_integer():
-        return None
-    return int(parsed)
 
 
 def _is_sha256(value: object) -> bool:
-    text = str(value or "").lower()
-    return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
+    if not isinstance(value, str):
+        return False
+    return len(value) == 64 and all(
+        character in "0123456789abcdefABCDEF" for character in value
+    )
 
 
 def _precision(samples: Sequence[MetaLabelSample]) -> float:
@@ -246,83 +275,85 @@ def _signal_strength(adjusted_probability: float, threshold: float, side: int, m
     return max(0.0, adjusted_probability - threshold)
 
 
+@dataclass(frozen=True)
+class _PolicySplit:
+    minimum_samples: int
+    target_precision: float
+    validation_count: int
+
+
+@dataclass(frozen=True)
+class _ActionEvidence:
+    minimum_samples: int
+    minimum_precision: float
+    samples: int
+    precision: float
+    mean_return: float
+    net_pnl: float
+    bootstrap_samples: int
+    bootstrap_confidence: float
+    block_length: int
+    bootstrap_lower_return: float
+
+
+@dataclass(frozen=True)
+class _EnabledPolicy:
+    take_threshold: float
+    downsize_threshold: float
+    downsize_fraction: float
+    take: _ActionEvidence
+    downsize: _ActionEvidence | None
+
+
 def _policy_action_evidence(
-    policy: dict[str, object],
-    action: str,
-) -> dict[str, object]:
+    policy: dict[str, object], action: str, split: _PolicySplit
+) -> _ActionEvidence | None:
     prefix = "take" if action == "take" else "downsize"
-    return {
-        "minimum_samples": _integer_or_none(
-            policy.get("minimum_action_samples")
-        ),
-        "minimum_precision": (
-            _finite_or_none(policy.get("target_precision"))
-            if action == "take"
-            else 0.0
-        ),
-        "samples": _integer_or_none(
-            policy.get(f"{prefix}_sample_count")
-        ),
-        "precision": _finite_or_none(
-            policy.get(f"{prefix}_precision")
-        ),
-        "mean_return": _finite_or_none(
-            policy.get(f"{prefix}_mean_return")
-        ),
-        "net_pnl": _finite_or_none(
-            policy.get(f"{prefix}_net_pnl")
-        ),
-        "bootstrap_samples": _integer_or_none(
-            policy.get(f"{prefix}_bootstrap_samples")
-        ),
-        "bootstrap_confidence": _finite_or_none(
-            policy.get(f"{prefix}_bootstrap_confidence")
-        ),
-        "bootstrap_block_length": _integer_or_none(
-            policy.get(f"{prefix}_bootstrap_block_length")
-        ),
-        "bootstrap_lower_return": _finite_or_none(
-            policy.get(f"{prefix}_bootstrap_mean_return_lower")
-        ),
-    }
-
-
-def _action_evidence_is_valid(evidence: dict[str, object]) -> bool:
-    minimum_samples = evidence.get("minimum_samples")
-    samples = evidence.get("samples")
-    minimum_precision = evidence.get("minimum_precision")
-    precision = evidence.get("precision")
-    mean_return = evidence.get("mean_return")
-    net_pnl = evidence.get("net_pnl")
-    bootstrap_samples = evidence.get("bootstrap_samples")
-    bootstrap_confidence = evidence.get("bootstrap_confidence")
-    block_length = evidence.get("bootstrap_block_length")
-    bootstrap_lower = evidence.get("bootstrap_lower_return")
-    return bool(
-        isinstance(minimum_samples, int)
-        and minimum_samples >= META_LABEL_MINIMUM_ACTION_SAMPLES
-        and isinstance(samples, int)
-        and samples >= minimum_samples
-        and isinstance(minimum_precision, float)
-        and 0.0 <= minimum_precision <= 1.0
-        and isinstance(precision, float)
+    minimum_precision = split.target_precision if action == "take" else 0.0
+    samples = _integer_or_none(policy.get(f"{prefix}_sample_count"))
+    precision = _finite_or_none(policy.get(f"{prefix}_precision"))
+    mean_return = _finite_or_none(policy.get(f"{prefix}_mean_return"))
+    net_pnl = _finite_or_none(policy.get(f"{prefix}_net_pnl"))
+    bootstrap_samples = _integer_or_none(policy.get(f"{prefix}_bootstrap_samples"))
+    bootstrap_confidence = _finite_or_none(policy.get(f"{prefix}_bootstrap_confidence"))
+    block_length = _integer_or_none(policy.get(f"{prefix}_bootstrap_block_length"))
+    bootstrap_lower = _finite_or_none(
+        policy.get(f"{prefix}_bootstrap_mean_return_lower")
+    )
+    if not (
+        samples is not None
+        and samples >= split.minimum_samples
+        and precision is not None
         and minimum_precision <= precision <= 1.0
-        and isinstance(mean_return, float)
+        and mean_return is not None
         and mean_return > 0.0
-        and isinstance(net_pnl, float)
+        and net_pnl is not None
         and net_pnl > 0.0
-        and isinstance(bootstrap_samples, int)
+        and bootstrap_samples is not None
         and bootstrap_samples >= META_LABEL_BOOTSTRAP_SAMPLES
-        and isinstance(bootstrap_confidence, float)
+        and bootstrap_confidence is not None
         and META_LABEL_BOOTSTRAP_CONFIDENCE <= bootstrap_confidence < 1.0
-        and isinstance(block_length, int)
+        and block_length is not None
         and 0 < block_length <= samples
-        and isinstance(bootstrap_lower, float)
+        and bootstrap_lower is not None
         and bootstrap_lower > 0.0
+    ):
+        return None
+    return _ActionEvidence(
+        split.minimum_samples,
+        minimum_precision,
+        samples,
+        precision,
+        mean_return,
+        net_pnl,
+        bootstrap_samples,
+        bootstrap_confidence,
+        block_length,
+        bootstrap_lower,
     )
 
 
-def _split_evidence_is_valid(policy: dict[str, object]) -> bool:
+def _policy_split_evidence(policy: dict[str, object]) -> _PolicySplit | None:
     source_count = _integer_or_none(policy.get("source_sample_count"))
     calibration_count = _integer_or_none(
         policy.get("calibration_sample_count")
@@ -354,7 +385,7 @@ def _split_evidence_is_valid(policy: dict[str, object]) -> bool:
     calibration_take_net_pnl = _finite_or_none(
         policy.get("calibration_take_net_pnl")
     )
-    return bool(
+    valid = bool(
         policy.get("split_schema_version") == META_LABEL_SPLIT_SCHEMA_VERSION
         and isinstance(source_count, int)
         and isinstance(minimum_samples, int)
@@ -385,46 +416,88 @@ def _split_evidence_is_valid(policy: dict[str, object]) -> bool:
         and _is_sha256(policy.get("purged_samples_sha256"))
         and _is_sha256(policy.get("validation_samples_sha256"))
     )
+    if not valid:
+        return None
+    return _PolicySplit(
+        cast(int, minimum_samples),
+        cast(float, target_precision),
+        cast(int, validation_count),
+    )
 
 
-def validate_enabled_meta_label_policy(policy: object) -> tuple[bool, str]:
-    """Validate every executable branch of an enabled persisted policy."""
-
+def _admit_enabled_policy(policy: object) -> tuple[_EnabledPolicy | None, str]:
     if not isinstance(policy, dict) or policy.get("enabled") is not True:
-        return False, "meta_label_policy_not_enabled"
+        return None, "meta_label_policy_not_enabled"
     if policy.get("evidence_schema_version") != META_LABEL_EVIDENCE_SCHEMA_VERSION:
-        return False, "invalid_meta_label_evidence_schema"
+        return None, "invalid_meta_label_evidence_schema"
     if policy.get("mode") != "take_downsize_skip":
-        return False, "invalid_meta_label_mode"
-    if not _split_evidence_is_valid(policy):
-        return False, "invalid_meta_label_split_evidence"
-    take_threshold = _finite(policy.get("take_threshold"), math.nan)
-    downsize_threshold = _finite(policy.get("downsize_threshold"), math.nan)
-    downsize_fraction = _finite(policy.get("downsize_fraction"), math.nan)
+        return None, "invalid_meta_label_mode"
+    split = _policy_split_evidence(policy)
+    if split is None:
+        return None, "invalid_meta_label_split_evidence"
+    take_threshold = _finite_or_none(policy.get("take_threshold"))
+    downsize_threshold = _finite_or_none(policy.get("downsize_threshold"))
+    downsize_fraction = _finite_or_none(policy.get("downsize_fraction"))
     if (
-        not math.isfinite(take_threshold)
-        or not math.isfinite(downsize_threshold)
+        take_threshold is None
+        or downsize_threshold is None
         or take_threshold < 0.0
         or downsize_threshold < 0.0
         or downsize_threshold > take_threshold
     ):
-        return False, "invalid_meta_label_thresholds"
-    if not 0.05 <= downsize_fraction <= 1.0:
-        return False, "invalid_meta_label_downsize_fraction"
-    take_evidence = _policy_action_evidence(policy, "take")
-    if not _action_evidence_is_valid(take_evidence):
-        return False, "invalid_meta_label_take_evidence"
-    validation_count = int(policy["policy_validation_sample_count"])
-    take_count = int(take_evidence["samples"])
-    if take_count > validation_count:
-        return False, "invalid_meta_label_action_partition"
+        return None, "invalid_meta_label_thresholds"
+    if downsize_fraction is None or not 0.05 <= downsize_fraction <= 1.0:
+        return None, "invalid_meta_label_downsize_fraction"
+    take = _policy_action_evidence(policy, "take", split)
+    if take is None:
+        return None, "invalid_meta_label_take_evidence"
+    if take.samples > split.validation_count:
+        return None, "invalid_meta_label_action_partition"
+    downsize = None
     if downsize_threshold < take_threshold:
-        downsize_evidence = _policy_action_evidence(policy, "downsize")
-        if not _action_evidence_is_valid(downsize_evidence):
-            return False, "invalid_meta_label_downsize_evidence"
-        if take_count + int(downsize_evidence["samples"]) > validation_count:
-            return False, "invalid_meta_label_action_partition"
-    return True, "meta_label_policy_valid"
+        downsize = _policy_action_evidence(policy, "downsize", split)
+        if downsize is None:
+            return None, "invalid_meta_label_downsize_evidence"
+        if take.samples + downsize.samples > split.validation_count:
+            return None, "invalid_meta_label_action_partition"
+    return _EnabledPolicy(
+        take_threshold, downsize_threshold, downsize_fraction, take, downsize
+    ), "meta_label_policy_valid"
+
+
+def validate_enabled_meta_label_policy(policy: object) -> tuple[bool, str]:
+    """Validate every executable branch of an enabled persisted policy.
+
+    Args:
+        policy: Retained policy including chronological split and action evidence.
+
+    Returns:
+        Whether the complete policy qualifies and its stable reason label.
+    """
+    admitted, reason = _admit_enabled_policy(policy)
+    return admitted is not None, reason
+
+
+def _action_decision(
+    action: str, multiplier: float, strength: float, evidence: _ActionEvidence
+) -> MetaLabelDecision:
+    return MetaLabelDecision(
+        True,
+        action,
+        multiplier,
+        strength,
+        f"meta_label_{action}",
+        validation_minimum_sample_count=evidence.minimum_samples,
+        validation_minimum_precision=evidence.minimum_precision,
+        validation_sample_count=evidence.samples,
+        validation_precision=evidence.precision,
+        expected_after_cost_return=evidence.mean_return,
+        expected_after_cost_pnl=evidence.net_pnl,
+        validation_bootstrap_samples=evidence.bootstrap_samples,
+        validation_bootstrap_confidence=evidence.bootstrap_confidence,
+        validation_bootstrap_block_length=evidence.block_length,
+        validation_bootstrap_lower_after_cost_return=evidence.bootstrap_lower_return,
+    )
 
 
 def apply_meta_label_policy(
@@ -437,102 +510,66 @@ def apply_meta_label_policy(
 ) -> MetaLabelDecision:
     """Return take/downsize/skip behavior for a persisted meta-label policy.
 
-    Missing or user-disabled policies preserve primary-model behavior. An
-    explicit observe-only result and any malformed enabled policy fail closed
-    by skipping the entry, because a corrupted execution gate is more dangerous
-    than a missed trade.
-    """
+    Missing or user-disabled policies preserve valid primary-model behavior.
+    Explicit observe-only and malformed enabled policies skip the entry.
 
-    side = 1 if side > 0 else (-1 if side < 0 else 0)
-    strength = _signal_strength(
-        _finite(adjusted_probability, 0.5),
-        _finite(threshold, 0.5),
-        side,
-        market_type,
-    )
-    if side == 0:
-        return MetaLabelDecision(False, "no_signal", 0.0, float(strength), "no_actionable_signal")
+    Args:
+        policy: Optional retained meta-label policy and its qualification evidence.
+        adjusted_probability: Admitted probability between zero and one.
+        threshold: Admitted signal threshold between zero and one.
+        side: Exact signal direction, -1, 0 or 1.
+        market_type: Spot or futures market for the signal-strength calculation.
+
+    Returns:
+        Local sizing decision and the same normalized evidence used to admit
+        its selected branch. Invalid signal observations skip the entry.
+    """
+    direction = _integer_or_none(side)
+    probability = _finite_or_none(adjusted_probability)
+    selected_threshold = _finite_or_none(threshold)
+    market = market_type.strip().lower() if isinstance(market_type, str) else ""
+    if (
+        direction not in (-1, 0, 1)
+        or probability is None
+        or selected_threshold is None
+        or not 0.0 <= probability <= 1.0
+        or not 0.0 <= selected_threshold <= 1.0
+        or market not in ("spot", "futures")
+    ):
+        return MetaLabelDecision(
+            True, "skip", 0.0, 0.0, "invalid_meta_label_signal_observation"
+        )
+    strength = _signal_strength(probability, selected_threshold, direction, market)
+    if direction == 0:
+        return MetaLabelDecision(
+            False, "no_signal", 0.0, strength, "no_actionable_signal"
+        )
     if not isinstance(policy, dict):
-        return MetaLabelDecision(False, "take", 1.0, float(strength), "meta_label_policy_disabled")
+        return MetaLabelDecision(
+            False, "take", 1.0, strength, "meta_label_policy_disabled"
+        )
+    if "enabled" in policy and type(policy["enabled"]) is not bool:
+        return MetaLabelDecision(
+            True, "skip", 0.0, strength, "invalid_meta_label_enabled_flag"
+        )
     if policy.get("enabled") is not True:
         if policy.get("mode") == "observe_only":
             return MetaLabelDecision(
-                True,
-                "skip",
-                0.0,
-                float(strength),
-                "meta_label_observe_only",
+                True, "skip", 0.0, strength, "meta_label_observe_only"
             )
         return MetaLabelDecision(
-            False,
-            "take",
-            1.0,
-            float(strength),
-            "meta_label_policy_disabled",
+            False, "take", 1.0, strength, "meta_label_policy_disabled"
         )
-    policy_valid, policy_reason = validate_enabled_meta_label_policy(policy)
-    if not policy_valid:
-        return MetaLabelDecision(
-            True,
-            "skip",
-            0.0,
-            float(strength),
-            policy_reason,
+    admitted, reason = _admit_enabled_policy(policy)
+    if admitted is None:
+        return MetaLabelDecision(True, "skip", 0.0, strength, reason)
+    if strength >= admitted.take_threshold:
+        return _action_decision("take", 1.0, strength, admitted.take)
+    if admitted.downsize is not None and strength >= admitted.downsize_threshold:
+        return _action_decision(
+            "downsize", admitted.downsize_fraction, strength, admitted.downsize
         )
-    take_threshold = _finite(policy.get("take_threshold"), math.nan)
-    downsize_threshold = _finite(policy.get("downsize_threshold"), math.nan)
-    downsize_fraction = _finite(policy.get("downsize_fraction"), 0.5)
-    if strength >= take_threshold:
-        evidence = _policy_action_evidence(policy, "take")
-        return MetaLabelDecision(
-            True,
-            "take",
-            1.0,
-            float(strength),
-            "meta_label_take",
-            validation_minimum_sample_count=int(evidence["minimum_samples"]),
-            validation_minimum_precision=float(evidence["minimum_precision"]),
-            validation_sample_count=int(evidence["samples"]),
-            validation_precision=float(evidence["precision"]),
-            expected_after_cost_return=float(evidence["mean_return"]),
-            expected_after_cost_pnl=float(evidence["net_pnl"]),
-            validation_bootstrap_samples=int(evidence["bootstrap_samples"]),
-            validation_bootstrap_confidence=float(
-                evidence["bootstrap_confidence"]
-            ),
-            validation_bootstrap_block_length=int(
-                evidence["bootstrap_block_length"]
-            ),
-            validation_bootstrap_lower_after_cost_return=float(
-                evidence["bootstrap_lower_return"]
-            ),
-        )
-    if strength >= downsize_threshold:
-        evidence = _policy_action_evidence(policy, "downsize")
-        return MetaLabelDecision(
-            True,
-            "downsize",
-            float(downsize_fraction),
-            float(strength),
-            "meta_label_downsize",
-            validation_minimum_sample_count=int(evidence["minimum_samples"]),
-            validation_minimum_precision=float(evidence["minimum_precision"]),
-            validation_sample_count=int(evidence["samples"]),
-            validation_precision=float(evidence["precision"]),
-            expected_after_cost_return=float(evidence["mean_return"]),
-            expected_after_cost_pnl=float(evidence["net_pnl"]),
-            validation_bootstrap_samples=int(evidence["bootstrap_samples"]),
-            validation_bootstrap_confidence=float(
-                evidence["bootstrap_confidence"]
-            ),
-            validation_bootstrap_block_length=int(
-                evidence["bootstrap_block_length"]
-            ),
-            validation_bootstrap_lower_after_cost_return=float(
-                evidence["bootstrap_lower_return"]
-            ),
-        )
-    return MetaLabelDecision(True, "skip", 0.0, float(strength), "meta_label_skip")
+    return MetaLabelDecision(True, "skip", 0.0, strength, "meta_label_skip")
 
 
 def extract_meta_label_samples(
@@ -543,7 +580,18 @@ def extract_meta_label_samples(
     *,
     market_type: str,
 ) -> list[MetaLabelSample]:
-    """Build meta-label samples from the same simulated trades used by gates."""
+    """Build meta-label samples from the same simulated trades used by gates.
+
+    Args:
+        rows: Available model rows corresponding to replay observations.
+        model: Model supplying the entry-time primary probability.
+        strategy: Selected confidence and signal settings.
+        result: Replay result with retained closed trade records.
+        market_type: Spot or futures market for directional thresholds.
+
+    Returns:
+        Existing matched simulated outcome samples in replay trade order.
+    """
 
     rows_by_time = {int(row.timestamp): row for row in rows}
     threshold = model_decision_threshold(model, strategy.signal_threshold)
@@ -612,7 +660,19 @@ def build_meta_label_report(
     objective_name: str,
     market_type: str,
 ) -> MetaLabelReport:
-    """Train a compact take/downsize/skip policy from simulated trade outcomes."""
+    """Train a compact take/downsize/skip policy from simulated trade outcomes.
+
+    Args:
+        rows: Available model rows corresponding to replay observations.
+        model: Primary model supplying the causal signal observations.
+        strategy: Selected feature and confidence settings.
+        result: Replay result supplying the retained closed trade records.
+        objective_name: Registered objective defining qualification requirements.
+        market_type: Spot or futures market for directional scoring.
+
+    Returns:
+        Chronologically qualified policy and its after-cost evidence report.
+    """
 
     from .objective import get_objective
 

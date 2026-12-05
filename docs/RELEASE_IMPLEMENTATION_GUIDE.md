@@ -228,6 +228,12 @@ quote identity. Repeat malformed text, fallback resolution, ordered
 collections and deterministic unordered universe inputs before sizing.
 [Asset identity verification](review/2026-12-02/runtime-architecture/review.md#preserve-normalized-asset-identities-and-deterministic-universe-order)
 
+Meta-label decisions admit typed split, threshold and action evidence
+once and retain the chosen branch. Repeat exact counts, chronological
+boundaries, malformed signals and valid decision parity without
+changing the original training population.
+[Meta-label verification](review/2026-12-02/runtime-architecture/review.md#admit-one-typed-meta-label-policy-and-retain-its-selected-branch)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

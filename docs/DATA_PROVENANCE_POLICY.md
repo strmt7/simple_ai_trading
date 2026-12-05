@@ -617,6 +617,11 @@ Asset normalization preserves the actual quote identity and deterministic
 universe membership. Invalid explicit fallback symbols cannot be converted
 into a different quote or satisfy a selected-market identity.
 
+A persisted enabled meta-label policy binds exact observation counts,
+chronological split clocks and finite action evidence. The decision
+retains the same admitted evidence used to qualify its action; malformed
+explicit enablement or signal observations cannot authorize entry.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

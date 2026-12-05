@@ -95,6 +95,8 @@ evidence when those families are selected.
 - [Standard model feature identity](review/2026-12-02/runtime-architecture/review.md#admit-exact-saved-feature-signatures-in-the-lightweight-contract)
   preserves ordered names and valid saved signatures while rejecting ambiguous
   window, threshold and version evidence.
+  [Meta-label admission](review/2026-12-02/runtime-architecture/review.md#admit-one-typed-meta-label-policy-and-retain-its-selected-branch)
+  retains the exact qualified policy evidence for one entry decision.
 - [Strict local status and terminal presentation](review/2026-12-02/runtime-architecture/review.md#qualify-compact-status-and-preserve-plain-terminal-output)
   rejects ambiguous saved configuration and heartbeat evidence, bounds
   the heartbeat read, and keeps plain output free of styling. Terminal

@@ -6751,3 +6751,52 @@ paths without invoking a real account or provider.
 | Source distribution | `b46975c9445c72df8d4956a33d0af2acdc0720ed1ce6c55cae0856f81d24e85d` |
 | Wheel built from source distribution | `d6c09fc914168d0f2b5f6a0893a54edfdfbcb45951fce7d64692a0f8a0822573` |
 | Prior-source regression JUnit | `cc921e0198df6683e76f7c45462aff4d5b194c74d25c39412db80fe403ba60cd` |
+
+## Admit one typed meta-label policy and retain its selected branch
+
+A persisted enabled meta-label policy must retain exact signed
+64-bit counts and chronological clocks. Boolean values cannot
+satisfy numeric precision, threshold, return, cash or bootstrap
+evidence. Require actual digest text and the established
+chronological split, minimum action population, after-cost
+expectancy, and bootstrap lower-bound conditions.
+
+Normalize split, thresholds and each executable action once for
+the current decision. Compare the normalized validation population
+and action counts instead of converting an original field a second
+time. The decision retains the same admitted numeric action fields.
+Malformed explicit enabled flags and invalid probability, direction,
+market or threshold observations skip the entry. Valid missing
+or disabled policies retain primary-model compatibility. Valid
+take, downsize and skip formulas, chronological population construction
+and training criteria were not changed.
+
+Seven alternating 10,000-call synthetic batches compared all three
+valid decisions field for field. Median policy admission and
+application time changed from 20.861 to 18.831 microseconds.
+This measures local decision overhead, not model or financial
+performance.
+
+## Meta-label policy candidate verification
+
+The selected 315 cases passed with 305 passes and ten optional
+capability skips in source Python 3.13, and 303 passes and 12 skips
+each in locked Python 3.11 and installed Python 3.14. There were
+no failures or errors. All 108 measured changed executable
+application lines had coverage. The prior implementation failed 33
+of 35 selected typed-evidence regressions. The source distribution
+and rebuilt wheel matched 636 application modules. All seven
+publicly named meta-label functions and methods now have applicable
+argument and result sections, from three missing docstrings, four
+missing argument sections and seven missing result sections.
+The tests used synthetic local policy and replay evidence only.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b608724afdd46c349f0f9d06f70b61c6b6add48426d36ee950a9ae0a87b46d6f` |
+| Locked JUnit | `1468507ee89edadaa218b86febd9532754a6d9e797f23c4df85146e9f842385f` |
+| Installed wheel JUnit | `e4c86bfaa51b44f8a9ba9820319beb5ad7157468ab0d1bf646a61a927fac764b` |
+| Source distribution | `f5389bf47c6560c9e3e94de609386baacfc9206df3ec6c76600711474eaac331` |
+| Wheel built from source distribution | `0a514d07d5ab8d454ce19d7fd82abd57aea61715b784153ad82bfad25c9e07b8` |
+| Prior-source regression JUnit | `52cfd65a73dce3d3a115652aeef455d009de91f060353fca4c018f158fbfe9b5` |
+| Exact policy decision comparison | `0877e334441914515f176e7ab335aaf83a58915e9947f3b60daaa382cbef5c6a` |

@@ -5,8 +5,16 @@ import pytest
 from simple_ai_trading import meta_label as meta_label_module
 from simple_ai_trading.backtest import BacktestResult
 from simple_ai_trading.features import ModelRow
-from simple_ai_trading.liquidity_session import LiquiditySessionAdjustment, apply_liquidity_session_meta
-from simple_ai_trading.meta_label import apply_meta_label_policy, build_meta_label_report, extract_meta_label_samples
+from simple_ai_trading.liquidity_session import (
+    LiquiditySessionAdjustment,
+    apply_liquidity_session_meta,
+)
+from simple_ai_trading.meta_label import (
+    apply_meta_label_policy,
+    build_meta_label_report,
+    extract_meta_label_samples,
+    validate_enabled_meta_label_policy,
+)
 from simple_ai_trading.model import TrainedModel
 from simple_ai_trading.types import StrategyConfig
 
@@ -549,3 +557,212 @@ def test_liquidity_overlay_preserves_after_cost_bucket_evidence() -> None:
     assert adjusted.validation_bootstrap_lower_after_cost_return == pytest.approx(
         0.0005
     )
+
+
+def _admitted_policy_fixture():
+    return {
+        "enabled": True,
+        "evidence_schema_version": "meta-label-after-cost-v3",
+        **_policy_split_evidence(),
+        "mode": "take_downsize_skip",
+        "take_threshold": 0.20,
+        "downsize_threshold": 0.10,
+        "downsize_fraction": 0.35,
+        "minimum_action_samples": 30,
+        "target_precision": 0.60,
+        "take_sample_count": 36,
+        "take_precision": 0.75,
+        "take_mean_return": 0.002,
+        "take_net_pnl": 16.0,
+        "take_bootstrap_samples": 2000,
+        "take_bootstrap_confidence": 0.95,
+        "take_bootstrap_block_length": 6,
+        "take_bootstrap_mean_return_lower": 0.0005,
+        "downsize_sample_count": 32,
+        "downsize_precision": 0.60,
+        "downsize_mean_return": 0.001,
+        "downsize_net_pnl": 10.0,
+        "downsize_bootstrap_samples": 2000,
+        "downsize_bootstrap_confidence": 0.95,
+        "downsize_bootstrap_block_length": 6,
+        "downsize_bootstrap_mean_return_lower": 0.0002,
+    }
+
+
+def _apply_observation(policy, **changes):
+    options = dict(
+        adjusted_probability=0.82, threshold=0.60, side=1, market_type="spot"
+    )
+    options.update(changes)
+    return apply_meta_label_policy(policy, **options)
+
+
+@pytest.mark.parametrize(
+    "field,reason",
+    [
+        ("target_precision", "invalid_meta_label_split_evidence"),
+        ("calibration_take_precision", "invalid_meta_label_split_evidence"),
+        ("calibration_take_mean_return", "invalid_meta_label_split_evidence"),
+        ("calibration_take_net_pnl", "invalid_meta_label_split_evidence"),
+        ("take_threshold", "invalid_meta_label_thresholds"),
+        ("downsize_threshold", "invalid_meta_label_thresholds"),
+        ("downsize_fraction", "invalid_meta_label_downsize_fraction"),
+        ("take_precision", "invalid_meta_label_take_evidence"),
+        ("take_mean_return", "invalid_meta_label_take_evidence"),
+        ("take_net_pnl", "invalid_meta_label_take_evidence"),
+        ("take_bootstrap_mean_return_lower", "invalid_meta_label_take_evidence"),
+        ("downsize_precision", "invalid_meta_label_downsize_evidence"),
+        ("downsize_mean_return", "invalid_meta_label_downsize_evidence"),
+        ("downsize_net_pnl", "invalid_meta_label_downsize_evidence"),
+        (
+            "downsize_bootstrap_mean_return_lower",
+            "invalid_meta_label_downsize_evidence",
+        ),
+    ],
+)
+def test_meta_label_policy_never_admits_boolean_numeric_evidence(field, reason):
+    policy = _admitted_policy_fixture()
+    policy[field] = True
+    assert validate_enabled_meta_label_policy(policy) == (False, reason)
+    decision = _apply_observation(policy)
+    assert decision.action == "skip" and decision.reason == reason
+    assert decision.size_multiplier == 0.0
+
+
+def test_meta_label_policy_retains_exact_large_counts_and_split_clocks():
+    policy = _admitted_policy_fixture()
+    count = 9_007_199_254_740_993
+    policy.update(
+        source_sample_count=count + 60,
+        policy_validation_sample_count=count,
+        take_sample_count=count,
+        downsize_threshold=policy["take_threshold"],
+        calibration_end_closed_at=9_007_199_254_740_992,
+        validation_start_opened_at=9_007_199_254_740_993,
+        validation_end_closed_at=9_007_199_254_740_994,
+    )
+    assert validate_enabled_meta_label_policy(policy) == (
+        True,
+        "meta_label_policy_valid",
+    )
+    decision = _apply_observation(policy)
+    assert decision.action == "take"
+    assert decision.validation_sample_count == count
+    policy["source_sample_count"] = 1 << 63
+    assert validate_enabled_meta_label_policy(policy)[0] is False
+
+
+def test_meta_label_policy_uses_admitted_count_not_original_numeric_text():
+    policy = _admitted_policy_fixture()
+    policy["policy_validation_sample_count"] = "72.0"
+    policy["source_sample_count"] = "132.0"
+    policy["take_sample_count"] = "36.0"
+    assert validate_enabled_meta_label_policy(policy) == (
+        True,
+        "meta_label_policy_valid",
+    )
+    decision = _apply_observation(policy)
+    assert decision.action == "take"
+    assert decision.validation_sample_count == 36
+
+
+def test_meta_label_policy_requires_actual_digest_text():
+    class PretendDigest:
+        def __str__(self):
+            return "a" * 64
+
+    policy = _admitted_policy_fixture()
+    policy["source_samples_sha256"] = PretendDigest()
+    assert validate_enabled_meta_label_policy(policy) == (
+        False,
+        "invalid_meta_label_split_evidence",
+    )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"side": True},
+        {"side": 2},
+        {"side": 0.5},
+        {"side": float("nan")},
+        {"market_type": "unknown"},
+        {"market_type": None},
+        {"adjusted_probability": True},
+        {"adjusted_probability": 1.1},
+        {"adjusted_probability": float("nan")},
+        {"threshold": False},
+        {"threshold": -0.1},
+        {"threshold": float("inf")},
+    ],
+)
+def test_invalid_meta_label_signal_cannot_take_even_without_enabled_policy(fields):
+    decision = _apply_observation(None, **fields)
+    assert decision.action == "skip"
+    assert decision.reason == "invalid_meta_label_signal_observation"
+    assert decision.size_multiplier == 0.0
+
+
+@pytest.mark.parametrize("flag", [1, "true", None])
+def test_explicit_malformed_meta_label_enabled_flag_is_not_a_disabled_policy(flag):
+    assert (
+        _apply_observation({"enabled": flag}).reason
+        == "invalid_meta_label_enabled_flag"
+    )
+
+
+def test_meta_label_admits_each_executable_action_once(monkeypatch):
+    from simple_ai_trading import meta_label
+
+    original = meta_label._policy_action_evidence
+    calls = []
+
+    def track(*args, **kwargs):
+        calls.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(meta_label, "_policy_action_evidence", track)
+    decision = _apply_observation(_admitted_policy_fixture())
+    assert decision.action == "take"
+    assert calls == ["take", "downsize"]
+    assert decision.validation_sample_count == 36
+
+
+def test_meta_label_valid_signal_text_and_explicit_disabled_policy_compatibility():
+    decision = _apply_observation(
+        {"enabled": False},
+        side="-1",
+        market_type="FUTURES",
+        adjusted_probability="0.25",
+        threshold="0.60",
+    )
+    assert decision.action == "take"
+    assert decision.enabled is False
+    assert decision.signal_strength == pytest.approx(0.15)
+    assert _apply_observation(None, side=0).action == "no_signal"
+
+
+@pytest.mark.parametrize("policy", [None, {"enabled": False}])
+def test_meta_label_validator_distinguishes_unenabled_policy(policy):
+    assert validate_enabled_meta_label_policy(policy) == (
+        False,
+        "meta_label_policy_not_enabled",
+    )
+
+
+def test_meta_label_validator_rejects_unsupported_enabled_mode():
+    policy = {**_admitted_policy_fixture(), "mode": "unknown"}
+    assert validate_enabled_meta_label_policy(policy) == (
+        False,
+        "invalid_meta_label_mode",
+    )
+    assert _apply_observation(policy).reason == "invalid_meta_label_mode"
+
+
+def test_meta_label_validator_rejects_take_count_exceeding_validation_population():
+    policy = {**_admitted_policy_fixture(), "take_sample_count": 73}
+    assert validate_enabled_meta_label_policy(policy) == (
+        False,
+        "invalid_meta_label_action_partition",
+    )
+    assert _apply_observation(policy).reason == "invalid_meta_label_action_partition"
