@@ -585,3 +585,42 @@ def test_barrier_builder_requires_exact_grid_roles_and_volatility() -> None:
     source.role_masks = {3: masks | {"training": masks["training"].astype(int)}}
     with pytest.raises(ValueError, match="role evidence"):
         build()
+
+
+def test_outward_float32_qualifies_native_bounds_and_directions() -> None:
+    values = np.array([1.0, -1.0])
+    for bad in (
+        values.tolist(),
+        values.astype(bool),
+        np.ma.array(values, mask=[True, False]),
+    ):
+        with pytest.raises(ValueError, match="bound evidence"):
+            outward_float32(bad, lower=True)
+    for bad in (1, "lower", np.bool_(True)):
+        with pytest.raises(ValueError, match="bound evidence"):
+            outward_float32(values, lower=bad)
+
+
+def test_outward_float32_preserves_wide_integer_and_extended_float_bounds() -> None:
+    originals = (
+        np.array([2**60 + 1, -(2**60) - 1], dtype=np.int64),
+        np.array([2**63 + 1], dtype=np.uint64),
+    )
+    for values in originals:
+        before = values.copy()
+        low = outward_float32(values, lower=True)
+        high = outward_float32(values, lower=False)
+        for exact, lower, upper in zip(values, low, high, strict=True):
+            assert int(lower) <= int(exact) <= int(upper)
+        np.testing.assert_array_equal(values, before)
+    scalar = np.array(2**60 + 1, dtype=np.int64)
+    assert int(outward_float32(scalar, lower=False)) >= int(scalar)
+    assert outward_float32(scalar, lower=True).shape == ()
+    if np.finfo(np.longdouble).nmant > np.finfo(np.float64).nmant:
+        exact = np.array(
+            [np.longdouble(1) + np.longdouble(2) ** -60], dtype=np.longdouble
+        )
+        assert outward_float32(exact, lower=False)[0] > exact[0]
+    near_maximum = np.array([np.nextafter(float(np.finfo(np.float32).max), np.inf)])
+    with pytest.raises(ValueError, match="stored label dtype"):
+        outward_float32(near_maximum, lower=False)

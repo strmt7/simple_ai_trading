@@ -46,21 +46,43 @@ def outward_float32(values: np.ndarray, *, lower: bool) -> np.ndarray:
     """Store a bound in float32 without rounding it inward.
 
     Args:
-        values: Finite original bounds in their source numeric units.
-        lower: True for a lower bound; false for an upper bound.
+        values: Actual unmasked finite real array in source numeric units.
+        lower: Native bool, true for a lower bound and false for an upper bound.
 
     Returns:
         Finite float32 bounds rounded outward when necessary.
 
     Raises:
-        ValueError: A source or stored bound is nonfinite or unrepresentable.
+        ValueError: Bound evidence is invalid, nonfinite or unrepresentable.
     """
-    original = np.asarray(values, dtype=np.float64)
+    if (
+        not isinstance(values, np.ndarray)
+        or values.dtype.kind not in "fiu"
+        or np.ma.is_masked(values)
+        or type(lower) is not bool
+    ):
+        raise ValueError("funding cash bound evidence is invalid")
+    original = np.asarray(values)
     with np.errstate(over="ignore", invalid="ignore"):
         stored = original.astype(np.float32)
-    favorable = stored > original if lower else stored < original
-    stored[favorable] = np.nextafter(stored[favorable], -np.inf if lower else np.inf)
     if not np.isfinite(original).all() or not np.isfinite(stored).all():
+        raise ValueError("funding cash bound exceeds the stored label dtype")
+    favorable = np.asarray(stored > original if lower else stored < original)
+    if original.dtype.kind in "iu":
+        # Float comparison can discard low integer bits above the exact float64
+        # range. Compare these exceptional integral values as Python integers.
+        wide = original > 2**53
+        if original.dtype.kind == "i":
+            wide |= original < -(2**53)
+        for index in np.argwhere(wide):
+            key = tuple(index)
+            rounded, exact = int(stored[key]), int(original[key])
+            favorable[key] = rounded > exact if lower else rounded < exact
+    with np.errstate(over="ignore", invalid="ignore"):
+        stored[favorable] = np.nextafter(
+            stored[favorable], -np.inf if lower else np.inf
+        )
+    if not np.isfinite(stored).all():
         raise ValueError("funding cash bound exceeds the stored label dtype")
     return stored
 

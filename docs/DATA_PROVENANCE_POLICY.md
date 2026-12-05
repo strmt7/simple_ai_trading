@@ -924,6 +924,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind barrier predecessors to the exact temporal source grid.** The minute and barrier consumers share exact symbol-major clock and symbol-block admission. Bind the barrier predecessor grid and source certificate evidence to the temporal grid before deriving outcomes. Synthetic predecessor fixtures now supply the same exact source clock and evidence as the actual typed contract. Four ordinary legacy and supplied-funding result populations again matched digest 43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410.
 
+**Preserve outward funding cash bounds at native numeric extremes.** Require actual unmasked real bounds and a native boolean direction. Compare original floating values without narrowing, and compare exceptional wide integer bounds exactly before selecting the next outward float32 value. Reject unrepresentable outward bounds and preserve the original arrays. Ten ordinary synthetic numeric populations retain exact lower and upper byte outputs with digest d04f4692c58f5c3acd11937ed3db393d9167d96a0cfb4ec55ed973b3ae36bb54.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

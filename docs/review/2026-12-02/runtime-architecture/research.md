@@ -928,3 +928,15 @@ digest measurement used NumPy 2.2.6 and does not qualify training.
 
 [Python memory views](https://docs.python.org/3.14/library/stdtypes.html#memory-views)
 · [NumPy iterator reference](https://numpy.org/doc/2.4/reference/generated/numpy.nditer.html)
+
+## Outward numerical bound storage, reviewed 2026-12-05
+
+The NumPy nextafter reference defines the next representable floating
+value toward a chosen direction. Determine whether an actual bound
+rounded inward relative to the original numeric value before taking
+that step. Compare wide integer values without first narrowing them
+to float64, and reject a bound that cannot remain finite in the stored
+float32 representation. This preserves the supplied label law, not
+exchange funding entitlement or total-profit acceptance.
+
+[NumPy nextafter](https://numpy.org/doc/stable/reference/generated/numpy.nextafter.html)

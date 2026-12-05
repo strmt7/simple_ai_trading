@@ -10313,3 +10313,24 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `9058dc4a1564d5dfa61682a6aaea491ae90fbd0b3e69a9696fc856ad0ed9a7e5` |
 | Wheel built from source distribution | `f315fc1dcce744177fa8d2623e5964d6e8c64e3ff1844d60fc035c11b396bea3` |
 | Exact ordinary synthetic predecessor parity | `43f0638454cc549c1115cc4a8ce2cdacd74f9bb84141bf3e3f4de7123e060410` |
+
+## Preserve outward funding cash bounds at native numeric extremes
+
+Require actual unmasked real bounds and a native boolean direction. Compare original floating values without narrowing, and compare exceptional wide integer bounds exactly before selecting the next outward float32 value. Reject unrepresentable outward bounds and preserve the original arrays. Ten ordinary synthetic numeric populations retain exact lower and upper byte outputs with digest d04f4692c58f5c3acd11937ed3db393d9167d96a0cfb4ec55ed973b3ae36bb54.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 113 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 113 supported cases without failures, skips or errors.
+All 16 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cf531c82812cf9884bbf3d9eec0471653bd1980407b6d99ea9fd61bd7d713649` |
+| Locked base JUnit | `a2115afb36497dea7c6d8654631daf10a382a15a282dab0d27443aa9e386b91d` |
+| Installed base wheel JUnit | `31ed9de10d0f3f8f2b74314a7b23432ee9386d57fe1215c9346eaebcdac9f03f` |
+| Prior-source regression JUnit | `d0a0f2e3a2f7030ad9328df7a0b1368da2a58577548e342f83095db163c8637a` |
+| Source distribution | `958c75c2850279222019f91772ee6dd8da6fa9cb0cb4641d41c328e485ddfaf2` |
+| Wheel built from source distribution | `ea2ec49f11f5c0c78a5d313699d1201038a8e4aead8d77043b73991115bc3bb2` |
+| Exact ordinary synthetic bound parity | `d04f4692c58f5c3acd11937ed3db393d9167d96a0cfb4ec55ed973b3ae36bb54` |
