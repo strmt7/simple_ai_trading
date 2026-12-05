@@ -107,6 +107,9 @@ evidence when those families are selected.
   rejects malformed counts, directions, limits and flags, and writes
   unavailable metrics as null. Valid entry gates and stop-sized risk
   formulas retain their established behavior.
+  [Position exit qualification](review/2026-12-02/runtime-architecture/review.md#distinguish-unavailable-price-observations-from-valid-position-exits)
+  retains exact holding and neutral counts, unavailable price fields
+  and the established independent exit order.
 - [Local connection and preparation plan](review/2026-12-02/runtime-architecture/review.md#qualify-local-configuration-and-connection-observations-before-success)
   isolates local configuration, validates exact connection clocks, and
   rejects an invalid preparation plan or aliased outputs before loading

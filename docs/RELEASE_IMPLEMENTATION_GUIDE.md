@@ -205,6 +205,12 @@ buckets and lookbacks, and ensure unavailable observations and invalid
 sizing multipliers do not qualify an adjustment.
 [Rolling liquidity verification](review/2026-12-02/runtime-architecture/review.md#rolling-liquidity-candidate-verification)
 
+Position lifecycle qualification checks exact directions, holding and
+neutral counts, independent exit ordering and missing price observations.
+Repeat the direct replay, fake signed close and paper workflows without
+treating a local exit observation as venue dispatch authority.
+[Typed exit verification](review/2026-12-02/runtime-architecture/review.md#typed-position-exit-candidate-verification)
+
 ## 1. Maintain useful feedback
 
 Use the job-specific GitHub queues to qualify the Linux, Windows and

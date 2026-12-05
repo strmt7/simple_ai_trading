@@ -597,6 +597,12 @@ lookback. Malformed explicit volume is not an observed zero or an
 eligible risk input.
 [Rolling liquidity verification](review/2026-12-02/runtime-architecture/review.md#reuse-causal-rolling-liquidity-and-matching-session-windows)
 
+Position-exit decisions distinguish invalid price observations from valid
+zero returns and disabled barriers. Retain the ordered unavailable fields
+and the exact holding and neutral-signal counts. Independent reverse,
+time and neutral-signal gates keep their established priority.
+[Position exit verification](review/2026-12-02/runtime-architecture/review.md#distinguish-unavailable-price-observations-from-valid-position-exits)
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

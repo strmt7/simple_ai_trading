@@ -6556,3 +6556,43 @@ population, venue, model server or accelerator was used.
 | Wheel built from source distribution | `1b36ab28a5ad04d36f72d181ed832107704f80dbc8ec9eb47d5b15127ba6a2a5` |
 | Prior-source regression JUnit | `65722bd64b5961dd9485e59e7ae1dd54d09d4b8d9d0b70af1058b876111e9f23` |
 | Exact rolling-window comparison | `33b4aac49fbc7e9025a86b6d378675bbb1eb2f3a029c0618907411da262c21f4` |
+
+## Distinguish unavailable price observations from valid position exits
+
+The shared position lifecycle now admits exact three-state directions,
+nonnegative native holding and neutral-signal counts, and a boolean
+neutral-exit flag before applying any exit condition. A neutral streak
+cannot overflow the signed 64-bit count range. Return fractions and
+price barriers retain their established ordering: take profit, stop
+loss, reverse signal, time limit, then the enabled neutral-signal
+exit. Zero remains the disabled price or time barrier.
+
+Invalid price evidence does not become an observed zero or a price
+barrier hit. The decision retains the ordered unavailable field names;
+independent reverse, elapsed-time and neutral-signal conditions remain
+eligible under their established policy. This preserves the legacy
+compatibility of malformed price evidence while making its absence
+explicit. The decision is a local observation, not an authorization
+to dispatch or reconcile an order.
+
+## Typed position-exit candidate verification
+
+The selected 315 cases passed with 305 passes and ten optional
+capability skips in source Python 3.13, and 303 passes and 12 skips
+each in locked Python 3.11 and installed Python 3.14. There were no
+failures or errors. All 41 measured changed executable application
+lines had coverage. The prior implementation failed 52 of 58 selected
+contract checks. The source distribution and rebuilt wheel matched
+636 application modules. Tests cover the shared exit decision, paper
+and fake signed close workflows, exact large counts, malformed
+price evidence and the original exit priority. No actual venue,
+account, original economic population or accelerator was used.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a49ea340bfe19695f858533cb8d89766f9fc6795911947516e47cd7e1a2fcb21` |
+| Locked JUnit | `69ab344fe10cbf1e0c13579ba5314757121b28beefdc2cc129c1d188c32c24a3` |
+| Installed wheel JUnit | `f8e1a8e7f117233c8f99ac3d34ec602cfa8ba7996846a6fbb0716fa4a3242004` |
+| Source distribution | `c85a14c279808048fb3ddc1069638df0f151f41a6268ef9e3844ae728bc1edd8` |
+| Wheel built from source distribution | `d492cd050d9050c084dc6a98c7e8894588c43089e9e4f81541a52b824b4eead7` |
+| Prior-source regression JUnit | `2d8e950b7212f8037258bb799fcc3bbc64b95f36b988a8cb1c31f41352562b1f` |
