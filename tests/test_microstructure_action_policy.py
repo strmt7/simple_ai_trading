@@ -431,3 +431,115 @@ def test_target_day_gate_and_threshold_contracts_fail_closed() -> None:
             gates=_gates(),
             drawdown_penalty=0.5,
         )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.array([0.0, 1.1, 2.0])),
+        ("endpoint_indexes", np.array([0, 2, 1], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([0, 1, 2**63], dtype=np.uint64)),
+        ("endpoint_indexes", np.array([-1, 0, 1])),
+        ("endpoint_indexes", np.array([0, 0, 1])),
+        ("endpoint_indexes", np.array([False, True])),
+        ("endpoint_indexes", []),
+        ("endpoint_indexes", np.array([], dtype=np.int64)),
+        ("endpoint_indexes", np.array([[0, 1, 2]])),
+        ("long_mean_bps", np.array(["1", "2", "3"])),
+        ("long_mean_bps", np.array([1, 2, 3], dtype=object)),
+        ("long_mean_bps", np.array([True, True, True])),
+        ("long_mean_bps", np.array([1, 2, 3], dtype=complex)),
+        ("long_mean_bps", np.array([1, 2, np.inf])),
+        ("long_mean_bps", np.array([1.0, 2.0])),
+        ("long_epistemic_std_bps", np.array([-1.0, 0.0, 1.0])),
+        ("long_profitable_probability", np.array([0.8, 1.1, 0.8])),
+        ("short_profitable_probability", np.array([0.8, -0.1, 0.8])),
+        ("long_positive_member_ratio", np.array([0.8, 1.1, 0.8])),
+        ("short_positive_member_ratio", np.array([0.8, -0.1, 0.8])),
+        ("long_lower_bps", np.array([100.0, 100.0, 100.0])),
+        ("short_lower_bps", np.array([100.0, 100.0, 100.0])),
+        ("member_count", 3.5),
+        ("member_count", True),
+        ("member_count", 1),
+        ("trading_authority", 0),
+        ("execution_claim", None),
+        ("profitability_claim", True),
+    ],
+)
+def test_action_ensemble_rejects_coerced_array_evidence(field, value):
+    with pytest.raises(ValueError, match="ensemble contract"):
+        derive_action_scores(replace(_ensemble(), **{field: value}), _spec())
+
+
+def test_action_ensemble_rejects_unrepresentable_adjusted_strength():
+    ensemble = replace(
+        _ensemble(),
+        long_mean_bps=np.full(3, -1e308),
+        long_epistemic_std_bps=np.full(3, 1e308),
+    )
+    with pytest.raises(ValueError, match="ensemble contract"):
+        derive_action_scores(ensemble, _spec(epistemic_penalty=5.0))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_indexes", np.arange(20, dtype=np.float64)),
+        ("endpoint_indexes", np.arange(20, dtype=np.uint64)[::-1]),
+        ("endpoint_indexes", np.arange(20, dtype=np.int64) + 1),
+        ("side", np.ones(20, dtype=np.float64)),
+        ("side", np.full(20, 257, dtype=np.int64)),
+        ("side", np.ones(20, dtype=bool)),
+        ("side", [1] * 20),
+        ("side", np.ones(19, dtype=np.int8)),
+        ("strength_bps", np.array(["1"] * 20)),
+        ("strength_bps", np.ones(20, dtype=bool)),
+        ("strength_bps", np.full(20, np.nan)),
+        ("eligible", np.ones(20, dtype=np.int8)),
+        ("eligible", [True] * 20),
+        ("eligible", np.ones(19, dtype=bool)),
+        ("portfolio_claim", None),
+        ("leverage_applied", 0),
+    ],
+)
+def test_action_trace_rejects_coerced_score_arrays(field, value):
+    dataset = _dataset()
+    with pytest.raises(ValueError, match="score contract"):
+        simulate_barrier_action_trace(
+            dataset,
+            _targets(dataset),
+            replace(_score(dataset), **{field: value}),
+            scenario="base",
+            strength_threshold_bps=0.0,
+        )
+
+
+def test_action_policy_preserves_exact_valid_integer_array_widths():
+    ensemble = _ensemble()
+    expected = derive_action_scores(ensemble, _spec())
+    admitted = derive_action_scores(
+        replace(ensemble, endpoint_indexes=ensemble.endpoint_indexes.astype(np.uint32)),
+        _spec(),
+    )
+    for field in ("endpoint_indexes", "side", "strength_bps", "eligible"):
+        np.testing.assert_array_equal(
+            getattr(expected, field), getattr(admitted, field)
+        )
+    dataset = _dataset()
+    score = _score(dataset)
+    targets = _targets(dataset)
+    expected_trace = simulate_barrier_action_trace(
+        dataset, targets, score, scenario="base", strength_threshold_bps=0.0
+    )
+    actual = simulate_barrier_action_trace(
+        dataset,
+        targets,
+        replace(
+            score,
+            endpoint_indexes=score.endpoint_indexes.astype(np.uint32),
+            side=score.side.astype(np.uint16),
+        ),
+        scenario="base",
+        strength_threshold_bps=0.0,
+    )
+    assert expected_trace == actual

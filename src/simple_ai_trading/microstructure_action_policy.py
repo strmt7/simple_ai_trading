@@ -152,10 +152,47 @@ class BarrierThresholdSelection:
         }
 
 
+def _ordered_policy_endpoints(values: np.ndarray, label: str) -> np.ndarray:
+    if (
+        not isinstance(values, np.ndarray)
+        or values.ndim != 1
+        or not values.size
+        or values.dtype.kind not in "iu"
+        or values[0] < 0
+        or int(values[-1]) > np.iinfo(np.int64).max
+        or np.any(values[1:] <= values[:-1])
+    ):
+        raise ValueError(f"adaptive action {label} contract is invalid")
+    return values.astype(np.int64, copy=False)
+
+
+def _finite_policy_array(values: np.ndarray, label: str) -> np.ndarray:
+    if not isinstance(values, np.ndarray) or values.dtype.kind not in "fiu":
+        raise ValueError(f"adaptive action {label} contract is invalid")
+    with np.errstate(over="ignore", invalid="ignore"):
+        numeric = values.astype(np.float64, copy=False)
+    if not np.all(np.isfinite(numeric)):
+        raise ValueError(f"adaptive action {label} contract is invalid")
+    return numeric
+
+
+def _only_research_claims(record: object) -> bool:
+    return all(
+        getattr(record, name) is False
+        for name in (
+            "trading_authority",
+            "execution_claim",
+            "profitability_claim",
+            "portfolio_claim",
+            "leverage_applied",
+        )
+    )
+
+
 def _ensemble_arrays(ensemble: ActionValueEnsembleBatch) -> tuple[np.ndarray, ...]:
-    endpoints = np.asarray(ensemble.endpoint_indexes, dtype=np.int64)
+    endpoints = _ordered_policy_endpoints(ensemble.endpoint_indexes, "ensemble")
     arrays = tuple(
-        np.asarray(values, dtype=np.float64)
+        _finite_policy_array(values, "ensemble")
         for values in (
             ensemble.long_mean_bps,
             ensemble.short_mean_bps,
@@ -172,17 +209,17 @@ def _ensemble_arrays(ensemble: ActionValueEnsembleBatch) -> tuple[np.ndarray, ..
         )
     )
     if (
-        endpoints.ndim != 1
-        or endpoints.size == 0
-        or np.any(np.diff(endpoints) <= 0)
+        type(ensemble.member_count) is not int
         or ensemble.member_count < 2
-        or ensemble.trading_authority
-        or ensemble.execution_claim
-        or ensemble.profitability_claim
-        or ensemble.portfolio_claim
-        or ensemble.leverage_applied
+        or not _only_research_claims(ensemble)
         or any(values.shape != endpoints.shape for values in arrays)
-        or any(not np.all(np.isfinite(values)) for values in arrays)
+        or any(np.any(values < 0.0) for values in arrays[2:4])
+        or any(
+            np.any((values < 0.0) | (values > 1.0))
+            for values in (*arrays[4:6], *arrays[10:12])
+        )
+        or np.any(arrays[6] > arrays[8])
+        or np.any(arrays[7] > arrays[9])
     ):
         raise ValueError("adaptive action ensemble contract is invalid")
     return endpoints, *arrays
@@ -220,8 +257,13 @@ def derive_action_scores(
         long_agreement,
         short_agreement,
     ) = _ensemble_arrays(ensemble)
-    long_strength = long_mean - spec.epistemic_penalty * long_std
-    short_strength = short_mean - spec.epistemic_penalty * short_std
+    with np.errstate(over="ignore", invalid="ignore"):
+        long_strength = long_mean - spec.epistemic_penalty * long_std
+        short_strength = short_mean - spec.epistemic_penalty * short_std
+    if not np.all(np.isfinite(long_strength)) or not np.all(
+        np.isfinite(short_strength)
+    ):
+        raise ValueError("adaptive action ensemble contract is invalid")
     long_eligible = (
         (long_strength > 0.0)
         & (long_probability >= spec.minimum_profitable_probability)
@@ -315,30 +357,25 @@ def simulate_barrier_action_trace(
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, targets)
     threshold = float(strength_threshold_bps)
-    endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
-    side = np.asarray(score.side, dtype=np.int8)
-    strength = np.asarray(score.strength_bps, dtype=np.float64)
-    eligible = np.asarray(score.eligible, dtype=bool)
+    endpoints = _ordered_policy_endpoints(score.endpoint_indexes, "score")
+    side = score.side
+    strength = _finite_policy_array(score.strength_bps, "score")
+    eligible = score.eligible
     if (
-        endpoints.ndim != 1
-        or endpoints.size == 0
-        or endpoints[0] < 0
-        or endpoints[-1] >= dataset.rows
-        or np.any(np.diff(endpoints) <= 0)
+        endpoints[-1] >= dataset.rows
+        or not isinstance(side, np.ndarray)
+        or side.dtype.kind not in "iu"
         or side.shape != endpoints.shape
         or strength.shape != endpoints.shape
+        or not isinstance(eligible, np.ndarray)
+        or eligible.dtype.kind != "b"
         or eligible.shape != endpoints.shape
         or np.any(~np.isin(side, (-1, 0, 1)))
-        or not np.all(np.isfinite(strength))
         or np.any(strength < 0.0)
         or np.any(eligible != (side != 0))
         or np.any((side == 0) != (strength == 0.0))
         or score.profile not in _PROFILES
-        or score.trading_authority
-        or score.execution_claim
-        or score.profitability_claim
-        or score.portfolio_claim
-        or score.leverage_applied
+        or not _only_research_claims(score)
         or not math.isfinite(threshold)
         or threshold < 0.0
     ):

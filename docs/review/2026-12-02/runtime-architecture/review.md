@@ -7517,3 +7517,49 @@ application modules match between source distribution and wheel.
 | Non-docstring AST equivalence | `e7be38c980339452da048870a30e25b6799ad719d8f357ec8856448e019982c2` |
 | Source distribution | `d14389aab1345e1c7d01af1be887859ac38250fbbc29d61607aa70f39f35dde4` |
 | Wheel built from source distribution | `9d1d18a05c673bfb82c12b9324c473a3f409f52be594e72246a773e4bcfd7fae` |
+
+## Admit exact numerical action ensemble and trace arrays
+
+Research policy inputs now preserve exact increasing source row
+identities before any cast. Numerical predictions require aligned
+real finite arrays, nonnegative uncertainty, bounded probabilities
+and agreement ratios, ordered interval bounds and actual false
+research-authority flags. Signed sides and boolean eligibility are
+validated without narrowing or implicit boolean conversion. Finite
+adjusted strengths remain required after applying the penalty.
+
+Valid narrow signed and unsigned integer arrays yield identical
+source identities and counterfactual trace outcomes. No retained
+historical outcome was reopened.
+
+The preceding source failed 29 of 46 selected regression cases.
+Source passed 127 of 127 selected cases without skips. Locked Python 3.11 and installed
+Python 3.14 base each passed all 70 supported cases with zero
+failures, errors or skips. The broader optional research modules were
+checked on source, not claimed as base-package qualification.
+All 24 changed executable application lines had coverage and all
+636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `342b9759e558973a129b14da11346f7a2dfa8c9961e5d29055e76bce33c1c46b` |
+| Locked base JUnit | `6e43687a68e8239a0f1e31d4177c8e63668024a8e38c43a029dd9ac8d43a6493` |
+| Installed base wheel JUnit | `a8485caa8778cf421875d4dec8a6e1cb26f7b47bdc7cdabd0f79f5d86ccd2d1a` |
+| Prior-source regression JUnit | `57eed802e2174fe60b8f4c34a36a6dfd347880f42ca8147c76293b25ffb6d883` |
+| Source distribution | `a08eb2f2e4564c0f01fcb1442290d064afcdee231339d446f17b16a5fc18b258` |
+| Wheel built from source distribution | `88ce6b5e4abe17fb61e64937836c6b20d246b0d0fd9539eb44dc19b6891c83b0` |
+
+The preceding exact `5cf2a2a0` static inventory compiled all 2,257
+tracked Python files (1,112,272 lines) on Python 3.11.18 without a
+failure. The 636 application modules have 2,546 direct local edges,
+no unresolved local import and no local dependency cycle.
+
+Of 5,076 named public function candidates, 2,973 still lack a
+docstring, 2,634 lack an argument section and 3,844 lack an annotated
+result section. This is the remaining-work measure, not a claim of
+complete semantic review.
+
+| Static inventory | SHA-256 |
+| --- | --- |
+| Syntax and source manifest receipt | `7b4623a1e604802449c3f066c36472eb0075c177fa4263816ceb8bb162f791d6` |
+| Named public function documentation inventory | `946f67099258254d76434aeaa4dcf0c21b7b7d5258f574bacf8be4be64c8c825` |

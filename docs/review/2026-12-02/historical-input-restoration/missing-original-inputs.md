@@ -1294,3 +1294,25 @@ Windows and installed Python 3.14 wheel jobs passed for that commit.
 | Combined JUnit | `6dd5f307c0fd6d15cc8a2b3236c5c0bd76eda06e872c0bfa3237ddd99b6fb503` |
 | Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `fc4f74b99b046ae2f84f367d8588bef0846362a0eec596bf5de204c921d1e836` |
+
+## CPU verification after warehouse and model snapshot contracts
+
+Source Python 3.13 at
+`5cf2a2a07384864d5a772af41654343bdd67d268`
+completed 15,112 cases across the same 1,030 selected paths and ten
+groups: 15,024 passed, 80 skipped, exactly eight original-input
+failures and zero errors. All eight historical failed-case identities
+match the preceding checkpoint exactly.
+
+The hosted Linux job on the preceding exact commit `ca0b1946`
+reported 14,887 passed, 99 skipped, the same eight failures and zero
+errors; all ten changed executable lines had coverage. Both native
+Windows and installed Python 3.14 wheel jobs passed for that commit.
+[Hosted Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47523086436/job/145683508544)
+· [Coverage](https://github.com/strmt7/simple_ai_trading/actions/runs/47523086436/artifacts/15935637174)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit | `e4255dd613889ad8a2a2ade9e7c5652d67a7dd61e1b81753dbaf80805bed3a75` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `ee87b8127d6db525b082ad63f0a6043caec5236d74a35c19a13467e56c7e4a79` |

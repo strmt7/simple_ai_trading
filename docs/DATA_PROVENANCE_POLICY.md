@@ -699,6 +699,11 @@ members. Runtime qualification, estimator construction and artifact
 digest refer to a single retained byte snapshot rather than separate
 file reads.
 
+Research policy ensembles and action traces require exact ordered source
+positions, aligned finite real values, valid probability and agreement
+domains, explicit signed sides, boolean eligibility and exact false
+authority flags before evaluation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
