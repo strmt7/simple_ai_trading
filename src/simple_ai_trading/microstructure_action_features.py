@@ -134,6 +134,11 @@ class ActionConditionalFeatureBatch:
 
     @property
     def event_rows(self) -> int:
+        """Count original events represented by paired rows.
+
+        Returns:
+            Number of original source events, each containing two side rows.
+        """
         return len(self.action_side) // 2
 
 
@@ -161,7 +166,18 @@ def build_action_conditional_features(
     features: np.ndarray,
     feature_names: Sequence[str] = MICROSTRUCTURE_FEATURE_NAMES,
 ) -> ActionConditionalFeatureBatch:
-    """Map each event to parameter-shared long and short action rows."""
+    """Map each event to parameter-shared long and short action rows.
+
+    Args:
+        features: Finite source feature matrix in the registered column order.
+        feature_names: Exact canonical source feature identities.
+
+    Returns:
+        Event-major long and short feature rows, sides and canonicalization identity.
+
+    Raises:
+        ValueError: Source feature identity or numerical matrix is invalid.
+    """
 
     values = _validate_source_features(features, feature_names)
     rows, columns = values.shape
@@ -192,7 +208,19 @@ def mirror_microstructure_direction(
     features: np.ndarray,
     feature_names: Sequence[str] = MICROSTRUCTURE_FEATURE_NAMES,
 ) -> np.ndarray:
-    """Construct the exact directional mirror used by equivariance tests."""
+    """Construct the exact directional mirror used by equivariance tests.
+
+    Args:
+        features: Finite source feature matrix in the registered column order.
+        feature_names: Exact canonical source feature identities.
+
+    Returns:
+        Independent mirrored float32 matrix with signed features inverted
+        and bid and ask depth columns exchanged.
+
+    Raises:
+        ValueError: Source feature identity or numerical matrix is invalid.
+    """
 
     values = _validate_source_features(features, feature_names)
     mirrored = np.array(values, dtype=np.float32, copy=True)

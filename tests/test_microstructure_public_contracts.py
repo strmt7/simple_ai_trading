@@ -33,6 +33,8 @@ _PUBLIC_MODULES = (
     "microstructure_signal_decay",
     "microstructure_outcome_lightgbm",
     "microstructure_outcome_mixture",
+    "microstructure_shared_action_lightgbm",
+    "microstructure_action_features",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

@@ -8823,3 +8823,27 @@ No executable application lines changed in this documentation pass. All
 | Prior-source regression JUnit | `ea4138ef75863306c93b62968d6da98d82bb72797e3d634041b78af7c3c7cdbf` |
 | Source distribution | `b8dbe9459a27a2a7959703d2e1569547fdff43ef07489ca97424dbfe067464b2` |
 | Wheel built from source distribution | `7e18aff2073afc136d59dbae3bc92653869a56763144fb8c9da1210ff200d369` |
+
+## Complete public shared action model and feature contracts
+
+Eleven public functions and properties now describe source feature
+identity, paired side semantics, endpoint and member agreement,
+training roles, model persistence and exact outputs. Both
+non-docstring ASTs match the preceding source. The maintained
+function contract check now covers 169 interfaces in 24 modules.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 27 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 27 supported cases without failures, skips or errors.
+No executable application lines changed in this documentation pass. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `872d9870f7c04b6c5f7a04dabd300ef13ede0e4beb1946a0126e6176e75c69d4` |
+| Locked base JUnit | `b96e150047d35c01371dc8edaf3aab1d8c97f1234ba0d6fe17ebb4f43d4a09b9` |
+| Installed base wheel JUnit | `dc955ac7031161207c83526dbb7665ae944c8d8169286cbfa825180371177056` |
+| Prior-source regression JUnit | `0eaa769faea31ed52e9eaee59500ac66bf9c23c10386e998058d9adc2e4b3e42` |
+| Source distribution | `0d6c1ea433ee2cb52c9fff8adc0177f4781416a341d654695179cd710e5b5702` |
+| Wheel built from source distribution | `782868d08def5acda0685b66ba726c1eecc3f5e7c21544b91e216e741eeeb86c` |

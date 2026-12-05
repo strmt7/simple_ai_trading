@@ -229,6 +229,11 @@ class SharedActionPredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count the member's paired prediction endpoints.
+
+        Returns:
+            Number of source events represented by the prediction batch.
+        """
         return len(self.endpoint_indexes)
 
 
@@ -276,10 +281,20 @@ class SharedActionEnsembleBatch:
 
     @property
     def endpoint_indexes(self) -> np.ndarray:
+        """Expose the common ensemble source identity.
+
+        Returns:
+            Ordered aligned source endpoint indexes.
+        """
         return self.action_values.endpoint_indexes
 
     @property
     def rows(self) -> int:
+        """Count the ensemble's paired prediction endpoints.
+
+        Returns:
+            Number of source events represented by the ensemble.
+        """
         return self.action_values.rows
 
 
@@ -549,7 +564,28 @@ def train_shared_action_lightgbm_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: SharedActionProgressCallback | None = None,
 ) -> TrainedSharedActionLightGBMModel:
-    """Fit one research-only member without accessing later roles."""
+    """Fit one research-only member without accessing later roles.
+
+    Args:
+        dataset: Exact causal features and source execution evidence.
+        barrier_targets: Aligned adaptive-barrier target and stress contract.
+        train_endpoints: Ordered source row indexes assigned to training.
+        tuning_endpoints: Later ordered tuning endpoints internally separated
+            into purged early-stop and calibration roles.
+        spec: Locked shared-action booster and calibration configuration.
+        compute_backend: Requested qualified LightGBM compute profile.
+        seed: Reproducible native model seed.
+        train_sample_weights: Optional weights aligned to training endpoints.
+        tuning_sample_weights: Optional weights aligned to tuning endpoints.
+        progress: Optional callback receiving completed training progress.
+
+    Returns:
+        Complete fitted research-only shared-action member with paired-value,
+        advantage and calibration metadata.
+
+    Raises:
+        ValueError: Source, target, role, fitting or model contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -868,7 +904,20 @@ def predict_shared_action_lightgbm_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> SharedActionPredictionBatch:
-    """Predict paired values and an antisymmetric signed advantage."""
+    """Predict paired values and an antisymmetric signed advantage.
+
+    Args:
+        model: Qualified fitted model and calibration artifact.
+        dataset: Source matching the trained feature identities.
+        endpoints: Ordered source row indexes for prediction.
+
+    Returns:
+        Paired expected values, probabilities, quantiles, signed advantage
+        and independent side-consensus evidence.
+
+    Raises:
+        ValueError: Model, features, endpoints or decoded predictions are invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     _validate_model_contract(model, reload_boosters=False)
@@ -986,7 +1035,18 @@ def ensemble_shared_action_predictions(
     members: list[SharedActionPredictionBatch]
     | tuple[SharedActionPredictionBatch, ...],
 ) -> SharedActionEnsembleBatch:
-    """Combine members while retaining side-consensus diagnostics."""
+    """Combine members while retaining side-consensus diagnostics.
+
+    Args:
+        members: At least two qualified batches with identical source endpoints.
+
+    Returns:
+        Ensembled action values, signed-advantage dispersion and member
+        agreement ratios without execution or trading authority.
+
+    Raises:
+        ValueError: Member identity or aligned numerical evidence is invalid.
+    """
 
     values = tuple(members)
     if len(values) < 2:
@@ -1042,7 +1102,15 @@ def save_shared_action_lightgbm_model(
     path: str | Path,
     model: TrainedSharedActionLightGBMModel,
 ) -> None:
-    """Atomically persist the model and authority-denial contract."""
+    """Atomically persist the model and authority-denial contract.
+
+    Args:
+        path: Destination JSON artifact path.
+        model: Complete trained, independently reloadable member.
+
+    Raises:
+        ValueError: The model contract is invalid before persistence.
+    """
 
     _validate_model_contract(model, reload_boosters=True)
     write_json_atomic(
@@ -1056,7 +1124,17 @@ def save_shared_action_lightgbm_model(
 def load_shared_action_lightgbm_model(
     path: str | Path,
 ) -> TrainedSharedActionLightGBMModel:
-    """Load and independently validate a complete shared-action artifact."""
+    """Load and independently validate a complete shared-action artifact.
+
+    Args:
+        path: Retained bounded JSON model artifact path.
+
+    Returns:
+        Verified fitted member with model, feature and calibration identities.
+
+    Raises:
+        ValueError: Artifact cannot be read or its full contract fails.
+    """
 
     target = Path(path)
     try:
