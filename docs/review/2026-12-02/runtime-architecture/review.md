@@ -11044,3 +11044,24 @@ All 32 changed executable application lines had coverage, and all
 | Source distribution | `af3b35fd755e6ab921306eb3f63b2f83f68a542a23dac5aa37066371a9e7cf29` |
 | Wheel built from source distribution | `7c8ce9e3af5d8649990ca9c03afa1a0f8ad9abb4f5d30a2cc988d2b7beba1849` |
 | Exact ordinary CPU optimizer parity | `d54a57ca0a9760b0970d27aeeb0965e6c074f285f71502d004a78fe3bf3e0cd4` |
+
+## Bound exact float64 admission and vectorize wide integer round trips
+
+Check finite values and exact extended-float or wide-integer round trips in bounded aligned chunks. Explicitly reject a stored float rounded to the exclusive integer upper bound before casting back. The predecessor also passes the new native-extreme parity cases. In interleaved synthetic software timing, one million exactly representable wide int64 values retain digest 8abc8ca33c4fb06d3b561bf811be06ddca7fc8e34a1317ecdb556400a2a1bfc7; median 202.449 to 2.564 ms, traced peak 17,001,064 to 8,592,674 bytes. Four million ordinary int64 values retain digest e4367c30a41011cad33cd8cd0b6ee89c2ef03b0cd8f20b78c027d55ac371caec; median 14.231 to 14.624 ms and peak 40,000,744 to 32,592,674 bytes. The ordinary-path timing tradeoff and reduced temporary memory are retained explicitly.
+
+The preceding implementation also passed the selected exact parity regression. Source passed
+all 272 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 201 supported cases without failures, skips or errors.
+All 9 changed executable application lines had coverage, and all
+639 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2373dc010fa2e307f337f549d961bfff4456fc6b11bcacc6afb20520e1af13f1` |
+| Locked base JUnit | `7652b59de19a086dded79d4da3a0e7410bdedf76622bb0cf314d713f73b79fe7` |
+| Installed base wheel JUnit | `fe56e45b51d848db4a204e294e8d0fc49d7b70a01a9c1c3fd4d19cbd471c9333` |
+| Prior-source regression JUnit | `18b1ba66b15fdff9795a3493df5036b92e16e9c33cee42d6a51e03409f9608b3` |
+| Source distribution | `b4459eade01cf99b65f22bdfa7ddf1abaea8f54f12a262cc36d117521bf6b787` |
+| Wheel built from source distribution | `84d203434ab3b8bc7e2eaf9d4a7940bf6d29043c46fe8cf594420dd62696dec4` |
+| Exact native cast timing and memory comparison | `cc9f135f25ad2ce6ded9189675b94ec6e3a6a4d4c3c0a8a4f1e0123dbfd06584` |

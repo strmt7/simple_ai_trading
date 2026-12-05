@@ -155,3 +155,49 @@ def test_boolean_row_mask_admits_only_actual_nonempty_aligned_roles():
     ):
         with pytest.raises(ValueError, match="invalid role"):
             _boolean_row_mask(invalid, 3, "invalid role")
+
+
+def test_exact_float64_cast_preserves_chunked_native_extremes():
+    from simple_ai_trading.array_contract import _exact_float64_vector
+
+    signed = np.resize(
+        np.array([-(2**63), -(2**60), 0, 2**53, 2**60, 2**63 - 1024], dtype=np.int64),
+        150_000,
+    )
+    unsigned = np.resize(
+        np.array([0, 2**53, 2**60, 2**64 - 2048], dtype=np.uint64),
+        150_000,
+    )
+    for values in (
+        signed,
+        signed[::-1],
+        signed.astype(">i8")[::2],
+        unsigned,
+        unsigned[::-1],
+        unsigned.astype(">u8")[::2],
+    ):
+        observed = _exact_float64_vector(values, "invalid cast")
+        assert observed.dtype == np.float64
+        np.testing.assert_array_equal(observed, values.astype(np.float64))
+    for values, invalid in (
+        (signed, 2**60 + 1),
+        (signed, 2**63 - 1),
+        (signed, -(2**63) + 1),
+        (unsigned, 2**64 - 1),
+    ):
+        changed = values.copy()
+        changed[65_536] = invalid
+        with pytest.raises(ValueError, match="invalid cast"):
+            _exact_float64_vector(changed, "invalid cast")
+    np.testing.assert_array_equal(
+        _exact_float64_vector(np.array([], dtype=np.int64), "invalid cast"),
+        np.array([], dtype=np.float64),
+    )
+    if np.dtype(np.longdouble).itemsize > np.dtype(np.float64).itemsize:
+        extended = np.resize(np.array([1, 2, 3], dtype=np.longdouble), 150_000)
+        np.testing.assert_array_equal(
+            _exact_float64_vector(extended, "invalid cast"), extended.astype(np.float64)
+        )
+        extended[65_536] = np.nextafter(np.longdouble(1), np.longdouble(2))
+        with pytest.raises(ValueError, match="invalid cast"):
+            _exact_float64_vector(extended, "invalid cast")

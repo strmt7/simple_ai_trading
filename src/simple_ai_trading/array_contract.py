@@ -146,14 +146,30 @@ def _exact_float64_vector(value: np.ndarray, label: str) -> np.ndarray:
     original = np.asarray(value)
     with np.errstate(over="ignore", invalid="ignore"):
         converted = np.asarray(original, dtype=np.float64)
-    if not np.isfinite(converted).all():
-        raise ValueError(label)
-    if original.dtype.kind == "f" and original.itemsize > converted.itemsize:
-        if not np.array_equal(converted.astype(original.dtype), original):
-            raise ValueError(label)
-    elif original.dtype.kind in "iu":
-        for index in np.flatnonzero(_wide_integer_mask(original)):
-            if int(converted[index]) != int(original[index]):
+    _require_finite_values(converted, label)
+    extended_float = (
+        original.dtype.kind == "f" and original.itemsize > converted.itemsize
+    )
+    wide_integer = original.dtype.kind in "iu" and original.itemsize > 6
+    if extended_float or wide_integer:
+        # Compare bounded aligned chunks instead of allocating a full round trip
+        # or a vector of every exceptional integer index.
+        integer_upper = (
+            float(2 ** (original.itemsize * 8 - (original.dtype.kind == "i")))
+            if wide_integer
+            else None
+        )
+        for source, stored in np.nditer(
+            (original, converted),
+            flags=["external_loop", "buffered", "zerosize_ok"],
+            order="C",
+            buffersize=65_536,
+        ):
+            # An integer maximum can round to the exclusive upper bound.
+            # Reject it before converting back to the integer storage dtype.
+            if integer_upper is not None and np.any(stored >= integer_upper):
+                raise ValueError(label)
+            if not np.array_equal(stored.astype(source.dtype), source):
                 raise ValueError(label)
     return converted
 

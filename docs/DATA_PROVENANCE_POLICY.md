@@ -970,6 +970,8 @@ non-finite selected labels and empty eligible populations.
 
 **Restore exact joint optimizer parameters after failed perturbation.** Reject nonfinite first and second joint optimizer losses before update. Retain pre-perturbation parameter copies until the SAM second pass and clipping succeed; restore exact copies and clear gradients on failure without advancing optimizer state. Preserve the frozen successful subtraction and update law. Ordinary CPU SAM and AdamW loss, state and moment outputs match digest 1405f7507170dd7d1da018cafe8df729999442763953c2ed7d9c4cf354685dd2. The isolated four-feature-per-symbol model needs 415,216 nominal extra snapshot bytes; target GPU memory and runtime remain unqualified.
 
+**Bound exact float64 admission and vectorize wide integer round trips.** Check finite values and exact extended-float or wide-integer round trips in bounded aligned chunks. Explicitly reject a stored float rounded to the exclusive integer upper bound before casting back. The predecessor also passes the new native-extreme parity cases. In interleaved synthetic software timing, one million exactly representable wide int64 values retain digest 8abc8ca33c4fb06d3b561bf811be06ddca7fc8e34a1317ecdb556400a2a1bfc7; median 202.449 to 2.564 ms, traced peak 17,001,064 to 8,592,674 bytes. Four million ordinary int64 values retain digest e4367c30a41011cad33cd8cd0b6ee89c2ef03b0cd8f20b78c027d55ac371caec; median 14.231 to 14.624 ms and peak 40,000,744 to 32,592,674 bytes. The ordinary-path timing tradeoff and reduced temporary memory are retained explicitly.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
