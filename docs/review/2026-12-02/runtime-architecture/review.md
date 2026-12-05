@@ -10683,3 +10683,24 @@ All 74 changed executable application lines had coverage, and all
 | Source distribution | `4cb531d004a15a322b58223ed96d66283739eab4225a6b5de9cda3aa4266e6c3` |
 | Wheel built from source distribution | `cf053e7fa722c92f12bcc54f4f78f92980ecea590f24ea7283127a25ab216fda` |
 | Exact ordinary scaler output parity | `4bbbef662fef5237ac2095cdc4b843d2da19866fd919fc26423ac0009e4f7ee1` |
+
+## Bind distributional fixed ledgers to exact source decisions
+
+Require contiguous evaluation spans, actual exactly representable selected forecasts and hourly source values, native finite cost and repricing inputs, and every retained trade identity bound to its clock, registered symbol, side, horizon and original base-cost relationship. Reject overlaps and nonfinite conditional trade cash without changing the selection or accounting laws. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 0c259be2ed87034f258ad05852af65754b57791f3d91b86bfa246bedf2d0e9fa.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 245 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 195 supported cases without failures, skips or errors.
+All 39 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. The optional Torch module was verified in the installed base wheel by static module location and exact bytes, not imported or executed in that base environment.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `939c40038777c8b39114897112b052bf61719e89a24a0bef9d9b3ec766fbc041` |
+| Locked base JUnit | `b3392d55919af37a4bca147170b2f8a7e4bada833c020b84e3060a3fd55dd83e` |
+| Installed base wheel JUnit | `ed0303566b9c3268b1948f0525895d0ff6498f89f1d5f1743d3f117496bc6070` |
+| Prior-source regression JUnit | `25446ea08946ddcedd0127e390bb459a9ee03c191052f66ab3ce9d2a6994cd09` |
+| Source distribution | `f3dc311638c9902fb1ffb2e6b0c725e2291336641366553cde2d2c38c7c6c9ac` |
+| Wheel built from source distribution | `e79630faa53608f386d285c4587c9a9a69a16a194e67f77a28f1905973bb532f` |
+| Exact ordinary fixed-ledger parity | `140ba8e08a5f9e78f48a0b2937f8b0ecaa72d46e4736bbaba7643b2f8bf2a300` |

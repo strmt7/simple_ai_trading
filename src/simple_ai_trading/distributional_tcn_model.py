@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import math
+import sys
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 import warnings
@@ -1408,6 +1409,19 @@ def forecast_diagnostics(
     return rows, stability, {"horizons": horizon_summary, "gate": gate}
 
 
+def _evaluation_span(dataset: DistributionalDataset) -> np.ndarray:
+    indexes = np.flatnonzero(role_mask(dataset, "evaluation"))
+    if np.any(np.diff(indexes) != 1):
+        raise ValueError("Round 44 evaluation role is not contiguous")
+    return indexes
+
+
+def _planned_trade_identity(symbol: str, time_ms: int, side: int, horizon: int) -> str:
+    return hashlib.sha256(
+        f"{symbol}|{time_ms}|{side}|{horizon}".encode("ascii")
+    ).hexdigest()
+
+
 def select_planned_trades(
     dataset: DistributionalDataset,
     predictions_bps: np.ndarray,
@@ -1422,12 +1436,25 @@ def select_planned_trades(
     Returns:
         An ordered tuple of frozen conditional selections, not executable
         orders.
+
+    Raises:
+        ValueError: The evaluation role or actual forecast grid is invalid.
     """
 
-    evaluation_mask = role_mask(dataset, "evaluation")
-    evaluation_indexes = np.flatnonzero(evaluation_mask)
+    evaluation_indexes = _evaluation_span(dataset)
     first = int(evaluation_indexes[0])
     last = int(evaluation_indexes[-1])
+    label = "Round 44 forecast grid is invalid"
+    predictions = _real_numeric_array(predictions_bps, 4, label)
+    if predictions.shape != (
+        dataset.timestamps,
+        len(SYMBOLS),
+        len(HORIZONS),
+        len(QUANTILES),
+    ):
+        raise ValueError(label)
+    selected = predictions[first : last + 1]
+    forecasts = _exact_float64_vector(selected.ravel(), label).reshape(selected.shape)
     trades: list[PlannedTrade] = []
     for symbol_index, symbol in enumerate(SYMBOLS):
         index = first
@@ -1437,10 +1464,10 @@ def select_planned_trades(
                 if index + horizon - 1 > last:
                     continue
                 long_lower = float(
-                    predictions_bps[index, symbol_index, horizon_index, 1]
+                    forecasts[index - first, symbol_index, horizon_index, 1]
                 )
                 short_lower = -float(
-                    predictions_bps[index, symbol_index, horizon_index, 3]
+                    forecasts[index - first, symbol_index, horizon_index, 3]
                 )
                 choices.append(
                     (
@@ -1466,11 +1493,9 @@ def select_planned_trades(
             if expected_after_cost <= 0.0:
                 index += 1
                 continue
-            identity = hashlib.sha256(
-                f"{symbol}|{int(dataset.timestamps_ms[index])}|{side}|{horizon}".encode(
-                    "ascii"
-                )
-            ).hexdigest()
+            identity = _planned_trade_identity(
+                symbol, int(dataset.timestamps_ms[index]), side, horizon
+            )
             trades.append(
                 PlannedTrade(
                     trade_id=identity,
@@ -1520,6 +1545,42 @@ def _circular_block_bootstrap(
     }
 
 
+def _validate_planned_trade(
+    trade: PlannedTrade,
+    dataset: DistributionalDataset,
+    first: int,
+    last: int,
+) -> None:
+    label = "Round 44 trade is not bound to its source decision"
+    if (
+        not isinstance(trade, PlannedTrade)
+        or type(trade.symbol_index) is not int
+        or not 0 <= trade.symbol_index < len(SYMBOLS)
+        or type(trade.symbol) is not str
+        or trade.symbol != SYMBOLS[trade.symbol_index]
+        or type(trade.decision_index) is not int
+        or not first <= trade.decision_index <= last
+        or type(trade.decision_time_ms) is not int
+        or trade.decision_time_ms != int(dataset.timestamps_ms[trade.decision_index])
+        or type(trade.side) is not int
+        or trade.side not in (-1, 1)
+        or type(trade.horizon_hours) is not int
+        or trade.horizon_hours not in HORIZONS
+        or type(trade.selected_lower_quartile_bps) not in (int, float)
+        or not 0 < trade.selected_lower_quartile_bps <= sys.float_info.max
+        or type(trade.expected_after_cost_bps) not in (int, float)
+        or not 0 < trade.expected_after_cost_bps <= sys.float_info.max
+        or trade.expected_after_cost_bps
+        != trade.selected_lower_quartile_bps - 2.0 * BASE_ONE_WAY_COST_BPS
+        or type(trade.trade_id) is not str
+        or trade.trade_id
+        != _planned_trade_identity(
+            trade.symbol, trade.decision_time_ms, trade.side, trade.horizon_hours
+        )
+    ):
+        raise ValueError(label)
+
+
 def replay_planned_trades(
     dataset: DistributionalDataset,
     trades: Sequence[PlannedTrade],
@@ -1539,20 +1600,36 @@ def replay_planned_trades(
         Fixed-ledger positions, conditional legacy returns, and replay metrics.
 
     Raises:
-        ValueError: A trade crosses evaluation bounds or overlaps a trade for
-            the same symbol.
+        ValueError: The replay inputs, source-bound trade identity, overlap,
+            evaluation span or resulting cash are invalid.
     """
 
-    evaluation_mask = role_mask(dataset, "evaluation")
-    indexes = np.flatnonzero(evaluation_mask)
+    indexes = _evaluation_span(dataset)
     first = int(indexes[0])
     last = int(indexes[-1])
+    label = "Round 44 replay inputs are invalid"
+    if (
+        not isinstance(trades, Sequence)
+        or isinstance(trades, (str, bytes))
+        or type(scenario) is not str
+        or not scenario
+        or type(one_way_cost_bps) not in (int, float)
+        or not 0 <= one_way_cost_bps <= sys.float_info.max / 2
+    ):
+        raise ValueError(label)
+    trades = tuple(trades)
+    hourly = _real_numeric_array(dataset.hourly_return_bps, 2, label)
+    if hourly.shape != (dataset.timestamps, len(SYMBOLS)):
+        raise ValueError(label)
+    selected = hourly[first : last + 1]
+    hourly = _exact_float64_vector(selected.ravel(), label).reshape(selected.shape)
     timestamps = dataset.timestamps_ms[indexes].copy()
     positions = np.zeros((indexes.size, len(SYMBOLS)), dtype=np.int8)
     symbol_return_bps = np.zeros((indexes.size, len(SYMBOLS)), dtype=np.float64)
     occupied = np.zeros_like(positions, dtype=bool)
     trade_net_bps: list[float] = []
     for trade in trades:
+        _validate_planned_trade(trade, dataset, first, last)
         start = trade.decision_index
         stop = start + trade.horizon_hours
         if start < first or stop - 1 > last:
@@ -1563,14 +1640,15 @@ def replay_planned_trades(
             raise ValueError("Round 44 trade ledger overlaps within a symbol")
         occupied[local, symbol] = True
         positions[local, symbol] = trade.side
-        raw = (
-            trade.side
-            * dataset.hourly_return_bps[start:stop, symbol].astype(np.float64)
-        )
-        raw[0] -= one_way_cost_bps
-        raw[-1] -= one_way_cost_bps
+        with np.errstate(over="ignore", invalid="ignore"):
+            raw = trade.side * hourly[local, symbol]
+            raw[0] -= one_way_cost_bps
+            raw[-1] -= one_way_cost_bps
+            net = float(np.sum(raw))
+        if not math.isfinite(net) or not np.isfinite(raw).all():
+            raise ValueError("Round 44 replay produced nonfinite trade cash")
         symbol_return_bps[local, symbol] = raw * SLEEVE_FRACTION
-        trade_net_bps.append(float(np.sum(raw)))
+        trade_net_bps.append(net)
     portfolio_bps = np.sum(symbol_return_bps, axis=1)
     returns = portfolio_bps / 10_000.0
     equity = np.cumprod(1.0 + returns)

@@ -709,3 +709,6 @@ each candidate publication.
 
 **Validate distributional scalers and fitting role evidence.** Validate actual boolean fitting masks, aligned selected rows, finite statistics and positive scales. Reject nonfinite feature intermediates before clipping and infinite target or forecast storage while preserving incomplete-target NaNs. Seven ordinary synthetic scaler statistics and output arrays match digest 43eac2b8711baf480cb7308bdc30b539fb2154a8013084bbdd2b4f2fd15ba65c.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-distributional-scalers-and-fitting-role-evidence)
+
+**Bind distributional fixed ledgers to exact source decisions.** Require contiguous evaluation spans, actual exactly representable selected forecasts and hourly source values, native finite cost and repricing inputs, and every retained trade identity bound to its clock, registered symbol, side, horizon and original base-cost relationship. Reject overlaps and nonfinite conditional trade cash without changing the selection or accounting laws. An ordinary synthetic 291-trade ledger and base/stress outputs match digest 0c259be2ed87034f258ad05852af65754b57791f3d91b86bfa246bedf2d0e9fa.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-distributional-fixed-ledgers-to-exact-source-decisions)

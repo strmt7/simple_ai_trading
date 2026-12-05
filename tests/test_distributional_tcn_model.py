@@ -490,3 +490,126 @@ def test_distributional_scaler_fits_only_actual_finite_selected_rows():
     dataset.forward_return_bps[20:] = np.nan
     assert np.isfinite(fit_feature_scaler(dataset, mask).mean).all()
     assert np.isfinite(fit_target_scaler(dataset, mask).center_bps).all()
+
+
+def _qualified_synthetic_forecasts(dataset):
+    predictions = np.empty(
+        (dataset.timestamps, len(SYMBOLS), len(HORIZONS), len(QUANTILES)),
+        dtype=np.float32,
+    )
+    predictions[...] = [15.0, 20.0, 25.0, 30.0, 40.0]
+    return predictions
+
+
+def test_distributional_planner_requires_contiguous_exact_forecast_grid():
+    dataset = _evaluation_dataset()
+    predictions = _qualified_synthetic_forecasts(dataset)
+    expected = select_planned_trades(dataset, predictions)
+    assert expected == select_planned_trades(dataset, predictions.astype(float))
+    for values in (
+        predictions.tolist(),
+        predictions[..., :-1],
+        predictions.astype(bool),
+        np.ma.array(predictions, mask=True),
+        np.full(predictions.shape, np.nan),
+        np.full(predictions.shape, 2**60 + 1, dtype=np.int64),
+    ):
+        with pytest.raises(ValueError):
+            select_planned_trades(dataset, values)
+    cutoff = np.flatnonzero(role_mask(dataset, "evaluation"))[-1] + 1
+    predictions[cutoff:] = np.nan
+    assert expected == select_planned_trades(dataset, predictions)
+    dataset.forward_return_bps[10] = np.nan
+    with pytest.raises(ValueError, match="contiguous"):
+        select_planned_trades(dataset, predictions)
+    with pytest.raises(ValueError, match="contiguous"):
+        replay_planned_trades(dataset, expected, scenario="stress", one_way_cost_bps=8)
+
+
+def test_distributional_replay_requires_exact_bound_trade_and_source():
+    dataset = _evaluation_dataset()
+    trades = select_planned_trades(dataset, _qualified_synthetic_forecasts(dataset))
+    trade = trades[0]
+    for changes in (
+        {"symbol_index": True},
+        {"symbol_index": len(SYMBOLS)},
+        {"symbol": SYMBOLS[1]},
+        {"decision_index": -1},
+        {"decision_index": True},
+        {"decision_time_ms": trade.decision_time_ms + 1},
+        {"decision_time_ms": float(trade.decision_time_ms)},
+        {"side": True},
+        {"side": 0},
+        {"horizon_hours": True},
+        {"horizon_hours": 2},
+        {"selected_lower_quartile_bps": np.inf},
+        {"selected_lower_quartile_bps": -1},
+        {"expected_after_cost_bps": 1.0},
+        {"expected_after_cost_bps": True},
+        {"trade_id": "0" * 64},
+    ):
+        with pytest.raises(ValueError):
+            replay_planned_trades(
+                dataset,
+                (replace(trade, **changes),),
+                scenario="stress",
+                one_way_cost_bps=8,
+            )
+    for invalid in ("ledger", iter(trades), (object(),), (trade, trade)):
+        with pytest.raises(ValueError):
+            replay_planned_trades(
+                dataset, invalid, scenario="stress", one_way_cost_bps=8
+            )
+    for scenario, cost in (
+        ("", 8),
+        (True, 8),
+        ("stress", True),
+        ("stress", -1),
+        ("stress", np.inf),
+        ("stress", 1e308),
+    ):
+        with pytest.raises(ValueError):
+            replay_planned_trades(
+                dataset, trades, scenario=scenario, one_way_cost_bps=cost
+            )
+    for hourly in (
+        dataset.hourly_return_bps[:, :1],
+        dataset.hourly_return_bps.tolist(),
+        np.ma.array(dataset.hourly_return_bps, mask=True),
+        np.full(dataset.hourly_return_bps.shape, np.inf),
+        np.full(dataset.hourly_return_bps.shape, 2**60 + 1, dtype=np.int64),
+    ):
+        with pytest.raises(ValueError):
+            replay_planned_trades(
+                replace(dataset, hourly_return_bps=hourly),
+                trades,
+                scenario="stress",
+                one_way_cost_bps=8,
+            )
+    with pytest.raises(ValueError, match="nonfinite trade cash"):
+        replay_planned_trades(
+            replace(
+                dataset,
+                hourly_return_bps=np.full(dataset.hourly_return_bps.shape, -1e308),
+            ),
+            (trade,),
+            scenario="stress",
+            one_way_cost_bps=8e307,
+        )
+    last = trades[-1]
+    import hashlib
+
+    identity = hashlib.sha256(
+        f"{last.symbol}|{last.decision_time_ms}|{last.side}|24".encode("ascii")
+    ).hexdigest()
+    with pytest.raises(ValueError, match="extends beyond evaluation"):
+        replay_planned_trades(
+            dataset,
+            (replace(last, horizon_hours=24, trade_id=identity),),
+            scenario="stress",
+            one_way_cost_bps=8,
+        )
+    result = replay_planned_trades(
+        dataset, list(trades), scenario="stress", one_way_cost_bps=0
+    )
+    assert result.trades == trades
