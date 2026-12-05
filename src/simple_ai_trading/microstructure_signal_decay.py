@@ -1020,6 +1020,16 @@ def routed_cost_metrics(
     }
 
 
+def _finite_ranked_median(values: np.ndarray) -> float:
+    with np.errstate(over="ignore", invalid="ignore"):
+        median = float(np.median(values))
+    if math.isfinite(median):
+        return median
+    middle = len(values) // 2
+    ordered = np.partition(values, (middle - 1, middle))
+    return _finite_mean(ordered[middle - 1 : middle + 1])
+
+
 def ranked_event_outcomes(
     path: HorizonPath,
     signal: np.ndarray,
@@ -1067,19 +1077,21 @@ def ranked_event_outcomes(
     records: list[dict[str, object]] = []
     for requested in counts:
         actual = min(requested, len(ranked))
-        selected = ranked[:actual]
+        selected = _gross_real_vector(
+            net[ranked[:actual]], "ranked event outcomes are invalid"
+        )
         records.append(
             {
                 "requested_rows": requested,
                 "actual_rows": actual,
                 "mean_delayed_net_return_bps": (
-                    float(np.mean(net[selected])) if actual else None
+                    _finite_mean(selected) if actual else None
                 ),
                 "median_delayed_net_return_bps": (
-                    float(np.median(net[selected])) if actual else None
+                    _finite_ranked_median(selected) if actual else None
                 ),
                 "delayed_net_positive_rate": (
-                    float(np.mean(net[selected] > 0.0)) if actual else None
+                    float(np.mean(selected > 0.0)) if actual else None
                 ),
                 "event_outcomes_not_executable_trades": True,
             }

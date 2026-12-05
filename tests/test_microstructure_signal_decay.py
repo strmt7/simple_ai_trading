@@ -990,6 +990,33 @@ def test_routed_cost_mean_preserves_extreme_finite_outcomes_and_rejects_overflow
     assert empty["mean_historical_latency_drag_bps"] is None
 
 
+def test_ranked_signal_summaries_keep_large_finite_mean_and_even_median():
+    path = _supported_signal_path()
+    huge = np.full(path.rows, 1e308)
+    changed = replace(path, delayed_long_net_bps=huge)
+    signal = np.ones(path.rows)
+    with np.errstate(all="raise"):
+        results = ranked_event_outcomes(changed, signal, requested_counts=(1, 2, 6))
+    for result in results:
+        assert result["mean_delayed_net_return_bps"] == 1e308
+        assert result["median_delayed_net_return_bps"] == 1e308
+        assert result["delayed_net_positive_rate"] == 1.0
+    malformed = huge.copy()
+    malformed[0] = np.inf
+    with pytest.raises(ValueError, match="ranked event outcomes"):
+        ranked_event_outcomes(
+            replace(changed, delayed_long_net_bps=malformed),
+            signal,
+            requested_counts=(1,),
+        )
+    empty = ranked_event_outcomes(changed, np.zeros(path.rows), requested_counts=(1,))[
+        0
+    ]
+    assert empty["actual_rows"] == 0
+    assert empty["mean_delayed_net_return_bps"] is None
+    assert empty["median_delayed_net_return_bps"] is None
+
+
 @pytest.mark.parametrize(
     "notional,limit", [(0.0, 0.1), (1.0, 0.0), (1.0, 1.1), (True, 0.1)]
 )

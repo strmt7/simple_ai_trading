@@ -8769,3 +8769,27 @@ All 22 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `4d974a22afda0673edb143a182f7c4859e10c5647933172b58e2d24bfe6ac4b9` |
 | Source distribution | `0e5dc8b8cdd94cb0f966b5b11bdcdec1666aace1265a04b7318a2492aa4ee251` |
 | Wheel built from source distribution | `620857b77924b8dea81134fd2f8883581212e065ccad9b4629d2472335a0d6e1` |
+
+## Keep ranked signal event mean and median representable
+
+Ranked event summaries select and qualify each requested net
+outcome population once. Means use the common finite reduction;
+an unstable even median uses the representable mean of its two
+central order statistics. Invalid selected outcomes are rejected
+and unavailable populations preserve null metrics.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 178 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 178 supported cases without failures, skips or errors.
+All 9 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `bddf5a3b4972a3a03f4e2b62d757e1e03526acaad97c9f67e7bfbb6943b27fd9` |
+| Locked base JUnit | `8d74da920c2568e650942c95782059032650b5f74e747bb82eaf59db90432de2` |
+| Installed base wheel JUnit | `baf9d7fbd56a9c543c85dcce54f050c59823b3f57bcf44af0982ef974ae95690` |
+| Prior-source regression JUnit | `b22fc6711e5b1d2e14a8b1b61bed7f17f082293795b1d031e569420082b8a399` |
+| Source distribution | `c45361b66b92ed3a20dd727c6cf462ac49c4c6f5f5d99b96454b5720daca70dd` |
+| Wheel built from source distribution | `6cf9c980aa3eb0d33a85c844249d5b33060baf220f768783a6146ff07cf371a8` |

@@ -827,6 +827,9 @@ Repeat stable weighted accuracy and route-level finite means.
 Reject unrepresentable cost differences and retain explicit null
 results for unavailable comparison populations.
 
+Repeat ranked event mean and median with extreme finite values,
+non-finite selected labels and empty eligible populations.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

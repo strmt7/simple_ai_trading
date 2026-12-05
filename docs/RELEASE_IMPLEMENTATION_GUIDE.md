@@ -571,6 +571,10 @@ Reject unrepresentable cost differences and retain explicit null
 results for unavailable comparison populations.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#keep-routed-signal-and-direction-summary-arithmetic-finite)
 
+Repeat ranked event mean and median with extreme finite values,
+non-finite selected labels and empty eligible populations.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#keep-ranked-signal-event-mean-and-median-representable)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
