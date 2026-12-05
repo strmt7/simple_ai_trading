@@ -895,20 +895,20 @@ def ensemble_action_value_predictions(
     with np.errstate(over="ignore", invalid="ignore"):
         result = ActionValueEnsembleBatch(
             endpoint_indexes=endpoints.copy(),
-            long_mean_bps=np.mean(stacks["long_mean_bps"], axis=0),
-            short_mean_bps=np.mean(stacks["short_mean_bps"], axis=0),
-            long_epistemic_std_bps=np.std(stacks["long_mean_bps"], axis=0),
-            short_epistemic_std_bps=np.std(stacks["short_mean_bps"], axis=0),
+            long_mean_bps=_finite_member_mean(stacks["long_mean_bps"]),
+            short_mean_bps=_finite_member_mean(stacks["short_mean_bps"]),
+            long_epistemic_std_bps=_finite_member_std(stacks["long_mean_bps"]),
+            short_epistemic_std_bps=_finite_member_std(stacks["short_mean_bps"]),
             long_profitable_probability=np.mean(
                 stacks["long_profitable_probability"], axis=0
             ),
             short_profitable_probability=np.mean(
                 stacks["short_profitable_probability"], axis=0
             ),
-            long_lower_bps=np.mean(stacks["long_lower_bps"], axis=0),
-            short_lower_bps=np.mean(stacks["short_lower_bps"], axis=0),
-            long_upper_bps=np.mean(stacks["long_upper_bps"], axis=0),
-            short_upper_bps=np.mean(stacks["short_upper_bps"], axis=0),
+            long_lower_bps=_finite_member_mean(stacks["long_lower_bps"]),
+            short_lower_bps=_finite_member_mean(stacks["short_lower_bps"]),
+            long_upper_bps=_finite_member_mean(stacks["long_upper_bps"]),
+            short_upper_bps=_finite_member_mean(stacks["short_upper_bps"]),
             long_positive_member_ratio=np.mean(stacks["long_mean_bps"] > 0.0, axis=0),
             short_positive_member_ratio=np.mean(stacks["short_mean_bps"] > 0.0, axis=0),
             member_count=len(values),

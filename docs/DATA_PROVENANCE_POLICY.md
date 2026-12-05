@@ -840,6 +840,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share stable finite ensemble reductions.** Centralize finite member mean and standard deviation reductions. Use ordinary column reductions when representable, and scaled arithmetic when overflow or false zero variance would otherwise lose valid evidence. Shared advantage aggregation now retains finite values near both 1e308 and 1e-300 scales.
 
+**Preserve representable action value ensemble moments.** Apply the common finite member mean and standard deviation helpers to generic action-value mean and quantile outputs. Preserve finite representable aggregate results for extreme members while retaining failures for genuinely invalid evidence. The multiline constructor argument changes are directly exercised by aggregate tests, although there are no separately instrumented diff lines.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

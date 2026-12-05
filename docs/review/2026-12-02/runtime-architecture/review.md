@@ -9011,3 +9011,27 @@ All 22 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `356a12d8f8ac2025c8e05762c59ce98d738c1bb9e0bf754ba9b8af033d6a71cc` |
 | Source distribution | `265c9e735305bc92cb4c4cf0006660575285bcbfd7665d5956a4d31453c7eb39` |
 | Wheel built from source distribution | `bbd7c4619b04b429752646057d3db2ffc1b6999fd167e901b3d6e11cc6a42c2e` |
+
+## Preserve representable action value ensemble moments
+
+Apply the common finite member mean and standard deviation helpers to generic
+action-value mean and quantile outputs. Preserve finite representable aggregate
+results for extreme members while retaining failures for genuinely invalid
+evidence. The multiline constructor argument changes are directly exercised
+by aggregate tests, although there are no separately instrumented diff lines.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 215 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 215 supported cases without failures, skips or errors.
+No separately instrumented diff lines were reported; direct result tests covered the changed constructor arguments. All
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9c84a33a5ab6603a393331ea26b3c940a490ed5e2a58dc51c3c40a5ce05bbe2b` |
+| Locked base JUnit | `53888c3732ef6126d0ab6c0896ea1bfc1e2398ee1616485077a192291252c701` |
+| Installed base wheel JUnit | `c29a472de297d7b50902b878f2900937bbe26b41169ad68eecedcdd443b99d8e` |
+| Prior-source regression JUnit | `47e3145093feed78460e03dd1de8212e1473f27178eebf553e5bd1d9db6736ed` |
+| Source distribution | `fe576c38d9bc7d74afccbbeec4dc16354ee7a70c166573da43568ee191099d7e` |
+| Wheel built from source distribution | `966bb44836c3c4d214feeaddf990336e3bafb2b92d9c26e8d7436c99c136fb91` |

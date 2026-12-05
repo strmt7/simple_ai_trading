@@ -840,15 +840,34 @@ def test_action_prediction_ensemble_rejects_inconsistent_router_member_evidence(
         ensemble_action_value_predictions([member, malformed])
 
 
-def test_action_prediction_ensemble_rejects_nonfinite_aggregate():
+def test_action_prediction_ensemble_keeps_representable_extreme_aggregates():
     from simple_ai_trading.microstructure_action_architecture import (
         ensemble_action_value_predictions,
     )
 
-    left = replace(_prediction_member(), long_mean_bps=np.full(3, 1e308))
-    right = replace(_prediction_member(), long_mean_bps=np.full(3, -1e308))
-    with pytest.raises(ValueError, match="aggregate is non-finite"):
-        ensemble_action_value_predictions([left, right])
+    left = replace(
+        _prediction_member(),
+        long_mean_bps=np.array([1e308, 1e308, 1e-300]),
+        short_mean_bps=np.array([-1e308, 1e308, -1e-300]),
+        long_upper_bps=np.full(3, 1e308),
+        short_lower_bps=np.full(3, -1e308),
+    )
+    right = replace(
+        _prediction_member(),
+        long_mean_bps=np.array([1e308, -1e308, -1e-300]),
+        short_mean_bps=np.array([-1e308, -1e308, 1e-300]),
+        long_upper_bps=np.full(3, 1e308),
+        short_lower_bps=np.full(3, -1e308),
+    )
+    with np.errstate(all="raise"):
+        output = ensemble_action_value_predictions([left, right])
+    np.testing.assert_array_equal(output.long_mean_bps, [1e308, 0.0, 0.0])
+    np.testing.assert_array_equal(output.short_mean_bps, [-1e308, 0.0, 0.0])
+    np.testing.assert_array_equal(output.long_epistemic_std_bps, [0.0, 1e308, 1e-300])
+    np.testing.assert_array_equal(output.short_epistemic_std_bps, [0.0, 1e308, 1e-300])
+    np.testing.assert_array_equal(output.long_upper_bps, np.full(3, 1e308))
+    np.testing.assert_array_equal(output.short_lower_bps, np.full(3, -1e308))
+    assert output.trading_authority is False
 
 
 def test_action_prediction_ensemble_preserves_valid_member_and_router_outputs():
