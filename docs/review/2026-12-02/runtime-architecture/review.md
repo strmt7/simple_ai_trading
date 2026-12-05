@@ -6800,3 +6800,42 @@ The tests used synthetic local policy and replay evidence only.
 | Wheel built from source distribution | `0a514d07d5ab8d454ce19d7fd82abd57aea61715b784153ad82bfad25c9e07b8` |
 | Prior-source regression JUnit | `52cfd65a73dce3d3a115652aeef455d009de91f060353fca4c018f158fbfe9b5` |
 | Exact policy decision comparison | `0877e334441914515f176e7ab335aaf83a58915e9947f3b60daaa382cbef5c6a` |
+
+## Keep the agent entry points compact as the implementation plan grows
+
+The full source verification at `bc04322e` detected one new
+documentation regression in addition to the eight known original-input
+failures. The compact entry points together were 17,078 bytes,
+above their 16,384-byte budget. Consolidate the repeated reports
+into subsystem routes to the existing detailed implementation guide
+and retain every source-bound verification receipt. The complete
+handoff module passed all 16 cases after the repair; the combined
+entry points now occupy 11,116 bytes. The
+[full checkpoint receipt](../historical-input-restoration/missing-original-inputs.md#cpu-verification-after-feature-interval-asset-and-meta-label-identity)
+retains the failed result without rewriting it.
+
+Locked Python 3.11.18 compiled all 2,256 tracked Python files at
+`bc04322e`, containing 1,108,984 lines. The 636 application modules
+and 2,536 eager local import edges had no unresolved target or cycle.
+The public function and method inventory counted 5,075 contracts
+across 629 modules, with 3,020 missing docstrings, 2,685 missing
+argument sections and 3,921 missing result sections.
+
+| Inventory artifact | SHA-256 |
+| --- | --- |
+| Ordered Python source manifest | `57a0ec06cb0d37b9cc5c45d2fe71c916068516c5858957974b9f1fbc01183e06` |
+| Ordered eager local import edges | `b267ee55d2a40a472faaca0b8c1c83d481874ba1190c88e0eab0350c3d854d12` |
+| Public function and method documentation inventory | `2e16e36a30922984352ae6deae37ed8ac9394bbd0069feb3f017545e0369c909` |
+
+Hosted Linux at `6b36bf1c` passed 14,213 tests with 99 skips,
+the exact eight historical failures and zero errors. All 41
+measured changed executable application lines had coverage.
+[Hosted Linux job](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/job/145658769098)
+· [Coverage archive](https://github.com/strmt7/simple_ai_trading/actions/runs/47515103111/artifacts/15932212216)
+(`2823f70017fcde6f7b1df53136d013cd7441eeb78ad1b7d857a21eab786146e0`).
+
+At `bc04322e` the hosted native Windows and locked Python 3.14
+wheel jobs passed. The Linux suite was not yet complete at this
+documentation repair.
+[Native job](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/job/145666159126)
+· [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47517486498/job/145666159187)

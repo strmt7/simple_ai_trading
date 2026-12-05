@@ -1226,3 +1226,30 @@ the preceding checkpoint.
 | Combined JUnit | `1e62e9dbc69b9b838a81677bc49a3ae1d57defd7613159c4bacefe26f799d29e` |
 | Exact eight failed case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `d38bb176a9ac285a1f0f4a6d451a2b7ea26d5ed718f931715e49aabf80181b77` |
+
+## CPU verification after feature interval asset and meta-label identity
+
+Source Python 3.13 at
+`bc04322ed457d7a4fd36aee2cbc6bc94d706ba1c`
+completed 14,401 cases across 1,029 paths and nine groups.
+14,312 passed, 80 skipped, and nine failed with zero errors.
+The selected path set adds the standard feature signature contract
+test file. The eight original-input failures matched the preceding
+checkpoint exactly; the additional failure was
+`tests/test_handoff_archive.py::test_current_entry_points_stay_compact_and_preserve_archive_routes`.
+The combined agent entry points were 17,078 bytes, exceeding the
+16 KiB contract.
+
+The focused documentation repair reduces those entry points to
+11,116 bytes, retaining the archive and resumption routes and
+moving detailed navigation into the existing implementation guide
+and source-bound review. All 16 handoff archive cases then passed.
+The original full-suite JUnit is retained unmodified. Re-run the
+complete CPU selection at the next exact commit before recording
+another eight-failure-only local checkpoint.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Combined JUnit before documentation repair | `e88bd89a7afa59dd80409947a7d635da1e38ea2328fd0d138ac96e838593cc5f` |
+| Focused repaired handoff verification | `115b4a721217f6c5eddec8a75c1f7d39268d20125254181e734f8bcdff58bac8` |
+| Exact eight historical failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
